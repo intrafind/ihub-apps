@@ -13,10 +13,11 @@
  *
  * - scope `ui`: every text in `shared/i18n/en.json` and `de.json` (the files named by the word's
  *   `lang`), and `name` and `description` of every feature in `server/featureRegistry.js`;
- * - scope `docs`: the prose of every page under `docs/` (not code blocks, inline code, HTML
- *   comments or link targets), a paragraph at a time so that a phrase broken over two lines is
- *   found, except the release notes and the glossary itself. Only words with one meaning carry
- *   this scope: "worker", "job" and "thread" are ordinary words in technical docs.
+ * - scope `docs`: the prose of every page under `docs/`, as the Markdown lexer of the docs viewer
+ *   reads it (not code blocks, inline code, HTML comments, link reference definitions or link
+ *   targets), a paragraph at a time so that a phrase broken over two lines is found, except the
+ *   release notes and the glossary itself. Only words with one meaning carry this scope:
+ *   "worker", "job" and "thread" are ordinary words in technical docs.
  *
  * A word matches at word boundaries and without regard to case: "job" finds "Jobs" and "job-id",
  * not "jobless". `{{placeholders}}` are not text and are skipped. Keys are not checked, nor are
@@ -49,11 +50,12 @@
  */
 import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
+import { Lexer } from 'marked';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 import retiredWords from '../../../shared/retired-words.json';
 import { featureRegistry } from '../../../server/featureRegistry.js';
-import { listDocPages } from '../../../server/utils/docsLibrary.js';
+import { listDocPages, splitFrontMatter } from '../../../server/utils/docsLibrary.js';
 import { appRoutes, matchRoute } from '../../utils/appRoutes.js';
 import baselineOnDisk from './retired-words-baseline.json';
 
@@ -66,8 +68,10 @@ const baselinePath = path.join(__dirname, 'retired-words-baseline.json');
 
 const LANGS = ['en', 'de'];
 const SCOPES = ['ui', 'docs'];
-const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 const LETTER = '[\\p{L}\\p{N}_]';
+
+/** The options of the docs viewer's lexer (`renderMarkdown` in client/src/config/marked.config.js). */
+const DOCS_MARKDOWN = { gfm: true };
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
@@ -92,168 +96,84 @@ function leafTexts(node, prefix = '') {
 /** A UI text without its `{{placeholders}}`, which name variables and are never shown. */
 const shownText = text => text.replace(/\{\{[^}]*\}\}/g, ' ');
 
-/** The column a line's text starts at, a tab counting to the next multiple of four. */
-function indentOf(line) {
-  let column = 0;
-  for (const char of line) {
-    if (char === ' ') column += 1;
-    else if (char === '\t') column += 4 - (column % 4);
-    else break;
-  }
-  return column;
-}
-
-const LIST_ITEM_RE = /^[ \t]*([-*+]|\d{1,9}[.)])( +|\t|$)/;
 /** What stands in for inline code: not a space, so no phrase is found across it. */
 const CODE = ' \u0000 ';
-/** The text without the targets of its links, `[text](target)` becoming `[text] `. */
-const withoutLinkTargets = text => text.replace(/\]\([^)]*\)/g, '] ');
-const headingText = text =>
-  text
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[`*]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /**
- * The prose of a Markdown page, one entry per paragraph or heading, with the heading it stands
- * under. A paragraph is its lines joined with a space, so a phrase broken over two lines is found.
- * Not prose: fenced code (closed by a fence of the same character, at least as long as the
- * opener), indented code (four columns past the enclosing list item, after a blank line), HTML
- * comments (also over several lines), inline code and link targets.
+ * The text of inline tokens as a reader sees it: link and emphasis text without their markup,
+ * no link targets, no HTML. Inline code becomes `CODE`, or, with `keepCode`, its own words.
  */
-function proseWithHeadings(markdown) {
+function inlineText(tokens = [], { keepCode = false } = {}) {
+  return tokens
+    .map(token => {
+      switch (token.type) {
+        case 'codespan':
+          return keepCode ? token.text : CODE;
+        case 'html':
+        case 'checkbox':
+        case 'br':
+          return ' ';
+        case 'image':
+          return token.text;
+        default:
+          return token.tokens ? inlineText(token.tokens, { keepCode }) : (token.text ?? '');
+      }
+    })
+    .join('');
+}
+
+const collapse = text => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The prose of a Markdown page, one entry per paragraph, list item text, table cell or heading,
+ * with the heading it stands under, read by the Markdown lexer the docs viewer renders with
+ * (marked, GFM). A paragraph is one entry, so a phrase broken over two lines is found. Not
+ * prose: code blocks, inline code (a barrier no phrase is found across), HTML, link reference
+ * definitions and link targets. The front-matter `description` and `title`, which the viewer
+ * shows above the page, are prose without a heading.
+ */
+function proseWithHeadings(page) {
+  const { meta, body } = splitFrontMatter(page);
   const blocks = [];
   let heading = '';
-  let fence = null; // { char, length } of the open fence
-  let inComment = false;
-  let inIndentedCode = false;
-  let listIndent = 0; // the content column of the list item the text is in, or 0
-  let paragraph = [];
-  let afterBlank = true;
-
-  let quote = []; // the lines of the quoted paragraph being read, without their `>`
-
-  const endQuote = () => {
-    if (quote.length === 0) return;
-    blocks.push({ heading, text: withoutLinkTargets(quote.join(' ')) });
-    quote = [];
-  };
-
-  const endParagraph = () => {
-    endQuote();
-    if (paragraph.length === 0) return;
-    const text = withoutLinkTargets(paragraph.join(' ').replace(/`[^`]*`/g, CODE));
-    blocks.push({ heading, text });
-    paragraph = [];
-  };
-
-  /** The line without what lies in HTML comments, continuing a comment from earlier lines. */
-  const withoutComments = line => {
-    let text = '';
-    let rest = line;
-    while (rest) {
-      if (inComment) {
-        const end = rest.indexOf('-->');
-        if (end === -1) return text;
-        inComment = false;
-        rest = rest.slice(end + 3);
-        text += ' ';
-      } else {
-        const start = rest.indexOf('<!--');
-        if (start === -1) return text + rest;
-        text += rest.slice(0, start);
-        rest = rest.slice(start + 4);
-        inComment = true;
-      }
-    }
-    return text;
-  };
-
-  for (const line of markdown.split(/\r?\n/)) {
-    if (fence) {
-      const close = FENCE_RE.exec(line);
-      if (close && close[1][0] === fence.char && close[1].length >= fence.length) {
-        if (/^\s*$/.test(line.slice(close[0].length))) fence = null;
-      }
-      continue;
-    }
-    if (inComment) {
-      // Inside a comment backticks are not code: find its end in the line as written,
-      // then treat the rest as text, with inline code going first as below.
-      const end = line.indexOf('-->');
-      if (end === -1) continue;
-      inComment = false;
-      const text = withoutComments(line.slice(end + 3).replace(/`[^`]*`/g, CODE));
-      if (text.trim()) paragraph.push(text.trim());
-      continue;
-    }
-    const blank = !line.trim();
-    if (blank) {
-      endParagraph();
-      afterBlank = true;
-      continue;
-    }
-    const indent = indentOf(line);
-    if (inIndentedCode && indent >= listIndent + 4) continue;
-    inIndentedCode = false;
-    if (afterBlank && paragraph.length === 0 && indent >= listIndent + 4) {
-      inIndentedCode = true;
-      continue;
-    }
-    const wasAfterBlank = afterBlank;
-    afterBlank = false;
-    const fenceMatch = FENCE_RE.exec(line);
-    if (fenceMatch) {
-      endParagraph();
-      fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
-      continue;
-    }
-    // Inline code goes first, so that a `<!--` in code does not open a comment.
-    const lineText = withoutComments(line.replace(/`[^`]*`/g, CODE));
-    const headingMatch = /^ {0,3}#{1,6}\s+(.*?)\s*#*$/.exec(line);
-    if (headingMatch) {
-      endParagraph();
-      // The heading names the place, so it keeps the words of its inline code.
-      heading = headingText(headingMatch[1]);
-      blocks.push({ heading, text: withoutLinkTargets(lineText) });
-      listIndent = 0;
-      continue;
-    }
-    const item = LIST_ITEM_RE.exec(line);
-    if (item) {
-      endParagraph();
-      // The item's text starts after the marker and its spaces; with none, one column after it.
-      const marker = indent + item[1].length;
-      const gap = item[2] === '\t' ? 4 - (marker % 4) : item[2].length;
-      listIndent = marker + (gap >= 1 && gap <= 4 ? gap : 1);
-    } else if (wasAfterBlank && indent < listIndent) {
-      listIndent = 0; // a block that is not indented under the list item ends the list
-    }
-    if (/^ {0,3}>/.test(line) && !item) {
-      // The lines of a quote make one paragraph, as in prose; a bare `>` ends it.
-      if (paragraph.length) endParagraph();
-      const quoted = lineText.replace(/^ {0,3}>\s?/, '').trim();
-      if (quoted) quote.push(quoted);
-      else endQuote();
-      continue;
-    }
-    if (quote.length && !item && !/^ {0,3}\|/.test(line) && lineText.trim()) {
-      // A line without `>` right after a quoted paragraph line continues that paragraph
-      // (CommonMark's lazy continuation), as the docs viewer renders it.
-      quote.push(lineText.trim());
-      continue;
-    }
-    endQuote();
-    if (/^ {0,3}\|/.test(line) && !item) {
-      endParagraph(); // a table row stands alone
-      blocks.push({ heading, text: withoutLinkTargets(lineText) });
-      continue;
-    }
-    if (lineText.trim()) paragraph.push(lineText.trim());
-    else endParagraph(); // a line that holds only a comment ends the paragraph
+  for (const field of ['title', 'description']) {
+    if (meta[field]) blocks.push({ heading, text: meta[field] });
   }
-  endParagraph();
+  const add = tokens => {
+    const text = collapse(inlineText(tokens));
+    if (text) blocks.push({ heading, text });
+  };
+  const walk = tokens => {
+    for (const token of tokens) {
+      switch (token.type) {
+        case 'heading':
+          // The heading names the place, so it keeps the words of its inline code.
+          heading = collapse(inlineText(token.tokens, { keepCode: true }));
+          add(token.tokens);
+          break;
+        case 'paragraph':
+          add(token.tokens);
+          break;
+        case 'text':
+          // The text of a tight list item: inline tokens, or plain text.
+          add(token.tokens ?? [token]);
+          break;
+        case 'blockquote':
+          walk(token.tokens);
+          break;
+        case 'list':
+          for (const item of token.items) walk(item.tokens);
+          break;
+        case 'table':
+          for (const cell of [...token.header, ...token.rows.flat()]) add(cell.tokens);
+          break;
+        default:
+          // code, html, def, hr, space: not prose.
+          break;
+      }
+    }
+  };
+  walk(Lexer.lex(body, DOCS_MARKDOWN));
   return blocks;
 }
 
@@ -753,6 +673,67 @@ describe('the wording lint itself', () => {
       '    with an indented sub-task line.'
     ].join('\n');
     expect(findHits(words, { docs: [['p.md', prose]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('skips link reference definitions, not the label of the link that uses one', () => {
+    const page = [
+      '# Page',
+      '',
+      'See [the list][d] and [the other list][e].',
+      '',
+      '[d]: sub-task.md',
+      '[e]:',
+      '  subtasks.md',
+      '  "Sub-tasks"'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const label = ['# Page', '', 'See [the sub-task][d].', '', '[d]: x.md'].join('\n');
+    expect(findHits(words, { docs: [['p.md', label]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('reads emphasis as its text, and finds no phrase across inline code', () => {
+    const page = (...lines) => ['## E', '', ...lines].join('\n');
+    for (const text of [
+      'A **workflow** instance starts.',
+      'A _workflow instance_ starts.',
+      'A [workflow](x.md) *instance* starts.'
+    ]) {
+      expect([text, findHits(words, { docs: [['p.md', page(text)]] })]).toEqual([
+        text,
+        { 'workflow instance': ['docs:p.md#E'] }
+      ]);
+    }
+    expect(findHits(words, { docs: [['p.md', page('A **workflow** `x` *instance*.')]] })).toEqual(
+      {}
+    );
+  });
+
+  test('skips inline code of any number of backticks', () => {
+    const page = ['# Page', '', 'Run ``sub-task`` and ```a `subtask` b``` now.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', page]] })).toEqual({});
+  });
+
+  test('skips a fenced code block inside a quote or a list item', () => {
+    const page = [
+      '# Page',
+      '',
+      '> ~~~',
+      '> sub-task',
+      '> ~~~',
+      '',
+      '- Item',
+      '',
+      '  ```',
+      '  subtask',
+      '  ```'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const after = ['# Page', '', '> ~~~', '> code', '> ~~~', '>', '> A sub-task.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', after]] })).toEqual({
       'sub-task': ['docs:p.md#Page']
     });
   });
