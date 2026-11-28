@@ -214,7 +214,14 @@ export const INTEGRATION_ERROR_CODES = Object.freeze({
   INTEGRATION_NOT_FOUND: 404,
   INTEGRATION_NOT_CONFIGURED: 404,
   INTEGRATION_NOT_GRANTED: 403,
-  DOCUMENT_DETAILS_UNAVAILABLE: 404
+  DOCUMENT_DETAILS_UNAVAILABLE: 404,
+  /** Skills of an MCP server (`services/mcp/mcpSkills.js`). */
+  SKILLS_NOT_SUPPORTED: 409,
+  SERVER_SKILL_NOT_FOUND: 404,
+  SKILL_NOT_APPROVABLE: 409,
+  SKILL_UNREADABLE: 502,
+  SKILL_LISTING_CHANGED: 409,
+  INVALID_SKILL_APPROVAL: 400
 });
 
 /** Workflow executions (`server/routes/workflow/workflowRoutes.js`). */
@@ -313,6 +320,12 @@ export const CHAT_ERROR_CODES = Object.freeze({
   SOURCE_UNAVAILABLE: 400,
   SOURCE_INVALID: 400,
   SOURCE_FAILED: 502,
+  /** Text recognition (#3986): no usable OCR model is set. */
+  OCR_UNAVAILABLE: 400,
+  /** Text recognition: the OCR model refused the request or failed on every page. */
+  OCR_FAILED: 502,
+  /** Text recognition: the OCR model found no text. */
+  OCR_NO_TEXT: 400,
   /** No evidence record was kept for this answer or run (#3687). */
   EVIDENCE_NOT_RECORDED: 404,
   /** The journal of a finished run was deleted after its grace period; its evidence record remains. */
