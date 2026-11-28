@@ -38,10 +38,26 @@ import {
   ExtractionError,
   MAX_IMPORT_TEXT_CHARS,
   MAX_TEXT_CHARS,
+  PDF_MIME,
   extractText,
-  normalizeText
+  normalizeText,
+  sniffBytes
 } from './extractText.js';
-import { storeText, evictItemKeys, textSha256 as sha256OfText } from './ItemTextStore.js';
+import {
+  TextRecognitionError,
+  ocrSettings,
+  pagesWithoutText,
+  recognizableImageTypeOf,
+  recognizeImage,
+  recognizeScannedPdf
+} from '../ocr/textRecognition.js';
+import {
+  storeOriginal,
+  storeText,
+  evictItemKeys,
+  textSha256 as sha256OfText
+} from './ItemTextStore.js';
+import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { applyItemInfo, infoFromText } from './itemInfo.js';
 import { scannerFor } from './scan/MalwareScanner.js';
 import { isRefreshDue, isRefreshExpired, refreshesOnSchedule } from './refreshTtl.js';
@@ -222,7 +238,8 @@ function errorOf(error) {
   if (
     error instanceof ProjectError ||
     error instanceof ExtractionError ||
-    error instanceof KnowledgeError
+    error instanceof KnowledgeError ||
+    error instanceof TextRecognitionError
   ) {
     return { code: error.code, message: error.message };
   }
@@ -518,6 +535,7 @@ export class ProjectIngestService {
     let name = input.name;
     let contentType = input.contentType;
     let storedBlobKey = null;
+    let storedOriginalKey = null;
     const refresh = input.purpose === 'refresh' && Boolean(input.previousBlobKey);
     // A job owns its item only while the item still carries the attempt the
     // service reserved with the item (`addItem`) or the refresh
@@ -681,6 +699,11 @@ export class ProjectIngestService {
       //    while few are converted.
       const maxChars = input.purpose === 'import' ? MAX_IMPORT_TEXT_CHARS : MAX_TEXT_CHARS;
       let extracted = null;
+      // Text recognition (#3986): an image, or the pages of a PDF without a text
+      // layer, read by the OCR model. Decided under the conversion slot, run
+      // after it: the model calls must not hold up other conversions.
+      const ocr = ocrSettings(this._platform());
+      let recognize = null;
       const releaseConvert = await this._acquireConvert(job);
       try {
         // The wait for the slot counts towards the reconciler's budget too (see
@@ -723,18 +746,73 @@ export class ProjectIngestService {
             ...infoFromText(normalized.text)
           };
           if (!extracted.text) throw new ExtractionError('NO_TEXT', 'The text is empty');
+        } else if (ocr.enabled && recognizableImageTypeOf(bytes, ocr)) {
+          recognize = { image: recognizableImageTypeOf(bytes, ocr) };
         } else {
           const started = Date.now();
-          extracted = await extractText({ bytes, contentType, name }, { maxChars });
-          logger.debug('Extracted a project item', {
-            ...where,
-            contentType: extracted.contentType,
-            chars: extracted.text.length,
-            ms: Date.now() - started
-          });
+          try {
+            extracted = await extractText({ bytes, contentType, name }, { maxChars });
+          } catch (error) {
+            // A PDF without a text layer: every page is recognized.
+            if (
+              !ocr.enabled ||
+              !(error instanceof ExtractionError) ||
+              error.code !== 'NO_TEXT' ||
+              sniffBytes(bytes) !== 'pdf'
+            ) {
+              throw error;
+            }
+            recognize = { pdf: true, extractedText: null };
+          }
+          if (
+            extracted &&
+            ocr.enabled &&
+            extracted.contentType === PDF_MIME &&
+            (ocr.pages !== 'scanned' || pagesWithoutText(extracted.text).length > 0)
+          ) {
+            // Pages without text, and per `ocr.pages` pages with large
+            // pictures or drawings (or all), are recognized; the rest is kept.
+            recognize = { pdf: true, extractedText: extracted.text };
+          }
+          if (extracted) {
+            logger.debug('Extracted a project item', {
+              ...where,
+              contentType: extracted.contentType,
+              chars: extracted.text.length,
+              ms: Date.now() - started
+            });
+          }
         }
       } finally {
         releaseConvert();
+      }
+
+      if (recognize) {
+        const started = Date.now();
+        const context = { platform: this._platform(), user: job.user, name };
+        const result = recognize.image
+          ? await recognizeImage(bytes, recognize.image, context)
+          : await recognizeScannedPdf(bytes, {
+              ...context,
+              extractedText: recognize.extractedText
+            });
+        if (result) {
+          const normalized = normalizeText(result.text, { maxChars });
+          extracted = {
+            ...(extracted || {}),
+            text: normalized.text,
+            contentType: recognize.image || PDF_MIME,
+            truncated: Boolean(extracted?.truncated) || normalized.truncated,
+            recognition: result.recognition,
+            ...(extracted ? {} : infoFromText(normalized.text))
+          };
+          if (!extracted.text) throw new ExtractionError('NO_TEXT', 'No text was recognized');
+        }
+        logger.debug('Recognized the text of a project item', {
+          ...where,
+          pages: result?.recognition?.pages || 0,
+          ms: Date.now() - started
+        });
       }
 
       // 4b. The same text as stored (#3622): a page whose HTML changes on
@@ -781,10 +859,32 @@ export class ProjectIngestService {
         text: extracted.text,
         original: { contentType: extracted.contentType, bytes: size, pages: extracted.pages },
         truncated: extracted.truncated,
+        recognition: extracted.recognition || null,
         platform: this._platform(),
         repository: this.repository
       });
       storedBlobKey = block.blobKey;
+      // 5a. The original file of an upload, when the installation keeps
+      //     originals: the same setting as chat uploads
+      //     (`platform.uploads.storageMode`, `original_and_text` by default).
+      //     Only an upload has one to keep; a picked or fetched document has
+      //     its source, and a written text has no file.
+      const originalBlock =
+        input.purpose === 'upload' &&
+        bytes &&
+        chatFileSettings(this._platform()).storageMode === 'original_and_text'
+          ? await storeOriginal({
+              projectId,
+              itemId,
+              bytes,
+              contentType: extracted.contentType || contentType,
+              name,
+              platform: this._platform(),
+              repository: this.repository
+            })
+          : null;
+      if (originalBlock) storedOriginalKey = originalBlock.blobKey;
+      let previousOriginalKey = null;
       const now = new Date().toISOString();
       // Under the project's lock, against what the project holds right now:
       // two uploads cannot both pass on the same free room.
@@ -798,6 +898,12 @@ export class ProjectIngestService {
           delete item.refreshingAt;
           delete item.ingestAttempt;
           item.text = block;
+          // A new text replaces the original it came from: an edited text no
+          // longer matches the file, and a refreshed source never had one.
+          const before = item.originalFile?.blobKey || null;
+          previousOriginalKey = before && before !== originalBlock?.blobKey ? before : null;
+          if (originalBlock) item.originalFile = originalBlock;
+          else delete item.originalFile;
           // What the document is about, read from this text: a new version
           // replaces what the old one said.
           applyItemInfo(item, { title: extracted.title, description: extracted.description });
@@ -834,11 +940,22 @@ export class ProjectIngestService {
       );
       assertOwned(); // The stored blob is dropped on the way out.
       if (!stored) {
-        // Removed while extracting: the blob has no item, drop it.
+        // Removed while extracting: the blobs have no item, drop them.
         await this.repository.blobs
           .delete(PROJECT_FILES_NAMESPACE, block.blobKey)
           .catch(() => false);
+        if (originalBlock) {
+          await this.repository.blobs
+            .delete(PROJECT_FILES_NAMESPACE, originalBlock.blobKey)
+            .catch(() => false);
+        }
         return null;
+      }
+      if (previousOriginalKey) {
+        await this.repository.blobs
+          .delete(PROJECT_FILES_NAMESPACE, previousOriginalKey)
+          .catch(() => false);
+        evictItemKeys(previousOriginalKey);
       }
       if (input.previousBlobKey && input.previousBlobKey !== block.blobKey) {
         await this.repository.blobs
@@ -856,6 +973,11 @@ export class ProjectIngestService {
       if (storedBlobKey) {
         await this.repository.blobs
           .delete(PROJECT_FILES_NAMESPACE, storedBlobKey)
+          .catch(() => false);
+      }
+      if (storedOriginalKey) {
+        await this.repository.blobs
+          .delete(PROJECT_FILES_NAMESPACE, storedOriginalKey)
           .catch(() => false);
       }
       await patch(item => {
@@ -1338,7 +1460,10 @@ export class ProjectIngestService {
     if (!this.repository.hasBlobs() || !complete) return 0;
     const named = new Set();
     for (const project of projects) {
-      for (const item of project.items || []) if (item.text?.blobKey) named.add(item.text.blobKey);
+      for (const item of project.items || []) {
+        if (item.text?.blobKey) named.add(item.text.blobKey);
+        if (item.originalFile?.blobKey) named.add(item.originalFile.blobKey);
+      }
     }
     let removed = 0;
     let busy = [];
