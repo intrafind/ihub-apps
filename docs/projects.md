@@ -36,7 +36,7 @@ fetched when it is used (iHub pages, iFinder).
 
 | Kind                | What it adds                                         | Stored as           | Read with the rights of                         | Offered when                                     |
 | ------------------- | ---------------------------------------------------- | ------------------- | ----------------------------------------------- | ------------------------------------------------ |
-| `upload`            | An uploaded file, or text written in the dialog      | Extracted text      | —                                               | Project file storage is available                |
+| `upload`            | An uploaded file, or text written in the dialog      | Extracted text, and the original file when uploads keep originals | —                                               | Project file storage is available                |
 | `url`               | A web page (HTML)                                    | Text, snapshot refreshed on the TTL | —                               | Always                                           |
 | `web-file`          | A file linked from a website (PDF, Office, …)        | Text, downloaded    | —                                               | While `url` is                                   |
 | `page`              | An iHub page (`contents/pages`) in one language      | Link                | The reading user (the page's own access rules)  | Always                                           |
@@ -209,17 +209,74 @@ users pick cloud files from their own projects.
 
 Uploads accept PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), OpenDocument (`.odt`,
 `.ods`, `.odp`), HTML, e-mail (`.eml` and Outlook `.msg`), Markdown, CSV, JSON, XML and other text
-files. Images, audio, video, archives, executables and the legacy Office formats (`.doc`, `.xls`,
-`.ppt`) are refused; save those as `.docx`, `.xlsx`, `.pptx` or PDF first. An e-mail is stored as
+files, and images (PNG, JPEG, GIF, WebP) when text recognition is set up (see
+[Images and scanned PDFs](#images-and-scanned-pdfs)). Audio, video, executables, other images and the
+legacy Office formats (`.doc`, `.xls`, `.ppt`) are refused; save those as `.docx`, `.xlsx`, `.pptx`
+or PDF first. A ZIP archive is unpacked (see [ZIP archives](#zip-archives)). An e-mail is stored as
 its headers (subject, sender, recipients, date), the names of its attachments and its body; the
 attachments themselves are not read. Each file is one request, so several files
 upload in parallel and each gets its own status.
 
-The server extracts the text, encrypts it and stores it. **The original file is discarded.** A
+The server extracts the text, encrypts it and stores it. **The original file is kept** next to
+the text, encrypted the same way, while `platform.uploads.storageMode` is `original_and_text`, the
+default. That is the setting chat uploads use (**Admin → Chat history → Uploaded files**); in
+`server_text_only` and `client_text_only` a project keeps only the text and discards the original,
+as before. The setting applies when a file is uploaded: changing it later neither adds nor removes
+originals. A project keeps an original as long as the document; `originalRetentionDays` applies to
+chats only. **Download original** on the document (`GET …/items/:itemId/original`) returns it, and
+**Use in app** hands it to another app (see [Using a document in an app](#using-a-document-in-an-app)).
+Editing the text (below) removes the original, since it no longer matches. A
 PDF of at most 500 pages is read; extracted text longer than 10,000,000 characters (about 10 MB,
 2.5 million tokens) is cut at that length. A file that iHub imports from the server itself, such as
-the shipped documentation, is not cut below 20,000,000. There is no OCR: a scanned PDF without a text layer fails with a message that says so.
-Run it through OCR and upload the result.
+the shipped documentation, is not cut below 20,000,000. Without text recognition, a scanned
+PDF without a text layer fails with a message that says so.
+
+### Images and scanned PDFs
+
+When an administrator sets up **text recognition** (**Admin → Chat history → Uploaded files →
+Text recognition**), its engine reads the text of an image, or of the pages of a PDF that have no
+text layer, **once, when the document is added**. The engine (`platform.ocr.engine`) is a
+vision-capable **model** (`platform.ocr.modelId`), or an installed **OCR integration** such as the
+iFinder OCR service, which reads the pages on your own servers (see
+[OCR → OCR engines](ocr-feature.md#ocr-engines)). The text is stored
+like any other extracted text, so every app can use the document, also one whose model cannot read
+images, and no question pays for reading it again.
+
+- **What is read:** an image (PNG, JPEG, GIF, WebP), uploaded, picked from a cloud drive, unpacked
+  from a ZIP archive or copied from a chat; the pages of a PDF without a text layer (scanned pages);
+  and, per **Pages of PDFs with text** (`platform.ocr.pages`), pages that do have text:
+
+  | Setting | Pages with text that are read |
+  |---|---|
+  | `scanned` | none: only pages without text |
+  | `smart` (default) | those where pictures or drawings (charts, diagrams, tables) cover at least `platform.ocr.minFigurePercent` of the page (20% by default). A logo or a rule line covers a few percent; a chart over half the page about 30 to 50. A picture covering the whole page under a text layer (a scan with its text) does not count |
+  | `all` | every page |
+
+  A page without text gets the recognized text in place of its marker. A page with text that is
+  read gets it in place of its own lines, since the engine reads the whole page, the text and what
+  the chart or diagram shows; if reading it fails, it keeps its text. Pages that are not read keep
+  their text.
+- **Page limit:** at most `platform.ocr.maxPages` pages (50 by default) are read per document. Pages
+  past it keep the marker "no extractable text", and the document says it was cut. A page the
+  engine could not read (an error, a timeout) keeps its marker too, and the document says how many
+  pages could not be read (`failedPages`).
+- **Marked as recognized:** the document records the model or the OCR integration (`modelId` or
+  `integrationId`), the number of pages and the date (`text.recognized`), and its row says "Text recognized from N pages". Recognized text can contain
+  errors: check what matters.
+- **The original** (the image or the PDF) is kept per `platform.uploads.storageMode` like any
+  upload, and **Download original** returns it.
+- **When it fails:** for an image or a PDF without any text layer, an engine that refuses or cannot
+  be reached fails the document (`OCR_FAILED`, **Retry** reads it again), and an engine that is
+  not usable when the document is read fails it with `OCR_UNAVAILABLE`. A PDF that has text
+  elsewhere never fails because of recognition: it keeps its text and the markers of the pages
+  that could not be read, as without recognition.
+- **Which images:** the types the engine reads: PNG, JPEG, GIF and WebP with a model; an OCR
+  integration may read fewer (the iFinder OCR service reads no WebP).
+- **Without an engine** (no model, a model that is switched off or cannot read images, or the OCR
+  integration switched off) nothing is read: images are refused and a scanned PDF fails with
+  `NO_TEXT`, as before.
+- **Where the pages go:** the pages are sent to the engine when the document is added: the provider
+  of the model, or the service the OCR integration calls. Pick an engine your data may go to.
 
 A large text costs memory and time. The first search after a start, or after any document of the
 project changed, builds the search index of the project: about 1.5 seconds per 10,000,000
@@ -229,6 +286,59 @@ that one document). The indexes are kept for at most 30,000,000 characters per w
 the oldest are dropped and built again when needed. A search of an unchanged project with a warm
 index does not decrypt its texts again. Plan for a few such documents per project, not for the
 largest allowed.
+
+### ZIP archives
+
+A ZIP archive uploaded to a project, or copied into one from a chat, becomes one document per file
+it holds, named by its path in the archive (`reports/q1.pdf`). Each goes through the same checks,
+scan and extraction as a single upload, and counts against the same limits.
+
+- Files a project does not take (media, executables, and images when no text recognition engine is
+  set), archives inside the archive and files over the per-file limit are skipped. A file that is
+  refused does not use up one of the project's documents. The upload reports what was added and what was
+  skipped, and why.
+- Folders and the bookkeeping files of archivers (`__MACOSX/`, `.DS_Store`, `Thumbs.db`) are passed
+  over silently.
+- The sizes an archive declares are not trusted: every file is unpacked against the per-file limit
+  and the room left in the project, so an archive that would expand without bound stops there.
+- Every file is checked against the checksum the archive records; a damaged one is skipped.
+- When storing fails part-way (the disk is full, say), what was added stays and the rest is listed
+  as not imported, so trying again does not add documents twice.
+- An encrypted or damaged archive, or one with more than 2,000 entries, is refused whole. An archive
+  with no file a project takes is refused with the list of what it skipped.
+- Office and OpenDocument files are ZIP packages too; they stay documents and are never unpacked.
+
+### Copying a generated file into a project
+
+**Copy to project** on a file the assistant generated in a chat (on its card, and in the header of
+the file in the side panel) stores a copy in a project you own or edit, or in a new one. It is
+stored as if you had uploaded it, so the project's members see it and every app that uses the
+project reads it. Who that is is the project's audience; the dialog shows it.
+
+- **A copy, not a link.** Deleting the chat, or revoking the share it came from, leaves the
+  document as it is. The document records where it came from (the chat and its app, or the share).
+- A file shared with you (a shared chat or a single shared file) can be copied too, if you are signed
+  in. The copy does not record the owner's chat.
+- A ZIP archive is unpacked. An image can be copied when text recognition is set up; its text
+  is read when it is added.
+- Offered when user projects are switched on (`userProjects`); without them there is no Copy to
+  project.
+
+### Using a document in an app
+
+**Use in app** on a project document opens a new chat of the app you pick with the document
+attached as a file, as if you had uploaded it there. The same action exists on a generated file in
+a chat. The file is a copy: the new chat keeps it when the project document, or the chat it came
+from, is deleted.
+
+- The file is the document's original when the project kept it, otherwise its text as a Markdown
+  file.
+- A document marked **Not for AI** cannot be used in an app, and neither can a link (an iHub page,
+  an iFinder document): use those through the project.
+- The app's own upload settings apply. The picker lists only apps that take files of that type.
+  An image can be used in an app that reads images as text (see
+  [Chat files → Text recognition](chat-files.md#text-recognition-in-chats)); ZIP archives cannot be
+  used in an app.
 
 ### Writing and editing text
 
@@ -259,7 +369,10 @@ The reasons a **Failed** item names:
 
 | Code                | Message                                                                     |
 | ------------------- | --------------------------------------------------------------------------- |
-| `NO_TEXT`           | This PDF has no text layer (scanned). Run it through OCR and upload the result. |
+| `NO_TEXT`           | This PDF has no text layer (scanned). Run it through OCR and upload the result. (Only without text recognition.) |
+| `OCR_FAILED`        | The text recognition engine refused the request or could not read the pages; **Retry**. |
+| `OCR_UNAVAILABLE`   | The text recognition engine is not available (a model that cannot read images, an OCR integration switched off); an administrator picks another one. |
+| `OCR_NO_TEXT`       | The text recognition engine found no text in the image or the scanned pages. |
 | `UNSUPPORTED_TYPE`  | This file type is not supported.                                            |
 | `EXTRACTION_FAILED` | The extractor's own message.                                                |
 | `EXTRACTION_TIMEOUT` | The file took longer than `extraction.timeoutMs` to read and was stopped.  |
@@ -410,6 +523,8 @@ system prompt.
 
 ```xml
 <projects>
+These projects are part of this conversation: their documents are what the user is working with. When the user refers to "the documents", "the files" or the like without naming other documents or attaching files to the message, they mean the documents of these projects. Use them instead of asking which documents are meant.
+For a request about all of a project's documents, such as summarizing or comparing them, take them from its document list (knowledge_list for the complete one) and read them with knowledge_read; knowledge_search returns only the passages that match a query.
   <project id="faq" name="FAQ" mode="loaded">
     <document id="itm_…" name="faq.md" origin="uploaded">…text…</document>
   </project>
@@ -422,6 +537,13 @@ Read a listed document directly with knowledge_read (its id), or search them all
   </project>
 </projects>
 ```
+
+The block opens with what the projects are to the conversation: a request about "the documents" or
+"the files" means the documents of these projects, unless the user names others or attaches files to
+the message. The second line is only there when a project is searched and the model can call tools.
+An app prompt that limits what the model answers from (for example "answer only from the FAQ
+project") is not contradicted by it: the note says which documents a request means, not which ones
+to answer from.
 
 A **searched** project lists the documents that are not in the prompt already, so the model can
 pick the one to read instead of searching blindly. See
@@ -444,6 +566,14 @@ An app that answers from a fixed knowledge set turns personal projects off:
 ```json
 { "features": { "userProjects": false } }
 ```
+
+A [personal app](personal-apps.md#what-the-app-may-use) can link up to three projects too, when an
+administrator allows it. It is not an admin app, so it never makes a project reachable for anyone:
+a person gets documents from a linked project only if they may use that project in their own right,
+and so must the owner of the app. A chat of a personal app runs inside no project and attaches
+none, the instructions of a linked project are not added to its prompt, and the app never writes
+into a project. The `features.userProjects` switch above does not stop it from using a user
+project its owner linked; the installation-wide feature flag does.
 
 The project page offers only apps that allow personal projects when you start a chat. The
 installation-wide feature flags `projects` and `userProjects` still have to be on; the app
@@ -929,7 +1059,7 @@ A project shared with everyone signed in shows **Global**; one in the catalog sh
 
 ### Global projects and the catalog
 
-![The project catalog: projects published by users and by the administrators, with Added and In your projects](assets/screenshots/projects-catalog.png)
+![The project catalog: one list, each entry marked with its source, with a search and a filter for each source](assets/screenshots/projects-catalog.png)
 
 There are two ways to make a project available to everyone, so that a few people curate it and
 everyone else uses it:
@@ -938,11 +1068,22 @@ everyone else uses it:
   list under **Shared with me**, marked **Global**, in the role you chose. Everyone becomes a member,
   and members read each other's chats in the project.
 - **Publish to the catalog** (`sharing.allowCatalog`): the project does not appear in anyone's list
-  by itself. Users find it under **Projects → Browse catalog**, open it and add it with **Add to my
-  projects** (and take it away with **Remove from my projects**). It shows **From the catalog** for them. They read its documents
+  by itself. Users find it under **Projects → Browse catalog**, open it and add it with **Add** (and
+  take it away again with **Added**, or with **Remove from my projects** on its page). It shows
+  **From the catalog** for them. They read its documents
   and instructions, link its documents, attach it to their chats and chat inside it. A chat they
   start in it is **private to them**: the owner, the editors and the other members cannot read it, and
   they do not read the members' chats. The project's page lists their own chats, and only those.
+
+**Browse catalog** shows one list. A badge beside each name says where the entry comes from:
+**iFinder** (your smart collections, where the iFinder tier is offered; listed first),
+**Administrators**, **Colleagues** (with *By Ann* under the name) and **Yours** (published projects
+you own or are a member of, already in your projects). The search matches names, descriptions and
+owners; the chips below it (**All**, **iFinder**, **Administrators**, **Colleagues**, **Yours**)
+show one source and count what matches the search. Only the list scrolls: the title, the close button, the search and
+the chips stay in place, and on a phone or a screen of little height the catalog fills the screen.
+If iFinder cannot be reached, or the catalog does not load, a notice says so and offers
+**Retry**; the entries of the other sources stay.
 
 Owners and editors publish a project with **Publish to the catalog** on the project page, after a
 confirmation, and take it out with **Take out of the catalog**. Publishing needs the `projectSharing` permission;
@@ -1027,8 +1168,9 @@ drawn from an attached private project.
 With `platform.projects.tierPolicy` set to `both` or `ifinder` (**Admin → Projects → Project
 settings**, a change applies at once), **iFinder** installed and
 enabled (**Admin → Integrations**) and **User Projects** switched on, users can add their iFinder
-smart collections to their projects. **Browse catalog** on the Projects page lists them under
-**Your iFinder smart collections**; **Add** makes one a project, marked **iFinder**. Collections
+smart collections to their projects. **Browse catalog** on the Projects page lists them first,
+marked with the **iFinder** badge (filter **iFinder**); **Add** makes one a project, marked
+**iFinder**. Collections
 nobody added are not listed under **Projects**.
 
 The project of a collection keeps what iFinder does not have: a **default app**, **instructions**
@@ -1345,8 +1487,9 @@ A scanner configuration, for example with ClamAV:
 
 ## Storage and security
 
-- **Text only, encrypted.** iHub keeps the extracted text of uploaded and picked documents, never
-  the original. Each document is encrypted with its own key; that key is wrapped by the
+- **Encrypted text, and the original of an upload.** iHub keeps the extracted text of uploaded and
+  picked documents, and the original of an upload while `platform.uploads.storageMode` is
+  `original_and_text` (the default; set `server_text_only` to keep text only). Each document is encrypted with its own key; that key is wrapped by the
   installation's master key, `TOKEN_ENCRYPTION_KEY` or `contents/.encryption-key`. Losing the
   master key loses every project document. Before you rotate it, read
   [Encryption Key Management](encryption-key-management.md) (`TOKEN_ENCRYPTION_KEY_PREVIOUS`).
@@ -1490,6 +1633,8 @@ changing it takes a content admin.
 | `POST`   | `/api/projects/:projectId/items/:itemId/_refresh` | editor | Take the text of a picked file again, with your account; download a file from a website again (conditionally); drop a web page's cached read. |
 | `PUT`    | `/api/projects/:projectId/items/:itemId/text` | editor    | Replace the text of an uploaded, written or imported document: `{ text }`. Links and picked documents are refused (`INVALID_REF`). |
 | `GET`    | `/api/projects/:projectId/items/:itemId/text` | member    | The text as `text/plain`; `?maxChars=`, `?download=1` saves it as `.txt`.                        |
+| `GET`    | `/api/projects/:projectId/items/:itemId/original` | member | The original file of an upload, inline, `?download=1` as an attachment; HTML, SVG and XML sandboxed. `410 ORIGINAL_DISCARDED` when only the text is kept. Items carry `hasOriginal` and `original: { name, contentType, size, storedAt }`. |
+| `POST`   | `/api/projects/:projectId/items/_import`      | editor    | Import a file: multipart field `file` (plus `pinned`), or JSON `{ "source": { "kind": "chat-artifact", "ref": { "chatId" \| "shareId", "artifactId" } } }` to copy a generated file of a chat you may read. A ZIP archive becomes one document per file. Answers `202` `{ items, skipped }`; each skipped file has `name`, `code` and `message`. `415 UNSUPPORTED_TYPE` when nothing could be added (`details.skipped` for an archive). Items record `provenance.from`. |
 | `PUT`    | `/api/projects/:projectId/members`            | editor    | Replace the member list `{ members: [{ type, id?, role }] }`.                                    |
 | `POST`   | `/api/projects/:projectId/transfer`           | owner     | Hand the project to `{ ownerId }`.                                                               |
 | `PUT`    | `/api/projects/:projectId/catalog`            | editor    | Publish a user project to the catalog or take it out: `{ published }`. Publishing needs `projectSharing` and the catalog on; a full admin may take any project out. |
@@ -1545,6 +1690,8 @@ Content admins, behind the `projects` flag. User projects are reachable by full 
 | `POST`   | `/api/admin/projects/:id/items/:itemId/_refresh` | Refresh an item.                                                                        |
 | `PUT`    | `/api/admin/projects/:id/items/:itemId/text` | Replace the text of an uploaded, written or imported document: `{ text }`.                  |
 | `GET`    | `/api/admin/projects/:id/items/:itemId/text` | The stored or fetched text as `text/plain`.                                                |
+| `GET`    | `/api/admin/projects/:id/items/:itemId/original` | The original file of an upload, as in the user API.                                     |
+| `POST`   | `/api/admin/projects/:id/items/_import`      | Upload a file or a ZIP archive (multipart `file`), as in the user API.                      |
 | `POST`   | `/api/admin/projects/:id/_test`              | Read every item the way a chat would.                                                       |
 
 A project is tried in chat with the ordinary chat request, `POST /api/apps/:appId/chat/:chatId`,
