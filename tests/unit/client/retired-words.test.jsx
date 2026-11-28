@@ -125,11 +125,21 @@ function inlineText(tokens = [], { keepCode = false } = {}) {
 const collapse = text => text.replace(/\s+/g, ' ').trim();
 
 /**
+ * The text an HTML block shows: without comments, tags, and the content of the elements that
+ * hold code or no text (`pre`, `code`, `script`, `style`, `textarea`).
+ */
+const htmlBlockText = html =>
+  html
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+    .replace(/<(pre|code|script|style|textarea)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, CODE)
+    .replace(/<[^>]*>/g, ' ');
+
+/**
  * The prose of a Markdown page, one entry per paragraph, list item text, table cell or heading,
  * with the heading it stands under, read by the Markdown lexer the docs viewer renders with
  * (marked, GFM). A paragraph is one entry, so a phrase broken over two lines is found. Not
- * prose: code blocks, inline code (a barrier no phrase is found across), HTML, link reference
- * definitions and link targets. The front-matter `description` and `title`, which the viewer
+ * prose: code blocks, inline code (a barrier no phrase is found across), HTML comments and tags
+ * (the text of an HTML block is prose), link reference definitions and link targets. The front-matter `description` and `title`, which the viewer
  * shows above the page, are prose without a heading.
  */
 function proseWithHeadings(page) {
@@ -167,8 +177,14 @@ function proseWithHeadings(page) {
         case 'table':
           for (const cell of [...token.header, ...token.rows.flat()]) add(cell.tokens);
           break;
+        case 'html': {
+          // An HTML block shows its text, as the old line reader read it.
+          const text = collapse(htmlBlockText(token.text));
+          if (text) blocks.push({ heading, text });
+          break;
+        }
         default:
-          // code, html, def, hr, space: not prose.
+          // code, def, hr, space: not prose.
           break;
       }
     }
@@ -715,6 +731,23 @@ describe('the wording lint itself', () => {
   test('skips inline code of any number of backticks', () => {
     const page = ['# Page', '', 'Run ``sub-task`` and ```a `subtask` b``` now.'].join('\n');
     expect(findHits(words, { docs: [['p.md', page]] })).toEqual({});
+  });
+
+  test('reads the text of an HTML block, not its comments, tags or code', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    expect(
+      findHits(words, {
+        docs: [['p.md', page('<details>', '<summary>The sub-task</summary>', '</details>')]]
+      })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'] });
+    const hidden = page(
+      '<div class="sub-task">',
+      '<!-- sub-task -->',
+      '<pre>subtask</pre>',
+      '<code>sub-task</code>',
+      '</div>'
+    );
+    expect(findHits(words, { docs: [['p.md', hidden]] })).toEqual({});
   });
 
   test('skips a fenced code block inside a quote or a list item', () => {
