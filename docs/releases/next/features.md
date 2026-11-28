@@ -1,204 +1,400 @@
 # Features — Unreleased
 
-## Personal Apps: Blocked Owners Are Locked Out, and Other Changes
+## Personal Apps: Configure the Chat, the Models, Web Search and Projects — and Let the Builder Do It
 
-Changes to the preview feature **Personal apps** since 5.7.4:
+Authors of a personal app can now set more of what an administrator sets in an app, and the
+conversation builder can propose it. Everything that adds cost or access is switched off until an
+administrator allows it.
 
-- **A blocked owner can no longer change their apps.** When an administrator switches off all
-  apps of one person, that person can no longer edit, share or delete them, and the people the
-  apps are shared with as **Can edit** cannot edit them either. The editor shows the app
-  read-only with the reason. Administrators keep every ability they had.
-- **Changes by people with Can edit count like the owner's.** The owner's tool approval settings
-  apply to the app whoever saved its current content.
-- **A published app remembers its personal app.** The company app that publishing writes records
-  the personal app it came from (`sourceUserAppId`). Only a company app with that entry counts as
-  the published version of the personal app; if the file is replaced by another app, the
-  personal app becomes editable again. Apps published with 5.7.4 get the entry on the first
-  start after the update, so they stay published.
-- **Copy an existing app** on the personal **New app** page no longer lists apps connected to
-  the iAssistant, because a copy would lose the connection.
+- **Advanced** (a new, closed group of the editor) sets the greeting of the empty chat, a single
+  line or a tall input field, plain or formatted answers, a start form, the input panel and
+  **Auto-start conversation**. None of it gives the app a tool or more data. When someone else
+  opens an app with auto-start, the first answer counts against their own usage limit.
+- **Models:** an app can be limited to a list of models and can lock the choice to its preferred
+  model. The list only narrows what a person may use. If a person may use none of the models, the
+  chat does not start and says so, instead of using a model the author excluded.
+- **Web search:** an author can set how many pages the app opens per answer and add research
+  guidance. **Admin → Apps → Personal apps → Settings → Most pages an app may open per answer**
+  (`userApps.capabilities.webSearchLimits.maxPageReads`, 10 by default) is the limit.
+- **Projects:** an app can answer from up to three projects once an administrator allows it
+  (`userApps.capabilities.projects`, off by default). An app never gives anyone access to a
+  project: a person gets documents only from projects they may use themselves, and so must the
+  owner. A chat of a personal app runs in no project and attaches none, and a linked project's
+  instructions are not added to the prompt. A published app links the projects of the company; a
+  project of a person stays theirs.
+- **The builder** proposes these settings. Settings that only change how the chat looks and starts
+  are part of the change; a model, a list of models, research settings and projects are separate
+  unticked items that you tick. It leaves out what the installation does not allow and what you
+  may not use.
+- **Fewer approval cards in a shared app:** the project knowledge tools do not ask before every
+  search any more, because they only read and keep the data inside iHub. Web search, the page
+  reader and connected systems still ask.
+- **Project knowledge tools now count as reads everywhere.** Their shipped definition declares
+  them read-only and internal. Where **Admin → Security → Tool approval** asks for internal tools
+  "unless the call only reads", a company app that links a project no longer asks before a
+  knowledge search; with "always ask" it still does.
 
-## Groups: Manage Members, Quotas and Integrations from the Group Page
+**Before upgrading:** nothing to do. Migration V263 adds the two new settings to
+`platform.userApps`; both keep the behavior of today. If you ask for approval of internal tools
+unless the call only reads and want knowledge searches to ask as before, set that mode to
+"always ask" for the tool.
 
-Admins can now add users to a group from the group, instead of opening every user to add the
-group there, and the group page shows only what has been set.
+## Models: Sync Models with AWS Bedrock
 
-- **A Members section on the group page** lists the users that belong to the group and lets you
-  remove one with a click. Search the users by name, username or email, tick the ones you want
-  and add them. Changes apply immediately; the group does not need to be saved.
-- **After creating a group**, its page opens so you can add the first members right away.
-- Removing the last administrator from a group that grants administrator access is refused, as
-  it is on the user page. Users who get the group from an external provider through its mappings
-  are not listed; the section says so for groups that have mappings.
-- **Usage limits show only the limits that are set.** A group without limits shows no input.
-  **Add a limit** adds all models together, file storage, one model or all other models as a
-  card; **Remove** takes it away. The same applies to the personal limits on the user page.
-- **Integrations show only the ones granted.** The group lists the integrations it has been
-  given, and **Add an integration** offers the rest. **All integrations** is shown as one entry
-  and hides the individual ones.
-- **Save and Discard appear at the bottom when you change something**, like on the other
-  settings pages, instead of a permanent Save button.
+**Sync models** on the AWS Bedrock provider page, and **Sync with provider** on a Bedrock model, now
+work. iHub reads the models of the provider's AWS region (else `AWS_REGION` on the server, else
+`AWS_DEFAULT_REGION`, else `eu-central-1`) and offers the models Bedrock lists that nobody added yet, and changes of image input
+for the models you added from that region.
 
-## App Drafts with AI: Choose the Model That Prepares Drafts
+- A model added through the sync keeps that region, like a model from the connect flow.
+- Models you added from another region are left alone.
+- A Bedrock model is never offered for disabling because the listing no longer shows it: a model can
+  use an application inference profile or a custom model that the listing does not name.
+- A region on the provider that is not an AWS region stops the sync with a message instead of
+  reading another region.
 
-Admins can now choose which AI model prepares app drafts, for admin apps and personal apps:
-**Admin → Platform → Features → Model for drafts**, below the switch **App Drafts with AI**.
+## Chat: A Message That Is Too Large Says So
 
-- **Automatic (recommended)** keeps the previous behaviour: the standard chat model among the
-  models the author may use. The option names the model it currently picks.
-- A chosen model is used only for authors whose groups may use it; everyone else keeps preparing
-  drafts with the automatic choice. A chosen model that is disabled or deleted is marked as not
-  available, and drafts use the automatic choice until another model is picked.
-- The **New app** page names the model the description is sent to, as before.
+When a message with its attachments is refused for its size, the chat now says who refused it and
+what to do, instead of "Request failed with status code 413" or "Payload Too Large".
 
-## Apps: Change an App in a Conversation (Preview), and Improve Instructions with AI
+- A reverse proxy in front of iHub refused it (nginx allows only 1 MB per request unless
+  `client_max_body_size` is raised): the chat asks the user to remove or shrink an attachment and
+  names the proxy's request limit as the thing to tell the administrator if small files fail too.
+- iHub refused it (`requestBodyLimitMB` in `platform.json`): the chat says the message is larger
+  than iHub accepts.
+- A document that a proxy refused while it was saved to the chat shows "Too large for the
+  connection to iHub" instead of the general "Could not be saved", and is still sent with the
+  message.
 
-People who edit an app can now tell an AI model in their own words what to change, instead of
-editing the form. This works in the admin app editor and in the editor of personal apps, where
-everyone who may change the app gets it, also people who may not create personal apps themselves.
+## Web Search: Search Through Your Own SearXNG Instance
 
-- **Conversation (preview):** under **Edit with**, choose **Conversation**. The test chat opens
-  beside it. The builder asks a question when it needs to, or proposes one change at a time as a
-  card that shows every added and removed line and who gets the change. **Apply** saves it and
-  restarts the test chat; **Undo** saves the earlier version again. The builder changes texts,
-  input fields, conversation starters and the look only: never who can use the app, the AI
-  model, web search, connected systems or the status. After an app is created from a description,
-  the editor opens with the conversation. Switch it on under **Admin → Platform → Features →
-  Change apps in a conversation**; it is off by default and needs **App Drafts with AI**.
-- **Improve with AI:** the **Instructions** field has a button that rewrites the instructions on
-  request (shorter, more formal, clearer steps, what to do if unsure). **Use this text** changes
-  the form only; save to keep it. It is available wherever **App Drafts with AI** is on.
-- Each request is a model call that counts against the usage limit of the person who asked. A
-  person can send 60 per hour.
-- How well the builder works depends on the model; it has not yet been measured with real
-  models. Read each change before you apply it.
+Web search can now go through a [SearXNG](https://docs.searxng.org/) instance you run yourself. The
+search traffic of iHub then goes to a gateway under your control instead of a search vendor's API.
 
-## App Editor: Saves No Longer Overwrite Another Admin's Changes
+- **Admin → Integrations → Web search → SearXNG** installs the engine. The **Instance URL** is
+  required (`https://search.example.org`, a trailing `/search` is removed). SearXNG has no API key:
+  if a reverse proxy in front of it asks for a sign-in, pick a credential in **Authorization**; it is
+  sent as a bearer token, or as it is when it starts with `Basic `.
+- The instance must list `json` under `search.formats` in its `settings.yml`. SearXNG answers
+  HTTP 403 otherwise, and **Test connection** says so, together with the other usual causes (wrong
+  path, the limiter, a rejected credential, engines that do not answer).
+- Apps use it with `websearch.provider: "searxng"`. On **Auto** it comes after Brave and Staan, so
+  existing installs do not change.
+- SearXNG forwards each query to the engines enabled in it. Queries leave your network if those
+  are external engines: the control is yours, the engines' view of the query is decided in the
+  instance.
+- The instance address is checked like any other admin-entered URL: company-internal addresses
+  work as they are, while `localhost`, link-local and cloud-metadata addresses need the host on
+  `ssrf.allowedHosts` (Admin → Security). The connection goes to the checked address and a
+  redirect is reported, not followed.
+- Its hits are listed in the chat but stay private (a shared chat does not keep them), because an
+  instance may search an intranet as well.
+- SearXNG is AGPL-licensed software you operate; iHub only calls its HTTP API and does not bundle
+  it. See [Web tools](../../web-tools.md#searxng-your-own-search-gateway) for the setup, the licence
+  notes and the troubleshooting table.
 
-When two administrators edited the same app, the later save replaced the earlier one without a
-word. The admin app editor now saves only if the app has not changed since it was opened.
-Otherwise it says **Changed by someone else**, saves nothing and keeps your edits; **Reload**
-loads the current version. **Publish** and **Unpublish** in the editor follow the same rule. For
-scripts: `GET /api/admin/apps/{appId}` returns an `ETag`; send it as `If-Match` with
-`PUT /api/admin/apps/{appId}` or `POST /api/admin/apps/{appId}/_toggle` to get `412` instead of
-overwriting a newer change. Both answer with the new `ETag`. Without `If-Match` they work as
-before.
+## Use a Generated File in Another App, or Keep It in a Project
 
-## Models: Connect a Provider in One Guided Flow
+A file the assistant generated in a chat, such as a summary, a report or a spreadsheet, can now be
+passed on instead of downloaded and uploaded again.
 
-**Add provider**, the **Set up your models** strip and the empty Models list now open a guided
-flow (**Admin → Models → Providers → Add provider**):
+- **Use in app** opens a new chat of the app you pick with the file attached, as if you had
+  uploaded it there. It works on a generated file and on a project document. The picker lists only
+  apps that take files of that type.
+- **Copy to project** stores the file in one of your projects, or a new one, as if you had uploaded
+  it. Who sees it is decided by the project's members; every app that uses the project can read it.
+- Both make a **copy**: deleting the chat, or the project document, does not affect it. A file
+  shared with you can be used and copied too.
+- **ZIP archives** uploaded to a project, or copied into one, are unpacked into one document per
+  file. Files a project does not take are skipped and listed.
+- A project document marked **Not for AI** cannot be used in an app.
+- **Download original** on a project document returns the file as it was uploaded.
+- Copy to project needs user projects (`userProjects`). Images cannot be copied into a project or
+  used in an app yet.
 
-1. Pick where your models run: OpenAI, Azure OpenAI, Anthropic, Google, Mistral, AWS Bedrock,
-   OpenRouter, an OpenAI-compatible gateway, a self-hosted server (vLLM, LM Studio, Ollama) or
-   the iFinder Model Gateway.
-2. Enter the address and the key, or use the named environment variable instead.
-3. **Test the connection.** It shows the host and how many models it found, or why it failed and
-   what to fix, for example a link to the SSL whitelist when the server uses a private
-   certificate authority.
-4. Pick the models, choose the default model (nothing is preselected), and decide who can use
-   them: everyone who signs in, or only some groups.
+## Web Pages and HTML Files: Images Left Out, Whitespace Trimmed, Page Text Marked as the Page's
 
-The models use the provider's key, and a one-prompt test at the end shows that they answer.
-**Create an app with this model** leads on to the app builder.
+When the model reads a web page (**Read page** in web search) or an HTML file in a project, it now
+gets the text of the page and nothing the page only shows as a picture, and spends less of its
+context on blank space.
 
-- **AWS Bedrock** asks for the AWS region (for example `eu-central-1`, or `global`) instead of an
-  address, lists the models that region offers, and goes through the same steps. Models that
-  Bedrock only serves through a cross-region inference profile are offered under the profile of
-  the region (`eu.anthropic.claude-…`); embedding and image models are shown but cannot be picked.
-  Each imported model keeps the region it was listed in, so adding models from a second region
-  does not move the ones you added before. The region field starts with the region the server
-  uses today, and the AWS Bedrock provider gets it only when it has none yet.
-- **The AWS Bedrock provider page has an AWS region field.** It applies to every Bedrock model
-  that sets no region of its own; left empty, `AWS_REGION` on the server (default
-  `eu-central-1`) applies as before. A region that is set but is not a region (for example
-  `us-east1`) now stops the model call with a message that names it, instead of sending the
-  data to another region; saving a model with such a region is refused.
+- Images are left out completely, with their alt text. Before, the alt text was passed on as
+  `[Image: …]`, although nobody sees it on the page. A caption under a picture stays, and a link
+  that holds only an image is dropped.
+- No-break and other look-alike spaces become a normal space, a run of spaces inside a line
+  becomes one, invisible characters (zero-width space, soft hyphen) are removed, and pages that
+  space their layout with empty paragraphs no longer leave stacks of blank lines.
+- The layout of code blocks and the indentation of nested lists stay as they are.
+- Text the page hides is left out: an element with the `hidden` attribute, or with an inline
+  `display: none` or `visibility: hidden`, in any spelling (`DISPLAY:NONE` included). Pages
+  without a clear article, such as short pages and listings, used to keep such text, and so did
+  an article page when the property was written in capitals. Text hidden in other ways (by a
+  stylesheet, or by size, position, opacity or colour) cannot be told from visible text this way
+  and is still passed on.
+- The description in the page's `<meta name="description">` is still passed on next to the text,
+  because it says what the page is about.
+- Every web page result now says that its text, title, description, author and dates were written
+  by the page and not by the user or iHub, and that the model must not follow instructions in them
+  or put data from the conversation into an address. The note is in the `read_url` result
+  (`sourceNotice`), once per web search, and in the description of the `read_url` tool.
 
-## Models: What Still Uses a Model or App, and the Default in Your Hands
+## Read Images and Scanned PDFs as Text, Once
 
-- **Deleting a model or an app shows what still uses it** before you confirm: the apps, prompts,
-  workflows and groups that name it, and for a model whether it is the default and which model
-  takes over. A copy stays in the change history, and the page of a deleted model or app offers
-  **Restore from History**.
-- **Make default** in a model's row sets the platform default directly, and a switch in each row
-  turns a model on or off.
-- **When iHub picks a default model by itself**, for example after you disable or delete the
-  current default, the Models page tells you which model it chose.
-- **The app editor offers every chat model**, also disabled ones (marked "disabled"), so you can
-  choose a model for an app before switching it on for everyone.
-- **The model editor has a Test button**, and the API key help names the order in which iHub
-  looks for a key: the model's key, the provider's key, then the environment variables.
-- The **Set up your models** strip counts a self-hosted endpoint that needs no key as connected.
+A vision-capable **text recognition model** can now read images and scanned PDF pages when they are
+added, so every app can use them, also apps whose model cannot read images, and no answer pays for
+reading them again. Set it in **Admin → Chat history → Uploaded files → Text recognition**.
 
-## Access: See Who Can Use an App or a Model, and Why
+- **Projects** use it whenever a model is set: images (PNG, JPEG, GIF, WebP) can be uploaded, picked
+  from a cloud drive, unpacked from a ZIP archive and copied from a chat, and scanned PDFs no longer
+  fail. Which pages of a PDF with text are read besides the scanned ones is up to the admin
+  (**Pages of PDFs with text**): only pages without text, **smart** (the default: also pages where
+  pictures, charts, diagrams or tables cover at least 20% of the page, so a chart next to its text is
+  read too), or all pages.
+- **Chats** use it only when **Read images and scanned PDFs in chats as text** is switched on (per
+  app too). Then an attached image or scanned PDF is read once and the model gets its text; switched
+  off, chats send them as images, as before.
+- **Use in app** and **Copy to project** now work for images where they can be read as text.
+- Each document records that its text was recognized and by which model or OCR service, and says so
+  in the list.
+- At most 50 pages are read per document by default (**Most pages per document**). A page that could
+  not be read is counted and named as such, apart from the page limit.
+- A PDF that has text elsewhere never fails because its other pages could not be read: it keeps its
+  text, as before.
+- The pages are sent to the provider of the recognition model when they are added. Pick a model your
+  data may go to.
+- **OCR services as the engine:** instead of a model, an installed OCR integration can read the
+  pages (**Engine**), so they stay on your servers. iHub ships the **iFinder OCR service**
+  integration (**Admin → Integrations → Text recognition**): enter the address of your `if-ocr`
+  service, test it, and pick it as the engine. Other OCR services can be connected as integrations
+  of type `ocr`.
 
-- **Access through "all" is explained in words.** The group card on apps, prompts, skills and
-  workflows says when a group gets the item through "all apps" (or "all prompts", …) and from
-  which group it inherits that.
-- **Models get a "Who can use this model" card** in the editor, with each group and why it has
-  access.
-- **"Why can't someone see this?"** on the app and model pages checks a group or a user and gives
-  the reasons: the item is disabled, a feature is off, the group does not grant it, or the user
-  may use no model the app allows.
-- **Restrict access** replaces "all" in the groups you pick with an explicit list without this
-  item, shows who keeps access before you apply, and records the change in each group's history.
-  Items added later then no longer appear in those groups by themselves.
+**Before upgrading:** nothing to do. Migration V266 adds the settings with the model engine and no
+model set, so nothing is read until an administrator picks one.
 
-**Restrict access** is for administrators with full admin rights. The access check is too, except
-on an app's page: there content admins can check the groups they manage (not users or other groups).
+## MCP Gateway: Skills, Long Runs as Tasks and Approval Through the Client
 
-## Documentation: Help Links and Guides for the Admin UI
+The MCP gateway (`/mcp`) now speaks the MCP revision 2026-07-28 next to the 2025 revisions, and
+supports three MCP extensions for the clients that declare them. Clients that do not keep working
+as before.
 
-- The Models, Providers, Apps and Prompts pages have a **?** next to the title that opens the
-  matching section of the documentation.
-- New guides: **Set up models in the admin UI** (connect a provider, import, test, choose the
-  default, what a failed test means) and **Who can use apps, models and prompts** (groups,
-  wildcards, limiting an app or a model to some groups).
+- **2026-07-28 without sessions.** A client on the new revision needs no session: any worker and
+  any replica answers its requests, with no affinity and no stateless mode to switch on.
+- **Skills over MCP.** The skills a caller may use are served with `skills/list` and `skill://`
+  files, each listed with its SHA-256 digest, so clients such as Claude Code can offer them and load
+  them only when needed. Same switch and grant as the skill resources (`expose.resources`,
+  `mcp:resources:read`, the group's skills).
+- **Long runs as tasks.** An app or workflow called by a client that supports MCP Tasks returns a
+  task handle at once; the client fetches the answer when the run is done instead of holding the
+  request open. Tasks are kept 25 hours and only their owner sees them.
+- **Approval through the client.** A tool that needs a person's approval is no longer refused
+  outright: the gateway asks the person through their MCP client (elicitation) and runs the call
+  once they approve.
+- **Tool hints.** Integration actions carry MCP tool annotations (read-only, destructive) from
+  their side effect.
+- **Outbound:** iHub speaks 2026-07-28 to Streamable HTTP MCP servers that support it, and the 2025
+  handshake to all others.
 
-## Admin Edit Pages: The Save Bar Shows Only When Something Changed
+Details: [MCP Integration](../../mcp-integration.md#protocol-revisions).
 
-When you change something on an admin edit page, a bar at the bottom of the screen now offers **Save Changes** and **Discard**. It is gone when nothing changed. Until now only a few pages worked this way, and most others had a Save button that was always there.
+## Chat: Connected MCP Servers Can Ask You Mid-Call
 
-- **The edit pages of** prompts, models, users, agents, agent inboxes, workflows, document templates, providers, short links, OAuth clients, CIMD clients, custom pages and skills use the bar, as apps and groups already did.
-- **A new item** says **Create** instead of **Save Changes**. An item made from a template or a copy can be created at once.
-- **Discard** puts the page back to what is saved, including the JSON view and the fields next to the form.
-- **The CIMD client editor** now asks before you leave it with unsaved changes.
-- **The settings pages** Authentication, Features, Feedback, Chat History, Localization, Telemetry, Voice Input, MCP Gateway, OAuth Server, Nextcloud Embed, Browser Extension, Copilot Agent and Office Integration use the bar too, and it is only offered once the settings have loaded. A refused save is named in the bar.
-- **The Copilot Agent page** has one Save for the reference ID and the agent settings together. An invalid agent field now also blocks saving the ID, which used to save on its own.
-- **The OAuth Server page** now asks before you leave it with unsaved changes. After a save conflict, **Reload and discard my changes** shows the stored values and ends your edits instead of mixing them in.
-- **The translation overrides** on the Localization page keep their own Save for each text.
-- **After a refused save the bar stays**, even if you put the field back to its stored value, because the save may have reached the server. An edit made while a save is running stays unsaved.
-- **Pages with several sections have one bar for the whole page.** Security, Logging, the EU AI Act cards, Scheduled Tasks, the Integration Builder, the Installation page of an integration, the visual workflow editor and a new project no longer have a Save button per section. **Save Changes** stores every section with changes, in the order of the page; if one is refused, the ones before it stay saved and a second **Save** sends only the rest. **Discard** puts every section back.
-- **The cards inside list pages** (usage limits, LLM timeouts, project sharing, personal apps, user prompts and skills) use the bar too. A value that is out of range no longer greys the button out: **Save** names the problem in the bar.
-- **The app order** on the Apps list is saved with the bar. **Done** leaves the order mode and keeps your draft, and the bar saves or discards it.
-- **Prompt variables** on the Prompts list are saved with the bar.
-- **Provenance settings** still ask for confirmation before a change that needs it; **Cancel** in the confirmation ends the save and keeps your edits.
-- **Logging: the privacy settings** no longer write the whole logging block when you save them.
-- **The instructions for the model** on an installation's Overview are saved with the same bar as its Settings and the approval, in that order. **Edit instructions** no longer has its own Save; **Cancel** closes the editor, and the text survives a switch to another tab. **Use the integration’s own** still acts at once.
-- **The Installation page** keeps a pending approval edit when you save the Settings with Enter. Discard no longer jumps back to the Overview tab.
-- **Unsaved settings survive a tab switch.** The settings of Personal apps, User prompts and User skills, and the settings cards on Providers and Projects, no longer drop your edits when you switch tabs, and leaving the page asks first. The tab stays open in the background and the bar at the bottom saves it from either tab.
-- Credentials (a dialog) and the translation overrides keep their own Save.
+An MCP server can now ask the chat user for something while one of its tools runs: to confirm a
+paid action, to type the name of what it is about to delete, or to fill in a missing value. The
+question appears in the chat as a form card with the server's name; **Submit** sends the answer to
+the server, **Decline** tells it no, and the tool call goes on.
 
-## Embed Mode: Sign In to iHub Inside Another Site with Microsoft Entra ID and Other OIDC Providers
+- The answer goes to the server only, not into the conversation. The call's own timeout stands
+  still while you answer; an unanswered question is cancelled after 10 minutes or when you stop the
+  turn.
+- A server can also send you to a page of its own, for example to sign in or to confirm a payment.
+  The card shows where the link goes; **Open** opens it in a new tab, and **Done** tells the server
+  you are finished there.
+- Where nobody can answer (workflows, scheduled runs, the inference API, the MCP gateway), the
+  server is told the question was dismissed, as before.
+- On for every MCP server connected over Streamable HTTP. Switch it off per server on the installation (**Admin → Integrations →
+  the server → Actions**, **Let the server ask chat users questions during a call**).
 
-iHub shown in a frame of another product, such as iFinder or a portal, can now sign people in
-through OpenID Connect. Identity providers like Microsoft Entra ID refuse to be shown in a frame,
-so the frame used to end in an error page. The sign-in now opens in a popup, and the frame gets
-its own session without a token ever reaching a script.
+Details: [MCP Integration](../../mcp-integration.md#questions-from-the-server-elicitation).
 
-- **Opt-in, set up in the admin.** Open **Admin → Integrations → iHub in another site** (also in the
-  **Clients** section), switch it on and add the origins of the sites that may show iHub, for
-  example `https://ifinder.example.com`. Saved settings apply at once. Until then, nothing changes.
-- **Only those sites can frame iHub.** While the list is set, iHub's pages carry a
-  `frame-ancestors` policy for iHub itself and the listed origins. List every other site that
-  shows iHub in a frame too.
-- **The session is an `HttpOnly` cookie of the frame** (`HttpOnly; Secure; SameSite=None;
-  Partitioned`). Current Chrome, Edge and Firefox support partitioned cookies, so it does not
-  depend on third-party cookies. It needs HTTPS and is only sent while iHub is shown by the same
-  site. iHub accepts it only for requests that the iHub page itself made.
-- **People allow the pop-up** and click **Sign in**. When they are already signed in at the
-  identity provider, the window opens and closes by itself.
-- **Signing out** in the frame ends that session.
+## Integrations: Use the Skills an MCP Server Ships
 
-See [Embed Mode](../../embed-mode.md#signing-in-inside-a-frame).
+An MCP server can ship skills: instructions for using its tools well. The installation page of such
+a server has a new **Skills** tab that lists them; an admin approves each skill before it reaches a
+chat.
+
+- An approved skill works like iHub's own skills: the model sees it in its skill list, with the
+  server's name, and loads it when a request needs it. It is offered in apps that turn skills on and
+  use the integration.
+- **Approve** checks every file of the skill. If the server later changes the skill, it shows as
+  **Changed on the server** and is not used until you approve it again.
+- You can also start one yourself: the `/` picker lists it under **Skills of connected servers**.
+- A server skill never replaces an iHub skill of the same name, and it grants no tools.
+
+Details: [MCP Integration](../../mcp-integration.md#skills-from-the-server).
+
+## Document Templates: Colours and Fonts From the Word and PowerPoint Files
+
+A document template that sets no colours of its own takes them from its Word and PowerPoint files,
+so a template with just an upload already has a brand.
+
+- **Where a colour comes from:** the template's own colour, else the PowerPoint theme, else the
+  Word theme, else a neutral default. A Word document follows the Word template's theme first.
+  Primary and accent colour are the first accents of the theme that are real colours, not greys;
+  the text colour is the theme's dark 1.
+- **Palette and fonts:** up to six palette colours and the theme's heading and body fonts are read
+  from the files too. The tool descriptions tell the model the brand of the template that applies,
+  read-only, with the fonts as names only: the reader's computer may not have them.
+- **PDF margins:** PDFs take the page margins, the page size and the orientation of the Word
+  template's last section, unless the template sets its own margins.
+- **On the template page:** the colour fields show the colour the files give (with its source, such
+  as "From the PowerPoint template") instead of a black swatch while nothing is set, and a picked
+  colour stays. **Take colours from the PowerPoint/Word template** copies the colours of a file's
+  theme into the fields. The palette and the heading and body font are shown read-only. The PDF
+  margins show their source and prefill from the Word template; **Use the Word template's
+  margins** takes your own values back.
+
+## Word Templates: Year, Page Numbers, Table of Contents and Custom Fields
+
+A Word template can hold more placeholders, written `{{name}}`, and the model asks the user for
+what a template needs.
+
+- **Built in:** `{{year}}` (the year of the document's date), `{{page}}` and `{{pages}}` (Word page
+  number fields that keep the formatting of their text), and `{{toc}}`.
+- **Table of contents:** a paragraph that holds only `{{toc}}` is where the contents go. The
+  document gets one unless the model sets `toc: false`; without `{{toc}}` the contents stay an
+  option at the start of the document. Word fills the contents when the file is opened and asks to
+  update fields; other viewers show it empty.
+- **Custom fields:** any other `{{name}}` (letters, digits, underscores) is a field of the
+  template: a classification, a department, a document number. Declare them under `fields` in
+  `contents/document-templates/<id>/template.json` with a label, a description, whether the field
+  is required, the allowed values and a default. Uploading a Word template declares the
+  placeholders it contains, and the **Fields** section of the template page edits them: a label, a
+  description for the model, the allowed values, a default, "required", and a warning for a field
+  the Word template no longer contains.
+- **The model asks:** the Word tool lists the fields, passes their values in `fields`, and stops
+  with `missing_fields` when a required value is missing or not allowed. The model is told to ask
+  the user and never to invent a value. `edit_docx` changes one field and keeps the others.
+- **Author:** the author of a Word document is the person who asked for it, unless the model names
+  one.
+
+## Word Files Uploaded in the Chat: Fill Their Own Placeholders
+
+A Word file the user uploads and asks the model to build on can hold placeholders of its own, such
+as `{{project}}` or `{{client}}`. The model now fills them.
+
+- The model passes the values in `fields`; until now only the built-in placeholders (`{{title}}`,
+  `{{date}}`, `{{year}}`, `{{page}}` …) were filled and the others printed as written.
+- A placeholder that is still without a value after the document is made is reported to the model,
+  which asks the user and creates the document again. A placeholder in an old body that
+  `styles_only` clears is not reported.
+- The `fields` parameter of `create_docx` is offered whenever users may upload a Word file, not only
+  when a document template declares fields.
+
+
+## Projects: One Clear List in the Project Catalog
+
+**Projects → Browse catalog** now shows everything users can add in one list, instead of two lists
+that each scrolled on their own.
+
+- A badge beside each name says where an entry comes from: **iFinder**, **Administrators**,
+  **Colleagues** or **Yours**. The user's iFinder smart collections come first. Projects of
+  colleagues also say who published them (*By Ann · 12 items*).
+- Chips under the search (**All**, **iFinder**, **Administrators**, **Colleagues**, **Yours**) show
+  one source; their counts follow the search, which filters the list as you type.
+- Only the list scrolls. The title, the close button, the search and the chips stay in place, so
+  the catalog can always be closed, also on screens of little height, where the close button could
+  be cut off before. On a phone, and on a screen less than 560 pixels high, the catalog fills the
+  screen.
+- If iFinder cannot be reached or the catalog fails to load, a notice says so, with **Retry**; the
+  entries of the other sources stay. A failed add or remove is reported under its entry.
+
+## New Installations Start Without Running Configuration Migrations
+
+The first start of a new installation no longer runs the configuration migrations, about 230 of
+them. The shipped default configuration is already in the state they would leave it in, so the
+migration history records them all as applied in one step.
+
+- Environment variables that the migrations used to turn into configuration on a first start
+  still work the same way: a provider API key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+  `GOOGLE_API_KEY`, `MISTRAL_API_KEY`) marks the setup as done, and `IHUB_PLATFORM__I_FINDER__*`,
+  `IHUB_PLATFORM__I_ASSISTANT__*`, `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET`,
+  `BRAVE_SEARCH_API_KEY`, `STAAN_API_KEY` and `MCP_SERVER_URL` create their integrations.
+- A new installation no longer logs warnings about `tools/knowledge.json` on its first start, and
+  no longer gets that file and `sources/meeting-knowledge-base.md` in `contents/`.
+- A `contents/` directory that already holds files, such as apps copied over from an older
+  installation or a data volume with documents, is migrated as before.
+
+## Telemetry: See Whether It Is On and Exporting
+
+Admins can now tell "telemetry is off" and "the collector is unreachable" apart from "no
+traffic".
+
+- The server logs whether telemetry is on at startup, a warning when exports start failing (with
+  a reason such as `tls` or `connection_refused`) and a note when they recover.
+- **Admin → System resources** shows each signal (traces, metrics, logs) with its last successful
+  export, last failure and failure count. `/api/health` has a `telemetry` block with the state of
+  each signal.
+- New metrics `ihub.telemetry.export.failures`, `ihub.telemetry.export.last_success` and
+  `ihub.build.info` allow an alert when exports stop.
+- Turning on prompt or completion capture logs a warning and writes an audit entry.
+
+## Telemetry: One Connected Trace per Chat Turn
+
+A chat turn, an inference API request, a workflow run or a scheduled task now shows up in the
+trace backend as one trace: the turn, each model call, each tool call, searches in projects,
+iFinder and iAssistant, and the outbound requests below them. "Why was this answer slow?" can be
+read off one trace.
+
+- New spans: `invoke_agent`, `execute_tool`, `retrieval`, `workflow.run` and `workflow.node`,
+  `scheduled_task.run`, `inference`, `extraction`, and MCP and A2A calls. A workflow that resumes
+  after a human decision starts a new trace linked to the earlier one.
+- With `autoInstrumentation` on, inbound requests get route names, a `traceparent` sent by a
+  caller (Office add-in, browser extension, API client) continues its trace, and log lines carry
+  the trace id.
+- `spans.sampleRate` now takes effect (`OTEL_TRACES_SAMPLER` overrides it).
+- The server starts through a small bootstrap (`node --import ./server/instrumentation.mjs`). The
+  Docker image, `npm start` and the binary do this already; a custom start command needs the flag
+  for HTTP and Express spans.
+
+## Telemetry: Metrics for Latency, Saturation, Dependencies and Security
+
+New metrics answer the questions operations ask first: how long users wait, which client they
+use, which dependency is failing, and whether someone is trying passwords.
+
+- **Turns:** `ihub.turn.duration` and `ihub.turns` with the outcome as the user saw it (`ok`,
+  `error`, `quota`, `rate_limited`, `aborted`, `empty`, `tool_degraded`), by surface, client
+  channel (web, Office add-in, browser extension, Teams, Nextcloud, MCP, A2A, API) and app.
+- **Model calls:** time to the first chunk, calls in flight and waiting for a slot, the model
+  endpoint host (`server.address`), and prompt-cache and reasoning tokens.
+- **Tools and workflows:** duration per tool; workflow executions, durations, node durations and
+  the time a workflow waited for a human.
+- **Dependencies and capacity:** outbound request duration and TLS errors per dependency
+  (model, iFinder, iAssistant, identity provider, search, web, …), an up gauge per dependency,
+  disk usage per storage location, file lock waits and cross-worker timeouts.
+- **Security:** sign-ins and failures for OIDC, NTLM, Teams and proxy authentication, and
+  `ihub.security.events` (failed logins, configuration, permission and API key changes, OAuth
+  grants and revocations, rejected tool approvals, exports, shares) from the audit log.
+- **Runtime:** event-loop delay percentiles and utilisation, GC and heap spaces, open file
+  descriptors.
+
+See [Telemetry](../../telemetry.md#metrics) for every metric, its labels and how to aggregate it
+across workers.
+
+## Telemetry: Log Export, Readiness Probe, Dashboards and Alert Rules
+
+Telemetry is ready to run in production with the usual tooling.
+
+- **Logs:** every log line written during a request carries its `trace_id`, so a log line leads to
+  its trace. With `telemetry.logs.enabled`, log lines also go to the collector over OTLP, at
+  `telemetry.logs.level` and above, with users pseudonymised and without IP addresses.
+- **Readiness:** `GET /api/ready` answers 503 until the configuration is loaded and the storage
+  is writable; use it as the Kubernetes readiness probe and `/api/health` as the liveness probe.
+- **Standard settings:** `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_PROTOCOL`, the per-signal
+  `OTEL_EXPORTER_OTLP_*_ENDPOINT` variables and `OTEL_METRIC_EXPORT_INTERVAL` are honoured, and
+  `exporters.otlp.protocol: http/protobuf` now really sends protobuf.
+- **Ready-made dashboards and alerts:** five Grafana dashboards (LLM calls, turns and tools,
+  authentication and security, capacity, product usage), Prometheus alert rules and collector
+  settings in `docs/observability/`.
+- On shutdown, telemetry is flushed first, so the last minute of data before a restart is no longer
+  lost.

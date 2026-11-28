@@ -1,15 +1,110 @@
 # Fixes — Unreleased
 
-## The Admin Area Is Fully Translated into German
+## App Conversation: Typing No Longer Jumps into the Test Chat
 
-The admin area is fully translated into German. Many labels, hints, breadcrumbs, dialogs and
-messages still appeared in English when the admin language was German, including the "History"
-button of the model editor and the user, group and authentication settings.
+When an app opened under **Edit with → Conversation**, the test chat beside it took the keyboard
+focus as soon as it had loaded. Text typed into "Tell the builder what to change" in the first
+moments then ended up in the test chat's message box. The test chat now leaves the focus in the
+builder's message box; **Restart** in the test chat still moves the focus to the test chat.
 
-- German text uses one term per concept, matching the admin navigation: "Anbieter" for model
-  providers, "Tool" for the functions a model calls, "Benutzer" for users.
-- These texts can now also be changed under **Admin → Customization → Localization**, which only
-  offers keys that exist in the built-in translations.
+## Windows Installations Before 5.6.2 Can Update in Place Again
+
+On Windows, `--update` and **Admin → Updates** of installations older than 5.6.2 reported "No
+binary available for platform: windows" and then "No download URL available for this platform",
+although a newer release existed. Their updater looks for a `-windows.tar.gz` archive, and the
+release only had `-win.zip`.
+
+- Every release now also carries `ihub-apps-v<version>-windows.tar.gz`, with the same files as
+  `-win.zip`. It is listed in the signed `checksums.sha256` like the other archives.
+- Before updating such an installation, back up `contents\`: the updater of those versions takes
+  no configuration snapshot and does not check signatures. It also leaves out files added after
+  it was written, such as `browser-extension\`, which stay missing until the next update, made
+  with 5.6.2 or later.
+- From 5.6.2 on, an installation updates from `-win.zip` and does not use the extra archive.
+
+## "Edit App" in the Chat Opens the Right Editor for Personal Apps
+
+In the chat of a personal app, **Edit App** opened the admin editor, which answered "Not found:
+app …" because it does not know personal apps. A person who is not an administrator did not
+get the button at all.
+
+- The button opens the personal editor (`/apps/<id>/edit`) for the owner of a personal app and
+  for everyone it is shared with as "Can edit", administrator or not.
+- Someone who may only use a personal app, or an administrator who has no edit right on it,
+  sees no button.
+- For an app of the company, nothing changes: administrators land in the admin editor.
+
+## PDFs Print the Title Once
+
+A PDF could show its title twice: on the cover page and again as the first heading of the text, or
+as the title and again as a first heading with a few more words ("Quarterly Report" and "Quarterly
+Report 2026").
+
+- A first heading that repeats the title is left out of the text when the title is on a cover page,
+  as it already was when the title sits above the text.
+- A first heading that only adds or drops words at the start or end of the title counts as the
+  title. When the heading is the longer one, its wording is printed once as the title.
+- A different first heading, and a heading further down, stay.
+
+
+## Chats With a Project Know Which Documents You Mean
+
+In a chat with a project attached, a request such as "summarize the documents" could get a question
+back about which documents were meant. The answer only used the project once the request said "the
+documents of the project".
+
+- The assistant now takes "the documents", "the files" and similar words as the documents of the
+  attached projects, unless the message names other documents or carries files of its own.
+- To summarize or compare all documents of a large project, it reads them from the project's
+  document list instead of answering from a few search hits.
+- The same applies to projects added to a prompt step of a workflow.
+
+## Windows: Startup No Longer Stops When a Virus Scanner Holds a Configuration File
+
+On Windows, startup could stop during the configuration migrations, most often on a fresh install,
+with an error like this:
+
+> Migration V233 (web_chat_inline_citations) failed: EPERM: operation not permitted, rename
+> '…\contents\.tmp_…' -> '…\contents\.migration-history.json'
+
+A virus scanner such as Microsoft Defender, the search indexer or a backup agent held the file
+open for a moment while iHub replaced it.
+
+- iHub now tries again for about a second when Windows reports a file as locked while it replaces
+  it. This covers the configuration files and the migration history, and also the usage
+  statistics, the results of tool jobs and files a migration moves.
+- When a migration ran but the history file cannot be written, the error now says so, and the
+  history no longer lists that migration as failed.
+
+## Usage Statistics No Longer Keep Outdated Numbers After Overlapping Rollups
+
+The usage statistics could show outdated numbers for an older day. This happened when two rollups of
+the usage records ran at the same time, for example the hourly one and one started from
+**Admin → Usage**, and the one that had read the older records finished last.
+
+- Rollups now run one after another. In each server process they run in the order they were
+  started; between the workers and instances of a cluster they wait for each other where the
+  storage provides a lock (the default file storage does, between the workers of one machine).
+- A rollup started while another is running waits for it and then runs itself, so it includes
+  the records that arrived in the meantime.
+
+## Telemetry: Safe to Turn On
+
+Turning telemetry on could send data where nobody configured it and expose secrets.
+
+- With spans off, or with the Prometheus exporter, traces and logs were still sent to
+  `localhost:4318`, outside the proxy and certificate settings. A signal that is off now sends
+  nothing.
+- OTLP exporter headers (bearer tokens, API keys) came back in clear text from the admin
+  configuration API and the change history. They are now stored encrypted and shown as
+  `***REDACTED***`.
+- The OIDC sign-in `code` and `state`, and `token` or `key` URL parameters, reached the trace
+  backend in HTTP spans. Query strings and exception messages are now removed before export.
+- With several workers, Prometheus answered each scrape from a random worker, so counters seemed
+  to reset. One endpoint now returns every worker's series.
+- Token and duration metrics lost their model and app labels, or disappeared, when spans were off
+  or sampled out. They are now recorded either way.
+- `service.version` was always `1.0.0` in Docker; it is now the installed version.
 
 ## Chat: A Long Answer Also Survives a Failed Status Check
 
@@ -27,90 +122,3 @@ expected." after five minutes, "A server error occurred. Please try again later.
   every language.
 
 No action is needed after the upgrade.
-
-## New Model, Prompt, Group and User Forms No Longer Open with Errors
-
-**Admin → Models → Add model** and **Admin → Prompts → Add prompt** opened with a red error box,
-a second list of the same errors and messages such as "id must be at least 1 characters", in
-English even in the German admin area. Required labels showed two asterisks. The forms for a new
-group and a new user also opened with errors.
-
-- A blank form shows no errors. A field says what is wrong once you leave it or change it, and the
-  first click on save lists every open point in one summary at the top, with links to the fields.
-- Messages are short instructions in the admin language, such as "Enter an ID." or "Use only
-  lowercase letters, numbers, dots, underscores and hyphens."
-- An ID that another model, prompt or group already uses is reported at the ID field while you
-  type. **Clone** of a model, prompt or workflow proposes the ID `<id>-copy` (or `<id>-copy-2`, …
-  when that one is taken) instead of an empty ID or an ID that already exists.
-- Required fields carry one asterisk; the prompt description is now marked as required, as the
-  server always required it.
-
-## Admin: Connection Errors Say What to Fix, and Failed Loads Are No Longer Empty Lists
-
-- **Model Test and Import models** show the upstream HTTP status, the host and the error code,
-  with a line on what to check: a rejected or missing key, a wrong URL path, a failure on the
-  endpoint itself, or a host that cannot be reached. An untrusted certificate (private CA or
-  self-signed) is named as such, with a link to the SSL whitelist under **Security**.
-- Testing a disabled model on a server that needs no key (vLLM, LM Studio) no longer fails with
-  "API key not found".
-- **A list that fails to load** (Providers, Apps, Models, Prompts, Agents) shows the error with
-  **Retry** and keeps what was already loaded, instead of "No … yet, create your first".
-
-## Admin: Visible Fields, Phone Layout and Labels
-
-- Form fields have a visible border, padding and background everywhere, in light and dark mode,
-  and every label is linked to its field. The provider pages use the same fields and buttons as
-  the rest of the admin.
-- On phones, the model and prompt editor headers are no longer hidden behind the form, the
-  Providers list keeps its actions on screen, and all Prompts tabs fit.
-- The Apps and Prompts lists show one **All Categories** chip and the category an item is listed
-  under instead of "N/A". Apps without a preferred model say **Default model**, and a prompt
-  linked to an app that no longer exists says so.
-- **Groups can be cloned** like models and prompts (without their external group mappings). A
-  cloned workflow keeps its name. The provider form no longer has the **Provider Enabled**
-  checkbox, which had no effect, and the Providers list no longer shows a **Disabled** badge for it.
-- A model save the server refuses brings its error into view.
-
-## Models Follow a Change of Their Provider's Base URL
-
-Changing a provider's **Base URL** under **Admin → Models → Providers** left its models on the
-old address: each model keeps its own **API URL**, built from the base URL when it was imported
-or connected, so chat requests still went to the old endpoint.
-
-- Saving a new base URL now moves every model linked to the provider whose **API URL** starts
-  with the old base URL to the new one; the rest of the URL is kept. Each moved model gets an
-  entry in its change history and in the audit log.
-- The provider page says how many linked models now use the new address and lists any linked
-  model it left alone because its **API URL** points elsewhere, with a link to change it.
-
-## Group Saves No Longer Overwrite Each Other
-
-When two administrators saved the same group at nearly the same time, or the **Connect a
-provider** flow granted its models to a group while someone edited it, one of the changes was
-lost without a word.
-
-- The group editor now saves only if the groups have not changed since it opened. Otherwise it
-  says **Changed by someone else**, saves nothing and keeps your edits; **Reload** loads the
-  current version.
-- The **Connect a provider** flow reads the groups again and retries once when another save got
-  there first, so it keeps the other change and still grants its models.
-- For scripts: `GET /api/admin/groups` returns an `ETag`; send it as `If-Match` with
-  `PUT /api/admin/groups/{groupId}` to get `412` instead of overwriting a newer change.
-
-## Chat: A Failed Model Call Says What Went Wrong
-
-When the endpoint of a model failed, the chat (and the **Test** panel of the app editor, which
-runs the same chat) only said "openai API service error" or showed a raw network error.
-
-- The chat now names the cause in the user's language: a certificate the iHub server does not
-  trust, a failure on the endpoint itself, a rejected or missing API key, a model the endpoint does
-  not offer, too many requests, an endpoint that cannot be reached or that answers too slowly.
-  Where only an administrator can fix it, users are asked to tell one; they never see the host
-  that was called.
-- The raw error text of the failure (such as `getaddrinfo ENOTFOUND llm.internal`, or the error
-  body the provider sent) no longer reaches users who are not administrators, neither in the chat
-  nor in the stored conversation. Administrators still see it while the chat is open; it is not
-  stored with the conversation, and the server log keeps it as before.
-- In the **Test** panel, administrators also see the HTTP status, the host and the error code with
-  a line on what to check, and for an untrusted certificate a link to the SSL settings under
-  **Security**, as in the model test.

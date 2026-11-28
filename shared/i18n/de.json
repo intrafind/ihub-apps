@@ -30,10 +30,20 @@
       "chatQuota": "In diesem Chat ist kein Platz mehr für gespeicherte Dateien; die Datei wird nur mit der Nachricht gesendet",
       "storageQuota": "Ihr Dateispeicher ist voll; die Datei wird nur mit der Nachricht gesendet",
       "fileTooLarge": "Zu groß zum Speichern; die Datei wird nur mit der Nachricht gesendet",
+      "proxyBodyLimit": "Zu groß für die Verbindung zu iHub, daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
       "unsupportedType": "Dieser Dateityp kann nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet",
       "unreadable": "Der Server konnte diese Datei nicht lesen und hat sie daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
       "scanRejected": "Vom Sicherheitsscan abgelehnt und daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
-      "notSaved": "Konnte nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet"
+      "notSaved": "Konnte nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet",
+      "recognition": {
+        "unavailable": "Die Texterkennung ist gerade nicht verfügbar; dieses Bild wird nicht gesendet",
+        "failed": "Der Text dieses Bildes konnte nicht erkannt werden; es wird nicht gesendet. Bitte versuchen Sie es später erneut",
+        "noText": "In diesem Bild wurde kein Text gefunden; es wird nicht gesendet",
+        "notSaved": "Konnte nicht im Chat gespeichert werden, daher wurde der Text nicht erkannt; dieses Bild wird nicht gesendet"
+      },
+      "ocrUnavailable": "Die Texterkennung ist gerade nicht verfügbar; die Datei wird nur mit der Nachricht gesendet",
+      "ocrFailed": "Der Text der gescannten Seiten konnte nicht erkannt werden; die Datei wird nur mit der Nachricht gesendet",
+      "ocrNoText": "Auf den gescannten Seiten wurde kein Text gefunden; die Datei wird nur mit der Nachricht gesendet"
     },
     "stored": "Im Chat gespeichert",
     "templateReady": "als Vorlage verwendbar",
@@ -52,7 +62,9 @@
       "audio": "Audio wird an das Modell gesendet",
       "truncated": "gekürzt",
       "textOnly": "nur der Text wird im Chat gespeichert",
-      "textServer": "Auf dem Server extrahierter Text: {{size}}"
+      "textServer": "Auf dem Server extrahierter Text: {{size}}",
+      "recognizing": "Der Text wird erkannt, sobald die Datei im Chat gespeichert ist",
+      "recognitionFailed": "Wird nicht mit der Nachricht gesendet"
     },
     "downloadDiscarded": "Die Originaldatei wird nicht mehr gespeichert; nur ihr Text bleibt erhalten.",
     "downloadFailed": "Der Download ist fehlgeschlagen. Bitte versuchen Sie es erneut."
@@ -651,6 +663,8 @@
     "chatStorageUnavailable": "Chats können gerade nicht gespeichert werden, daher wurde diese Nachricht nicht gesendet. Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihre Administration.",
     "clientHistoryNotAllowed": "Diese Seite ist veraltet. Laden Sie sie neu, um den Chat fortzusetzen.",
     "guestCookieMissing": "Dieser Chat kann nicht fortgesetzt werden, weil Ihr Browser für diese Website keine Cookies speichert. Erlauben Sie Cookies für diese Website, um Chats hier fortzusetzen.",
+    "requestTooLargeProxy": "Ihre Nachricht mit den Anhängen war zu groß und wurde abgewiesen, bevor sie iHub erreicht hat. Entfernen Sie einen Anhang oder verkleinern Sie ihn und versuchen Sie es erneut. Passiert das auch mit kleinen Dateien, wenden Sie sich an Ihre Administration: Der Reverse-Proxy vor iHub begrenzt die Größe einer Anfrage.",
+    "requestTooLargeServer": "Ihre Nachricht mit den Anhängen ist größer, als iHub annimmt. Entfernen Sie einen Anhang oder verkleinern Sie ihn und versuchen Sie es erneut.",
     "sessionExpiredReconnecting": "Sitzung abgelaufen. Verbindung zum Authentifizierungsanbieter wird wiederhergestellt...",
     "chunkLoadTitle": "Seite konnte nicht geladen werden",
     "chunkLoadDescription": "Eine benötigte Ressource konnte nicht geladen werden. Dies kann an einem Netzwerkproblem oder einem Anwendungsupdate liegen.",
@@ -886,7 +900,11 @@
       "sheets": "{{count}} Tabellenblätter",
       "open": "Öffnen",
       "share": "Teilen",
-      "shareNamed": "{{name}} teilen"
+      "shareNamed": "{{name}} teilen",
+      "moreNamed": "Weitere Aktionen für {{name}}",
+      "more": "Weitere Aktionen",
+      "useInApp": "In App verwenden…",
+      "copyToProject": "In Projekt kopieren…"
     },
     "readAloud": "Vorlesen",
     "readAloudLoading": "Audio wird geladen… Klicken zum Abbrechen",
@@ -1330,7 +1348,7 @@
           "serverTextOnly": "Nur den Text (der Server extrahiert ihn und verwirft die Datei)",
           "clientTextOnly": "Nur den Text, im Browser extrahiert (Dateien verlassen das Gerät nie)"
         },
-        "storageModeHelp": "Eine App kann dies in ihren Einstellungen überschreiben. Word-, PowerPoint-, Excel- und PDF-Dateien lassen sich nur als Vorlage verwenden oder ausfüllen, solange das Original gespeichert ist.",
+        "storageModeHelp": "Gilt auch für Dateien, die in Projekte hochgeladen werden. Eine App kann dies für ihre Chats überschreiben, nicht für Projekte. Word-, PowerPoint-, Excel- und PDF-Dateien lassen sich nur als Vorlage verwenden oder ausfüllen, solange das Original gespeichert ist.",
         "originalRetentionDays": "Originaldateien aufbewahren (Tage)",
         "originalRetentionDaysHelp": "Nach so vielen Tagen bleibt von einer Chat-Datei nur der Text, bis der Chat selbst gelöscht wird. An geplante Aufgaben angehängte Dateien bleiben, solange die Aufgabe existiert. 0 behält Originale, solange der Chat existiert.",
         "evict": "Platz schaffen durch Entfernen der ältesten Originale",
@@ -1348,7 +1366,35 @@
         "maxApiFiles": "Inference-API: Dateien pro Benutzer",
         "maxApiFilesHelp": "Die meisten Dateien, die ein Benutzer über die Inference-API (/v1/files) behalten darf. 0 hebt die Grenze auf.",
         "maxApiBytes": "Inference-API: Größe pro Benutzer",
-        "maxApiBytesHelp": "Alle Dateien, die ein Benutzer über die Inference-API behält, zusammen. 0 hebt die Grenze auf."
+        "maxApiBytesHelp": "Alle Dateien, die ein Benutzer über die Inference-API behält, zusammen. 0 hebt die Grenze auf.",
+        "ocr": {
+          "title": "Texterkennung",
+          "description": "Der Text eines Bildes (PNG, JPEG, GIF, WebP) oder der PDF-Seiten ohne Textebene wird einmalig beim Hochladen gelesen; jedes Modell arbeitet danach mit diesem Text. Projekte nutzen ihn, sobald eine Engine bereit ist; Chats nur, wenn es unten eingeschaltet ist. Die Bilder und Seiten werden beim Hochladen an die Engine gesendet: an den Anbieter des Modells oder an den OCR-Dienst.",
+          "modelId": "Texterkennungsmodell",
+          "off": "Aus",
+          "unavailable": "{{model}} (nicht verfügbar)",
+          "modelIdHelp": "Angeboten werden nur aktivierte Modelle, die Bilder lesen können. „Aus“ beendet die Texterkennung: Bilder werden dann abgelehnt und gescannte PDFs wie bisher behandelt.",
+          "maxPages": "Höchstens Seiten pro Dokument",
+          "maxPagesHelp": "Weitere Seiten werden nicht gelesen; das Dokument weist dann darauf hin, dass nur die ersten Seiten erkannt wurden. Jede Seite ist eine Anfrage an die Engine.",
+          "pages": "Seiten von PDFs mit Text",
+          "pagesScanned": "Nur Seiten ohne Text",
+          "pagesSmart": "Smart: auch Seiten mit großen Bildern oder Zeichnungen",
+          "pagesAll": "Alle Seiten",
+          "pagesHelp": "Seiten ohne Textebene werden immer gelesen. Eine Seite mit Text, die gelesen wird, erhält den erkannten Text anstelle ihres eigenen, sodass auch ein Diagramm neben dem Text gelesen wird; schlägt das Lesen fehl, behält die Seite ihren Text.",
+          "minFigurePercent": "Smart: Mindestanteil von Bildern oder Zeichnungen an einer Seite (%)",
+          "minFigurePercentHelp": "Eine Seite mit Text wird gelesen, wenn Bilder, Diagramme, Zeichnungen oder Tabellen mindestens diesen Anteil von ihr einnehmen. Ein Logo oder eine Linie nimmt wenige Prozent ein, ein Diagramm über die halbe Seite etwa 30 bis 50.",
+          "recognizeText": "Bilder und gescannte PDFs in Chats als Text lesen",
+          "recognizeTextHelp": "Ein Bild oder gescanntes PDF, das an einen Chat angehängt wird, wird dann mit seinem erkannten Text gespeichert, statt als Bild an das Chatmodell gesendet zu werden; so können es auch Modelle ohne Bildverständnis nutzen. Nicht, wo nur der im Browser extrahierte Text gespeichert wird. Eine App kann dies überschreiben.",
+          "recognizeTextNoModel": "Wählen Sie zuerst ein Texterkennungsmodell oder eine bereite OCR-Integration.",
+          "engine": "Engine",
+          "engineModel": "Ein Modell, das Bilder liest",
+          "engineOff": "{{name}} (ausgeschaltet)",
+          "engineHelp": "Eine OCR-Integration liest die Seiten auf ihren eigenen Servern statt eines Modells; eingerichtet wird sie unter Admin → Integrationen.",
+          "engineNone": "Um einen OCR-Dienst statt eines Modells zu nutzen, installieren Sie unter Admin → Integrationen eine OCR-Integration (etwa den iFinder-OCR-Dienst).",
+          "integrationsLink": "Integrationen öffnen",
+          "engineReady": "Bilder und gescannte Seiten gehen an {{name}}. Wie gut sie gelesen werden, bestimmen dessen eigene Einstellungen (Adresse, Sprachen).",
+          "engineNotReady": "Diese Integration ist ausgeschaltet oder nicht mehr installiert, daher wird nichts erkannt: Bilder werden abgelehnt und gescannte PDFs wie bisher behandelt."
+        }
       }
     },
     "voiceInput": {
@@ -3909,7 +3955,7 @@
         },
         "WebSearch": {
           "name": "Websuche",
-          "description": "Suchanfragen an Brave, Staan, Qwant und andere Suchmaschinen"
+          "description": "Suchanfragen an Brave, Staan, SearXNG und andere Suchmaschinen"
         },
         "McpClientManager": {
           "name": "MCP-Clients",
@@ -4052,17 +4098,18 @@
       "prometheusSettings": "Prometheus-Einstellungen",
       "promPort": "Port",
       "promHost": "Bind-Host",
-      "promHelp": "Metriken werden unter http://{host}:{port}/metrics zum Scrapen durch Prometheus bereitgestellt.",
+      "promHelp": "Metriken stehen unter http://{host}:{port}/metrics für Prometheus bereit. Der Endpunkt hat keine Authentifizierung: 127.0.0.1 hält ihn auf diesem Host; 0.0.0.0 nur hinter einer Firewall oder einer Kubernetes-NetworkPolicy setzen.",
       "signals": "Signale",
       "spans": "Spans senden (gen_ai.*-Attribute)",
       "metrics": "Metriken senden (Token-Nutzung, Laufzeiten, App-/Conversation-Counter, aktive Benutzer/Chats)",
       "events": "Gen-AI-Events senden (Prompts, Completions, Tool-Calls)",
-      "autoInstrumentation": "HTTP/Express/DNS/fs/net automatisch instrumentieren (Neustart erforderlich)",
+      "autoInstrumentation": "HTTP, fetch und Express automatisch instrumentieren; URLs werden ohne Query-String exportiert (Neustart erforderlich)",
       "privacy": "Inhalt & Datenschutz",
-      "privacyWarn": "Das Aufnehmen von Prompts und Completions kann personenbezogene oder sensible Daten erfassen. Standardmäßig deaktiviert.",
+      "privacyWarn": "Mit Prompts und Antworten wird Gesprächstext an das Trace-Backend exportiert. E-Mail-Adressen, Telefonnummern, IBANs und Schlüssel werden nach Möglichkeit geschwärzt, Namen und andere personenbezogene Daten nicht. In Produktion ausgeschaltet lassen; das Einschalten wird im Audit-Log festgehalten.",
       "includePrompts": "Prompt-Inhalt in Events aufnehmen",
       "includeCompletions": "Completion-Inhalt in Events aufnehmen",
-      "maxEventSize": "Maximale Event-Größe (Bytes)",
+      "maxEventSize": "Höchstzahl erfasster Zeichen (bis 4096)",
+      "maxEventSizeInvalid": "Die Höchstzahl erfasster Zeichen muss eine ganze Zahl von 1 bis 4096 sein.",
       "exportInterval": "Metrik-Export-Intervall (ms)",
       "activitySummary": "Aktivitäts-Zusammenfassung",
       "activitySummaryDescription": "Regelmäßiges Loggen der Anzahl unterschiedlicher aktiver Benutzer und Chats in einem rollierenden Zeitfenster. Die Werte werden außerdem als OpenTelemetry Observable Gauges ihub.active.users und ihub.active.chats bereitgestellt.",
@@ -4075,7 +4122,12 @@
       "refEnvHint": "Standard-OTEL_*-Umgebungsvariablen (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, ...) werden beim Start berücksichtigt.",
       "refMetricsHint": "Eigene iHub-Metriken: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.",
       "resource": "Telemetrie-Einstellungen",
-      "genAiConventions": "Semantische Konventionen von OpenTelemetry für Gen-AI:"
+      "genAiConventions": "Semantische Konventionen von OpenTelemetry für Gen-AI:",
+      "userIdMode": "Benutzer in Spans",
+      "userIdModePseudonymised": "Pseudonymisiert (empfohlen)",
+      "userIdModeOff": "Nicht erfassen",
+      "userIdModeClear": "Benutzerkennung im Klartext",
+      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern."
     },
     "systemResources": {
       "title": "Systemressourcen",
@@ -4157,6 +4209,27 @@
         "cachedChars": "Gecachter Text",
         "characters": "{{count}} Zeichen",
         "capacity": "Jeder Worker cacht höchstens {{chars}} Zeichen (etwa {{bytes}} Speicher). Die Summen oben addieren alle Worker seit deren Start."
+      },
+      "telemetry": {
+        "title": "Telemetrie",
+        "description": "Ob OpenTelemetry eingeschaltet ist und ob die letzten Exporte gelungen sind, aus Sicht des Serverprozesses, der geantwortet hat.",
+        "disabled": "Telemetrie ist ausgeschaltet. Unter „Telemetrie“ einschalten, um Traces und Metriken zu exportieren.",
+        "provider": "Exporter",
+        "signal": {
+          "traces": "Traces",
+          "metrics": "Metriken",
+          "logs": "Logs"
+        },
+        "state": {
+          "off": "Aus",
+          "pending": "Noch kein Export",
+          "ok": "Exportiert",
+          "failing": "Fehlgeschlagen"
+        },
+        "lastSuccess": "Zuletzt erfolgreich: {{time}}",
+        "lastFailure": "Zuletzt fehlgeschlagen: {{time}} ({{reason}})",
+        "failures": "{{count}} fehlgeschlagene Exporte seit dem Start",
+        "never": "nie"
       }
     },
     "storageAlert": {
@@ -4467,7 +4540,7 @@
         "websearchEnabled": "Websuche aktivieren",
         "websearchProvider": "Suchmaschine",
         "websearchProviderAuto": "Automatisch",
-        "websearchProviderDesc": "Modelle mit eigener Websuche (Google, OpenAI, Anthropic) suchen selbst, wenn „Native Suche verwenden“ an ist; dafür ist keine Suchmaschine nötig. Bei anderen Modellen nutzt die App diese Suchmaschine. „Automatisch“ nimmt die erste Suchmaschine, die der Benutzer nutzen darf: Brave, Staan, Qwant, dann jede weitere.",
+        "websearchProviderDesc": "Modelle mit eigener Websuche (Google, OpenAI, Anthropic) suchen selbst, wenn „Native Suche verwenden“ an ist; dafür ist keine Suchmaschine nötig. Bei anderen Modellen nutzt die App diese Suchmaschine. „Automatisch“ nimmt die erste Suchmaschine, die der Benutzer nutzen darf: Brave, Staan, SearXNG, dann jede weitere.",
         "websearchEngineDisabledOption": "{{name}} — deaktiviert",
         "websearchEngineMissingOption": "{{name}} — nicht installiert",
         "websearchEngineMissing": "Die Suchmaschine „{{engine}}“ ist nicht installiert. Die App sucht selbst, wo das Modell es kann, und bei anderen Modellen gar nicht. Installieren Sie sie unter Integrationen oder wählen Sie „Automatisch“.",
@@ -4970,7 +5043,12 @@
           "use": "Diesen Text verwenden",
           "close": "Schließen",
           "noChange": "Es wurde kein neuer Text vorgeschlagen."
-        }
+        },
+        "recognizeText": "Texterkennung in Chats",
+        "recognizeTextDefault": "Standard der Installation",
+        "recognizeTextOn": "An",
+        "recognizeTextOff": "Aus",
+        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung."
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -5347,7 +5425,14 @@
           "suggestions": "Sie könnte außerdem",
           "webSearch": "im Web suchen",
           "integration": "{{name}} verwenden",
-          "languageLabel": "Sprache: {{language}}"
+          "languageLabel": "Sprache: {{language}}",
+          "setting": {
+            "preferredModel": "das Modell {{model}} verwenden",
+            "models": "nur diese Modelle verwenden: {{models}}",
+            "modelsLocked": "immer das gewählte Modell verwenden, und nur diese Modelle: {{models}}",
+            "webSearchSettings": "mit höchstens {{pages}} Seiten pro Antwort recherchieren. {{guidance}}",
+            "projects": "diese Projekte verknüpfen: {{projects}}"
+          }
         },
         "field": {
           "name": "Name",
@@ -5358,14 +5443,29 @@
           "variables": "Was Benutzer zuerst ausfüllen",
           "starterPrompts": "Beispielfragen",
           "category": "Kategorie",
-          "look": "Aussehen"
+          "look": "Aussehen",
+          "greeting": "Begrüßung",
+          "inputMode": "Eingabezeile",
+          "preferredOutputFormat": "Antwortformat",
+          "startForm": "Startformular",
+          "variablesPanel": "Eingabebereich",
+          "autoStart": "Automatischer Start"
         },
         "line": {
           "required": "(Pflichtfeld)",
           "color": "Farbe {{value}}",
           "icon": "Symbol {{value}}",
           "default": "Vorgabe: {{value}}",
-          "typeBoolean": "Ja/Nein"
+          "typeBoolean": "Ja/Nein",
+          "rows_one": "{{count}} Zeile",
+          "rows_other": "{{count}} Zeilen",
+          "formatText": "Antworten als reiner Text",
+          "formatMarkdown": "Antworten als formatierter Text",
+          "startFormOn": "Ein Chat beginnt mit einem Formular {{label}}",
+          "startFormOff": "Ein Chat beginnt mit dem Eingabefeld",
+          "panelPinned": "Die Eingabefelder bleiben neben dem Chat geöffnet",
+          "panelCollapsed": "Die Eingabefelder klappen nach jeder Nachricht zu",
+          "autoStart": "Die App sendet die erste Nachricht selbst"
         },
         "warning": {
           "otherLanguages": "Nur der Text in dieser Sprache wurde geändert. Die anderen Sprachen bleiben, wie sie waren.",
@@ -5569,7 +5669,9 @@
         "description": "Beschreibung",
         "descriptionHelp": "Was diese Installation enthält – für Administratoren und, wo die Integration sie liest (ein Personenverzeichnis), für das Modell: sagen, was enthalten ist und wonach gesucht wird.",
         "alwaysInstalledHelp": "Diese Integration ist immer installiert und aktiv; schalten Sie stattdessen unten einzelne Aktionen ab.",
-        "onePerLine": "Ein Eintrag pro Zeile"
+        "onePerLine": "Ein Eintrag pro Zeile",
+        "elicitation": "Dem Server erlauben, Chat-Nutzern während eines Aufrufs Fragen zu stellen",
+        "elicitationHelp": "Der Server kann während eines Tool-Aufrufs um eine Bestätigung oder einen fehlenden Wert bitten oder den Benutzer auf eine eigene Seite schicken; der Chat zeigt das an. Nur für Server, die über Streamable HTTP verbunden sind. Aus: Dem Server wird das nicht angeboten, und er arbeitet ohne Rückfrage weiter."
       },
       "connections": {
         "title": "Verbundene Benutzer",
@@ -5670,7 +5772,8 @@
         "tabs": {
           "overview": "Überblick",
           "settings": "Einstellungen",
-          "releases": "Versionen"
+          "releases": "Versionen",
+          "skills": "Skills"
         },
         "remove": "Entfernen",
         "definitionMissing": "Die Definition „{{definition}}“ dieser Installation ist nicht geladen: Sie bietet keine Aktionen und lässt sich nicht bearbeiten. Installieren Sie die Definition erneut aus dem Marketplace oder entfernen Sie die Installation.",
@@ -5745,7 +5848,9 @@
         "endpoint": "Endpunkt",
         "secretSet": "gesetzt",
         "secretNotSet": "nicht gesetzt",
-        "noKeyNeeded": "kein Schlüssel nötig",
+        "instanceUrl": "Instanz",
+        "serviceUrl": "Dienst-URL",
+        "authorization": "Autorisierung",
         "yes": "ja",
         "no": "nein",
         "choices": {
@@ -5786,6 +5891,10 @@
           "title": "Speicheranbieter",
           "description": "Cloud-Speicher, aus denen Benutzer im Chat und in Projekten Dateien durchsuchen und anhängen."
         },
+        "ocr": {
+          "title": "Texterkennung",
+          "description": "OCR-Dienste, die hochgeladene Bilder und gescannte PDF-Seiten lesen; die Auswahl erfolgt unter Chatverlauf → Texterkennung."
+        },
         "mcp": {
           "title": "MCP-Server",
           "description": "Server des Model Context Protocol; ihre Tools sind die Aktionen."
@@ -5822,14 +5931,14 @@
         },
         "webSearch": {
           "engineSection": "Suchmaschine",
-          "engineSectionHelp": "Apps mit eingeschalteter Websuche nutzen diese Suchmaschine, wenn sie sie nennen, oder bei „Automatisch“, wenn sie die erste Suchmaschine ist, die ein Benutzer nutzen darf (Brave, Staan, Qwant, dann jede weitere). Modelle mit eigener Websuche brauchen keine Suchmaschine.",
+          "engineSectionHelp": "Apps mit eingeschalteter Websuche nutzen diese Suchmaschine, wenn sie sie nennen, oder bei „Automatisch“, wenn sie die erste Suchmaschine ist, die ein Benutzer nutzen darf (Brave, Staan, SearXNG, dann jede weitere). Modelle mit eigener Websuche brauchen keine Suchmaschine.",
           "apiKey": "API-Schlüssel",
           "apiKeyHelp": "Ein Zugangsdaten-Eintrag vom Typ Secret mit dem API-Schlüssel von {{engine}}. Anlegen unter Admin → Integrationen → Zugangsdaten.",
           "envFallback": "Ohne Zugangsdaten nutzt der Server die Umgebungsvariable {{env}}, wenn sie gesetzt ist. Ausgewählte Zugangsdaten haben immer Vorrang.",
           "noKeyNeeded": "{{engine}} braucht keinen API-Schlüssel.",
-          "egressHint": "Qwant sperrt viele IP-Adressen von Rechenzentren. „Verbindung testen“ zeigt, ob Qwant diesem Server antwortet.",
+          "searxngHint": "SearXNG hat keinen API-Schlüssel. Die Instanz muss json unter search.formats in ihrer settings.yml aufführen, sonst antwortet sie mit HTTP 403. SearXNG leitet jede Anfrage an die in ihm aktivierten Suchmaschinen weiter; welche das sind, wird dort entschieden, nicht in iHub. „Verbindung testen“ prüft die URL und die JSON-Ausgabe.",
           "testResults": "Test der Suchmaschine",
-          "testHelp": "Der Test prüft den API-Schlüssel der Werte oben (ungespeichert) und führt eine echte Suche von diesem Server aus."
+          "testHelp": "Der Test prüft den API-Schlüssel oder die Instanz-URL der Werte oben (ungespeichert) und führt eine echte Suche von diesem Server aus."
         },
         "ifinder": {
           "privateKey": "Privater Schlüssel",
@@ -6581,6 +6690,36 @@
           "declined": "Abgelehnt",
           "fulfilled": "Installiert"
         }
+      },
+      "skills": {
+        "intro": "Skills sind Anleitungen, die der Server mitliefert, damit seine Tools gut genutzt werden. Ein Skill erreicht Chats erst, wenn Sie ihn hier freigeben, und nur in Apps, die Skills einschalten und diese Integration nutzen. Ändert der Server einen freigegebenen Skill, wird er nicht mehr geladen, bis Sie ihn erneut freigeben.",
+        "unsupported": "Dieser Server bietet keine Skills an.",
+        "connectFirst": "Bei diesem Server meldet sich jeder Benutzer selbst an. Verbinden Sie Ihr eigenes Konto, um seine Skills zu sehen.",
+        "none": "Der Server bietet keine Skills an.",
+        "files_one": "{{count}} Datei, {{size}}",
+        "files_other": "{{count}} Dateien, {{size}}",
+        "approvedAt": "Freigegeben am {{date}}",
+        "approve": "Freigeben",
+        "approveAgain": "Erneut freigeben",
+        "revoke": "Freigabe entziehen",
+        "status": {
+          "approved": "Freigegeben",
+          "changed": "Auf dem Server geändert",
+          "missing": "Nicht mehr angeboten",
+          "notApprovable": "Nicht freigebbar",
+          "available": "Nicht freigegeben"
+        },
+        "reason": {
+          "duplicateName": "Der Server bietet mehrere Skills mit diesem Namen an.",
+          "dynamic": "Der Server nennt die Dateien dieses Skills nicht, daher können sie nicht geprüft werden.",
+          "exceedsLimits": "Der Skill ist größer, als eine Freigabe fassen kann: mehr als 512 Dateien oder eine Dateiadresse über 2.048 Zeichen.",
+          "invalidName": "Der Name des Skills folgt nicht den Namensregeln für Skills."
+        },
+        "loading": "Skills werden geladen…",
+        "loadingFile": "Datei wird gelesen…",
+        "binaryFile": "Keine Textdatei.",
+        "truncated": "Nur der Anfang der Datei wird angezeigt.",
+        "changedSinceListed": "Der Server hat diesen Skill geändert, seit die Liste geladen wurde. Prüfen Sie ihn erneut, bevor Sie ihn freigeben."
       }
     },
     "sidebar": {
@@ -8589,68 +8728,36 @@
         "description": "Beschreibung",
         "enabled": "Aktiviert",
         "default": "Standardvorlage – gilt für jede App, die keine eigene Vorlage festlegt",
-        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Farben und Schriften festlegen und Logo, Briefpapier und Office-Vorlagen hochladen.",
-        "brand": "Marke",
-        "brandHelp": "Farben, Schriften und Logo für alle Formate. Eine Word- oder PowerPoint-Vorlage weiter unten hat für ihr Format Vorrang.",
+        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word- und PowerPoint-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
+        "brand": "Firma und Marke",
+        "brandHelp": "Wird in Diagrammen, Tabellen, PDFs und Webseiten und für den Platzhalter {{company}} verwendet. Farben und Schriften werden aus den Designs der Word- und PowerPoint-Vorlagen gelesen; legen Sie hier nur eine Farbe fest, wenn Sie sie überschreiben wollen.",
         "primaryColor": "Primärfarbe",
         "accentColor": "Akzentfarbe",
         "textColor": "Textfarbe",
         "headingFont": "Schrift für Überschriften",
-        "fontHelp": "„sans“, „serif“, eine hochgeladene Schrift oder eine Schrift, die auf Ihren Rechnern installiert ist (Word, PowerPoint).",
         "bodyFont": "Schrift für Fließtext",
-        "fontSize": "Textgröße (pt)",
         "companyName": "Firmenname",
-        "companyHelp": "Autor von Dokumenten ohne eigenen Autor und {company} in Kopf- und Fußzeilen.",
-        "fonts": "Schriften für PDFs",
-        "fontsHelp": "PDFs betten ihre Schriften ein. Laden Sie Ihre Hausschriften als .ttf oder .otf hoch (eine Datei je Schnitt) und verwenden Sie den Familiennamen oben. Word- und PowerPoint-Dateien nennen die Schrift nur; sie muss auf den Rechnern installiert sein, die sie öffnen. Prüfen Sie, ob Ihre Schriftlizenz das Einbetten erlaubt.",
-        "page": "Seite, Kopf- und Fußzeile",
-        "pageHelp": "Für PDF- und Word-Dokumente ohne Word-Vorlage. Platzhalter: {title}, {date}, {page}, {pages}, {company}. Eine leere Kopf- oder Fußzeile bedeutet: keine.",
-        "pageSize": "Seitenformat",
-        "notSet": "Nicht festgelegt",
-        "orientation": "Ausrichtung",
-        "portrait": "Hochformat",
-        "landscape": "Querformat",
+        "companyHelp": "Autor von Dokumenten ohne eigenen Autor, der Platzhalter {{company}} und die Fußzeile von PDFs.",
         "margins": "Ränder (pt)",
-        "marginsHelp": "Links, oben, rechts, unten. Mit Briefpapier den Text von Logo und Adressblock fernhalten.",
+        "marginsHelp": "Links, oben, rechts, unten, in Punkt. Sie halten den Text eines PDFs vom Seitenrand fern.",
         "marginLeft": "Links",
         "marginTop": "Oben",
         "marginRight": "Rechts",
         "marginBottom": "Unten",
-        "header": "Kopfzeile",
-        "footer": "Fußzeile",
-        "logoPosition": "Logo in der Kopfzeile",
-        "logoRight": "Rechts",
-        "logoLeft": "Links",
-        "logoNone": "Keins",
-        "logoWidth": "Logobreite (pt)",
-        "pageNumbers": "Seitenzahlen",
-        "coverLogo": "Logo auf Deckblättern",
-        "pdf": "PDF",
-        "pdfHelp": "Ein Briefpapier-PDF wird unter jede Seite gedruckt: seine erste Seite unter die erste Seite eines Dokuments, das Briefpapier für Folgeseiten (oder seine zweite Seite) unter die übrigen.",
-        "theme": "Grundgestaltung",
-        "word": "Word",
-        "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen und Seiteneinstellungen werden übernommen; der Inhalt wird an einem Absatz eingefügt, der nur {{content}} enthält, sonst nach dem Text der Vorlage. {{fields}} werden ausgefüllt.",
-        "powerpoint": "PowerPoint",
-        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, sodass Titel, Text, Schriften, Farben und Logos daraus stammen; Beispielfolien in der Datei werden nicht übernommen. Ohne Vorlage werden die Folien aus der Marke oben gestaltet.",
-        "aspectRatio": "Folienformat",
-        "aspectRatioHelp": "Ohne PowerPoint-Vorlage.",
-        "slideFooter": "Fußzeile der Folien",
-        "slideNumbers": "Foliennummern",
+        "word": "Word-Vorlage",
+        "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen (Logo, Briefpapier, Seitenzahlen), Seiteneinrichtung und ihr Design werden verwendet. Schreiben Sie {{placeholders}} hinein, wo Text eingesetzt werden soll.",
+        "powerpoint": "PowerPoint-Vorlage",
+        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen. Ohne Vorlage entstehen Folien in den Markenfarben.",
         "preview": "Vorschau",
         "previewHelp": "Beispieldokumente mit der gespeicherten Vorlage. Offene Änderungen werden vorher gespeichert.",
-        "themes": {
-          "default": "Standard",
-          "professional": "Professionell",
-          "minimal": "Minimal"
-        }
+        "marginsOwn": "Hier festgelegt.",
+        "marginsFromWord": "Ränder der Word-Vorlage verwenden",
+        "marginsDefault": "Standardränder verwenden",
+        "fields": "Felder",
+        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer."
       },
       "files": {
         "uploaded": "„{{name}}“ hochgeladen.",
-        "logo": "Logo",
-        "logoHelp": "PNG (mit Transparenz) oder JPEG, mindestens 600 Pixel breit.",
-        "logoPreview": "Logo-Vorschau",
-        "letterhead": "Briefpapier (erste Seite)",
-        "letterheadFollowing": "Briefpapier (Folgeseiten)",
         "wordTemplate": "Word-Vorlage",
         "powerpointTemplate": "PowerPoint-Vorlage",
         "none": "Keine Datei",
@@ -8659,22 +8766,21 @@
         "removeNamed": "{{name}} entfernen"
       },
       "title": "Dokumentvorlagen",
-      "fonts": {
-        "newFamily": "Neue Schriftfamilie",
-        "normal": "Normal",
-        "bold": "Fett",
-        "italics": "Kursiv",
-        "bolditalics": "Fett kursiv"
-      },
       "word": {
-        "placeholders": "Platzhalter: {{list}}",
-        "noPlaceholders": "Keine Platzhalter.",
-        "noHeadings": "Die Vorlage definiert Überschrift 1–3 nicht; Überschriften verwenden die Schriften und Farben ihres Designs."
+        "noHeadings": "Die Vorlage definiert Überschrift 1–3 nicht; Überschriften verwenden die Schriften und Farben ihres Designs.",
+        "contentHere": "Der Inhalt steht dort, wo die Vorlage {{content}} hat.",
+        "contentAfter": "Es gibt keinen Platzhalter {{content}}: Der Inhalt steht nach dem Text der Vorlage. Setzen Sie {{content}} in einen eigenen Absatz, um die Stelle zu wählen.",
+        "tocHere": "Ein Inhaltsverzeichnis steht dort, wo die Vorlage {{toc}} hat.",
+        "tocNone": "Kein Platzhalter {{toc}}: Ein gewünschtes Inhaltsverzeichnis steht am Anfang des Inhalts. Setzen Sie {{toc}} in einen eigenen Absatz, um die Stelle zu wählen.",
+        "builtIn": "Eingebaute Platzhalter: {{list}}",
+        "noBuiltIn": "Keine eingebauten Platzhalter.",
+        "fieldsFound": "Felder: {{list}}",
+        "noFields": "Keine eigenen Felder.",
+        "page": "Seite: {{width}} × {{height}} pt, {{layout}}.",
+        "landscape": "Querformat",
+        "portrait": "Hochformat"
       },
       "pptx": {
-        "layouts": "Layouts für jede Folienart",
-        "layoutsHelp": "Nach den Layouttypen gewählt; ändern Sie eine Wahl, wenn sie nicht passt. Folienformat: {{size}}.",
-        "automatic": "Automatisch ({{name}})",
         "kinds": {
           "title": "Titelfolie",
           "section": "Abschnitt",
@@ -8683,41 +8789,8 @@
           "titleOnly": "Nur Titel",
           "blank": "Leer"
         },
-        "slots": {
-          "title": "Textfelder",
-          "help": "Textplatzhalter Ihrer Layouts, die Folien neben Titel und Inhalt füllen können, zum Beispiel ein Label über dem Titel. Das Modell erfährt, welche Felder es gibt, wo sie sitzen und wie viel Text passt. Ein Platzhalter mit dem Namen \"Kicker\" oder \"Lead\" ist ohne weitere Einrichtung ein Feld.",
-          "foundIn": "gefunden in: {{layouts}}",
-          "placeholder": "Platzhalter in den Layouts",
-          "placeholderHelp": "Der Name des Platzhalters in PowerPoint (Ansicht → Auswahlbereich), ohne Beachtung der Groß-/Kleinschreibung.",
-          "ifMissing": "In einem Layout ohne dieses Feld",
-          "drop": "Text weglassen",
-          "text": "Erster Absatz des Folientextes",
-          "description": "Was hineingehört ({{language}})",
-          "descriptionHelp": "Das Modell liest dies, um zu wissen, was in das Feld gehört.",
-          "notFound": "Noch kein Layout hat einen Platzhalter mit diesem Namen. Speichern und die Vorlage hochladen oder den Namen prüfen.",
-          "remove": "Feld entfernen",
-          "newId": "ID des neuen Feldes",
-          "add": "Feld hinzufügen",
-          "newIdHelp": "Buchstaben und Ziffern, beginnend mit einem Buchstaben, etwa \"presenter\" oder \"chapter\".",
-          "suggestionsTitle": "In Ihrer Vorlage gefunden",
-          "suggestionsHelp": "Kleine Textplatzhalter mit eigenem Namen. Fügen Sie die hinzu, die Folien füllen können sollen.",
-          "suggestionDetail": "{{position}}, etwa {{chars}} Zeichen, in: {{layouts}}",
-          "addSuggestion": "Als Feld hinzufügen",
-          "positions": {
-            "above-title": "über dem Titel",
-            "below-title": "unter dem Titel",
-            "top-left": "oben links",
-            "top-centre": "oben mittig",
-            "top-right": "oben rechts",
-            "middle-left": "Mitte links",
-            "middle-centre": "Mitte",
-            "middle-right": "Mitte rechts",
-            "bottom-left": "unten links",
-            "bottom-centre": "unten mittig",
-            "bottom-right": "unten rechts"
-          },
-          "limit": "Höchstens {{max}} Felder."
-        }
+        "found": "{{count}} Layouts, Folienformat {{size}}. iHub wählt das Layout jeder Folienart selbst:",
+        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}."
       },
       "preview": {
         "show": "PDF-Seite anzeigen",
@@ -8727,11 +8800,9 @@
         "alt": "Erste Seite eines Beispiel-PDFs"
       },
       "parts": {
-        "logo": "Logo",
-        "fonts": "Schriften",
-        "letterhead": "Briefpapier",
         "word": "Word-Vorlage",
-        "powerpoint": "PowerPoint-Vorlage"
+        "powerpoint": "PowerPoint-Vorlage",
+        "fields": "{{count}} Felder"
       },
       "list": {
         "deleted": "„{{name}}“ gelöscht.",
@@ -8744,16 +8815,49 @@
         "deleteTitle": "Vorlage löschen",
         "deleteConfirm": "„{{name}}“ und ihre Dateien löschen? Apps, die sie verwenden, nutzen dann die Standardvorlage."
       },
-      "subtitle": "Ihr Corporate Design für die PDF-, Word- und PowerPoint-Dateien, die iHub erstellt: Farben, Schriften, Logo, Briefpapier und Ihre eigenen Word- und PowerPoint-Vorlagen. Die Standardvorlage gilt überall; eine App kann eine eigene Vorlage verwenden.",
+      "subtitle": "Ihr Corporate Design für die PDF-, Word- und PowerPoint-Dateien, die iHub erstellt: Ihre eigenen Word- und PowerPoint-Vorlagen, der Firmenname, die Markenfarben und die Felder Ihrer Dokumente. Die Standardvorlage gilt überall; eine App kann eine eigene Vorlage verwenden.",
       "errors": {
         "id": "1–64 Kleinbuchstaben, Ziffern und „-“, beginnend mit einem Buchstaben oder einer Ziffer.",
         "reservedId": "Diese ID ist reserviert; bitte eine andere wählen.",
         "name": "Geben Sie der Vorlage einen Namen.",
         "color": "Hexadezimale Farbe wie #e30613 verwenden.",
-        "slotPlaceholder": "Platzhalter für das Feld \"{{id}}\" angeben.",
-        "slotCount": "Höchstens {{max}} Felder.",
-        "slotPlaceholderLength": "Der Platzhaltername ist zu lang (höchstens {{max}} Zeichen).",
-        "slotDuplicate": "Ein anderes Feld verwendet diesen Platzhalter schon."
+        "margins": "Geben Sie alle vier Ränder an, zwischen {{min}} und {{max}} Punkt.",
+        "fieldCount": "Höchstens {{max}} Felder.",
+        "fieldOptionTwice": "Ein erlaubter Wert steht doppelt in der Liste.",
+        "fieldDefault": "Der Standardwert muss einer der erlaubten Werte sein."
+      },
+      "sources": {
+        "template": "Auf dieser Seite festgelegt",
+        "powerpoint": "Aus der PowerPoint-Vorlage",
+        "word": "Aus der Word-Vorlage",
+        "default": "Neutraler Standard"
+      },
+      "brand": {
+        "noColours": "Die Datei „{{file}}“ hat keine Designfarben, die sich übernehmen ließen.",
+        "taken": "Farben aus „{{file}}“ übernommen. Speichern Sie, um sie zu behalten.",
+        "takeFromPowerpoint": "Farben aus der PowerPoint-Vorlage übernehmen",
+        "takeFromWord": "Farben aus der Word-Vorlage übernehmen",
+        "palette": "Palette und Schriften",
+        "derivedHelp": "Aus den Vorlagen gelesen und dem Modell mitgeteilt; hier nicht änderbar. Diagramme nutzen die Palette. Angezeigt wird die gespeicherte Vorlage.",
+        "busy": "Die Farben werden noch aus der Datei gelesen. Speichern Sie gleich noch einmal."
+      },
+      "fields": {
+        "notInWord": "Die Word-Vorlage enthält den Platzhalter {{placeholder}} nicht mehr. Entfernen Sie das Feld oder fügen Sie den Platzhalter der Word-Vorlage hinzu.",
+        "label": "Bezeichnung",
+        "labelHelp": "Wonach die Nutzerin oder der Nutzer gefragt wird, zum Beispiel „Klassifizierung“.",
+        "description": "Beschreibung",
+        "descriptionHelp": "Wird dem Modell mitgeteilt, damit es weiß, was ins Feld gehört.",
+        "options": "Erlaubte Werte",
+        "optionsHelp": "Ein Wert pro Zeile. Leer: beliebiger Text ist erlaubt.",
+        "default": "Standardwert",
+        "required": "Pflichtfeld: Das Modell fragt nach, wenn kein Wert vorliegt",
+        "remove": "Feld entfernen",
+        "none": "Keine Felder. Ein {{example}} in der Word-Vorlage, das kein eingebauter Platzhalter ist, wird beim Hochladen der Vorlage zu einem Feld.",
+        "newName": "Neues Feld",
+        "add": "Feld hinzufügen",
+        "nameInvalid": "Zuerst ein Buchstabe, dann Buchstaben, Ziffern oder „_“ (bis zu 32 Zeichen).",
+        "nameBuiltIn": "„{{name}}“ ist ein eingebauter Platzhalter und kann kein Feld sein.",
+        "nameTaken": "Dieses Feld gibt es schon."
       }
     },
     "integrationReleases": {
@@ -10128,7 +10232,10 @@
         "noInstallations": "Es ist kein angebundenes System installiert.",
         "noActions": "Keine Funktionen",
         "unblock": "Wieder einschalten",
-        "invalidMaxApps": "Geben Sie eine ganze Zahl für das Limit an Apps pro Benutzer ein (0 bedeutet kein Limit)."
+        "invalidMaxApps": "Geben Sie eine ganze Zahl für das Limit an Apps pro Benutzer ein (0 bedeutet kein Limit).",
+        "pageReads": "Höchstzahl der Seiten, die eine App pro Antwort öffnen darf",
+        "pageReadsHelp": "Gilt, wo die Websuche erlaubt ist: Autorinnen und Autoren können festlegen, wie viele Seiten die App für eine Antwort öffnet, höchstens bis zu dieser Zahl. Der Standard der Plattform ist 5.",
+        "invalidPageReads": "Geben Sie eine ganze Zahl von 1 bis 50 ein."
       },
       "groups": {
         "userApps": "Persönliche Apps",
@@ -10144,7 +10251,8 @@
       },
       "capability": {
         "model": "Ein gewähltes KI-Modell",
-        "upload": "Dateien"
+        "upload": "Dateien",
+        "projects": "Projekte"
       },
       "empty": "Noch keine persönlichen Apps.",
       "noMatch": "Keine persönliche App passt.",
@@ -12330,7 +12438,8 @@
       "shared": "Mit mir geteilt",
       "skills": "Skills",
       "mySkills": "Meine Skills",
-      "sharedSkills": "Geteilte Skills"
+      "sharedSkills": "Geteilte Skills",
+      "serverSkills": "Skills verbundener Server"
     },
     "history": {
       "current": "aktuell",
@@ -13022,7 +13131,9 @@
       "linkFromAppsDetail": "Gehört zu einer Ihrer Apps",
       "nothingToAdd": "Diese Art von Eintrag ist hier nicht verfügbar.",
       "ifinderProfile": "Suchen in",
-      "crawlOtherHosts": "Dateien auf anderen Websites einbeziehen"
+      "crawlOtherHosts": "Dateien auf anderen Websites einbeziehen",
+      "archiveHint": "Ein ZIP-Archiv wird entpackt: Jede unterstützte Datei darin wird ein Dokument.",
+      "recognitionHint": "Der Text von Bildern und gescannten PDF-Seiten wird beim Hinzufügen erkannt: Die Seiten werden dazu an den Anbieter des Texterkennungsmodells gesendet."
     },
     "chatBar": {
       "inProject": "Im Projekt: {{name}}",
@@ -13097,7 +13208,8 @@
       "ifinderWritePartial": "iFinder meldete einen Fehler, nachdem ein Teil der Änderung durchgelaufen war: {{done}} erledigt, {{not}} nicht. Laden Sie die Collection neu und versuchen Sie es erneut.",
       "ifinderWriteNone": "iFinder meldete einen Fehler, es wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
       "ifinderWriteUnknown": "iFinder hat nicht geantwortet, es ist daher nicht bekannt, ob die Änderung durchgelaufen ist. Laden Sie die Collection neu, um es zu sehen.",
-      "kindNotAllowed": "Eine Smart Collection aus iFinder enthält nur iFinder-Dokumente."
+      "kindNotAllowed": "Eine Smart Collection aus iFinder enthält nur iFinder-Dokumente.",
+      "downloadNotSaved": "Die Datei ist angekommen, aber der Browser hat sie nicht gespeichert. Bitte versuchen Sie es erneut."
     },
     "form": {
       "description": "Beschreibung",
@@ -13125,7 +13237,9 @@
         "transfer": "Verschieben oder kopieren nach…",
         "openInIFinder": "In iFinder öffnen",
         "edit": "Bearbeiten",
-        "schedule": "Aktualisierung"
+        "schedule": "Aktualisierung",
+        "downloadOriginal": "Original herunterladen",
+        "useInApp": "In App verwenden…"
       },
       "add": "Dokumente hinzufügen",
       "columns": {
@@ -13144,7 +13258,10 @@
         "scanRejected": "Vom Virenscanner abgelehnt.",
         "sourceForbidden": "Verbinden Sie die Integration erneut; das Dokument konnte mit Ihrem Konto nicht gelesen werden.",
         "sourceGone": "Das Quelldokument wurde entfernt.",
-        "unsupportedType": "Dieser Dateityp wird nicht unterstützt."
+        "unsupportedType": "Dieser Dateityp wird nicht unterstützt.",
+        "ocrUnavailable": "Die Texterkennung ist gerade nicht verfügbar, daher konnte der Text dieses Bildes oder Scans nicht gelesen werden. Wenden Sie sich an einen Administrator oder laden Sie eine Datei mit Textebene hoch.",
+        "ocrFailed": "Der Text dieses Bildes oder Scans konnte nicht erkannt werden. Laden Sie die Datei später erneut hoch.",
+        "ocrNoText": "In diesem Bild oder Scan wurde kein Text gefunden."
       },
       "full": "Dieses Projekt enthält so viele Elemente wie erlaubt.",
       "pinItem": "{{name}} anheften",
@@ -13258,7 +13375,10 @@
       "pickedFrom": "Ausgewählt aus {{site}}",
       "snapshot": "Text vom {{date}}",
       "uploaded": "Hochgeladen",
-      "linkedFrom": "Verknüpft aus {{project}}"
+      "linkedFrom": "Verknüpft aus {{project}}",
+      "fromArchive": "Aus {{archive}}",
+      "fromChat": "Aus einem Chat",
+      "fromShare": "Aus einer geteilten Datei"
     },
     "roles": {
       "admin": "Aus einer App",
@@ -13391,12 +13511,10 @@
       "dialogTitle": "Projektkatalog",
       "dialogHint": "Projekte, die ihre Besitzer oder die Administratoren für alle veröffentlicht haben: Fügen Sie eines zu Ihren Projekten hinzu, um es in Ihren Chats zu nutzen. Wer es veröffentlicht hat, hält es aktuell.",
       "search": "Katalog durchsuchen",
-      "noMatches": "Kein veröffentlichtes Projekt passt.",
       "empty": "Noch nichts veröffentlicht.",
       "byOwner": "Von {{name}}",
       "byAdmins": "Von den Administratoren",
       "inYourList": "In Ihren Projekten",
-      "removeNamed": "{{name}} aus meinen Projekten entfernen",
       "addNamed": "{{name}} zu meinen Projekten hinzufügen",
       "added": "Hinzugefügt",
       "addShort": "Hinzufügen",
@@ -13404,12 +13522,26 @@
       "publishedOffHint": "Veröffentlicht, aber der Katalog ist ausgeschaltet: Niemand findet oder nutzt es über den Katalog, bis ein Administrator ihn wieder einschaltet.",
       "adminAddedHint": "Sie haben dieses Projekt zu Ihren Projekten hinzugefügt; die Administratoren halten es aktuell. „Neuer Chat“ startet einen Chat mit angehängtem Projekt, und die Chat-Eingabe bietet es an.",
       "adminNotAddedHint": "Die Administratoren haben dieses Projekt für alle bereitgestellt. Fügen Sie es zu Ihren Projekten hinzu, um es in Ihrer Liste und in der Chat-Eingabe zu finden.",
-      "publishedTitle": "Veröffentlichte Projekte",
-      "collectionsTitle": "Ihre iFinder Smart Collections",
       "collectionsHint": "Fügen Sie eine Collection zu Ihren Projekten hinzu, um mit ihr zu chatten, mit eigener Standard-App und eigenen Anweisungen. Ihre Dokumente bleiben in iFinder.",
       "collectionsUnavailable": "iFinder ist nicht erreichbar, daher fehlen Ihre Smart Collections in dieser Liste.",
-      "noCollectionMatches": "Keine Smart Collection passt.",
-      "noCollections": "Sie haben keine Smart Collections in iFinder."
+      "noCollections": "Sie haben keine Smart Collections in iFinder.",
+      "addedRemoveNamed": "Hinzugefügt: {{name}} aus meinen Projekten entfernen",
+      "resultCount_one": "{{count}} Ergebnis",
+      "resultCount_other": "{{count}} Ergebnisse",
+      "filterLabel": "Anzeigen",
+      "howItWorks": "So funktioniert das Hinzufügen",
+      "noMatchesQuery": "Nichts passt zu „{{query}}“.",
+      "noMatchesFilter": "Nichts passt zu diesem Filter.",
+      "clearFilters": "Suche und Filter zurücksetzen",
+      "emptyAll": "Noch nichts veröffentlicht, und Sie haben keine Smart Collections in iFinder.",
+      "chips": {
+        "all": "Alle",
+        "admin": "Administratoren",
+        "colleagues": "Kollegen",
+        "ifinder": "iFinder",
+        "yours": "Eigene"
+      },
+      "collectionsLoading": "Ihre iFinder Smart Collections werden geladen…"
     },
     "picker": {
       "search": "Projekte durchsuchen",
@@ -13490,6 +13622,37 @@
       "refreshingNotice_other": "{{count}} veraltete Dokumente werden aktualisiert. Antworten verwenden bis dahin den gespeicherten Text.",
       "outdatedNotice_one": "{{count}} Dokument ist veraltet. Es wird aktualisiert, sobald das Projekt das nächste Mal in einem Chat oder einer Suche genutzt wird; Antworten verwenden bis dahin den gespeicherten Text.",
       "outdatedNotice_other": "{{count}} Dokumente sind veraltet. Sie werden aktualisiert, sobald das Projekt das nächste Mal in einem Chat oder einer Suche genutzt wird; Antworten verwenden bis dahin den gespeicherten Text."
+    },
+    "import": {
+      "title": "In Projekt kopieren",
+      "subtitle": "Eine Kopie von „{{name}}“ wird dem Projekt als Dokument hinzugefügt. Sie bleibt dort, auch wenn dieser Chat gelöscht wird.",
+      "loading": "Ihre Projekte werden geladen…",
+      "noProjects": "Sie haben kein Projekt, dem Sie Dokumente hinzufügen können. Bitten Sie den Eigentümer eines Projekts, Sie zum Bearbeiter zu machen.",
+      "choose": "Projekt",
+      "newProject": "Neues Projekt",
+      "newProjectName": "Name des neuen Projekts",
+      "newProjectHint": "Es bleibt privat, bis Sie es teilen.",
+      "nameRequired": "Geben Sie einen Namen für das neue Projekt ein.",
+      "nameTooLong": "Der Name ist zu lang.",
+      "whoSees": "Wer es sieht: {{audience}}",
+      "skippedEntry": "{{name}}: {{reason}}",
+      "copying": "Wird kopiert…",
+      "submit": "Kopieren",
+      "addedTo_one": "{{count}} Dokument zu {{project}} hinzugefügt.",
+      "addedTo_other": "{{count}} Dokumente zu {{project}} hinzugefügt.",
+      "added_one": "{{count}} Dokument hinzugefügt.",
+      "added_other": "{{count}} Dokumente hinzugefügt.",
+      "skipped_one": "{{count}} übersprungen:",
+      "skipped_other": "{{count}} übersprungen:",
+      "openProject": "Projekt öffnen",
+      "audience": {
+        "everyone": "Alle angemeldeten Personen",
+        "catalog": "Alle angemeldeten Personen (im Katalog veröffentlicht)",
+        "members_one": "Geteilt mit {{count}} Person oder Gruppe",
+        "members_other": "Geteilt mit {{count}} Personen oder Gruppen",
+        "private": "Nur Sie"
+      },
+      "doneTitle": "In das Projekt kopiert"
     }
   },
   "integrationScopes": {
@@ -13598,7 +13761,9 @@
     "pageNotFound": "Diese Datei wurde nicht gefunden.",
     "promptRequest": "Das Artefakt möchte im Chat fragen:",
     "promptSend": "Senden",
-    "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist."
+    "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist.",
+    "useInApp": "In App verwenden…",
+    "copyToProject": "In Projekt kopieren…"
   },
   "chatFiles": {
     "deleted": "{{name}} wurde gelöscht.",
@@ -13858,6 +14023,12 @@
     "INVALID_REASON": "Die Begründung muss ein Text sein.",
     "REASON_TOO_LONG": "Die Begründung ist zu lang.",
     "INTEGRATION_NOT_FOUND": "Die Integration wurde nicht gefunden.",
+    "SKILLS_NOT_SUPPORTED": "Diese Integration bietet keine Skills an.",
+    "SERVER_SKILL_NOT_FOUND": "Der Server bietet diesen Skill nicht an.",
+    "SKILL_NOT_APPROVABLE": "Dieser Skill kann nicht freigegeben werden.",
+    "SKILL_UNREADABLE": "Die Dateien des Skills konnten nicht vom Server gelesen werden.",
+    "SKILL_LISTING_CHANGED": "Der Skill hat sich auf dem Server geändert, seit er angezeigt wurde. Prüfen Sie ihn erneut.",
+    "INVALID_SKILL_APPROVAL": "Die Freigabe des Skills ist ungültig.",
     "INTEGRATION_NOT_CONFIGURED": "Die Integration ist nicht konfiguriert.",
     "INTEGRATION_NOT_GRANTED": "Sie dürfen diese Integration nicht verwenden.",
     "DOCUMENT_DETAILS_UNAVAILABLE": "Diese Integration hat keine Details zu ihren Dokumenten.",
@@ -14032,7 +14203,10 @@
     "QUOTA_USER_APPS": "Die Obergrenze für persönliche Apps ist erreicht.",
     "QUOTA_USER_APP_OFFERS": "Zu viele offene Angebote.",
     "USER_APP_CAPABILITY_DENIED": "Die App kann das nicht nutzen. Entfernen Sie es und speichern Sie erneut.",
-    "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu."
+    "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
+    "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
+    "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
+    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -14229,7 +14403,19 @@
         "integrations": "Angebundene Systeme",
         "approvalHelp": "Wenn jemand anderes Ihre App nutzt, fragt sie diese Person vor jedem Schritt in einem angebundenen System. In Ihren eigenen Chats fragt sie, bevor sie etwas ändert.",
         "gone": "{{capability}} steht für Ihre Apps nicht mehr zur Verfügung. Die App läuft ohne.",
-        "remove": "Entfernen"
+        "remove": "Entfernen",
+        "modelsTitle": "Modelle, die genutzt werden dürfen",
+        "modelsHelp": "Haken Sie die Modelle an, auf die die App beschränkt ist. Ohne Haken sind alle Modelle erlaubt, die eine Person nutzen darf. Wer keines der angehakten Modelle nutzen darf, kann nicht mit der App chatten.",
+        "modelsLock": "Immer das KI-Modell oben nutzen und die Modellauswahl ausblenden",
+        "modelsLockNeedsModel": "Wählen Sie zuerst oben ein KI-Modell.",
+        "pageReads": "Seiten, die die App pro Antwort öffnen darf",
+        "pageReadsHelp": "Höchstens {{max}}. Leer nutzt den Standard der Installation.",
+        "researchGuidance": "Wie die App recherchieren soll",
+        "researchGuidanceHelp": "Ein bis zwei Sätze, die den Anweisungen hinzugefügt werden, solange die Websuche an ist.",
+        "projectsTitle": "Projekte, aus denen die App antwortet",
+        "projectsHelp": "Höchstens {{max}}. Wer die App nutzt, erhält Dokumente nur aus den Projekten, die die Person selbst nutzen darf; wer kein Mitglied ist, erhält nichts daraus.",
+        "projectsNone": "Sie haben noch kein Projekt.",
+        "projectsError": "Die Liste Ihrer Projekte konnte nicht geladen werden."
       },
       "conflict": "Jemand anderes hat diese App geändert. Laden Sie neu, um die Änderungen zu sehen.",
       "readOnly": {
@@ -14252,7 +14438,9 @@
         "model": "Das gewählte KI-Modell",
         "upload": "Datei-Upload",
         "webSearch": "Websuche",
-        "skills": "Skills"
+        "skills": "Skills",
+        "models": "Die gewählte Liste der KI-Modelle",
+        "project": "Das verknüpfte Projekt"
       },
       "saveFirst": "Speichern Sie zuerst Ihre Änderungen",
       "instructionsDesc": "Sagen Sie der KI, was ihre Aufgabe ist und wie sie antworten soll. Sie liest das vor jedem Chat. Personen, mit denen Sie die App teilen, können es lesen. (Auch System-Prompt genannt.)",
@@ -14260,7 +14448,21 @@
         "model": "das gewählte KI-Modell",
         "upload": "den Datei-Upload",
         "webSearch": "die Websuche",
-        "skills": "Skills"
+        "skills": "Skills",
+        "models": "die gewählte Liste der KI-Modelle",
+        "project": "das verknüpfte Projekt"
+      },
+      "advanced": {
+        "title": "Erweitert",
+        "intro": "Wie der Chat aussieht und beginnt. Nichts davon gibt der App ein Werkzeug oder Zugriff auf mehr Daten.",
+        "greetingTitle": "Begrüßung: Titel",
+        "greetingHelp": "Wird im leeren Chat angezeigt, in der Sprache der Person, die chattet. Eine Sprache braucht einen Titel und einen Untertitel.",
+        "greetingSubtitle": "Begrüßung: Untertitel",
+        "formatMarkdown": "Formatierter Text",
+        "formatText": "Nur Text",
+        "autoStartHelp": "Die App sendet die erste Nachricht selbst und spricht damit zuerst. Öffnet jemand anderes Ihre App, zählt diese erste Antwort auf das eigene Nutzungslimit dieser Person.",
+        "invalidRows": "Die Zeilen der Eingabe müssen eine ganze Zahl von 1 bis {{max}} sein oder leer bleiben.",
+        "invalidPageReads": "Die Anzahl der zu lesenden Seiten muss eine ganze Zahl von 1 bis {{max}} sein oder leer bleiben."
       }
     },
     "share": {
@@ -14305,12 +14507,14 @@
         "skills": "die Skills nutzen: {{list}}",
         "skillsNone": "Skills nutzen",
         "integration": "{{name}}: {{actions}}",
-        "none": "im Chat antworten, sonst nichts"
+        "none": "im Chat antworten, sonst nichts",
+        "project": "aus dem Projekt {{name}} antworten"
       },
       "tool": {
         "webSearch": "die Websuche",
         "skills": "Skills",
-        "integrations": "ein angebundenes System"
+        "integrations": "ein angebundenes System",
+        "projects": "ein Projekt"
       },
       "droppedItem": "{{name}} ({{reason}})",
       "reason": {
@@ -14318,7 +14522,8 @@
         "ownerMayNot": "der Besitzer darf es nicht nutzen",
         "youMayNot": "Sie dürfen es nicht nutzen",
         "ownerInactive": "das Konto des Besitzers ist inaktiv",
-        "ownerStale": "die Rechte des Besitzers sind veraltet"
+        "ownerStale": "die Rechte des Besitzers sind veraltet",
+        "userProject": "ein persönliches Projekt bleibt bei der Person; bitten Sie eine Administration um ein Unternehmensprojekt"
       }
     },
     "transfer": {
@@ -14386,5 +14591,49 @@
       "share": "Sie dürfen persönliche Apps nicht teilen.",
       "ownerMayNotShare": "Der Besitzer dieser App darf sie nicht teilen, deshalb kann sie nicht geteilt werden."
     }
+  },
+  "useInApp": {
+    "title": "In App verwenden",
+    "subtitle": "Ein neuer Chat der gewählten App beginnt mit einer Kopie von „{{name}}“ als Anhang.",
+    "search": "Apps durchsuchen",
+    "loading": "Apps werden geladen…",
+    "loadFailed": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+    "noApps": "Keine Ihrer Apps nimmt diese Art von Datei an.",
+    "noMatch": "Keine App passt zu Ihrer Suche.",
+    "attach": {
+      "modelCannot": "Die Datei konnte nicht angehängt werden: Das gewählte Modell kann diese Art von Datei nicht verarbeiten.",
+      "noServerFiles": "Das Dokument konnte nicht angehängt werden: Diese Installation speichert keine Chat-Dateien.",
+      "refused": "Die Datei konnte nicht angehängt werden: {{detail}}",
+      "failed": "Die Datei konnte nicht angehängt werden. Bitte versuchen Sie es erneut."
+    }
+  },
+  "mcpElicitation": {
+    "title": "{{server}} fragt",
+    "titleUnknown": "Ein verbundenes System fragt",
+    "notice": "Ihre Antwort geht an {{server}}, nicht in die Unterhaltung. Die Anfrage wartet, bis Sie antworten.",
+    "theServer": "den Server",
+    "choose": "Auswählen…",
+    "submit": "Senden",
+    "decline": "Ablehnen",
+    "required": "Pflichtfeld",
+    "invalid": "Bitte prüfen Sie diesen Wert",
+    "sent": "Antwort an {{server}} gesendet.",
+    "declined": "Sie haben abgelehnt. {{server}} wurde abgesagt.",
+    "failed": "Die Antwort konnte nicht gesendet werden.",
+    "pageHost": "Öffnet {{host}}",
+    "pageNotice": "Prüfen Sie die Adresse, bevor Sie sie öffnen. iHub öffnet nichts von selbst und sendet nichts an die Seite.",
+    "pageOpen": "{{host}} öffnen",
+    "pageOpenAgain": "Erneut öffnen",
+    "pageOpened": "Schließen Sie den Vorgang auf {{host}} ab, kommen Sie dann hierher zurück und klicken Sie auf Fertig.",
+    "pageDone": "Fertig",
+    "pageSent": "{{server}} wurde mitgeteilt, dass Sie fertig sind.",
+    "pageUnsafe": "iHub öffnet diese Adresse nicht."
+  },
+  "textRecognition": {
+    "recognized": "Text erkannt",
+    "recognizedPages": "Text aus {{count}} Seite(n) erkannt",
+    "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
+    "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
+    "recognizedBy": "Erkannt von {{model}}"
   }
 }
