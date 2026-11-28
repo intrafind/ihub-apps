@@ -255,6 +255,13 @@ function htmlParts(html) {
 /** What a tag shows in running text: nothing for inline markup, else a space. */
 const tagText = name => (INLINE_ELEMENTS.has(name) ? '' : ' ');
 
+/**
+ * What a tag or a comment shows in running text: a tag as `tagText`; a comment, a declaration or
+ * a processing instruction nothing, as the viewer shows none of them (`sub<!-- x -->-task` reads
+ * "sub-task").
+ */
+const partText = part => (part?.tag ? tagText(part.tag) : part?.other ? '' : ' ');
+
 /** The code element an inline HTML token opens (`<code>`), or undefined. */
 function opensCode(token) {
   if (token.type !== 'html') return undefined;
@@ -273,7 +280,7 @@ function closes(token, name) {
  * The text of inline tokens as a reader sees it: link and emphasis text without their markup,
  * no link targets, character references decoded. Inline code and an HTML code element
  * (`<code>…</code>`) become `CODE`, or, with `keepCode`, their own words. Inline HTML such as
- * `<span>` adds nothing; other tags, comments, line breaks and checkboxes stand for a space.
+ * `<span>` and a comment add nothing; other tags, line breaks and checkboxes stand for a space.
  */
 function inlineText(tokens = [], { keepCode = false } = {}) {
   let out = '';
@@ -294,7 +301,7 @@ function inlineText(tokens = [], { keepCode = false } = {}) {
         break;
       case 'html': {
         const [part] = htmlParts(token.text);
-        out += part?.tag ? tagText(part.tag) : ' ';
+        out += partText(part);
         break;
       }
       case 'checkbox':
@@ -328,7 +335,7 @@ function htmlBlockTexts(html) {
     if (part.tag && BLOCK_ELEMENTS.has(part.tag)) texts.push('');
     else if (part.text !== undefined) texts[texts.length - 1] += decodeReferences(part.text);
     else if (part.code !== undefined) texts[texts.length - 1] += CODE;
-    else texts[texts.length - 1] += part.tag ? tagText(part.tag) : ' ';
+    else texts[texts.length - 1] += partText(part);
   }
   return texts;
 }
@@ -977,6 +984,16 @@ describe('the wording lint itself', () => {
     }
     for (const text of ['A sub<br>task.', 'A sub<br/>-task.', 'A sub<div>task</div>.']) {
       expect([text, found(text)]).toEqual([text, {}]);
+    }
+  });
+
+  test('reads an HTML comment in prose as the viewer shows it: nothing', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    for (const text of ['A sub<!-- x -->-task.', '<p>A sub<!-- x -->-task</p>']) {
+      expect([text, findHits(words, { docs: [['p.md', page(text)]] })]).toEqual([
+        text,
+        { 'sub-task': ['docs:p.md#Page'] }
+      ]);
     }
   });
 
