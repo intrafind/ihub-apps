@@ -225,6 +225,57 @@ describe('the route check itself', () => {
     expect(pageProblem('/apps', wrapped)).toBeNull();
   });
 
+  test('reads only the returns of a component, not those of functions nested in it', () => {
+    const nested = routesInSource(`
+      function Declared() {
+        function helper() { return <Page />; }
+        return <Navigate to="/apps" />;
+      }
+      function Mapped({ items }) {
+        items.forEach(function each() { return <Page />; });
+        items.map(item => { return <Page />; });
+        return <Navigate to="/apps" />;
+      }
+      function Outer({ allowed }) {
+        function helper() { return null; }
+        if (allowed) return <Page />;
+        return <Navigate to="/" />;
+      }
+      const App = () => (
+        <Routes>
+          <Route path="declared" element={<Declared />} />
+          <Route path="mapped" element={<Mapped />} />
+          <Route path="outer" element={<Outer />} />
+        </Routes>
+      );
+    `);
+    expect(pageProblem('/declared', nested)).toBe('/declared: redirects to /apps');
+    expect(pageProblem('/mapped', nested)).toBe('/mapped: redirects to /apps');
+    expect(pageProblem('/outer', nested)).toBeNull();
+  });
+
+  test('unwraps an element past JSX comments, not past a child that renders something', () => {
+    const commented = routesInSource(`
+      const Legacy = () => <Navigate to="/apps" />;
+      const App = () => (
+        <Routes>
+          <Route
+            path="commented"
+            element={
+              <SetupCheck>
+                {/* the old address */}
+                <Legacy />
+              </SetupCheck>
+            }
+          />
+          <Route path="shown" element={<SetupCheck>{banner}<Legacy /></SetupCheck>} />
+        </Routes>
+      );
+    `);
+    expect(pageProblem('/commented', commented)).toBe('/commented: redirects to /apps');
+    expect(pageProblem('/shown', commented)).toBeNull();
+  });
+
   test('reads the root route of client/src/App.jsx as the redirect it is', () => {
     expect(pageProblem('/', appRoutes())).toBe('/: redirects to (computed)');
   });
