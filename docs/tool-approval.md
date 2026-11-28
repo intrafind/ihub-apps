@@ -68,6 +68,16 @@ can only tighten them, never loosen them (a looser app value is ignored and logg
 | 3 | New or changed action    | `installed[].approval.newOrChanged` (default `always`) while the action is new or changed since the last review (see below) | Admin |
 | 4 | App override             | App → `toolApproval.tools[<tool id or installation id>]`, else `toolApproval.default`. **Admin → Apps → Edit → Tools** | App author |
 
+**The app's own blanket mode has one exception.** An app can set `toolApproval.exemptInternalReads:
+true`. Its `toolApproval.default` then does not apply to a tool that iHub ships itself, that
+declares `sideEffect: read` and that keeps its data inside iHub (`dataFlow: internal`). Today these
+are the project knowledge tools (`knowledge_search`, `knowledge_read`, `knowledge_list`). The
+exception loosens only the app's own default: layers 1 to 3 and a mode the app names for that very
+tool still apply, and an integration, an MCP or A2A tool, a tool an admin wrote, web search and
+the page reader are never exempt. [Personal apps](personal-apps.md#what-a-shared-app-asks-first)
+set it for every chat, so a shared app that answers from a project does not ask before every
+search.
+
 Because the strictest mode wins, an action can be made stricter than its installation default but
 not looser. To have one action that never asks on an installation that otherwise asks on writes,
 set the installation default to `never` and the stricter actions to `writes` or `always`.
@@ -200,7 +210,8 @@ approving. Both may come later.
 
 | Surface                                                                  | Behaviour |
 | ------------------------------------------------------------------------ | --------- |
-| Inference API (OpenAI-compatible), app-as-tool, MCP gateway, A2A gateway | The call is refused with the tool result `APPROVAL_REQUIRED_NO_USER`; the model carries on. |
+| Inference API (OpenAI-compatible), app-as-tool, A2A gateway             | The call is refused with the tool result `APPROVAL_REQUIRED_NO_USER`; the model carries on. |
+| MCP gateway                                                              | The person is asked through their MCP client (elicitation); the call runs once they approve, and ends with `USER_REJECTED` otherwise. A client that cannot ask gets `APPROVAL_REQUIRED_NO_USER` ([MCP Integration](mcp-integration.md#approval-through-the-client-elicitation)). |
 | A client that does not draw the card (an integration posting to the chat API without `toolApprovalCapable: true`, or a chat request without an open stream) | Same: `APPROVAL_REQUIRED_NO_USER`. |
 | An MCP App view in a host that cannot show the card (an embed, a shared chat, Office) | 403 `APPROVAL_REQUIRED_NO_USER` for a gated tool. |
 | Workflow and agent nodes                                                 | Refused, unless the node names approver groups (`config.toolApproval.approverGroups`). Then the approval is parked for them in **Admin → Agents → Approvals**, and the node continues with the stored call once a member approves (or with `USER_REJECTED`). The call runs as the execution's own principal, never as the approver; the approver is recorded as the answer's author. A step that is retried after the approved call ran does not run it again (`APPROVAL_ALREADY_USED`). |

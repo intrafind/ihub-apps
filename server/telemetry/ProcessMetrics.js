@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import fs from 'node:fs';
 import cluster from 'node:cluster';
 import logger from '../utils/logger.js';
 
@@ -12,19 +12,17 @@ import logger from '../utils/logger.js';
  *
  * Exposed metrics:
  *   process.cpu.utilization               (gauge, 1)            - 0..1, normalised CPU usage
- *   process.runtime.nodejs.memory.usage   (gauge, By, by `mem.type` ∈ rss/heap_used/heap_total/external)
- *   process.runtime.nodejs.event_loop.delay (gauge, s)          - mean event-loop delay
- *   ihub.workers.count                    (gauge, {worker})     - number of cluster workers from this process's POV
+ *   process.memory.usage                  (gauge, By)           - resident set size
+ *   process.open_file_descriptor.count    (gauge)               - open file descriptors (Linux)
+ *   ihub.workers.count                    (gauge, {worker})     - 1 per worker process
+ *
+ * Event loop, GC and heap spaces: @opentelemetry/instrumentation-runtime-node
+ * (`nodejs.eventloop.*`, `v8js.*`), registered in telemetry.js.
  */
 export function initializeProcessMetrics(meterSource) {
   if (!meterSource || typeof meterSource.getMeter !== 'function') return;
 
   const meter = meterSource.getMeter('ihub-apps-process', '1.0.0');
-
-  // Event-loop delay histogram - once per process. Use a 100ms resolution
-  // monitor; we only read the mean / stddev each scrape.
-  const elDelay = monitorEventLoopDelay({ resolution: 100 });
-  elDelay.enable();
 
   // CPU utilisation needs a previous sample to compute against.
   let lastCpu = process.cpuUsage();
@@ -55,19 +53,16 @@ export function initializeProcessMetrics(meterSource) {
     });
 
   meter
-    .createObservableGauge('process.runtime.nodejs.memory.usage', {
-      description: 'Node.js process memory usage by type',
+    .createObservableGauge('process.memory.usage', {
+      description:
+        'Resident set size of this process (per process: sum across workers). Heap detail: v8js.memory.heap.*',
       unit: 'By'
     })
     .addCallback(observableResult => {
       try {
-        const m = process.memoryUsage();
-        observableResult.observe(m.rss, { 'mem.type': 'rss' });
-        observableResult.observe(m.heapUsed, { 'mem.type': 'heap_used' });
-        observableResult.observe(m.heapTotal, { 'mem.type': 'heap_total' });
-        observableResult.observe(m.external, { 'mem.type': 'external' });
+        observableResult.observe(process.memoryUsage.rss());
       } catch (error) {
-        logger.warn('Failed to observe process.runtime.nodejs.memory.usage', {
+        logger.warn('Failed to observe process.memory.usage', {
           component: 'ProcessMetrics',
           error: error.message
         });
@@ -75,24 +70,13 @@ export function initializeProcessMetrics(meterSource) {
     });
 
   meter
-    .createObservableGauge('process.runtime.nodejs.event_loop.delay', {
-      description: 'Mean event-loop delay since the last scrape (seconds)',
-      unit: 's'
+    .createObservableGauge('process.open_file_descriptor.count', {
+      description: 'Open file descriptors of this process (Linux; per process: sum across workers)',
+      unit: '{file_descriptor}'
     })
     .addCallback(observableResult => {
-      try {
-        // .mean is in nanoseconds; convert to seconds for the unit
-        const meanSec = elDelay.mean / 1e9;
-        if (Number.isFinite(meanSec)) {
-          observableResult.observe(meanSec);
-        }
-        elDelay.reset();
-      } catch (error) {
-        logger.warn('Failed to observe event_loop.delay', {
-          component: 'ProcessMetrics',
-          error: error.message
-        });
-      }
+      const count = openFileDescriptors();
+      if (count !== null) observableResult.observe(count);
     });
 
   meter
@@ -126,4 +110,18 @@ export function initializeProcessMetrics(meterSource) {
     });
 
   logger.info('Process metrics initialized', { component: 'ProcessMetrics' });
+}
+
+/**
+ * The number of open file descriptors of this process, from `/proc/self/fd`;
+ * null where there is no procfs (macOS, Windows).
+ *
+ * @returns {number|null}
+ */
+export function openFileDescriptors() {
+  try {
+    return fs.readdirSync('/proc/self/fd').length;
+  } catch {
+    return null;
+  }
 }
