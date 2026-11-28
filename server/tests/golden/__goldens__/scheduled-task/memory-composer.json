@@ -361,6 +361,7 @@
             "type": "integration"
           },
           {
+            "_shipped": true,
             "description": "Read your long-term memory file. Returns the full body and current version.",
             "id": "read_memory",
             "isAgentTool": true,
@@ -373,6 +374,7 @@
             "script": "agentTools.js"
           },
           {
+            "_shipped": true,
             "description": "Append or replace the contents of your long-term memory file. Use mode='append' for adding notes, 'replace' for full rewrite. Provide expectedVersion to avoid clobbering concurrent writes.",
             "id": "write_memory",
             "isAgentTool": true,
@@ -483,7 +485,7 @@
             "type": "integration"
           }
         ],
-        "toolSchemasHash": "813e32720dcd61dc20fe61804684daed3b4d2ac399376517893fefae5a11fd13"
+        "toolSchemasHash": "35f49a15d76a5c08ddd787a7f4054097d180fa96a758e8c4925cbf077007b6cc"
       },
       "runId": "chat-<id:3>",
       "type": "request/header"

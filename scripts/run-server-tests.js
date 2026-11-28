@@ -87,7 +87,6 @@ export const QUARANTINED = {
   // (#3862).
   'WebhookTrigger.test.js': 'raw signature assertion fails on its own fixture (#3862)',
   'teamsAuth.test.js': 'imports `getClearAuthCookieOptions`, no longer exported by cookieSettings',
-  'telemetry-providerMap.test.js': 'provider mapping assertions fail',
   // A plain script. Until the agents epic (#3771) it logged its failed checks
   // and exited 0; it now exits 1 when a check fails. It passes its arguments to
   // `createCompletionRequest` in the wrong positions (#3863).
