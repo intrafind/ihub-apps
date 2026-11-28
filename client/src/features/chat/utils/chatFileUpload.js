@@ -20,6 +20,8 @@
  * @module features/chat/utils/chatFileUpload
  */
 
+import { requestTooLargeBy } from '../../../api/utils/apiErrors';
+
 /**
  * Where the composer keeps the `File` a document entry was extracted from.
  *
@@ -114,6 +116,18 @@ export function buildUploadPayload(entry, mode) {
 }
 
 /**
+ * What the server recorded when its text recognition model read a file
+ * (`meta.recognized` of a stored chat file, #3986), or `null`.
+ *
+ * @param {Object} descriptor
+ * @returns {{modelId: string, pages: number, truncated?: boolean, at?: string}|null}
+ */
+function recognizedOf(descriptor) {
+  const recognized = descriptor?.meta?.recognized || descriptor?.recognized;
+  return recognized && typeof recognized === 'object' ? recognized : null;
+}
+
+/**
  * The entry after the server stored it: it now has an id, and keeps what the
  * composer needs to show it.
  *
@@ -136,6 +150,8 @@ export function withStoredFile(entry, descriptor) {
     ...(Number.isFinite(descriptor.pageImageCount)
       ? { pageImageCount: descriptor.pageImageCount }
       : {}),
+    // The text recognition model read the file (#3986): the chip says so
+    ...(recognizedOf(descriptor) ? { recognized: recognizedOf(descriptor) } : {}),
     uploadState: 'done',
     uploadProgress: 100,
     uploadError: undefined
@@ -187,11 +203,14 @@ export function splitFilesForWire(fileData) {
  * error body (`code` of `413 QUOTA_*`, `UNSUPPORTED_TYPE`, …).
  *
  * @param {unknown} error
- * @returns {string} A code; `'FAILED'` when the server named none.
+ * @returns {string} A code; `'PROXY_BODY_LIMIT'` when a proxy in front of iHub refused the upload
+ *   for its size (a 413 no iHub answered), `'FAILED'` when the server named none.
  */
 export function uploadErrorCode(error) {
   // The file API wraps axios errors (`handleApiResponse`): the response then sits
   // on `originalError`.
   const data = error?.response?.data || error?.originalError?.response?.data;
+  // A 413 that no iHub answered: a proxy in front of iHub refused the upload (nginx: 1 MB)
+  if (requestTooLargeBy(error) === 'proxy') return 'PROXY_BODY_LIMIT';
   return (data?.code || error?.code || 'FAILED').toString();
 }

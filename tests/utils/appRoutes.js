@@ -38,16 +38,92 @@ function stringAttribute(element, name) {
   return undefined;
 }
 
-/** Where `element={<Navigate to="/x" />}` sends the browser, or undefined for a page. */
-function redirectTarget(element) {
-  const attribute = element.openingElement.attributes.find(
+const elementName = element => element.openingElement.name.name;
+
+/** Where a `<Navigate to="/x" />` element sends the browser: its `to`, or `(computed)`. */
+const navigateTarget = element => stringAttribute(element, 'to') ?? '(computed)';
+
+/** The function a component name is declared as at the top level of the module, if any. */
+function componentFunctions(ast) {
+  const functions = new Map();
+  for (const statement of ast.body) {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration' || statement.type === 'ExportDefaultDeclaration'
+        ? statement.declaration
+        : statement;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id) {
+      functions.set(declaration.id.name, declaration);
+    } else if (declaration?.type === 'VariableDeclaration') {
+      for (const declarator of declaration.declarations) {
+        const init = declarator.init;
+        if (
+          declarator.id.type === 'Identifier' &&
+          (init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression')
+        ) {
+          functions.set(declarator.id.name, init);
+        }
+      }
+    }
+  }
+  return functions;
+}
+
+/** The return statements of a function, not those of the functions nested in it. */
+function returnStatements(node, found = []) {
+  if (!node || typeof node !== 'object') return found;
+  if (Array.isArray(node)) {
+    for (const child of node) returnStatements(child, found);
+    return found;
+  }
+  if (node.type === 'ReturnStatement') found.push(node);
+  for (const [key, child] of Object.entries(node)) {
+    if (key === 'type' || !child || typeof child !== 'object') continue;
+    if (/Function/.test(child.type ?? '')) continue;
+    returnStatements(child, found);
+  }
+  return found;
+}
+
+const isNavigate = node => node?.type === 'JSXElement' && elementName(node) === 'Navigate';
+/** What a component shows while it waits: `null`, or an element named like `<AdminLoading />`. */
+const isLoadingState = node =>
+  !node ||
+  (node.type === 'Literal' && node.value === null) ||
+  (node.type === 'JSXElement' && /Loading|Spinner/.test(elementName(node)));
+
+/**
+ * The `<Navigate>` a component of the module always ends in, or undefined: it returns
+ * `<Navigate>` unconditionally, or after a loading state (`if (isLoading) return <Spinner />;`),
+ * so once loaded it never renders a page. A component that may render something else is a page.
+ */
+function finalNavigate(fn) {
+  if (fn.body.type !== 'BlockStatement') return isNavigate(fn.body) ? fn.body : undefined;
+  const last = fn.body.body.at(-1);
+  if (last?.type !== 'ReturnStatement' || !isNavigate(last.argument)) return undefined;
+  const others = returnStatements(fn.body).filter(statement => statement !== last);
+  return others.every(statement => isLoadingState(statement.argument)) ? last.argument : undefined;
+}
+
+/**
+ * Where a route's `element` sends the browser, or undefined for a page: a `<Navigate>`, a
+ * component of the module that ends in one (`HomeRoute`), or either of these as the only child
+ * of wrappers (`<SetupCheck><HomeRoute /></SetupCheck>`).
+ */
+function redirectTarget(route, redirects) {
+  const attribute = route.openingElement.attributes.find(
     attr => attr.type === 'JSXAttribute' && attr.name.name === 'element'
   );
-  const rendered = attribute?.value?.expression;
-  if (rendered?.type !== 'JSXElement' || rendered.openingElement.name.name !== 'Navigate') {
-    return undefined;
+  let rendered = attribute?.value?.expression;
+  while (rendered?.type === 'JSXElement') {
+    const name = elementName(rendered);
+    if (name === 'Navigate') return navigateTarget(rendered);
+    if (redirects.has(name)) return navigateTarget(redirects.get(name));
+    const children = rendered.children.filter(
+      child => !(child.type === 'JSXText' && !child.value.trim())
+    );
+    rendered = children.length === 1 ? children[0] : undefined;
   }
-  return stringAttribute(rendered, 'to') ?? '(computed)';
+  return undefined;
 }
 
 const hasAttribute = (element, name) =>
@@ -70,14 +146,21 @@ function joinPaths(parent, child) {
 
 /**
  * Every route in JSX source, as full path patterns (`/admin/models/:modelId`, `/admin/docs/*`).
- * A layout route without an index child is not a page and is not listed; the catch-all `*` is
- * listed as `/*` with `catchAll: true`.
+ * A layout route without an index child is not a page and is not listed; the catch-all (`*` or
+ * `/*`) is listed as `/*` with `catchAll: true`.
+ * A route whose element always ends in a redirect carries `redirectTo`; an index route carries
+ * `isIndex: true`, which React Router ranks above a sibling of the same path.
  *
  * @param {string} source JSX source text
- * @returns {Array<{ pattern: string, redirectTo?: string, catchAll?: true }>}
+ * @returns {Array<{ pattern: string, redirectTo?: string, catchAll?: true, isIndex?: true }>}
  */
 export function routesInSource(source) {
   const ast = JsxParser.parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+  const redirects = new Map();
+  for (const [name, fn] of componentFunctions(ast)) {
+    const navigate = finalNavigate(fn);
+    if (navigate) redirects.set(name, navigate);
+  }
   const routes = [];
 
   const visit = (node, parent) => {
@@ -93,11 +176,12 @@ export function routesInSource(source) {
       // A route with child routes renders a layout around them; it is a page of its own only
       // through an index child.
       if (isIndex || (ownPath !== undefined && !containsRoute(node.children))) {
-        const redirectTo = redirectTarget(node);
+        const redirectTo = redirectTarget(node, redirects);
         routes.push({
           pattern: full || '/',
           ...(redirectTo !== undefined && { redirectTo }),
-          ...(ownPath === '*' && { catchAll: true })
+          ...((ownPath === '*' || ownPath === '/*') && { catchAll: true }),
+          ...(isIndex && { isIndex: true })
         });
       }
       visit(node.children, full);
@@ -134,9 +218,26 @@ function patternToRegExp(pattern) {
 }
 
 /**
+ * How React Router ranks a route pattern (`computeScore` in react-router): every segment counts,
+ * a static one most, a parameter less, and a splat costs; an index route gets a bonus. So
+ * `/admin/system` wins over `/admin/:id`, `/files/:id` over `/files/*`, and the index route of
+ * `/admin` over a sibling route `/admin`.
+ */
+function routeScore({ pattern, isIndex }) {
+  const segments = pattern.split('/');
+  const initial = segments.length + (segments.includes('*') ? -2 : 0) + (isIndex ? 2 : 0);
+  return segments
+    .filter(segment => segment !== '*')
+    .reduce(
+      (score, segment) => score + (/^:[\w-]+$/.test(segment) ? 3 : segment === '' ? 1 : 10),
+      initial
+    );
+}
+
+/**
  * The route a concrete path (`/admin/models/new`) opens, or undefined when only the catch-all
- * "not found" route would take it. A literal route wins over a parameter route, so `/admin/system`
- * is reported as the redirect it is and not as some `/admin/:id`.
+ * "not found" route would take it. Routes are ranked as React Router ranks them, so
+ * `/admin/system` is reported as the redirect it is and not as some `/admin/:id`.
  *
  * @param {string} pathname
  * @param {ReturnType<typeof routesInSource>} routes
@@ -145,6 +246,5 @@ export function matchRoute(pathname, routes) {
   const candidates = routes.filter(
     route => !route.catchAll && patternToRegExp(route.pattern).test(pathname)
   );
-  const dynamicParts = route => (route.pattern.match(/\/(?::[^/]+|\*)/g) || []).length;
-  return candidates.sort((a, b) => dynamicParts(a) - dynamicParts(b))[0];
+  return candidates.sort((a, b) => routeScore(b) - routeScore(a))[0];
 }
