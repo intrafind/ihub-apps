@@ -68,18 +68,20 @@ function componentFunctions(ast) {
   return functions;
 }
 
-/** The return statements of a function, not those of the functions nested in it. */
+/**
+ * The return statements of a function body, not those of the functions nested in it (a function
+ * declaration, a function expression or an arrow function, wherever it sits).
+ */
 function returnStatements(node, found = []) {
   if (!node || typeof node !== 'object') return found;
   if (Array.isArray(node)) {
     for (const child of node) returnStatements(child, found);
     return found;
   }
+  if (/Function/.test(node.type ?? '')) return found;
   if (node.type === 'ReturnStatement') found.push(node);
   for (const [key, child] of Object.entries(node)) {
-    if (key === 'type' || !child || typeof child !== 'object') continue;
-    if (/Function/.test(child.type ?? '')) continue;
-    returnStatements(child, found);
+    if (key !== 'type' && child && typeof child === 'object') returnStatements(child, found);
   }
   return found;
 }
@@ -104,6 +106,11 @@ function finalNavigate(fn) {
   return others.every(statement => isLoadingState(statement.argument)) ? last.argument : undefined;
 }
 
+/** A child that renders nothing: whitespace between tags, or a JSX comment (an empty `{}`). */
+const isEmptyChild = child =>
+  (child.type === 'JSXText' && !child.value.trim()) ||
+  (child.type === 'JSXExpressionContainer' && child.expression.type === 'JSXEmptyExpression');
+
 /**
  * Where a route's `element` sends the browser, or undefined for a page: a `<Navigate>`, a
  * component of the module that ends in one (`HomeRoute`), or either of these as the only child
@@ -118,9 +125,7 @@ function redirectTarget(route, redirects) {
     const name = elementName(rendered);
     if (name === 'Navigate') return navigateTarget(rendered);
     if (redirects.has(name)) return navigateTarget(redirects.get(name));
-    const children = rendered.children.filter(
-      child => !(child.type === 'JSXText' && !child.value.trim())
-    );
+    const children = rendered.children.filter(child => !isEmptyChild(child));
     rendered = children.length === 1 ? children[0] : undefined;
   }
   return undefined;
