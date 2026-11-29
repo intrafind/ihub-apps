@@ -10,6 +10,7 @@ import AdminLoadGate from '../components/AdminLoadGate';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
 
 const DEFAULT_TELEMETRY = {
   enabled: false,
@@ -22,13 +23,14 @@ const DEFAULT_TELEMETRY = {
     },
     prometheus: {
       port: 9464,
-      host: '0.0.0.0'
+      host: '127.0.0.1'
     }
   },
   spans: {
     enabled: true,
     sampleRate: 1.0,
-    includeOptInAttributes: false
+    includeOptInAttributes: false,
+    userIdMode: 'pseudonymised'
   },
   events: {
     enabled: true,
@@ -68,11 +70,14 @@ function deepMerge(base, overlay) {
 function AdminTelemetryPage() {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
+  // A failed save keeps the bar (to retry or discard) even when the form is back at its saved
+  // state: the write may have gone through and only its answer been lost.
+  const [saveFailed, setSaveFailed] = useState(false);
   const [message, setMessage] = useState('');
   const [config, setConfig] = useState(DEFAULT_TELEMETRY);
   // The configuration as last loaded or saved; null until it loaded.
   const [savedConfig, setSavedConfig] = useState(null);
-  const { blocker } = useUnsavedChanges(savedConfig, config);
+  const { blocker, isDirty } = useUnsavedChanges(savedConfig, config);
   // The revision of platform.json this form was loaded from (then: last saved).
   // Its save sends exactly this as If-Match; a 412 leaves it as it is, so the
   // next save is refused again until the page reloads or the admin chooses
@@ -106,8 +111,24 @@ function AdminTelemetryPage() {
 
   const handleSave = async () => {
     if (!ready) return;
+    const maxEventSize = config.events?.maxEventSize;
+    if (
+      maxEventSize !== undefined &&
+      !(Number.isInteger(maxEventSize) && maxEventSize >= 1 && maxEventSize <= 4096)
+    ) {
+      setSaveFailed(true);
+      setMessage({
+        type: 'error',
+        text: t(
+          'admin.telemetry.maxEventSizeInvalid',
+          'Max captured characters must be a whole number from 1 to 4096.'
+        )
+      });
+      return;
+    }
     try {
       setSaving(true);
+      setSaveFailed(false);
       setMessage('');
       // Read-modify-write for the sections this page does not show. This read
       // does not change the revision the save sends (the one the form loaded).
@@ -128,6 +149,7 @@ function AdminTelemetryPage() {
         )
       });
     } catch (error) {
+      setSaveFailed(true);
       setMessage({
         type: 'error',
         text:
@@ -136,6 +158,13 @@ function AdminTelemetryPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Back to the configuration as loaded or last saved, with the banner of a refused save gone.
+  const handleDiscard = () => {
+    setConfig(savedConfig);
+    setSaveFailed(false);
+    setMessage('');
   };
 
   const updateField = (path, value) => {
@@ -338,7 +367,7 @@ function AdminTelemetryPage() {
                     </label>
                     <input
                       type="text"
-                      value={config.exporters?.prometheus?.host || '0.0.0.0'}
+                      value={config.exporters?.prometheus?.host || '127.0.0.1'}
                       onChange={e => updateField('exporters.prometheus.host', e.target.value)}
                       className="w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                     />
@@ -347,7 +376,7 @@ function AdminTelemetryPage() {
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
                   {t(
                     'admin.telemetry.promHelp',
-                    'Metrics will be available at http://{host}:{port}/metrics for Prometheus to scrape.'
+                    'Metrics will be available at http://{host}:{port}/metrics for Prometheus to scrape. The endpoint has no authentication: 127.0.0.1 keeps it on this host; set 0.0.0.0 only behind a firewall or a Kubernetes NetworkPolicy.'
                   )}
                 </p>
               </div>
@@ -408,7 +437,7 @@ function AdminTelemetryPage() {
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t(
                       'admin.telemetry.autoInstrumentation',
-                      'Auto-instrument HTTP/Express/DNS/fs/net (requires restart)'
+                      'Auto-instrument HTTP, fetch and Express; URLs are exported without query strings (requires restart)'
                     )}
                   </span>
                 </label>
@@ -421,10 +450,47 @@ function AdminTelemetryPage() {
                 <p className="text-xs text-amber-700 dark:text-amber-400 mb-3">
                   {t(
                     'admin.telemetry.privacyWarn',
-                    'Including prompts and completions may capture PII or sensitive data. Disabled by default.'
+                    'Including prompts and completions exports conversation text to the trace backend. E-mail addresses, phone numbers, IBANs and keys are redacted on a best-effort basis; names and other personal data are not. Keep it off in production; turning it on is written to the audit log.'
                   )}
                 </p>
                 <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="telemetry-user-id-mode"
+                      className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+                    >
+                      {t('admin.telemetry.userIdMode', 'User on spans')}
+                    </label>
+                    <select
+                      id="telemetry-user-id-mode"
+                      value={config.spans?.userIdMode || 'pseudonymised'}
+                      onChange={e => updateField('spans.userIdMode', e.target.value)}
+                      aria-describedby="telemetry-user-id-mode-help"
+                      className="w-full md:w-1/2 px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    >
+                      <option value="pseudonymised">
+                        {t(
+                          'admin.telemetry.userIdModePseudonymised',
+                          'Pseudonymised (recommended)'
+                        )}
+                      </option>
+                      <option value="off">
+                        {t('admin.telemetry.userIdModeOff', 'Not recorded')}
+                      </option>
+                      <option value="clear">
+                        {t('admin.telemetry.userIdModeClear', 'Clear text user id')}
+                      </option>
+                    </select>
+                    <p
+                      id="telemetry-user-id-mode-help"
+                      className="text-xs text-gray-500 dark:text-gray-400 mt-1"
+                    >
+                      {t(
+                        'admin.telemetry.userIdModeHelp',
+                        'Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement.'
+                      )}
+                    </p>
+                  </div>
                   <label className="flex items-center">
                     <input
                       type="checkbox"
@@ -453,13 +519,19 @@ function AdminTelemetryPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                        {t('admin.telemetry.maxEventSize', 'Max event size (bytes)')}
+                        {t('admin.telemetry.maxEventSize', 'Max captured characters (up to 4096)')}
                       </label>
                       <input
                         type="number"
+                        min={1}
+                        max={4096}
                         value={config.events?.maxEventSize || 1024}
                         onChange={e =>
-                          updateField('events.maxEventSize', Number.parseInt(e.target.value, 10))
+                          // Kept as typed (1.5 stays 1.5) so the save can refuse it.
+                          updateField(
+                            'events.maxEventSize',
+                            e.target.value === '' ? undefined : Number(e.target.value)
+                          )
                         }
                         className="w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                       />
@@ -560,16 +632,6 @@ function AdminTelemetryPage() {
                     )}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white rounded-lg transition-colors font-medium"
-                >
-                  {saving
-                    ? t('common.saving', 'Saving...')
-                    : t('admin.telemetry.save', 'Save Telemetry Settings')}
-                </button>
               </div>
             </div>
           </>
@@ -618,6 +680,16 @@ function AdminTelemetryPage() {
           </div>
         </div>
       </div>
+      {/* No bar until the platform config loaded: the defaults must never be saved over it. */}
+      {ready && (
+        <AdminSaveBar
+          dirty={isDirty || saveFailed}
+          saving={saving}
+          onSave={() => void handleSave()}
+          onDiscard={handleDiscard}
+          message={message?.type === 'error' ? message.text : undefined}
+        />
+      )}
       <UnsavedChangesDialog blocker={blocker} />
     </div>
   );

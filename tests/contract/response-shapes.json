@@ -26,6 +26,12 @@
   "GET /a2a/skills/:skillId/.well-known/agent-card.json": {
     "skipped": "an external specification"
   },
+  "GET /api/admin/access/:type/:id": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/admin/access/:type/:id/verdict": {
+    "skipped": "its parent path is not a readable list"
+  },
   "GET /api/admin/agents/inboxes": {
     "status": 200,
     "shape": {
@@ -290,6 +296,20 @@
         "en": "string"
       },
       "type": "string"
+    }
+  },
+  "GET /api/admin/apps/:appId/_dependants": {
+    "status": 200,
+    "shape": {
+      "apps": [],
+      "groups": [
+        {
+          "id": "string",
+          "name": "string"
+        }
+      ],
+      "prompts": [],
+      "workflows": []
     }
   },
   "GET /api/admin/apps/:appId/inheritance": {
@@ -702,6 +722,8 @@
     "status": 200,
     "shape": {
       "generatedAt": "string",
+      "ocrEngines": [],
+      "ocrModels": [],
       "settings": {
         "chats": {
           "enabled": "boolean",
@@ -716,6 +738,13 @@
         "evidence": {
           "enabled": "boolean",
           "maxContentBytes": "number"
+        },
+        "ocr": {
+          "engine": "string",
+          "maxPages": "number",
+          "minFigurePercent": "number",
+          "modelId": "null",
+          "pages": "string"
         },
         "runLog": {
           "cleanupEnabled": "boolean",
@@ -746,6 +775,7 @@
           "evictOldestOriginalsOnQuota": "boolean",
           "originalRetentionDays": "number",
           "quotas": "object",
+          "recognizeText": "boolean",
           "storageMode": "string"
         }
       },
@@ -1021,6 +1051,13 @@
           "clients": "boolean"
         }
       },
+      "ocr": {
+        "engine": "string",
+        "maxPages": "number",
+        "minFigurePercent": "number",
+        "modelId": "null",
+        "pages": "string"
+      },
       "officeIntegration": {
         "calendarStarterPrompts": ["object"],
         "defaultMailAction": "string",
@@ -1258,8 +1295,7 @@
         },
         "provider": "string",
         "resource": {
-          "deployment": "object",
-          "deployment.environment": "string",
+          "deployment.environment.name": "string",
           "service": "object",
           "service.name": "string",
           "service.version": "string"
@@ -1267,7 +1303,8 @@
         "spans": {
           "enabled": "boolean",
           "includeOptInAttributes": "boolean",
-          "sampleRate": "number"
+          "sampleRate": "number",
+          "userIdMode": "string"
         }
       },
       "trustProxy": "number",
@@ -1275,6 +1312,9 @@
         "allowUnsigned": "boolean",
         "maxUploadSizeMB": "number",
         "trustedPublicKeys": []
+      },
+      "uploads": {
+        "recognizeText": "boolean"
       },
       "usageLimits": {
         "allModels": {},
@@ -1297,9 +1337,11 @@
         "capabilities": {
           "integrations": [],
           "modelChoice": "boolean",
+          "projects": "boolean",
           "skills": "boolean",
           "upload": "boolean",
-          "webSearch": "boolean"
+          "webSearch": "boolean",
+          "webSearchLimits": "object"
         },
         "limits": {
           "maxAppsPerUser": "number",
@@ -1470,10 +1512,9 @@
           "brand": "object",
           "default": "boolean",
           "description": "object",
-          "document": "object",
           "docx": "object",
           "enabled": "boolean",
-          "fonts": [],
+          "fields": "object",
           "id": "string",
           "name": "object",
           "pdf": "object",
@@ -1486,16 +1527,29 @@
     "status": 200,
     "shape": {
       "files": {},
+      "resolved": {
+        "brand": {
+          "accentColor": "string",
+          "palette": "array",
+          "primaryColor": "string",
+          "sources": "object",
+          "textColor": "string"
+        },
+        "pdf": {
+          "inherited": "object",
+          "margins": "array",
+          "source": "string"
+        }
+      },
       "template": {
         "brand": {},
         "default": "boolean",
         "description": {
           "en": "string"
         },
-        "document": {},
         "docx": {},
         "enabled": "boolean",
-        "fonts": [],
+        "fields": {},
         "id": "string",
         "name": {
           "en": "string"
@@ -1507,6 +1561,14 @@
   },
   "GET /api/admin/document-templates/:id/files/:slot": {
     "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/admin/embed-auth/config": {
+    "status": 200,
+    "shape": {
+      "active": "boolean",
+      "allowedHostOrigins": [],
+      "enabled": "boolean"
+    }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
     "status": 200,
@@ -1724,6 +1786,21 @@
       }
     }
   },
+  "GET /api/admin/groups/:groupId/members": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "active": "boolean",
+          "authMethods": "array",
+          "email": "string",
+          "id": "string",
+          "name": "string",
+          "username": "string"
+        }
+      ]
+    }
+  },
   "GET /api/admin/groups/resources": {
     "status": 200,
     "shape": {
@@ -1771,7 +1848,7 @@
           "alwaysInstalled": "boolean",
           "authModes": "array",
           "builtIn": "boolean",
-          "capabilities": "array",
+          "capabilities": "[]|array",
           "categories": "array",
           "compatibility": "object",
           "compatible": "boolean",
@@ -1779,6 +1856,7 @@
           "description": "string",
           "docsUrl": "string",
           "dynamicActions": "boolean",
+          "elicitationDefault?": "boolean",
           "exampleAppCount": "number",
           "icon?": "string",
           "id": "string",
@@ -1946,7 +2024,7 @@
           "id": "string",
           "incompatible": "boolean",
           "incompatibleReason": "null",
-          "installedAt?": "string",
+          "installedAt": "string",
           "label": "string",
           "labelLocalized": "null|object",
           "latestVersion": "null",
@@ -1961,7 +2039,7 @@
           "type": "null|string",
           "update": "null",
           "updateAvailable": "boolean",
-          "updatedAt?": "string",
+          "updatedAt": "string",
           "values": "object"
         }
       ],
@@ -2002,6 +2080,7 @@
         },
         "docsUrl": "string",
         "dynamicActions": "boolean",
+        "elicitationDefault": "boolean",
         "exampleAppCount": "number",
         "health": "null",
         "id": "string",
@@ -2055,6 +2134,7 @@
         "id": "string",
         "incompatible": "boolean",
         "incompatibleReason": "null",
+        "installedAt": "string",
         "label": "string",
         "labelLocalized": "null",
         "latestVersion": "null",
@@ -2075,6 +2155,7 @@
         "type": "null",
         "update": "null",
         "updateAvailable": "boolean",
+        "updatedAt": "string",
         "values": {}
       },
       "instructions": {
@@ -2111,6 +2192,31 @@
           "templateId": "string"
         }
       ]
+    }
+  },
+  "GET /api/admin/integrations/installed/:id/skill-files": {
+    "status": 400,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "details": {},
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/integrations/installed/:id/skills": {
+    "status": 502,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "details": {
+        "instanceId": "string",
+        "reason": "string"
+      },
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/admin/integrations/people-directories/editor-context": {
@@ -2322,6 +2428,17 @@
       "supportsImageGeneration": "boolean",
       "supportsTools": "string",
       "url": "string"
+    }
+  },
+  "GET /api/admin/models/:modelId/_dependants": {
+    "status": 200,
+    "shape": {
+      "agents": [],
+      "apps": [],
+      "groups": [],
+      "isDefault": "boolean",
+      "nextDefaultModelId": "string",
+      "workflows": []
     }
   },
   "GET /api/admin/models/:modelId/tts/voices": {
@@ -2640,6 +2757,7 @@
           "createdAt": "string",
           "description": "string",
           "error": "null",
+          "hasOriginal": "boolean",
           "id": "string",
           "kind": "string",
           "name": "string",
@@ -2687,6 +2805,9 @@
         "items": "number"
       }
     }
+  },
+  "GET /api/admin/projects/:id/items/:itemId/original": {
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/admin/projects/:id/items/:itemId/text": {
     "skipped": "its parent path is not a readable list"
@@ -3365,17 +3486,20 @@
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
           "anonymousAuth": "object",
+          "appGenerator": "object",
           "artifacts": "object",
           "audit": "object",
           "auth": "object",
           "chats": "object",
           "cloudStorage": "object",
           "defaultLanguage": "object",
+          "embedAuth": "object",
           "ldapAuth": "object",
           "llm": "object",
           "localAuth": "object",
           "logging": "object",
           "ntlmAuth": "object",
+          "ocr": "object",
           "oidcAuth": "object",
           "projects": "object",
           "provenance": "object",
@@ -3616,6 +3740,15 @@
           "warningPercent": "number"
         },
         "volumes": ["object"]
+      },
+      "telemetry": {
+        "enabled": "boolean",
+        "provider": "null",
+        "signals": {
+          "logs": "object",
+          "metrics": "object",
+          "traces": "object"
+        }
       },
       "workingSet": {
         "windows": ["object"]
@@ -4245,9 +4378,13 @@
       "capabilities": {
         "integrations": [],
         "modelChoice": "boolean",
+        "projects": "boolean",
         "skills": "boolean",
         "upload": "boolean",
-        "webSearch": "boolean"
+        "webSearch": "boolean",
+        "webSearchLimits": {
+          "maxPageReads": "number"
+        }
       },
       "limits": {
         "maxAppsPerUser": "number",
@@ -4515,12 +4652,15 @@
         "capabilities": {
           "integrations": [],
           "modelChoice": "boolean",
+          "projects": "boolean",
           "skills": "boolean",
           "upload": "boolean",
-          "webSearch": "boolean"
+          "webSearch": "boolean",
+          "webSearchLimits": "object"
         },
         "enabled": "boolean",
         "generator": "boolean",
+        "generatorEnabled": "boolean",
         "maxApps": "number",
         "used": "number"
       }
@@ -4617,6 +4757,7 @@
         "enabled": "boolean",
         "providers": []
       },
+      "embedSignIn": "boolean",
       "gateUI": {
         "appName": "string",
         "logoUrl": "string",
@@ -5256,7 +5397,12 @@
           "maxServerBytes": "number",
           "maxUserBytes": "number"
         },
-        "storageMode": "string"
+        "storageMode": "string",
+        "textRecognition": {
+          "available": "boolean",
+          "chats": "boolean",
+          "imageTypes": "array"
+        }
       },
       "userPrompts": {
         "enabled": "boolean",
@@ -5522,6 +5668,14 @@
       "storage": {
         "provider": "string",
         "ready": "boolean"
+      },
+      "telemetry": {
+        "enabled": "boolean",
+        "signals": {
+          "logs": "object",
+          "metrics": "object",
+          "traces": "object"
+        }
       },
       "timestamp": "string",
       "version": "string"
@@ -5836,7 +5990,7 @@
       "items": [
         {
           "actionCount": "number",
-          "capabilities": "array",
+          "capabilities": "[]|array",
           "categories": "array",
           "definition": "string",
           "description": "string",
@@ -6033,6 +6187,7 @@
           "createdAt": "string",
           "description": "string",
           "error": "null",
+          "hasOriginal": "boolean",
           "id": "string",
           "kind": "string",
           "name": "string",
@@ -6097,6 +6252,7 @@
           "createdAt": "string",
           "description": "string",
           "error": "null",
+          "hasOriginal": "boolean",
           "id": "string",
           "kind": "string",
           "name": "string",
@@ -6119,6 +6275,7 @@
       "createdAt": "string",
       "description": "string",
       "error": "null",
+      "hasOriginal": "boolean",
       "id": "string",
       "kind": "string",
       "name": "string",
@@ -6154,6 +6311,16 @@
       },
       "title": "string",
       "updatedAt": "string"
+    }
+  },
+  "GET /api/projects/:projectId/items/:itemId/original": {
+    "status": 410,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/projects/:projectId/items/:itemId/text": {
@@ -6211,6 +6378,11 @@
         "allowEveryone": "boolean",
         "allowGroups": "boolean",
         "allowUsers": "boolean"
+      },
+      "textRecognition": {
+        "enabled": "boolean",
+        "imageTypes": ["string"],
+        "maxPages": "number"
       },
       "tierPolicy": "string",
       "tiers": ["string"],
@@ -6412,6 +6584,17 @@
         "user_name": "string",
         "year": "string"
       }
+    }
+  },
+  "GET /api/ready": {
+    "status": 200,
+    "shape": {
+      "checks": {
+        "config": "string",
+        "contents": "string",
+        "storage": "string"
+      },
+      "status": "string"
     }
   },
   "GET /api/renderers": {
@@ -7047,6 +7230,9 @@
       "items": [],
       "nextCursor": "null"
     }
+  },
+  "GET /embed-auth/complete": {
+    "skipped": "not an API answer"
   },
   "GET /manifest.json": {
     "skipped": "not an API answer"

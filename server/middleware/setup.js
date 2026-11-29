@@ -314,7 +314,10 @@ export function setupMiddleware(app, platformConfig = {}) {
         ip: req.ip,
         userId: undefined,
         oauthClientId: undefined,
-        requestId: randomUUID()
+        requestId: randomUUID(),
+        // Only for `telemetry/channel.js` (which client a turn came through);
+        // the logger does not copy it into log lines.
+        channelPath: req.path
       },
       () => next()
     );
@@ -391,9 +394,13 @@ export function setupMiddleware(app, platformConfig = {}) {
       'Origin',
       'Cache-Control',
       'X-File-Name',
-      'If-Match'
+      'If-Match',
+      // W3C trace context: a caller (Office add-in, browser extension, API
+      // client) may continue its own trace into the server.
+      'traceparent',
+      'tracestate'
     ];
-    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag'];
+    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag', 'Default-Model-Assigned'];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
       const seen = new Set(corsConfig.allowedHeaders.map(h => String(h).toLowerCase()));
@@ -414,7 +421,8 @@ export function setupMiddleware(app, platformConfig = {}) {
       // side panel (origin chrome-extension://<id>) cannot see the filename
       // the server sent and has to fall back to the document title. Without
       // ETag a cross-origin admin client cannot read the config revision it
-      // must send back as If-Match.
+      // must send back as If-Match. Without Default-Model-Assigned it cannot
+      // tell the admin that saving a model made another one the default.
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,
