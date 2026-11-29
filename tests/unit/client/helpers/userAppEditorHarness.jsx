@@ -113,6 +113,7 @@ const ALLOWED = {
   upload: true,
   webSearch: true,
   skills: false,
+  webSearchLimits: { maxPageReads: 10 },
   integrations: [
     {
       id: 'jira-main',
@@ -133,6 +134,7 @@ const CONFIG = {
   maxApps: 20,
   used: 3,
   generator: true,
+  generatorEnabled: true,
   capabilities: ALLOWED
 };
 

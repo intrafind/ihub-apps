@@ -18,6 +18,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 // The environment first: it isolates the contents directory before the server loads.
 import {
+  app,
   FILE_TOOL,
   offerFileTool,
   PNG_B64,
@@ -26,8 +27,8 @@ import {
   USAGE
 } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport } from '@modelcontextprotocol/client';
 import {
   appToolResult,
   buildAppInputSchema,
@@ -48,6 +49,8 @@ before(async () => {
       defaultLanguage: 'en',
       mcpServer: { expose: { tools: false, apps: true, workflows: true, resources: false } }
     },
+    // Pins its model: the tool advertises no `modelId`.
+    apps: [app('pinned', { disallowModelSelection: true })],
     workflows: [
       {
         id: 'review',
@@ -86,6 +89,51 @@ async function withClient(fn) {
 /** The chat the app's run belonged to, from its ledger start. */
 const runChatId = () =>
   env.ledger.find(event => event.type === RUN_LOG_EVENTS.RUN_START)?.data.refs.chatId;
+
+describe('arguments the tool schema does not declare', () => {
+  it('do not reach a workflow run: no model override, no run data', async t => {
+    env.script(t, []);
+    const calls = [];
+    const original = toolRunner.runTool;
+    toolRunner.runTool = async (toolId, params) => {
+      calls.push({ toolId, params });
+      return { status: 'completed', executionId: 'e1', outputText: 'ok' };
+    };
+    t.after(() => {
+      toolRunner.runTool = original;
+    });
+    await withClient(client =>
+      client.callTool({
+        name: 'workflow__review',
+        arguments: {
+          input: 'check it',
+          modelId: 'secret-model',
+          _agentModelConfig: { nodeModels: { start: 'secret-model' } }
+        }
+      })
+    );
+    const [{ params }] = calls;
+    assert.equal(params.input, 'check it');
+    assert.equal(params.modelId, undefined);
+    assert.equal(params._agentModelConfig, undefined);
+  });
+
+  it('do not pick the model of an app that pins its model', async t => {
+    const model = env.script(t, [turn.text('done', { usage: USAGE })]);
+    await withClient(client =>
+      client.callTool({
+        name: 'app__pinned',
+        arguments: { message: 'hi', modelId: 'secret-model', bogus: 'x' }
+      })
+    );
+    // Neither what the app's model was sent nor the run it was recorded as
+    // carries an undeclared argument.
+    const seen = JSON.stringify([model.requests, env.ledger]);
+    assert.ok(model.requests.length > 0, 'the app ran');
+    assert.doesNotMatch(seen, /secret-model/);
+    assert.doesNotMatch(seen, /bogus/);
+  });
+});
 
 describe('the files input of app and workflow tools', () => {
   it('is advertised on both tools and stays optional', async t => {
@@ -158,7 +206,8 @@ describe('the files input of app and workflow tools', () => {
       [{ name: 'a.csv', data: 'not base64 !!' }, /not valid base64/],
       [{ name: 'a.csv', data: 'A'.repeat(36 * 1024 * 1024) }, /larger than 25 MB/],
       [{ name: 'a.csv' }, /needs "data"/],
-      [{ data: 'aGk=' }, /files\[0\]\.name/],
+      // Caught by the advertised schema before the handler runs.
+      [{ data: 'aGk=' }, /files\/0 must have required property 'name'/],
       [{ name: 'pic.png', mimeType: 'image/png', data: PNG_B64 }, /unsupported type/]
     ];
     await withClient(async client => {

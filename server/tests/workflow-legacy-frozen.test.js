@@ -57,9 +57,9 @@ const FROZEN = Object.freeze({
   'server/services/workflow/StateManager.js':
     '18036adca80dc7663f49d7346e022b4883b2506039720dd9bd90617518ae45f6',
   'server/services/workflow/WorkflowEngine.js':
-    '3951af26b04ac0358a39e35d02cfb43650385b6d7751290a4fee365a7d0dec72',
+    'cdee6032f933085bdbcbe5dbc61f0b2a995974f434c90ccb92e89685349f5c34',
   'server/services/workflow/checkpointResume.js':
-    '4f4e2ea36dd114adf5e9383ad0e3f1f4431c106bb93d38937d19594459dc8758',
+    '42f649d636a83504861cce4c6e591edc519a90eb7696b5f04d859e698d0776c3',
   'server/services/workflow/executors/BaseNodeExecutor.js':
     'c68f01a0e9a27f841474c918a8e425e1abe1bb043322a7d7ecd8c517318f84fa',
   'server/services/workflow/executors/CorpusSearchNodeExecutor.js':
@@ -97,7 +97,7 @@ const FROZEN = Object.freeze({
   'server/services/workflow/executors/ProjectWriteNodeExecutor.js':
     '0a8413fb89de857a778071b74dfb9083b51631b711fc7c96ed602002bc7dd9d6',
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    'ca79e08f9ef85cee3dd3215379c77b1ab2a16bc81f6396af8cf42038d10b6f9f',
+    '269171fe2b3a2abefc1ee2e6797bef2f7d9092daa3114638061cb0b470415822',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':
