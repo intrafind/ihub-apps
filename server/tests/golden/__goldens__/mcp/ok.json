@@ -514,7 +514,6 @@
     "tools": [
       {
         "inputSchema": {
-          "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "files": {
               "description": "Optional files for the app to work with. Each file needs a name and either `data` (base64) or `text`.",

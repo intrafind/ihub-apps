@@ -10,6 +10,7 @@
   },
   "script": "knowledge.js",
   "sideEffect": "read",
+  "dataFlow": "internal",
   "enabled": true,
   "functions": {
     "search": {
