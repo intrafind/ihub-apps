@@ -1373,7 +1373,6 @@ export class AgentLoop {
     const toolId = toolDef?.id || call.function.name;
     const name = call.function.name;
     const ledgerId = ctx.ledgerId;
-    const runId = ctx.runId;
     const started = Date.now();
     const messages = [];
     // A call that shares its batch with others says so, and where it stands

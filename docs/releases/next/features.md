@@ -46,8 +46,8 @@ run them at the same time instead of one after the other. Three web searches in 
 about as long as the slowest of them. The feature is a preview and off by default: turn it on under
 **Admin → Features → Read-only tool calls side by side**.
 
-- It applies to answers in a chat, to the runs of scheduled tasks and to apps that are called as
-  a tool. Workflow steps keep their own setting (`parallelToolCalls` of the step, off by default)
+- It applies to answers in a chat, to the runs of scheduled tasks and to apps that a client runs
+  over MCP or A2A. Workflow steps keep their own setting (`parallelToolCalls` of the step, off by default)
   and are not switched by the feature.
 - Up to four calls run at once. A step that holds a call which changes something, asks the user a
   question or needs an approval runs one call at a time, in the order the model asked for them, as

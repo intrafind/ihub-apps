@@ -479,7 +479,7 @@ is read-only:
   never run side by side until an admin sets the side effect of the action to `read`.
 
 The feature covers every chat turn: an answer in a chat, the run of a scheduled task, and an app
-that another app calls as a tool.
+that a client runs over MCP or A2A (`app__<appId>`).
 
 A model can be taken out: `"parallelToolCalls": false` in the model file, or the checkbox of the
 same name in the model's settings ([Models](models.md)).
