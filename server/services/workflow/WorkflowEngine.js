@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomInt } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { DAGScheduler } from './DAGScheduler.js';
 import { emitNodeProgress } from './nodeProgress.js';
@@ -281,7 +282,13 @@ export class WorkflowEngine {
     const maxDepth = options.maxDepth || 3;
     if (depth > maxDepth) throw new Error(`Sub-workflow depth limit (${maxDepth}) exceeded`);
 
-    const childExecutionId = `wf-child-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    // The suffix comes from `node:crypto`, not `Math.random()`: the id names
+    // the child's stored state, and runs of apps the child calls use it as
+    // their parent run.
+    const suffix = randomInt(36 ** 6)
+      .toString(36)
+      .padStart(6, '0');
+    const childExecutionId = `wf-child-${Date.now()}-${suffix}`;
 
     // Store parent-child relationship in parent state
     const parentState = await this.stateManager.get(parentExecutionId);
