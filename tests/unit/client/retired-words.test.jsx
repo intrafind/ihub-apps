@@ -13,9 +13,12 @@
  *
  * - scope `ui`: every text in `shared/i18n/en.json` and `de.json` (the files named by the word's
  *   `lang`), and `name` and `description` of every feature in `server/featureRegistry.js`;
- * - scope `docs`: the prose of every page under `docs/` (not code blocks, inline code or link
- *   targets), except the release notes and the glossary itself. Only words with one meaning carry
- *   this scope: "worker", "job" and "thread" are ordinary words in technical docs.
+ * - scope `docs`: the prose of every page under `docs/`, as the Markdown lexer of the docs viewer
+ *   reads it (not code blocks, inline code or HTML `<code>`, HTML comments and tags, link
+ *   reference definitions or link targets; character references decoded), a paragraph at a time
+ *   so that a phrase broken over two lines is found, except the release notes and the glossary
+ *   itself. Only words with one meaning carry this scope:
+ *   "worker", "job" and "thread" are ordinary words in technical docs.
  *
  * A word matches at word boundaries and without regard to case: "job" finds "Jobs" and "job-id",
  * not "jobless". `{{placeholders}}` are not text and are skipped. Keys are not checked, nor are
@@ -48,11 +51,12 @@
  */
 import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
+import { Lexer } from 'marked';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 import retiredWords from '../../../shared/retired-words.json';
 import { featureRegistry } from '../../../server/featureRegistry.js';
-import { listDocPages } from '../../../server/utils/docsLibrary.js';
+import { listDocPages, splitFrontMatter } from '../../../server/utils/docsLibrary.js';
 import { appRoutes, matchRoute } from '../../utils/appRoutes.js';
 import baselineOnDisk from './retired-words-baseline.json';
 
@@ -65,8 +69,10 @@ const baselinePath = path.join(__dirname, 'retired-words-baseline.json');
 
 const LANGS = ['en', 'de'];
 const SCOPES = ['ui', 'docs'];
-const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 const LETTER = '[\\p{L}\\p{N}_]';
+
+/** The options of the docs viewer's lexer (`renderMarkdown` in client/src/config/marked.config.js). */
+const DOCS_MARKDOWN = { gfm: true };
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
@@ -91,48 +97,308 @@ function leafTexts(node, prefix = '') {
 /** A UI text without its `{{placeholders}}`, which name variables and are never shown. */
 const shownText = text => text.replace(/\{\{[^}]*\}\}/g, ' ');
 
-/**
- * A line without its HTML comments. Each comment is cut out by its position, so
- * that no opening mark can be left over from two that overlapped.
- */
-function withoutHtmlComments(line) {
-  let text = line;
-  let start = text.indexOf('<!--');
-  while (start !== -1) {
-    const end = text.indexOf('-->', start + 4);
-    if (end === -1) break;
-    text = `${text.slice(0, start)} ${text.slice(end + 3)}`;
-    start = text.indexOf('<!--');
-  }
-  return text;
-}
+/** What stands in for inline code: not a space, so no phrase is found across it. */
+const CODE = ' \u0000 ';
 
-/** The prose lines of a Markdown page with the heading each one stands under. */
-function proseWithHeadings(markdown) {
-  const lines = [];
-  let fence = null;
-  let heading = '';
-  for (const line of markdown.split(/\r?\n/)) {
-    const fenceMatch = FENCE_RE.exec(line);
-    if (fenceMatch) {
-      if (!fence) fence = fenceMatch[1][0];
-      else if (fenceMatch[1].startsWith(fence)) fence = null;
+/**
+ * Character references the docs use, by name. A name not listed stays as written; numeric
+ * references are all decoded.
+ */
+const NAMED_REFERENCES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00a0',
+  ensp: '\u2002',
+  emsp: '\u2003',
+  thinsp: '\u2009',
+  shy: '\u00ad',
+  zwnj: '\u200c',
+  zwj: '\u200d',
+  hyphen: '\u2010',
+  ndash: '\u2013',
+  mdash: '\u2014',
+  minus: '\u2212',
+  hellip: '\u2026',
+  middot: '\u00b7',
+  bull: '\u2022',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  sbquo: '\u201a',
+  ldquo: '\u201c',
+  rdquo: '\u201d',
+  bdquo: '\u201e',
+  laquo: '\u00ab',
+  raquo: '\u00bb',
+  auml: '\u00e4',
+  ouml: '\u00f6',
+  uuml: '\u00fc',
+  Auml: '\u00c4',
+  Ouml: '\u00d6',
+  Uuml: '\u00dc',
+  szlig: '\u00df',
+  copy: '\u00a9',
+  reg: '\u00ae',
+  trade: '\u2122',
+  euro: '\u20ac'
+};
+
+/**
+ * Text with its character references (`&nbsp;`, `&amp;`, `&#160;`, `&#x2D;`) replaced by the
+ * characters they stand for. The result is text: a decoded `<` is never read as a tag.
+ */
+const decodeReferences = text =>
+  text.replace(
+    /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/g,
+    (ref, dec, hex, name) => {
+      if (name) return Object.hasOwn(NAMED_REFERENCES, name) ? NAMED_REFERENCES[name] : ref;
+      const code = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
+      const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return valid ? String.fromCodePoint(code) : '\ufffd';
+    }
+  );
+
+/** Elements whose content is code or no text: one `CODE` barrier, their content not read. */
+const CODE_ELEMENTS = new Set(['pre', 'code', 'script', 'style', 'textarea']);
+/** Inline elements that add nothing to their text: `sub<span>-task</span>` reads "sub-task". */
+const INLINE_ELEMENTS = new Set(
+  [
+    'a abbr b bdi bdo cite data del dfn em font i ins kbd mark',
+    's samp small span strong sub sup time u var wbr'
+  ]
+    .join(' ')
+    .split(' ')
+);
+/** Elements that start a block of their own: no phrase is found across them. */
+const BLOCK_ELEMENTS = new Set(
+  [
+    'address article aside blockquote caption center details dialog dd div dl dt fieldset',
+    'figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li main nav ol p pre',
+    'section summary table tbody td tfoot th thead tr ul'
+  ]
+    .join(' ')
+    .split(' ')
+);
+
+/**
+ * The parts of an HTML fragment, in order: `{ text }` (not yet decoded), `{ tag, closing }`,
+ * `{ code, element }` for a code element and its content (to its end tag, or to the end), and
+ * `{ other: true }` for a comment, a declaration or a processing instruction. A quoted attribute
+ * value may hold `>`. A `<` that starts no tag is text.
+ */
+function htmlParts(html) {
+  const parts = [];
+  let text = '';
+  let i = 0;
+  const flush = () => {
+    if (text) parts.push({ text });
+    text = '';
+  };
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) {
+      text += html.slice(i);
+      break;
+    }
+    text += html.slice(i, lt);
+    const rest = html.slice(lt);
+    if (rest.startsWith('<!--')) {
+      flush();
+      parts.push({ other: true });
+      const end = html.indexOf('-->', lt + 4);
+      i = end === -1 ? html.length : end + 3;
       continue;
     }
-    if (fence) continue;
-    const text = withoutHtmlComments(line.replace(/`[^`]*`/g, ' ').replace(/\]\([^)]*\)/g, '] '));
-    // The heading names the place, so it keeps the words of its inline code.
-    const headingMatch = /^#{1,6}\s+(.*?)\s*#*$/.exec(line);
-    if (headingMatch) {
-      heading = headingMatch[1]
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[`*]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const tag = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)/.exec(rest);
+    if (!tag && !/^<[!?]/.test(rest)) {
+      text += '<';
+      i = lt + 1;
+      continue;
     }
-    lines.push({ heading, text });
+    // The end of the tag: the first `>` outside a quoted attribute value.
+    let j = lt + (tag ? tag[0].length : 2);
+    let quote = null;
+    let previous = '';
+    for (; j < html.length; j += 1) {
+      const c = html[j];
+      if (quote) {
+        if (c === quote) quote = null;
+      } else if ((c === '"' || c === "'") && previous === '=') {
+        quote = c;
+      } else if (c === '>') {
+        break;
+      }
+      if (!/\s/.test(c)) previous = c;
+    }
+    i = Math.min(j + 1, html.length);
+    flush();
+    if (!tag) {
+      parts.push({ other: true });
+      continue;
+    }
+    const name = tag[2].toLowerCase();
+    const closing = tag[1] === '/';
+    if (!closing && CODE_ELEMENTS.has(name)) {
+      const end = new RegExp(`</${name}\\s*>`, 'i').exec(html.slice(i));
+      parts.push({ code: end ? html.slice(i, i + end.index) : html.slice(i), element: name });
+      i = end ? i + end.index + end[0].length : html.length;
+      continue;
+    }
+    parts.push({ tag: name, closing });
   }
-  return lines;
+  flush();
+  return parts;
+}
+
+/** What a tag shows in running text: nothing for inline markup, else a space. */
+const tagText = name => (INLINE_ELEMENTS.has(name) ? '' : ' ');
+
+/**
+ * What a tag or a comment shows in running text: a tag as `tagText`; a comment, a declaration or
+ * a processing instruction nothing, as the viewer shows none of them (`sub<!-- x -->-task` reads
+ * "sub-task").
+ */
+const partText = part => (part?.tag ? tagText(part.tag) : part?.other ? '' : ' ');
+
+/** The code element an inline HTML token opens (`<code>`), or undefined. */
+function opensCode(token) {
+  if (token.type !== 'html') return undefined;
+  const [part] = htmlParts(token.text);
+  return part?.element;
+}
+
+/** Whether an inline token is the end tag of `name` (`</code>`). */
+function closes(token, name) {
+  if (token.type !== 'html') return false;
+  const [part] = htmlParts(token.text);
+  return part?.tag === name && part.closing;
+}
+
+/**
+ * The text of inline tokens as a reader sees it: link and emphasis text without their markup,
+ * no link targets, character references decoded. Inline code and an HTML code element
+ * (`<code>…</code>`) become `CODE`, or, with `keepCode`, their own words. Inline HTML such as
+ * `<span>` and a comment add nothing; other tags, line breaks and checkboxes stand for a space.
+ */
+function inlineText(tokens = [], { keepCode = false } = {}) {
+  let out = '';
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const codeElement = opensCode(token);
+    if (codeElement) {
+      // marked gives `<code>`, its content and `</code>` as tokens of their own.
+      let end = i + 1;
+      while (end < tokens.length && !closes(tokens[end], codeElement)) end += 1;
+      out += keepCode ? inlineText(tokens.slice(i + 1, end), { keepCode }) : CODE;
+      i = end;
+      continue;
+    }
+    switch (token.type) {
+      case 'codespan':
+        out += keepCode ? token.text : CODE;
+        break;
+      case 'html': {
+        const [part] = htmlParts(token.text);
+        out += partText(part);
+        break;
+      }
+      case 'checkbox':
+      case 'br':
+        out += ' ';
+        break;
+      case 'image':
+      case 'escape':
+        out += token.text;
+        break;
+      case 'text':
+        out += token.tokens ? inlineText(token.tokens, { keepCode }) : decodeReferences(token.text);
+        break;
+      default:
+        out += token.tokens ? inlineText(token.tokens, { keepCode }) : (token.text ?? '');
+    }
+  }
+  return out;
+}
+
+const collapse = text => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The texts an HTML block shows, one per block element (a paragraph, a list item, a cell):
+ * without comments, tags, and the content of the elements that hold code or no text (`pre`,
+ * `code`, `script`, `style`, `textarea`), with character references decoded.
+ */
+function htmlBlockTexts(html) {
+  const texts = [''];
+  for (const part of htmlParts(html)) {
+    if (part.tag && BLOCK_ELEMENTS.has(part.tag)) texts.push('');
+    else if (part.text !== undefined) texts[texts.length - 1] += decodeReferences(part.text);
+    else if (part.code !== undefined) texts[texts.length - 1] += CODE;
+    else texts[texts.length - 1] += partText(part);
+  }
+  return texts;
+}
+
+/**
+ * The prose of a Markdown page, one entry per paragraph, list item text, table cell or heading,
+ * with the heading it stands under, read by the Markdown lexer the docs viewer renders with
+ * (marked, GFM). A paragraph is one entry, so a phrase broken over two lines is found. Not
+ * prose: code blocks, inline code and HTML code elements (a barrier no phrase is found across),
+ * HTML comments and tags, link reference definitions and link targets. The text of HTML is
+ * prose, one entry per block element. The front-matter `description` and `title`, which the
+ * viewer shows above the page, are prose without a heading.
+ */
+function proseWithHeadings(page) {
+  const { meta, body } = splitFrontMatter(page);
+  const blocks = [];
+  let heading = '';
+  for (const field of ['title', 'description']) {
+    if (meta[field]) blocks.push({ heading, text: meta[field] });
+  }
+  const add = tokens => {
+    const text = collapse(inlineText(tokens));
+    if (text) blocks.push({ heading, text });
+  };
+  const walk = tokens => {
+    for (const token of tokens) {
+      switch (token.type) {
+        case 'heading':
+          // The heading names the place, so it keeps the words of its inline code.
+          heading = collapse(inlineText(token.tokens, { keepCode: true }));
+          add(token.tokens);
+          break;
+        case 'paragraph':
+          add(token.tokens);
+          break;
+        case 'text':
+          // The text of a tight list item: inline tokens, or plain text.
+          add(token.tokens ?? [token]);
+          break;
+        case 'blockquote':
+          walk(token.tokens);
+          break;
+        case 'list':
+          for (const item of token.items) walk(item.tokens);
+          break;
+        case 'table':
+          for (const cell of [...token.header, ...token.rows.flat()]) add(cell.tokens);
+          break;
+        case 'html':
+          // An HTML block shows its text, a block element at a time.
+          for (const part of htmlBlockTexts(token.text)) {
+            const text = collapse(part);
+            if (text) blocks.push({ heading, text });
+          }
+          break;
+        default:
+          // code, def, hr, space: not prose.
+          break;
+      }
+    }
+  };
+  walk(Lexer.lex(body, DOCS_MARKDOWN));
+  return blocks;
 }
 
 /**
@@ -489,6 +755,307 @@ describe('the wording lint itself', () => {
     ].join('\n');
     expect(findHits(words, { docs: [['guide/page.md', page]] })).toEqual({
       'sub-task': ['docs:guide/page.md', 'docs:guide/page.md#How it works']
+    });
+  });
+
+  test('skips link targets in headings, table rows and quoted lines', () => {
+    const page = [
+      '# See [Tasks](sub-task.md)',
+      '',
+      '| a | [Tasks](sub-task.md) |',
+      '',
+      '> See [Tasks](sub-task.md).'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const text = ['# Page', '', '| a | [sub-task](x.md) |'].join('\n');
+    expect(findHits(words, { docs: [['p.md', text]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('skips an HTML comment over several lines', () => {
+    const page = [
+      '# Page',
+      '',
+      'Before <!--',
+      'sub-task',
+      '--> after.',
+      '',
+      '<!--',
+      '',
+      'subtasks',
+      '-->'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const after = ['# Page', '', '<!-- a -->', 'The sub-task.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', after]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+    // After a comment closes, a `<!--` in inline code on the same line opens nothing.
+    const codeAfterClose = ['# Page', '', 'Before <!--', 'comment', '--> `<!--` sub-task'].join(
+      '\n'
+    );
+    expect(findHits(words, { docs: [['p.md', codeAfterClose]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('a fence closes only with a fence of its kind at least as long as the opener', () => {
+    const page = [
+      '# Page',
+      '',
+      '````md',
+      '```',
+      'sub-task',
+      '```',
+      '````',
+      '',
+      '~~~',
+      '```',
+      'subtask',
+      '~~~'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+  });
+
+  test('finds a phrase across a line break of a paragraph, under its heading', () => {
+    const page = [
+      '# Page',
+      '',
+      '## Start',
+      '',
+      'A workflow',
+      'instance starts. A workflow `x`',
+      'instance in code: `workflow',
+      'instance`.',
+      '',
+      '- A list item about a workflow',
+      '  instance.'
+    ].join('\n');
+    expect(findHits(words, { docs: [['p.md', page]] })).toEqual({
+      'workflow instance': ['docs:p.md#Start']
+    });
+    const apart = [
+      '## A',
+      '',
+      'A workflow',
+      '',
+      'instance.',
+      '',
+      '- workflow',
+      '- instance',
+      '',
+      '| workflow |',
+      '| instance |'
+    ];
+    expect(findHits(words, { docs: [['p.md', apart.join('\n')]] })).toEqual({});
+    // The lines of one quote are one paragraph; a bare `>` or a blank line ends it.
+    const quoted = ['## Q', '', '> A workflow', '> instance starts.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', quoted]] })).toEqual({
+      'workflow instance': ['docs:p.md#Q']
+    });
+    const quotesApart = [
+      '## Q',
+      '',
+      '> A workflow',
+      '>',
+      '> instance.',
+      '',
+      '> workflow',
+      '',
+      'instance'
+    ];
+    expect(findHits(words, { docs: [['p.md', quotesApart.join('\n')]] })).toEqual({});
+    // A line without `>` right after a quoted paragraph line continues the quote.
+    const lazy = ['## Q', '', '> A workflow', 'instance starts.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', lazy]] })).toEqual({
+      'workflow instance': ['docs:p.md#Q']
+    });
+  });
+
+  test('skips an indented code block, not an indented list line or paragraph line', () => {
+    const code = [
+      '# Page',
+      '',
+      'Run this:',
+      '',
+      '    sub-task --now',
+      '',
+      '\tsubtask',
+      '',
+      'Done.'
+    ];
+    expect(findHits(words, { docs: [['p.md', code.join('\n')]] })).toEqual({});
+    const prose = [
+      '# Page',
+      '',
+      '- Item',
+      '',
+      '    The sub-task, a second paragraph of the item.',
+      '',
+      'A paragraph',
+      '    with an indented sub-task line.'
+    ].join('\n');
+    expect(findHits(words, { docs: [['p.md', prose]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('skips link reference definitions, not the label of the link that uses one', () => {
+    const page = [
+      '# Page',
+      '',
+      'See [the list][d] and [the other list][e].',
+      '',
+      '[d]: sub-task.md',
+      '[e]:',
+      '  subtasks.md',
+      '  "Sub-tasks"'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const label = ['# Page', '', 'See [the sub-task][d].', '', '[d]: x.md'].join('\n');
+    expect(findHits(words, { docs: [['p.md', label]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
+    });
+  });
+
+  test('reads emphasis as its text, and finds no phrase across inline code', () => {
+    const page = (...lines) => ['## E', '', ...lines].join('\n');
+    for (const text of [
+      'A **workflow** instance starts.',
+      'A _workflow instance_ starts.',
+      'A [workflow](x.md) *instance* starts.'
+    ]) {
+      expect([text, findHits(words, { docs: [['p.md', page(text)]] })]).toEqual([
+        text,
+        { 'workflow instance': ['docs:p.md#E'] }
+      ]);
+    }
+    expect(findHits(words, { docs: [['p.md', page('A **workflow** `x` *instance*.')]] })).toEqual(
+      {}
+    );
+  });
+
+  test('skips inline code of any number of backticks', () => {
+    const page = ['# Page', '', 'Run ``sub-task`` and ```a `subtask` b``` now.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', page]] })).toEqual({});
+  });
+
+  test('reads the text of an HTML block, not its comments, tags or code', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    expect(
+      findHits(words, {
+        docs: [['p.md', page('<details>', '<summary>The sub-task</summary>', '</details>')]]
+      })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'] });
+    const hidden = page(
+      '<div class="sub-task">',
+      '<!-- sub-task -->',
+      '<pre>subtask</pre>',
+      '<code>sub-task</code>',
+      '</div>'
+    );
+    expect(findHits(words, { docs: [['p.md', hidden]] })).toEqual({});
+  });
+
+  test('reads an HTML <code> span in prose like inline code: skipped, and a barrier', () => {
+    const page = (...lines) => ['## H', '', ...lines].join('\n');
+    expect(findHits(words, { docs: [['p.md', page('Run <code>sub-task</code> now.')]] })).toEqual(
+      {}
+    );
+    expect(
+      findHits(words, { docs: [['p.md', page('A workflow <code></code> instance.')]] })
+    ).toEqual({});
+    expect(
+      findHits(words, { docs: [['p.md', page('Run <code>x</code>, the sub-task.')]] })
+    ).toEqual({ 'sub-task': ['docs:p.md#H'] });
+  });
+
+  test('reads inline HTML tags in prose as the viewer shows them: no space for inline markup', () => {
+    const page = text => ['## H', '', text].join('\n');
+    const found = text => findHits(words, { docs: [['p.md', page(text)]] });
+    for (const text of [
+      'A sub<span>-task</span> here.',
+      'A <b>sub</b>task here.',
+      'A <em>sub</em><strong>-task</strong>.',
+      'A <a href="x.md">sub</a><i>task</i>.'
+    ]) {
+      expect([text, found(text)]).toEqual([text, { 'sub-task': ['docs:p.md#H'] }]);
+    }
+    for (const text of ['A sub<br>task.', 'A sub<br/>-task.', 'A sub<div>task</div>.']) {
+      expect([text, found(text)]).toEqual([text, {}]);
+    }
+  });
+
+  test('reads an HTML comment in prose as the viewer shows it: nothing', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    for (const text of ['A sub<!-- x -->-task.', '<p>A sub<!-- x -->-task</p>']) {
+      expect([text, findHits(words, { docs: [['p.md', page(text)]] })]).toEqual([
+        text,
+        { 'sub-task': ['docs:p.md#Page'] }
+      ]);
+    }
+  });
+
+  test('reads tags of an HTML block whose quoted attributes hold ">"', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    for (const html of [
+      '<div data-note="x > sub-task">Ready</div>',
+      "<div data-note='x > sub-task'>Ready</div>"
+    ]) {
+      expect([html, findHits(words, { docs: [['p.md', page(html)]] })]).toEqual([html, {}]);
+    }
+    expect(
+      findHits(words, { docs: [['p.md', page('<div title="a > b">The sub-task</div>')]] })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'] });
+  });
+
+  test('decodes character references in prose, without reading the result as markup', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    expect(
+      findHits(words, { docs: [['p.md', page('A sub&#45;task and a workflow&nbsp;instance.')]] })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'], 'workflow instance': ['docs:p.md#Page'] });
+    expect(
+      findHits(words, {
+        docs: [['p.md', page('<p>The sub&#x2D;task, a workflow&#160;instance</p>')]]
+      })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'], 'workflow instance': ['docs:p.md#Page'] });
+    expect(
+      findHits(words, { docs: [['p.md', page('<p>&lt;code&gt;sub-task&lt;/code&gt;</p>')]] })
+    ).toEqual({ 'sub-task': ['docs:p.md#Page'] });
+    expect(findHits(words, { docs: [['p.md', page('A sub\\&#45;task.')]] })).toEqual({});
+  });
+
+  test('reads each paragraph of an HTML block apart, and a paragraph as a whole', () => {
+    const page = (...lines) => ['# Page', '', ...lines].join('\n');
+    const apart = page('<div>', '<p>A workflow</p>', '<p>instance.</p>', '</div>');
+    expect(findHits(words, { docs: [['p.md', apart]] })).toEqual({});
+    const listed = page('<ul><li>A workflow</li><li>instance</li></ul>');
+    expect(findHits(words, { docs: [['p.md', listed]] })).toEqual({});
+    const whole = page('<div>', '<p>A <b>workflow</b>', 'instance starts.</p>', '</div>');
+    expect(findHits(words, { docs: [['p.md', whole]] })).toEqual({
+      'workflow instance': ['docs:p.md#Page']
+    });
+  });
+
+  test('skips a fenced code block inside a quote or a list item', () => {
+    const page = [
+      '# Page',
+      '',
+      '> ~~~',
+      '> sub-task',
+      '> ~~~',
+      '',
+      '- Item',
+      '',
+      '  ```',
+      '  subtask',
+      '  ```'
+    ];
+    expect(findHits(words, { docs: [['p.md', page.join('\n')]] })).toEqual({});
+    const after = ['# Page', '', '> ~~~', '> code', '> ~~~', '>', '> A sub-task.'].join('\n');
+    expect(findHits(words, { docs: [['p.md', after]] })).toEqual({
+      'sub-task': ['docs:p.md#Page']
     });
   });
 

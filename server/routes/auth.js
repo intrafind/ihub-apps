@@ -38,6 +38,7 @@ import {
   settleLoginAttempt
 } from '../utils/loginLockout.js';
 import { pickRequestLanguage, resolveUiText } from '../utils/uiTextRefs.js';
+import { isEmbedAuthEnabled, serializeClearEmbedSessionCookie } from '../utils/embedAuth.js';
 
 /**
  * Reduce a client-supplied `returnUrl` to a same-origin path (with query and
@@ -510,6 +511,7 @@ export default function registerAuthRoutes(app) {
       }
 
       const result = await processNtlmLogin(req, ntlmAuthConfig);
+      recordAuthEvent('ntlm', 'login_success');
 
       // Set HTTP-only cookie for authentication
       setAuthCookie(req, res, result.token, result.expiresIn);
@@ -542,6 +544,7 @@ export default function registerAuthRoutes(app) {
     } catch (error) {
       // A browser navigation, not an API call: answer with the app and the
       // reason instead of an error document the user would be stranded on.
+      recordAuthEvent('ntlm', 'login_failure');
       const failure = loginFailure(error, 'NTLM login error', 'NTLM authentication failed');
       logger.warn('NTLM login failed', { component: 'Auth', code: failure.code });
       res.locals.signInFailed = true; // counts as a failed sign-in (rateLimiting.js)
@@ -572,6 +575,7 @@ export default function registerAuthRoutes(app) {
       }
 
       const result = await processNtlmLogin(req, ntlmAuthConfig);
+      recordAuthEvent('ntlm', 'login_success');
 
       logAudit({
         req,
@@ -598,6 +602,7 @@ export default function registerAuthRoutes(app) {
 
       res.json({ user: result.user, expiresIn: result.expiresIn });
     } catch (error) {
+      recordAuthEvent('ntlm', 'login_failure');
       throw loginFailure(error, 'NTLM login error', 'NTLM authentication failed');
     }
   });
@@ -646,6 +651,8 @@ export default function registerAuthRoutes(app) {
 
     // Clear the authentication cookie
     res.clearCookie('authToken', getClearAuthCookieOptions(req));
+    // The session of a framed iHub is a cookie of its own; a logout from the frame ends it.
+    res.append('Set-Cookie', serializeClearEmbedSessionCookie());
     // Only clear the hint here when it WON'T be used - i.e. when the client
     // will redirect straight to /?logout=true and never call
     // GET /api/auth/oidc-logout at all. When oidcLogoutRequired is true, that
@@ -754,6 +761,8 @@ export default function registerAuthRoutes(app) {
       // token so it stops sending it.
       bearerTokenRejected: req.bearerTokenRejected === true,
       autoRedirect,
+      // iHub may be signed in to from a frame of another site, through a popup.
+      embedSignIn: isEmbedAuthEnabled(platform),
       user:
         req.user && req.user.id !== 'anonymous'
           ? {
