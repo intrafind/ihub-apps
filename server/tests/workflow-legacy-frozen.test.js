@@ -12,6 +12,9 @@
  *
  * - A security fix to a frozen file updates its hash in the same pull request,
  *   and the pull request says that it is one.
+ * - The removal of a feature the frozen code calls into, decided for the whole
+ *   product, edits the frozen file in the pull request that removes it and
+ *   says so beside its hash (apps as tools, #4024).
  * - Anything else belongs in the new engine (`server/services/workflow/v2/`),
  *   not in these files.
  *
@@ -96,8 +99,10 @@ const FROZEN = Object.freeze({
     'af06855b3acaf80e03cb086f433d28f088aad1fc006a2e62ea07e1ff423f4d12',
   'server/services/workflow/executors/ProjectWriteNodeExecutor.js':
     '0a8413fb89de857a778071b74dfb9083b51631b711fc7c96ed602002bc7dd9d6',
+  // Changed on purpose by #4024, which removes apps as tools: the prompt node no longer offers
+  // a profile's apps and no longer imports the deleted app tools gateway.
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    '269171fe2b3a2abefc1ee2e6797bef2f7d9092daa3114638061cb0b470415822',
+    'b5be58b44d78fef5504b905f1d8da089f1e130ef3954676b994c25d0dcc538d0',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':

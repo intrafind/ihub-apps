@@ -10,14 +10,15 @@ Product design: `concepts/2026-11-17 Agents, Sub-Agents and Workflow Steps — T
 > `appAsTool` from `features.json` (and a stale copy in `platform.json`) and `apps` from every app,
 > with no carry-over to `subAgents`; an app that required `appAsTool` while it was off is set
 > `enabled: false` so it stays hidden. MCP and A2A keep exposing apps as `app__<appId>`. The
-> Agent Factory path (a profile's `apps` on a legacy prompt node) is switched off as well:
-> `appToolsGateway.js` stays only because the frozen `PromptNodeExecutor` imports it, offers no
-> app and refuses every `app__` call, so no principal (bare agent principals included) runs an app
-> through it and its fail-open check is gone with the code. The agent editor no longer shows the
+> Agent Factory path (a profile's `apps` on a legacy prompt node) is switched off as well: the
+> app tools gateway is deleted, and the frozen `PromptNodeExecutor` is edited on purpose (its
+> hash updated) so it no longer offers a profile's apps or dispatches an `app__` call; such a call
+> is refused as a tool that is not registered. No principal (bare agent principals included) runs
+> an app that way, and the gateway's fail-open check is gone with the code. The agent editor no longer shows the
 > `apps` field; stored profile `apps` lists are ignored. The goldens `app-as-tool/*` are deleted
 > (difference row `app-as-tool-removed`); the rows `fail-open-removal` and
 > `app-as-tool-display-fields` are gone. What this changes:
-> - **PR 13** (`agent-factory-removal`): `appToolsGateway.js` can go once nothing imports it.
+> - **PR 13** (`agent-factory-removal`): the app tools gateway is already gone.
 > - **PR 14** (`tool-runner`): no chat or agent `app__` dispatch to fold in; the runner serves
 >   chat, MCP and A2A.
 > - **PR 15** (`run-service-headless`): app-as-tool is no longer a headless caller; its golden

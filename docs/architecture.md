@@ -409,8 +409,7 @@ answers with `{ messageId, model, content, finishReason, usage }`.
 #### Headless App Invocation
 
 `ChatService.invokeAppInternal()` runs an app to completion without a client.
-The app-tool gateway of agent runs (`server/services/chat/appToolsGateway.js`) and the
-MCP `tools/call` surface (`server/services/mcp/appInvoker.js`) use it. The
+The MCP `tools/call` surface (`server/services/mcp/appInvoker.js`) uses it. The
 request is prepared by `RequestBuilder` exactly as for the web UI, the turn
 runs on `AgentLoop` as a `subagent` segment with a wall-clock deadline, tools
 execute server-side, passthrough output becomes the answer and `ask_user` is
