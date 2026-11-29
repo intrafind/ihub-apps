@@ -554,7 +554,9 @@ export function endDropReasonOf(status) {
  * A run that is not a chat turn (a workflow, an agent, an API run) has no next
  * turn its leftover could become: what it did not read when it ends is dropped
  * with a reason, never left to expire unseen. A chat turn decides its leftover
- * where it lets go of its chat (`services/chat/chatSteering.js`).
+ * where it lets go of its chat (`services/chat/chatSteering.js`); a
+ * transcription turn, which has no next turn, drops it where it ends
+ * (`services/chat/transcriptionTurn.js`).
  *
  * @param {{runId: string, kind: string, status: string}} end
  */
