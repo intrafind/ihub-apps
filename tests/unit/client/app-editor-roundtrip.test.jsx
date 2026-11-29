@@ -317,7 +317,6 @@ const everyFieldApp = {
   toolApproval: { default: 'writes', tools: { jira: 'always' } },
   workflows: ['research'],
   toolSearch: { mode: 'off', maxToolTokens: 4000 },
-  apps: ['chat'],
   skills: ['docx'],
   skillSettings: { enabled: true, autoActivate: true, maxActiveSkills: 2, allowPersonal: false },
   documentTemplate: 'corporate',

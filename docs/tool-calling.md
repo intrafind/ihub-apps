@@ -102,7 +102,7 @@ graph LR
 ```
 
 The round trip between model and tools is the shared [Agent Loop](agent-loop.md):
-chat, workflow nodes, app-as-tool and MCP all run tool calls through it (tool
+chat, workflow nodes, agent app tools and MCP all run tool calls through it (tool
 matching, argument repair, circuit breakers, round budgets), and the tool itself
 is executed by `runTool()` (`server/services/tools/runTool.js`). In chat, one tool runs at a time and each
 call is surfaced to the client as `tool/started` / `tool/completed` SSE v2 frames
@@ -450,7 +450,7 @@ iHub's own tools:
 | `ask_user`, `read_url`, `knowledge_search`, `knowledge_read`, `knowledge_list`, `chat_sources_*`, `chat_files_*`, `chat_artifacts_*`, `iFinder_*`, `read_memory`, `read_inbox`, `list_tasks`, `list_scheduled_tasks`, `list_task_runs`, `get_task_run`, `evidence_collect`, `evidence_validateQuotesFastPath`, `preview_pdf`, `activate_skill`, `read_skill_resource`, `find_skill`, `search_tools`, `recall_tool_result` | `read` |
 | `write_memory`, `write_inbox`, `write_artifact`, `create_task`, `mark_task_done`, `evidence_composeReport`, `schedule_task`, `update_scheduled_task`, `run_scheduled_task_now`, the document tools (`create_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `edit_pptx`, `restyle_pptx`, `create_xlsx`, `edit_xlsx`, `create_file`, `create_zip`, `create_web_artifact`, `edit_web_artifact`, `create_dashboard`, `edit_dashboard`) | `write` |
 | `delete_scheduled_task` | `destructive` |
-| A workflow offered as a tool (`workflow_<id>`), an app offered as a tool (`app__<id>`) | none: what they do depends on what they run, so they count as `unknown` |
+| A workflow offered as a tool (`workflow_<id>`) | none: what it does depends on its steps, so it counts as `unknown` |
 
 `server/tests/toolClassification.test.js` holds this list with the reason for every row and fails
 when a shipped tool, one of its functions or a tool built in code declares nothing. When you add a

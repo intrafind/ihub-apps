@@ -300,7 +300,7 @@ A chat turn is one invocation of the shared agent loop. `ChatService` prepares
 the request and projects the loop's output onto the chat SSE dialect; the model
 loop itself — rounds, tool execution, argument repair, compaction, budgets,
 abort handling — lives in `AgentLoop` and is shared with workflow nodes, the
-app-as-tool gateway and the MCP gateway. Every model call goes through
+app-tool gateway of agent runs and the MCP gateway. Every model call goes through
 `LLMClient`. See [Agent Loop](agent-loop.md) and [LLM Client](llm-client.md).
 
 ```mermaid
@@ -343,7 +343,7 @@ graph TB
 
 #### Component Responsibilities
 
-- **`ChatService.js`**: One chat turn. `prepareChatRequest()` delegates to `RequestBuilder`; `runTurn()` runs the turn as one run on the chat's SSE v2 stream (`run/started` … `run/ended`, see [Streaming Events](streaming-events.md)) on `AgentLoop` with the chat seams and channel; `invokeAppInternal()` runs an app headlessly for the app-as-tool gateway and MCP `tools/call`
+- **`ChatService.js`**: One chat turn. `prepareChatRequest()` delegates to `RequestBuilder`; `runTurn()` runs the turn as one run on the chat's SSE v2 stream (`run/started` … `run/ended`, see [Streaming Events](streaming-events.md)) on `AgentLoop` with the chat seams and channel; `invokeAppInternal()` runs an app headlessly for the app-tool gateway of agent runs and MCP `tools/call`
 - **`RequestBuilder.js`**: Resolves app, model, messages, tools and model options for the turn (templates, variables, uploads, skills, sources)
 - **`chatChannel.js`**: Projects the loop's streamed chunks onto SSE v2 frames — `step/delta` (text, thinking, image), `tool/progress` (grounding, citations, search status) and `meta` (conversation title / ids)
 - **`chatSeams.js`**: Everything the chat surface adds to the loop, as seams: `tool/started` / `tool/completed` frames and interaction logs, the `ask_user` clarification (`interaction/raised`), the passthrough (workflow tool) projection, upload/email knowledge sources and per-call usage telemetry
@@ -409,8 +409,7 @@ answers with `{ messageId, model, content, finishReason, usage }`.
 #### Headless App Invocation
 
 `ChatService.invokeAppInternal()` runs an app to completion without a client.
-The app-as-tool gateway (`server/services/chat/appToolsGateway.js`) and the
-MCP `tools/call` surface (`server/services/mcp/appInvoker.js`) use it. The
+The MCP `tools/call` surface (`server/services/mcp/appInvoker.js`) uses it. The
 request is prepared by `RequestBuilder` exactly as for the web UI, the turn
 runs on `AgentLoop` as a `subagent` segment with a wall-clock deadline, tools
 execute server-side, passthrough output becomes the answer and `ask_user` is
@@ -579,7 +578,7 @@ graph TB
 - **`StateManager.js`**: Tracks and persists workflow execution state across nodes
 - **`ExecutionRegistry.js`**: Tracks active executions by user for monitoring and cancellation
 - **`LLMClient.js`** (`server/services/loop/LLMClient.js`): The single LLM call path for every workflow/agent node (planner, prompt/agent tool loop, verifier, query-plan, quote-validator, context summarizer). It owns model and API-key resolution, transient retries, abort-signal threading, usage normalization and the per-call run-ledger events
-- **`AgentLoop.js`** (`server/services/loop/AgentLoop.js`): The single tool loop, shared with chat (`ChatService`), the app-as-tool gateway and MCP. Prompt/agent nodes and the tool-enabled verifier hand it the model, transcript, tools, policies (budgets, circuit breakers, compaction) and a tool executor; it returns the final content, usage and transcript. Workflow-specific bookkeeping (citations, hallucinated tools, withheld tools) is a seam the executor registers — see [Agent Loop](agent-loop.md)
+- **`AgentLoop.js`** (`server/services/loop/AgentLoop.js`): The single tool loop, shared with chat (`ChatService`), the app-tool gateway of agent runs and MCP. Prompt/agent nodes and the tool-enabled verifier hand it the model, transcript, tools, policies (budgets, circuit breakers, compaction) and a tool executor; it returns the final content, usage and transcript. Workflow-specific bookkeeping (citations, hallucinated tools, withheld tools) is a seam the executor registers — see [Agent Loop](agent-loop.md)
 
 ### Node Types
 

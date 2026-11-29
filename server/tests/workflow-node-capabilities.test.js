@@ -91,7 +91,7 @@ describe('getToolsForNode', () => {
 
   before(async () => {
     await registerFixtureTools([fixtureTool('lookup')]);
-    configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+    configCache.getFeatures = () => ({ skills: false });
     configCache.setCacheEntry('config/platform.json', { defaultLanguage: 'en' });
     configCache.setCacheEntry('config/integrations.json', fixtureIntegrations('lookup'));
     configCache.setCacheEntry('config/groups.json', { groups: { ...FIXTURE_OPEN_GROUPS } });
