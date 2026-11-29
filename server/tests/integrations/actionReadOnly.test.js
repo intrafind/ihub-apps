@@ -22,6 +22,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { toolFromAction } from '../../services/integrations/integrationTools.js';
 import { discoverActions } from '../../services/integrations/protocols/http/HttpAdapter.js';
 import { validateIntegrationDefinition } from '../../validators/integrationDefinitionSchema.js';
@@ -267,5 +268,54 @@ describe('a skill of a remote A2A agent', () => {
     assert.equal(tool.readOnly, true);
     assert.equal(needsApproval(tool), false);
     assert.equal(batched(stamp(a2aTool(), instance)), true);
+  });
+});
+
+describe('the shipped Website Corpus', () => {
+  const shipped = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../defaults/integration-definitions/com.intrafind__website-corpus/integration.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  );
+  const instance = {
+    id: 'website-corpus',
+    definition: shipped.id,
+    enabled: true,
+    values: {},
+    actions: { enabled: ['*'], disabled: [], overrides: {} }
+  };
+  const tools = Object.fromEntries(
+    stampToolApproval(
+      shipped.actions.map(action =>
+        toolFromAction({ instance, definition: shipped, label: 'Website Corpus' }, action, 'en')
+      ),
+      null,
+      { toolApproval: { defaults: { external: 'writes', internal: 'writes' } } },
+      { getInstallation: () => instance }
+    ).map(tool => [tool._integration.action, tool])
+  );
+
+  it('discover_site removes and creates corpora: a write, never batched, asked for under writes', () => {
+    const discover = tools.discover_site;
+    assert.equal(discover.sideEffect, 'write');
+    assert.equal(isTrustedReadOnly(discover), false);
+    assert.equal(batched(discover), false);
+    assert.equal(needsApproval(discover), true);
+    // In a step with reads of the same integration, it makes the step serial.
+    const step = [discover, tools.read_page_text, tools.read_page_text].map((tool, i) => ({
+      call: { id: `c${i}`, function: { name: tool.id } },
+      toolDef: tool,
+      args: { corpusId: 'k', url: `https://a.test/${i}` }
+    }));
+    assert.deepEqual(
+      planToolBatches(step, READ_ONLY).map(batch => batch.map(item => item.call.id)),
+      [['c0'], ['c1'], ['c2']]
+    );
+    // Without it, the two reads share a batch.
+    assert.equal(planToolBatches(step.slice(1), READ_ONLY).length, 1);
   });
 });
