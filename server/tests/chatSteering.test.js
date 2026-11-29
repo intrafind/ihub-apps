@@ -23,6 +23,8 @@ import { prepareTurn, principalRefOf, runPreparedTurn } from '../services/chat/c
 import { chatPendingView, splitLeftover } from '../services/chat/chatSteering.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { chatApprovalState } from '../services/chat/chatToolApproval.js';
+import configCache from '../configCache.js';
+import { clients } from '../sse.js';
 import { getStreamRun } from '../services/loop/RunStream.js';
 import {
   steerRun,
@@ -72,6 +74,7 @@ before(async () => {
             apps: ['desk'],
             models: ['*'],
             prompts: [],
+            workflows: ['elsewhere'],
             integrations: ['lookup', 'file_record']
           }
         }
@@ -884,4 +887,42 @@ test('an approved call continues the paused answer with a message it read once, 
   const messages = model.requests[2].body.messages;
   const at = messages.findIndex(m => m.role === 'user' && m.content === marked);
   assert.equal(messages[at - 1].role, 'tool', 'read after the result of the step before it');
+});
+
+test('a next turn whose @workflow mention is refused lets go of the chat and gives the text back', async t => {
+  const chatId = crypto.randomUUID();
+  // Runnable from chat and permitted, but not one of the app's workflows: refused.
+  configCache.setCacheEntry('config/workflows.json', [
+    {
+      id: 'elsewhere',
+      name: { en: 'Elsewhere' },
+      enabled: true,
+      chatIntegration: { enabled: true },
+      nodes: [],
+      edges: []
+    }
+  ]);
+  // A connected chat stream: the refusal is told on it, not as a status.
+  clients.set(chatId, { response: { write: () => true, end() {} }, lastActivity: new Date() });
+  t.after(() => {
+    configCache.setCacheEntry('config/workflows.json', []);
+    clients.delete(chatId);
+  });
+  script(t, [turn.text('Ten years.')], {
+    onRequest: async () => {
+      await sendNow(chatId, { id: 'wf', mode: 'afterwards', message: '@elsewhere summarise' });
+    }
+  });
+  const outcome = await chatTurn(chatId);
+  assert.equal(outcome.status, 'ran');
+  assert.equal(await outcome.nextTurn, null);
+  const chat = await getChatRepository().getChat(chatId);
+  assert.equal(chat.activeRunId, null, 'the claim of the next turn is let go of');
+  assert.equal(chat.status, 'active');
+  assert.deepEqual(
+    steerFrames(chatId)
+      .filter(f => f.type === 'steer/dropped')
+      .map(f => [f.id, f.reason]),
+    [['wf', 'not_started']]
+  );
 });

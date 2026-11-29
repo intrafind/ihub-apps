@@ -1654,6 +1654,26 @@ async function questionStored(chatId, runId) {
 }
 
 /**
+ * Whether a workflow an `@mention` started stored the message as its question
+ * (under its own run, with the message's id as `clientMessageId`).
+ *
+ * @param {string} chatId
+ * @param {string} messageId - The id of the next turn's question.
+ * @returns {Promise<boolean>} true as well when the chat cannot be read, as for
+ *   {@link questionStored}
+ */
+async function mentionQuestionStored(chatId, messageId) {
+  try {
+    const { messages } = await getChatRepository().getMessages(chatId);
+    return messages.some(
+      message => message.role === 'user' && message.clientMessageId === messageId
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
  * A next turn that could not start: its messages are dropped (the client gives
  * their text back) and the chat it was claimed for is let go of. A turn that
  * stored its question before it failed keeps it: its messages stay sent, and
@@ -1709,9 +1729,15 @@ async function startLeftoverTurn(previous, leftover, host) {
       settleClarifications: host.leftover.settleClarifications
     });
     if (prepared.answer) {
-      // An `@workflow` mention: the workflow took the message and holds the
-      // chat now; nothing waits for a run that will not start.
-      dropSteers(leftover.runId, closeSteering(leftover.runId), 'not_started');
+      // An `@workflow` mention the workflow took: it stored the message as its
+      // question and holds the chat now; nothing waits for a run that will not
+      // start. A mention refused on the chat's stream answers the same way but
+      // stored nothing: the chat is let go of and the text given back.
+      if (await mentionQuestionStored(previous.chatId, first[0].id)) {
+        dropSteers(leftover.runId, closeSteering(leftover.runId), 'not_started');
+      } else {
+        await abandonLeftoverTurn(previous, leftover, first);
+      }
       return null;
     }
     if (prepared.refusal) {
