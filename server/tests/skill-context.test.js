@@ -57,7 +57,7 @@ const { PlannerNodeExecutor } =
 const { estimateTokens } = await import('../../shared/tokenEstimator.js');
 const { createStreamState, reduceRunEvents } = await import('../../shared/run/runReducer.js');
 const { boundStoredActivity } = await import('../services/chat/runActivity.js');
-const { announcedSkills, historyForPrompt } = await import('../routes/chat/sessionRoutes.js');
+const { announcedSkills, historyForPrompt } = await import('../services/chat/chatTurnStart.js');
 
 const skills = [...(await loadSkillsMetadata()).values()];
 let platform = { defaultLanguage: 'en' };
