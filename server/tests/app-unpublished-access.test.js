@@ -767,9 +767,10 @@ describe('RequestBuilder.prepareChatRequest', () => {
     // hands an admin app to `getAppForRequest` unchanged: nothing of the
     // request but the path's id and the signed-in user decides.
     assert.equal(route.match(/draft\.requestApp = (.*);/)?.[1], 'appForChat?.app ?? null');
+    // `appMemoKey` is only the key the decision is memoised on (the chat route's request).
     assert.equal(
-      route.match(/const appForChat = (.*);/)?.[1],
-      'await resolveAppForChat(request.appId, draft.user, { req: principal })'
+      route.match(/const appForChat = ([^;]*);/)?.[1].replace(/\s+/g, ' '),
+      'await resolveAppForChat(request.appId, draft.user, { req: draft.appMemoKey ?? principal })'
     );
     const resolver = fsSync.readFileSync(
       path.join(repoRoot, 'server/services/userApps/resolveApp.js'),
