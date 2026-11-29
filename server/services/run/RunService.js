@@ -52,6 +52,8 @@ import { isRunContext, withToolGrant } from './RunContext.js';
 import { build as buildSeams } from './seamProfiles.js';
 import { assembleFromApp } from './assemble/fromApp.js';
 import { auditRefusal } from './runAudit.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'RunService';
 
@@ -205,6 +207,38 @@ export class RunService {
    *   `failed`); a refusal is a failed run with `error.code` from {@link RUN_REFUSAL_CODES}
    */
   async run(spec, host) {
+    // The run's trace span (`invoke_agent {app.id}`, `ihub.turn.kind=subagent`).
+    // A run for an MCP client or an A2A agent is that client's turn
+    // (surface `api`, counted in `ihub.turns`); an app called as another
+    // app's tool is part of the calling turn and records no turn of its own.
+    const principal = isRunContext(spec?.context) ? spec.context.principal : null;
+    const ownTurn = spec?.caller === 'mcp' || spec?.caller === 'a2a';
+    const span = startTurnSpan({
+      appId: spec?.appId,
+      chatId: spec?.chatId || undefined,
+      userId: principal?.id,
+      trigger: 'agent',
+      streaming: false,
+      kind: 'subagent',
+      surface: ownTurn ? 'api' : 'agent',
+      channel: currentClientChannel({ user: principal, platform: configCache.getPlatform?.() }),
+      metrics: ownTurn
+    });
+    try {
+      const result = await span.run(() => this._runTraced(spec, host));
+      // A stopped run is returned as an error to its caller; the turn was aborted.
+      endTurnSpan(span, result?.aborted ? { ...result, status: 'aborted' } : result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /** @private */
+  async _runTraced(spec, host) {
     const runId = newRunId('subagent');
     if (!host || host.interactions !== 'none' || typeof host.seams !== 'function') {
       return this._refuse({
@@ -400,13 +434,14 @@ export class RunService {
         error: result.error,
         startedAt
       });
-      return host.failed({
+      const failed = host.failed({
         runId,
         error: {
           message: result.error?.message || `App invocation ${result.status}`,
           code: result.error?.code
         }
       });
+      return result.status === 'aborted' ? { ...failed, aborted: true } : failed;
     }
     // One place for MCP, A2A and the app-as-tool gateway: the provenance of
     // the answer this run returns (null for an answer without text).

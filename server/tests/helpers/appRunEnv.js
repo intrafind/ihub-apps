@@ -117,10 +117,16 @@ export const toolRuns = { lookup: [], dangerous: [], secret: [] };
  * @param {Object} [options.features] - more feature switches (`appAsTool` is on)
  * @param {Object} [options.platform] - more platform settings
  * @param {Object[]} [options.workflows] - workflows (the group `everything` may run all)
+ * @param {Object[]} [options.apps] - more apps (the group `everything` may open all)
  * @returns {Promise<Object>} the golden environment, with `script(t, turns)` and
  *   `user(id, groups)` added
  */
-export async function startAppRunEnv({ features = {}, platform = {}, workflows = [] } = {}) {
+export async function startAppRunEnv({
+  features = {},
+  platform = {},
+  workflows = [],
+  apps = []
+} = {}) {
   const env = await startGoldenEnv({
     features: { appAsTool: true, chatPersistence: true, ...features },
     platform: { chats: { enabled: true }, auth: {}, ...platform },
@@ -147,7 +153,8 @@ export async function startAppRunEnv({ features = {}, platform = {}, workflows =
         }
       }),
       app('restricted'),
-      app('disabled', { enabled: false })
+      app('disabled', { enabled: false }),
+      ...apps
     ],
     groups: {
       groups: {

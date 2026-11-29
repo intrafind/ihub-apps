@@ -1518,6 +1518,33 @@
                         "required": ["appId", "viewToolId", "serverId", "name"],
                         "additionalProperties": false
                       },
+                      "mcpElicitation": {
+                        "type": "object",
+                        "properties": {
+                          "serverId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "serverName": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "toolId": {
+                            "type": "string",
+                            "maxLength": 400
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["form", "url"]
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": ["serverId"],
+                        "additionalProperties": false
+                      },
                       "scheduledTaskId": {
                         "type": "string"
                       },
@@ -2886,6 +2913,33 @@
             "required": ["appId", "viewToolId", "serverId", "name"],
             "additionalProperties": false
           },
+          "mcpElicitation": {
+            "type": "object",
+            "properties": {
+              "serverId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "serverName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "toolId": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["form", "url"]
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": ["serverId"],
+            "additionalProperties": false
+          },
           "scheduledTaskId": {
             "type": "string"
           },
@@ -4107,6 +4161,33 @@
                 "required": ["appId", "viewToolId", "serverId", "name"],
                 "additionalProperties": false
               },
+              "mcpElicitation": {
+                "type": "object",
+                "properties": {
+                  "serverId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "serverName": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "toolId": {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["form", "url"]
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                },
+                "required": ["serverId"],
+                "additionalProperties": false
+              },
               "scheduledTaskId": {
                 "type": "string"
               },
@@ -4572,6 +4653,23 @@
               },
               "isContextWindowError": {
                 "type": "boolean"
+              },
+              "failureCause": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "upstreamStatus": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "host": {
+                "type": "string",
+                "maxLength": 255
+              },
+              "errorCode": {
+                "type": "string",
+                "maxLength": 64
               }
             },
             "required": ["code", "message", "retryable"],
@@ -4887,6 +4985,23 @@
                   },
                   "message": {
                     "type": "string"
+                  },
+                  "failureCause": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "upstreamStatus": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "host": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "errorCode": {
+                    "type": "string",
+                    "maxLength": 64
                   }
                 },
                 "required": ["message"],
@@ -6396,6 +6511,33 @@
                           }
                         },
                         "required": ["appId", "viewToolId", "serverId", "name"],
+                        "additionalProperties": false
+                      },
+                      "mcpElicitation": {
+                        "type": "object",
+                        "properties": {
+                          "serverId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "serverName": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "toolId": {
+                            "type": "string",
+                            "maxLength": 400
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["form", "url"]
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": ["serverId"],
                         "additionalProperties": false
                       },
                       "scheduledTaskId": {

@@ -2,8 +2,28 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { assertWellFormed, openPackage } from '../ooxml/opcPackage.js';
-import { buildDocx } from './buildDocx.js';
+import { buildDocx, labelsFor } from './buildDocx.js';
 import { mergeIntoWordTemplate, readWordTemplateLayout } from './wordTemplate.js';
+
+/** The year in a date such as `2026-11-26` or `26 November 2026`; this year when there is none. */
+function yearOf(date) {
+  return /\b(?:19|20)\d{2}\b/.exec(String(date))?.[0] || String(new Date().getFullYear());
+}
+
+/** What the model is told about placeholders of an uploaded file that had no value. */
+function unfilledWarning(names) {
+  const list = names.map(name => `{{${name}}}`).join(', ');
+  return `The uploaded file has placeholders that are not built in and had no value, so they stay as written: ${list}. Ask the user for their values if you do not know them, then create the document again with "fields" set, for example {"${names[0]}": "…"}.`;
+}
+
+/**
+ * How the content goes into the template: `auto` (an uploaded file, `spec.templateMode`)
+ * fills `{{content}}` when the file has the marker, else uses the file for its look only.
+ */
+function mergeModeOf(spec, layout) {
+  if (spec.templateMode !== 'auto') return spec.templateMode;
+  return layout.placeholders.has('content') ? 'fill_placeholders' : 'styles_only';
+}
 
 /**
  * Render a Word document spec, in the current thread (the render worker
@@ -18,6 +38,10 @@ import { mergeIntoWordTemplate, readWordTemplateLayout } from './wordTemplate.js
  * @param {Uint8Array} [assets.wordTemplate]
  * @param {string} [spec.templateMode] - `auto`, `styles_only`, `fill_placeholders`
  *   or `append` for a template that is an uploaded document.
+ * @param {Object<string, string>} [spec.fields] - Values of the template's own
+ *   fields (`{{department}}` …), by name.
+ * @param {boolean} [spec.toc] - A table of contents. A template with `{{toc}}`
+ *   shows one there unless this is `false`.
  * @returns {Promise<{ buffer: Buffer, meta: Object, warnings: string[] }>}
  */
 export async function renderDocx(spec, assets = {}) {
@@ -32,30 +56,44 @@ export async function renderDocx(spec, assets = {}) {
       ...spec.colors,
       primary: spec.colors?.primary || (layout.accent ? `#${layout.accent}` : undefined)
     };
+    // A template with `{{toc}}` decides where the table of contents goes: the
+    // content then has none of its own.
+    const tocInTemplate = layout.tocMarker;
+    const tocWanted = tocInTemplate ? spec.toc !== false : Boolean(spec.toc);
     const built = await buildDocx(
-      { ...spec, colors, titleInTemplate: layout.placeholders.has('title') },
+      {
+        ...spec,
+        colors,
+        toc: tocWanted && !tocInTemplate,
+        titleInTemplate: layout.placeholders.has('title')
+      },
       { forTemplate: true, setupOverride: layout.setup }
     );
     warnings = built.warnings;
     // An uploaded document (`spec.templateMode` is set by `templateFileId`)
     // that has no `{{content}}` marker is used for its look only: its old body
     // is cleared instead of having the new content appended to it.
-    const mode =
-      spec.templateMode === 'auto'
-        ? layout.placeholders.has('content')
-          ? 'fill_placeholders'
-          : 'styles_only'
-        : spec.templateMode;
+    const mode = mergeModeOf(spec, layout);
+    const date = spec.date || new Date().toISOString().slice(0, 10);
+    let unresolved = [];
     buffer = await mergeIntoWordTemplate(built.buffer, template, {
       mode,
+      onUnresolved: names => {
+        unresolved = names;
+      },
       values: {
+        // The template's own fields first: a built-in placeholder wins.
+        ...spec.fields,
         title: spec.title || '',
         subtitle: spec.subtitle || '',
         author: spec.author || '',
-        date: spec.date || new Date().toISOString().slice(0, 10),
+        date,
+        year: yearOf(date),
         company: spec.company || ''
       },
-      updateFields: Boolean(spec.toc),
+      toc: tocWanted,
+      tocTitle: labelsFor(spec.language).contents,
+      updateFields: tocWanted,
       accent: layout.accent,
       properties: {
         title: spec.title,
@@ -64,6 +102,9 @@ export async function renderDocx(spec, assets = {}) {
         language: spec.language
       }
     });
+    // An uploaded file's own placeholders get their values from `fields`; what is left is reported.
+    if (spec.templateMode && unresolved.length)
+      warnings = [...warnings, unfilledWarning(unresolved)];
   } else {
     ({ buffer, warnings } = await buildDocx(spec));
   }
