@@ -227,7 +227,6 @@ export const USER_APP_FIELD_POLICY = Object.freeze({
   outputSchema: 'never',
   customResponseRenderer: 'never',
   rendererConfig: 'never',
-  apps: 'never',
   workflows: 'never',
   iassistant: 'never',
   toolChoice: 'never',

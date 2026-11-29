@@ -333,7 +333,6 @@ export async function seedData(base, cookie) {
     userProjects: true,
     chatSharing: true,
     compareMode: true,
-    appAsTool: true,
     agentFactory: true,
     toolsService: true,
     voiceMode: true

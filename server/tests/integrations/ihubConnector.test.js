@@ -46,7 +46,7 @@ before(async () => {
   configCache.setCacheEntry('config/groups.json', {
     groups: { users: { permissions: { integrations: ['ihub'] } } }
   });
-  configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+  configCache.getFeatures = () => ({ skills: false });
   configCache.setCacheEntry('config/integrations.json', {
     installed: [],
     security: { blockPrivateIps: true, allowedHosts: [] }

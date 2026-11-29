@@ -3,6 +3,5 @@
   "workflows": false,
   "usageTracking": true,
   "toolsService": false,
-  "agentFactory": false,
-  "appAsTool": false
+  "agentFactory": false
 }
