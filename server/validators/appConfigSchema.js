@@ -111,8 +111,8 @@ const websearchSchema = z
     // native search where the model runs it.
     required: z.boolean().optional().prefault(false),
     // The engine: `auto` (the first engine the user may use: Brave, Staan,
-    // Qwant, then any other installation of type `web-search` by id) or the
-    // id of an engine installation (`brave`, `staan`, `qwant`, a third-party
+    // SearXNG, then any other installation of type `web-search` by id) or the
+    // id of an engine installation (`brave`, `staan`, `searxng`, a third-party
     // engine's id). A named engine that is not available means no tool-based
     // search; it never falls back to another one.
     provider: zSafeId.min(1).max(64).optional().prefault('auto'),
@@ -661,7 +661,13 @@ const baseAppConfigSchema = z.object({
   toolApproval: z
     .object({
       default: z.enum(APPROVAL_MODES).optional(),
-      tools: z.record(z.string().min(1).max(200), z.enum(APPROVAL_MODES)).optional()
+      tools: z.record(z.string().min(1).max(200), z.enum(APPROVAL_MODES)).optional(),
+      // `true`: the app's own `default` does not apply to the tools iHub ships that only
+      // read and keep the data inside iHub (the project knowledge tools). Nothing an admin set
+      // is loosened by it, and a mode for one tool in `tools` still applies. Personal apps
+      // set it for every chat (`services/userApps/ceiling.js`), so that a shared app that
+      // answers from a project does not ask before every search.
+      exemptInternalReads: z.boolean().optional()
     })
     .optional(),
   workflows: z.array(z.string()).optional(),
@@ -708,7 +714,9 @@ const baseAppConfigSchema = z.object({
   // Per-app override of `platform.uploads` (chat and task file storage).
   uploads: z
     .object({
-      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional()
+      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional(),
+      // Read images and scanned PDFs of this app's chats as text (`platform.ocr`).
+      recognizeText: z.boolean().optional()
     })
     .optional(),
   outputSchema: z.union([z.object({}).passthrough(), z.string()]).optional(),

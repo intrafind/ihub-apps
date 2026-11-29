@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport } from '@modelcontextprotocol/client';
 
 /**
  * The MCP gateway exposes native iHub tools (iFinder, Entra, Jira, ...) as MCP
@@ -86,7 +86,10 @@ const jiraCommentTool = {
   }
 };
 
-async function connectGateway(user, { tools = [iFinderSearchTool], toolApproval } = {}) {
+async function connectGateway(
+  user,
+  { tools = [iFinderSearchTool], toolApproval, approveWith } = {}
+) {
   discoverIntegrationTools.mockResolvedValue(tools);
   const platform = {
     defaultLanguage: 'en',
@@ -94,7 +97,11 @@ async function connectGateway(user, { tools = [iFinderSearchTool], toolApproval 
     ...(toolApproval ? { toolApproval } : {})
   };
   const server = await buildMcpServer({ user, platform });
-  const client = new Client({ name: 'test-client', version: '0.0.0' }, { capabilities: {} });
+  const client = new Client(
+    { name: 'test-client', version: '0.0.0' },
+    { capabilities: approveWith ? { elicitation: { form: {} } } : {} }
+  );
+  if (approveWith) client.setRequestHandler('elicitation/create', async () => approveWith);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   return client;
@@ -184,5 +191,22 @@ describe('MCP gateway tools/call of a tool that needs approval', () => {
     });
     refused(await client.callTool({ name: 'iFinder_search', arguments: { query: 'x' } }));
     expect(runTool).not.toHaveBeenCalled();
+  });
+
+  it('runs a gated action through the tool runner once the person approved it in the client', async () => {
+    const client = await connectGateway(user, {
+      tools: [jiraCommentTool],
+      approveWith: { action: 'accept', content: { approve: true } }
+    });
+    const result = await client.callTool({
+      name: 'jira_comment',
+      arguments: { issue: 'A-1', text: 'hi' }
+    });
+    expect(result.isError).toBeFalsy();
+    expect(runTool).toHaveBeenCalledTimes(1);
+    const [calledToolId, calledParams] = runTool.mock.calls[0];
+    expect(calledToolId).toBe('jira_comment');
+    expect(calledParams.user).toBe(user);
+    expect(calledParams.issue).toBe('A-1');
   });
 });

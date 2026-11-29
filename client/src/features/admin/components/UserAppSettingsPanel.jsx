@@ -16,12 +16,8 @@ import {
   fetchInstalledIntegrations
 } from '../../../api/integrationsAdminApi';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
-import {
-  CHECKBOX_CLASS,
-  INPUT_CLASS,
-  PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS
-} from './formStyles';
+import { CHECKBOX_CLASS, INPUT_CLASS, SECONDARY_BUTTON_CLASS } from './formStyles';
+import { useSaveSection } from './SaveSections';
 
 /**
  * Whether this build has the publish routes (slice P12). With `false` the
@@ -48,7 +44,8 @@ const CAPABILITIES = [
   ['modelChoice', 'admin.userApps.capability.model'],
   ['upload', 'admin.userApps.capability.upload'],
   ['webSearch', 'userApps.edit.extras.webSearch'],
-  ['skills', 'userApps.edit.extras.skills']
+  ['skills', 'userApps.edit.extras.skills'],
+  ['projects', 'admin.userApps.capability.projects']
 ];
 
 /**
@@ -90,6 +87,24 @@ function parseMaxApps(text) {
   return value >= MAX_APPS_RANGE.min && value <= MAX_APPS_RANGE.max ? value : null;
 }
 
+/** What the panel shows when the settings it was given carry no limit: the default of the server. */
+const DEFAULT_PAGE_READS = 10;
+
+/** The range of the limit of pages a personal app may open for one answer. */
+const PAGE_READS_RANGE = Object.freeze({ min: 1, max: 50 });
+
+/**
+ * The whole number the page limit field holds, or null when it is no number in the range.
+ *
+ * @param {string} text
+ * @returns {number|null}
+ */
+function parsePageReads(text) {
+  if (!/^\d+$/.test(String(text).trim())) return null;
+  const value = Number(text);
+  return value >= PAGE_READS_RANGE.min && value <= PAGE_READS_RANGE.max ? value : null;
+}
+
 /**
  * The keys of a settings block whose value differs from the stored one; a
  * list such as `capabilities.integrations` counts as one value.
@@ -124,35 +139,68 @@ export function changedKeys(draft, stored) {
  * @returns {JSX.Element|null}
  */
 function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
-  const { t } = useTranslation();
-  const featureOn = useFeatureFlags().isEnabled('userApps', false);
-  const [stored, setStored] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [maxInput, setMaxInput] = useState('');
-  const [groups, setGroups] = useState(null);
-  // The installations with their functions; null until "Choose…" was opened.
-  const [installations, setInstallations] = useState(null);
-  const [choosing, setChoosing] = useState(false);
-  const [people, setPeople] = useState({});
+  const [initial, setInitial] = useState(null);
   const [forbidden, setForbidden] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     let active = true;
     fetchUserAppSettings()
       .then(settings => {
-        if (!active) return;
-        setStored(settings);
-        setDraft(settings);
-        setMaxInput(String(settings.limits?.maxAppsPerUser ?? ''));
+        if (active) setInitial(settings);
       })
       .catch(err => {
         if (!active) return;
         if (err?.response?.status === 403 || err?.response?.status === 401) setForbidden(true);
-        else setError(getAdminApiErrorMessage(err));
+        else setLoadError(getAdminApiErrorMessage(err));
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (forbidden) return null;
+  if (!initial) {
+    return loadError ? (
+      <p role="alert" className="mb-6 text-sm text-red-700 dark:text-red-300">
+        {loadError}
+      </p>
+    ) : null;
+  }
+  return <UserAppSettingsForm initial={initial} publishingAvailable={publishingAvailable} />;
+}
+
+/**
+ * The loaded settings. It registers with the page's save bar and has no Save button of its
+ * own; nothing is registered (so no bar) before the settings loaded.
+ *
+ * @param {Object} props
+ * @param {Object} props.initial - The settings as the server returned them
+ * @param {boolean} props.publishingAvailable
+ */
+function UserAppSettingsForm({ initial, publishingAvailable }) {
+  const { t } = useTranslation();
+  const featureOn = useFeatureFlags().isEnabled('userApps', false);
+  const [stored, setStored] = useState(initial);
+  const [draft, setDraft] = useState(initial);
+  const [maxInput, setMaxInput] = useState(() => String(initial.limits?.maxAppsPerUser ?? ''));
+  const [pageReadsInput, setPageReadsInput] = useState(() =>
+    String(initial.capabilities?.webSearchLimits?.maxPageReads ?? DEFAULT_PAGE_READS)
+  );
+  const [groups, setGroups] = useState(null);
+  // The installations with their functions; null until "Choose…" was opened.
+  const [installations, setInstallations] = useState(null);
+  const [choosing, setChoosing] = useState(false);
+  const [people, setPeople] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // Why the last save failed (shown in the bar) and why the chooser could not list the
+  // installations (shown in the panel).
+  const [error, setError] = useState(null);
+  const [chooserError, setChooserError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
     // Who gets the feature: a hint, the panel works without it.
     fetchAdminGroups()
       .then(data => {
@@ -185,20 +233,15 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
     };
   }, [hasBlocked]);
 
-  if (forbidden) return null;
-  if (!draft) {
-    return error ? (
-      <p role="alert" className="mb-6 text-sm text-red-700 dark:text-red-300">
-        {error}
-      </p>
-    ) : null;
-  }
-
+  const pageReads = parsePageReads(pageReadsInput);
   const maxApps = parseMaxApps(maxInput);
   const maxChanged = maxApps !== stored.limits?.maxAppsPerUser;
   const changed = key => JSON.stringify(draft[key]) !== JSON.stringify(stored[key]);
+  // A page limit typed but not valid is not in the draft yet: it still counts as an edit, so the
+  // save bar offers Save (which says what is wrong) and Discard (which restores the stored value).
   const dirty =
     maxChanged ||
+    pageReads === null ||
     ['sharing', 'capabilities', 'publishing', 'blockedOwners'].some(key => changed(key));
 
   const change = update => {
@@ -241,7 +284,7 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
         }))
       );
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      setChooserError(getAdminApiErrorMessage(err));
       setInstallations([]);
     }
   };
@@ -265,6 +308,25 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
   const installationLabel = id => installations?.find(item => item.id === id)?.label || id;
 
   const save = async () => {
+    // The old Save button was disabled for this; the bar's Save says why it refuses.
+    if (maxApps === null) {
+      setError(
+        t(
+          'admin.userApps.settings.invalidMaxApps',
+          'Enter a whole number for the limit of apps per user (0 means no limit).'
+        )
+      );
+      return false;
+    }
+    if (pageReads === null) {
+      setError(
+        t(
+          'admin.userApps.settings.invalidPageReads',
+          'Enter a whole number from 1 to 50 for the pages a personal app may open per answer.'
+        )
+      );
+      return false;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -283,13 +345,31 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
       setStored(settings);
       setDraft(settings);
       setMaxInput(String(settings.limits?.maxAppsPerUser ?? ''));
+      setPageReadsInput(
+        String(settings.capabilities?.webSearchLimits?.maxPageReads ?? DEFAULT_PAGE_READS)
+      );
       setSaved(true);
+      return true;
     } catch (err) {
       setError(getAdminApiErrorMessage(err));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  // Back to what is stored, including the limit field as typed.
+  const discard = () => {
+    setDraft(stored);
+    setMaxInput(String(stored.limits?.maxAppsPerUser ?? ''));
+    setPageReadsInput(
+      String(stored.capabilities?.webSearchLimits?.maxPageReads ?? DEFAULT_PAGE_READS)
+    );
+    setSaved(false);
+    setError(null);
+  };
+
+  useSaveSection('user-app-settings', { dirty, saving, error, save, discard });
 
   const checkbox = ({ id, checked, onChange, label, help, disabled = false }) => (
     <label
@@ -445,6 +525,40 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
               })
             )}
           </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="user-app-settings-page-reads"
+              className="block text-sm text-gray-700 dark:text-gray-300"
+            >
+              {t('admin.userApps.settings.pageReads')}
+            </label>
+            <input
+              id="user-app-settings-page-reads"
+              type="text"
+              inputMode="numeric"
+              value={pageReadsInput}
+              onChange={event => {
+                setPageReadsInput(event.target.value);
+                const next = parsePageReads(event.target.value);
+                if (next !== null) setCapability({ webSearchLimits: { maxPageReads: next } });
+                else setSaved(false);
+              }}
+              aria-invalid={pageReads === null || undefined}
+              aria-describedby="user-app-settings-page-reads-help"
+              className={`${INPUT_CLASS} max-w-[12rem] aria-[invalid=true]:border-red-500`}
+            />
+            <p
+              id="user-app-settings-page-reads-help"
+              className="text-xs text-gray-600 dark:text-gray-400"
+            >
+              {pageReads === null && (
+                <span className="block text-red-700 dark:text-red-300">
+                  {t('admin.userApps.settings.invalidPageReads')}
+                </span>
+              )}
+              {t('admin.userApps.settings.pageReadsHelp')}
+            </p>
+          </div>
           <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-gray-700 dark:text-gray-300">
             <span>
               {t('userApps.edit.extras.integrations')}:{' '}
@@ -538,26 +652,17 @@ function UserAppSettingsPanel({ publishingAvailable = PUBLISHING_AVAILABLE }) {
           )}
         </div>
 
-        {error && (
+        {chooserError && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            {error}
+            {chooserError}
           </p>
         )}
-        <div className="flex items-center justify-end gap-3">
-          {saved && !dirty && (
-            <span role="status" className="text-sm text-green-700 dark:text-green-400">
-              {t('admin.projects.sharing.saved')}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={save}
-            disabled={!dirty || saving || maxApps === null}
-            className={PRIMARY_BUTTON_CLASS}
-          >
-            {t('common.save')}
-          </button>
-        </div>
+        {/* The save error is shown by the page's bar; Save and Discard live there too. */}
+        {saved && !dirty && (
+          <p role="status" className="text-right text-sm text-green-700 dark:text-green-400">
+            {t('admin.projects.sharing.saved')}
+          </p>
+        )}
       </div>
     </details>
   );
