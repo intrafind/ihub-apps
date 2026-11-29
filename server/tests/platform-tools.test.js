@@ -80,7 +80,7 @@ before(async () => {
   configCache.setCacheEntry('config/platform.json', { defaultLanguage: 'en' });
   configCache.setCacheEntry('config/groups.json', { groups: { users: {} } });
   configCache.setCacheEntry('config/apps.json', []);
-  configCache.getFeatures = () => ({ skills: false, appAsTool: false, projects: true });
+  configCache.getFeatures = () => ({ skills: false, projects: true });
 });
 
 beforeEach(() => {

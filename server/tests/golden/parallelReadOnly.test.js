@@ -690,16 +690,16 @@ test('flag on: a step of five reads runs four at once, then the fifth', LATCH_TI
   );
 });
 
-// ── an app that runs as a tool ──────────────────────────────────────────────
+// ── an app run headlessly (MCP gateway, A2A) ──────────────────────────────────────────────
 
 /**
- * Run the desk app the way another app, the MCP gateway or the A2A endpoint
- * runs it: `ChatService.invokeAppInternal`, a run of the kind `subagent`.
+ * Run the desk app the way the MCP gateway or the A2A endpoint runs it
+ * (`app__<appId>`): `ChatService.invokeAppInternal`, a run of the kind `subagent`.
  *
  * @param {Object} config - From {@link caseConfig}.
  * @param {Object[]} script - The turns of the scripted model.
  */
-async function runAsTool(config, script) {
+async function runHeadless(config, script) {
   const env = await startGoldenEnv(config);
   try {
     env.model = scriptedModel(script);
@@ -724,7 +724,7 @@ async function runAsTool(config, script) {
 }
 
 test(
-  'an app run as a tool, flag off: the calls run one at a time, as before',
+  'an app run headlessly, flag off: the calls run one at a time, as before',
   LATCH_TIMEOUT,
   async () => {
     // Two reads, and two writes with different arguments (what the mode
@@ -734,11 +734,11 @@ test(
       ['store', ['S-1', 'S-2']]
     ]) {
       const probe = createProbe();
-      const run = await runAsTool(caseConfig({ probe }), [
+      const run = await runHeadless(caseConfig({ probe }), [
         calls([tool, keys[0]], [tool, keys[1]]),
         answer()
       ]);
-      assert.deepEqual(run.kinds, ['subagent'], 'the run is the one of an app called as a tool');
+      assert.deepEqual(run.kinds, ['subagent'], 'the run is the headless one of the app');
       assert.equal(run.result.status, 'ok');
       assert.equal(probe.maxInFlight, 1, tool);
       assert.deepEqual(probe.started, keys);
@@ -752,11 +752,11 @@ test(
 );
 
 test(
-  'an app run as a tool, flag on: two reads overlap and the model gets them in call order',
+  'an app run headlessly, flag on: two reads overlap and the model gets them in call order',
   LATCH_TIMEOUT,
   async () => {
     const probe = createProbe();
-    const run = await runAsTool(
+    const run = await runHeadless(
       caseConfig({ probe, features: FLAG_ON, hold: () => probe.whenStarted(2) }),
       [calls(['lookup', 'A-1'], ['lookup', 'B-2']), answer()]
     );
@@ -776,7 +776,7 @@ test(
 );
 
 test(
-  'an app run as a tool, flag on: a write in the step, or two writes, run one call at a time',
+  'an app run headlessly, flag on: a write in the step, or two writes, run one call at a time',
   LATCH_TIMEOUT,
   async () => {
     for (const step of [
@@ -791,7 +791,7 @@ test(
       ]
     ]) {
       const probe = createProbe();
-      const run = await runAsTool(caseConfig({ probe, features: FLAG_ON }), [
+      const run = await runHeadless(caseConfig({ probe, features: FLAG_ON }), [
         calls(...step),
         answer()
       ]);
@@ -808,11 +808,11 @@ test(
 );
 
 test(
-  'an app run as a tool, flag on, its model opts out: the calls run one at a time',
+  'an app run headlessly, flag on, its model opts out: the calls run one at a time',
   LATCH_TIMEOUT,
   async () => {
     const probe = createProbe();
-    const run = await runAsTool(
+    const run = await runHeadless(
       caseConfig({ probe, features: FLAG_ON, model: { parallelToolCalls: false } }),
       [calls(['lookup', 'A-1'], ['lookup', 'B-2']), answer()]
     );

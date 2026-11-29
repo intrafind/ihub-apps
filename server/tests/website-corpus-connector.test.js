@@ -73,7 +73,10 @@ describe('Website Corpus integration', () => {
     );
     // Nothing writes to a website; only the steps that fetch from it leave the server.
     assert.deepEqual(policy, {
-      discover_site: ['read', 'external'],
+      // Creates a corpus in iHub's own store and removes the user's expired or
+      // oldest ones (CorpusStore.prune): a write, so it never runs side by side
+      // with another call, and users confirm it where writes are confirmed.
+      discover_site: ['write', 'external'],
       outline_pages: ['read', 'external'],
       crawl_pages: ['read', 'external'],
       read_page_text: ['read', 'internal'],

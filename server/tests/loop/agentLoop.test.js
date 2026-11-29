@@ -1321,6 +1321,73 @@ test(
   }
 );
 
+/**
+ * Run one step of parallel `lookup` calls whose results come back in the
+ * order given (`finishOrder`, call ids), each failing or not as `fails` says.
+ */
+async function runFinishingInOrder({ keys, fails, finishOrder }) {
+  const { loop } = makeLoop([
+    toolTurn(keys.map(key => ({ name: 'lookup', args: { key } }))),
+    textTurn('done')
+  ]);
+  const started = createLatch();
+  const gates = new Map();
+  return loop.run({
+    model,
+    messages: baseMessages,
+    tools: [declaredRead, declaredWrite],
+    policies: { tools: { ...READ_ONLY_TOOLS, maxParallel: 4 } },
+    executeTool: async (call, { args }) => {
+      started.enter(call.id);
+      if (gates.size === 0) {
+        // Once all calls have started, let them finish one by one in `finishOrder`.
+        started.reached(keys.length).then(async () => {
+          for (const id of finishOrder) {
+            gates.get(id)();
+            // Let the released call run to its end before the next one.
+            for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+          }
+        });
+      }
+      await new Promise(resolve => gates.set(call.id, resolve));
+      return fails.includes(args.key)
+        ? { error: true, message: 'HTTP 404 not found' }
+        : { ok: true, key: args.key };
+    }
+  });
+}
+
+test(
+  'readOnly mode: the circuit breaker counts a batch in call order and its nudge follows all tool results',
+  { timeout: 30_000 },
+  async () => {
+    // fail, fail, ok, fail: in the model's order the success resets the
+    // streak, so nothing trips, even when the success finishes last.
+    const reset = await runFinishingInOrder({
+      keys: ['a', 'b', 'c', 'd'],
+      fails: ['a', 'b', 'd'],
+      finishOrder: ['call_1', 'call_2', 'call_4', 'call_3']
+    });
+    assert.deepEqual(reset.disabledTools, []);
+    assert.equal(reset.messages.filter(m => m._nudge).length, 0);
+
+    // Three failures trip the breaker, the first call finishing last: the
+    // nudge comes after the whole tool block, not after the tripping call.
+    const trip = await runFinishingInOrder({
+      keys: ['a', 'b', 'c'],
+      fails: ['a', 'b', 'c'],
+      finishOrder: ['call_3', 'call_2', 'call_1']
+    });
+    assert.deepEqual(trip.disabledTools, ['lookup']);
+    const at = trip.messages.findIndex(m => m.role === 'assistant' && m.tool_calls?.length === 3);
+    assert.deepEqual(
+      trip.messages.slice(at + 1, at + 5).map(m => (m._nudge ? 'nudge' : m.tool_call_id)),
+      ['call_1', 'call_2', 'call_3', 'nudge']
+    );
+    assert.match(trip.messages[at + 4].content, /failed 3× in a row/);
+  }
+);
+
 test(
   'readOnly mode: a tool that only claims to read, or carries no declaration, never overlaps',
   { timeout: 30_000 },
