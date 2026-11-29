@@ -80,6 +80,147 @@ Who may use the server is granted on the groups (`groups.json` →
 The file's `security` block (`blockPrivateIps`, `allowedHosts`) applies to
 every integration, MCP servers included (see [Security](#security)).
 
+### Protocol revision
+
+Over Streamable HTTP iHub first asks the server for the **2026-07-28**
+revision (`server/discover`) and speaks it when the server answers; a server
+that predates it gets the 2025 `initialize` handshake, as before. Nothing has
+to be configured. The other transports (`sse`, `websocket`, `stdio`) keep the
+2025 handshake: a probe over `stdio` would start a second copy of the server
+process.
+
+On either revision iHub may be asked questions mid-call
+([Questions from the server](#questions-from-the-server-elicitation)). It
+declares no Tasks or Skills support as a client, so servers answer its tool
+calls synchronously and offer it no skills.
+
+### Questions from the server (elicitation)
+
+A server can ask the chat user for something in the middle of a tool call:
+to confirm a paid action, to type the name of what it is about to delete, to
+fill in a value it is missing (MCP elicitation, form mode). The question shows
+in the chat as a card with the server's name, its message and the form it
+asked for; the turn keeps running and the tool call waits.
+
+- **Submit** sends the form to the server, **Decline** tells it no. The answer
+  goes to the server only, not into the conversation, and the model never sees
+  it; it sees the tool's result once the server has finished.
+- The call's own timeout (`timeoutMs`) stands still while the person answers.
+  A question nobody answers within 10 minutes is cancelled, and so is a
+  question left open when the user stops the turn.
+- Only the user whose chat it is may answer.
+- A reload, or a second tab on the same chat, shows a question that is still
+  open again. Each question is a run of its own on the run ledger, under the
+  chat run, with its outcome.
+- Where nobody can answer — a workflow, a scheduled run, the inference API, the
+  MCP gateway, an MCP App view's own call, an anonymous user — iHub answers
+  `cancel` at once, and the server goes on as it does when a person dismisses
+  the question.
+- A 2025-era server that sends its question outside the call (on the
+  session's own stream, as `server.elicitInput()` does) still reaches the
+  chat when exactly one call to that server is running; with several running,
+  iHub cannot tell whose question it is and answers `cancel`.
+
+The forms carry what MCP elicitation allows: text (with the formats e-mail,
+URL, date and date-time), numbers, yes/no, a single choice and a multiple
+choice. Other field types are left out of the form.
+
+#### Pages to open (URL mode)
+
+A server can also send the person to a page of its own: to sign in to the
+service, to confirm a payment, to grant access (MCP elicitation, URL mode).
+The card then shows the server's message, the host the link goes to and the
+full address. iHub does not open, fetch or preview the page.
+
+- **Open** opens the page in a new browser tab, without a referrer. Back in
+  the chat, **Done** tells the server the person is finished there
+  (`accept`); **Decline** tells it no.
+- A 2025-era server may report on its own that the page is finished
+  (`notifications/elicitation/complete`); the question then ends without
+  **Done**.
+- A 2025-era server may also refuse a call until the person has opened one or
+  more pages (error `-32042`, URL elicitation required). iHub puts each page
+  to the person and, once they are done with all of them, makes the call
+  again (at most three times). A declined page leaves the server's error as
+  the tool's result.
+- Only `https` addresses without a user name or password in them are shown.
+  A server that sends any other address gets `decline` without the person
+  being asked.
+
+Questions work with servers connected over Streamable HTTP. There a
+question arrives on the call's own response stream, which is how iHub knows
+whose chat it belongs to. Over `stdio` and the legacy SSE transport every
+question arrives on the connection's one stream, outside any call, so iHub
+does not offer elicitation to those servers; they go on as they would
+without it.
+
+Elicitation is on for every Streamable HTTP server unless switched off. On the
+installation (**Admin → Integrations → the server**, section **Actions**), the
+switch **Let the server ask chat users questions during a call** turns it off
+for that server, forms and pages alike: iHub then does not offer elicitation, and a well-behaved
+server goes on without asking. The choice is stored on the installation as
+`elicitation: { enabled }`; while the switch has never been changed, the
+definition decides (a shipped definition can set
+`protocol.elicitation.enabled: false`). A change reconnects the server.
+
+### Skills from the server
+
+A server that declares the MCP Skills extension (`io.modelcontextprotocol/skills`)
+ships skills: instructions for using its tools well, each a `SKILL.md` with
+files next to it. The installation page of such a server has a **Skills** tab.
+It lists the server's skills with their files and size, and the status of each:
+**Not approved**, **Approved**, **Changed on the server**, **No longer
+offered** or **Cannot be approved** (two skills by one name, or a skill whose
+files the server does not list).
+
+- **Read before you approve.** Each skill lists its files; a click opens one
+  read-only, as the server offers it now.
+- **Nothing reaches a chat unapproved.** **Approve** approves the skill as you
+  reviewed it: if the server changed it since the list was loaded, the approval
+  is refused and the list reloads for another look. It reads every file of the
+  skill from the server, checks it against the digest and size the server
+  listed, and stores that entry with the installation
+  (`skills.approved.<name>`). A regular save of the installation never sets or
+  drops an approval.
+- **A changed skill stops loading.** A chat loads a skill only while the server
+  lists exactly the entry that was approved and serves exactly those bytes. If
+  the server changes the skill (another file, other bytes, other frontmatter), it
+  shows as **Changed on the server** and is not loaded until it is approved
+  again. iHub re-reads the server's listing at most once a minute per
+  connection.
+- **In a chat** an approved skill is a skill like iHub's own, named
+  `<installation>:<name>` (`billing:deploy`), so it never stands in for an iHub
+  skill of the same name. The model sees it in its skill list with the server's
+  name in front of the description, and loads it with `activate_skill` and its
+  files with `read_skill_resource`. It is offered in apps that turn skills on
+  (`skillSettings.enabled`) and bind the installation, to users the
+  installation is granted to. Agents do not get it.
+- **Started by the user** like any skill: the `/` picker lists the app's server
+  skills under **Skills of connected servers**, with the server's name, and
+  writes `/<installation>:<name>` into the message. Typed by hand, the bare
+  `/<name>` works too when no skill of the user's own, shared or global has that
+  name and only one server offers it; otherwise the id decides.
+- **It grants nothing.** `allowed-tools` in a server skill's frontmatter is
+  ignored; the skill can only use the tools the chat offers anyway.
+- **Per-user servers** (`oauth-user`): the tab lists the skills through the
+  admin's own connection, so the admin connects first. A chat reads the files
+  through the user's own connection; when a user's server serves something else
+  than was approved, that user does not get the skill.
+
+Verified files are kept in memory by digest. Nothing is written to the skill
+folders. A read is answered only from the copy the same session read: never
+from another user's connection, and never from the session before a reconnect,
+so a server that refuses a file to one user, or no longer serves it, is not
+bypassed. The routes are
+`GET /api/admin/integrations/installed/{id}/skills`,
+`GET /api/admin/integrations/installed/{id}/skill-files?skillName=&path=&digest=` and
+`PUT` (body `{ digest }`) / `DELETE
+/api/admin/integrations/installed/{id}/skill-approvals/{skillName}`. The file
+read and the approval both carry the listed item's `digest`. When the server
+changed the skill since the list was loaded, both answer `409
+SKILL_LISTING_CHANGED` and the tab reloads, so an admin never reads or approves
+one version under another version's listing.
+
 ### Transports
 
 | Transport        | When to use                                                                                                                                                                                                         |
@@ -411,8 +552,9 @@ The server's tool annotations (`readOnlyHint`, `destructiveHint`) are shown as
 the tool's side effect, but they are the server's own claim: a tool that says
 it only reads is still asked for under **Ask unless it only reads** until an
 admin confirms it as a read (an action override with `sideEffect: "read"`).
-Through the inbound MCP gateway nobody can approve: a gated tool answers
-`APPROVAL_REQUIRED_NO_USER` instead of running. An MCP App view's own call to
+Through the inbound MCP gateway the approval is asked of the person through
+their MCP client (see [Approval through the client](#approval-through-the-client-elicitation));
+a client that cannot ask gets `APPROVAL_REQUIRED_NO_USER` instead. An MCP App view's own call to
 a gated tool waits for the user's approval in the chat (the card appears below
 the view, the view gets the result once approved); see
 [Tool Approval → MCP App views](tool-approval.md#mcp-app-views).
@@ -883,6 +1025,22 @@ GET    /mcp/.well-known   # Public unauthenticated discovery
 
 While disabled, `/mcp` is hard-404 — no probing leaks gateway existence.
 
+#### Protocol revisions
+
+The endpoint serves both protocol eras on the same URL:
+
+- **2026-07-28** (stateless). A request that carries the per-request `_meta`
+  envelope of this revision is served by a short-lived server built for that
+  one request; there is no session and no `Mcp-Session-Id`, so any worker and
+  any replica can answer it. Clients discover the gateway with `server/discover`.
+- **2025-era** (2024-11-05 … 2025-11-25). Everything else opens a session with
+  `initialize`, as described under [Session model](#session-model).
+
+The extensions below — [Skills](#skills-over-mcp), [Tasks](#long-runs-as-tasks)
+and [approval through the client](#approval-through-the-client-elicitation) —
+work for the clients that declare them; a client that does not gets the
+behaviour it had before.
+
 ### Authentication — OAuth-gated, never anonymous
 
 Every request to `/mcp*` carries an OAuth Bearer token. There is no
@@ -1246,6 +1404,84 @@ callers with the matching scope.
   filesystem access, and these resources replace them for external
   callers.
 
+### Skills over MCP
+
+The skills a caller may use are also served over the MCP Skills extension
+(`io.modelcontextprotocol/skills`), next to the `ihub://skill/...` resources and
+under the same switch (`expose.resources`, scope `mcp:resources:read`) and the
+same grant (`permissions.skills`). A client that loads skills (Claude Code, for
+one) lists them with `skills/list` and reads each file with `resources/read` at
+`skill://<skill>/<path>`:
+
+```
+skill://ifinder-search/SKILL.md
+skill://ifinder-search/references/query-cookbook.md
+```
+
+Each entry carries the skill's frontmatter and the manifest of its files with
+their SHA-256 digests and sizes, so a client can show the skill and ask its
+user to approve it before reading anything, and checks every file it reads
+against the manifest. `SKILL.md` keeps its frontmatter byte for byte; its body
+is what the skill loader resolves. Only the text files a skill bundles
+(`references/`, `scripts/`, `assets/`) are served; binary files are left out of
+the manifest. A skill whose `SKILL.md` has no frontmatter is not served.
+
+### Long runs as tasks
+
+An app or workflow run takes as long as its model calls, often longer than an
+MCP client keeps a request open. A client that declares the MCP Tasks extension
+(`io.modelcontextprotocol/tasks`, 2026-07-28) gets a task handle for an
+`app__*` or `workflow__*` call instead of waiting:
+
+```json
+{ "resultType": "task", "taskId": "3f97e4cc-…", "status": "working",
+  "ttlMs": 90000000, "pollIntervalMs": 5000 }
+```
+
+It polls `tasks/get` until the task is `completed` (with the tool result),
+`failed` (with the error) or `cancelled`, and stops it with `tasks/cancel`. A
+task is visible to the caller who started it only, on every worker and replica
+(tasks are documents in the `mcp-tasks` storage namespace), and is kept for
+25 hours from its start. Cancelling stops an app run; a workflow run goes on
+to its end, but its result is dropped. The actions of installed integrations
+answer directly, as before.
+
+### Approval through the client (elicitation)
+
+A tool whose approval policy needs a person ([Tool Approval](tool-approval.md):
+`always`, or `writes` for a write action) is asked about through the caller's
+MCP client. The first call answers with a question (MCP elicitation, form mode):
+the tool, its integration and its arguments, and an **Approve** checkbox. The
+client shows it to its user and repeats the call with the answer; the tool runs
+only when the user approved. A declined or unchecked answer ends the call with
+`USER_REJECTED`.
+
+The question carries a signed state (HMAC under a key derived from the
+installation's encryption key, valid for 15 minutes) naming the caller, the
+tool and a digest of the arguments. Only an answer that comes back with that
+state counts, so a client cannot approve a call by sending an answer nobody was
+asked for, nor reuse an approval for other arguments.
+
+What the person sees is up to the client, and a client can be set up to answer
+questions on its own (Claude Code's `Elicitation` hook, for one). To keep
+gateway callers from running an action at all, switch the action off on the
+installation or take the integration out of their groups' grants
+(`permissions.integrations`); the approval mode decides only whether a person
+is asked.
+
+A client that declares no form elicitation — and a 2025-era client in
+[stateless mode](#stateless-mode-load-balanced-deployments) or on a session held
+by another worker, where the gateway cannot send it a question — gets the call
+refused with `APPROVAL_REQUIRED_NO_USER`, as before.
+
+### Tool annotations
+
+The actions of installed integrations carry MCP tool annotations from the side
+effect iHub resolves for them: `readOnlyHint: true` for a read, and
+`readOnlyHint: false` with `destructiveHint` for a write or destructive action.
+Clients use them as hints, for example to run read-only calls in parallel or to
+repeat one after a dropped connection.
+
 ### Files through MCP
 
 Files travel both ways; the full behaviour is described in [Chat and Scheduled-Task Files](chat-files.md#inference-api-mcp-and-a2a).
@@ -1284,7 +1520,9 @@ user's grant as the session saw it; a gateway session builds its tool list and
 permissions once, so a grant that is withdrawn keeps working until that session
 ends. Disabling or removing an installation takes effect on the next call.
 A tool whose approval policy needs a person (`always`, or `writes` for a write
-action) is refused for a gateway call, because nobody there can approve it.
+action) is asked about through the client (see
+[Approval through the client](#approval-through-the-client-elicitation)), and
+refused when the client cannot ask anyone.
 There is no separate tool grant and no carrier app.
 
 Left out, as before:
@@ -1311,6 +1549,9 @@ gateway's `expose.tools` switch (Admin → MCP gateway) turns the tool list off
 as a whole.
 
 ### Session model
+
+This section describes 2025-era clients; a 2026-07-28 client never opens a
+session (see [Protocol revisions](#protocol-revisions)).
 
 By default the gateway is stateful: an `initialize` request receives a
 session id, echoed by the client on subsequent requests as
@@ -1716,3 +1957,7 @@ Discovery: `/mcp/.well-known` advertises `a2a_endpoint` when enabled.
   currently run the LLM call synchronously without iHub's tool
   executor; an MCP-side tool loop is a follow-up.
 - **mTLS** for service-to-service — additive layer; optional.
+- **Tasks and Skills as a client** — iHub does not yet poll an external
+  server's tasks or load its skills; servers answer its calls synchronously.
+  URL-mode questions are declined. The plan is in
+  `concepts/2026-11-26 MCP Extensions on the Client Side.md`.

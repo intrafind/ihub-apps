@@ -21,8 +21,7 @@
  *
  * @module tests/golden/surfaces/gateway
  */
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { defineCase } from '../harness.js';
 import { turn } from '../../helpers/scriptedModel.js';
 import { buildMcpServer } from '../../../services/mcp/McpServerService.js';

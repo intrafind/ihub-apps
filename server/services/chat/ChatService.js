@@ -17,7 +17,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import RequestBuilder from './RequestBuilder.js';
 import { processMessageTemplates } from '../../serverHelpers.js';
-import { logInteraction as defaultLogInteraction } from '../../utils.js';
+import { logInteraction as defaultLogInteraction, inspectModelApiKey } from '../../utils.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
@@ -89,12 +90,15 @@ import {
 } from './chatToolApproval.js';
 import { buildPendingConnect, connectResumeMessages, loopResumeOf } from './chatConnectResume.js';
 import { describeChatError } from './chatErrors.js';
+import { LLM_ERROR_CODES } from '../loop/contracts/errors.js';
 import { resolveTitleModel, scheduleChatTitle } from './chatTitles.js';
 import { chatCompactionSettings } from './chatPersistence.js';
 import { appendSchedulingContextNote } from '../scheduler/tasks/schedulingContext.js';
 import * as defaultTelemetry from './chatTelemetry.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'ChatService';
 
@@ -278,7 +282,14 @@ export function withAppPrompt(messages, variables, promptTemplate) {
 function ledgerError(error) {
   if (!error) return {};
   return {
-    error: { code: String(error.code || 'ERROR'), message: String(error.message || error) }
+    // `storedMessage`: a failed model call's sentence without its raw text
+    // (see chatErrors.js); the ledger is replayed to whoever reattaches. The
+    // model call's own `error` event carries no raw text either: LLMClient
+    // records `ledgerErrorMessage` there and logs the raw text on the server.
+    error: {
+      code: String(error.code || 'ERROR'),
+      message: String(error.storedMessage || error.message || error)
+    }
   };
 }
 
@@ -330,6 +341,26 @@ async function claimLost(repository, chatId, runId) {
   if (!repository) return false;
   const current = await repository.getChat(chatId).catch(() => null);
   return current?.activeRunId !== runId || hasActiveChatRequest(chatId);
+}
+
+/**
+ * The surface and client channel of a turn, for its metrics: a scheduled run
+ * is a `task`, a turn through the inference API, MCP or A2A is `api`, every
+ * other turn `chat`.
+ *
+ * @param {Object} params - `runTurn` parameters
+ * @returns {{surface: string, channel: string}}
+ */
+function turnSurfaceOf(params) {
+  const channel = currentClientChannel({
+    user: params?.user,
+    platform: configCache.getPlatform?.()
+  });
+  if (params?.trigger?.type === 'schedule') return { surface: 'task', channel };
+  if (channel === 'openai_proxy' || channel === 'mcp' || channel === 'a2a') {
+    return { surface: 'api', channel };
+  }
+  return { surface: 'chat', channel };
 }
 
 class ChatService {
@@ -563,6 +594,36 @@ class ChatService {
   // ── the turn ───────────────────────────────────────────────────────────
 
   /**
+   * Run one chat turn inside its trace span (`invoke_agent {app.id}`): every
+   * model call, tool call and outbound request of the turn becomes its child.
+   * See {@link ChatService#_runTurnTraced} for the parameters and result.
+   *
+   * @param {Object} params - As for `_runTurnTraced`
+   * @returns {Promise<Object>} The turn result
+   */
+  async runTurn(params) {
+    const span = startTurnSpan({
+      appId: params?.prep?.app?.id,
+      modelId: params?.prep?.model?.id,
+      chatId: params?.chatId,
+      userId: params?.user?.id,
+      trigger: params?.trigger?.type,
+      streaming: params?.streaming !== false,
+      ...turnSurfaceOf(params)
+    });
+    try {
+      const result = await span.run(() => this._runTurnTraced(params));
+      endTurnSpan(span, result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
    * Run one chat turn.
    *
    * With `streaming: true` the turn is one run on the chat's SSE v2 stream
@@ -659,7 +720,7 @@ class ChatService {
    * @returns {Promise<Object>} `{ runId, status, content, finishReason, usage, messages, knowledgeSources,
    *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal?, leftover? }`
    */
-  async runTurn({
+  async _runTurnTraced({
     prep,
     chatId,
     messageId,
@@ -1371,7 +1432,7 @@ class ChatService {
         finishReason: outcome.finishReason,
         // A continued run's end counts what it used before the pause too.
         usage: carriedUsage ? addUsage(carriedUsage, outcome.usage) : outcome.usage,
-        error: outcome.error || (outcome.errorInfo ? outcome.errorInfo : undefined),
+        error: outcome.errorInfo || outcome.error || undefined,
         knowledgeSources: outcome.knowledgeSources,
         answerBasis: outcome.answerBasis,
         limitReachedIn: outcome.limitReachedIn,
@@ -1759,7 +1820,14 @@ class ChatService {
         model,
         language,
         getLocalizedError,
-        timeoutMs
+        timeoutMs,
+        // Only a rejected call raises the question whether a key was sent at all.
+        keyless:
+          err?.code === LLM_ERROR_CODES.AUTH_FAILED &&
+          !!model &&
+          inspectModelApiKey(model, { quiet: true }).state === 'keyless',
+        // The host and the socket code name internals: for an administrator only.
+        revealEndpoint: isAdmin(user)
       });
       await this.telemetry.recordChatCallEnd({
         baseLog: buildLogData(streaming),
@@ -1789,25 +1857,30 @@ class ChatService {
         buildLogData(streaming, {
           responseType: 'error',
           error: {
-            message: errorInfo.message,
+            message: errorInfo.logMessage,
             code: errorInfo.code,
-            details: errorInfo.details,
+            details: errorInfo.logDetails,
             isContextWindowError: errorInfo.isContextWindowError
           },
           response: content
         })
       );
+      // The cause of a failed model call (`failureCause`, `upstreamStatus`, and for an
+      // administrator `host` / `errorCode`), on both frames: `run/ended.error`
+      // replaces what `stream/error` set on the run.
+      const failure = errorInfo.failure || {};
       stream.emit(SSE_V2_EVENTS.STREAM_ERROR, {
         code: String(errorInfo.code || 'ERROR'),
         message: errorInfo.message,
         ...(errorInfo.details !== undefined ? { details: errorInfo.details } : {}),
         retryable: false,
-        isContextWindowError: !!errorInfo.isContextWindowError
+        isContextWindowError: !!errorInfo.isContextWindowError,
+        ...failure
       });
       endRun({
         status: 'error',
         finishReason: 'error',
-        error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message }
+        error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message, ...failure }
       });
       return { ...summary, status: 'error', finishReason: 'error', error: err, errorInfo };
     }
@@ -2032,6 +2105,42 @@ class ChatService {
   // ── headless app invocation (app-as-tool gateway, MCP) ─────────────────
 
   /**
+   * Run an app as a sub-agent inside its trace span (`invoke_agent {app.id}`,
+   * `ihub.turn.kind=subagent`). See {@link ChatService#_invokeAppTraced}.
+   *
+   * @param {Object} opts - As for `_invokeAppTraced`
+   * @returns {Promise<Object>} The invocation result
+   */
+  async invokeAppInternal(opts) {
+    // MCP and A2A pass `turnSurface: 'api'`: their invocation is the client's
+    // turn. An app called as another app's tool passes none: it is part of the
+    // calling turn and records no turn of its own.
+    const turnSurface = opts?.turnSurface;
+    const span = startTurnSpan({
+      appId: opts?.appId,
+      chatId: opts?.chatId,
+      userId: opts?.user?.id,
+      trigger: 'agent',
+      streaming: false,
+      kind: 'subagent',
+      surface: turnSurface ?? 'agent',
+      channel: currentClientChannel({ user: opts?.user, platform: configCache.getPlatform?.() }),
+      metrics: turnSurface !== undefined
+    });
+    try {
+      const result = await span.run(() => this._invokeAppTraced(opts));
+      // A stopped invocation is returned as an error to its caller; the turn was aborted.
+      endTurnSpan(span, result?.aborted ? { ...result, status: 'aborted' } : result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
    * Run an app to completion without a client: the app-as-tool gateway and
    * the MCP `tools/call` surface. Tools execute server-side; interactive tools
    * are refused (no user to answer); passthrough output becomes the answer.
@@ -2058,7 +2167,7 @@ class ChatService {
    *   produced (`{ id, name, mimeType, bytes, data }`, `data` base64) and `images` the pictures
    *   (`{ mimeType, data, name? }`)
    */
-  async invokeAppInternal({
+  async _invokeAppTraced({
     appId,
     user,
     messages = [],
@@ -2246,6 +2355,7 @@ class ChatService {
         });
         return {
           status: 'error',
+          ...(result.status === 'aborted' ? { aborted: true } : {}),
           runId,
           error: {
             message: result.error?.message || `App invocation ${result.status}`,

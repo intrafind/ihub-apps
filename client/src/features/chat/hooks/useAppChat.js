@@ -20,6 +20,7 @@ import {
   continuesRun
 } from '../../../../../shared/run/runReducer.js';
 import { projectMessageRuns } from '../runToMessage';
+import { failureCauseMessage } from '../utils/failureCause';
 import { toolApprovalAnswer } from '../toolApprovalAnswer';
 import { fetchAllLedgerEvents, lastLifecycleType } from '../../../shared/run/ledgerPages';
 import { fetchWithAuthRetry, hasSseAuthProvider } from '../../../shared/utils/openSseStream';
@@ -141,6 +142,22 @@ const CHAT_REFUSAL_MESSAGES = {
   GUEST_COOKIE_MISSING: [
     'error.guestCookieMissing',
     'This chat cannot be continued because your browser does not keep cookies for this site. Allow cookies for this site to continue chats here.'
+  ]
+};
+
+/**
+ * What the chat says when the message with its attachments was refused for its size, by who
+ * refused it (`requestTooLargeBy`). The attachments are what makes a message large, and the
+ * user can remove or shrink them; only a proxy's limit is the administrator's to change.
+ */
+const REQUEST_TOO_LARGE_MESSAGES = {
+  proxy: [
+    'error.requestTooLargeProxy',
+    'Your message with its attachments was too large and was refused before it reached iHub. Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of iHub limits the size of a request.'
+  ],
+  server: [
+    'error.requestTooLargeServer',
+    'Your message with its attachments is larger than iHub accepts. Remove or shrink an attachment and try again.'
   ]
 };
 
@@ -523,6 +540,9 @@ function useAppChat({
           // English reason would tell the user nothing they can act on.
           const [key, fallback] = CHAT_REFUSAL_MESSAGES[error.code];
           errorMessage = t(key, fallback);
+        } else if (REQUEST_TOO_LARGE_MESSAGES[error.requestTooLarge]) {
+          const [key, fallback] = REQUEST_TOO_LARGE_MESSAGES[error.requestTooLarge];
+          errorMessage = t(key, fallback);
         } else {
           // Use the userFriendlyMessage from the enhanced error, or fall back to a generic message
           errorMessage =
@@ -765,7 +785,9 @@ function useAppChat({
         if (messageId && !isCancellingRef.current) {
           const currentMessage = messagesRef.current.find(m => m.id === messageId);
           const errorMessage =
-            data?.message || t('error.streamingError', 'An error occurred during streaming');
+            failureCauseMessage(t, data) ||
+            data?.message ||
+            t('error.streamingError', 'An error occurred during streaming');
           updateAssistantMessage(
             messageId,
             (currentMessage?.content || '') + '\n\n' + errorMessage,
@@ -796,7 +818,8 @@ function useAppChat({
       const isChildFrame = rootRun !== run;
       const childRuns = getRuns(streamState).filter(r => r.parentRunId === rootRun.runId);
       const { content, loading, extras } = projectMessageRuns(rootRun, childRuns, {
-        fallbackErrorMessage: t('error.streamingError', 'An error occurred during streaming')
+        fallbackErrorMessage: t('error.streamingError', 'An error occurred during streaming'),
+        errorMessageFor: error => failureCauseMessage(t, error)
       });
 
       switch (isChildFrame ? 'child-frame' : type) {

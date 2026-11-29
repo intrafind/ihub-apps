@@ -249,9 +249,8 @@ Link to external applications or websites directly from the app list. Perfect fo
 
 3. **Add translations** for all supported languages in the `name` and `description` fields
 
-4. **Restart the server** to load the new app configuration
-
-5. **Verify** the app appears in the apps list with an "External" badge
+4. **Verify** the app appears in the apps list with an "External" badge. Apps reload by
+   themselves when a file changes; no restart is needed.
 
 **Configuration Examples:**
 
@@ -364,9 +363,8 @@ Embed external applications directly within iHub Apps using an iframe. This crea
 
 4. **Add translations** for all supported languages
 
-5. **Restart the server** to load the new app configuration
-
-6. **Test the embedded app** to ensure it loads and functions correctly
+5. **Test the embedded app** to ensure it loads and functions correctly. Apps reload by
+   themselves when a file changes; no restart is needed.
 
 #### Iframe Sandbox Permissions
 
@@ -1580,7 +1578,8 @@ If a user does not see an app, check in this order:
    app created with **New app** starts as **Not published**.
 2. **Access:** one of the user's groups grants the app (**Admin → Groups**, the group's apps: its id
    or `*`). Grants add up through `inherits`; anonymous visitors get what
-   `anonymousAuth.defaultGroups` grant.
+   `anonymousAuth.defaultGroups` grant. See
+   [Who can use apps, models and prompts](access-control.md#when-someone-does-not-see-an-app).
 3. **Required features:** every id in the app's `requiredFeatures` is on in
    **Admin → Platform → Features**.
 4. **Integrations:** every integration installation the app binds is installed and enabled
@@ -1746,7 +1745,7 @@ Web search is configured per-app using the `websearch` object. This replaces the
 | Property           | Type              | Default  | Description                                                                                                                                                                                                                                          |
 | ------------------ | ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enabled`          | Boolean           | `false`  | Enable web search for this app                                                                                                                                                                                                                       |
-| `provider`         | String            | `"auto"` | Search engine for models without native search: `"auto"` (the first engine the user may use: Brave, Staan, Qwant, then any other) or an engine installation id (`"brave"`, `"staan"`, `"qwant"`, a third-party engine's id). A named engine that is not available means no search on those models |
+| `provider`         | String            | `"auto"` | Search engine for models without native search: `"auto"` (the first engine the user may use: Brave, Staan, SearXNG, then any other) or an engine installation id (`"brave"`, `"staan"`, `"searxng"`, a third-party engine's id). A named engine that is not available means no search on those models |
 | `required`         | Boolean           | `false`  | Hide the app while its engine is not available (`auto`: no engine installed and enabled; a named engine: that one missing or disabled). Off, the app stays available and searches natively where the model can                                     |
 | `useNativeSearch`  | Boolean           | `true`   | Prefer native search (Google Search for Gemini, OpenAI Web Search for GPT, Anthropic Web Search for Claude) when the model supports it                                                                                                               |
 | `maxResults`       | Number            | `5`      | Maximum number of search results (1-20)                                                                                                                                                                                                              |
