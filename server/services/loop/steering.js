@@ -364,6 +364,9 @@ export function closeSteering(runId, { now = Date.now() } = {}) {
   if (!runId) return [];
   const live = pruneExpired(runId, now);
   queues.delete(runId);
+  // Every chat turn closes its run, whether or not a message was sent: the
+  // set is swept here too, not only when a message is queued.
+  sweep(now);
   closed.set(runId, now);
   for (const entry of live) settle(runId, entry.id, 'taken', now);
   return live;
@@ -452,8 +455,9 @@ const routeOf = runId => ({ route: { kind: RUN_PRESENCE_KIND, key: runId } });
  * @param {string} runId
  * @param {Object} steer - see {@link enqueueSteer}
  * @param {Object} [deps] - test seams
- * @returns {Promise<'queued'|'relayed'|null>} where it went; null when no loop
- *   takes it: the run ended or is not running anywhere
+ * @returns {Promise<'queued'|'relayed'|null>} where it went (`relayed` also when
+ *   the owning worker did not answer in time); null when no loop takes it: the
+ *   run ended or is not running anywhere
  */
 export async function steerRun(runId, steer, { runLog = defaultRunLog, bus = defaultBus } = {}) {
   const meta = runLog.getRunMeta(runId);
@@ -463,7 +467,12 @@ export async function steerRun(runId, steer, { runLog = defaultRunLog, bus = def
   }
   if (bus.hasRemote(RUN_PRESENCE_KIND, runId)) {
     const reply = await bus.request(STEER_CHANNEL, { runId, steer }, routeOf(runId));
-    return reply?.queued === true ? 'relayed' : null;
+    // No answer in time (a busy owner) is not a refusal: the owner may still
+    // queue the message and tell the stream. It counts as relayed, so the caller
+    // keeps its id and does not send the text again as a new message; a removal
+    // of an id that never landed answers 404.
+    if (reply === null || reply === undefined) return 'relayed';
+    return reply.queued === true ? 'relayed' : null;
   }
   return null;
 }
@@ -577,4 +586,9 @@ export function resetSteersForTests() {
   queues.clear();
   settled.clear();
   closed.clear();
+}
+
+/** Test seam: how many entries each in-memory map holds. */
+export function steeringSizesForTests() {
+  return { queues: queues.size, settled: settled.size, closed: closed.size };
 }
