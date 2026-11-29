@@ -301,6 +301,7 @@ function StepDetails({ log }) {
                 <span className="font-mono">{log.groundingSwap.droppedToolIds.join(', ')}</span>
               </p>
             )}
+          {/* Apps are no longer offered as tools; droppedApps only appears in step logs of past runs. */}
           {Array.isArray(log.droppedApps) && log.droppedApps.length > 0 && (
             <p className="text-amber-800 mt-1">
               <span className="text-amber-700">

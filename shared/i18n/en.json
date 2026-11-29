@@ -1136,7 +1136,7 @@
         "maxDepth": "Max depth (refuse create_task beyond this nesting)",
         "dynamicTasksModel": "Preferred model for sub-task executions",
         "dynamicTasksModelDefault": "(use agent preferred model)",
-        "dynamicTasksModelHint": "Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model. The selected model is also propagated to any app__* invocations.",
+        "dynamicTasksModelHint": "Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model.",
         "synthesizer": "Synthesizer (final report)",
         "synthesizerHint": "A single LLM call that composes the final markdown deliverable from the planned task results. The synthesizer has no tools — it is pure text-in/text-out, and the runtime persists its output as the primary artifact. Disable for cases where the last task is itself the final artifact.",
         "synthesizerEnabled": "Synthesize final report",

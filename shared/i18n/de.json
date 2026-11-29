@@ -1617,7 +1617,7 @@
         "maxDepth": "Maximale Tiefe (create_task jenseits dieser Verschachtelung ablehnen)",
         "dynamicTasksModel": "Bevorzugtes Modell für Teilaufgaben",
         "dynamicTasksModelDefault": "(bevorzugtes Modell des Agenten verwenden)",
-        "dynamicTasksModelHint": "Optional: Wählen Sie ein günstigeres oder schnelleres Modell für die Worker der einzelnen Aufgaben, während der steuernde Agent ein stärkeres Modell behält. Das gewählte Modell wird auch an alle app__*-Aufrufe weitergegeben.",
+        "dynamicTasksModelHint": "Optional: Wählen Sie ein günstigeres oder schnelleres Modell für die Worker der einzelnen Aufgaben, während der steuernde Agent ein stärkeres Modell behält.",
         "synthesizer": "Synthese (Abschlussbericht)",
         "synthesizerHint": "Ein einzelner LLM-Aufruf, der aus den Ergebnissen der geplanten Aufgaben das abschließende Markdown-Ergebnis verfasst. Die Synthese hat keine Tools – reiner Text rein, Text raus –, und die Laufzeitumgebung speichert die Ausgabe als primäres Artefakt. Deaktivieren Sie sie, wenn die letzte Aufgabe selbst das endgültige Artefakt ist.",
         "synthesizerEnabled": "Abschlussbericht erstellen",

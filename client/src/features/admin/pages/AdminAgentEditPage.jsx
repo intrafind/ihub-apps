@@ -777,7 +777,7 @@ export default function AdminAgentEditPage() {
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                       {t(
                         'admin.agents.edit.dynamicTasksModelHint',
-                        'Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model. The selected model is also propagated to any app__* invocations.'
+                        'Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model.'
                       )}
                     </p>
                   </div>
