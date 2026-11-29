@@ -858,6 +858,36 @@ function withoutFiles(history, ids) {
 }
 
 /**
+ * The stored history without the messages read at a step that the turn's
+ * continuation puts back from its stored transcript: the transcript of a paused
+ * run (an approval) holds every message the run read, and the transcript of a
+ * resume after a connect holds those its step read. Kept in the history as
+ * well, the model would read each twice, the first copy before the tool calls
+ * it came after.
+ *
+ * @param {Array<Object>} history
+ * @param {Object} draft
+ * @returns {Array<Object>}
+ */
+function withoutReplayedSteers(history, draft) {
+  const pausedRunId = draft.approvals?.pausedTurn?.runId || null;
+  const transcript = draft.connectResume?.record?.transcript;
+  const replayedIds = new Set(
+    (Array.isArray(transcript) ? transcript : [])
+      .map(message => message?._steerId)
+      .filter(id => typeof id === 'string')
+  );
+  if (!pausedRunId && replayedIds.size === 0) return history;
+  return history.filter(
+    entry =>
+      !(
+        entry?.steer === true &&
+        ((pausedRunId && entry.runId === pausedRunId) || replayedIds.has(entry.steerId))
+      )
+  );
+}
+
+/**
  * The conversation the prompt is built from: the stored history, when the app
  * and the sender include it, and the new message.
  *
@@ -871,7 +901,7 @@ async function buildConversation(draft) {
   const includeHistory =
     draft.chatApp?.sendChatHistory !== false && draft.settings.sendChatHistory !== false;
   const hydratedHistory = includeHistory
-    ? await hydrateHistoryForPrompt(request.chatId, history, {
+    ? await hydrateHistoryForPrompt(request.chatId, withoutReplayedSteers(history, draft), {
         store: repository.fileStore?.()
       })
     : [];

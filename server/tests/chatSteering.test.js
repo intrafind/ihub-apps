@@ -22,6 +22,7 @@ import { fixtureInstallation, fixtureTool } from './helpers/integrationToolFixtu
 import { prepareTurn, principalRefOf, runPreparedTurn } from '../services/chat/chatTurnStart.js';
 import { chatPendingView, splitLeftover } from '../services/chat/chatSteering.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
+import { chatApprovalState } from '../services/chat/chatToolApproval.js';
 import { getStreamRun } from '../services/loop/RunStream.js';
 import {
   steerRun,
@@ -47,7 +48,7 @@ const DESK = {
   name: { en: 'Desk' },
   description: { en: 'Answers questions about records' },
   system: { en: 'You answer questions about records.' },
-  integrations: { lookup: {} },
+  integrations: { lookup: {}, file_record: {} },
   preferredModel: MODEL.id,
   enabled: true
 };
@@ -67,7 +68,12 @@ before(async () => {
       groups: {
         users: {
           id: 'users',
-          permissions: { apps: ['desk'], models: ['*'], prompts: [], integrations: ['lookup'] }
+          permissions: {
+            apps: ['desk'],
+            models: ['*'],
+            prompts: [],
+            integrations: ['lookup', 'file_record']
+          }
         }
       }
     },
@@ -76,10 +82,17 @@ before(async () => {
         description: 'Look up a record',
         parameters: { type: 'object', properties: { key: { type: 'string' } } },
         run: args => ({ found: args.key })
+      }),
+      fixtureTool('file_record', {
+        description: 'File a record',
+        parameters: { type: 'object', properties: { key: { type: 'string' } } },
+        sideEffect: 'write',
+        requiresApproval: true,
+        run: args => ({ filed: args.key })
       })
     ],
     integrations: () => ({
-      installed: [fixtureInstallation('lookup')],
+      installed: [fixtureInstallation('lookup'), fixtureInstallation('file_record')],
       security: { blockPrivateIps: true, allowedHosts: [] }
     })
   });
@@ -827,4 +840,48 @@ test('a message queued behind the next turn’s question is removed under the ru
   );
   assert.equal(userText(model.requests[1]).at(-1), 'Summarise');
   assert.notEqual(nextRun, firstRun);
+});
+
+test('an approved call continues the paused answer with a message it read once, where it read it', async t => {
+  const chatId = crypto.randomUUID();
+  const marked = `${STEER_MARKER} Mid-run instruction from the person running this task: Use EUR`;
+  const model = script(
+    t,
+    [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'R-1' } }]),
+      turn.toolCalls([{ name: 'file_record', args: { key: 'R-1' } }]),
+      turn.text('Filed, in EUR.')
+    ],
+    {
+      onRequest: async () => {
+        if (model.calls === 1) await sendNow(chatId, { id: 'steer-a', message: 'Use EUR' });
+      }
+    }
+  );
+  const paused = await chatTurn(chatId, { overrides: { toolApprovalCapable: true } });
+  assert.equal(paused.status, 'ran');
+  const chat = await getChatRepository().getChat(chatId);
+  const { pending } = chatApprovalState(chat);
+  assert.ok(pending?.interactionId, 'the write waits for an approval');
+
+  const approved = await chatTurn(chatId, {
+    overrides: {
+      toolApprovalCapable: true,
+      messageId: 'msg-2',
+      message: {
+        role: 'user',
+        content: '',
+        messageId: 'msg-2',
+        approvalResponse: { interactionId: pending.interactionId, decision: 'approve' }
+      }
+    }
+  });
+  assert.equal(approved.status, 'ran');
+  // The continuation reads the message once, in the paused step's transcript
+  // (after the lookup's result), not again from the stored history.
+  const users = userText(model.requests[2]);
+  assert.equal(users.filter(text => text === marked).length, 1, JSON.stringify(users));
+  const messages = model.requests[2].body.messages;
+  const at = messages.findIndex(m => m.role === 'user' && m.content === marked);
+  assert.equal(messages[at - 1].role, 'tool', 'read after the result of the step before it');
 });
