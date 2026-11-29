@@ -43,7 +43,6 @@ import RequestBuilder from '../services/chat/RequestBuilder.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { beginTranscriptionTurn } from '../services/chat/transcriptionTurn.js';
-import { getAppAsTools, invokeAppTool } from '../services/chat/appToolsGateway.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
 import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
@@ -902,26 +901,7 @@ describe('the other ways of running an app treat an unpublished app as unknown',
     assert.deepEqual(await issuesOf(UNPUBLISHED), unknown);
   });
 
-  it('an unpublished app an agent profile lists is not offered as a tool', async () => {
-    const offered = await getAppAsTools([UNPUBLISHED, PUBLISHED], 'en');
-    assert.deepEqual(
-      offered.map(tool => tool.id),
-      [`app__${PUBLISHED}`]
-    );
-  });
-
-  it('an agent call to the tool of an unpublished app is refused, for an admin too', async () => {
-    for (const name of ['admin', 'contentAdmin', 'user']) {
-      const result = await invokeAppTool({
-        toolId: `app__${UNPUBLISHED}`,
-        args: { message: 'hello' },
-        user: user(name),
-        chatId: `chat-${randomUUID()}`
-      });
-      assert.equal(result.error, true, name);
-      assert.ok(!JSON.stringify(result).includes(SECRET), name);
-    }
-    // And the service the tool would run through, asked directly.
+  it('the service MCP and A2A run apps through refuses an unpublished app, to an admin too', async () => {
     const direct = await new ChatService().invokeAppInternal({
       appId: UNPUBLISHED,
       user: user('admin'),

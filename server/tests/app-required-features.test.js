@@ -14,7 +14,6 @@ import { fileURLToPath } from 'node:url';
 
 import configCache from '../configCache.js';
 import { areAppFeaturesEnabled } from '../featureRegistry.js';
-import { getAppAsTools } from '../services/chat/appToolsGateway.js';
 import { appConfigSchema } from '../validators/appConfigSchema.js';
 
 const SHIPPED_APP = path.join(
@@ -127,18 +126,6 @@ describe('configCache.getApps with requiredFeatures', () => {
     const user = { id: 'u1', permissions: { apps: new Set(['skill-builder']) } };
     const { etag } = await configCache.getAppsForUser(user, {});
     assert.match(etag, /^"apps-etag-f[0-9a-f]{8}-[0-9a-f]{8}"$/);
-  });
-});
-
-describe('agent app tools with requiredFeatures', () => {
-  beforeEach(() => {
-    mock.restoreAll();
-  });
-
-  it('offers no tool for an app whose required feature is off', async () => {
-    serve({ skills: false, agentFactory: true });
-    const tools = await getAppAsTools(['skill-builder']);
-    assert.deepEqual(tools, []);
   });
 });
 

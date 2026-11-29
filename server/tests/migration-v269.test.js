@@ -149,6 +149,42 @@ describe('V269 remove apps as tools from chat', () => {
     );
   });
 
+  it('disables an app that required the feature when the feature was off', async () => {
+    for (const features of [{ appAsTool: false }, {}, undefined]) {
+      const dir = await setUp({
+        features,
+        apps: { concierge: { id: 'concierge', requiredFeatures: ['appAsTool'] } }
+      });
+      const ctx = makeCtx(dir);
+      await up(ctx);
+      assert.deepEqual(await readJson(dir, 'apps/concierge.json'), {
+        id: 'concierge',
+        enabled: false
+      });
+      assert.ok(ctx.logs.some(([, m]) => /concierge\.json: .*disabled/.test(m)));
+    }
+  });
+
+  it('leaves an app that required the feature enabled when the feature was on', async () => {
+    const dir = await setUp({
+      features: { appAsTool: true },
+      apps: {
+        concierge: { id: 'concierge', enabled: true, requiredFeatures: ['appAsTool', 'skills'] }
+      }
+    });
+    await up(makeCtx(dir));
+    assert.deepEqual(await readJson(dir, 'apps/concierge.json'), {
+      id: 'concierge',
+      enabled: true,
+      requiredFeatures: ['skills']
+    });
+  });
+
+  it('does not disable an app that only listed `apps`', () => {
+    const { app } = migrateApp({ id: 'a', apps: ['b'] });
+    assert.deepEqual(app, { id: 'a' });
+  });
+
   it('writes nothing when nothing names the feature or the list', async () => {
     const dir = await setUp({
       features: { skills: true },

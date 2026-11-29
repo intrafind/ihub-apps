@@ -16,12 +16,7 @@ import MonacoJsonEditor from '../../../shared/components/MonacoJsonEditor';
 import useDarkMode from '../../../hooks/useDarkMode';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { getLocalizedContent } from '../../../utils/localizeContent';
-import {
-  fetchAdminApps,
-  fetchAdminGroups,
-  fetchAdminModels,
-  getAdminApiErrorMessage
-} from '../../../api/adminApi';
+import { fetchAdminGroups, fetchAdminModels, getAdminApiErrorMessage } from '../../../api/adminApi';
 import {
   fetchAgentProfile,
   createAgentProfile,
@@ -132,7 +127,6 @@ export default function AdminAgentEditPage() {
     isNew ? structuredClone(BLANK_PROFILE) : null
   );
   const [models, setModels] = useState([]);
-  const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -148,12 +142,11 @@ export default function AdminAgentEditPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const [modelsResp, appsResp] = await Promise.all([fetchAdminModels(), fetchAdminApps()]);
+        const modelsResp = await fetchAdminModels();
         setModels(modelsResp?.data || modelsResp || []);
-        setApps(appsResp?.data || appsResp || []);
       } catch (err) {
         // non-fatal — fields just won't show options
-        console.warn('Failed to load models/apps', err);
+        console.warn('Failed to load models', err);
       }
     })();
     // The group fields suggest defined groups; without them names can still be typed.
@@ -195,17 +188,6 @@ export default function AdminAgentEditPage() {
     setProfile(prev => ({ ...prev, synthesizer: { ...prev.synthesizer, ...partial } }));
   }
 
-  // Pre-compute the Google+webSearch+apps incompatibility flag so the JSX
-  // doesn't need an IIFE (which trips the React-compiler-aware lint rule).
-  const incompatibleAppGroundingCombo = (() => {
-    const modelId = profile.preferredModel || '';
-    const selectedModel = models.find(m => m.id === modelId);
-    const isGoogle = selectedModel?.provider === 'google';
-    const hasWebSearch = profile.webSearch === true;
-    const hasApps = (profile.apps || []).length > 0;
-    if (isGoogle && hasWebSearch && hasApps) return modelId;
-    return null;
-  })();
   function handleDynamicTasks(partial) {
     setProfile(prev => ({ ...prev, dynamicTasks: { ...prev.dynamicTasks, ...partial } }));
   }
@@ -571,12 +553,12 @@ export default function AdminAgentEditPage() {
               </div>
             </Section>
 
-            {/* Capabilities — tools, apps, projects */}
+            {/* Capabilities — tools, projects */}
             <Section
               title={t('admin.agents.edit.capabilities', 'Capabilities (task executors)')}
               hint={t(
                 'admin.agents.edit.capabilitiesHint',
-                'What each planned task can use: installed integrations, platform tools, web search, apps and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).'
+                'What each planned task can use: installed integrations, platform tools, web search and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).'
               )}
             >
               <div className="space-y-4">
@@ -585,40 +567,6 @@ export default function AdminAgentEditPage() {
                     value={profile}
                     onChange={patch => setProfile(prev => ({ ...prev, ...patch }))}
                   />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {t('admin.agents.edit.apps', 'iHub Apps (App-as-tool)')}
-                  </label>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-                    {t(
-                      'admin.agents.edit.appsHint',
-                      'Apps the agent can invoke as synthetic tools (app__<id>). Requires the Agent Factory feature.'
-                    )}
-                  </p>
-                  <AppMultiSelect
-                    value={profile.apps || []}
-                    apps={apps}
-                    onChange={v => handleField('apps', v)}
-                    currentLanguage={currentLanguage}
-                    t={t}
-                  />
-                  {incompatibleAppGroundingCombo && (
-                    <div className="mt-2 text-xs bg-amber-50 border border-amber-300 rounded-sm p-2 text-amber-900">
-                      <span className="font-medium">
-                        {t(
-                          'admin.agents.edit.groundingWarningTitle',
-                          '⚠ App tools won’t run on this profile.'
-                        )}
-                      </span>{' '}
-                      {t(
-                        'admin.agents.edit.groundingWarning',
-                        '{{model}} (Google) uses native grounding when webSearch is configured, and Google models can’t combine native grounding with function calling. To use apps: turn off webSearch for this agent, or pick a non-Google model.',
-                        { model: incompatibleAppGroundingCombo }
-                      )}
-                    </div>
-                  )}
                 </div>
 
                 <div>
@@ -1385,47 +1333,6 @@ function FieldText({ span, label, required, value, onChange, placeholder, disabl
         placeholder={placeholder}
         className="mt-1 block w-full rounded-lg border-admin-control-border shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-admin-control-border-dark dark:text-gray-100 disabled:opacity-50"
       />
-    </div>
-  );
-}
-
-function AppMultiSelect({ value, apps, onChange, currentLanguage, t }) {
-  const valueSet = new Set(value || []);
-  function toggle(id) {
-    const next = new Set(valueSet);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange(Array.from(next));
-  }
-  const enabled = (apps || []).filter(
-    a => a.enabled !== false && a.type !== 'redirect' && a.type !== 'iframe'
-  );
-  return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 max-h-56 overflow-y-auto">
-      {enabled.length === 0 ? (
-        <p className="p-3 text-xs text-gray-500 dark:text-gray-400">
-          {t('admin.agents.edit.noApps', 'No chat-type apps available.')}
-        </p>
-      ) : (
-        <ul className="divide-y divide-gray-200 dark:divide-gray-700">
-          {enabled.map(a => (
-            <li key={a.id} className="px-3 py-2">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={valueSet.has(a.id)}
-                  onChange={() => toggle(a.id)}
-                  className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm"
-                />
-                <span className="text-sm text-gray-800 dark:text-gray-200">
-                  {getLocalizedContent(a.name, currentLanguage) || a.id}
-                </span>
-                <span className="text-xs text-gray-500 font-mono">{a.id}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

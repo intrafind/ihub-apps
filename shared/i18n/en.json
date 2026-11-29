@@ -1117,9 +1117,7 @@
         "modelWarn": "No model selected — the platform default may be an image model and break the planner.",
         "maxIterations": "Max tool-call iterations per step",
         "capabilities": "Capabilities (task executors)",
-        "capabilitiesHint": "What each planned task can use: installed integrations, platform tools, web search, apps and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).",
-        "apps": "$t(product.name) (App-as-tool)",
-        "appsHint": "Apps the agent can invoke as synthetic tools (app__<id>). Requires the Agent Factory feature.",
+        "capabilitiesHint": "What each planned task can use: installed integrations, platform tools, web search and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).",
         "skills": "Skills (instructional knowledge)",
         "skillsHint": "Skills describe HOW to do something (e.g. \"for person research, do these steps\"). The planner sees the list and can pre-activate skills via the plan JSON; task workers can also activate them mid-run via the activate_skill tool. The runtime injects activated skill bodies into the system prompt so the agent follows them.",
         "decomposition": "Decomposition",
@@ -1190,10 +1188,7 @@
         "maxConcurrent": "Max concurrent runs",
         "hitl": "HITL approver groups",
         "serviceAccount": "Service account groups",
-        "serviceAccountHint": "Groups the agent principal (agent:<id>) belongs to. These determine which apps/tools/models the agent can access via the standard group permission system.",
-        "noApps": "No chat-type apps available.",
-        "groundingWarningTitle": "⚠ App tools won’t run on this profile.",
-        "groundingWarning": "{{model}} (Google) uses native grounding when webSearch is configured, and Google models can’t combine native grounding with function calling. To use apps: turn off webSearch for this agent, or pick a non-Google model."
+        "serviceAccountHint": "Groups the agent principal (agent:<id>) belongs to. These determine which apps/tools/models the agent can access via the standard group permission system."
       },
       "approvals": {
         "defaultMessage": "Approval requested",

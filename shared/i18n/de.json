@@ -1598,9 +1598,7 @@
         "modelWarn": "Kein Modell ausgewählt – das Standardmodell der Plattform könnte ein Bildmodell sein und den Planer zum Scheitern bringen.",
         "maxIterations": "Maximale Tool-Aufruf-Iterationen pro Schritt",
         "capabilities": "Fähigkeiten (Aufgabenausführung)",
-        "capabilitiesHint": "Was jede geplante Aufgabe nutzen kann: installierte Integrationen, Plattform-Tools, Websuche, Apps und Wissensquellen. Memory-Tools werden automatisch hinzugefügt. Posteingang und Artefakt-Lebenszyklus verwaltet jetzt die Laufzeitumgebung; sie werden NICHT als LLM-Tools bereitgestellt (fügen Sie sie nur als bewusste Ausnahme als Plattform-Tools hinzu).",
-        "apps": "$t(product.name) (App als Tool)",
-        "appsHint": "Apps, die der Agent als synthetische Tools (app__<id>) aufrufen kann. Erfordert die Funktion Agent-Fabrik.",
+        "capabilitiesHint": "Was jede geplante Aufgabe nutzen kann: installierte Integrationen, Plattform-Tools, Websuche und Wissensquellen. Memory-Tools werden automatisch hinzugefügt. Posteingang und Artefakt-Lebenszyklus verwaltet jetzt die Laufzeitumgebung; sie werden NICHT als LLM-Tools bereitgestellt (fügen Sie sie nur als bewusste Ausnahme als Plattform-Tools hinzu).",
         "skills": "Skills (Anleitungswissen)",
         "skillsHint": "Skills beschreiben, WIE etwas zu tun ist (z. B. „für eine Personenrecherche folgende Schritte ausführen“). Der Planer sieht die Liste und kann Skills über das Plan-JSON vorab aktivieren; Aufgaben-Worker können sie auch während des Laufs über das Tool activate_skill aktivieren. Die Laufzeitumgebung fügt die Inhalte aktivierter Skills in den System-Prompt ein, damit der Agent ihnen folgt.",
         "decomposition": "Zerlegung",
@@ -1671,10 +1669,7 @@
         "maxConcurrent": "Maximale gleichzeitige Läufe",
         "hitl": "Freigabegruppen (Human in the Loop)",
         "serviceAccount": "Gruppen des Dienstkontos",
-        "serviceAccountHint": "Gruppen, denen der Agent-Principal (agent:<id>) angehört. Sie bestimmen über das normale Gruppenberechtigungssystem, auf welche Apps, Tools und Modelle der Agent zugreifen kann.",
-        "noApps": "Keine Chat-Apps verfügbar.",
-        "groundingWarningTitle": "⚠ App-Tools laufen mit diesem Profil nicht.",
-        "groundingWarning": "{{model}} (Google) nutzt natives Grounding, wenn webSearch konfiguriert ist, und Google-Modelle können natives Grounding nicht mit Function Calling kombinieren. Um Apps zu nutzen, schalten Sie webSearch für diesen Agenten aus oder wählen Sie ein Modell, das nicht von Google stammt."
+        "serviceAccountHint": "Gruppen, denen der Agent-Principal (agent:<id>) angehört. Sie bestimmen über das normale Gruppenberechtigungssystem, auf welche Apps, Tools und Modelle der Agent zugreifen kann."
       },
       "approvals": {
         "defaultMessage": "Freigabe angefordert",

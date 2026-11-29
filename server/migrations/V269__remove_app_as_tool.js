@@ -15,7 +15,10 @@
  * - **Apps.** The list `apps` (the apps an app could call as tools) is
  *   removed from every app file. Nothing replaces it. An app that listed
  *   `appAsTool` under `requiredFeatures` loses that entry, and
- *   `requiredFeatures` with it when nothing else is listed.
+ *   `requiredFeatures` with it when nothing else is listed. Such an app was
+ *   hidden from users while the feature was off; if `features.json` did not
+ *   have `appAsTool: true`, the app is also disabled (`enabled: false`), so
+ *   that the upgrade does not make it visible. An admin can enable it again.
  *
  * Not touched: agent profiles (`apps` of an Agent Factory profile is its own
  * setting), and MCP / A2A, which keep offering apps to external clients.
@@ -40,12 +43,15 @@ export async function precondition(ctx) {
 
 /**
  * An app without the app-as-tool list and without `appAsTool` among its
- * required features.
+ * required features; disabled when it required the feature and the feature
+ * was off.
  *
  * @param {object} app
+ * @param {object} [options]
+ * @param {boolean} [options.featureWasOn] - whether `appAsTool` was on before the removal
  * @returns {{ app: object, changes: string[] }} `changes` empty when nothing changed
  */
-export function migrateApp(app) {
+export function migrateApp(app, { featureWasOn = false } = {}) {
   if (!app || typeof app !== 'object' || Array.isArray(app)) return { app, changes: [] };
   const next = { ...app };
   const changes = [];
@@ -60,6 +66,10 @@ export function migrateApp(app) {
     if (kept.length) next.requiredFeatures = kept;
     else delete next.requiredFeatures;
     changes.push(`requiredFeatures entry "${FEATURE_ID}" removed`);
+    if (!featureWasOn && next.enabled !== false) {
+      next.enabled = false;
+      changes.push(`disabled: it required "${FEATURE_ID}", which was off, so it stays hidden`);
+    }
   }
 
   return { app: changes.length ? next : app, changes };
@@ -75,7 +85,17 @@ async function removeFlag(ctx, file, holder) {
   ctx.log(`${file}: feature "${FEATURE_ID}" removed`);
 }
 
-async function migrateApps(ctx) {
+/** Whether `appAsTool` was on (features.json holds the canonical flags; off by default). */
+async function readFeatureWasOn(ctx) {
+  if (!(await ctx.fileExists(FEATURES_FILE))) return false;
+  try {
+    return (await ctx.readJson(FEATURES_FILE))?.[FEATURE_ID] === true;
+  } catch {
+    return false;
+  }
+}
+
+async function migrateApps(ctx, featureWasOn) {
   const files = await ctx.listFiles('apps', '*.json');
   for (const file of files) {
     const rel = `apps/${file}`;
@@ -86,7 +106,7 @@ async function migrateApps(ctx) {
       ctx.warn(`${rel} could not be read and is left as it is: ${error.message}`);
       continue;
     }
-    const { app: next, changes } = migrateApp(app);
+    const { app: next, changes } = migrateApp(app, { featureWasOn });
     if (!changes.length) continue;
     await ctx.writeJson(rel, next);
     ctx.log(`${rel}: ${changes.join('; ')}`);
@@ -94,7 +114,9 @@ async function migrateApps(ctx) {
 }
 
 export async function up(ctx) {
+  // Read before the flag is removed: apps that required it keep its effect.
+  const featureWasOn = await readFeatureWasOn(ctx);
   await removeFlag(ctx, FEATURES_FILE, config => config);
   await removeFlag(ctx, PLATFORM_FILE, config => config?.features);
-  await migrateApps(ctx);
+  await migrateApps(ctx, featureWasOn);
 }

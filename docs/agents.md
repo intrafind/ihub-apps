@@ -31,7 +31,6 @@ leave durable artifacts behind.
 | **Inbox** | Markdown checklist at `contents/data/agent-inboxes/<id>.md`. Users add work; agents read/mark-done via `read_inbox`/`write_inbox`. |
 | **Service-account identity** | Agent runs execute as `agent:<profileId>` principals. Groups in `profile.serviceAccount.groups` determine what apps/tools/models/integrations (`permissions.integrations`) the agent can use. `isAdmin` is forced false. |
 | **Dynamic tasks** | Agents may call `create_task` to enqueue work onto `state.data._taskQueue`. A drain-mode loop processes the queue until empty (bounded by `dynamicTasks.maxDepth` and the existing 200-iteration cap). |
-| **Apps as agent tools** | When a profile lists `apps` (copied into the prompt nodes as `config.apps: [appId, ...]`), the LLM sees `app__<appId>` synthetic tools that call into `ChatService.invokeAppInternal` via `server/services/chat/appToolsGateway.js`. Only agent runs offer apps as tools; chat apps do not. App→App nesting is forbidden. |
 | **HITL** | Explicit `human` nodes in the workflow pause until an operator in `profile.hitl.approverGroups` answers the run's pending interaction via `POST /api/runs/:runId/interactions/:id/answer`. |
 | **Projects** | `profile.projects` links admin projects like an app does (a project id, or `{ id, mode, write }`); the links are copied into every generated prompt node, so the agent gets the projects' instructions and text or the knowledge tools (`knowledge_search`, `knowledge_read`, `knowledge_list`). See [Projects](projects.md#linking-a-project). |
 | **Artifacts** | Agents call `write_artifact({ name, content })` to persist to `contents/data/agent-artifacts/<execId>/`. Each run can produce multiple artifacts. |
@@ -74,17 +73,15 @@ planner nodes.
 Memory tools are always on. Inbox tools require `profile.inboxId`. Dynamic-task
 tools require `dynamicTasks.enabled` on the node (or profile).
 
-## Apps as agent tools
+## Apps are not agent tools
 
-The apps a profile lists become callable verbs the LLM can invoke, while the
-Agent Factory feature (`features.agentFactory`) is on. There is no separate
-flag: the `appAsTool` feature was removed together with apps as tools in chat
-(migration V269). The agent principal flows through `canUserAccessResource`,
-so admins control reach by listing the right groups on the app and on
-`profile.serviceAccount.groups`.
-
-App→App nesting is forbidden: when an agent calls an app internally, all
-`app__*` tools are stripped from the nested call's tool list.
+Agents cannot call iHub apps as tools. The `apps` list of a profile is no
+longer offered to the model: every app it names is recorded on the step log as
+not registered, and a call to an `app__*` tool is refused.
+The `appAsTool` feature was removed together with apps as tools in chat
+(migration V269). To combine several apps, build a workflow; external clients
+reach apps through the
+[MCP gateway](mcp-integration.md#inbound--exposing-ihub-as-an-mcp-server).
 
 ## Per-node thinking override
 
@@ -329,7 +326,6 @@ run-detail page):
 - `agent.plan.updated` — emitted after any `_taskQueue` mutation (create/set/update/done); carries a compact plan snapshot (`tasks[]`, `counts`, `reason`) for live run-detail rendering
 - `agent.artifact.written`
 - `agent.hitl.requested` / `.approved` / `.rejected` (the checkpoint itself is delivered as `interaction/raised` / `interaction/answered`)
-- `agent.app.call` / `agent.app.result` (when the profile lists apps)
 
 ## File layout
 

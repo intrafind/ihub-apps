@@ -195,19 +195,23 @@ as shown above; in Prometheus, `gen_ai_client_token_usage_sum{gen_ai_token_type=
 `gen_ai_client_inference_usage_input_tokens_total`. The dashboards and alerts shipped in
 `docs/observability/` already use the new names.
 
-## Apps Can No Longer Call Other Apps as Tools in a Chat
+## Apps Can No Longer Be Called as Tools by the Model
 
-The model of a chat app can no longer hand a question to another app as a tool (`app__<appId>`,
-the "concierge" pattern). The **Apps as Tools** section of the app editor and the preview feature
-**App-as-Tool** (Admin → Features) are gone.
+The model can no longer hand a question to another app as a tool (`app__<appId>`, the "concierge"
+pattern), neither in a chat nor in an Agent Factory run. The **Apps as Tools** section of the app
+editor, the apps field of the agent editor and the preview feature **App-as-Tool** (Admin →
+Features) are gone.
 
 - On upgrade, a migration removes the feature setting and the list of apps (`apps`) from every
-  app. An app that listed `appAsTool` under `requiredFeatures` loses that entry. Nothing replaces
-  the list: the app answers on its own from then on.
+  app. Nothing replaces the list: the app answers on its own from then on. This also holds when
+  the app is called over MCP or A2A.
+- An app that listed `appAsTool` under `requiredFeatures` loses that entry. If App-as-Tool was off,
+  the migration also disables the app, so it stays hidden as before; enable it again under
+  Admin → Apps if you want users to see it.
+- Agent profiles keep their `apps` list, but it is ignored: no app is offered to the agent.
 - Unchanged: MCP and A2A clients (Microsoft 365 Copilot among them) still call apps as
-  `app__<appId>`, and Agent Factory profiles can still list apps as tools; these now follow the
-  Agent Factory feature alone.
+  `app__<appId>`.
 
-**Before upgrading:** Check which apps list other apps under **Apps as Tools**. To let one request
-use several apps, build a workflow and assign it to the app, or let an external client reach the
-apps through the MCP gateway.
+**Before upgrading:** Check which apps list other apps under **Apps as Tools**, and which agent
+profiles list apps. To let one request use several apps, build a workflow and assign it to the
+app, or let an external client reach the apps through the MCP gateway.
