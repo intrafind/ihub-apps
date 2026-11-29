@@ -445,8 +445,12 @@ async function scopeProjects(draft) {
   // missed app would skip its `userProjects` gate.
   // A personal app (feature `userApps`) comes from its store with what the
   // ceiling grants this caller; `personalApp` then says how tool calls are
-  // approved in it. The principal object is what the decision is memoised on.
-  const appForChat = await resolveAppForChat(request.appId, draft.user, { req: principal });
+  // approved in it. The decision is memoised on the host's `appMemoKey` (the
+  // chat route passes its request, so the decision of its gate is reused),
+  // else on the principal object.
+  const appForChat = await resolveAppForChat(request.appId, draft.user, {
+    req: draft.appMemoKey ?? principal
+  });
   // A personal-shaped id that did not resolve is refused here. It must not
   // fall through to the lookup of the request builder, which would find a
   // config app that was given the id of a personal app.
@@ -1101,6 +1105,10 @@ function preparedTurnOf(draft) {
  * @param {TurnRequest} request
  * @param {Object} host
  * @param {Object} [host.user] - The resolved principal `request.principalRef` names.
+ * @param {Object} [host.appMemoKey] - An opaque object the decision on a personal app is
+ *   memoised on; the turn never reads it. The chat route passes its request, so the turn
+ *   reuses the decision of the route's gate (`userAppAccessRequired`). A caller without a
+ *   request leaves it out.
  * @param {(key: string, params: Object, language: string) => Promise<string>} host.getLocalizedError
  * @param {(params: {chatId: string, user: Object, lastMessage: Object}) =>
  *   Promise<{runId: string, interactionId: string}|null>} host.settleClarifications - Answers
@@ -1112,7 +1120,10 @@ function preparedTurnOf(draft) {
  *   moving it is for the first caller without an HTTP request, together with that list.
  * @returns {Promise<TurnPreparation>}
  */
-export async function prepareTurn(request, { user, getLocalizedError, settleClarifications }) {
+export async function prepareTurn(
+  request,
+  { user, getLocalizedError, settleClarifications, appMemoKey }
+) {
   if (typeof getLocalizedError !== 'function' || typeof settleClarifications !== 'function') {
     throw new TypeError('prepareTurn needs getLocalizedError and settleClarifications');
   }
@@ -1124,7 +1135,7 @@ export async function prepareTurn(request, { user, getLocalizedError, settleClar
   if (ref?.type !== named.type || ref?.id !== named.id) {
     throw new TypeError('The principal of a turn request is not the user it is prepared for');
   }
-  const draft = { request, user, getLocalizedError, settleClarifications };
+  const draft = { request, user, getLocalizedError, settleClarifications, appMemoKey };
   for (const step of PREPARE_STEPS) {
     const ended = await step(draft);
     if (ended) return ended;

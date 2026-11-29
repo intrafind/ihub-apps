@@ -174,6 +174,24 @@ describe('the interactive chat runs a personal app', () => {
     assert.equal(JSON.stringify(entry).includes(SECRET), false);
   });
 
+  it('the turn reuses the decision of the chat gate: the store is read once per POST', async () => {
+    const record = await sharedApp();
+    const repo = harness.repo();
+    const originalGet = repo.get;
+    let reads = 0;
+    repo.get = function (id, ...rest) {
+      if (id === record.id) reads += 1;
+      return originalGet.call(this, id, ...rest);
+    };
+    try {
+      const res = await postChat('ben', record.id);
+      assert.equal(res.status, 200, res.text);
+    } finally {
+      repo.get = originalGet;
+    }
+    assert.equal(reads, 1, 'the gate and the turn decide once, on the same request');
+  });
+
   it('writes one audit entry per chat and revision, and notes the use', async () => {
     const record = await sharedApp();
     const chatId = randomUUID();

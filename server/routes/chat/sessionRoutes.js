@@ -915,7 +915,8 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         const prepared = await prepareTurn(turnRequestOf(req), {
           user: req.user,
           getLocalizedError,
-          settleClarifications: settleChatClarifications
+          settleClarifications: settleChatClarifications,
+          appMemoKey: req
         });
         if (prepared.refusal) throw refusalError(prepared.refusal);
         // An `@workflow` mention: the workflow took the message and runs on the GET stream.
