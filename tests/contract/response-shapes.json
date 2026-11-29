@@ -3350,7 +3350,6 @@
           "allowInheritance": "object",
           "allowUserTemplateUploads": "object",
           "allowedModels": "object",
-          "apps": "object",
           "autoStart": "object",
           "category": "object",
           "color": "object",

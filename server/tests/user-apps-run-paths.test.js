@@ -31,7 +31,6 @@ import configCache from '../configCache.js';
 import ChatService from '../services/chat/ChatService.js';
 import RequestBuilder from '../services/chat/RequestBuilder.js';
 import { beginTranscriptionTurn } from '../services/chat/transcriptionTurn.js';
-import { getAppAsTools, invokeAppTool } from '../services/chat/appToolsGateway.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
 import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
@@ -530,46 +529,8 @@ describe('every other run path answers for a personal app as for an unknown ID (
     await tasks.deleteTask(owner, task.id);
   });
 
-  it('app as a tool: an admin app that lists a personal ID does not offer it', async () => {
+  it('the service MCP and A2A run apps through refuses a personal app, to its owner too', async () => {
     const record = await sharedApp();
-    const CALLER = 'app-caller';
-    setConfig({ apps: [...APPS, { ...APPS[0], id: CALLER, apps: [record.id, ADMIN_APP] }] });
-    for (const name of ['anna', 'root']) {
-      const offered = await getAppAsTools([record.id, ADMIN_APP], 'en', { user: user(name) });
-      assert.deepEqual(
-        offered.map(tool => tool.id),
-        [`app__${ADMIN_APP}`],
-        name
-      );
-    }
-    const prepared = await new RequestBuilder().prepareChatRequest({
-      appId: CALLER,
-      modelId: 'oa',
-      messages: [{ role: 'user', content: 'hello' }],
-      language: 'en',
-      processMessageTemplates: async messages => messages,
-      user: user('anna'),
-      chatId: `chat-${randomUUID()}`
-    });
-    assert.equal(prepared.success, true, prepared.error?.message);
-    const toolIds = prepared.data.tools.map(tool => tool.id);
-    assert.ok(toolIds.includes(`app__${ADMIN_APP}`), toolIds.join(','));
-    assert.equal(toolIds.includes(`app__${record.id}`), false);
-    assert.equal(JSON.stringify(prepared.data).includes(SECRET), false);
-  });
-
-  it('app as a tool: a call to the tool of a personal app is refused, for its owner too', async () => {
-    const record = await sharedApp();
-    for (const name of ['anna', 'ben', 'root']) {
-      const result = await invokeAppTool({
-        toolId: `app__${record.id}`,
-        args: { message: 'hello' },
-        user: user(name),
-        chatId: `chat-${randomUUID()}`
-      });
-      assert.equal(result.error, true, name);
-      assert.equal(JSON.stringify(result).includes(SECRET), false, name);
-    }
     const direct = await new ChatService().invokeAppInternal({
       appId: record.id,
       user: user('anna'),
@@ -676,11 +637,10 @@ describe('the ratchet of raw app lookups', () => {
       'server/routes/voiceRoutes.js',
       'server/routes/workflow/workflowRoutes.js',
       'server/services/chat/ChatService.js',
-      'server/services/chat/RequestBuilder.js',
-      'server/services/chat/appToolsGateway.js'
+      'server/services/chat/RequestBuilder.js'
     ]);
     const total = Object.values(lookups()).reduce((sum, entry) => sum + entry.calls, 0);
-    assert.equal(total, 15);
+    assert.equal(total, 14);
   });
 
   it('every listed site says what it does with a personal-shaped ID', () => {

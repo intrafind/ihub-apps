@@ -13,7 +13,7 @@
  *     resolvePolicy(toolDef, ctx)  → { approval, sideEffect, sideEffectSource, dataFlow, approvalSource }
  *     isGranted(info, ctx, policy) → boolean   per-chat grant, task allowlist, the approved call
  *     raise(info, ctx, policy)     → interaction   omit when no person can answer here
- *     headless                     → no person can answer (inference API, app-as-tool, MCP, embeds)
+ *     headless                     → no person can answer (inference API, agent app tools, MCP, embeds)
  *     fallback                     → 'park' | 'deny' | 'fail'; default: `ctx.policies.interactions.headlessFallback`
  *     onRaised(interaction, info, ctx, payload)   projection of a pause (frames, logs)
  *     onDenied(info, ctx, payload)                projection of a refusal

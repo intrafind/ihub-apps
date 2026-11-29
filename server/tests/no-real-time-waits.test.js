@@ -41,7 +41,6 @@ const SEARCHED = [
   'helpers/scheduledTaskHarness.js',
   'scriptedModel.test.js',
   'fakeClock.test.js',
-  'appToolsGateway.characterization.test.js',
   'run-server-tests-runner.test.js',
   'killPoint.test.js',
   'killPoint-inventory.test.js',

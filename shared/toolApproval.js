@@ -48,7 +48,7 @@ export const APPROVAL_ERROR_CODES = Object.freeze({
   USER_REJECTED: 'USER_REJECTED',
   /** Nobody answered before the approval expired. */
   APPROVAL_EXPIRED: 'APPROVAL_EXPIRED',
-  /** No person can approve in this context (API, app-as-tool, MCP gateway, workflow node). */
+  /** No person can approve in this context (API, agent app tools, MCP gateway, workflow node). */
   APPROVAL_REQUIRED_NO_USER: 'APPROVAL_REQUIRED_NO_USER'
 });
 
