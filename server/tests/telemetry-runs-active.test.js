@@ -15,6 +15,7 @@ function fakeMeterProvider() {
   const meter = {
     createHistogram: () => ({ record: () => {} }),
     createCounter: () => ({ add: () => {} }),
+    createUpDownCounter: () => ({ add: () => {} }),
     createObservableGauge: name => {
       const gauge = { callbacks: [], addCallback: cb => gauge.callbacks.push(cb) };
       gauges.set(name, gauge);

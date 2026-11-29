@@ -74,6 +74,9 @@ import {
 import { continuationMessages, replaceToolResult } from '../../chat/chatToolApproval.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
 import { describeChatError } from '../../chat/chatErrors.js';
+import { LLM_ERROR_CODES } from '../../loop/contracts/errors.js';
+import { inspectModelApiKey } from '../../../utils.js';
+import { isAdmin } from '../../../utils/authorization.js';
 import { scheduleChatTitle } from '../../chat/chatTitles.js';
 import { appendSchedulingContextNote } from '../../scheduler/tasks/schedulingContext.js';
 import { recordTextOutput } from '../../provenance/turnProvenance.js';
@@ -1370,7 +1373,7 @@ export class ChatHost {
       finishReason: outcome.finishReason,
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,
-      error: outcome.error || (outcome.errorInfo ? outcome.errorInfo : undefined),
+      error: outcome.errorInfo || outcome.error || undefined,
       knowledgeSources: outcome.knowledgeSources,
       answerBasis: outcome.answerBasis,
       limitReachedIn: outcome.limitReachedIn,
@@ -1687,6 +1690,7 @@ export class ChatHost {
     finish,
     {
       result,
+      user,
       chatId,
       runId,
       model,
@@ -1703,7 +1707,14 @@ export class ChatHost {
       model,
       language,
       getLocalizedError,
-      timeoutMs
+      timeoutMs,
+      // Only a rejected call raises the question whether a key was sent at all.
+      keyless:
+        err?.code === LLM_ERROR_CODES.AUTH_FAILED &&
+        !!model &&
+        inspectModelApiKey(model, { quiet: true }).state === 'keyless',
+      // The host and the socket code name internals: for an administrator only.
+      revealEndpoint: isAdmin(user)
     });
     await svc.telemetry.recordChatCallEnd({
       baseLog: buildLogData(streaming),
@@ -1733,25 +1744,30 @@ export class ChatHost {
       buildLogData(streaming, {
         responseType: 'error',
         error: {
-          message: errorInfo.message,
+          message: errorInfo.logMessage,
           code: errorInfo.code,
-          details: errorInfo.details,
+          details: errorInfo.logDetails,
           isContextWindowError: errorInfo.isContextWindowError
         },
         response: finish.content
       })
     );
+    // The cause of a failed model call (`failureCause`, `upstreamStatus`, and for an
+    // administrator `host` / `errorCode`), on both frames: `run/ended.error`
+    // replaces what `stream/error` set on the run.
+    const failure = errorInfo.failure || {};
     finish.emit(SSE_V2_EVENTS.STREAM_ERROR, {
       code: String(errorInfo.code || 'ERROR'),
       message: errorInfo.message,
       ...(errorInfo.details !== undefined ? { details: errorInfo.details } : {}),
       retryable: false,
-      isContextWindowError: !!errorInfo.isContextWindowError
+      isContextWindowError: !!errorInfo.isContextWindowError,
+      ...failure
     });
     finish.endRun({
       status: 'error',
       finishReason: 'error',
-      error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message }
+      error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message, ...failure }
     });
     return { ...finish.summary, status: 'error', finishReason: 'error', error: err, errorInfo };
   }

@@ -3,15 +3,26 @@
 
 /**
  * OpenTelemetry Gen-AI Metrics Recording
- * Implements https://opentelemetry.io/docs/specs/semconv/gen-ai/gen-ai-metrics/
+ * Implements the client inference metrics of the OpenTelemetry GenAI semantic
+ * conventions (semantic-conventions-genai v0.1.0):
+ * https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md
  */
 
-// Recommended histogram buckets for token usage (in tokens)
+import logger from '../utils/logger.js';
+import { errorTypeOf } from './spans.js';
+import { SURFACES } from '../services/usage/callRecord.js';
+import { CLIENT_CHANNELS } from './channel.js';
+
+// Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
   1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864
 ];
 
-// Recommended histogram buckets for operation duration (in seconds)
+// Spec buckets for gen_ai.client.inference.duration and
+// gen_ai.client.inference.time_to_first_chunk (in seconds)
+const INFERENCE_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60];
+
+// Histogram buckets for iHub's own operation durations (in seconds)
 const OPERATION_DURATION_BUCKETS = [
   0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92
 ];
@@ -39,7 +50,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'gen_ai.provider.name',
   'gen_ai.request.model',
   'gen_ai.response.model',
-  'gen_ai.token.type',
+  'gen_ai.token.modality',
   // common
   'error.type',
   'error.context',
@@ -64,9 +75,29 @@ const ALLOWED_METRIC_LABELS = new Set([
   'answer.kinds_bucket',
   'source.provider',
   'source.action',
+  // telemetry self-monitoring (#4008): closed sets
+  'telemetry.signal',
+  'telemetry.provider',
+  'telemetry.enabled',
+  'service.version',
+  // operations and product (#4008 P2): closed sets, mapped to `other` outside them
+  'ihub.surface',
+  'ihub.client.channel',
+  'ihub.turn.outcome',
+  'tool.name',
+  'ihub.workflow.outcome',
+  'ihub.workflow.node.type',
+  'server.address',
+  'ihub.dependency.kind',
+  'ihub.storage.mount',
+  'clusterbus.operation',
+  'security.event',
   // runs on the run service (`ihub.runs.active`): a closed set of kinds
   'run.kind'
 ]);
+
+/** The label keys metrics may carry (tests and docs read it). */
+export const METRIC_LABEL_KEYS = Object.freeze([...ALLOWED_METRIC_LABELS]);
 
 function filterMetricLabels(attrs) {
   if (!attrs) return {};
@@ -92,8 +123,11 @@ const WORK_DURATION_BUCKETS = [0.005, 0.025, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 
 // auth events, etc.) - similar to standard HTTP request duration buckets.
 const SHORT_DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
-let tokenUsageHistogram = null;
-let operationDurationHistogram = null;
+let inputTokensHistogram = null;
+let outputTokensHistogram = null;
+/** `gen_ai.client.inference.usage.*` counters, keyed by the usage field they count. */
+let tokenUsageCounters = null;
+let inferenceDurationHistogram = null;
 let appUsageCounter = null;
 let errorCounter = null;
 let conversationCounter = null;
@@ -134,6 +168,33 @@ let pendingIndexCacheProvider = null;
 let runsActiveGauge = null;
 let pendingRunsProvider = null;
 
+// Telemetry self-monitoring (#4008)
+let telemetryExportFailuresCounter = null;
+let telemetryLastSuccessGauge = null;
+let buildInfoGauge = null;
+let pendingTelemetryStatusProvider = null;
+
+// Operations and product (#4008 P2)
+let timeToFirstChunkHistogram = null;
+let turnDurationHistogram = null;
+let turnsCounter = null;
+let toolDurationHistogram = null;
+let workflowExecutionsCounter = null;
+let workflowDurationHistogram = null;
+let workflowNodeDurationHistogram = null;
+let hitlWaitHistogram = null;
+let llmInflightCounter = null;
+let llmQueuedCounter = null;
+let outboundDurationHistogram = null;
+let outboundTlsErrorsCounter = null;
+let dependencyUpGauge = null;
+let filesystemUsageGauge = null;
+let filesystemLimitGauge = null;
+let lockWaitHistogram = null;
+let clusterBusTimeoutsCounter = null;
+let securityEventsCounter = null;
+let pendingFilesystemProvider = null;
+
 /**
  * Initialize metrics from a meter source. Accepts anything with a
  * `getMeter(name, version)` method - either the global metrics API
@@ -145,22 +206,28 @@ export function initializeMetrics(meterSource) {
 
   const meter = meterSource.getMeter('ihub-apps-genai', '1.0.0');
 
-  // Create token usage histogram
-  tokenUsageHistogram = meter.createHistogram('gen_ai.client.token.usage', {
-    description: 'Number of input and output tokens used',
+  // Per-inference token distribution: one record per inference, failed ones included
+  inputTokensHistogram = meter.createHistogram('gen_ai.client.inference.operation.input_tokens', {
+    description: 'The number of input (prompt) tokens used per inference operation',
     unit: '{token}',
-    advice: {
-      explicitBucketBoundaries: TOKEN_USAGE_BUCKETS
-    }
+    advice: { explicitBucketBoundaries: TOKEN_USAGE_BUCKETS }
+  });
+  outputTokensHistogram = meter.createHistogram('gen_ai.client.inference.operation.output_tokens', {
+    description: 'The number of output (completion) tokens used per inference operation',
+    unit: '{token}',
+    advice: { explicitBucketBoundaries: TOKEN_USAGE_BUCKETS }
   });
 
-  // Create operation duration histogram
-  operationDurationHistogram = meter.createHistogram('gen_ai.client.operation.duration', {
-    description: 'Duration of GenAI operation',
+  // Token consumption: the counters to sum for totals and cost
+  tokenUsageCounters = {};
+  for (const [field, name, description] of TOKEN_USAGE_COUNTERS) {
+    tokenUsageCounters[field] = meter.createCounter(name, { description, unit: '{token}' });
+  }
+
+  inferenceDurationHistogram = meter.createHistogram('gen_ai.client.inference.duration', {
+    description: 'GenAI client inference operation duration',
     unit: 's',
-    advice: {
-      explicitBucketBoundaries: OPERATION_DURATION_BUCKETS
-    }
+    advice: { explicitBucketBoundaries: INFERENCE_DURATION_BUCKETS }
   });
 
   // Create app usage counter
@@ -330,17 +397,36 @@ export function initializeMetrics(meterSource) {
     advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
 
+  telemetryExportFailuresCounter = meter.createCounter('ihub.telemetry.export.failures', {
+    description:
+      'Telemetry exports that failed, by signal and reason (per process: sum across workers)',
+    unit: '{export}'
+  });
+  telemetryLastSuccessGauge = meter.createObservableGauge('ihub.telemetry.export.last_success', {
+    description:
+      'Time of the last successful telemetry export per signal, seconds since the epoch (per process: max across workers)',
+    unit: 's'
+  });
+  buildInfoGauge = meter.createObservableGauge('ihub.build.info', {
+    description: 'Always 1; the labels say which version runs and how telemetry is set up',
+    unit: '1'
+  });
   runsActiveGauge = meter.createObservableGauge('ihub.runs.active', {
     description: 'Runs on the run service in progress now, by run kind and model (per process)',
     unit: '{run}'
   });
 
+  initializeOperationsInstruments(meter);
+
   attachIndexCacheObservers();
   attachRunsObserver();
+  attachTelemetryStatusObservers();
+  attachFilesystemObservers();
 
-  console.info(
-    `GenAI metrics initialized - allowed labels: ${[...ALLOWED_METRIC_LABELS].join(', ')}`
-  );
+  logger.info('Telemetry metrics initialized', {
+    component: 'Telemetry',
+    allowedLabels: [...ALLOWED_METRIC_LABELS]
+  });
 }
 
 /**
@@ -370,7 +456,10 @@ export function registerActivityObservers(provider) {
       const value = provider.getActiveUsers() || 0;
       observableResult.observe(value, resolveAttrs());
     } catch (error) {
-      console.warn('Failed to observe active users:', error.message);
+      logger.warn('Failed to observe active users', {
+        component: 'Telemetry',
+        error: error.message
+      });
     }
   });
 
@@ -379,7 +468,10 @@ export function registerActivityObservers(provider) {
       const value = provider.getActiveChats() || 0;
       observableResult.observe(value, resolveAttrs());
     } catch (error) {
-      console.warn('Failed to observe active chats:', error.message);
+      logger.warn('Failed to observe active chats', {
+        component: 'Telemetry',
+        error: error.message
+      });
     }
   });
 }
@@ -398,7 +490,10 @@ export function registerProjectObservers(provider) {
         result.observe(w.projects, { 'window.minutes': w.minutes });
       }
     } catch (error) {
-      console.warn('Failed to observe active projects:', error.message);
+      logger.warn('Failed to observe active projects', {
+        component: 'Telemetry',
+        error: error.message
+      });
     }
   });
   projectsActiveCharsGauge.addCallback(result => {
@@ -407,7 +502,10 @@ export function registerProjectObservers(provider) {
         result.observe(w.chars, { 'window.minutes': w.minutes });
       }
     } catch (error) {
-      console.warn('Failed to observe active project characters:', error.message);
+      logger.warn('Failed to observe active project characters', {
+        component: 'Telemetry',
+        error: error.message
+      });
     }
   });
 }
@@ -461,7 +559,10 @@ function attachRunsObserver() {
         );
       }
     } catch (error) {
-      console.warn('Failed to observe active runs:', error.message);
+      logger.warn('Failed to observe active runs', {
+        component: 'Telemetry',
+        error: error.message
+      });
     }
   });
 }
@@ -509,90 +610,127 @@ export function recordExtractionQueueWait(waitSeconds) {
 }
 
 /**
- * Record token usage metrics
- * @param {Object} attributes - Span attributes (includes provider, model, etc.)
- * @param {Object} usage - Usage object with token counts
+ * `[usage field, counter name, description, per-modality]` of the
+ * `gen_ai.client.inference.usage.*` counters. The cache and reasoning counters
+ * count subsets of the input and output counters.
  */
-export function recordTokenUsage(attributes, usage) {
-  if (!tokenUsageHistogram || !usage) return;
+const TOKEN_USAGE_COUNTERS = [
+  [
+    'inputTokens',
+    'gen_ai.client.inference.usage.input_tokens',
+    'The number of input (prompt) tokens used, including cached tokens',
+    true
+  ],
+  [
+    'outputTokens',
+    'gen_ai.client.inference.usage.output_tokens',
+    'The number of output (completion) tokens used, including reasoning tokens',
+    true
+  ],
+  [
+    'cacheReadTokens',
+    'gen_ai.client.inference.usage.cache_read.input_tokens',
+    'The number of input tokens served from a provider-managed cache',
+    true
+  ],
+  [
+    'cacheWriteTokens',
+    'gen_ai.client.inference.usage.cache_write.input_tokens',
+    'The number of input tokens written to a provider-managed cache',
+    true
+  ],
+  [
+    'reasoningTokens',
+    'gen_ai.client.inference.usage.reasoning.output_tokens',
+    'The number of output tokens used for reasoning',
+    false
+  ]
+];
+
+/** @returns {number|undefined} A finite, non-negative token count, else undefined. */
+function tokenCount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * Record the tokens of one inference operation.
+ *
+ * - `gen_ai.client.inference.operation.input_tokens` / `.output_tokens`: one
+ *   record each per inference, failed ones included; `0` when the provider
+ *   reported no usage. A failure carries `error.type`.
+ * - `gen_ai.client.inference.usage.*` counters: only known, strictly positive
+ *   counts. The providers do not report the modality of their tokens, so it is
+ *   `unknown` (the reasoning counter has no modality).
+ *
+ * @param {Object} attributes - The call's metric labels; never `span.attributes`
+ * @param {Object} [usage] - inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens,
+ *   reasoningTokens (or the OpenAI `prompt_tokens` / `completion_tokens`)
+ * @param {unknown} [error] - The failure, mapped to `error.type` by `errorTypeOf`
+ */
+export function recordInferenceTokens(attributes, usage, error = null) {
+  if (!inputTokensHistogram) return;
 
   try {
-    // Filter to a low-cardinality allow-list. The caller passes the full span
-    // attributes which include unbounded keys (conversation id, response id,
-    // even the token counts themselves) - those are great on spans but ruin
-    // a Prometheus histogram if used as labels.
+    // Filter to the low-cardinality allow-list: an unbounded key (a
+    // conversation id, a token count) belongs on the span, never on a series.
     const baseAttrs = filterMetricLabels(attributes);
+    const errorType = errorTypeOf(error);
+    if (errorType) baseAttrs['error.type'] = errorType;
 
-    // Use nullish coalescing so a legitimate 0 is preserved
-    const inputTokens = usage.inputTokens ?? usage.prompt_tokens;
-    if (typeof inputTokens === 'number') {
-      tokenUsageHistogram.record(inputTokens, {
-        ...baseAttrs,
-        'gen_ai.token.type': 'input'
-      });
-    }
+    const counts = {
+      ...usage,
+      inputTokens: tokenCount(usage?.inputTokens ?? usage?.prompt_tokens),
+      outputTokens: tokenCount(usage?.outputTokens ?? usage?.completion_tokens)
+    };
 
-    const outputTokens = usage.outputTokens ?? usage.completion_tokens;
-    if (typeof outputTokens === 'number') {
-      tokenUsageHistogram.record(outputTokens, {
-        ...baseAttrs,
-        'gen_ai.token.type': 'output'
-      });
+    inputTokensHistogram.record(counts.inputTokens ?? 0, baseAttrs);
+    outputTokensHistogram.record(counts.outputTokens ?? 0, baseAttrs);
+
+    for (const [field, , , perModality] of TOKEN_USAGE_COUNTERS) {
+      const value = tokenCount(counts[field]);
+      if (!value) continue;
+      tokenUsageCounters[field].add(
+        value,
+        perModality ? { ...baseAttrs, 'gen_ai.token.modality': 'unknown' } : baseAttrs
+      );
     }
-  } catch (error) {
-    console.warn('Failed to record token usage:', error.message);
+  } catch (err) {
+    logger.warn('Failed to record token usage', { component: 'Telemetry', error: err.message });
   }
 }
 
 /**
- * Record operation duration metric
+ * Record `gen_ai.client.inference.duration`.
  * @param {number} durationSeconds - Duration in seconds
- * @param {Object} attributes - Span attributes (includes provider, model, operation, etc.)
- * @param {Error} [error] - Optional error object
+ * @param {Object} attributes - The call's metric labels (operation, provider, model, app);
+ *   never `span.attributes`, which a sampled-out span does not have
+ * @param {unknown} [error] - The failure, mapped to `error.type` by `errorTypeOf`
  */
-export function recordOperationDuration(durationSeconds, attributes, error = null) {
-  if (!operationDurationHistogram) return;
+export function recordInferenceDuration(durationSeconds, attributes, error = null) {
+  if (!inferenceDurationHistogram) return;
 
   try {
-    // Same allow-list pattern as recordTokenUsage - the caller passes the
-    // full span attributes and we narrow to low-cardinality labels.
+    // Same allow-list as recordInferenceTokens: only low-cardinality labels.
     const metricAttributes = filterMetricLabels(attributes);
 
-    // Add error type if operation failed
-    if (error) {
-      metricAttributes['error.type'] = error.name || 'Error';
+    // A failed call carries its `error.type` (a closed code, never the message).
+    const errorType = errorTypeOf(error);
+    if (errorType) metricAttributes['error.type'] = errorType;
 
-      // Map HTTP status codes
-      if (error.status || error.statusCode) {
-        const status = error.status || error.statusCode;
-        if (status === 429) {
-          metricAttributes['error.type'] = 'rate_limit_exceeded';
-        } else if (status === 401 || status === 403) {
-          metricAttributes['error.type'] = 'authentication_error';
-        } else if (status === 408) {
-          metricAttributes['error.type'] = 'timeout';
-        } else {
-          metricAttributes['error.type'] = `http_${status}`;
-        }
-      }
-
-      // Map timeout errors
-      if (error.code === 'ETIMEDOUT' || error.message?.includes('timeout')) {
-        metricAttributes['error.type'] = 'timeout';
-      }
-    }
-
-    operationDurationHistogram.record(durationSeconds, metricAttributes);
+    inferenceDurationHistogram.record(durationSeconds, metricAttributes);
   } catch (err) {
-    console.warn('Failed to record operation duration:', err.message);
+    logger.warn('Failed to record inference duration', {
+      component: 'Telemetry',
+      error: err.message
+    });
   }
 }
 
 /**
  * Record app usage metric. user.id is intentionally NOT a label - in a
  * deployment with many users it explodes Prometheus cardinality. Per-user
- * lookups belong on spans (`user.id` is set on the span attributes via
- * buildCustomAttributes); the counter only carries app.id and the
+ * lookups belong in usage records, and a span names a user only through
+ * `telemetry/identity.js` (pseudonymised by default); the counter only carries app.id and the
  * already-resolved gen-ai dimensions.
  *
  * @param {string} appId - Application ID
@@ -610,7 +748,7 @@ export function recordAppUsage(appId, userId = null, additionalAttributes = {}) 
 
     appUsageCounter.add(1, attributes);
   } catch (error) {
-    console.warn('Failed to record app usage:', error.message);
+    logger.warn('Failed to record app usage', { component: 'Telemetry', error: error.message });
   }
   // userId is intentionally unused on the metric; reference for linters
   void userId;
@@ -634,7 +772,7 @@ export function recordError(errorType, context, additionalAttributes = {}) {
 
     errorCounter.add(1, attributes);
   } catch (error) {
-    console.warn('Failed to record error metric:', error.message);
+    logger.warn('Failed to record error metric', { component: 'Telemetry', error: error.message });
   }
 }
 
@@ -659,7 +797,10 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
 
     conversationCounter.add(1, attributes);
   } catch (error) {
-    console.warn('Failed to record conversation metric:', error.message);
+    logger.warn('Failed to record conversation metric', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
   void conversationId;
 }
@@ -675,11 +816,40 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
 export function recordAuthEvent(provider, event) {
   if (!authEventCounter) return;
   try {
-    authEventCounter.add(1, filterMetricLabels({ 'auth.provider': provider, 'auth.event': event }));
+    authEventCounter.add(
+      1,
+      filterMetricLabels({
+        'auth.provider': inSet(provider, AUTH_PROVIDERS),
+        'auth.event': inSet(event, AUTH_EVENTS)
+      })
+    );
   } catch (error) {
-    console.warn('Failed to record auth event:', error.message);
+    logger.warn('Failed to record auth event', { component: 'Telemetry', error: error.message });
   }
 }
+
+/** The auth providers and events `ihub.auth.events` knows; anything else is `other`. */
+const AUTH_PROVIDERS = new Set([
+  'local',
+  'ldap',
+  'oidc',
+  'ntlm',
+  'proxy',
+  'teams',
+  'jwt',
+  'oauth',
+  'anonymous',
+  'unknown'
+]);
+const AUTH_EVENTS = new Set([
+  'login_success',
+  'login_failure',
+  'logout',
+  'token_validated',
+  'token_invalid',
+  'token_expired',
+  'embed_login_success'
+]);
 
 /**
  * Record a rate-limit / throttler hit.
@@ -694,7 +864,10 @@ export function recordRateLimitHit(scope, route) {
       filterMetricLabels({ 'ratelimit.scope': scope, 'ratelimit.route': route })
     );
   } catch (error) {
-    console.warn('Failed to record rate limit hit:', error.message);
+    logger.warn('Failed to record rate limit hit', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -708,7 +881,10 @@ export function recordStreamOutcome(outcome, extra = {}) {
   try {
     streamOutcomeCounter.add(1, filterMetricLabels({ 'stream.outcome': outcome, ...extra }));
   } catch (error) {
-    console.warn('Failed to record stream outcome:', error.message);
+    logger.warn('Failed to record stream outcome', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -726,7 +902,10 @@ export function recordStructuredOutputValidation(outcome, extra = {}) {
       filterMetricLabels({ 'structured_output.outcome': outcome, ...extra })
     );
   } catch (error) {
-    console.warn('Failed to record structured output validation:', error.message);
+    logger.warn('Failed to record structured output validation', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -745,7 +924,7 @@ export function recordUpload(kind, outcome, sizeBytes) {
       uploadSizeHistogram.record(sizeBytes, labels);
     }
   } catch (error) {
-    console.warn('Failed to record upload:', error.message);
+    logger.warn('Failed to record upload', { component: 'Telemetry', error: error.message });
   }
 }
 
@@ -764,21 +943,24 @@ export function recordConfigReload(configFile, durationSeconds, error = null) {
     try {
       configReloadCounter.add(1, labels);
     } catch (err) {
-      console.warn('Failed to record config reload:', err.message);
+      logger.warn('Failed to record config reload', { component: 'Telemetry', error: err.message });
     }
   }
   if (configReloadDurationHistogram && typeof durationSeconds === 'number') {
     try {
       configReloadDurationHistogram.record(durationSeconds, labels);
     } catch (err) {
-      console.warn('Failed to record config reload duration:', err.message);
+      logger.warn('Failed to record config reload duration', {
+        component: 'Telemetry',
+        error: err.message
+      });
     }
   }
 }
 
 /**
  * Record a magic-prompt invocation. Token totals already flow through the
- * gen_ai.client.token.usage histogram via the LLM instrumentation; this
+ * gen_ai.client.inference.usage.* counters via the LLM instrumentation; this
  * counter is just for "how often is magic prompt being used per app."
  * @param {string} appId
  * @param {Object} extra
@@ -788,7 +970,10 @@ export function recordMagicPromptUsage(appId, extra = {}) {
   try {
     magicPromptUsageCounter.add(1, filterMetricLabels({ 'app.id': appId, ...extra }));
   } catch (error) {
-    console.warn('Failed to record magic prompt usage:', error.message);
+    logger.warn('Failed to record magic prompt usage', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -797,7 +982,7 @@ export function recordMagicPromptUsage(appId, extra = {}) {
  * @param {string} appId
  * @param {number} rating - numeric 1-5
  */
-export function recordFeedbackEvent(appId, rating) {
+export function recordFeedbackEvent(appId, rating, { modelId = null } = {}) {
   if (!feedbackCounter) return;
   try {
     let label = 'unknown';
@@ -806,13 +991,23 @@ export function recordFeedbackEvent(appId, rating) {
       numeric = Math.max(1, Math.min(5, Math.ceil(rating)));
       label = String(numeric);
     }
-    const labels = filterMetricLabels({ 'app.id': appId, 'feedback.rating': label });
+    // The model id comes from the client: the caller passes it only when it
+    // is a configured model, anything else is `other`.
+    const labels = filterMetricLabels({
+      'app.id': appId,
+      'feedback.rating': label,
+      'gen_ai.request.model': modelId ? configLabel(modelId) : 'other',
+      'ihub.surface': 'chat'
+    });
     feedbackCounter.add(1, labels);
     if (numeric !== null && feedbackRatingHistogram) {
       feedbackRatingHistogram.record(numeric, filterMetricLabels({ 'app.id': appId }));
     }
   } catch (error) {
-    console.warn('Failed to record feedback event:', error.message);
+    logger.warn('Failed to record feedback event', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -851,7 +1046,7 @@ export function recordToolCall(origin, outcome) {
       })
     );
   } catch (error) {
-    console.warn('Failed to record tool call:', error.message);
+    logger.warn('Failed to record tool call', { component: 'Telemetry', error: error.message });
   }
 }
 
@@ -861,7 +1056,10 @@ export function recordAnswerOriginMismatch() {
   try {
     originMismatchCounter.add(1);
   } catch (error) {
-    console.warn('Failed to record origin mismatch:', error.message);
+    logger.warn('Failed to record origin mismatch', {
+      component: 'Telemetry',
+      error: error.message
+    });
   }
 }
 
@@ -882,7 +1080,7 @@ export function recordAnswerBasis(kinds) {
   try {
     answerBasisCounter.add(1, filterMetricLabels({ 'answer.kinds_bucket': kindsBucketOf(kinds) }));
   } catch (error) {
-    console.warn('Failed to record answer basis:', error.message);
+    logger.warn('Failed to record answer basis', { component: 'Telemetry', error: error.message });
   }
 }
 
@@ -909,6 +1107,476 @@ export function recordSourceAction(provider, action) {
       })
     );
   } catch (error) {
-    console.warn('Failed to record source action:', error.message);
+    logger.warn('Failed to record source action', { component: 'Telemetry', error: error.message });
   }
+}
+
+/**
+ * Count a failed telemetry export.
+ *
+ * @param {string} signal - `traces`, `metrics` or `logs`
+ * @param {string} reason - From `EXPORT_FAILURE_REASONS` (`exportStatus.js`)
+ */
+export function recordTelemetryExportFailure(signal, reason) {
+  if (!telemetryExportFailuresCounter) return;
+  try {
+    telemetryExportFailuresCounter.add(1, {
+      'telemetry.signal': TELEMETRY_SIGNALS.has(signal) ? signal : 'unknown',
+      'error.type': typeof reason === 'string' ? reason.slice(0, 32) : 'unknown'
+    });
+  } catch (error) {
+    logger.warn('Failed to record telemetry export failure', {
+      component: 'Telemetry',
+      error: error.message
+    });
+  }
+}
+
+const TELEMETRY_SIGNALS = new Set(['traces', 'metrics', 'logs']);
+
+/**
+ * Register the sources of `ihub.telemetry.export.last_success` and
+ * `ihub.build.info`. Works before or after `initializeMetrics`.
+ *
+ * @param {Object} provider
+ * @param {() => Array<[string, number]>} provider.lastSuccess - `[signal, epochSeconds]` pairs
+ * @param {() => {version: string, provider: string}} provider.buildInfo
+ */
+export function registerTelemetryStatusObservers(provider) {
+  pendingTelemetryStatusProvider = provider;
+  attachTelemetryStatusObservers();
+}
+
+function attachTelemetryStatusObservers() {
+  const provider = pendingTelemetryStatusProvider;
+  if (!provider || !telemetryLastSuccessGauge || !buildInfoGauge) return;
+  telemetryLastSuccessGauge.addCallback(result => {
+    try {
+      for (const [signal, seconds] of provider.lastSuccess()) {
+        result.observe(seconds, { 'telemetry.signal': signal });
+      }
+    } catch (error) {
+      logger.warn('Failed to observe telemetry export status', {
+        component: 'Telemetry',
+        error: error.message
+      });
+    }
+  });
+  buildInfoGauge.addCallback(result => {
+    try {
+      const info = provider.buildInfo();
+      result.observe(1, {
+        'service.version': info.version,
+        'telemetry.provider': info.provider,
+        'telemetry.enabled': 'true'
+      });
+    } catch (error) {
+      logger.warn('Failed to observe build info', { component: 'Telemetry', error: error.message });
+    }
+  });
+}
+
+// ---- Operations and product (#4008 P2) -------------------------------------
+
+/** A whole turn, seconds: a short answer to several tool rounds. */
+const TURN_DURATION_BUCKETS = [0.25, 0.5, 1, 2.5, 5, 10, 20, 40, 80, 160, 320, 640];
+
+/** Waits for a human, seconds: a minute to a week. */
+const HITL_WAIT_BUCKETS = [60, 300, 900, 3600, 14400, 43200, 86400, 259200, 604800];
+
+const SURFACE_SET = new Set(SURFACES);
+const CHANNEL_SET = new Set(CLIENT_CHANNELS);
+
+/** How a turn ended, as the user saw it. */
+export const TURN_OUTCOMES = Object.freeze([
+  'ok',
+  'error',
+  'quota',
+  'rate_limited',
+  'aborted',
+  'empty',
+  'tool_degraded'
+]);
+const TURN_OUTCOME_SET = new Set(TURN_OUTCOMES);
+
+const WORKFLOW_OUTCOMES = new Set(['completed', 'failed', 'cancelled', 'paused']);
+const NODE_OUTCOMES = new Set(['ok', 'error']);
+
+/** The kinds of outbound dependency. */
+export const DEPENDENCY_KINDS = Object.freeze([
+  'llm',
+  'ifinder',
+  'iassistant',
+  'mcp',
+  'idp',
+  'search',
+  'web',
+  'integration',
+  'smtp',
+  'ocr',
+  'transcription',
+  'storage',
+  'other'
+]);
+const DEPENDENCY_SET = new Set(DEPENDENCY_KINDS);
+
+/** The volumes the filesystem gauges report (`services/systemResources.js`). */
+export const STORAGE_MOUNTS = Object.freeze(['contents', 'data', 'uploads', 'logs', 'temp']);
+const MOUNT_SET = new Set(STORAGE_MOUNTS);
+
+/** Security events counted by `ihub.security.events` (the audit log has the detail). */
+export const SECURITY_EVENTS = Object.freeze([
+  'login_failure',
+  'admin_config_change',
+  'content_capture_change',
+  'permission_change',
+  'user_change',
+  'api_key_change',
+  'oauth_client_change',
+  'oauth_grant',
+  'oauth_revoke',
+  'tool_approval_denied',
+  'bulk_export',
+  'share_created'
+]);
+const SECURITY_SET = new Set(SECURITY_EVENTS);
+
+/** A value from `set`, else `fallback`. */
+function inSet(value, set, fallback = 'other') {
+  return typeof value === 'string' && set.has(value) ? value : fallback;
+}
+
+/** A label value from config (an app id, a tool id, a node type): cut to 64 characters. */
+function configLabel(value, fallback = 'unknown') {
+  return typeof value === 'string' && value !== '' ? value.slice(0, 64) : fallback;
+}
+
+/** Dependency kind → `{ up, at }` of its last outbound request. */
+const dependencyStates = new Map();
+
+function initializeOperationsInstruments(meter) {
+  timeToFirstChunkHistogram = meter.createHistogram('gen_ai.client.inference.time_to_first_chunk', {
+    description:
+      'Time from the start of a logical inference operation to the first chunk in its streaming response',
+    unit: 's',
+    advice: { explicitBucketBoundaries: INFERENCE_DURATION_BUCKETS }
+  });
+  turnDurationHistogram = meter.createHistogram('ihub.turn.duration', {
+    description: 'Duration of a whole turn: every model call and tool round until the answer',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  turnsCounter = meter.createCounter('ihub.turns', {
+    description: 'Turns by how they ended for the user (ihub.turn.outcome)',
+    unit: '{turn}'
+  });
+  toolDurationHistogram = meter.createHistogram('ihub.tool.duration', {
+    description: 'Duration of a tool call in the agent loop',
+    unit: 's',
+    advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
+  });
+  workflowExecutionsCounter = meter.createCounter('ihub.workflow.executions', {
+    description: 'Workflow execution segments by how they ended (paused = waits for a human)',
+    unit: '{execution}'
+  });
+  workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
+    description: 'Duration of a workflow execution segment',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  workflowNodeDurationHistogram = meter.createHistogram('ihub.workflow.node.duration', {
+    description: 'Duration of one workflow node attempt',
+    unit: 's',
+    advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
+  });
+  hitlWaitHistogram = meter.createHistogram('ihub.hitl.wait.duration', {
+    description: 'Time a workflow waited for a human decision before it resumed',
+    unit: 's',
+    advice: { explicitBucketBoundaries: HITL_WAIT_BUCKETS }
+  });
+  llmInflightCounter = meter.createUpDownCounter('ihub.llm.requests.inflight', {
+    description: 'Model calls in progress (per process: sum across workers)',
+    unit: '{request}'
+  });
+  llmQueuedCounter = meter.createUpDownCounter('ihub.llm.requests.queued', {
+    description:
+      'Model calls waiting for a concurrency slot of their model (per process: sum across workers)',
+    unit: '{request}'
+  });
+  outboundDurationHistogram = meter.createHistogram('ihub.outbound.request.duration', {
+    description: 'Outbound HTTP requests through httpFetch, until the response headers',
+    unit: 's',
+    advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
+  });
+  outboundTlsErrorsCounter = meter.createCounter('ihub.outbound.tls.errors', {
+    description: 'Outbound requests that failed on the TLS handshake (certificate, protocol)',
+    unit: '{request}'
+  });
+  dependencyUpGauge = meter.createObservableGauge('ihub.dependency.up', {
+    description:
+      '1 when the last outbound request to a dependency kind got a response below 500, 0 when it failed (per process: min across workers)',
+    unit: '1'
+  });
+  dependencyUpGauge.addCallback(result => {
+    for (const [kind, state] of dependencyStates) {
+      result.observe(state.up ? 1 : 0, { 'ihub.dependency.kind': kind });
+    }
+  });
+  filesystemUsageGauge = meter.createObservableGauge('ihub.storage.filesystem.usage', {
+    description: 'Bytes used on the volume of a storage location (same on every worker: max)',
+    unit: 'By'
+  });
+  filesystemLimitGauge = meter.createObservableGauge('ihub.storage.filesystem.limit', {
+    description: 'Size of the volume of a storage location (same on every worker: max)',
+    unit: 'By'
+  });
+  lockWaitHistogram = meter.createHistogram('ihub.lock.wait.duration', {
+    description: 'Time spent waiting for a file lock before a write',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  clusterBusTimeoutsCounter = meter.createCounter('ihub.clusterbus.timeouts', {
+    description: 'Cross-worker requests that got no answer in time',
+    unit: '{request}'
+  });
+  securityEventsCounter = meter.createCounter('ihub.security.events', {
+    description: 'Security-relevant events by kind; who and what is in the audit log',
+    unit: '{event}'
+  });
+}
+
+function safely(name, fn) {
+  try {
+    fn();
+  } catch (error) {
+    logger.warn(`Failed to record ${name}`, { component: 'Telemetry', error: error.message });
+  }
+}
+
+/**
+ * Record the time to the first output chunk of a streamed model call.
+ *
+ * @param {number} seconds
+ * @param {Object} labels - The call's metric labels (operation, provider, model, surface)
+ */
+export function recordTimeToFirstChunk(seconds, labels) {
+  if (!timeToFirstChunkHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('time to first chunk', () =>
+    timeToFirstChunkHistogram.record(seconds, filterMetricLabels(labels))
+  );
+}
+
+/**
+ * Record a finished turn: `ihub.turn.duration` and `ihub.turns`.
+ *
+ * @param {Object} turn
+ * @param {number} turn.seconds
+ * @param {string} turn.outcome - One of {@link TURN_OUTCOMES}
+ * @param {string} [turn.surface] - One of `SURFACES`
+ * @param {string} [turn.channel] - One of `CLIENT_CHANNELS`
+ * @param {string} [turn.appId]
+ */
+export function recordTurn({ seconds, outcome, surface, channel, appId }) {
+  if (!turnsCounter) return;
+  const labels = {
+    'ihub.surface': inSet(surface, SURFACE_SET, 'system'),
+    'ihub.client.channel': inSet(channel, CHANNEL_SET, 'system'),
+    'ihub.turn.outcome': inSet(outcome, TURN_OUTCOME_SET, 'error'),
+    ...(appId ? { 'app.id': configLabel(appId) } : {})
+  };
+  safely('turn', () => {
+    turnsCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) turnDurationHistogram.record(seconds, labels);
+  });
+}
+
+/**
+ * Record one tool call's duration.
+ *
+ * @param {Object} call
+ * @param {number} call.seconds
+ * @param {string} call.toolName - Bounded: a configured tool id, `mcp`, `a2a` or `unknown`
+ * @param {string} [call.origin] - `web`, `project`, …
+ * @param {string} [call.outcome] - `results`, `empty`, `error`, `unknown`
+ */
+export function recordToolDuration({ seconds, toolName, origin, outcome }) {
+  if (!toolDurationHistogram || !Number.isFinite(seconds)) return;
+  safely('tool duration', () =>
+    toolDurationHistogram.record(seconds, {
+      'tool.name': configLabel(toolName),
+      'tool.origin': inSet(origin, TOOL_ORIGINS, 'none'),
+      'tool.outcome': inSet(outcome, TOOL_OUTCOMES, 'unknown')
+    })
+  );
+}
+
+/**
+ * Record a workflow execution segment that ended (or paused).
+ *
+ * @param {string} outcome - `completed`, `failed`, `cancelled`, `paused`
+ * @param {number} seconds
+ */
+export function recordWorkflowExecution(outcome, seconds) {
+  if (!workflowExecutionsCounter) return;
+  const labels = { 'ihub.workflow.outcome': inSet(outcome, WORKFLOW_OUTCOMES) };
+  safely('workflow execution', () => {
+    workflowExecutionsCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) workflowDurationHistogram.record(seconds, labels);
+  });
+}
+
+/**
+ * Record one workflow node attempt.
+ *
+ * @param {string} nodeType - From the node registry
+ * @param {number} seconds
+ * @param {boolean} ok
+ */
+export function recordWorkflowNode(nodeType, seconds, ok) {
+  if (!workflowNodeDurationHistogram || !Number.isFinite(seconds)) return;
+  safely('workflow node', () =>
+    workflowNodeDurationHistogram.record(seconds, {
+      'ihub.workflow.node.type': configLabel(nodeType),
+      'ihub.workflow.outcome': inSet(ok ? 'ok' : 'error', NODE_OUTCOMES)
+    })
+  );
+}
+
+/**
+ * Record how long a workflow waited for a human decision.
+ *
+ * @param {number} seconds
+ */
+export function recordHitlWait(seconds) {
+  if (!hitlWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('human-in-the-loop wait', () => hitlWaitHistogram.record(seconds));
+}
+
+/**
+ * A model call started (+1) or ended (-1).
+ *
+ * @param {number} delta
+ * @param {string} provider - `gen_ai.provider.name`
+ */
+export function recordLlmInflight(delta, provider) {
+  if (!llmInflightCounter) return;
+  safely('in-flight model calls', () =>
+    llmInflightCounter.add(delta, { 'gen_ai.provider.name': configLabel(provider) })
+  );
+}
+
+/**
+ * A model call started (+1) or stopped (-1) waiting for a concurrency slot.
+ *
+ * @param {number} delta
+ * @param {string} modelId - The throttled model's id (from config)
+ */
+export function recordLlmQueued(delta, modelId) {
+  if (!llmQueuedCounter) return;
+  safely('queued model calls', () =>
+    llmQueuedCounter.add(delta, { 'gen_ai.request.model': configLabel(modelId) })
+  );
+}
+
+/**
+ * Record one outbound HTTP request: duration with `error.type`, TLS failures,
+ * and the dependency's up state.
+ *
+ * @param {Object} request
+ * @param {string} [request.kind] - One of {@link DEPENDENCY_KINDS}
+ * @param {number} request.seconds
+ * @param {number} [request.status] - HTTP status, when a response came
+ * @param {string} [request.errorType] - Closed network error class, when it failed
+ * @param {boolean} [request.tls] - The failure was a TLS one
+ */
+export function recordOutboundRequest({ kind, seconds, status, errorType, tls = false }) {
+  const dependency = inSet(kind, DEPENDENCY_SET);
+  const up = !errorType && Number.isInteger(status) && status < 500;
+  dependencyStates.set(dependency, { up, at: Date.now() });
+  if (!outboundDurationHistogram) return;
+  safely('outbound request', () => {
+    const failure =
+      errorType || (Number.isInteger(status) && status >= 400 ? `http_${status}` : undefined);
+    outboundDurationHistogram.record(seconds, {
+      'ihub.dependency.kind': dependency,
+      ...(failure ? { 'error.type': failure.slice(0, 32) } : {})
+    });
+    if (tls) {
+      outboundTlsErrorsCounter.add(1, {
+        'ihub.dependency.kind': dependency,
+        'error.type': (errorType || 'tls').slice(0, 32)
+      });
+    }
+  });
+}
+
+/**
+ * Register the source of the filesystem gauges: a synchronous function that
+ * returns the last measured volumes (`[{ mount, used, total }]`).
+ *
+ * @param {() => Array<{mount: string, used: number, total: number}>} provider
+ */
+export function registerFilesystemObservers(provider) {
+  pendingFilesystemProvider = provider;
+  attachFilesystemObservers();
+}
+
+function attachFilesystemObservers() {
+  const provider = pendingFilesystemProvider;
+  if (!provider || !filesystemUsageGauge || !filesystemLimitGauge) return;
+  const observe = (gauge, field) =>
+    gauge.addCallback(result => {
+      try {
+        for (const volume of provider() || []) {
+          if (!MOUNT_SET.has(volume.mount) || !Number.isFinite(volume[field])) continue;
+          result.observe(volume[field], { 'ihub.storage.mount': volume.mount });
+        }
+      } catch (error) {
+        logger.warn('Failed to observe filesystem usage', {
+          component: 'Telemetry',
+          error: error.message
+        });
+      }
+    });
+  observe(filesystemUsageGauge, 'used');
+  observe(filesystemLimitGauge, 'total');
+}
+
+/**
+ * Record the wait for a file lock.
+ *
+ * @param {number} seconds
+ */
+export function recordLockWait(seconds) {
+  if (!lockWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('lock wait', () => lockWaitHistogram.record(seconds));
+}
+
+/**
+ * Record a cross-worker request that got no answer in time.
+ *
+ * @param {'request'|'gather'} operation
+ */
+export function recordClusterBusTimeout(operation) {
+  if (!clusterBusTimeoutsCounter) return;
+  safely('cluster bus timeout', () =>
+    clusterBusTimeoutsCounter.add(1, {
+      'clusterbus.operation': operation === 'gather' ? 'gather' : 'request'
+    })
+  );
+}
+
+/**
+ * Count a security event. Who and what goes to the audit log, never here.
+ *
+ * @param {string} event - One of {@link SECURITY_EVENTS}
+ */
+export function recordSecurityEvent(event) {
+  if (!securityEventsCounter || !SECURITY_SET.has(event)) return;
+  safely('security event', () => securityEventsCounter.add(1, { 'security.event': event }));
+}
+
+/** Forget the dependency states (tests only). */
+export function resetDependencyStatesForTests() {
+  dependencyStates.clear();
 }

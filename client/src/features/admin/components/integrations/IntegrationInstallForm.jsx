@@ -5,8 +5,10 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import LoadingSpinner from '../../../../shared/components/LoadingSpinner';
+import ImplicitSubmit from '../../../../shared/components/ImplicitSubmit';
 import IntegrationTestResults from '../IntegrationTestResults';
 import { GrantedGroups } from './editors/InstallationEditorParts';
+import { useInstallationEditorSave } from './editors/useInstallationEditor';
 import { groupsGranting } from '../../utils/groupIntegrationAccess';
 import ConfigFieldInput, { pickText } from './ConfigFieldInput';
 import ActionToggleList from './ActionToggleList';
@@ -47,6 +49,23 @@ const AUTH_MODE_KEYS = {
 };
 
 /** Instance id proposal from a definition id: the last segment, de-duplicated by the caller. */
+/**
+ * The question setting (MCP elicitation) of an MCP installation's payload:
+ * what the admin chose, or nothing while the form still shows the
+ * definition's default and nothing was stored, so the definition keeps
+ * deciding.
+ *
+ * @param {Object} definition
+ * @param {Object} form
+ * @returns {{elicitation?: {enabled: boolean}}}
+ */
+export function elicitationPayload(definition, form) {
+  if (definition?.protocol !== 'mcp') return {};
+  const fallback = definition.elicitationDefault ?? true;
+  if (!form.storedElicitation && form.elicitationEnabled === fallback) return {};
+  return { elicitation: { enabled: form.elicitationEnabled } };
+}
+
 export function proposeInstanceId(definitionId, taken = []) {
   const base = String(definitionId || 'integration')
     .split('/')
@@ -238,6 +257,10 @@ function IntegrationInstallForm({
           storedActions: instance?.actions || null,
           // Tool approval (#2945) is edited on the Overview; sent back unchanged.
           storedApproval: instance?.approval || null,
+          // MCP servers: may the server ask the chat user questions mid-call?
+          // Only an admin's choice is stored; untouched, the definition decides.
+          storedElicitation: instance?.elicitation || null,
+          elicitationEnabled: instance?.elicitation?.enabled ?? def.elicitationDefault ?? true,
           // A new installation starts with an approval default the admin can
           // change before saving (#2916): the server's preset for the definition.
           approvalDefault: isEdit ? undefined : def.approvalPreset || installApprovalPreset(def)
@@ -314,7 +337,8 @@ function IntegrationInstallForm({
         overrides: form.overrides || {}
       }),
       ...(form.storedApproval ? { approval: form.storedApproval } : {}),
-      ...(!isEdit && form.approvalDefault ? { approval: { default: form.approvalDefault } } : {})
+      ...(!isEdit && form.approvalDefault ? { approval: { default: form.approvalDefault } } : {}),
+      ...elicitationPayload(definition, form)
     };
     if (secretField && form.secret.trim()) {
       payload.secrets = { [secretField.key]: form.secret.trim() };
@@ -385,8 +409,8 @@ function IntegrationInstallForm({
     }
   };
 
-  const save = async event => {
-    event?.preventDefault();
+  /** @returns {Promise<boolean>} whether the installation was stored */
+  const save = async () => {
     setSaving(true);
     setError(null);
     try {
@@ -394,12 +418,21 @@ function IntegrationInstallForm({
       const saved = isEdit
         ? await updateInstalledIntegration(instanceId, payload)
         : await installIntegration(payload);
-      onSaved?.(saved);
+      await onSaved?.(saved);
+      return true;
     } catch (err) {
       applyError(err);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+  // On the installation's page the page's save bar saves; the dialog keeps its own button.
+  const { managed } = useInstallationEditorSave({ error }, save);
+  const barSaves = managed && !inDialog;
+  const submit = event => {
+    event.preventDefault();
+    void save();
   };
 
   if (loading) {
@@ -430,7 +463,7 @@ function IntegrationInstallForm({
     );
 
   const body = (
-    <form id={formId} onSubmit={save} className={inDialog ? 'space-y-6' : 'space-y-5'}>
+    <form id={formId} onSubmit={submit} className={inDialog ? 'space-y-6' : 'space-y-5'}>
       {inDialog && definition.description && (
         <p className="text-sm text-gray-600 dark:text-gray-400">{definition.description}</p>
       )}
@@ -675,6 +708,31 @@ function IntegrationInstallForm({
             dynamicActions={Boolean(definition.dynamicActions)}
             storedPolicy={form.storedActions}
           />
+          {definition.protocol === 'mcp' && (
+            <div className="pt-2" data-testid="install-elicitation">
+              <label className="inline-flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+                <input
+                  type="checkbox"
+                  className={`${CHECKBOX_CLASS} mt-0.5`}
+                  checked={form.elicitationEnabled}
+                  aria-describedby="install-elicitation-help"
+                  onChange={e =>
+                    setForm(prev => ({ ...prev, elicitationEnabled: e.target.checked }))
+                  }
+                />
+                {t(
+                  'admin.integrationCatalog.wizard.elicitation',
+                  'Let the server ask chat users questions during a call'
+                )}
+              </label>
+              <p id="install-elicitation-help" className={HELP_CLASS}>
+                {t(
+                  'admin.integrationCatalog.wizard.elicitationHelp',
+                  'The server can ask for a confirmation or a missing value while one of its tools runs; the chat shows a form. Off: the server is not offered this, and goes on without asking.'
+                )}
+              </p>
+            </div>
+          )}
           {/* A new installation's tool approval (#2916); edited on the Overview afterwards. */}
           {!isEdit && (
             <div className="pt-2 sm:max-w-md" data-testid="install-approval-default">
@@ -750,19 +808,23 @@ function IntegrationInstallForm({
           </div>
         )}
       </div>
-      <div className="flex gap-2">
-        <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
-          {t('common.cancel', 'Cancel')}
-        </button>
-        <button
-          type="submit"
-          form={formId}
-          className={PRIMARY_BUTTON_CLASS}
-          disabled={saving || testing || !definition.supported}
-        >
-          {submitLabel(t, { saving, isEdit })}
-        </button>
-      </div>
+      {barSaves ? (
+        <ImplicitSubmit form={formId} disabled={saving || testing || !definition.supported} />
+      ) : (
+        <div className="flex gap-2">
+          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
+            {t('common.cancel', 'Cancel')}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={PRIMARY_BUTTON_CLASS}
+            disabled={saving || testing || !definition.supported}
+          >
+            {submitLabel(t, { saving, isEdit })}
+          </button>
+        </div>
+      )}
     </div>
   );
 

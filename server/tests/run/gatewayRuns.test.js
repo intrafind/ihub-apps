@@ -14,7 +14,9 @@
  *   integration, and inside an app an A2A task runs;
  * - a caller without resolved permissions, or one who may not open the app, is refused
  *   and audited, before the run service as well as in it;
- * - a client that cancels a `tools/call` aborts the app run it started.
+ * - a client that cancels a `tools/call` aborts the app run it started;
+ * - a run for an MCP or A2A client is that client's turn (`ihub.turns`, surface
+ *   `api`); an app run as another app's tool records no turn of its own.
  *
  * Run: node --test server/tests/run/gatewayRuns.test.js
  */
@@ -31,14 +33,17 @@ import {
   USAGE
 } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport } from '@modelcontextprotocol/client';
 import { buildMcpServer } from '../../services/mcp/McpServerService.js';
 import { dispatchA2A } from '../../services/mcp/a2aHandler.js';
 import { invokeApp } from '../../services/mcp/appInvoker.js';
 import { MCP_SCOPES } from '../../services/mcp/scopes.js';
 import { toolRunner } from '../../services/run/ToolRunner.js';
-import { RUN_REFUSAL_CODES, runService } from '../../services/run/RunService.js';
+import { appRunSpec, RUN_REFUSAL_CODES, runService } from '../../services/run/RunService.js';
+import { HeadlessHost } from '../../services/run/hosts/HeadlessHost.js';
+import { requestRunContext } from '../../services/run/principalResolver.js';
+import { initializeMetrics } from '../../telemetry/metrics.js';
 import { queryAuditLog } from '../../services/AuditLogService.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
@@ -156,7 +161,6 @@ describe('MCP tools/call of an app the client cancels', () => {
       withMcpClient(caller(['everything'], ALL_SCOPES), client =>
         client.callTool(
           { name: 'app__specialist', arguments: { message: 'Look up A-1.' } },
-          undefined,
           { signal: controller.signal }
         )
       )
@@ -239,9 +243,11 @@ describe('MCP tools/call of an integration', () => {
         tools.some(tool => tool.name === 'secret'),
         false
       );
-      return client.callTool({ name: 'secret', arguments: {} });
+      // MCP SDK v2 answers a call of a tool the server does not offer with a
+      // protocol error; an error result is a refusal as well.
+      return client.callTool({ name: 'secret', arguments: {} }).catch(error => ({ error }));
     });
-    assert.equal(result.isError, true);
+    assert.ok(result.error ? /not found/.test(result.error.message) : result.isError === true);
     assert.equal(toolRuns.secret.length, 0);
   });
 });
@@ -360,5 +366,54 @@ describe('a caller the run service refuses', () => {
     );
     const [entry] = await auditEntries('app', since);
     assert.deepEqual([entry.resourceId, entry.source], ['restricted', 'api']);
+  });
+});
+
+describe('the turn metric of a run (#4008)', () => {
+  /** Keep what `ihub.turns` counts from here on. */
+  const countTurns = () => {
+    const turns = [];
+    const instrument = name => ({
+      add: (value, labels) => {
+        if (name === 'ihub.turns') turns.push(labels);
+      },
+      record: () => {}
+    });
+    initializeMetrics({
+      getMeter: () => ({
+        createHistogram: instrument,
+        createCounter: instrument,
+        createUpDownCounter: instrument,
+        createObservableGauge: () => ({ addCallback: () => {} })
+      })
+    });
+    return turns;
+  };
+
+  it("an app called by an MCP client is that client's turn, surface api", async t => {
+    env.script(t, [turn.text('Done.', { usage: USAGE })]);
+    const turns = countTurns();
+    await invokeApp({
+      appId: 'specialist',
+      messages: [{ role: 'user', content: 'hi' }],
+      user: caller(['everything'], ALL_SCOPES),
+      origin: 'mcp'
+    });
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0]['ihub.surface'], 'api');
+    assert.equal(turns[0]['ihub.turn.outcome'], 'ok');
+    assert.equal(turns[0]['app.id'], 'specialist');
+  });
+
+  it("an app run as another app's tool records no turn of its own", async t => {
+    env.script(t, [turn.text('Done.', { usage: USAGE })]);
+    const turns = countTurns();
+    const { context } = requestRunContext(env.user('u-caller', ['everything']), {});
+    const result = await runService.run(
+      appRunSpec({ context, appId: 'specialist', messages: [{ role: 'user', content: 'hi' }] }),
+      new HeadlessHost()
+    );
+    assert.equal(result.status, 'ok');
+    assert.deepEqual(turns, []);
   });
 });

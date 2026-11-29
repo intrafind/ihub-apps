@@ -71,6 +71,7 @@
 
 # Users and sign-in
 
+- [Who can use apps, models and prompts](access-control.md)
 - [Authentication Quick Start](AUTHENTICATION_QUICK_START.md)
 - [OIDC Authentication](oidc-authentication.md)
   - [ADFS Authentication](ADFS-AUTHENTICATION-GUIDE.md)
@@ -108,6 +109,7 @@
 - [Multi-Server Deployment](multi-server-deployment.md)
 - [Logging](logging.md)
 - [Telemetry and Observability](telemetry.md)
+  - [Dashboards, Alerts and Collector Setup](observability/README.md)
 - [Update Signing](update-signing.md)
 - [Rate Limiting](rate-limiting.md)
 
@@ -158,6 +160,7 @@
 - [Chat Persistence](chat-persistence.md)
 - [Artifacts](artifacts.md)
 - [API Guidelines](api-guidelines.md)
+- [Observability Guidelines](observability-guidelines.md)
 - [Configuration Migrations](configuration-migrations.md)
 - [Building an Integration](integration-development.md)
 - [Release Process](release-process.md)

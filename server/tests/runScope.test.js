@@ -12,7 +12,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { currentRunScope, withRunScope, RUN_SCOPE_FIELDS } from '../utils/runScope.js';
 import logger from '../utils/logger.js';
-import { buildCustomAttributes } from '../telemetry/attributes.js';
+import { runSpanAttributes } from '../telemetry/attributes.js';
+import {
+  configureIdentity,
+  pseudonymise,
+  resetIdentityForTests,
+  setPseudonymKeySource
+} from '../telemetry/identity.js';
 
 /** The JSON log lines written while `fn` runs. */
 async function linesOf(fn) {
@@ -114,13 +120,32 @@ test('a log line inside a run carries its ids; one the caller set wins; none out
 });
 
 test('the span of a model call carries the ids of its run as attributes', () => {
-  assert.deepEqual(buildCustomAttributes({ appId: 'a1', run: { ...IDS, agentId: 'agent-7' } }), {
-    'app.id': 'a1',
-    'ihub.run.id': 'chat-1',
-    'ihub.run.parent_id': 'chat-0',
-    'ihub.run.kind': 'chat',
-    'ihub.principal.id': 'u1',
-    'ihub.agent.id': 'agent-7'
-  });
-  assert.deepEqual(buildCustomAttributes({ appId: 'a1' }), { 'app.id': 'a1' });
+  configureIdentity({ spans: { userIdMode: 'clear' } });
+  try {
+    assert.deepEqual(runSpanAttributes({ ...IDS, agentId: 'agent-7' }), {
+      'ihub.run.id': 'chat-1',
+      'ihub.run.parent_id': 'chat-0',
+      'ihub.run.kind': 'chat',
+      'ihub.principal.id': 'u1',
+      'ihub.agent.id': 'agent-7'
+    });
+    assert.deepEqual(runSpanAttributes(null), {});
+  } finally {
+    resetIdentityForTests();
+  }
+});
+
+test('whom the run acts as follows the user id mode of the spans', () => {
+  setPseudonymKeySource(() => 'a'.repeat(64));
+  try {
+    const hashed = runSpanAttributes(IDS)['ihub.principal.id'];
+    assert.equal(hashed, pseudonymise('u1', 'user'));
+    assert.notEqual(hashed, 'u1');
+    configureIdentity({ spans: { userIdMode: 'off' } });
+    const off = runSpanAttributes(IDS);
+    assert.equal('ihub.principal.id' in off, false);
+    assert.equal(off['ihub.run.id'], 'chat-1');
+  } finally {
+    resetIdentityForTests();
+  }
 });

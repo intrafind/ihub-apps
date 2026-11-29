@@ -30,10 +30,20 @@
       "chatQuota": "In diesem Chat ist kein Platz mehr für gespeicherte Dateien; die Datei wird nur mit der Nachricht gesendet",
       "storageQuota": "Ihr Dateispeicher ist voll; die Datei wird nur mit der Nachricht gesendet",
       "fileTooLarge": "Zu groß zum Speichern; die Datei wird nur mit der Nachricht gesendet",
+      "proxyBodyLimit": "Zu groß für die Verbindung zu iHub, daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
       "unsupportedType": "Dieser Dateityp kann nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet",
       "unreadable": "Der Server konnte diese Datei nicht lesen und hat sie daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
       "scanRejected": "Vom Sicherheitsscan abgelehnt und daher nicht im Chat gespeichert; die Datei wird nur mit der Nachricht gesendet",
-      "notSaved": "Konnte nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet"
+      "notSaved": "Konnte nicht im Chat gespeichert werden; die Datei wird nur mit der Nachricht gesendet",
+      "recognition": {
+        "unavailable": "Die Texterkennung ist gerade nicht verfügbar; dieses Bild wird nicht gesendet",
+        "failed": "Der Text dieses Bildes konnte nicht erkannt werden; es wird nicht gesendet. Bitte versuchen Sie es später erneut",
+        "noText": "In diesem Bild wurde kein Text gefunden; es wird nicht gesendet",
+        "notSaved": "Konnte nicht im Chat gespeichert werden, daher wurde der Text nicht erkannt; dieses Bild wird nicht gesendet"
+      },
+      "ocrUnavailable": "Die Texterkennung ist gerade nicht verfügbar; die Datei wird nur mit der Nachricht gesendet",
+      "ocrFailed": "Der Text der gescannten Seiten konnte nicht erkannt werden; die Datei wird nur mit der Nachricht gesendet",
+      "ocrNoText": "Auf den gescannten Seiten wurde kein Text gefunden; die Datei wird nur mit der Nachricht gesendet"
     },
     "stored": "Im Chat gespeichert",
     "templateReady": "als Vorlage verwendbar",
@@ -52,7 +62,9 @@
       "audio": "Audio wird an das Modell gesendet",
       "truncated": "gekürzt",
       "textOnly": "nur der Text wird im Chat gespeichert",
-      "textServer": "Auf dem Server extrahierter Text: {{size}}"
+      "textServer": "Auf dem Server extrahierter Text: {{size}}",
+      "recognizing": "Der Text wird erkannt, sobald die Datei im Chat gespeichert ist",
+      "recognitionFailed": "Wird nicht mit der Nachricht gesendet"
     },
     "downloadDiscarded": "Die Originaldatei wird nicht mehr gespeichert; nur ihr Text bleibt erhalten.",
     "downloadFailed": "Der Download ist fehlgeschlagen. Bitte versuchen Sie es erneut."
@@ -207,7 +219,6 @@
     "moveDown": "Nach unten",
     "create": "Anlegen",
     "status": "Status",
-    "saveChanges": "Änderungen speichern",
     "disable": "Deaktivieren",
     "enable": "Aktivieren",
     "basicInfo": "Grundinformationen",
@@ -341,6 +352,19 @@
         "notStarted": "Die nächste Nachricht konnte nicht gestartet werden.",
         "ended": "Die Antwort endete, bevor iHub sie gelesen hat."
       }
+    },
+    "failureCause": {
+      "certificateUntrusted": "Das KI-Modell konnte nicht sicher erreicht werden: Der iHub-Server vertraut dem Zertifikat seines Dienstes nicht. Bitte wenden Sie sich an Ihren Administrator.",
+      "serverError": "Der Dienst des KI-Modells hat nicht geantwortet. Der Fehler liegt beim Dienst; bitte versuchen Sie es später erneut.",
+      "authenticationFailed": "Der Dienst des KI-Modells hat den in iHub konfigurierten API-Schlüssel abgelehnt. Bitte wenden Sie sich an Ihren Administrator.",
+      "accessDenied": "Der Dienst des KI-Modells erlaubt diese Anfrage mit dem konfigurierten API-Schlüssel nicht. Bitte wenden Sie sich an Ihren Administrator.",
+      "apiKeyRequired": "Der Dienst des KI-Modells verlangt einen API-Schlüssel, für dieses Modell ist aber keiner konfiguriert. Bitte wenden Sie sich an Ihren Administrator.",
+      "apiKeyNotConfigured": "Für dieses KI-Modell ist kein API-Schlüssel konfiguriert. Bitte wenden Sie sich an Ihren Administrator.",
+      "apiKeyUndecryptable": "Der für dieses KI-Modell gespeicherte API-Schlüssel kann nicht mehr gelesen werden. Bitte wenden Sie sich an Ihren Administrator.",
+      "modelNotFound": "Der Dienst bietet das konfigurierte KI-Modell nicht an. Bitte wenden Sie sich an Ihren Administrator.",
+      "rateLimitExceeded": "Der Dienst des KI-Modells erhält zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "unreachable": "Der Dienst des KI-Modells ist nicht erreichbar. Bitte versuchen Sie es später erneut, oder wenden Sie sich an Ihren Administrator, wenn der Fehler bleibt.",
+      "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
     }
   },
   "websearch": {
@@ -692,6 +716,8 @@
     "chatStorageUnavailable": "Chats können gerade nicht gespeichert werden, daher wurde diese Nachricht nicht gesendet. Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihre Administration.",
     "clientHistoryNotAllowed": "Diese Seite ist veraltet. Laden Sie sie neu, um den Chat fortzusetzen.",
     "guestCookieMissing": "Dieser Chat kann nicht fortgesetzt werden, weil Ihr Browser für diese Website keine Cookies speichert. Erlauben Sie Cookies für diese Website, um Chats hier fortzusetzen.",
+    "requestTooLargeProxy": "Ihre Nachricht mit den Anhängen war zu groß und wurde abgewiesen, bevor sie iHub erreicht hat. Entfernen Sie einen Anhang oder verkleinern Sie ihn und versuchen Sie es erneut. Passiert das auch mit kleinen Dateien, wenden Sie sich an Ihre Administration: Der Reverse-Proxy vor iHub begrenzt die Größe einer Anfrage.",
+    "requestTooLargeServer": "Ihre Nachricht mit den Anhängen ist größer, als iHub annimmt. Entfernen Sie einen Anhang oder verkleinern Sie ihn und versuchen Sie es erneut.",
     "sessionExpiredReconnecting": "Sitzung abgelaufen. Verbindung zum Authentifizierungsanbieter wird wiederhergestellt...",
     "chunkLoadTitle": "Seite konnte nicht geladen werden",
     "chunkLoadDescription": "Eine benötigte Ressource konnte nicht geladen werden. Dies kann an einem Netzwerkproblem oder einem Anwendungsupdate liegen.",
@@ -740,8 +766,8 @@
     "plainText": "Klartext",
     "json": "JSON",
     "html": "HTML",
-    "toolsSettings": "Werkzeuge",
-    "toolsSettingsHelp": "Aktivieren oder deaktivieren Sie einzelne Werkzeuge für diese Sitzung",
+    "toolsSettings": "Tools",
+    "toolsSettingsHelp": "Aktivieren oder deaktivieren Sie einzelne Tools für diese Sitzung",
     "imageGeneration": "Bilderzeugungseinstellungen",
     "imageAspectRatio": "Seitenverhältnis",
     "imageAspectRatioHelp": "Wählen Sie das Seitenverhältnis für generierte Bilder",
@@ -799,7 +825,7 @@
     "downloadOptions": "Download-Optionen",
     "deleteMessage": "Nachricht löschen",
     "knowledgeScope": {
-      "noTools": "das Modell kann keine Werkzeuge aufrufen",
+      "noTools": "das Modell kann keine Tools aufrufen",
       "overBudget": "über dem Budget",
       "privateProject": "Privates Projekt",
       "ifinderCollection": "iFinder-Collection",
@@ -927,7 +953,11 @@
       "sheets": "{{count}} Tabellenblätter",
       "open": "Öffnen",
       "share": "Teilen",
-      "shareNamed": "{{name}} teilen"
+      "shareNamed": "{{name}} teilen",
+      "moreNamed": "Weitere Aktionen für {{name}}",
+      "more": "Weitere Aktionen",
+      "useInApp": "In App verwenden…",
+      "copyToProject": "In Projekt kopieren…"
     },
     "readAloud": "Vorlesen",
     "readAloudLoading": "Audio wird geladen… Klicken zum Abbrechen",
@@ -1026,7 +1056,10 @@
     "streamStalled": "Der {provider}-Endpunkt für Modell {model} hat die Übertragung abgebrochen, bevor die Antwort vollständig war. Alles oberhalb dieser Zeile ist die Teilantwort — senden Sie die Nachricht erneut, um es noch einmal zu versuchen.",
     "connectionRefused": "Verbindung verweigert beim Versuch, auf die {provider} API für Modell {model} zuzugreifen. Bitte überprüfen Sie Ihre Verbindung oder Serverkonfiguration.",
     "dnsResolutionFailed": "Der Hostname für die {provider} API (Modell {model}) konnte nicht aufgelöst werden. DNS-Lookup für {hostname} fehlgeschlagen. Wenn Sie sich hinter einem Firmen-Proxy befinden, stellen Sie sicher, dass HTTPS_PROXY konfiguriert ist.",
+    "dnsResolutionFailedNoHost": "Der Hostname der {provider} API (Modell {model}) konnte nicht aufgelöst werden. Bitten Sie Ihre Administration, die Adresse des Modells und die Netzwerkeinstellungen zu prüfen.",
     "networkError": "Netzwerkfehler bei der Verbindung zur {provider} API für Modell {model}: {error}. Überprüfen Sie Ihre Netzwerkverbindung und Proxy-Konfiguration.",
+    "modelCallFailed": "Der Aufruf der {provider} API für Modell {model} ist fehlgeschlagen. Bitten Sie Ihre Administration, die Modellkonfiguration zu prüfen.",
+    "networkErrorNoDetail": "Netzwerkfehler bei der Verbindung zur {provider} API für Modell {model}. Überprüfen Sie Ihre Netzwerkverbindung und Proxy-Konfiguration.",
     "unauthorized": "Ungültiger API-Schlüssel",
     "modelAccessDenied": "API-Schlüssel darf dieses Modell nicht verwenden",
     "modelAccessDeniedForUser": "Sie haben keine Berechtigung, dieses KI-Modell zu verwenden. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
@@ -1368,7 +1401,7 @@
           "serverTextOnly": "Nur den Text (der Server extrahiert ihn und verwirft die Datei)",
           "clientTextOnly": "Nur den Text, im Browser extrahiert (Dateien verlassen das Gerät nie)"
         },
-        "storageModeHelp": "Eine App kann dies in ihren Einstellungen überschreiben. Word-, PowerPoint-, Excel- und PDF-Dateien lassen sich nur als Vorlage verwenden oder ausfüllen, solange das Original gespeichert ist.",
+        "storageModeHelp": "Gilt auch für Dateien, die in Projekte hochgeladen werden. Eine App kann dies für ihre Chats überschreiben, nicht für Projekte. Word-, PowerPoint-, Excel- und PDF-Dateien lassen sich nur als Vorlage verwenden oder ausfüllen, solange das Original gespeichert ist.",
         "originalRetentionDays": "Originaldateien aufbewahren (Tage)",
         "originalRetentionDaysHelp": "Nach so vielen Tagen bleibt von einer Chat-Datei nur der Text, bis der Chat selbst gelöscht wird. An geplante Aufgaben angehängte Dateien bleiben, solange die Aufgabe existiert. 0 behält Originale, solange der Chat existiert.",
         "evict": "Platz schaffen durch Entfernen der ältesten Originale",
@@ -1386,7 +1419,35 @@
         "maxApiFiles": "Inference-API: Dateien pro Benutzer",
         "maxApiFilesHelp": "Die meisten Dateien, die ein Benutzer über die Inference-API (/v1/files) behalten darf. 0 hebt die Grenze auf.",
         "maxApiBytes": "Inference-API: Größe pro Benutzer",
-        "maxApiBytesHelp": "Alle Dateien, die ein Benutzer über die Inference-API behält, zusammen. 0 hebt die Grenze auf."
+        "maxApiBytesHelp": "Alle Dateien, die ein Benutzer über die Inference-API behält, zusammen. 0 hebt die Grenze auf.",
+        "ocr": {
+          "title": "Texterkennung",
+          "description": "Der Text eines Bildes (PNG, JPEG, GIF, WebP) oder der PDF-Seiten ohne Textebene wird einmalig beim Hochladen gelesen; jedes Modell arbeitet danach mit diesem Text. Projekte nutzen ihn, sobald eine Engine bereit ist; Chats nur, wenn es unten eingeschaltet ist. Die Bilder und Seiten werden beim Hochladen an die Engine gesendet: an den Anbieter des Modells oder an den OCR-Dienst.",
+          "modelId": "Texterkennungsmodell",
+          "off": "Aus",
+          "unavailable": "{{model}} (nicht verfügbar)",
+          "modelIdHelp": "Angeboten werden nur aktivierte Modelle, die Bilder lesen können. „Aus“ beendet die Texterkennung: Bilder werden dann abgelehnt und gescannte PDFs wie bisher behandelt.",
+          "maxPages": "Höchstens Seiten pro Dokument",
+          "maxPagesHelp": "Weitere Seiten werden nicht gelesen; das Dokument weist dann darauf hin, dass nur die ersten Seiten erkannt wurden. Jede Seite ist eine Anfrage an die Engine.",
+          "pages": "Seiten von PDFs mit Text",
+          "pagesScanned": "Nur Seiten ohne Text",
+          "pagesSmart": "Smart: auch Seiten mit großen Bildern oder Zeichnungen",
+          "pagesAll": "Alle Seiten",
+          "pagesHelp": "Seiten ohne Textebene werden immer gelesen. Eine Seite mit Text, die gelesen wird, erhält den erkannten Text anstelle ihres eigenen, sodass auch ein Diagramm neben dem Text gelesen wird; schlägt das Lesen fehl, behält die Seite ihren Text.",
+          "minFigurePercent": "Smart: Mindestanteil von Bildern oder Zeichnungen an einer Seite (%)",
+          "minFigurePercentHelp": "Eine Seite mit Text wird gelesen, wenn Bilder, Diagramme, Zeichnungen oder Tabellen mindestens diesen Anteil von ihr einnehmen. Ein Logo oder eine Linie nimmt wenige Prozent ein, ein Diagramm über die halbe Seite etwa 30 bis 50.",
+          "recognizeText": "Bilder und gescannte PDFs in Chats als Text lesen",
+          "recognizeTextHelp": "Ein Bild oder gescanntes PDF, das an einen Chat angehängt wird, wird dann mit seinem erkannten Text gespeichert, statt als Bild an das Chatmodell gesendet zu werden; so können es auch Modelle ohne Bildverständnis nutzen. Nicht, wo nur der im Browser extrahierte Text gespeichert wird. Eine App kann dies überschreiben.",
+          "recognizeTextNoModel": "Wählen Sie zuerst ein Texterkennungsmodell oder eine bereite OCR-Integration.",
+          "engine": "Engine",
+          "engineModel": "Ein Modell, das Bilder liest",
+          "engineOff": "{{name}} (ausgeschaltet)",
+          "engineHelp": "Eine OCR-Integration liest die Seiten auf ihren eigenen Servern statt eines Modells; eingerichtet wird sie unter Admin → Integrationen.",
+          "engineNone": "Um einen OCR-Dienst statt eines Modells zu nutzen, installieren Sie unter Admin → Integrationen eine OCR-Integration (etwa den iFinder-OCR-Dienst).",
+          "integrationsLink": "Integrationen öffnen",
+          "engineReady": "Bilder und gescannte Seiten gehen an {{name}}. Wie gut sie gelesen werden, bestimmen dessen eigene Einstellungen (Adresse, Sprachen).",
+          "engineNotReady": "Diese Integration ist ausgeschaltet oder nicht mehr installiert, daher wird nichts erkannt: Bilder werden abgelehnt und gescannte PDFs wie bisher behandelt."
+        }
       }
     },
     "voiceInput": {
@@ -1546,8 +1607,6 @@
         "connectHint": "Längste Wartezeit auf die Verbindung zum Anbieter (DNS, TCP, TLS), bevor ein Aufruf als nicht erreichbar scheitert. Die Zeit, die das Modell bis zum ersten Antwortteil braucht, zählt nicht. 0 schaltet sie ab.",
         "streamIdle": "Stream-Leerlauf-Timeout (ms)",
         "streamIdleHint": "Längste Pause zwischen zwei Chunks eines bereits laufenden Streams. Für Denkmodelle erhöhen. 0 schaltet sie ab.",
-        "save": "Timeouts speichern",
-        "reset": "Zurücksetzen",
         "saved": "Timeouts gespeichert. Sie gelten ab der nächsten Anfrage.",
         "providerTitle": "Timeouts",
         "providerDescription": "Gelten für alle Modelle dieses Anbieters. Ein leeres Feld verwendet den Wert der Installation; ein Modell kann weiterhin einen eigenen setzen. 0 schaltet eine Grenze ab.",
@@ -1602,14 +1661,17 @@
         "apiKeyEnter": "API-Schlüssel eingeben",
         "apiKeySet": "Ein API-Schlüssel ist derzeit konfiguriert",
         "enabled": "Anbieter aktiviert",
-        "cancel": "Abbrechen",
-        "save": "Änderungen speichern",
-        "saving": "Speichern...",
         "info": {
           "title": "Über Anbieter-API-Schlüssel",
           "description": "API-Schlüssel, die hier konfiguriert werden, werden als Fallback für alle Modelle dieses Anbieters verwendet, die keinen eigenen API-Schlüssel konfiguriert haben. Wenn Sie dieses Feld leer lassen, verwendet das System stattdessen die Umgebungsvariable."
         },
-        "subtitle": "Diesen Anbieter und seinen API-Schlüssel konfigurieren"
+        "subtitle": "Diesen Anbieter und seinen API-Schlüssel konfigurieren",
+        "modelUrls": {
+          "updated_one": "{{count}} verknüpftes Modell verwendet jetzt die neue Adresse.",
+          "updated_other": "{{count}} verknüpfte Modelle verwenden jetzt die neue Adresse.",
+          "skipped_one": "Dieses verknüpfte Modell wurde nicht geändert, weil seine URL nicht mit der bisherigen Basis-URL des Anbieters beginnt:",
+          "skipped_other": "Diese verknüpften Modelle wurden nicht geändert, weil ihre URL nicht mit der bisherigen Basis-URL des Anbieters beginnt:"
+        }
       },
       "create": {
         "title": "Neuen Anbieter erstellen",
@@ -1623,13 +1685,11 @@
         "apiKeyOptional": "(Optional)",
         "apiKeyEnter": "API-Schlüssel eingeben",
         "enabled": "Anbieter aktiviert",
-        "cancel": "Abbrechen",
-        "save": "Anbieter erstellen",
-        "saving": "Wird erstellt...",
         "llmHelp": "Ein LLM-Anbieter hält einen API-Schlüssel für alle seine Modelle. Verknüpfen Sie Modelle im Modell-Editor mit ihm oder importieren Sie sie von seinem Endpunkt.",
         "nameRequired": "Der Name des Anbieters ist erforderlich",
         "subtitle": "Legen Sie einen LLM-Anbieter für einen eigenen Endpunkt, einen Websuche-Anbieter oder einen allgemeinen API-Schlüssel an",
-        "idRequired": "Die Anbieter-ID ist erforderlich"
+        "idRequired": "Die Anbieter-ID ist erforderlich",
+        "intro": "Verbinden Sie einen eigenen KI-Endpunkt – ein Gateway, einen selbst betriebenen Server oder einen anderen Hersteller. Seine Modelle teilen sich einen API-Schlüssel."
       },
       "info": {
         "title": "API-Schlüssel-Priorität",
@@ -1717,7 +1777,139 @@
       },
       "add": "Anbieter hinzufügen",
       "import": "Modelle importieren",
-      "ownTimeouts": "Setzt eigene Timeouts"
+      "ownTimeouts": "Setzt eigene Timeouts",
+      "connect": {
+        "access": {
+          "title": "Wer darf diese Modelle nutzen?",
+          "intro": "Geben Sie die neuen Modelle für Gruppen frei. Sie können das später unter Gruppen ändern.",
+          "groupsUnavailable": "Die Gruppen konnten nicht geladen werden. Die Modelle erhalten den Zugriff, den die Gruppen bereits gewähren; ändern Sie ihn später unter Gruppen.",
+          "everyone": "Alle angemeldeten Benutzer",
+          "everyoneHint": "Freigegeben für die Gruppe „authenticated“, zu der jeder angemeldete Benutzer gehört.",
+          "groups": "Nur die Gruppen, die ich auswähle",
+          "allModels": "(alle Modelle)",
+          "wildcardNote": "Diese Gruppen können jedes Modell nutzen, auch die neuen, unabhängig von Ihrer Auswahl hier: {{groups}}.",
+          "defaultTokenNote": "Sie machen eines dieser Modelle zum Standardmodell. Diese Gruppen gewähren „das Standardmodell“, daher können sie und jede Gruppe, die von ihnen erbt, es nutzen, egal was Sie hier wählen: {{groups}}."
+        },
+        "tiles": {
+          "openai": "GPT-Modelle von api.openai.com.",
+          "azureOpenai": "OpenAI-Modelle, die in Ihrer Azure-Ressource bereitgestellt sind.",
+          "anthropic": "Claude-Modelle von api.anthropic.com.",
+          "google": "Gemini-Modelle über die Google-AI-API.",
+          "mistral": "Mistral-Modelle von api.mistral.ai.",
+          "bedrock": "Foundation-Modelle über die Bedrock-Converse-API.",
+          "openrouter": "Eine API für Modelle vieler Hersteller.",
+          "openaiCompatible": "Ein Gateway wie T-Systems LLM Hub oder LiteLLM.",
+          "selfHosted": "vLLM, LM Studio oder Ollama auf Ihrer eigenen Hardware.",
+          "ifinderGateway": "Das Modell-Gateway einer iFinder-Installation.",
+          "openaiCompatibleName": "OpenAI-kompatibles Gateway",
+          "selfHostedName": "Selbst betrieben"
+        },
+        "vendor": {
+          "title": "Wo laufen Ihre Modelle?",
+          "intro": "Wählen Sie den Dienst, der Ihre Modelle betreibt. Weitere Anbieter können Sie später verbinden.",
+          "keyStored": "Schlüssel gespeichert",
+          "otherProvider": "Brauchen Sie einen Anbieter, der nur eigene Zugangsdaten hält, oder möchten Sie jedes Feld selbst setzen?",
+          "otherProviderLink": "Anbieter-Formular verwenden"
+        },
+        "models": {
+          "title": "Modelle auswählen",
+          "intro": "Jedes ausgewählte Modell wird hinzugefügt, aktiviert und mit dem Anbieter verknüpft: Es nutzt Endpunkt und Schlüssel des Anbieters, am Modell wird keiner gespeichert.",
+          "selected": "{{selected}} von {{total}} Modellen ausgewählt"
+        },
+        "done": {
+          "smokeIntro": "Senden Sie einen kurzen Prompt an {{model}}, um zu prüfen, ob es antwortet.",
+          "smokeRunning": "Wird gesendet…",
+          "smokeRun": "Test-Prompt senden",
+          "smokeOk": "Das Modell hat geantwortet:",
+          "providerFailedTitle": "Der Anbieter wurde nicht gespeichert",
+          "providerFailedHint": "Sonst wurde nichts angelegt. Gehen Sie zurück, korrigieren Sie die Verbindung und versuchen Sie es erneut.",
+          "title": "{{count}} Modelle über {{provider}} verbunden",
+          "title_one": "{{count}} Modell über {{provider}} verbunden",
+          "linked": "Die Modelle nutzen Endpunkt und Schlüssel des Anbieters.",
+          "default": "{{model}} ist das Standardmodell.",
+          "groups": "Freigegeben für: {{groups}}.",
+          "groupFailed": "Gruppe {{group}}: {{error}}",
+          "createApp": "App mit diesem Modell erstellen",
+          "openProvider": "Anbieter öffnen",
+          "openModels": "Zu den Modellen"
+        },
+        "steps": {
+          "vendor": "Dienst",
+          "connection": "Verbindung",
+          "test": "Test",
+          "models": "Modelle",
+          "default": "Standard",
+          "access": "Zugriff",
+          "done": "Fertig",
+          "label": "Fortschritt"
+        },
+        "default": {
+          "title": "Standardmodell wählen",
+          "intro": "Apps ohne eigenes Modell und neue Chats verwenden das Standardmodell.",
+          "noChatModels": "Keines der ausgewählten Modelle ist ein Chat-Modell, daher kann keines das Standardmodell sein.",
+          "keep": "{{model}} beibehalten",
+          "keepHint": "Das aktuelle Standardmodell."
+        },
+        "test": {
+          "causes": {
+            "unreachable": "Der iHub-Server konnte den Host nicht erreichen. Prüfen Sie Hostname und Port und ob der Server (nicht Ihr Browser) ihn über Netzwerk, Firewall oder Proxy erreicht.",
+            "tls": "Der Endpunkt legt ein Zertifikat vor, dem der iHub-Server nicht vertraut – üblich bei einer privaten CA. Fügen Sie den Host unter Sicherheit der SSL-Whitelist hinzu oder installieren Sie die CA auf dem Server.",
+            "auth": "Der Endpunkt hat den Schlüssel abgelehnt. Prüfen Sie, ob es der Schlüssel für diesen Endpunkt ist und ob er Modelle auflisten darf.",
+            "path": "Der Host hat geantwortet, aber unter diesem Pfad liegt keine Modellliste. Prüfen Sie die URL; sie endet meist auf /v1.",
+            "other": "Prüfen Sie URL und Schlüssel und testen Sie erneut."
+          },
+          "title": "Verbindung testen",
+          "intro": "iHub fragt die Modellliste des Endpunkts vom Server aus ab, mit dem eingegebenen Schlüssel.",
+          "running": "Verbindung zu {{host}} wird hergestellt…",
+          "success": "Verbunden",
+          "host": "Host",
+          "models": "Modelle",
+          "modelCount": "{{count}} gelistet, davon {{chat}} Chat-Modelle",
+          "noModels": "Der Endpunkt listet keine Modelle. Prüfen Sie, ob Modelle bereitgestellt sind und ob der Schlüssel sie sehen darf.",
+          "retry": "Erneut testen",
+          "openSsl": "SSL-Whitelist öffnen",
+          "changeKey": "Schlüssel ändern",
+          "changeConnection": "URL oder Schlüssel ändern"
+        },
+        "connection": {
+          "urlHintAzure": "Der Endpunkt Ihrer Azure-OpenAI-Ressource, zum Beispiel https://my-resource.openai.azure.com/openai/v1. Eine aus Azure kopierte Deployment-URL (…/chat/completions?api-version=…) funktioniert ebenfalls.",
+          "urlHintGateway": "Die API-Basis, meist auf /v1 endend, zum Beispiel https://llm-server.llmhub.t-systems.net/v2. Die /models-Liste oder eine Chat-Completions-URL funktionieren ebenfalls.",
+          "urlHintSelfHosted": "Die API-Basis, wie der iHub-Server (nicht Ihr Browser) sie erreicht, zum Beispiel {{example}}.",
+          "idExists": "Ein Anbieter mit dieser ID existiert bereits. Wählen Sie eine andere ID oder bearbeiten Sie diesen Anbieter unter Anbieter.",
+          "title": "{{provider}} verbinden",
+          "introBedrock": "Die AWS-Region, in der iHub die Modelle auflistet und aufruft, und ein Bedrock-API-Schlüssel. Beides wird beim Abschluss am Anbieter AWS Bedrock gespeichert (der Schlüssel verschlüsselt).",
+          "intro": "Wo iHub die Modelle erreicht und welchen Schlüssel es sendet. Gespeichert wird erst im letzten Schritt.",
+          "serverKind": "Server",
+          "serverKindHint": "vLLM wird mit dem vLLM-Adapter angesprochen, LM Studio und Ollama mit dem OpenAI-kompatiblen.",
+          "urlFixedHint": "Die öffentliche API des Herstellers. Für einen vorgeschalteten Proxy verwenden Sie die Kachel „OpenAI-kompatibles Gateway“.",
+          "keyStoredPlaceholder": "Gespeichert – leer lassen, um ihn zu behalten",
+          "keyStoredHint": "An diesem Anbieter ist bereits ein Schlüssel gespeichert. Lassen Sie das Feld leer, um ihn zu testen und zu behalten, oder geben Sie einen neuen ein, um ihn zu ersetzen.",
+          "keyHintSelfHosted": "Leer lassen, wenn der Server keine Authentifizierung hat. Ein hier eingegebener Schlüssel wird verschlüsselt am Anbieter gespeichert.",
+          "keyHint": "Wird verschlüsselt am Anbieter gespeichert, nicht an jedem Modell.",
+          "envVarHint": "Statt ihn zu speichern, können Sie das Feld leer lassen und auf dem Server die Umgebungsvariable {{envVar}} setzen.",
+          "getKey": "Wo bekomme ich einen Schlüssel?",
+          "region": "AWS-Region",
+          "regionHint": "Ein AWS-Regionscode wie eu-central-1 oder „global“ für die globalen regionsübergreifenden Inferenzprofile. Modelle, die ein Inferenzprofil benötigen, werden mit dem Profil dieser Region angeboten (eu. für eu-central-1).",
+          "regionInvalid": "Geben Sie einen AWS-Regionscode wie eu-central-1 oder global ein."
+        },
+        "loadError": "Anbieter und Modelle konnten nicht geladen werden",
+        "saving": "Wird gespeichert…",
+        "finish": "Verbinden und {{count}} Modelle hinzufügen",
+        "finish_one": "Verbinden und {{count}} Modell hinzufügen",
+        "testAction": "Verbindung testen",
+        "next": "Weiter",
+        "title": "Modell-Anbieter verbinden",
+        "subtitle": "Verbinden Sie einen Dienst, testen Sie ihn, wählen Sie seine Modelle und legen Sie fest, wer sie nutzen darf – in einem Durchgang.",
+        "back": "Zurück",
+        "backToConnection": "Zurück zur Verbindung"
+      },
+      "loadError": "Fehler beim Laden der Anbieter",
+      "searchLabel": "Anbieter durchsuchen",
+      "bedrockRegion": {
+        "label": "AWS-Region",
+        "invalid": "Geben Sie einen AWS-Regionscode wie eu-central-1 oder global ein.",
+        "hint": "Region, in der die Bedrock-Modelle aufgerufen werden, sofern ein Modell keine eigene festlegt. Leer lassen, um AWS_REGION auf dem Server zu verwenden (Standard eu-central-1). Modelle, deren ID mit einem Profilpräfix beginnt (eu., us., global.), funktionieren nur in einer Region dieses Wirtschaftsraums."
+      }
     },
     "models": {
       "sync": {
@@ -1760,7 +1952,9 @@
           "modelNotFound": "Modell nicht gefunden",
           "rateLimitExceeded": "Ratenlimit überschritten",
           "serverError": "Serverfehler",
-          "apiKeyUndecryptable": "Gespeicherter API-Schlüssel kann nicht entschlüsselt werden"
+          "apiKeyUndecryptable": "Gespeicherter API-Schlüssel kann nicht entschlüsselt werden",
+          "apiKeyRequired": "Der Endpunkt erfordert einen API-Schlüssel",
+          "certificateUntrusted": "Zertifikat nicht vertrauenswürdig"
         }
       },
       "enable": "Aktivieren",
@@ -1827,16 +2021,15 @@
         "success": "Modell {{action}} erfolgreich!",
         "successCreated": "erstellt",
         "successUpdated": "aktualisiert",
-        "saving": "Speichern...",
-        "createModel": "Modell erstellen",
-        "saveChanges": "Änderungen speichern",
         "basicInfo": "Grundlegende Informationen",
         "basicInfoDesc": "Grundlegende Informationen über das Modell",
         "configuration": "Konfiguration",
         "configurationDesc": "Erweiterte Konfigurationsoptionen für das Modell",
         "resource": "Modell „{{id}}“",
         "fixErrors": "Bitte beheben Sie die folgenden Fehler",
-        "history": "Verlauf"
+        "history": "Verlauf",
+        "testSavedHint": "Testet das gespeicherte Modell. Speichern Sie zuerst, um Ihre Änderungen zu testen.",
+        "testing": "Wird getestet…"
       },
       "fields": {
         "id": "Modell-ID",
@@ -1943,7 +2136,8 @@
         "markingDetectorCredentialRef": "Optionales Bearer-Token, falls der Detektor eines verlangt.",
         "markingTokenizer": "Der Detektor zerlegt einen Text in dieselben Tokens wie das Modell, um das Wasserzeichen zu finden. Leer lassen, um die Modell-ID zu verwenden; eine Hugging-Face-ID oder einen Pfad nur angeben, wenn vLLM das Modell unter einem anderen Namen bereitstellt.",
         "markingContextWidth": "Anzahl der vorherigen Tokens, auf die das Wasserzeichen zurückblickt, nicht das Kontextfenster. Muss context_width von vLLM entsprechen (Standard 4).",
-        "autoDiscovery": "Erkennt das aktive Modell automatisch über den Endpunkt /v1/models. Nützlich für lokale LLM-Anbieter (vLLM, LM Studio, Jan.ai), bei denen das Modell wechseln kann. Nur für OpenAI-kompatible Anbieter verfügbar."
+        "autoDiscovery": "Erkennt das aktive Modell automatisch über den Endpunkt /v1/models. Nützlich für lokale LLM-Anbieter (vLLM, LM Studio, Jan.ai), bei denen das Modell wechseln kann. Nur für OpenAI-kompatible Anbieter verfügbar.",
+        "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -2090,12 +2284,16 @@
           "connectionRefused": "Verbindung abgelehnt",
           "hostNotFound": "Host nicht gefunden",
           "networkError": "Netzwerkfehler",
-          "providerIdReserved": "Diese ID ist der Name eines API-Typs. Wählen Sie eine andere ID."
+          "providerIdReserved": "Diese ID ist der Name eines API-Typs. Wählen Sie eine andere ID.",
+          "serverError": "Der Endpunkt hat mit einem Serverfehler geantwortet",
+          "certificateUntrusted": "Dem Zertifikat des Endpunkts wird nicht vertraut",
+          "invalidRegion": "Das ist keine AWS-Region"
         },
         "unsupported": "iHub kann dieses Modell bei diesem Anbieter nicht ausführen",
         "gatewayCheckbox": "Dieser Endpunkt ist ein iFinder Model Gateway",
         "gatewayUrlHint": "Die Gateway-Wurzel, zum Beispiel https://gateway:9614. iHub liest /v1/gateway/models und ruft die Modelle über /v1/gateway/proxy auf. Tragen Sie unten den Projekt-API-Schlüssel des Gateways ein, falls das Gateway einen verlangt.",
-        "models": "Modelle importieren"
+        "models": "Modelle importieren",
+        "tools": "Tools"
       },
       "areaTitle": "Modelle",
       "areaSubtitle": "KI-Anbieter verbinden und die Modelle auswählen, die Ihre Apps nutzen können",
@@ -2127,7 +2325,9 @@
         "enableHint": "Importieren Sie die Modelle eines Anbieters oder schalten Sie unten eines ein.",
         "defaultHint": "Öffnen Sie ein Modell und setzen Sie „Standard“, damit Apps ohne eigenes Modell eines haben.",
         "done": "(erledigt)",
-        "todo": "(offen)"
+        "todo": "(offen)",
+        "connectWizardAction": "Modell-Anbieter verbinden",
+        "defaultHintRow": "Wählen Sie „Als Standard festlegen“ in der Zeile eines aktivierten Chat-Modells, damit Apps ohne eigenes Modell eines haben."
       },
       "moreActions": "Weitere Modell-Aktionen",
       "disableAllDefault": "Die Einstellung für das Standardmodell wird entfernt. Werden Modelle wieder aktiviert, wird das erste Chat-Modell der Liste zum Standard.",
@@ -2157,7 +2357,12 @@
       },
       "downloadError": "Die Konfiguration konnte nicht heruntergeladen werden: {{error}}",
       "uploadExists": "Ein Modell mit der ID „{{id}}“ existiert bereits",
-      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}"
+      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
+      "enabledSwitch": "Aktiviert: {{name}}",
+      "defaultAssigned": "„{{name}}“ ist jetzt das Standardmodell.",
+      "madeDefault": "„{{name}}“ ist jetzt das Standardmodell.",
+      "makeDefault": "Als Standard festlegen",
+      "makeDefaultDisabled": "Aktivieren Sie das Modell zuerst"
     },
     "chat": {
       "title": "Chat",
@@ -2349,8 +2554,6 @@
         "refreshTokenExp": "Refresh-Token-Ablauf (Tage)",
         "jwtAlgorithm": "JWT-Signaturalgorithmus",
         "jwtAlgorithmHint": "Konfiguriert in den Server-JWT-Einstellungen. RS256 aktiviert die JWKS-Public-Key-Freigabe.",
-        "saveSettings": "Einstellungen speichern",
-        "savingSettings": "Speichert...",
         "configSaved": "Autorisierungsserver-Einstellungen erfolgreich gespeichert",
         "configSaveError": "Fehler beim Speichern der Autorisierungsserver-Einstellungen",
         "server": {
@@ -2593,9 +2796,10 @@
         "ldapLookupHelp": "Wenn gesetzt, werden die Gruppenmitgliedschaften des angemeldeten Benutzers beim gewählten LDAP-Anbieter nachgeschlagen und mit den Gruppen aus dem Gruppen-Header und dem JWT-Claim zusammengeführt. Der LDAP-Anbieter benötigt Administrator-Zugangsdaten und eine konfigurierte Gruppensuche."
       },
       "resource": "Authentifizierungseinstellungen",
+      "embedHintTitle": "iHub in einem iframe einer anderen Website verwenden?",
+      "embedHintText": "Identitätsanbieter erlauben ihre Anmeldeseite nicht in einem Frame. Erlauben Sie die Website, die iHub anzeigt, dann öffnet sich die Anmeldung stattdessen in einem Pop-up.",
+      "embedHintLink": "iHub in einer anderen Website einrichten",
       "subtitle": "Konfigurieren Sie mehrere Anmeldemethoden und den Benutzerzugriff. Aktivieren Sie mehrere Methoden gleichzeitig für maximale Flexibilität.",
-      "save": "Konfiguration speichern",
-      "saving": "Wird gespeichert...",
       "saved": "Authentifizierungskonfiguration gespeichert.",
       "saveFailed": "Konfiguration konnte nicht gespeichert werden: {{error}}",
       "noConfigData": "Keine Konfigurationsdaten verfügbar",
@@ -2722,7 +2926,6 @@
       "moveUp": "Nach oben",
       "moveDown": "Nach unten",
       "remove": "Entfernen",
-      "save": "Speichern",
       "saved": "Konfiguration gespeichert",
       "saveError": "Konfiguration konnte nicht gespeichert werden",
       "loadError": "Office-Integrationsstatus konnte nicht geladen werden",
@@ -2820,6 +3023,32 @@
       "regenerateAddinIdConsequence": "Outlook behandelt ein Manifest mit neuer ID als anderes Add-in. Alle Benutzer müssen das neue Manifest installieren, und das alte zeigt weiter auf diesen Server, bis es entfernt wird.",
       "resource": "Einstellungen der Office-Integration"
     },
+    "embedAuth": {
+      "title": "iHub in einer anderen Website",
+      "description": "Zeigen Sie iHub in einem iframe eines anderen Produkts, etwa iFinder oder eines Portals, und lassen Sie die Benutzer sich dort über Ihren Identitätsanbieter anmelden.",
+      "resource": "Einstellungen für iHub in einer anderen Website",
+      "statusTitle": "Anmeldung in einem Frame",
+      "enabledLabel": "Anmeldung erlauben, wenn iHub in einer anderen Website angezeigt wird",
+      "enabledHint": "Identitätsanbieter wie Microsoft Entra ID erlauben ihre Anmeldeseite nicht in einem Frame. Ist dies aktiviert, öffnet sich die Anmeldung in einem Pop-up-Fenster, und der Frame läuft danach weiter.",
+      "noSiteWarning": "Der Schalter ist aktiviert, aber es ist noch keine Website erlaubt. Es ändert sich daher nichts. Fügen Sie unten die Website hinzu, die iHub anzeigt.",
+      "offWithSitesNote": "Der Schalter ist deaktiviert. Die Liste bleibt erhalten, gilt aber nicht: Die Anmeldung in einem Frame ist nicht verfügbar, und iHub ist nicht auf diese Websites beschränkt.",
+      "insecurePage": "iHub wird hier nicht über HTTPS ausgeliefert. Das Sitzungs-Cookie des Frames benötigt HTTPS, die Anmeldung in einem Frame funktioniert daher nicht.",
+      "originsTitle": "Websites, die iHub anzeigen dürfen",
+      "originsDesc": "Solange der Schalter aktiviert ist, können nur diese Websites und iHub selbst iHub in einem Frame anzeigen. Tragen Sie jede Website ein, die das tut, zum Beispiel iFinder, ein Intranet-Portal oder einen Teams-Tab: Eine Website, die nicht in der Liste steht, kann iHub nicht mehr anzeigen.",
+      "originLabel": "Adresse der Website",
+      "originInvalid": "Geben Sie einen Origin wie https://ifinder.example.com ein: Schema und Host, ohne Pfad.",
+      "addOrigin": "Hinzufügen",
+      "noOrigins": "Noch keine Website hinzugefügt.",
+      "remove": "Entfernen",
+      "removeOrigin": "{{origin}} entfernen",
+      "httpOrigin": "{{origin}} wird nicht über HTTPS ausgeliefert. Das Sitzungs-Cookie des Frames benötigt HTTPS, die Anmeldung von dieser Website aus funktioniert daher nicht.",
+      "howTitle": "Was Benutzer sehen und was zu beachten ist",
+      "how1": "Benutzer klicken im Frame auf Anmelden und erlauben das Pop-up, falls der Browser danach fragt. Sind sie beim Identitätsanbieter bereits angemeldet, schließt sich das Fenster von selbst.",
+      "how2": "Beide Websites benötigen HTTPS. Die Sitzung des Frames ist ein Cookie, das Skripte nicht lesen können. Es wird nur gesendet, solange iHub von der Website angezeigt wird, für die es erstellt wurde.",
+      "how3": "Gespeicherte Einstellungen gelten sofort, ohne Neustart. Das Abmelden im Frame beendet nur die Sitzung des Frames.",
+      "saved": "Einstellungen gespeichert. Sie gelten sofort.",
+      "saveError": "Die Einstellungen konnten nicht gespeichert werden."
+    },
     "nextcloudEmbed": {
       "title": "Nextcloud-Embed",
       "description": "Konfiguriere die eingebettete iHub-Oberfläche, die innerhalb von Nextcloud geöffnet wird, sobald jemand ein Dokument auswählt und einen Chat startet.",
@@ -2852,7 +3081,6 @@
       "moveUp": "Nach oben",
       "moveDown": "Nach unten",
       "remove": "Entfernen",
-      "save": "Speichern",
       "saved": "Konfiguration gespeichert",
       "saveError": "Konfiguration konnte nicht gespeichert werden",
       "loadError": "Nextcloud-Embed-Status konnte nicht geladen werden",
@@ -2952,8 +3180,6 @@
         "removeDomain": "Entfernen",
         "domainPatternHelp": "Unterstützte Muster: exakte Domain (api.example.com), Wildcard (*.example.com), Subdomain (.example.com)",
         "noDomains": "Keine Domains in der Whitelist",
-        "saveConfig": "Konfiguration speichern",
-        "savingConfig": "Konfiguration wird gespeichert...",
         "configSaved": "SSL-Konfiguration erfolgreich gespeichert",
         "configSaveError": "Fehler beim Speichern der SSL-Konfiguration",
         "securityWarning": "Sicherheitswarnung",
@@ -2972,8 +3198,6 @@
         "tlsTrustedTitle": "Ebenfalls vertrauenswürdig: SSL-Domain-Whitelist",
         "tlsTrustedDesc": "Hosts auf der SSL-Domain-Whitelist gelten auch für Webquellen, Website-Crawls, den Seitenleser und den Wasserzeichen-Detektor als vertrauenswürdig (nicht für Tools und MCP-Server), unabhängig davon, ob „Ungültige SSL-Zertifikate ignorieren“ aktiviert ist. Sie werden in der SSL-Karte bearbeitet.",
         "tlsTrustedNone": "Die SSL-Domain-Whitelist ist leer.",
-        "saveConfig": "Allowlist speichern",
-        "savingConfig": "Wird gespeichert…",
         "configSaved": "SSRF-Allowlist erfolgreich gespeichert",
         "configLoadError": "Fehler beim Laden der SSRF-Konfiguration",
         "configSaveError": "Fehler beim Speichern der SSRF-Konfiguration",
@@ -3015,8 +3239,6 @@
         "effectivePending": "nach dem Speichern: {{value}}",
         "unsavedField": "nicht gespeicherte Änderung",
         "notSet": "nicht gesetzt",
-        "saveConfig": "Proxy-Einstellungen speichern",
-        "savingConfig": "Wird gespeichert…",
         "configSaved": "Proxy-Konfiguration erfolgreich gespeichert",
         "configLoadError": "Fehler beim Laden der Proxy-Konfiguration",
         "configSaveError": "Fehler beim Speichern der Proxy-Konfiguration",
@@ -3068,8 +3290,6 @@
         "description": "Konfigurieren Sie Cookie-Sicherheitseinstellungen für die Authentifizierung",
         "disableSecure": "Secure-Cookie-Flag deaktivieren",
         "disableSecureDesc": "Wenn aktiviert, wird das 'secure'-Flag von Authentifizierungs-Cookies entfernt. Dies ermöglicht die Verwendung von Cookies über HTTP-Verbindungen ohne SSL. Aktivieren Sie dies nur für interne Bereitstellungen ohne SSL.",
-        "saveConfig": "Konfiguration speichern",
-        "savingConfig": "Konfiguration wird gespeichert...",
         "configSaved": "Cookie-Einstellungen erfolgreich gespeichert",
         "configSaveError": "Fehler beim Speichern der Cookie-Einstellungen",
         "securityWarning": "Sicherheitswarnung",
@@ -3117,8 +3337,6 @@
         "anonymousLimit": "Anfragen pro Adresse (nicht angemeldet)",
         "perIpLimit": "Fehlgeschlagene Anmeldungen pro Adresse (alle Benutzernamen)",
         "perAddress": "Die Grenzen für Web-App, Admin und Inference zählen pro angemeldetem Benutzer, Anfragen ohne Anmeldung pro Client-Adresse. Die Anmeldung zählt pro Client-Adresse und Benutzername, mit einer Obergrenze für fehlgeschlagene Anmeldungen pro Adresse. Jeder Server-Worker zählt für sich, mit mehreren Workern kann ein Benutzer also entsprechend ein Vielfaches der Grenze senden. Hinter einem Reverse Proxy die Anzahl der Proxy-Hops einstellen (trustProxy in platform.json), sonst teilen sich alle anonymen Anfragen und Anmeldungen die Adresse des Proxys.",
-        "save": "Ratenbegrenzung speichern",
-        "saving": "Wird gespeichert...",
         "saved": "Ratenbegrenzung gespeichert. Starten Sie den Server neu, um sie anzuwenden.",
         "saveError": "Die Ratenbegrenzung konnte nicht gespeichert werden",
         "loadError": "Die Ratenbegrenzung konnte nicht geladen werden",
@@ -3191,9 +3409,6 @@
         "createDesc": "Neues Benutzerkonto mit Berechtigungen und Einstellungen erstellen",
         "editDesc": "Benutzerkonto, Berechtigungen und Einstellungen bearbeiten",
         "backToList": "Zurück zu Benutzern",
-        "cancel": "Abbrechen",
-        "save": "Benutzer speichern",
-        "saving": "Speichern...",
         "selfDeactivateHint": "Sie können Ihr eigenes Konto nicht deaktivieren.",
         "saveFailedTitle": "Der Benutzer konnte nicht gespeichert werden",
         "noUserData": "Keine Benutzerdaten verfügbar",
@@ -3238,14 +3453,6 @@
         "removeAllDone": "Alle Bestätigungen entfernt.",
         "removeFailed": "Die Bestätigung konnte nicht entfernt werden",
         "exportFailed": "Die CSV konnte nicht exportiert werden"
-      },
-      "validation": {
-        "usernameRequired": "Der Benutzername ist erforderlich",
-        "usernameInvalid": "Der Benutzername darf nur Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche enthalten",
-        "emailInvalid": "Bitte geben Sie eine gültige E-Mail-Adresse ein",
-        "passwordRequired": "Für die lokale Authentifizierung ist ein Passwort erforderlich",
-        "passwordTooShort": "Das Passwort muss mindestens 6 Zeichen lang sein",
-        "passwordMismatch": "Die Passwörter stimmen nicht überein"
       },
       "fields": {
         "username": "Benutzername",
@@ -3342,7 +3549,6 @@
       "privacyDescription": "Client-IP-Adressen anonymisieren, bevor sie in Logs oder im Audit-Log gespeichert werden.",
       "privacySaveSuccess": "Datenschutzeinstellungen erfolgreich gespeichert",
       "privacySaveError": "Datenschutzeinstellungen konnten nicht gespeichert werden",
-      "savePrivacy": "Datenschutzeinstellungen speichern",
       "loggingAnonymizeIp": "IP in strukturierten Logs anonymisieren",
       "loggingAnonymizeIpHelp": "Gilt für die IP, die in jede Logzeile aus dem Request-Kontext gemischt wird.",
       "auditAnonymizeIp": "IP im Audit-Log anonymisieren",
@@ -3356,10 +3562,7 @@
       "consoleLogging": "Konsolen-Logging aktivieren",
       "includeRawData": "Rohe Authentifizierungsdaten einschließen",
       "authProviders": "Debug nach Anbieter",
-      "saveAuthDebug": "Authentifizierungs-Debug-Einstellungen speichern",
-      "saveChanges": "Änderungen speichern",
       "saveDescription": "Logging-Konfiguration speichern und Änderungen sofort anwenden",
-      "save": "Logging-Konfiguration speichern",
       "note1": "Änderungen werden sofort auf alle Serverprozesse angewendet",
       "note2": "Log-Level-Änderungen werden in platform.json gespeichert",
       "note3": "Niedrigere Level (error, warn) zeigen weniger Nachrichten, höhere Level (debug, silly) mehr",
@@ -3400,7 +3603,7 @@
         },
         "WebSearch": {
           "name": "Websuche",
-          "description": "Suchanfragen an Brave, Staan, Qwant und andere Suchmaschinen"
+          "description": "Suchanfragen an Brave, Staan, SearXNG und andere Suchmaschinen"
         },
         "McpClientManager": {
           "name": "MCP-Clients",
@@ -3460,7 +3663,6 @@
     "mcp": {
       "common": {
         "saved": "Gespeichert",
-        "saving": "Speichern...",
         "deleted": "Gelöscht",
         "testing": "{{id}} wird getestet...",
         "testOk": "OK — {{count}} Tools gefunden"
@@ -3543,17 +3745,18 @@
       "prometheusSettings": "Prometheus-Einstellungen",
       "promPort": "Port",
       "promHost": "Bind-Host",
-      "promHelp": "Metriken werden unter http://{host}:{port}/metrics zum Scrapen durch Prometheus bereitgestellt.",
+      "promHelp": "Metriken stehen unter http://{host}:{port}/metrics für Prometheus bereit. Der Endpunkt hat keine Authentifizierung: 127.0.0.1 hält ihn auf diesem Host; 0.0.0.0 nur hinter einer Firewall oder einer Kubernetes-NetworkPolicy setzen.",
       "signals": "Signale",
       "spans": "Spans senden (gen_ai.*-Attribute)",
       "metrics": "Metriken senden (Token-Nutzung, Laufzeiten, App-/Conversation-Counter, aktive Benutzer/Chats)",
       "events": "Gen-AI-Events senden (Prompts, Completions, Tool-Calls)",
-      "autoInstrumentation": "HTTP/Express/DNS/fs/net automatisch instrumentieren (Neustart erforderlich)",
+      "autoInstrumentation": "HTTP, fetch und Express automatisch instrumentieren; URLs werden ohne Query-String exportiert (Neustart erforderlich)",
       "privacy": "Inhalt & Datenschutz",
-      "privacyWarn": "Das Aufnehmen von Prompts und Completions kann personenbezogene oder sensible Daten erfassen. Standardmäßig deaktiviert.",
+      "privacyWarn": "Mit Prompts und Antworten wird Gesprächstext an das Trace-Backend exportiert. E-Mail-Adressen, Telefonnummern, IBANs und Schlüssel werden nach Möglichkeit geschwärzt, Namen und andere personenbezogene Daten nicht. In Produktion ausgeschaltet lassen; das Einschalten wird im Audit-Log festgehalten.",
       "includePrompts": "Prompt-Inhalt in Events aufnehmen",
       "includeCompletions": "Completion-Inhalt in Events aufnehmen",
-      "maxEventSize": "Maximale Event-Größe (Bytes)",
+      "maxEventSize": "Höchstzahl erfasster Zeichen (bis 4096)",
+      "maxEventSizeInvalid": "Die Höchstzahl erfasster Zeichen muss eine ganze Zahl von 1 bis 4096 sein.",
       "exportInterval": "Metrik-Export-Intervall (ms)",
       "activitySummary": "Aktivitäts-Zusammenfassung",
       "activitySummaryDescription": "Regelmäßiges Loggen der Anzahl unterschiedlicher aktiver Benutzer und Chats in einem rollierenden Zeitfenster. Die Werte werden außerdem als OpenTelemetry Observable Gauges ihub.active.users und ihub.active.chats bereitgestellt.",
@@ -3562,12 +3765,16 @@
       "summaryWindow": "Rollierendes Fenster (Minuten)",
       "saveChanges": "Änderungen speichern",
       "saveDescription": "Datenschutz-/Event-/Aktivitäts-Einstellungen gelten sofort. Aktivieren, Exporter oder Anbieter zu ändern erfordert einen Server-Neustart.",
-      "save": "Telemetrie-Einstellungen speichern",
       "referenceTitle": "Referenz",
       "refEnvHint": "Standard-OTEL_*-Umgebungsvariablen (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, ...) werden beim Start berücksichtigt.",
       "refMetricsHint": "Eigene iHub-Metriken: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.",
       "resource": "Telemetrie-Einstellungen",
-      "genAiConventions": "Semantische Konventionen von OpenTelemetry für Gen-AI:"
+      "genAiConventions": "Semantische Konventionen von OpenTelemetry für Gen-AI:",
+      "userIdMode": "Benutzer in Spans",
+      "userIdModePseudonymised": "Pseudonymisiert (empfohlen)",
+      "userIdModeOff": "Nicht erfassen",
+      "userIdModeClear": "Benutzerkennung im Klartext",
+      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern."
     },
     "systemResources": {
       "title": "Systemressourcen",
@@ -3649,6 +3856,27 @@
         "cachedChars": "Gecachter Text",
         "characters": "{{count}} Zeichen",
         "capacity": "Jeder Worker cacht höchstens {{chars}} Zeichen (etwa {{bytes}} Speicher). Die Summen oben addieren alle Worker seit deren Start."
+      },
+      "telemetry": {
+        "title": "Telemetrie",
+        "description": "Ob OpenTelemetry eingeschaltet ist und ob die letzten Exporte gelungen sind, aus Sicht des Serverprozesses, der geantwortet hat.",
+        "disabled": "Telemetrie ist ausgeschaltet. Unter „Telemetrie“ einschalten, um Traces und Metriken zu exportieren.",
+        "provider": "Exporter",
+        "signal": {
+          "traces": "Traces",
+          "metrics": "Metriken",
+          "logs": "Logs"
+        },
+        "state": {
+          "off": "Aus",
+          "pending": "Noch kein Export",
+          "ok": "Exportiert",
+          "failing": "Fehlgeschlagen"
+        },
+        "lastSuccess": "Zuletzt erfolgreich: {{time}}",
+        "lastFailure": "Zuletzt fehlgeschlagen: {{time}} ({{reason}})",
+        "failures": "{{count}} fehlgeschlagene Exporte seit dem Start",
+        "never": "nie"
       }
     },
     "storageAlert": {
@@ -3959,7 +4187,7 @@
         "websearchEnabled": "Websuche aktivieren",
         "websearchProvider": "Suchmaschine",
         "websearchProviderAuto": "Automatisch",
-        "websearchProviderDesc": "Modelle mit eigener Websuche (Google, OpenAI, Anthropic) suchen selbst, wenn „Native Suche verwenden“ an ist; dafür ist keine Suchmaschine nötig. Bei anderen Modellen nutzt die App diese Suchmaschine. „Automatisch“ nimmt die erste Suchmaschine, die der Benutzer nutzen darf: Brave, Staan, Qwant, dann jede weitere.",
+        "websearchProviderDesc": "Modelle mit eigener Websuche (Google, OpenAI, Anthropic) suchen selbst, wenn „Native Suche verwenden“ an ist; dafür ist keine Suchmaschine nötig. Bei anderen Modellen nutzt die App diese Suchmaschine. „Automatisch“ nimmt die erste Suchmaschine, die der Benutzer nutzen darf: Brave, Staan, SearXNG, dann jede weitere.",
         "websearchEngineDisabledOption": "{{name}} — deaktiviert",
         "websearchEngineMissingOption": "{{name}} — nicht installiert",
         "websearchEngineMissing": "Die Suchmaschine „{{engine}}“ ist nicht installiert. Die App sucht selbst, wo das Modell es kann, und bei anderen Modellen gar nicht. Installieren Sie sie unter Integrationen oder wählen Sie „Automatisch“.",
@@ -4428,12 +4656,51 @@
           "part": "{{parent}}, {{field}}",
           "language": "{{field}} — {{language}}"
         },
-        "magicPromptInstructionsPlaceholder": "Anweisungen für die Funktion „Magic Prompt“ eingeben…"
+        "magicPromptInstructionsPlaceholder": "Anweisungen für die Funktion „Magic Prompt“ eingeben…",
+        "modelChoice": {
+          "disabled": "{{name}} (deaktiviert)",
+          "default": "{{name}} (Standard)"
+        },
+        "conflict": {
+          "title": "Von jemand anderem geändert",
+          "message": "Jemand anderes hat diese App gespeichert, nachdem Sie sie geöffnet haben. Es wurde nichts gespeichert. Laden Sie neu, um die aktuelle Fassung zu sehen, und nehmen Sie Ihre Änderungen dann erneut vor.",
+          "reload": "Neu laden"
+        },
+        "improve": {
+          "action": "Mit KI verbessern",
+          "title": "Anweisungen verbessern",
+          "hint": "Der neue Text ändert nur das Formular. Speichern Sie, um ihn zu behalten; „Verwerfen“ in der Speicherleiste nimmt ihn zurück.",
+          "inputLabel": "Was soll besser werden?",
+          "chips": {
+            "label": "Schnelle Anfragen",
+            "shorter": "Kürzer",
+            "formal": "Förmlicher",
+            "steps": "Klarere Schritte",
+            "unsure": "Sagen, was bei Unsicherheit zu tun ist"
+          },
+          "requests": {
+            "shorter": "Kürzen Sie die Anweisungen, ohne etwas Wichtiges wegzulassen.",
+            "formal": "Formulieren Sie die Anweisungen förmlicher.",
+            "steps": "Schreiben Sie die Anweisungen als klarere Schritte.",
+            "unsure": "Ergänzen Sie, was der Assistent tun soll, wenn er unsicher ist oder die Antwort nicht kennt."
+          },
+          "submit": "Neuen Text vorschlagen",
+          "before": "Jetzt",
+          "after": "Vorschlag",
+          "use": "Diesen Text verwenden",
+          "close": "Schließen",
+          "noChange": "Es wurde kein neuer Text vorgeschlagen."
+        },
+        "recognizeText": "Texterkennung in Chats",
+        "recognizeTextDefault": "Standard der Installation",
+        "recognizeTextOn": "An",
+        "recognizeTextOff": "Aus",
+        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung."
       },
       "reorder": "Reihenfolge",
-      "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst mit „Reihenfolge speichern“.",
+      "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
+      "doneReordering": "Fertig",
       "saveOrder": "Reihenfolge speichern",
-      "savingOrder": "Reihenfolge wird gespeichert...",
       "openApp": "App öffnen",
       "openAppHint": "App in einem neuen Tab öffnen",
       "openMissingFeaturesHint": "Schalten Sie {{features}} ein, um sie zu öffnen",
@@ -4722,7 +4989,9 @@
         "category": "Kategorie",
         "model": "Modell",
         "order": "Reihenfolge",
-        "status": "Status"
+        "status": "Status",
+        "categoryFallback": "Keine Kategorie festgelegt: wird unter {{category}} aufgeführt",
+        "defaultModel": "Standardmodell"
       },
       "uploading": "Wird hochgeladen...",
       "details": {
@@ -4739,7 +5008,152 @@
       },
       "downloadError": "Die Konfiguration konnte nicht heruntergeladen werden: {{error}}",
       "uploadExists": "Eine App mit der ID „{{id}}“ existiert bereits",
-      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}"
+      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
+      "loadError": "Fehler beim Laden der Apps",
+      "conversation": {
+        "title": "Unterhaltung",
+        "logLabel": "Unterhaltung mit dem App-Assistenten",
+        "view": {
+          "label": "Bearbeiten mit",
+          "form": "Formular",
+          "conversation": "Unterhaltung"
+        },
+        "intro": "Sagen Sie mir mit Ihren eigenen Worten, was sich an dieser App ändern soll. Ich schlage jeweils eine Änderung vor, und Sie entscheiden, ob Sie sie übernehmen.",
+        "chips": {
+          "label": "Ideen für den Anfang",
+          "shorter": "Antworten kürzer machen",
+          "examples": "Beispielfragen vorschlagen",
+          "inputs": "Benutzer zuerst nach den nötigen Angaben fragen"
+        },
+        "you": "Sie",
+        "builder": "Assistent",
+        "composer": {
+          "label": "Sagen Sie dem Assistenten, was sich ändern soll",
+          "placeholder": "Zum Beispiel: förmlicher antworten",
+          "hint": "Eingabetaste sendet, Umschalt+Eingabetaste fügt eine Zeile ein.",
+          "send": "Senden"
+        },
+        "working": "Wird bearbeitet …",
+        "cancel": "Abbrechen",
+        "retry": "Erneut versuchen",
+        "startOver": "Neu beginnen",
+        "longHint": "Diese Unterhaltung wird lang. Ein Neubeginn führt oft zu besseren Antworten.",
+        "toast": "Übernommen. Probieren Sie es aus.",
+        "question": {
+          "other": "Etwas anderes",
+          "otherLabel": "Ihre Antwort",
+          "skip": "Überspringen",
+          "answer": "Antworten",
+          "skipped": "Überspringen Sie diese Frage und entscheiden Sie selbst."
+        },
+        "change": {
+          "heading": "Vorgeschlagene Änderung",
+          "apply": "Übernehmen",
+          "applying": "Wird gespeichert …",
+          "dismiss": "Verwerfen",
+          "dismissed": "Verworfen.",
+          "stale": "Die App hat sich inzwischen geändert. Fragen Sie erneut.",
+          "conflict": "Jemand anderes hat diese App gespeichert. Laden Sie sie neu und fragen Sie erneut.",
+          "failed": "Die Änderung konnte nicht gespeichert werden. {{detail}}",
+          "applied": "Übernommen.",
+          "appliedTest": "Übernommen. Der Test wurde neu gestartet.",
+          "undo": "Rückgängig",
+          "undoing": "Wird rückgängig gemacht …",
+          "undone": "Rückgängig gemacht. Die vorherige Fassung ist wieder gespeichert.",
+          "alsoSaves": "Übernehmen speichert auch Ihre anderen ungespeicherten Änderungen im Formular.",
+          "undoAlsoSaves": "Rückgängig speichert auch Ihre anderen ungespeicherten Änderungen im Formular.",
+          "undoChanged": "Dieser Teil wurde geändert, nachdem die Änderung übernommen wurde",
+          "removed": "entfernt:",
+          "added": "hinzugefügt:",
+          "empty": "(leer)",
+          "showUnchanged_one": "{{count}} unveränderte Zeile anzeigen",
+          "showUnchanged_other": "{{count}} unveränderte Zeilen anzeigen",
+          "hideUnchanged": "Unveränderte Zeilen ausblenden",
+          "suggestions": "Sie könnte außerdem",
+          "webSearch": "im Web suchen",
+          "integration": "{{name}} verwenden",
+          "languageLabel": "Sprache: {{language}}",
+          "setting": {
+            "preferredModel": "das Modell {{model}} verwenden",
+            "models": "nur diese Modelle verwenden: {{models}}",
+            "modelsLocked": "immer das gewählte Modell verwenden, und nur diese Modelle: {{models}}",
+            "webSearchSettings": "mit höchstens {{pages}} Seiten pro Antwort recherchieren. {{guidance}}",
+            "projects": "diese Projekte verknüpfen: {{projects}}"
+          }
+        },
+        "field": {
+          "name": "Name",
+          "description": "Kurzbeschreibung",
+          "system": "Anweisungen",
+          "prompt": "Nachrichtenvorlage",
+          "messagePlaceholder": "Hinweis im Nachrichtenfeld",
+          "variables": "Was Benutzer zuerst ausfüllen",
+          "starterPrompts": "Beispielfragen",
+          "category": "Kategorie",
+          "look": "Aussehen",
+          "greeting": "Begrüßung",
+          "inputMode": "Eingabezeile",
+          "preferredOutputFormat": "Antwortformat",
+          "startForm": "Startformular",
+          "variablesPanel": "Eingabebereich",
+          "autoStart": "Automatischer Start"
+        },
+        "line": {
+          "required": "(Pflichtfeld)",
+          "color": "Farbe {{value}}",
+          "icon": "Symbol {{value}}",
+          "default": "Vorgabe: {{value}}",
+          "typeBoolean": "Ja/Nein",
+          "rows_one": "{{count}} Zeile",
+          "rows_other": "{{count}} Zeilen",
+          "formatText": "Antworten als reiner Text",
+          "formatMarkdown": "Antworten als formatierter Text",
+          "startFormOn": "Ein Chat beginnt mit einem Formular {{label}}",
+          "startFormOff": "Ein Chat beginnt mit dem Eingabefeld",
+          "panelPinned": "Die Eingabefelder bleiben neben dem Chat geöffnet",
+          "panelCollapsed": "Die Eingabefelder klappen nach jeder Nachricht zu",
+          "autoStart": "Die App sendet die erste Nachricht selbst"
+        },
+        "warning": {
+          "otherLanguages": "Nur der Text in dieser Sprache wurde geändert. Die anderen Sprachen bleiben, wie sie waren.",
+          "noChange": "Es musste nichts geändert werden.",
+          "dropped": "Etwas, das das Modell vorgeschlagen hat, war nicht verwendbar und wurde weggelassen.",
+          "shortened": "Ein Text war länger als erlaubt und wurde gekürzt.",
+          "replaced": "Ein nicht zulässiger Wert wurde durch den Standardwert ersetzt.",
+          "added": "Etwas, das die Änderung brauchte, wurde ergänzt.",
+          "ignored": "Teile der Antwort, die hier nicht geändert werden können, wurden ignoriert.",
+          "other": "Prüfen Sie die Änderung, bevor Sie sie übernehmen."
+        },
+        "stakes": {
+          "publishedGroups": "Veröffentlicht: Alle in {{groups}} erhalten diese Änderung.",
+          "publishedEveryone": "Veröffentlicht: Alle erhalten diese Änderung, auch Personen, die nicht angemeldet sind.",
+          "publishedSignedIn": "Veröffentlicht: Alle, die sich anmelden, erhalten diese Änderung.",
+          "published": "Veröffentlicht: Alle, die diese App verwenden dürfen, erhalten diese Änderung.",
+          "notPublished": "Nicht veröffentlicht: Nur Sie und andere App-Verwalter sehen sie.",
+          "sharedEveryone": "Alle können diese App verwenden und erhalten diese Änderung.",
+          "shared_one": "Sie teilen sie mit {{count}} Person oder Gruppe; diese erhält die Änderung.",
+          "shared_other": "Sie teilen sie mit {{count}} Personen oder Gruppen; diese erhalten die Änderung.",
+          "onlyYou": "Nur Sie verwenden diese App.",
+          "integrations": "Diese App kann verwenden: {{names}}."
+        },
+        "error": {
+          "invalid": "Die Anfrage konnte nicht gelesen werden. Beginnen Sie neu und versuchen Sie es noch einmal.",
+          "noModel": "Für den App-Assistenten ist kein KI-Modell verfügbar. Bitten Sie eine Administratorin oder einen Administrator, eines einzurichten.",
+          "unreadable": "Das KI-Modell hat eine Antwort gegeben, die nicht verwendet werden kann. Versuchen Sie es erneut oder formulieren Sie es anders.",
+          "tooLong": "Die Anweisungen sind für den App-Assistenten zu lang. Kürzen Sie sie zuerst im Formular.",
+          "contentTooLong": "Einige Texte, Eingabefelder oder Einstiegsfragen der App sind länger oder zahlreicher, als der App-Assistent ändern kann. Kürzen Sie sie zuerst im Formular.",
+          "quota": "Sie haben Ihr Nutzungslimit erreicht. Versuchen Sie es später erneut.",
+          "off": "Der App-Assistent ist ausgeschaltet.",
+          "userAppsOff": "Persönliche Apps sind ausgeschaltet.",
+          "model": "Das KI-Modell hat nicht geantwortet. Versuchen Sie es erneut.",
+          "modelSetup": "Das KI-Modell kann so, wie es eingerichtet ist, nicht antworten. Bitten Sie eine Administratorin oder einen Administrator, es zu prüfen.",
+          "refused": "Das KI-Modell hat diese Anfrage abgelehnt. Formulieren Sie sie anders.",
+          "tooManyTurns": "Sie haben in der letzten Stunde viele Anfragen gesendet. Warten Sie eine Weile und versuchen Sie es dann erneut.",
+          "busy": "Das KI-Modell ist ausgelastet. Versuchen Sie es gleich noch einmal.",
+          "failed": "Etwas ist schiefgegangen. {{detail}}",
+          "truncated": "Die Antwort des KI-Modells wurde abgeschnitten. Bitten Sie um eine kleinere Änderung."
+        }
+      }
     },
     "features": {
       "title": "Funktionen",
@@ -4747,7 +5161,15 @@
       "preview": "Vorschau",
       "loadError": "Fehler beim Laden der Funktionen",
       "saveError": "Fehler beim Speichern der Funktionen",
-      "saved": "Funktionen erfolgreich aktualisiert"
+      "saved": "Funktionen erfolgreich aktualisiert",
+      "appGeneratorModel": {
+        "label": "Modell für Entwürfe",
+        "automatic": "Automatisch (empfohlen)",
+        "automaticCurrent": "Automatisch (empfohlen): derzeit {{model}}",
+        "unavailableOption": "{{model}} (nicht verfügbar)",
+        "help": "Die Beschreibung einer neuen App wird an dieses Modell gesendet, für Admin-Apps und persönliche Apps. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; alle anderen erhalten die automatische Auswahl: das Standard-Chatmodell unter den Modellen, die sie nutzen dürfen.",
+        "unavailable": "Das Modell {{model}} ist kein aktiviertes Chatmodell. Entwürfe verwenden die automatische Auswahl, bis Sie ein anderes Modell wählen."
+      }
     },
     "iFinder": {
       "testResults": {
@@ -4894,7 +5316,9 @@
         "description": "Beschreibung",
         "descriptionHelp": "Was diese Installation enthält – für Administratoren und, wo die Integration sie liest (ein Personenverzeichnis), für das Modell: sagen, was enthalten ist und wonach gesucht wird.",
         "alwaysInstalledHelp": "Diese Integration ist immer installiert und aktiv; schalten Sie stattdessen unten einzelne Aktionen ab.",
-        "onePerLine": "Ein Eintrag pro Zeile"
+        "onePerLine": "Ein Eintrag pro Zeile",
+        "elicitation": "Dem Server erlauben, Chat-Nutzern während eines Aufrufs Fragen zu stellen",
+        "elicitationHelp": "Der Server kann während eines Tool-Aufrufs um eine Bestätigung oder einen fehlenden Wert bitten oder den Benutzer auf eine eigene Seite schicken; der Chat zeigt das an. Nur für Server, die über Streamable HTTP verbunden sind. Aus: Dem Server wird das nicht angeboten, und er arbeitet ohne Rückfrage weiter."
       },
       "connections": {
         "title": "Verbundene Benutzer",
@@ -4960,6 +5384,10 @@
           "title": "Nextcloud-Embed",
           "description": "iHub innerhalb von Nextcloud einbetten. Benutzer starten Chats aus Nextcloud Files mit vorausgewählten Dokumenten — analog zum Outlook-Add-in."
         },
+        "embedAuth": {
+          "title": "iHub in einer anderen Website",
+          "description": "Zeigen Sie iHub in einem iframe von iFinder oder einem Portal, mit Anmeldung über Ihren Identitätsanbieter (OIDC)."
+        },
         "copilotAgent": {
           "title": "Microsoft 365 Copilot",
           "description": "Machen Sie iHub zu einem Agenten in Microsoft 365 Copilot. Copilot führt die iHub-Apps über das MCP-Gateway aus, angemeldet mit dem iHub-Konto des Benutzers."
@@ -4991,7 +5419,8 @@
         "tabs": {
           "overview": "Überblick",
           "settings": "Einstellungen",
-          "releases": "Versionen"
+          "releases": "Versionen",
+          "skills": "Skills"
         },
         "remove": "Entfernen",
         "definitionMissing": "Die Definition „{{definition}}“ dieser Installation ist nicht geladen: Sie bietet keine Aktionen und lässt sich nicht bearbeiten. Installieren Sie die Definition erneut aus dem Marketplace oder entfernen Sie die Installation.",
@@ -5066,7 +5495,9 @@
         "endpoint": "Endpunkt",
         "secretSet": "gesetzt",
         "secretNotSet": "nicht gesetzt",
-        "noKeyNeeded": "kein Schlüssel nötig",
+        "instanceUrl": "Instanz",
+        "serviceUrl": "Dienst-URL",
+        "authorization": "Autorisierung",
         "yes": "ja",
         "no": "nein",
         "choices": {
@@ -5093,7 +5524,7 @@
       "groups": {
         "clients": {
           "title": "Clients",
-          "description": "Wo Benutzer iHub außerhalb der Web-App nutzen: in Outlook, im Browser, in Nextcloud und in Microsoft 365 Copilot. Jeder Client wird auf seiner eigenen Seite eingerichtet."
+          "description": "Wo Benutzer iHub außerhalb der Web-App nutzen: in Outlook, im Browser, in Nextcloud, in Microsoft 365 Copilot und in anderen Websites, die iHub in einem Frame anzeigen. Jeder Client wird auf seiner eigenen Seite eingerichtet."
         },
         "peopleDirectories": {
           "title": "Personenverzeichnisse",
@@ -5106,6 +5537,10 @@
         "storage": {
           "title": "Speicheranbieter",
           "description": "Cloud-Speicher, aus denen Benutzer im Chat und in Projekten Dateien durchsuchen und anhängen."
+        },
+        "ocr": {
+          "title": "Texterkennung",
+          "description": "OCR-Dienste, die hochgeladene Bilder und gescannte PDF-Seiten lesen; die Auswahl erfolgt unter Chatverlauf → Texterkennung."
         },
         "mcp": {
           "title": "MCP-Server",
@@ -5143,14 +5578,14 @@
         },
         "webSearch": {
           "engineSection": "Suchmaschine",
-          "engineSectionHelp": "Apps mit eingeschalteter Websuche nutzen diese Suchmaschine, wenn sie sie nennen, oder bei „Automatisch“, wenn sie die erste Suchmaschine ist, die ein Benutzer nutzen darf (Brave, Staan, Qwant, dann jede weitere). Modelle mit eigener Websuche brauchen keine Suchmaschine.",
+          "engineSectionHelp": "Apps mit eingeschalteter Websuche nutzen diese Suchmaschine, wenn sie sie nennen, oder bei „Automatisch“, wenn sie die erste Suchmaschine ist, die ein Benutzer nutzen darf (Brave, Staan, SearXNG, dann jede weitere). Modelle mit eigener Websuche brauchen keine Suchmaschine.",
           "apiKey": "API-Schlüssel",
           "apiKeyHelp": "Ein Zugangsdaten-Eintrag vom Typ Secret mit dem API-Schlüssel von {{engine}}. Anlegen unter Admin → Integrationen → Zugangsdaten.",
           "envFallback": "Ohne Zugangsdaten nutzt der Server die Umgebungsvariable {{env}}, wenn sie gesetzt ist. Ausgewählte Zugangsdaten haben immer Vorrang.",
           "noKeyNeeded": "{{engine}} braucht keinen API-Schlüssel.",
-          "egressHint": "Qwant sperrt viele IP-Adressen von Rechenzentren. „Verbindung testen“ zeigt, ob Qwant diesem Server antwortet.",
+          "searxngHint": "SearXNG hat keinen API-Schlüssel. Die Instanz muss json unter search.formats in ihrer settings.yml aufführen, sonst antwortet sie mit HTTP 403. SearXNG leitet jede Anfrage an die in ihm aktivierten Suchmaschinen weiter; welche das sind, wird dort entschieden, nicht in iHub. „Verbindung testen“ prüft die URL und die JSON-Ausgabe.",
           "testResults": "Test der Suchmaschine",
-          "testHelp": "Der Test prüft den API-Schlüssel der Werte oben (ungespeichert) und führt eine echte Suche von diesem Server aus."
+          "testHelp": "Der Test prüft den API-Schlüssel oder die Instanz-URL der Werte oben (ungespeichert) und führt eine echte Suche von diesem Server aus."
         },
         "ifinder": {
           "privateKey": "Privater Schlüssel",
@@ -5902,6 +6337,36 @@
           "declined": "Abgelehnt",
           "fulfilled": "Installiert"
         }
+      },
+      "skills": {
+        "intro": "Skills sind Anleitungen, die der Server mitliefert, damit seine Tools gut genutzt werden. Ein Skill erreicht Chats erst, wenn Sie ihn hier freigeben, und nur in Apps, die Skills einschalten und diese Integration nutzen. Ändert der Server einen freigegebenen Skill, wird er nicht mehr geladen, bis Sie ihn erneut freigeben.",
+        "unsupported": "Dieser Server bietet keine Skills an.",
+        "connectFirst": "Bei diesem Server meldet sich jeder Benutzer selbst an. Verbinden Sie Ihr eigenes Konto, um seine Skills zu sehen.",
+        "none": "Der Server bietet keine Skills an.",
+        "files_one": "{{count}} Datei, {{size}}",
+        "files_other": "{{count}} Dateien, {{size}}",
+        "approvedAt": "Freigegeben am {{date}}",
+        "approve": "Freigeben",
+        "approveAgain": "Erneut freigeben",
+        "revoke": "Freigabe entziehen",
+        "status": {
+          "approved": "Freigegeben",
+          "changed": "Auf dem Server geändert",
+          "missing": "Nicht mehr angeboten",
+          "notApprovable": "Nicht freigebbar",
+          "available": "Nicht freigegeben"
+        },
+        "reason": {
+          "duplicateName": "Der Server bietet mehrere Skills mit diesem Namen an.",
+          "dynamic": "Der Server nennt die Dateien dieses Skills nicht, daher können sie nicht geprüft werden.",
+          "exceedsLimits": "Der Skill ist größer, als eine Freigabe fassen kann: mehr als 512 Dateien oder eine Dateiadresse über 2.048 Zeichen.",
+          "invalidName": "Der Name des Skills folgt nicht den Namensregeln für Skills."
+        },
+        "loading": "Skills werden geladen…",
+        "loadingFile": "Datei wird gelesen…",
+        "binaryFile": "Keine Textdatei.",
+        "truncated": "Nur der Anfang der Datei wird angezeigt.",
+        "changedSinceListed": "Der Server hat diesen Skill geändert, seit die Liste geladen wurde. Prüfen Sie ihn erneut, bevor Sie ihn freigeben."
       }
     },
     "sidebar": {
@@ -6011,7 +6476,8 @@
         "label": "Änderungen speichern",
         "saving": "Speichern …",
         "unsaved": "Es gibt ungespeicherte Änderungen",
-        "discard": "Verwerfen"
+        "discard": "Verwerfen",
+        "create": "Anlegen"
       },
       "saved": "UI-Konfiguration gespeichert",
       "backedUp": "Konfiguration gesichert unter: {{path}}",
@@ -6225,9 +6691,9 @@
       "integrations": {
         "title": "Integrationen",
         "help": "Welche installierten Integrationen Mitglieder nutzen dürfen. Eine App, die eine Integration einbindet, bietet sie nur Mitgliedern einer Gruppe an, die sie gewährt. Gruppen, die diese Gruppe erben, erhalten dasselbe.",
-        "inheritedHelp": "Angehakt und ausgegraut: von einer geerbten Gruppe gewährt. Dort ändern.",
+        "inheritedHelp": "Von einer geerbten Gruppe gewährt. Dort ändern.",
         "all": "Alle Integrationen",
-        "allHelp": "Jede installierte Integration, auch später installierte.",
+        "allHelp": "„Alle Integrationen“ umfasst jede installierte Integration, auch später installierte.",
         "none": "Mitglieder dieser Gruppe dürfen keine Integration nutzen.",
         "loading": "Integrationen werden geladen…",
         "loadError": "Die installierten Integrationen konnten nicht geladen werden: {{error}}",
@@ -6252,7 +6718,10 @@
         "with": "mit {{name}}",
         "other": "Weitere Einträge",
         "otherHelp": "Einträge, die die Liste oben nicht zeigt: Definitions-IDs oder Installationen, die es nicht mehr gibt.",
-        "remove": "{{key}} entfernen"
+        "remove": "{{key}} entfernen",
+        "addLabel": "Integration hinzufügen",
+        "addPlaceholder": "Integration hinzufügen…",
+        "nothingToAdd": "Alles Installierte ist hinzugefügt."
       },
       "deleteBlockedTitle": "Gruppe kann nicht gelöscht werden",
       "deleteFailed": "Die Gruppe konnte nicht gelöscht werden.",
@@ -6273,7 +6742,12 @@
         "cancel": "Abbrechen",
         "save": "Gruppe speichern",
         "saving": "Wird gespeichert…",
-        "create": "Gruppe anlegen"
+        "create": "Gruppe anlegen",
+        "conflict": {
+          "title": "Von jemand anderem geändert",
+          "message": "Die Gruppen wurden von jemand anderem geändert, nachdem Sie diese Seite geöffnet haben. Es wurde nichts gespeichert. Laden Sie die Seite neu, um den aktuellen Stand zu sehen, und nehmen Sie Ihre Änderungen dann erneut vor.",
+          "reload": "Neu laden"
+        }
       },
       "fields": {
         "id": "Gruppen-ID",
@@ -6326,8 +6800,30 @@
         "searchSkills": "Skills zum Hinzufügen suchen…",
         "noSkills": "Keine Skills ausgewählt – Benutzer können keine Agenten-Skills verwenden",
         "allWildcard": "Alle (*)",
-        "allWildcardFor": "{{label}}: Alle (*)"
-      }
+        "allWildcardFor": "{{label}}: Alle (*)",
+        "defaultModelToken": "Standardmodell (das jeweils als Standard festgelegte)"
+      },
+      "members": {
+        "title": "Mitglieder",
+        "description": "Benutzer, die zu dieser Gruppe gehören. Hinzufügen und Entfernen wirken sofort; die Gruppe muss dafür nicht gespeichert werden.",
+        "externalNote": "Benutzer, die diese Gruppe über die Zuordnungen von einem externen Anbieter erhalten, werden hier nicht aufgeführt.",
+        "loading": "Mitglieder werden geladen…",
+        "loadError": "Die Mitglieder konnten nicht geladen werden.",
+        "addError": "Die Benutzer konnten nicht hinzugefügt werden.",
+        "removeError": "Der Benutzer konnte nicht entfernt werden.",
+        "empty": "Diese Gruppe hat noch keine Mitglieder.",
+        "inactive": "Inaktiv",
+        "remove": "{{name}} aus der Gruppe entfernen",
+        "removeShort": "Entfernen",
+        "addLabel": "Benutzer hinzufügen",
+        "searchPlaceholder": "Nach Name, Benutzername oder E-Mail suchen",
+        "noMatches": "Keine Benutzer entsprechen der Suche.",
+        "allAdded": "Alle Benutzer sind bereits Mitglied.",
+        "moreMatches": "{{count}} weitere Benutzer passen. Engere Suche eingeben, um sie zu finden.",
+        "addSelected": "{{count}} ausgewählte hinzufügen",
+        "saveFirst": "Speichern Sie zuerst die Gruppe, danach können Sie hier ihre Mitglieder hinzufügen."
+      },
+      "clone": "Klonen"
     },
     "contentAccess": {
       "title": "Gruppenzugriff",
@@ -6362,7 +6858,8 @@
         "skills": "Skills",
         "tools": "Tools",
         "workflows": "Workflows"
-      }
+      },
+      "wildcardNote": "Gruppen mit Schloss dürfen über einen Platzhalter alle {{subjectPlural}} verwenden. Um einzelne zu entziehen, ersetzt ein Administrator den Platzhalter in den Gruppeneinstellungen durch eine explizite Liste."
     },
     "auditLog": {
       "title": "Audit-Log",
@@ -6847,8 +7344,6 @@
       "appliesUi": "Die Oberflächensprache für Benutzer, die selbst keine gewählt haben.",
       "appliesSearch": "Die Sprache, in der die Websuche läuft, wenn eine Anfrage keine eigene mitbringt — insbesondere Workflow- und Agentenläufe, hinter denen kein Browser steht.",
       "appliesFallback": "Der Rückfall für Texte, die in der angeforderten Sprache keine Übersetzung haben.",
-      "save": "Speichern",
-      "saving": "Wird gespeichert...",
       "saveSuccess": "Standardsprache gespeichert",
       "saveError": "Standardsprache konnte nicht gespeichert werden",
       "loadError": "Plattformkonfiguration konnte nicht geladen werden",
@@ -6877,7 +7372,8 @@
       "tabs": {
         "userPrompts": "Benutzer-Prompts",
         "prompts": "Prompts",
-        "variables": "Variablen"
+        "variables": "Variablen",
+        "aria": "Bereiche der Prompt-Verwaltung"
       },
       "edit": {
         "detectedVariables": "Im Text erkannt",
@@ -6921,9 +7417,6 @@
         "createDesc": "Legen Sie einen neuen Prompt für Ihre $t(product.name) an",
         "editDesc": "Bearbeiten Sie Details und Konfiguration des Prompts",
         "history": "Verlauf",
-        "cancel": "Abbrechen",
-        "save": "Prompt speichern",
-        "saving": "Wird gespeichert…",
         "searchApps": "Apps suchen…",
         "noAppsFound": "Keine Apps gefunden",
         "variableDefaultPlaceholder": "Standardwert"
@@ -6982,7 +7475,10 @@
         "description": "Beschreibung",
         "order": "Reihenfolge",
         "appConnected": "Mit App verknüpft",
-        "status": "Status"
+        "status": "Status",
+        "categoryFallback": "Keine Kategorie festgelegt: wird unter {{category}} aufgeführt",
+        "linkedApp": "App",
+        "appMissing": "App fehlt: {{id}}"
       },
       "delete": "Löschen",
       "searchPlaceholder": "Prompts suchen…",
@@ -7347,8 +7843,6 @@
       "starterText": "Prompt",
       "removeStarter": "Entfernen",
       "addStarter": "Einstieg hinzufügen",
-      "saving": "Wird gespeichert…",
-      "save": "Speichern",
       "step3Title": "3. Agenten in Microsoft 365 hochladen",
       "step3Desc": "Laden Sie das Paket im Microsoft 365 Admin Center unter Copilot → Agents → Upload custom agent hoch und legen Sie fest, wer es erhält. Jeder Download hat eine neue Version: Nach Änderungen an den Einstellungen erneut herunterladen und hochladen.",
       "needsReferenceId": "Speichern Sie zuerst die OAuth client registration ID aus Schritt 1.",
@@ -7700,7 +8194,8 @@
         "allowCatalog": "Dem Projektkatalog",
         "allowCatalogHelp": "Besitzer und Bearbeiter veröffentlichen ein Projekt; alle Benutzer können den Katalog durchsuchen und es zu ihren Projekten hinzufügen. Ausschalten blendet veröffentlichte Projekte wieder aus.",
         "permissionHint": "Benutzer brauchen außerdem die Berechtigung „projectSharing“ ihrer Gruppe.",
-        "saved": "Gespeichert"
+        "saved": "Gespeichert",
+        "invalidInput": "Korrigieren Sie zuerst die markierten Felder (eine Zahl im erlaubten Bereich oder leer)."
       },
       "panel": {
         "details": "Name und Beschreibung",
@@ -7882,68 +8377,36 @@
         "description": "Beschreibung",
         "enabled": "Aktiviert",
         "default": "Standardvorlage – gilt für jede App, die keine eigene Vorlage festlegt",
-        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Farben und Schriften festlegen und Logo, Briefpapier und Office-Vorlagen hochladen.",
-        "brand": "Marke",
-        "brandHelp": "Farben, Schriften und Logo für alle Formate. Eine Word- oder PowerPoint-Vorlage weiter unten hat für ihr Format Vorrang.",
+        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word- und PowerPoint-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
+        "brand": "Firma und Marke",
+        "brandHelp": "Wird in Diagrammen, Tabellen, PDFs und Webseiten und für den Platzhalter {{company}} verwendet. Farben und Schriften werden aus den Designs der Word- und PowerPoint-Vorlagen gelesen; legen Sie hier nur eine Farbe fest, wenn Sie sie überschreiben wollen.",
         "primaryColor": "Primärfarbe",
         "accentColor": "Akzentfarbe",
         "textColor": "Textfarbe",
         "headingFont": "Schrift für Überschriften",
-        "fontHelp": "„sans“, „serif“, eine hochgeladene Schrift oder eine Schrift, die auf Ihren Rechnern installiert ist (Word, PowerPoint).",
         "bodyFont": "Schrift für Fließtext",
-        "fontSize": "Textgröße (pt)",
         "companyName": "Firmenname",
-        "companyHelp": "Autor von Dokumenten ohne eigenen Autor und {company} in Kopf- und Fußzeilen.",
-        "fonts": "Schriften für PDFs",
-        "fontsHelp": "PDFs betten ihre Schriften ein. Laden Sie Ihre Hausschriften als .ttf oder .otf hoch (eine Datei je Schnitt) und verwenden Sie den Familiennamen oben. Word- und PowerPoint-Dateien nennen die Schrift nur; sie muss auf den Rechnern installiert sein, die sie öffnen. Prüfen Sie, ob Ihre Schriftlizenz das Einbetten erlaubt.",
-        "page": "Seite, Kopf- und Fußzeile",
-        "pageHelp": "Für PDF- und Word-Dokumente ohne Word-Vorlage. Platzhalter: {title}, {date}, {page}, {pages}, {company}. Eine leere Kopf- oder Fußzeile bedeutet: keine.",
-        "pageSize": "Seitenformat",
-        "notSet": "Nicht festgelegt",
-        "orientation": "Ausrichtung",
-        "portrait": "Hochformat",
-        "landscape": "Querformat",
+        "companyHelp": "Autor von Dokumenten ohne eigenen Autor, der Platzhalter {{company}} und die Fußzeile von PDFs.",
         "margins": "Ränder (pt)",
-        "marginsHelp": "Links, oben, rechts, unten. Mit Briefpapier den Text von Logo und Adressblock fernhalten.",
+        "marginsHelp": "Links, oben, rechts, unten, in Punkt. Sie halten den Text eines PDFs vom Seitenrand fern.",
         "marginLeft": "Links",
         "marginTop": "Oben",
         "marginRight": "Rechts",
         "marginBottom": "Unten",
-        "header": "Kopfzeile",
-        "footer": "Fußzeile",
-        "logoPosition": "Logo in der Kopfzeile",
-        "logoRight": "Rechts",
-        "logoLeft": "Links",
-        "logoNone": "Keins",
-        "logoWidth": "Logobreite (pt)",
-        "pageNumbers": "Seitenzahlen",
-        "coverLogo": "Logo auf Deckblättern",
-        "pdf": "PDF",
-        "pdfHelp": "Ein Briefpapier-PDF wird unter jede Seite gedruckt: seine erste Seite unter die erste Seite eines Dokuments, das Briefpapier für Folgeseiten (oder seine zweite Seite) unter die übrigen.",
-        "theme": "Grundgestaltung",
-        "word": "Word",
-        "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen und Seiteneinstellungen werden übernommen; der Inhalt wird an einem Absatz eingefügt, der nur {{content}} enthält, sonst nach dem Text der Vorlage. {{fields}} werden ausgefüllt.",
-        "powerpoint": "PowerPoint",
-        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, sodass Titel, Text, Schriften, Farben und Logos daraus stammen; Beispielfolien in der Datei werden nicht übernommen. Ohne Vorlage werden die Folien aus der Marke oben gestaltet.",
-        "aspectRatio": "Folienformat",
-        "aspectRatioHelp": "Ohne PowerPoint-Vorlage.",
-        "slideFooter": "Fußzeile der Folien",
-        "slideNumbers": "Foliennummern",
+        "word": "Word-Vorlage",
+        "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen (Logo, Briefpapier, Seitenzahlen), Seiteneinrichtung und ihr Design werden verwendet. Schreiben Sie {{placeholders}} hinein, wo Text eingesetzt werden soll.",
+        "powerpoint": "PowerPoint-Vorlage",
+        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen. Ohne Vorlage entstehen Folien in den Markenfarben.",
         "preview": "Vorschau",
         "previewHelp": "Beispieldokumente mit der gespeicherten Vorlage. Offene Änderungen werden vorher gespeichert.",
-        "themes": {
-          "default": "Standard",
-          "professional": "Professionell",
-          "minimal": "Minimal"
-        }
+        "marginsOwn": "Hier festgelegt.",
+        "marginsFromWord": "Ränder der Word-Vorlage verwenden",
+        "marginsDefault": "Standardränder verwenden",
+        "fields": "Felder",
+        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer."
       },
       "files": {
         "uploaded": "„{{name}}“ hochgeladen.",
-        "logo": "Logo",
-        "logoHelp": "PNG (mit Transparenz) oder JPEG, mindestens 600 Pixel breit.",
-        "logoPreview": "Logo-Vorschau",
-        "letterhead": "Briefpapier (erste Seite)",
-        "letterheadFollowing": "Briefpapier (Folgeseiten)",
         "wordTemplate": "Word-Vorlage",
         "powerpointTemplate": "PowerPoint-Vorlage",
         "none": "Keine Datei",
@@ -7952,22 +8415,21 @@
         "removeNamed": "{{name}} entfernen"
       },
       "title": "Dokumentvorlagen",
-      "fonts": {
-        "newFamily": "Neue Schriftfamilie",
-        "normal": "Normal",
-        "bold": "Fett",
-        "italics": "Kursiv",
-        "bolditalics": "Fett kursiv"
-      },
       "word": {
-        "placeholders": "Platzhalter: {{list}}",
-        "noPlaceholders": "Keine Platzhalter.",
-        "noHeadings": "Die Vorlage definiert Überschrift 1–3 nicht; Überschriften verwenden die Schriften und Farben ihres Designs."
+        "noHeadings": "Die Vorlage definiert Überschrift 1–3 nicht; Überschriften verwenden die Schriften und Farben ihres Designs.",
+        "contentHere": "Der Inhalt steht dort, wo die Vorlage {{content}} hat.",
+        "contentAfter": "Es gibt keinen Platzhalter {{content}}: Der Inhalt steht nach dem Text der Vorlage. Setzen Sie {{content}} in einen eigenen Absatz, um die Stelle zu wählen.",
+        "tocHere": "Ein Inhaltsverzeichnis steht dort, wo die Vorlage {{toc}} hat.",
+        "tocNone": "Kein Platzhalter {{toc}}: Ein gewünschtes Inhaltsverzeichnis steht am Anfang des Inhalts. Setzen Sie {{toc}} in einen eigenen Absatz, um die Stelle zu wählen.",
+        "builtIn": "Eingebaute Platzhalter: {{list}}",
+        "noBuiltIn": "Keine eingebauten Platzhalter.",
+        "fieldsFound": "Felder: {{list}}",
+        "noFields": "Keine eigenen Felder.",
+        "page": "Seite: {{width}} × {{height}} pt, {{layout}}.",
+        "landscape": "Querformat",
+        "portrait": "Hochformat"
       },
       "pptx": {
-        "layouts": "Layouts für jede Folienart",
-        "layoutsHelp": "Nach den Layouttypen gewählt; ändern Sie eine Wahl, wenn sie nicht passt. Folienformat: {{size}}.",
-        "automatic": "Automatisch ({{name}})",
         "kinds": {
           "title": "Titelfolie",
           "section": "Abschnitt",
@@ -7976,41 +8438,8 @@
           "titleOnly": "Nur Titel",
           "blank": "Leer"
         },
-        "slots": {
-          "title": "Textfelder",
-          "help": "Textplatzhalter Ihrer Layouts, die Folien neben Titel und Inhalt füllen können, zum Beispiel ein Label über dem Titel. Das Modell erfährt, welche Felder es gibt, wo sie sitzen und wie viel Text passt. Ein Platzhalter mit dem Namen \"Kicker\" oder \"Lead\" ist ohne weitere Einrichtung ein Feld.",
-          "foundIn": "gefunden in: {{layouts}}",
-          "placeholder": "Platzhalter in den Layouts",
-          "placeholderHelp": "Der Name des Platzhalters in PowerPoint (Ansicht → Auswahlbereich), ohne Beachtung der Groß-/Kleinschreibung.",
-          "ifMissing": "In einem Layout ohne dieses Feld",
-          "drop": "Text weglassen",
-          "text": "Erster Absatz des Folientextes",
-          "description": "Was hineingehört ({{language}})",
-          "descriptionHelp": "Das Modell liest dies, um zu wissen, was in das Feld gehört.",
-          "notFound": "Noch kein Layout hat einen Platzhalter mit diesem Namen. Speichern und die Vorlage hochladen oder den Namen prüfen.",
-          "remove": "Feld entfernen",
-          "newId": "ID des neuen Feldes",
-          "add": "Feld hinzufügen",
-          "newIdHelp": "Buchstaben und Ziffern, beginnend mit einem Buchstaben, etwa \"presenter\" oder \"chapter\".",
-          "suggestionsTitle": "In Ihrer Vorlage gefunden",
-          "suggestionsHelp": "Kleine Textplatzhalter mit eigenem Namen. Fügen Sie die hinzu, die Folien füllen können sollen.",
-          "suggestionDetail": "{{position}}, etwa {{chars}} Zeichen, in: {{layouts}}",
-          "addSuggestion": "Als Feld hinzufügen",
-          "positions": {
-            "above-title": "über dem Titel",
-            "below-title": "unter dem Titel",
-            "top-left": "oben links",
-            "top-centre": "oben mittig",
-            "top-right": "oben rechts",
-            "middle-left": "Mitte links",
-            "middle-centre": "Mitte",
-            "middle-right": "Mitte rechts",
-            "bottom-left": "unten links",
-            "bottom-centre": "unten mittig",
-            "bottom-right": "unten rechts"
-          },
-          "limit": "Höchstens {{max}} Felder."
-        }
+        "found": "{{count}} Layouts, Folienformat {{size}}. iHub wählt das Layout jeder Folienart selbst:",
+        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}."
       },
       "preview": {
         "show": "PDF-Seite anzeigen",
@@ -8020,11 +8449,9 @@
         "alt": "Erste Seite eines Beispiel-PDFs"
       },
       "parts": {
-        "logo": "Logo",
-        "fonts": "Schriften",
-        "letterhead": "Briefpapier",
         "word": "Word-Vorlage",
-        "powerpoint": "PowerPoint-Vorlage"
+        "powerpoint": "PowerPoint-Vorlage",
+        "fields": "{{count}} Felder"
       },
       "list": {
         "deleted": "„{{name}}“ gelöscht.",
@@ -8037,16 +8464,49 @@
         "deleteTitle": "Vorlage löschen",
         "deleteConfirm": "„{{name}}“ und ihre Dateien löschen? Apps, die sie verwenden, nutzen dann die Standardvorlage."
       },
-      "subtitle": "Ihr Corporate Design für die PDF-, Word- und PowerPoint-Dateien, die iHub erstellt: Farben, Schriften, Logo, Briefpapier und Ihre eigenen Word- und PowerPoint-Vorlagen. Die Standardvorlage gilt überall; eine App kann eine eigene Vorlage verwenden.",
+      "subtitle": "Ihr Corporate Design für die PDF-, Word- und PowerPoint-Dateien, die iHub erstellt: Ihre eigenen Word- und PowerPoint-Vorlagen, der Firmenname, die Markenfarben und die Felder Ihrer Dokumente. Die Standardvorlage gilt überall; eine App kann eine eigene Vorlage verwenden.",
       "errors": {
         "id": "1–64 Kleinbuchstaben, Ziffern und „-“, beginnend mit einem Buchstaben oder einer Ziffer.",
         "reservedId": "Diese ID ist reserviert; bitte eine andere wählen.",
         "name": "Geben Sie der Vorlage einen Namen.",
         "color": "Hexadezimale Farbe wie #e30613 verwenden.",
-        "slotPlaceholder": "Platzhalter für das Feld \"{{id}}\" angeben.",
-        "slotCount": "Höchstens {{max}} Felder.",
-        "slotPlaceholderLength": "Der Platzhaltername ist zu lang (höchstens {{max}} Zeichen).",
-        "slotDuplicate": "Ein anderes Feld verwendet diesen Platzhalter schon."
+        "margins": "Geben Sie alle vier Ränder an, zwischen {{min}} und {{max}} Punkt.",
+        "fieldCount": "Höchstens {{max}} Felder.",
+        "fieldOptionTwice": "Ein erlaubter Wert steht doppelt in der Liste.",
+        "fieldDefault": "Der Standardwert muss einer der erlaubten Werte sein."
+      },
+      "sources": {
+        "template": "Auf dieser Seite festgelegt",
+        "powerpoint": "Aus der PowerPoint-Vorlage",
+        "word": "Aus der Word-Vorlage",
+        "default": "Neutraler Standard"
+      },
+      "brand": {
+        "noColours": "Die Datei „{{file}}“ hat keine Designfarben, die sich übernehmen ließen.",
+        "taken": "Farben aus „{{file}}“ übernommen. Speichern Sie, um sie zu behalten.",
+        "takeFromPowerpoint": "Farben aus der PowerPoint-Vorlage übernehmen",
+        "takeFromWord": "Farben aus der Word-Vorlage übernehmen",
+        "palette": "Palette und Schriften",
+        "derivedHelp": "Aus den Vorlagen gelesen und dem Modell mitgeteilt; hier nicht änderbar. Diagramme nutzen die Palette. Angezeigt wird die gespeicherte Vorlage.",
+        "busy": "Die Farben werden noch aus der Datei gelesen. Speichern Sie gleich noch einmal."
+      },
+      "fields": {
+        "notInWord": "Die Word-Vorlage enthält den Platzhalter {{placeholder}} nicht mehr. Entfernen Sie das Feld oder fügen Sie den Platzhalter der Word-Vorlage hinzu.",
+        "label": "Bezeichnung",
+        "labelHelp": "Wonach die Nutzerin oder der Nutzer gefragt wird, zum Beispiel „Klassifizierung“.",
+        "description": "Beschreibung",
+        "descriptionHelp": "Wird dem Modell mitgeteilt, damit es weiß, was ins Feld gehört.",
+        "options": "Erlaubte Werte",
+        "optionsHelp": "Ein Wert pro Zeile. Leer: beliebiger Text ist erlaubt.",
+        "default": "Standardwert",
+        "required": "Pflichtfeld: Das Modell fragt nach, wenn kein Wert vorliegt",
+        "remove": "Feld entfernen",
+        "none": "Keine Felder. Ein {{example}} in der Word-Vorlage, das kein eingebauter Platzhalter ist, wird beim Hochladen der Vorlage zu einem Feld.",
+        "newName": "Neues Feld",
+        "add": "Feld hinzufügen",
+        "nameInvalid": "Zuerst ein Buchstabe, dann Buchstaben, Ziffern oder „_“ (bis zu 32 Zeichen).",
+        "nameBuiltIn": "„{{name}}“ ist ein eingebauter Platzhalter und kann kein Feld sein.",
+        "nameTaken": "Dieses Feld gibt es schon."
       }
     },
     "integrationReleases": {
@@ -8134,7 +8594,6 @@
       "inheritInstallation": "Freigabe: wie die Integration",
       "installationMode": "Vor einer Aktion fragen",
       "installationModeHelp": "Es gilt die strengste Einstellung aus Plattform-Standard, dieser Einstellung, der Aktion und der App. Eine Wirkung, die nur der Server selbst angibt, zählt nicht als Lesen.",
-      "saveApproval": "Freigabe speichern",
       "installationSaved": "Freigabe-Einstellungen gespeichert.",
       "newOrChangedMode": "Neue oder geänderte Aktionen",
       "newOrChangedDefault": "Immer fragen (Standard)",
@@ -8295,7 +8754,6 @@
         "remove": "Zeile {{n}} entfernen",
         "value": "Wert"
       },
-      "save": "Speichern",
       "saved": "Integration „{{id}}“ gespeichert.",
       "script": {
         "help": "Ein ES-Modul, keine Importe aus seinem Ordner. export default { actions: { <name>: { run: async (args, ctx) => … } } }. ctx.values enthält die Installationswerte, ctx.user den Aufrufer, ctx.runToolScript(script, { method }) führt eines der Tool-Skripte von iHub aus. Die Aktionen (Beschreibung, Parameter) deklarieren Sie im nächsten Schritt.",
@@ -8359,7 +8817,7 @@
       "modelColumn": "Modell",
       "unknownModel": "Modell nicht gefunden",
       "otherModels": "Alle anderen Modelle",
-      "otherModelsHint": "Jedes Modell ohne eigenen Eintrag oben",
+      "otherModelsHint": "Jedes Modell ohne eigenes Limit",
       "placeholderCeiling": "max. {{limit}}",
       "placeholderNoLimit": "kein Limit",
       "noEffectModel": "Ohne Wirkung – das Modell erlaubt höchstens {{limit}}",
@@ -8387,7 +8845,17 @@
         "dayShort": "Täglich",
         "weekShort": "Wöchentlich",
         "monthShort": "Monatlich"
-      }
+      },
+      "removeLimit": "Limit entfernen: {{name}}",
+      "addLabel": "Limit hinzufügen",
+      "addPlaceholder": "Limit hinzufügen…",
+      "addGeneral": "Allgemein",
+      "addModel": "Pro Modell",
+      "addAllModels": "Alle Modelle zusammen",
+      "addFileStorage": "Dateispeicher",
+      "nothingToAdd": "Alle Limits sind hinzugefügt.",
+      "emptyGroup": "Für diese Gruppe sind keine Limits gesetzt.",
+      "emptyUser": "Es sind keine persönlichen Limits gesetzt."
     },
     "unsavedChanges": {
       "title": "Ohne Speichern verlassen?",
@@ -8424,7 +8892,15 @@
       "resultCount_other": "{{count}} Treffer",
       "collapseAll": "Alle zuklappen",
       "expandAll": "Alle aufklappen",
-      "tableLabel": "Tabelle"
+      "tableLabel": "Tabelle",
+      "helpLink": "Hilfe: {{topic}}",
+      "helpTopics": {
+        "models": "Modelle einrichten",
+        "providers": "Einen Anbieter verbinden",
+        "apps": "Die erste App erstellen",
+        "prompts": "Prompts verwalten",
+        "access": "Wer Apps, Modelle und Prompts nutzen darf"
+      }
     },
     "aiDisclosure": {
       "title": "KI-Hinweis",
@@ -8728,7 +9204,6 @@
         "timeout": "Zeitlimit des Detektors",
         "milliseconds": "Millisekunden",
         "timeoutHelp": "Wie lange auf den Detektor eines Modells gewartet wird. Zwischen 1000 und 120000.",
-        "discard": "Änderungen verwerfen",
         "saved": "Einstellungen gespeichert. Sie gelten sofort; ein Neustart ist nicht nötig.",
         "saveError": "Die Einstellungen wurden nicht gespeichert.",
         "fixErrors": "Korrigieren Sie die markierten Felder und speichern Sie erneut.",
@@ -8957,6 +9432,22 @@
         "disableMessage_other": "{{count}} von {{total}} {{items}} sind derzeit aktiviert und werden deaktiviert. Benutzer verlieren sofort den Zugriff:",
         "nothingToEnable": "Alle {{total}} {{items}} sind bereits aktiviert.",
         "nothingToDisable": "Alle {{total}} {{items}} sind bereits deaktiviert."
+      },
+      "dependants": {
+        "modelMessage": "Das Modell wird für alle Benutzer entfernt. Eine Kopie bleibt im Änderungsverlauf: Öffnen Sie {{path}} erneut, um es wiederherzustellen.",
+        "appMessage": "Die App wird für alle Benutzer entfernt. Eine Kopie bleibt im Änderungsverlauf: Öffnen Sie {{path}} erneut, um sie wiederherzustellen.",
+        "checkFailed": "Es konnte nicht geprüft werden, was den Eintrag verwendet. Apps, Workflows, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "modelApps": "Apps, die es nennen (sie antworten dann mit einem anderen Modell): {{names}}",
+        "modelWorkflows": "Workflows, die es nennen: {{names}}",
+        "modelAgents": "Agenten, die es nennen: {{names}}",
+        "modelGroups": "Gruppen, die es namentlich freigeben: {{names}}",
+        "defaultMoves": "Es ist das Standardmodell. „{{name}}“ wird zum Standardmodell.",
+        "defaultNone": "Es ist das Standardmodell, und kein anderes aktiviertes Chat-Modell kann übernehmen. Apps ohne eigenes Modell haben keines, bis Sie eines aktivieren.",
+        "appPrompts": "Prompts, die sich in ihr öffnen: {{names}}",
+        "appTools": "Apps, die sie als Tool aufrufen: {{names}}",
+        "appChildren": "Apps, die von ihr erben: {{names}}",
+        "appWorkflows": "Workflows, die sie aufrufen: {{names}}",
+        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}"
       }
     },
     "backup": {
@@ -9168,7 +9659,6 @@
       "remove": "Entfernen",
       "promptTitle": "Titel",
       "promptMessage": "Nachricht",
-      "save": "Speichern",
       "setupTitle": "Anleitung zur Verteilung",
       "step1": "Laden Sie den Erweiterungsordner unter /browser-extension in Chrome über chrome://extensions → Entwicklermodus → Entpackte Erweiterung laden, oder packen Sie die Erweiterung und verteilen Sie sie über den Chrome Web Store.",
       "step2": "Kopieren Sie die von Chrome vergebene Erweiterungs-ID, fügen Sie sie oben zur Liste „Erweiterungs-IDs“ hinzu und speichern Sie.",
@@ -9193,9 +9683,7 @@
       "methods": "Erlaubte Methoden",
       "methodsDesc": "Kommagetrennte Liste der erlaubten HTTP-Methoden.",
       "allowedHeaders": "Erlaubte Header",
-      "allowedHeadersDesc": "Kommagetrennte Liste der HTTP-Request-Header, die Clients senden dürfen.",
-      "saving": "Wird gespeichert…",
-      "save": "Konfiguration speichern"
+      "allowedHeadersDesc": "Kommagetrennte Liste der HTTP-Request-Header, die Clients senden dürfen."
     },
     "artifacts": {
       "hosts": {
@@ -9254,7 +9742,44 @@
     "formErrors": {
       "title": "Bitte beheben Sie die folgenden Fehler",
       "count_one": "({{count}} Fehler)",
-      "count_other": "({{count}} Fehler)"
+      "count_other": "({{count}} Fehler)",
+      "rule": {
+        "required": "Füllen Sie dieses Feld aus.",
+        "choose": "Wählen Sie einen Wert aus.",
+        "minLength": "Geben Sie mindestens {{min}} Zeichen ein.",
+        "maxLength": "Höchstens {{max}} Zeichen.",
+        "minimum": "Geben Sie eine Zahl ab {{limit}} ein.",
+        "maximum": "Geben Sie eine Zahl bis {{limit}} ein.",
+        "exclusiveMinimum": "Geben Sie eine Zahl größer als {{limit}} ein.",
+        "exclusiveMaximum": "Geben Sie eine Zahl kleiner als {{limit}} ein.",
+        "number": "Geben Sie eine Zahl ein.",
+        "integer": "Geben Sie eine ganze Zahl ein.",
+        "pattern": "Dieser Wert hat nicht das richtige Format.",
+        "uri": "Geben Sie eine vollständige Webadresse ein, zum Beispiel https://example.com.",
+        "email": "Geben Sie eine gültige E-Mail-Adresse ein.",
+        "enum": "Wählen Sie einen der angebotenen Werte aus.",
+        "uniqueItems": "Entfernen Sie die doppelten Einträge.",
+        "additionalProperties": "Diese Einstellung wird hier nicht unterstützt. Entfernen Sie sie im JSON-Editor.",
+        "languageText": "Geben Sie für diese Sprache einen Text ein oder entfernen Sie die Sprache.",
+        "invalid": "Prüfen Sie diesen Wert."
+      },
+      "field": {
+        "idRequired": "Geben Sie eine ID ein.",
+        "idFormat": "Verwenden Sie nur Kleinbuchstaben, Ziffern, Punkte, Unterstriche und Bindestriche.",
+        "idTaken": "Diese ID ist bereits vergeben.",
+        "groupIdFormat": "Verwenden Sie nur Buchstaben, Ziffern, Punkte, Unterstriche und Bindestriche.",
+        "nameRequired": "Geben Sie einen Namen ein.",
+        "descriptionRequired": "Geben Sie eine Beschreibung ein.",
+        "modelIdRequired": "Geben Sie die Modell-ID ein, die der Anbieter verwendet.",
+        "providerRequired": "Wählen Sie einen Anbieter aus.",
+        "urlRequired": "Geben Sie die API-URL ein.",
+        "promptRequired": "Geben Sie den Prompt-Text ein.",
+        "usernameRequired": "Geben Sie einen Benutzernamen ein.",
+        "usernameFormat": "Verwenden Sie nur Buchstaben, Ziffern, Punkte, Unterstriche und Bindestriche.",
+        "passwordRequired": "Geben Sie ein Passwort ein.",
+        "passwordMinLength": "Geben Sie ein Passwort mit mindestens {{min}} Zeichen ein.",
+        "passwordMismatch": "Geben Sie dasselbe Passwort noch einmal ein."
+      }
     },
     "resourceSelector": {
       "placeholder": "Suchen und auswählen...",
@@ -9349,7 +9874,11 @@
         "choose": "Auswählen…",
         "noInstallations": "Es ist kein angebundenes System installiert.",
         "noActions": "Keine Funktionen",
-        "unblock": "Wieder einschalten"
+        "unblock": "Wieder einschalten",
+        "invalidMaxApps": "Geben Sie eine ganze Zahl für das Limit an Apps pro Benutzer ein (0 bedeutet kein Limit).",
+        "pageReads": "Höchstzahl der Seiten, die eine App pro Antwort öffnen darf",
+        "pageReadsHelp": "Gilt, wo die Websuche erlaubt ist: Autorinnen und Autoren können festlegen, wie viele Seiten die App für eine Antwort öffnet, höchstens bis zu dieser Zahl. Der Standard der Plattform ist 5.",
+        "invalidPageReads": "Geben Sie eine ganze Zahl von 1 bis 50 ein."
       },
       "groups": {
         "userApps": "Persönliche Apps",
@@ -9365,7 +9894,8 @@
       },
       "capability": {
         "model": "Ein gewähltes KI-Modell",
-        "upload": "Dateien"
+        "upload": "Dateien",
+        "projects": "Projekte"
       },
       "empty": "Noch keine persönlichen Apps.",
       "noMatch": "Keine persönliche App passt.",
@@ -9566,6 +10096,133 @@
     },
     "integrationPages": {
       "oauthClientId": "OAuth-Client-ID:"
+    },
+    "access": {
+      "items": {
+        "apps": "Apps",
+        "models": "Modelle",
+        "prompts": "Prompts",
+        "skills": "Skills",
+        "workflows": "Workflows"
+      },
+      "explain": {
+        "heading": "Freigegeben über „alle {{items}}“:",
+        "ownWildcard": "Alle in {{group}} sehen dies über „alle {{items}}“.",
+        "inheritedWildcard": "Alle in {{group}} sehen dies über „alle {{items}}“ (geerbt von {{source}}: {{chain}}).",
+        "ownExplicit": "{{group}} ist dies namentlich freigegeben.",
+        "inheritedExplicit": "Alle in {{group}} erhalten dies namentlich von {{source}} ({{chain}}).",
+        "ownDefault": "{{group}} erhält dies als Standardmodell („Standardmodell“ in der Modellliste).",
+        "inheritedDefault": "Alle in {{group}} erhalten dies als Standardmodell, über „Standardmodell“ von {{source}} ({{chain}})."
+      },
+      "card": {
+        "title": "Wer dieses Modell verwenden darf",
+        "description": "Welche Gruppen das Modell verwenden dürfen und warum. Gruppenlisten werden unter Gruppen bearbeitet; „Zugriff einschränken“ nimmt das Modell aus Gruppen heraus, die alle Modelle freigeben.",
+        "loading": "Zugriff wird geladen…",
+        "loadError": "Der Zugriff konnte nicht geladen werden.",
+        "audienceEveryone": "Alle dürfen dies verwenden, auch nicht angemeldete Personen.",
+        "audienceSignedIn": "Alle angemeldeten Benutzer dürfen dies verwenden.",
+        "audienceAnonymous": "Nicht angemeldete Personen dürfen dies verwenden. Gruppen: {{groups}}",
+        "audienceGroups": "Nur diese Gruppen dürfen dies verwenden: {{groups}}.",
+        "audienceNone": "Keine Gruppe darf dies verwenden."
+      },
+      "tools": {
+        "checkTitle": "Zugriffsprüfung",
+        "title": "Zugriff einschränken und prüfen"
+      },
+      "check": {
+        "title": "Warum sieht jemand dies nicht?",
+        "descriptionGroupsOnly": "Wählen Sie eine der Gruppen, die Sie verwalten. Die Prüfung wendet dieselben Regeln an wie der Server, wenn er Apps für ihre Mitglieder auflistet.",
+        "description": "Wählen Sie eine Gruppe oder einen Benutzer. Die Prüfung wendet dieselben Regeln an wie der Server, wenn er Apps und Modelle für sie auflistet.",
+        "subjectLegend": "Prüfen für",
+        "byGroup": "Eine Gruppe",
+        "byUser": "Einen Benutzer",
+        "groupLabel": "Gruppe",
+        "userLabel": "Benutzer",
+        "userPlaceholder": "Benutzername, E-Mail oder Benutzer-ID",
+        "run": "Zugriff prüfen",
+        "error": "Die Prüfung konnte nicht ausgeführt werden.",
+        "subjectGroups": "Geprüft mit den Gruppen: {{groups}}",
+        "identityProviderNote": "Dieser Benutzer meldet sich über einen Identitätsanbieter an. Gruppen, die dieser bei der Anmeldung sendet, sind hier nicht bekannt; geprüft wurden nur die in iHub gespeicherten Gruppen.",
+        "verdict": {
+          "availableGroup": "Mitglieder von {{name}} dürfen dies verwenden.",
+          "unavailableGroup": "Mitglieder von {{name}} dürfen dies nicht verwenden.",
+          "availableUser": "{{name}} darf dies verwenden.",
+          "unavailableUser": "{{name}} darf dies nicht verwenden.",
+          "availableAnonymous": "Nicht angemeldete Personen dürfen dies verwenden.",
+          "unavailableAnonymous": "Nicht angemeldete Personen dürfen dies nicht verwenden."
+        },
+        "reasons": {
+          "anonymousAccessOff": "Der anonyme Zugriff ist ausgeschaltet, nicht angemeldete Personen sehen also nichts.",
+          "userInactive": "Das Konto ist deaktiviert.",
+          "itemEnabled": "Es ist aktiviert.",
+          "itemDisabled": "Es ist deaktiviert: Niemand sieht es, bis es aktiviert wird.",
+          "featureOn": "Erforderliche Funktionen sind eingeschaltet: {{features}}.",
+          "featureOff": "Die erforderliche Funktion „{{feature}}“ ist ausgeschaltet (Funktionen).",
+          "integrationOff": "Eine benötigte Integration ist ausgeschaltet: {{integrations}}.",
+          "granted": "Eine Gruppe gibt es frei:",
+          "notGranted": "Keine ihrer Gruppen gibt es frei, weder namentlich noch über „alle“.",
+          "modelsAvailable": "Modelle, die sie damit verwenden dürfen: {{models}}.",
+          "noUsableModel": "Es bleibt kein Modell übrig, das sie damit verwenden dürfen:",
+          "preferredModelUnavailable": "Das bevorzugte Modell {{model}} steht ihnen nicht zur Verfügung; ein anderes Modell wird verwendet."
+        },
+        "modelCause": {
+          "missing": "{{model}} ist nicht eingerichtet.",
+          "disabled": "{{model}} ist deaktiviert.",
+          "notAllowedForApp": "{{model}} ist für diese App nicht zugelassen oder hat eine Fähigkeit nicht, die die App braucht.",
+          "notGranted": "{{model}} ist ihren Gruppen nicht freigegeben."
+        },
+        "noModelsConfigured": "Es ist kein Chat-Modell eingerichtet."
+      },
+      "restrict": {
+        "open": "Zugriff einschränken…",
+        "openHelp": "Gruppen, die alle {{items}} freigeben, umfassen auch dieses Element. Beim Einschränken wird „alle“ in diesen Gruppen durch eine explizite Liste ersetzt.",
+        "title": "Einschränken, wer {{name}} verwenden darf",
+        "intro": "Diese Gruppen sehen über „alle {{items}}“ jedes Element. Um ihnen {{name}} zu entziehen, wird „alle“ durch eine Liste aller aktuellen Elemente außer diesem ersetzt.",
+        "convertLegend": "Gruppen, die alle {{items}} freigeben",
+        "convertRow": "„alle {{items}}“ wird zu einer Liste mit {{count}} {{items}}",
+        "keepRow": "Behält „alle {{items}}“ und sieht dies weiterhin",
+        "passesTo": "Weitergegeben an: {{groups}}",
+        "grantLegend": "Danach namentlich freigeben für (optional)",
+        "grantHelp": "Diese Gruppen dürfen {{name}} nach der Änderung verwenden, unabhängig von der Auswahl oben.",
+        "previewTitle": "Nach der Änderung",
+        "previewLoading": "Änderung wird berechnet…",
+        "keeps": "Dürfen es verwenden: {{groups}}",
+        "keepsNone": "Keine Gruppe darf es verwenden.",
+        "loses": "Dürfen es nicht mehr verwenden: {{groups}}",
+        "stillEveryone": "Alle angemeldeten Benutzer dürfen es weiterhin verwenden:",
+        "newItemsWarning": "Neue {{items}}, die Sie später hinzufügen, erscheinen in den umgestellten Gruppen nicht mehr automatisch. Fügen Sie sie diesen Gruppen beim Anlegen hinzu. Die Änderung wird im Verlauf jeder Gruppe festgehalten.",
+        "error": "Der Zugriff konnte nicht eingeschränkt werden.",
+        "apply": "Zugriff einschränken",
+        "stillDefaultModel": "{{name}} ist das Standardmodell, und {{groups}} geben „Standardmodell“ frei: Sie verwenden es weiterhin. Entfernen Sie diesen Eintrag in den Gruppeneinstellungen oder legen Sie ein anderes Modell als Standard fest."
+      }
+    },
+    "connectionErrors": {
+      "facts": {
+        "status": "HTTP {{status}}",
+        "host": "Host: {{host}}",
+        "code": "Code: {{code}}"
+      },
+      "openSslSettings": "SSL-/TLS-Einstellungen öffnen",
+      "remediation": {
+        "certificateUntrusted": "Der iHub-Server vertraut dem TLS-Zertifikat dieses Endpunkts nicht. Das ist typisch für eine private CA oder ein selbstsigniertes Zertifikat. Tragen Sie den Host in die Domain-Whitelist ein und aktivieren Sie „Ungültige SSL-Zertifikate ignorieren“.",
+        "serverError": "Der Endpunkt selbst ist fehlgeschlagen. Prüfen Sie Status und Logs des Dienstes (oder eines vorgeschalteten Proxys) und versuchen Sie es erneut. Die Konfiguration in iHub ist vermutlich korrekt.",
+        "authenticationFailed": "Der Endpunkt hat den API-Schlüssel abgelehnt. Prüfen Sie den Schlüssel beim Modell oder bei seinem Anbieter.",
+        "accessDenied": "Der Endpunkt hat den API-Schlüssel angenommen, erlaubt diese Anfrage aber nicht. Prüfen Sie die Berechtigungen des Schlüssels und welche Modelle das Konto nutzen darf.",
+        "apiKeyRequired": "Der Endpunkt verlangt einen API-Schlüssel, es ist aber keiner hinterlegt. Tragen Sie den Schlüssel beim Anbieter oder beim Modell ein und versuchen Sie es erneut.",
+        "apiKeyNotConfigured": "Es ist kein API-Schlüssel hinterlegt. Tragen Sie einen beim Modell oder bei seinem Anbieter ein oder setzen Sie die Umgebungsvariable.",
+        "apiKeyUndecryptable": "Der gespeicherte API-Schlüssel wurde mit einem anderen Verschlüsselungsschlüssel gespeichert. Geben Sie den Schlüssel erneut ein.",
+        "wrongPath": "Unter dieser URL wurde nichts gefunden. Prüfen Sie den Pfad (er endet meist auf /v1/chat/completions) und die Modell-ID.",
+        "listNotFound": "Unter dieser URL wurde keine Modellliste gefunden. Prüfen Sie den Pfad: Er endet meist auf /v1 oder /v1/models.",
+        "connectionRefused": "Unter diesem Host und Port nimmt nichts Verbindungen an. Prüfen Sie den Port in der URL und ob der Dienst läuft.",
+        "hostNotFound": "Der Hostname konnte nicht aufgelöst werden. Prüfen Sie die Schreibweise der URL oder die DNS- und Proxy-Einstellungen des iHub-Servers.",
+        "timeout": "Der Endpunkt hat nicht rechtzeitig geantwortet. Prüfen Sie die URL, ob der Dienst läuft und ob der iHub-Server ihn erreicht (Firewall, VPN, Proxy).",
+        "requestTimeout": "Der Dienst hat zu lange für die Antwort gebraucht. Versuchen Sie es erneut oder prüfen Sie die Auslastung des Dienstes.",
+        "networkError": "Die Verbindung ist fehlgeschlagen. Prüfen Sie, ob der iHub-Server den Host erreicht (Firewall, VPN, ausgehender Proxy).",
+        "rateLimitExceeded": "Der Endpunkt begrenzt die Anfragen. Warten Sie einen Moment und versuchen Sie es erneut."
+      }
+    },
+    "restoreDeleted": {
+      "action": "Aus dem Verlauf wiederherstellen"
     }
   },
   "cloudStorage": {
@@ -11420,7 +12077,8 @@
       "shared": "Mit mir geteilt",
       "skills": "Skills",
       "mySkills": "Meine Skills",
-      "sharedSkills": "Geteilte Skills"
+      "sharedSkills": "Geteilte Skills",
+      "serverSkills": "Skills verbundener Server"
     },
     "history": {
       "current": "aktuell",
@@ -11874,7 +12532,7 @@
       "ABORTED": "Der Lauf wurde angehalten",
       "APP_NOT_ACCESSIBLE": "Sie haben keinen Zugriff mehr auf die App dieser Aufgabe",
       "APP_NOT_AVAILABLE": "Die App dieser Aufgabe existiert nicht mehr oder ist deaktiviert",
-      "APPROVAL_REJECTED": "Sie haben das Werkzeug abgelehnt, das dieser Lauf brauchte",
+      "APPROVAL_REJECTED": "Sie haben das Tool abgelehnt, das dieser Lauf brauchte",
       "APPROVAL_TIMED_OUT": "Die Freigabe wurde nicht rechtzeitig beantwortet",
       "AUTHENTICATION_REQUIRED": "Geplante Aufgaben benötigen einen angemeldeten Benutzer",
       "AWAITING_APPROVAL": "Wartet auf Ihre Freigabe",
@@ -11899,7 +12557,7 @@
       "TASK_NOT_ACTIVE": "Die Aufgabe war nicht mehr aktiv, als der Lauf fällig war",
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
-      "TOOL_NOT_AVAILABLE": "Die App bietet ein Werkzeug dieser Aufgabe nicht mehr an"
+      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {
       "title": "Gedächtnis",
@@ -11993,7 +12651,7 @@
         },
         "relevant": {
           "label": "Beste Textstellen",
-          "description": "Die angehefteten Dokumente und die besten Abschnitte zur Frage aus allen Dokumenten. Spart einen Werkzeugaufruf; für große Projekte und Modelle, die Werkzeuge schlecht aufrufen."
+          "description": "Die angehefteten Dokumente und die besten Abschnitte zur Frage aus allen Dokumenten. Spart einen Tool-Aufruf; für große Projekte und Modelle, die Tools schlecht aufrufen."
         },
         "tools": {
           "label": "Bei Bedarf nachschlagen",
@@ -12112,7 +12770,9 @@
       "linkFromAppsDetail": "Gehört zu einer Ihrer Apps",
       "nothingToAdd": "Diese Art von Eintrag ist hier nicht verfügbar.",
       "ifinderProfile": "Suchen in",
-      "crawlOtherHosts": "Dateien auf anderen Websites einbeziehen"
+      "crawlOtherHosts": "Dateien auf anderen Websites einbeziehen",
+      "archiveHint": "Ein ZIP-Archiv wird entpackt: Jede unterstützte Datei darin wird ein Dokument.",
+      "recognitionHint": "Der Text von Bildern und gescannten PDF-Seiten wird beim Hinzufügen erkannt: Die Seiten werden dazu an den Anbieter des Texterkennungsmodells gesendet."
     },
     "chatBar": {
       "inProject": "Im Projekt: {{name}}",
@@ -12187,7 +12847,8 @@
       "ifinderWritePartial": "iFinder meldete einen Fehler, nachdem ein Teil der Änderung durchgelaufen war: {{done}} erledigt, {{not}} nicht. Laden Sie die Collection neu und versuchen Sie es erneut.",
       "ifinderWriteNone": "iFinder meldete einen Fehler, es wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
       "ifinderWriteUnknown": "iFinder hat nicht geantwortet, es ist daher nicht bekannt, ob die Änderung durchgelaufen ist. Laden Sie die Collection neu, um es zu sehen.",
-      "kindNotAllowed": "Eine Smart Collection aus iFinder enthält nur iFinder-Dokumente."
+      "kindNotAllowed": "Eine Smart Collection aus iFinder enthält nur iFinder-Dokumente.",
+      "downloadNotSaved": "Die Datei ist angekommen, aber der Browser hat sie nicht gespeichert. Bitte versuchen Sie es erneut."
     },
     "form": {
       "description": "Beschreibung",
@@ -12215,7 +12876,9 @@
         "transfer": "Verschieben oder kopieren nach…",
         "openInIFinder": "In iFinder öffnen",
         "edit": "Bearbeiten",
-        "schedule": "Aktualisierung"
+        "schedule": "Aktualisierung",
+        "downloadOriginal": "Original herunterladen",
+        "useInApp": "In App verwenden…"
       },
       "add": "Dokumente hinzufügen",
       "columns": {
@@ -12234,7 +12897,10 @@
         "scanRejected": "Vom Virenscanner abgelehnt.",
         "sourceForbidden": "Verbinden Sie die Integration erneut; das Dokument konnte mit Ihrem Konto nicht gelesen werden.",
         "sourceGone": "Das Quelldokument wurde entfernt.",
-        "unsupportedType": "Dieser Dateityp wird nicht unterstützt."
+        "unsupportedType": "Dieser Dateityp wird nicht unterstützt.",
+        "ocrUnavailable": "Die Texterkennung ist gerade nicht verfügbar, daher konnte der Text dieses Bildes oder Scans nicht gelesen werden. Wenden Sie sich an einen Administrator oder laden Sie eine Datei mit Textebene hoch.",
+        "ocrFailed": "Der Text dieses Bildes oder Scans konnte nicht erkannt werden. Laden Sie die Datei später erneut hoch.",
+        "ocrNoText": "In diesem Bild oder Scan wurde kein Text gefunden."
       },
       "full": "Dieses Projekt enthält so viele Elemente wie erlaubt.",
       "pinItem": "{{name}} anheften",
@@ -12348,7 +13014,10 @@
       "pickedFrom": "Ausgewählt aus {{site}}",
       "snapshot": "Text vom {{date}}",
       "uploaded": "Hochgeladen",
-      "linkedFrom": "Verknüpft aus {{project}}"
+      "linkedFrom": "Verknüpft aus {{project}}",
+      "fromArchive": "Aus {{archive}}",
+      "fromChat": "Aus einem Chat",
+      "fromShare": "Aus einer geteilten Datei"
     },
     "roles": {
       "admin": "Aus einer App",
@@ -12481,12 +13150,10 @@
       "dialogTitle": "Projektkatalog",
       "dialogHint": "Projekte, die ihre Besitzer oder die Administratoren für alle veröffentlicht haben: Fügen Sie eines zu Ihren Projekten hinzu, um es in Ihren Chats zu nutzen. Wer es veröffentlicht hat, hält es aktuell.",
       "search": "Katalog durchsuchen",
-      "noMatches": "Kein veröffentlichtes Projekt passt.",
       "empty": "Noch nichts veröffentlicht.",
       "byOwner": "Von {{name}}",
       "byAdmins": "Von den Administratoren",
       "inYourList": "In Ihren Projekten",
-      "removeNamed": "{{name}} aus meinen Projekten entfernen",
       "addNamed": "{{name}} zu meinen Projekten hinzufügen",
       "added": "Hinzugefügt",
       "addShort": "Hinzufügen",
@@ -12494,12 +13161,26 @@
       "publishedOffHint": "Veröffentlicht, aber der Katalog ist ausgeschaltet: Niemand findet oder nutzt es über den Katalog, bis ein Administrator ihn wieder einschaltet.",
       "adminAddedHint": "Sie haben dieses Projekt zu Ihren Projekten hinzugefügt; die Administratoren halten es aktuell. „Neuer Chat“ startet einen Chat mit angehängtem Projekt, und die Chat-Eingabe bietet es an.",
       "adminNotAddedHint": "Die Administratoren haben dieses Projekt für alle bereitgestellt. Fügen Sie es zu Ihren Projekten hinzu, um es in Ihrer Liste und in der Chat-Eingabe zu finden.",
-      "publishedTitle": "Veröffentlichte Projekte",
-      "collectionsTitle": "Ihre iFinder Smart Collections",
       "collectionsHint": "Fügen Sie eine Collection zu Ihren Projekten hinzu, um mit ihr zu chatten, mit eigener Standard-App und eigenen Anweisungen. Ihre Dokumente bleiben in iFinder.",
       "collectionsUnavailable": "iFinder ist nicht erreichbar, daher fehlen Ihre Smart Collections in dieser Liste.",
-      "noCollectionMatches": "Keine Smart Collection passt.",
-      "noCollections": "Sie haben keine Smart Collections in iFinder."
+      "noCollections": "Sie haben keine Smart Collections in iFinder.",
+      "addedRemoveNamed": "Hinzugefügt: {{name}} aus meinen Projekten entfernen",
+      "resultCount_one": "{{count}} Ergebnis",
+      "resultCount_other": "{{count}} Ergebnisse",
+      "filterLabel": "Anzeigen",
+      "howItWorks": "So funktioniert das Hinzufügen",
+      "noMatchesQuery": "Nichts passt zu „{{query}}“.",
+      "noMatchesFilter": "Nichts passt zu diesem Filter.",
+      "clearFilters": "Suche und Filter zurücksetzen",
+      "emptyAll": "Noch nichts veröffentlicht, und Sie haben keine Smart Collections in iFinder.",
+      "chips": {
+        "all": "Alle",
+        "admin": "Administratoren",
+        "colleagues": "Kollegen",
+        "ifinder": "iFinder",
+        "yours": "Eigene"
+      },
+      "collectionsLoading": "Ihre iFinder Smart Collections werden geladen…"
     },
     "picker": {
       "search": "Projekte durchsuchen",
@@ -12580,6 +13261,37 @@
       "refreshingNotice_other": "{{count}} veraltete Dokumente werden aktualisiert. Antworten verwenden bis dahin den gespeicherten Text.",
       "outdatedNotice_one": "{{count}} Dokument ist veraltet. Es wird aktualisiert, sobald das Projekt das nächste Mal in einem Chat oder einer Suche genutzt wird; Antworten verwenden bis dahin den gespeicherten Text.",
       "outdatedNotice_other": "{{count}} Dokumente sind veraltet. Sie werden aktualisiert, sobald das Projekt das nächste Mal in einem Chat oder einer Suche genutzt wird; Antworten verwenden bis dahin den gespeicherten Text."
+    },
+    "import": {
+      "title": "In Projekt kopieren",
+      "subtitle": "Eine Kopie von „{{name}}“ wird dem Projekt als Dokument hinzugefügt. Sie bleibt dort, auch wenn dieser Chat gelöscht wird.",
+      "loading": "Ihre Projekte werden geladen…",
+      "noProjects": "Sie haben kein Projekt, dem Sie Dokumente hinzufügen können. Bitten Sie den Eigentümer eines Projekts, Sie zum Bearbeiter zu machen.",
+      "choose": "Projekt",
+      "newProject": "Neues Projekt",
+      "newProjectName": "Name des neuen Projekts",
+      "newProjectHint": "Es bleibt privat, bis Sie es teilen.",
+      "nameRequired": "Geben Sie einen Namen für das neue Projekt ein.",
+      "nameTooLong": "Der Name ist zu lang.",
+      "whoSees": "Wer es sieht: {{audience}}",
+      "skippedEntry": "{{name}}: {{reason}}",
+      "copying": "Wird kopiert…",
+      "submit": "Kopieren",
+      "addedTo_one": "{{count}} Dokument zu {{project}} hinzugefügt.",
+      "addedTo_other": "{{count}} Dokumente zu {{project}} hinzugefügt.",
+      "added_one": "{{count}} Dokument hinzugefügt.",
+      "added_other": "{{count}} Dokumente hinzugefügt.",
+      "skipped_one": "{{count}} übersprungen:",
+      "skipped_other": "{{count}} übersprungen:",
+      "openProject": "Projekt öffnen",
+      "audience": {
+        "everyone": "Alle angemeldeten Personen",
+        "catalog": "Alle angemeldeten Personen (im Katalog veröffentlicht)",
+        "members_one": "Geteilt mit {{count}} Person oder Gruppe",
+        "members_other": "Geteilt mit {{count}} Personen oder Gruppen",
+        "private": "Nur Sie"
+      },
+      "doneTitle": "In das Projekt kopiert"
     }
   },
   "integrationScopes": {
@@ -12688,7 +13400,9 @@
     "pageNotFound": "Diese Datei wurde nicht gefunden.",
     "promptRequest": "Das Artefakt möchte im Chat fragen:",
     "promptSend": "Senden",
-    "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist."
+    "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist.",
+    "useInApp": "In App verwenden…",
+    "copyToProject": "In Projekt kopieren…"
   },
   "chatFiles": {
     "deleted": "{{name}} wurde gelöscht.",
@@ -12791,6 +13505,8 @@
     }
   },
   "apiErrors": {
+    "EMBED_SIGN_IN_DISABLED": "Die Anmeldung innerhalb einer anderen Website ist nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
+    "EMBED_CODE_INVALID": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
     "INTERNAL_ERROR": "Es ist ein unerwarteter Fehler aufgetreten. Bitte versuchen Sie es später erneut.",
     "BAD_REQUEST": "Die Anfrage ist ungültig.",
     "VALIDATION_FAILED": "Einige der eingegebenen Daten sind ungültig.",
@@ -12946,6 +13662,12 @@
     "INVALID_REASON": "Die Begründung muss ein Text sein.",
     "REASON_TOO_LONG": "Die Begründung ist zu lang.",
     "INTEGRATION_NOT_FOUND": "Die Integration wurde nicht gefunden.",
+    "SKILLS_NOT_SUPPORTED": "Diese Integration bietet keine Skills an.",
+    "SERVER_SKILL_NOT_FOUND": "Der Server bietet diesen Skill nicht an.",
+    "SKILL_NOT_APPROVABLE": "Dieser Skill kann nicht freigegeben werden.",
+    "SKILL_UNREADABLE": "Die Dateien des Skills konnten nicht vom Server gelesen werden.",
+    "SKILL_LISTING_CHANGED": "Der Skill hat sich auf dem Server geändert, seit er angezeigt wurde. Prüfen Sie ihn erneut.",
+    "INVALID_SKILL_APPROVAL": "Die Freigabe des Skills ist ungültig.",
     "INTEGRATION_NOT_CONFIGURED": "Die Integration ist nicht konfiguriert.",
     "INTEGRATION_NOT_GRANTED": "Sie dürfen diese Integration nicht verwenden.",
     "DOCUMENT_DETAILS_UNAVAILABLE": "Diese Integration hat keine Details zu ihren Dokumenten.",
@@ -13111,16 +13833,21 @@
     "LAST_ADMIN": "Diese Änderung würde keinen aktiven Administrator übrig lassen, der sich anmelden kann. Es wurde nichts geändert. Geben Sie zuerst einem anderen aktiven Benutzer Administratorrechte.",
     "SELF_LOCKOUT": "Sie können Ihr eigenes Konto nicht deaktivieren oder löschen. Bitten Sie einen anderen Administrator darum.",
     "GROUP_IN_USE": "Die Gruppe „{{groupId}}“ kann nicht gelöscht werden, weil andere Gruppen von ihr erben. Entfernen Sie sie zuerst aus deren geerbten Gruppen.",
+    "ACCESS_CHECK_OUT_OF_SCOPE": "Content-Admins können den Zugriff nur für Apps prüfen, und nur für die Gruppen, die sie verwalten. Ein Modell, einen Benutzer oder eine andere Gruppe kann nur ein Administrator mit vollem Admin-Zugriff prüfen.",
     "ADMIN_CHECK_FAILED": "Es konnte nicht geprüft werden, ob ein Administrator Zugriff behält, daher wurde nichts geändert. Bitte versuchen Sie es erneut.",
     "PRECONDITION_FAILED": "Diese Konfiguration wurde geändert, nachdem Sie sie geöffnet haben (von einem anderen Administrator, in einem anderen Tab oder durch ein Skript). Es wurde nichts gespeichert, Ihre Änderungen sind noch auf der Seite. Laden Sie neu, um den aktuellen Stand zu sehen, und übernehmen Sie Ihre Änderungen dann erneut.",
     "APP_GENERATOR_NO_MODEL": "Ihnen steht kein KI-Modell zur Verfügung, daher kann kein Entwurf vorbereitet werden.",
     "APP_GENERATOR_INVALID_ANSWER": "Der Entwurf der KI ließ sich nicht verwenden.",
+    "APP_REVISE_TOO_LONG": "Die Anweisungen dieser App sind zu lang, um sie im Gespräch zu ändern (höchstens {{max}} Zeichen). Kürzen Sie sie im Formular.",
     "USER_APPS_DISABLED": "Persönliche Apps sind auf dieser Installation abgeschaltet.",
     "USER_APPS_UNAVAILABLE": "Persönliche Apps sind gerade nicht verfügbar. Versuchen Sie es später erneut.",
     "QUOTA_USER_APPS": "Die Obergrenze für persönliche Apps ist erreicht.",
     "QUOTA_USER_APP_OFFERS": "Zu viele offene Angebote.",
     "USER_APP_CAPABILITY_DENIED": "Die App kann das nicht nutzen. Entfernen Sie es und speichern Sie erneut.",
-    "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu."
+    "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
+    "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
+    "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
+    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -13339,7 +14066,19 @@
         "integrations": "Angebundene Systeme",
         "approvalHelp": "Wenn jemand anderes Ihre App nutzt, fragt sie diese Person vor jedem Schritt in einem angebundenen System. In Ihren eigenen Chats fragt sie, bevor sie etwas ändert.",
         "gone": "{{capability}} steht für Ihre Apps nicht mehr zur Verfügung. Die App läuft ohne.",
-        "remove": "Entfernen"
+        "remove": "Entfernen",
+        "modelsTitle": "Modelle, die genutzt werden dürfen",
+        "modelsHelp": "Haken Sie die Modelle an, auf die die App beschränkt ist. Ohne Haken sind alle Modelle erlaubt, die eine Person nutzen darf. Wer keines der angehakten Modelle nutzen darf, kann nicht mit der App chatten.",
+        "modelsLock": "Immer das KI-Modell oben nutzen und die Modellauswahl ausblenden",
+        "modelsLockNeedsModel": "Wählen Sie zuerst oben ein KI-Modell.",
+        "pageReads": "Seiten, die die App pro Antwort öffnen darf",
+        "pageReadsHelp": "Höchstens {{max}}. Leer nutzt den Standard der Installation.",
+        "researchGuidance": "Wie die App recherchieren soll",
+        "researchGuidanceHelp": "Ein bis zwei Sätze, die den Anweisungen hinzugefügt werden, solange die Websuche an ist.",
+        "projectsTitle": "Projekte, aus denen die App antwortet",
+        "projectsHelp": "Höchstens {{max}}. Wer die App nutzt, erhält Dokumente nur aus den Projekten, die die Person selbst nutzen darf; wer kein Mitglied ist, erhält nichts daraus.",
+        "projectsNone": "Sie haben noch kein Projekt.",
+        "projectsError": "Die Liste Ihrer Projekte konnte nicht geladen werden."
       },
       "conflict": "Jemand anderes hat diese App geändert. Laden Sie neu, um die Änderungen zu sehen.",
       "readOnly": {
@@ -13362,7 +14101,9 @@
         "model": "Das gewählte KI-Modell",
         "upload": "Datei-Upload",
         "webSearch": "Websuche",
-        "skills": "Skills"
+        "skills": "Skills",
+        "models": "Die gewählte Liste der KI-Modelle",
+        "project": "Das verknüpfte Projekt"
       },
       "saveFirst": "Speichern Sie zuerst Ihre Änderungen",
       "instructionsDesc": "Sagen Sie der KI, was ihre Aufgabe ist und wie sie antworten soll. Sie liest das vor jedem Chat. Personen, mit denen Sie die App teilen, können es lesen. (Auch System-Prompt genannt.)",
@@ -13370,7 +14111,21 @@
         "model": "das gewählte KI-Modell",
         "upload": "den Datei-Upload",
         "webSearch": "die Websuche",
-        "skills": "Skills"
+        "skills": "Skills",
+        "models": "die gewählte Liste der KI-Modelle",
+        "project": "das verknüpfte Projekt"
+      },
+      "advanced": {
+        "title": "Erweitert",
+        "intro": "Wie der Chat aussieht und beginnt. Nichts davon gibt der App ein Werkzeug oder Zugriff auf mehr Daten.",
+        "greetingTitle": "Begrüßung: Titel",
+        "greetingHelp": "Wird im leeren Chat angezeigt, in der Sprache der Person, die chattet. Eine Sprache braucht einen Titel und einen Untertitel.",
+        "greetingSubtitle": "Begrüßung: Untertitel",
+        "formatMarkdown": "Formatierter Text",
+        "formatText": "Nur Text",
+        "autoStartHelp": "Die App sendet die erste Nachricht selbst und spricht damit zuerst. Öffnet jemand anderes Ihre App, zählt diese erste Antwort auf das eigene Nutzungslimit dieser Person.",
+        "invalidRows": "Die Zeilen der Eingabe müssen eine ganze Zahl von 1 bis {{max}} sein oder leer bleiben.",
+        "invalidPageReads": "Die Anzahl der zu lesenden Seiten muss eine ganze Zahl von 1 bis {{max}} sein oder leer bleiben."
       }
     },
     "share": {
@@ -13415,12 +14170,14 @@
         "skills": "die Skills nutzen: {{list}}",
         "skillsNone": "Skills nutzen",
         "integration": "{{name}}: {{actions}}",
-        "none": "im Chat antworten, sonst nichts"
+        "none": "im Chat antworten, sonst nichts",
+        "project": "aus dem Projekt {{name}} antworten"
       },
       "tool": {
         "webSearch": "die Websuche",
         "skills": "Skills",
-        "integrations": "ein angebundenes System"
+        "integrations": "ein angebundenes System",
+        "projects": "ein Projekt"
       },
       "droppedItem": "{{name}} ({{reason}})",
       "reason": {
@@ -13428,7 +14185,8 @@
         "ownerMayNot": "der Besitzer darf es nicht nutzen",
         "youMayNot": "Sie dürfen es nicht nutzen",
         "ownerInactive": "das Konto des Besitzers ist inaktiv",
-        "ownerStale": "die Rechte des Besitzers sind veraltet"
+        "ownerStale": "die Rechte des Besitzers sind veraltet",
+        "userProject": "ein persönliches Projekt bleibt bei der Person; bitten Sie eine Administration um ein Unternehmensprojekt"
       }
     },
     "transfer": {
@@ -13496,5 +14254,49 @@
       "share": "Sie dürfen persönliche Apps nicht teilen.",
       "ownerMayNotShare": "Der Besitzer dieser App darf sie nicht teilen, deshalb kann sie nicht geteilt werden."
     }
+  },
+  "useInApp": {
+    "title": "In App verwenden",
+    "subtitle": "Ein neuer Chat der gewählten App beginnt mit einer Kopie von „{{name}}“ als Anhang.",
+    "search": "Apps durchsuchen",
+    "loading": "Apps werden geladen…",
+    "loadFailed": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+    "noApps": "Keine Ihrer Apps nimmt diese Art von Datei an.",
+    "noMatch": "Keine App passt zu Ihrer Suche.",
+    "attach": {
+      "modelCannot": "Die Datei konnte nicht angehängt werden: Das gewählte Modell kann diese Art von Datei nicht verarbeiten.",
+      "noServerFiles": "Das Dokument konnte nicht angehängt werden: Diese Installation speichert keine Chat-Dateien.",
+      "refused": "Die Datei konnte nicht angehängt werden: {{detail}}",
+      "failed": "Die Datei konnte nicht angehängt werden. Bitte versuchen Sie es erneut."
+    }
+  },
+  "mcpElicitation": {
+    "title": "{{server}} fragt",
+    "titleUnknown": "Ein verbundenes System fragt",
+    "notice": "Ihre Antwort geht an {{server}}, nicht in die Unterhaltung. Die Anfrage wartet, bis Sie antworten.",
+    "theServer": "den Server",
+    "choose": "Auswählen…",
+    "submit": "Senden",
+    "decline": "Ablehnen",
+    "required": "Pflichtfeld",
+    "invalid": "Bitte prüfen Sie diesen Wert",
+    "sent": "Antwort an {{server}} gesendet.",
+    "declined": "Sie haben abgelehnt. {{server}} wurde abgesagt.",
+    "failed": "Die Antwort konnte nicht gesendet werden.",
+    "pageHost": "Öffnet {{host}}",
+    "pageNotice": "Prüfen Sie die Adresse, bevor Sie sie öffnen. iHub öffnet nichts von selbst und sendet nichts an die Seite.",
+    "pageOpen": "{{host}} öffnen",
+    "pageOpenAgain": "Erneut öffnen",
+    "pageOpened": "Schließen Sie den Vorgang auf {{host}} ab, kommen Sie dann hierher zurück und klicken Sie auf Fertig.",
+    "pageDone": "Fertig",
+    "pageSent": "{{server}} wurde mitgeteilt, dass Sie fertig sind.",
+    "pageUnsafe": "iHub öffnet diese Adresse nicht."
+  },
+  "textRecognition": {
+    "recognized": "Text erkannt",
+    "recognizedPages": "Text aus {{count}} Seite(n) erkannt",
+    "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
+    "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
+    "recognizedBy": "Erkannt von {{model}}"
   }
 }

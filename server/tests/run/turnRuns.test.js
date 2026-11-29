@@ -37,7 +37,8 @@ import { appTurnError, executeAppTurn, prepareAppTurn } from '../../services/inf
 import { openAiErrorObject } from '../../services/inference/errors.js';
 import { queryAuditLog } from '../../services/AuditLogService.js';
 import { currentRunScope } from '../../utils/runScope.js';
-import { buildCustomAttributes } from '../../telemetry/attributes.js';
+import { runSpanAttributes } from '../../telemetry/attributes.js';
+import { configureIdentity, resetIdentityForTests } from '../../telemetry/identity.js';
 import { guestOwnerId, setGuestId } from '../../services/chat/chatOwner.js';
 import { quotaUserKey } from '../../services/quota/quotaService.js';
 
@@ -436,6 +437,47 @@ describe('a turn the run service refuses', () => {
   });
 });
 
+describe('a failed model call of a turn on the run service', () => {
+  /** Run a turn whose model call is rejected (401), and keep the frames it emits. */
+  async function failedTurn(principal) {
+    const { context } = requestRunContext(principal);
+    const chatId = newChatId('failed');
+    const prep = await prepared(context, chatId);
+    const frames = [];
+    const runId = newRunId('chat');
+    const summary = await runTurn({
+      spec: turnRunSpec({ context, prep }),
+      chatId,
+      prep,
+      runId,
+      emitter: new RunStreamEmitter({
+        streamId: chatId,
+        runId,
+        deliver: (_streamId, envelope) => {
+          frames.push(envelope);
+          return true;
+        }
+      })
+    });
+    const frame = type => frames.find(f => f.type === type)?.data;
+    return { summary, streamError: frame('stream/error'), runEnded: frame('run/ended') };
+  }
+
+  it('names the cause on stream/error and run/ended, without the raw failure text', async t => {
+    // The golden model has no key: a rejected call asks for one.
+    env.script(t, [turn.error(401, { error: { message: 'key rejected by gateway gw-7.corp' } })]);
+    const { summary, streamError, runEnded } = await failedTurn(user);
+    assert.equal(summary.status, 'error');
+    for (const data of [streamError, runEnded.error]) {
+      assert.equal(data.code, 'AUTH_FAILED');
+      assert.equal(data.failureCause, 'apiKeyRequired');
+      assert.equal(data.upstreamStatus, 401);
+      assert.equal('host' in data, false, 'the endpoint is for an administrator only');
+      assert.doesNotMatch(JSON.stringify(data), /gw-7\.corp/);
+    }
+  });
+});
+
 describe('the ids of a run in its logs and spans, and the active-runs gauge', () => {
   it('a model call of a turn runs in the scope of its run and is counted while it runs', async t => {
     const { context } = requestRunContext(user);
@@ -464,10 +506,15 @@ describe('the ids of a run in its logs and spans, and the active-runs gauge', ()
     assert.deepEqual(activeRunCounts(), [], 'nothing counted once the run ended');
     assert.equal(currentRunScope(), null, 'no scope outside the run');
     // The span of the call carries them as attributes.
-    assert.deepEqual(buildCustomAttributes({ run: scope }), {
-      'ihub.run.id': summary.runId,
-      'ihub.run.kind': 'chat',
-      'ihub.principal.id': 'u-turn'
-    });
+    configureIdentity({ spans: { userIdMode: 'clear' } });
+    try {
+      assert.deepEqual(runSpanAttributes(scope), {
+        'ihub.run.id': summary.runId,
+        'ihub.run.kind': 'chat',
+        'ihub.principal.id': 'u-turn'
+      });
+    } finally {
+      resetIdentityForTests();
+    }
   });
 });

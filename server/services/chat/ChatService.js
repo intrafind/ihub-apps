@@ -34,6 +34,9 @@ import { pausedTurnQuestion, pausedTurnTranscript } from './chatToolApproval.js'
 import { buildPendingConnect } from './chatConnectResume.js';
 import * as defaultTelemetry from './chatTelemetry.js';
 import { COMPONENT, wireUsage } from './chatTurnPolicies.js';
+import configCache from '../../configCache.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 /**
  * Cap on tracked chatIds in the clarification counter. The service is a
@@ -46,8 +49,35 @@ const MAX_CHAT_ENTRIES = 5000;
 function ledgerError(error) {
   if (!error) return {};
   return {
-    error: { code: String(error.code || 'ERROR'), message: String(error.message || error) }
+    // `storedMessage`: a failed model call's sentence without its raw text
+    // (see chatErrors.js); the ledger is replayed to whoever reattaches. The
+    // model call's own `error` event carries no raw text either: LLMClient
+    // records `ledgerErrorMessage` there and logs the raw text on the server.
+    error: {
+      code: String(error.code || 'ERROR'),
+      message: String(error.storedMessage || error.message || error)
+    }
   };
+}
+
+/**
+ * The surface and client channel of a turn, for its metrics: a scheduled run
+ * is a `task`, a turn through the inference API, MCP or A2A is `api`, every
+ * other turn `chat`.
+ *
+ * @param {Object} params - `runTurn` parameters
+ * @returns {{surface: string, channel: string}}
+ */
+function turnSurfaceOf(params) {
+  const channel = currentClientChannel({
+    user: params?.user,
+    platform: configCache.getPlatform?.()
+  });
+  if (params?.trigger?.type === 'schedule') return { surface: 'task', channel };
+  if (channel === 'openai_proxy' || channel === 'mcp' || channel === 'a2a') {
+    return { surface: 'api', channel };
+  }
+  return { surface: 'chat', channel };
 }
 
 class ChatService {
@@ -282,15 +312,34 @@ class ChatService {
   // ── the turn ───────────────────────────────────────────────────────────
 
   /**
-   * Run one chat turn. The turn itself is `ChatHost.runTurn`
-   * (`services/run/hosts/ChatHost.js`), which uses this service as its
-   * collaborator.
+   * Run one chat turn inside its trace span (`invoke_agent {app.id}`): every
+   * model call, tool call and outbound request of the turn becomes its child.
+   * The turn itself is `ChatHost.runTurn` (`services/run/hosts/ChatHost.js`),
+   * which uses this service as its collaborator.
    *
    * @param {Object} params - see `ChatHost.runTurn`
    * @returns {Promise<Object>} see `ChatHost.runTurn`
    */
   async runTurn(params) {
-    return new ChatHost(this).runTurn(params);
+    const span = startTurnSpan({
+      appId: params?.prep?.app?.id,
+      modelId: params?.prep?.model?.id,
+      chatId: params?.chatId,
+      userId: params?.user?.id,
+      trigger: params?.trigger?.type,
+      streaming: params?.streaming !== false,
+      ...turnSurfaceOf(params)
+    });
+    try {
+      const result = await span.run(() => new ChatHost(this).runTurn(params));
+      endTurnSpan(span, result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
   }
 
   /**
