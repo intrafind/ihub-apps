@@ -1600,7 +1600,7 @@
         "capabilities": "Fähigkeiten (Aufgabenausführung)",
         "capabilitiesHint": "Was jede geplante Aufgabe nutzen kann: installierte Integrationen, Plattform-Tools, Websuche, Apps und Wissensquellen. Memory-Tools werden automatisch hinzugefügt. Posteingang und Artefakt-Lebenszyklus verwaltet jetzt die Laufzeitumgebung; sie werden NICHT als LLM-Tools bereitgestellt (fügen Sie sie nur als bewusste Ausnahme als Plattform-Tools hinzu).",
         "apps": "$t(product.name) (App als Tool)",
-        "appsHint": "Apps, die der Agent als synthetische Tools (app__<id>) aufrufen kann. Erfordert die aktivierte Funktion features.appAsTool.",
+        "appsHint": "Apps, die der Agent als synthetische Tools (app__<id>) aufrufen kann. Erfordert die Funktion Agent-Fabrik.",
         "skills": "Skills (Anleitungswissen)",
         "skillsHint": "Skills beschreiben, WIE etwas zu tun ist (z. B. „für eine Personenrecherche folgende Schritte ausführen“). Der Planer sieht die Liste und kann Skills über das Plan-JSON vorab aktivieren; Aufgaben-Worker können sie auch während des Laufs über das Tool activate_skill aktivieren. Die Laufzeitumgebung fügt die Inhalte aktivierter Skills in den System-Prompt ein, damit der Agent ihnen folgt.",
         "decomposition": "Zerlegung",
@@ -1846,10 +1846,10 @@
         "args": "Argumente",
         "result": "Ergebnis",
         "appReason": {
-          "featureFlagOff": "features.appAsTool ist AUS – aktivieren Sie es in features.json (oder unter Admin → Funktionen), um Apps als Tools zuzulassen",
+          "featureFlagOff": "die Funktion App als Tool war ausgeschaltet, als dieser Schritt lief",
           "groundingSwap": "Das native Grounding von Gemini lässt sich nicht mit Funktions-Tools kombinieren; webSearch hat diese App entfernt",
           "appInAppGuard": "der Agent wird selbst aus einer App aufgerufen – synthetische app__*-Tools wurden entfernt",
-          "resolveFailed": "App konnte nicht aufgelöst werden (Konfiguration fehlt oder keine Berechtigung)"
+          "resolveFailed": "App konnte nicht aufgelöst werden (Konfiguration fehlt, keine Berechtigung oder die Funktion Agent-Fabrik ist aus)"
         },
         "sourceStatus": {
           "loaded": "geladen",
@@ -4644,13 +4644,6 @@
         "maxVideoSize": "Maximale Videodateigröße (MB)",
         "maxVideoSizeHelp": "Bis zu 51200 MB (50 GB). Mit Audio-Extraktion kann eine MP4- oder MOV-Datei beliebig groß sein: Es wird nur ihr Ton gelesen. Andere Formate (WebM, MKV, ...) und Videos, die unverändert gesendet werden, funktionieren bis 2 GB. Jeder Dateityp hat sein eigenes Limit.",
         "supportedVideoFormats": "Unterstützte Videoformate",
-        "appsAsTools": "Apps als Tools",
-        "appsAsToolsDesc": "Erlaubt dieser App, an andere Apps zu delegieren. Das Modell kann jede ausgewählte App als Tool aufrufen und deren Antwort verwenden (Concierge-Muster).",
-        "appsAsToolsHelper": "Jede ausgewählte App wird zu einem Tool (app__<id>), das das Modell aufrufen kann. Benutzer erreichen nur Apps, für die sie berechtigt sind; eine aufgerufene App kann keine weiteren Apps aufrufen.",
-        "searchApps": "Apps suchen und hinzufügen...",
-        "appsAsToolsNoResults": "Keine Apps entsprechen Ihrer Suche",
-        "appsAsToolsNoApps": "Keine Apps verfügbar",
-        "removeAppTool": "{{name}} entfernen",
         "feedback": "Antwort-Feedback",
         "feedbackDesc": "Benutzer die Antworten dieser App mit Sternen und einem optionalen Kommentar bewerten lassen",
         "enableFeedback": "Antwort-Feedback aktivieren",
@@ -9795,7 +9788,6 @@
         "defaultMoves": "Es ist das Standardmodell. „{{name}}“ wird zum Standardmodell.",
         "defaultNone": "Es ist das Standardmodell, und kein anderes aktiviertes Chat-Modell kann übernehmen. Apps ohne eigenes Modell haben keines, bis Sie eines aktivieren.",
         "appPrompts": "Prompts, die sich in ihr öffnen: {{names}}",
-        "appTools": "Apps, die sie als Tool aufrufen: {{names}}",
         "appChildren": "Apps, die von ihr erben: {{names}}",
         "appWorkflows": "Workflows, die sie aufrufen: {{names}}",
         "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}"

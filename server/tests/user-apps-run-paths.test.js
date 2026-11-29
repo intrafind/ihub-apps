@@ -530,35 +530,16 @@ describe('every other run path answers for a personal app as for an unknown ID (
     await tasks.deleteTask(owner, task.id);
   });
 
-  it('app as a tool: an admin app that lists a personal ID does not offer it', async () => {
+  it('agent app tools: an agent profile that lists a personal ID is not offered it', async () => {
     const record = await sharedApp();
-    const CALLER = 'app-caller';
-    setConfig({ apps: [...APPS, { ...APPS[0], id: CALLER, apps: [record.id, ADMIN_APP] }] });
-    for (const name of ['anna', 'root']) {
-      const offered = await getAppAsTools([record.id, ADMIN_APP], 'en', { user: user(name) });
-      assert.deepEqual(
-        offered.map(tool => tool.id),
-        [`app__${ADMIN_APP}`],
-        name
-      );
-    }
-    const prepared = await new RequestBuilder().prepareChatRequest({
-      appId: CALLER,
-      modelId: 'oa',
-      messages: [{ role: 'user', content: 'hello' }],
-      language: 'en',
-      processMessageTemplates: async messages => messages,
-      user: user('anna'),
-      chatId: `chat-${randomUUID()}`
-    });
-    assert.equal(prepared.success, true, prepared.error?.message);
-    const toolIds = prepared.data.tools.map(tool => tool.id);
-    assert.ok(toolIds.includes(`app__${ADMIN_APP}`), toolIds.join(','));
-    assert.equal(toolIds.includes(`app__${record.id}`), false);
-    assert.equal(JSON.stringify(prepared.data).includes(SECRET), false);
+    const offered = await getAppAsTools([record.id, ADMIN_APP], 'en');
+    assert.deepEqual(
+      offered.map(tool => tool.id),
+      [`app__${ADMIN_APP}`]
+    );
   });
 
-  it('app as a tool: a call to the tool of a personal app is refused, for its owner too', async () => {
+  it('agent app tools: a call to the tool of a personal app is refused, for its owner too', async () => {
     const record = await sharedApp();
     for (const name of ['anna', 'ben', 'root']) {
       const result = await invokeAppTool({

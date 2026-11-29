@@ -41,7 +41,7 @@ import { categoryOf } from '../../tools/toolCategory.js';
 const BUILT_IN_WEB_SEARCH_SCRIPTS = new Set(['braveSearch.js', 'staanSearch.js']);
 
 /** Tool ids `runTool` dispatches by id, before it looks at a script. */
-const DISPATCHED_BY_ID = /^(app__|workflow_)|^(activate_skill|read_skill_resource|find_skill)$/;
+const DISPATCHED_BY_ID = /^workflow_|^(activate_skill|read_skill_resource|find_skill)$/;
 
 /**
  * Whether the call ran one of the platform's own web search scripts: the

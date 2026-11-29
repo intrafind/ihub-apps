@@ -42,7 +42,7 @@ export function resolveInvokableApp(appId) {
  *
  * Shared by every server-side caller that has no browser to stream to: the
  * MCP gateway (`tools/call`), the A2A endpoint (`message/send`,
- * `message/stream`) and the app-as-tool bridge. Prompt templating, variables,
+ * `message/stream`) and agent app tools. Prompt templating, variables,
  * model selection, tools and structured output are the app's; interactive
  * tools are refused because no user can answer.
  *

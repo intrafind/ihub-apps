@@ -58,7 +58,6 @@ describe('GET /api/admin/apps/{appId}/_dependants', () => {
   beforeEach(() => {
     apps = [
       { id: 'translator', name: { en: 'Translator' } },
-      { id: 'assistant', name: { en: 'Assistant' }, apps: ['translator', 'summary'] },
       { id: 'translator-de', name: { en: 'Translator DE' }, parentId: 'translator' },
       { id: 'unrelated', name: { en: 'Unrelated' } }
     ];
@@ -88,10 +87,7 @@ describe('GET /api/admin/apps/{appId}/_dependants', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({
       prompts: [{ id: 'translate-mail', name: { en: 'Translate a mail' } }],
-      apps: [
-        { id: 'assistant', name: { en: 'Assistant' }, references: ['tool'] },
-        { id: 'translator-de', name: { en: 'Translator DE' }, references: ['parent'] }
-      ],
+      apps: [{ id: 'translator-de', name: { en: 'Translator DE' }, references: ['parent'] }],
       workflows: [{ id: 'flow', name: { en: 'Flow' } }],
       groups: [{ id: 'legal', name: 'Legal' }]
     });

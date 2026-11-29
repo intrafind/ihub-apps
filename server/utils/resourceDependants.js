@@ -203,8 +203,7 @@ export function findModelDependants(
  * What refers to an app.
  *
  * - `prompts`: prompts that open in it (`appId`).
- * - `apps`: other apps that call it as a tool (`apps`) or inherit from it
- *   (`parentId`), with which of the two.
+ * - `apps`: other apps that inherit from it (`parentId`), with that reference.
  * - `workflows`: workflows with a node that calls it as a tool.
  * - `groups`: groups whose app permissions list it explicitly.
  *
@@ -229,7 +228,6 @@ export function findAppDependants(
     .filter(app => !sameId(app?.id, appId))
     .map(app => {
       const references = [];
-      if (Array.isArray(app?.apps) && app.apps.some(a => sameId(a, appId))) references.push('tool');
       if (sameId(app?.parentId, appId)) references.push('parent');
       return { id: app?.id, name: app?.name, references };
     })

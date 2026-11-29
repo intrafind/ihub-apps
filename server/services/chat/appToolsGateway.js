@@ -4,16 +4,12 @@
 /**
  * App Tools Gateway
  *
- * The shared internal interface for invoking iHub Apps programmatically —
- * server-side, without going through the REST API. Every caller that wants
- * another app to answer a message routes through here:
- *
- *  - **Chat apps** (`app.apps: [...]`): `getToolsForApp()` surfaces the listed
- *    apps as synthetic `app__<appId>` tools; `runTool()` dispatches them to
- *    `invokeAppTool()` (the "concierge" pattern — a bot delegating to
- *    specialist bots).
- *  - **Agent workflow nodes** (`node.config.apps`): PromptNodeExecutor
- *    registers the same synthetic tools and calls `invokeAppTool()` directly.
+ * Lets an Agent Factory workflow node call other iHub apps as tools: when an
+ * agent profile lists apps (`node.config.apps`), PromptNodeExecutor registers
+ * them as synthetic `app__<appId>` tools (`getAppAsTools()`) and calls
+ * `invokeAppTool()` when the model uses one. Chat apps do not offer apps as
+ * tools; external MCP and A2A clients reach apps through
+ * `services/mcp/appInvoker.js`, not through here.
  *
  * Each tool's parameters are derived from `app.variables` and its description
  * is the localized app description. Invocation routes through
@@ -21,14 +17,14 @@
  * (model resolution, system prompt, tool loop) against an in-memory sink.
  *
  * Guard rails:
- *  - `features.appAsTool` must be enabled.
- *  - Principals that carry resolved `permissions` (regular chat users) may
- *    only invoke apps they are allowed to access — the same check
- *    `chatAuthRequired` applies on the HTTP route. Bare agent principals
- *    (no `permissions` object) are operator-configured and skip this check.
+ *  - The `agentFactory` feature must be enabled.
+ *  - Principals that carry resolved `permissions` may only invoke apps they
+ *    are allowed to access — the same check `chatAuthRequired` applies on the
+ *    HTTP route. Bare agent principals (no `permissions` object) are
+ *    operator-configured and skip this check.
  *  - App→App nesting is disallowed: the callee runs with
- *    `isInvokedViaAppAsTool: true`, which suppresses further `app__*` tools
- *    (see `getToolsForApp`) and is rejected outright by `invokeAppTool()`.
+ *    `isInvokedViaAppAsTool: true`, which makes `stripAppToolsForAgent()` drop
+ *    further `app__*` tools and `invokeAppTool()` reject the call outright.
  */
 
 import configCache from '../../configCache.js';
@@ -40,10 +36,7 @@ import { getLocalizedString } from '../../utils/localize.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 
-/**
- * Prefix of the tool an app becomes when another app may call it
- * (`app__<appId>`). Such tools belong to the apps-as-tools feature.
- */
+/** Prefix of the tool an app becomes for an agent (`app__<appId>`). */
 export const APP_TOOL_ID_PREFIX = 'app__';
 
 /** Most sources an app invoked as a tool hands back to its caller. */
@@ -104,13 +97,13 @@ function localizedDescription(app, language = 'en') {
  * resolved permissions (regular users, incl. materialized anonymous users)
  * get the same check the chat HTTP route applies. Principals WITHOUT a
  * permissions object (bare agent principals) pass — which apps an agent may
- * call is operator-configured on the workflow node.
+ * call is operator-configured on the agent profile.
  *
  * @param {Object} user
  * @param {string} appId
  * @returns {boolean}
  */
-export function isAppInvocationAllowed(user, appId) {
+function isAppInvocationAllowed(user, appId) {
   if (!user || !user.permissions) return true;
   return canUserAccessResource(user, 'apps', appId);
 }
@@ -129,19 +122,22 @@ function isAppAvailable(app) {
   return areAppIntegrationsEnabled(app, configCache.getIntegrationContext());
 }
 
+/** Whether agents may call apps as tools: the Agent Factory feature is on. */
+function isAgentFactoryEnabled() {
+  return isFeatureEnabled('agentFactory', configCache.getFeatures());
+}
+
 /**
- * Build the synthetic tool descriptors for a list of app IDs.
+ * Build the synthetic tool descriptors for a list of app IDs. None while the
+ * Agent Factory feature is off.
  *
  * @param {string[]} appIds
  * @param {string} language
- * @param {Object} [options]
- * @param {Object} [options.user] - When given (and it carries resolved
- *   permissions), apps the user may not access are omitted so the LLM never
- *   sees tools it cannot call.
  * @returns {Promise<Array>} tool descriptors
  */
-export async function getAppAsTools(appIds, language = 'en', { user } = {}) {
+export async function getAppAsTools(appIds, language = 'en') {
   const tools = [];
+  if (!isAgentFactoryEnabled()) return tools;
   for (const appId of appIds) {
     const app = getAppById(appId);
     if (!app) {
@@ -149,14 +145,6 @@ export async function getAppAsTools(appIds, language = 'en', { user } = {}) {
       continue;
     }
     if (!isAppAvailable(app)) continue;
-    if (user && !isAppInvocationAllowed(user, app.id)) {
-      logger.info('App-as-tool: app filtered by user permissions', {
-        component: 'AppToolsGateway',
-        appId: app.id,
-        userId: user.id
-      });
-      continue;
-    }
     // name / description MUST be plain strings — Google's function_declarations
     // schema rejects nested objects ("Starting an object on a scalar field").
     // Other adapters' converters also pass these straight through. Resolve
@@ -192,9 +180,8 @@ export function stripAppToolsForAgent(tools, user) {
 }
 
 /**
- * Invoke a synthetic app tool. Called by `runTool()` for chat apps and by
- * PromptNodeExecutor.executeToolCall for agent runs when the tool id matches
- * `app__<appId>`.
+ * Invoke a synthetic app tool. Called by PromptNodeExecutor.executeToolCall
+ * for agent runs when the tool id matches `app__<appId>`.
  *
  * Returns a SLIM payload — callers feed the result back into an LLM tool
  * message, so it must stay small: `{ content, sources?, usage?,
@@ -211,8 +198,6 @@ export function stripAppToolsForAgent(tools, user) {
  * @param {string} [opts.executionId]
  * @param {AbortSignal} [opts.abortSignal]
  * @param {string} [opts.modelOverride]
- * @param {string} [opts.language]    caller's language, applied to the callee run
- * @param {string} [opts.callerAppId] id of the app making the call (audit only)
  */
 export async function invokeAppTool({
   toolId,
@@ -221,18 +206,16 @@ export async function invokeAppTool({
   chatId,
   executionId,
   abortSignal,
-  modelOverride,
-  language,
-  callerAppId
+  modelOverride
 }) {
   if (!toolId || !toolId.startsWith(APP_TOOL_ID_PREFIX)) {
     throw new Error(`Invalid app tool id: ${toolId}`);
   }
   const appId = toolId.slice(APP_TOOL_ID_PREFIX.length);
 
-  // App→App nesting guard. `getToolsForApp` / `stripAppToolsForAgent` already
-  // suppress `app__*` tools for nested principals; this rejects anything that
-  // slips through (e.g. a hallucinated tool call).
+  // App→App nesting guard. `stripAppToolsForAgent` already suppresses
+  // `app__*` tools for nested principals; this rejects anything that slips
+  // through (e.g. a hallucinated tool call).
   if (user?.isInvokedViaAppAsTool === true) {
     return {
       error: true,
@@ -249,11 +232,8 @@ export async function invokeAppTool({
     return { error: true, message: `App ${appId} is disabled` };
   }
 
-  // Features live in features.json (configCache.getFeatures), not in
-  // platform.json — the latter only held a stale leftover that never
-  // tracked the canonical state.
-  if (!isFeatureEnabled('appAsTool', configCache.getFeatures())) {
-    return { error: true, message: 'features.appAsTool is disabled on this platform' };
+  if (!isAgentFactoryEnabled()) {
+    return { error: true, message: 'features.agentFactory is disabled on this platform' };
   }
 
   // Enforce the calling user's app permissions — invoking an app through a
@@ -273,7 +253,6 @@ export async function invokeAppTool({
   logger.info('Invoking app via App-as-tool gateway', {
     component: 'AppToolsGateway',
     appId,
-    callerAppId: callerAppId || null,
     callerUserId: user?.id,
     runId: executionId || chatId,
     modelOverride: modelOverride || null
@@ -287,7 +266,6 @@ export async function invokeAppTool({
       variables,
       abortSignal,
       runId: executionId || chatId,
-      ...(language ? { language } : {}),
       // Propagate the calling agent's model into the app so the operator's
       // model choice flows through the whole call tree instead of every
       // app silently running on whatever bedrock-nova-* the app config
@@ -340,5 +318,3 @@ export async function invokeAppTool({
     return { error: true, message: err.message };
   }
 }
-
-export default { getAppAsTools, stripAppToolsForAgent, invokeAppTool, isAppInvocationAllowed };

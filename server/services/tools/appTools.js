@@ -126,7 +126,7 @@ export const MAX_SKILL_NAME_ENUM = 100;
  * Get tools applicable to a specific app: the tools of the integrations it
  * binds under `app.integrations` (the group's grant of the installation plus
  * the binding's action list), and the ones its web search, projects, chat,
- * workflows, apps and skills add. An app has no tool list of its own (#3275).
+ * workflows and skills add. An app has no tool list of its own (#3275).
  *
  * @param {Object} app - app configuration object
  * @param {string} language - Optional language for localization
@@ -300,33 +300,6 @@ async function offeredTools(app, language, context, nodeTools) {
           error
         });
       }
-    }
-  }
-
-  // App-as-tool: surface other apps as synthetic `app__<id>` tools (the
-  // "concierge" pattern — a bot delegating to specialist bots). Skipped for
-  // principals that are themselves serving an app-as-tool call, so App→App
-  // chains stop at one level of nesting.
-  if (
-    Array.isArray(app.apps) &&
-    app.apps.length > 0 &&
-    context.user?.isInvokedViaAppAsTool !== true &&
-    isFeatureEnabled('appAsTool', configCache.getFeatures())
-  ) {
-    try {
-      const { getAppAsTools } = await import('../chat/appToolsGateway.js');
-      // Never expose an app to itself — a direct self-call can only loop.
-      const targetAppIds = app.apps.filter(id => typeof id === 'string' && id && id !== app.id);
-      const appAsTools = await getAppAsTools(targetAppIds, language || 'en', {
-        user: context.user
-      });
-      appTools = appTools.concat(appAsTools);
-    } catch (error) {
-      logger.error('Error generating app-as-tool tools', {
-        component: 'ToolLoader',
-        appId: app.id,
-        error
-      });
     }
   }
 

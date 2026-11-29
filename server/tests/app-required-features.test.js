@@ -130,13 +130,13 @@ describe('configCache.getApps with requiredFeatures', () => {
   });
 });
 
-describe('app-as-tool with requiredFeatures', () => {
+describe('agent app tools with requiredFeatures', () => {
   beforeEach(() => {
     mock.restoreAll();
   });
 
   it('offers no tool for an app whose required feature is off', async () => {
-    serve({ skills: false, appAsTool: true });
+    serve({ skills: false, agentFactory: true });
     const tools = await getAppAsTools(['skill-builder']);
     assert.deepEqual(tools, []);
   });

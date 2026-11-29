@@ -123,7 +123,6 @@ const APPS = [
   // The narrow content admin's groups do not grant this one: the published app
   // for "a route that checks no group permission answers as before".
   app(CALLER, {
-    apps: [UNPUBLISHED, PUBLISHED],
     features: { userProjects: false },
     uploads: { storageMode: 'server_text_only' }
   })
@@ -167,7 +166,7 @@ const FEATURES = {
   projects: true,
   userProjects: true,
   scheduledTasks: true,
-  appAsTool: true,
+  agentFactory: true,
   integrations: true,
   // `workflows` stays off: the gated app requires it.
   workflows: false
@@ -903,32 +902,15 @@ describe('the other ways of running an app treat an unpublished app as unknown',
     assert.deepEqual(await issuesOf(UNPUBLISHED), unknown);
   });
 
-  it('an unpublished app listed under `apps` of a published app is not offered as a tool', async () => {
-    const admin = user('admin');
-    const offered = await getAppAsTools([UNPUBLISHED, PUBLISHED], 'en', { user: admin });
+  it('an unpublished app an agent profile lists is not offered as a tool', async () => {
+    const offered = await getAppAsTools([UNPUBLISHED, PUBLISHED], 'en');
     assert.deepEqual(
       offered.map(tool => tool.id),
       [`app__${PUBLISHED}`]
     );
-
-    // The same through the prepared request of the published app that lists it.
-    const result = await new RequestBuilder().prepareChatRequest({
-      appId: CALLER,
-      modelId: 'oa',
-      messages: [{ role: 'user', content: 'hello' }],
-      language: 'en',
-      processMessageTemplates: async messages => messages,
-      user: admin,
-      chatId: `chat-${randomUUID()}`
-    });
-    assert.equal(result.success, true, result.error?.message);
-    const toolIds = result.data.tools.map(tool => tool.id);
-    assert.ok(toolIds.includes(`app__${PUBLISHED}`), toolIds.join(','));
-    assert.ok(!toolIds.includes(`app__${UNPUBLISHED}`), toolIds.join(','));
-    assert.ok(!JSON.stringify(result.data).includes(SECRET));
   });
 
-  it('a call to the tool of an unpublished app is refused, for an admin in a chat too', async () => {
+  it('an agent call to the tool of an unpublished app is refused, for an admin too', async () => {
     for (const name of ['admin', 'contentAdmin', 'user']) {
       const result = await invokeAppTool({
         toolId: `app__${UNPUBLISHED}`,

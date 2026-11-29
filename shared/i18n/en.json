@@ -1119,7 +1119,7 @@
         "capabilities": "Capabilities (task executors)",
         "capabilitiesHint": "What each planned task can use: installed integrations, platform tools, web search, apps and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).",
         "apps": "$t(product.name) (App-as-tool)",
-        "appsHint": "Apps the agent can invoke as synthetic tools (app__<id>). Requires the features.appAsTool flag to be ON.",
+        "appsHint": "Apps the agent can invoke as synthetic tools (app__<id>). Requires the Agent Factory feature.",
         "skills": "Skills (instructional knowledge)",
         "skillsHint": "Skills describe HOW to do something (e.g. \"for person research, do these steps\"). The planner sees the list and can pre-activate skills via the plan JSON; task workers can also activate them mid-run via the activate_skill tool. The runtime injects activated skill bodies into the system prompt so the agent follows them.",
         "decomposition": "Decomposition",
@@ -1365,10 +1365,10 @@
         "args": "args",
         "result": "result",
         "appReason": {
-          "featureFlagOff": "features.appAsTool is OFF — enable it in features.json (or via Admin → Features) to allow apps as tools",
+          "featureFlagOff": "the app-as-tool feature was off when this step ran",
           "groundingSwap": "Gemini native grounding cannot co-exist with function tools; webSearch dropped this app",
           "appInAppGuard": "agent is itself invoked from an app — synthetic app__* tools were stripped",
-          "resolveFailed": "app could not be resolved (missing config or no permissions)"
+          "resolveFailed": "app could not be resolved (missing config, no permissions, or the Agent Factory feature is off)"
         },
         "sourceStatus": {
           "loaded": "loaded",
@@ -4137,13 +4137,6 @@
         "maxVideoSize": "Max Video File Size (MB)",
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
-        "appsAsTools": "Apps as Tools",
-        "appsAsToolsDesc": "Let this app delegate to other apps. The model can call each selected app as a tool and use its answer (concierge pattern).",
-        "appsAsToolsHelper": "Each selected app becomes a tool (app__<id>) the model can call. Users only reach apps they have permission for, and a called app cannot call further apps.",
-        "searchApps": "Search apps to add...",
-        "appsAsToolsNoResults": "No apps match your search",
-        "appsAsToolsNoApps": "No apps available",
-        "removeAppTool": "Remove {{name}}",
         "feedback": "Response Feedback",
         "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
         "enableFeedback": "Enable response feedback",
@@ -9288,7 +9281,6 @@
         "defaultMoves": "It is the default model. \"{{name}}\" becomes the default.",
         "defaultNone": "It is the default model, and no other enabled chat model can take over. Apps without a model of their own have none until you enable one.",
         "appPrompts": "Prompts that open in it: {{names}}",
-        "appTools": "Apps that call it as a tool: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
         "appGroups": "Groups that grant it by name: {{names}}"

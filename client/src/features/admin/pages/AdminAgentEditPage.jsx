@@ -594,7 +594,7 @@ export default function AdminAgentEditPage() {
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
                     {t(
                       'admin.agents.edit.appsHint',
-                      'Apps the agent can invoke as synthetic tools (app__<id>). Requires the features.appAsTool flag to be ON.'
+                      'Apps the agent can invoke as synthetic tools (app__<id>). Requires the Agent Factory feature.'
                     )}
                   </p>
                   <AppMultiSelect

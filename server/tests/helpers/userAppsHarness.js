@@ -187,7 +187,7 @@ export const FEATURES = {
   projects: true,
   userProjects: true,
   scheduledTasks: true,
-  appAsTool: true,
+  agentFactory: true,
   integrations: true,
   feedback: true,
   workflows: false

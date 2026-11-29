@@ -102,7 +102,7 @@ graph LR
 ```
 
 The round trip between model and tools is the shared [Agent Loop](agent-loop.md):
-chat, workflow nodes, app-as-tool and MCP all run tool calls through it (tool
+chat, workflow nodes, agent app tools and MCP all run tool calls through it (tool
 matching, argument repair, circuit breakers, round budgets), and the tool itself
 is executed by `runTool()` (`server/services/tools/runTool.js`). In chat, one tool runs at a time and each
 call is surfaced to the client as `tool/started` / `tool/completed` SSE v2 frames

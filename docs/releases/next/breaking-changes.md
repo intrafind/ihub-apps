@@ -194,3 +194,20 @@ and alerts built on the old names show no data until they are updated.
 as shown above; in Prometheus, `gen_ai_client_token_usage_sum{gen_ai_token_type="input"}` becomes
 `gen_ai_client_inference_usage_input_tokens_total`. The dashboards and alerts shipped in
 `docs/observability/` already use the new names.
+
+## Apps Can No Longer Call Other Apps as Tools in a Chat
+
+The model of a chat app can no longer hand a question to another app as a tool (`app__<appId>`,
+the "concierge" pattern). The **Apps as Tools** section of the app editor and the preview feature
+**App-as-Tool** (Admin → Features) are gone.
+
+- On upgrade, a migration removes the feature setting and the list of apps (`apps`) from every
+  app. An app that listed `appAsTool` under `requiredFeatures` loses that entry. Nothing replaces
+  the list: the app answers on its own from then on.
+- Unchanged: MCP and A2A clients (Microsoft 365 Copilot among them) still call apps as
+  `app__<appId>`, and Agent Factory profiles can still list apps as tools; these now follow the
+  Agent Factory feature alone.
+
+**Before upgrading:** Check which apps list other apps under **Apps as Tools**. To let one request
+use several apps, build a workflow and assign it to the app, or let an external client reach the
+apps through the MCP gateway.

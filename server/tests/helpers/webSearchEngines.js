@@ -85,7 +85,7 @@ export async function setUpWebSearch() {
   ]);
   publishDefinitionTypes(integrationRegistry.list());
   mcpClientManager.listAllTools = async () => [];
-  configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+  configCache.getFeatures = () => ({ skills: false });
   configCache.setCacheEntry('config/platform.json', { defaultLanguage: 'en' });
   configCache.setCacheEntry('config/sources.json', []);
 }

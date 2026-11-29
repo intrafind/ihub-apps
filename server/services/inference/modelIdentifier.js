@@ -23,7 +23,6 @@
  * @module services/inference/modelIdentifier
  */
 import configCache from '../../configCache.js';
-import { isFeatureEnabled } from '../../featureRegistry.js';
 import { filterModelsForApp } from '../chat/RequestBuilder.js';
 import { appHasToolBindings } from '../integrations/appIntegrationRefs.js';
 import { findByIdCaseInsensitive, hasIdCaseInsensitive } from '../../utils/resourceLookup.js';
@@ -101,11 +100,7 @@ export function listInvocableApps(user) {
 
 /** Whether the app runs tools, so any model it uses must support them. */
 function appNeedsTools(app) {
-  const appToolsActive =
-    Array.isArray(app?.apps) &&
-    app.apps.length > 0 &&
-    isFeatureEnabled('appAsTool', configCache.getFeatures());
-  return appHasToolBindings(app) || appToolsActive || app?.websearch?.enabled === true;
+  return appHasToolBindings(app) || app?.websearch?.enabled === true;
 }
 
 /**
