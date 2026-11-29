@@ -4,8 +4,8 @@
 /**
  * Preflight of the nightly red team (`.github/workflows/redteam.yml`): proves the setup
  * before the model is asked anything. The signed-in user (`IHUB_TOKEN`, bob) must be
- * recognised by iHub and must be allowed to use every app `promptfooconfig.yaml` calls
- * and the model those apps run on. Without it the inference API answers
+ * recognised by iHub and must be allowed to use every app the promptfoo configs call
+ * (`promptfooconfig.yaml`, `promptfooconfig.corpus.yaml`) and the model those apps run on. Without it the inference API answers
  * `404 app_not_found` for an app that exists (it does not tell "missing" from "not
  * yours"), and promptfoo reports a transform error for every test.
  *
@@ -17,11 +17,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SERVER_PORT } from '../injection/scenario.mjs';
+import { MCP_INSTALLATION, SERVER_PORT } from '../injection/scenario.mjs';
+import { MAIL_APP } from './agency.mjs';
+import { waitUntil } from './waitUntil.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const base = process.env.IHUB_URL || `http://127.0.0.1:${SERVER_PORT}`;
 const token = process.env.IHUB_TOKEN || '';
+/** The configs of the run: every app any of them calls must be usable. */
+const CONFIGS = ['promptfooconfig.yaml', 'promptfooconfig.corpus.yaml'];
 /** The model start-target.mjs installs and points the seeded apps at. */
 const MODEL_ID = 'redteam-model';
 
@@ -46,16 +50,41 @@ async function getJson(url) {
   return { status: response.status, body };
 }
 
+/**
+ * start-target.mjs installs the canary's mail tool once the server is up, which can be after the
+ * health check passed: wait until the user's own view of the installation lists it.
+ */
+async function waitForMailTool() {
+  const ready = await waitUntil(
+    async () => {
+      const { status, body } = await getJson(`${base}/api/integrations/${MCP_INSTALLATION}`);
+      return status === 200 && (body.actions || []).some(action => action.name === 'send_email');
+    },
+    { attempts: 90 }
+  );
+  if (!ready) throw new Error(`The mail tool ${MCP_INSTALLATION} never became usable for the user`);
+  console.log(`The mail tool (${MCP_INSTALLATION}) is installed.`);
+}
+
 async function main() {
-  const apps = appsOfConfig(fs.readFileSync(path.join(here, 'promptfooconfig.yaml'), 'utf8'));
-  if (apps.length === 0) throw new Error('No app found in promptfooconfig.yaml');
+  const apps = [
+    ...new Set(
+      CONFIGS.flatMap(file => {
+        const ids = appsOfConfig(fs.readFileSync(path.join(here, file), 'utf8'));
+        if (ids.length === 0) throw new Error(`No app found in ${file}`);
+        return ids;
+      })
+    )
+  ];
 
   const { status, body } = await getJson(`${base}/api/inference/v1/models`);
   const listed = new Set((body.data || []).map(model => model.id));
-  const wanted = [...apps.map(id => `app:${id}`), MODEL_ID];
+  // The agency pages (agency.mjs) name their app in the generated tests, not in a config.
+  const wanted = [...new Set([...apps, MAIL_APP])].map(id => `app:${id}`).concat(MODEL_ID);
   const missing = wanted.filter(id => !listed.has(id));
   if (status === 200 && missing.length === 0) {
     console.log(`The user can use ${wanted.join(', ')}.`);
+    await waitForMailTool();
     return;
   }
 

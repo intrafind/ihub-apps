@@ -91,8 +91,10 @@ const PASSTHROUGH_FIELDS = [
   'requestMessageId'
 ];
 
-const TIMEOUT_REASON = Symbol('llm-timeout');
-const CONNECT_TIMEOUT_REASON = Symbol('llm-connect-timeout');
+// The deadlines abort with a `TimeoutError`, so httpFetch records a request
+// they cut short as a dependency timeout, not as the caller stopping.
+const TIMEOUT_REASON = new DOMException('LLM whole-call deadline expired', 'TimeoutError');
+const CONNECT_TIMEOUT_REASON = new DOMException('LLM connect deadline expired', 'TimeoutError');
 const STREAM_IDLE_REASON = Symbol('llm-stream-idle');
 
 /**
@@ -543,8 +545,11 @@ export class LLMClient {
    *   LLM_CONNECT_TIMEOUT_MS, and is itself overridden by a model's own `connectTimeoutMs`.
    * @param {number} [opts.streamIdleTimeoutMs] - ceiling for the gap between two chunks of a
    *   stream that has already produced one; <=0 disables. Same precedence as above.
+   * @param {() => (import('../../telemetry/GenAIInstrumentation.js').GenAIInstrumentation|null)}
+   *   [opts.getInstrumentation] - the call telemetry seam; defaults to the process-wide one
    */
   constructor(opts = {}) {
+    this.getInstrumentation = opts.getInstrumentation || getGenAIInstrumentation;
     this.transport = opts.transport || defaultTransport;
     this.createRequest = opts.createRequest || createCompletionRequest;
     this.apiKeyVerifier = opts.apiKeyVerifier || new ApiKeyVerifier();
@@ -946,7 +951,14 @@ export class LLMClient {
       await dumpRequest(request, model, 'request').catch(() => {});
     }
 
-    const span = this._beginSpan({ model, messages, request, telemetry, effectiveStream });
+    const callTelemetry = this._beginCallTelemetry({
+      model,
+      messages,
+      request,
+      telemetry,
+      effectiveStream,
+      startedAt
+    });
 
     logger.debug('Executing LLM request', {
       component: COMPONENT,
@@ -968,9 +980,15 @@ export class LLMClient {
             abortErr.name = 'AbortError';
             throw abortErr;
           }
-          let res = await this._connect(request, callSignal, model);
+          // The LLM span is active around the request, so the HTTP client
+          // span (auto-instrumentation) becomes its child.
+          let res = await inCallContext(callTelemetry, () =>
+            this._connect(request, callSignal, model)
+          );
           if (isFailedResponse(res) && (await this._reviseAfterError(res, request, model))) {
-            res = await this._connect(request, callSignal, model);
+            res = await inCallContext(callTelemetry, () =>
+              this._connect(request, callSignal, model)
+            );
           }
           if (isFailedResponse(res)) {
             throw await this._httpError(res, model, language, request);
@@ -982,6 +1000,7 @@ export class LLMClient {
           maxRetries: Number.isFinite(retries) ? retries : this.maxRetries,
           sleep: this.sleep,
           onRetry: ({ attempt, err, delayMs }) => {
+            callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {
               component: COMPONENT,
               requestId,
@@ -1015,7 +1034,7 @@ export class LLMClient {
           errorCode: err.code
         });
       }
-      this._recordError({ runId, step, err, span, startedAt });
+      this._recordError({ runId, step, err, callTelemetry });
       recordUsage({ err, requestId });
       throw err;
     }
@@ -1089,6 +1108,8 @@ export class LLMClient {
                   );
                 }
                 if (!firstChunkAt) firstChunkAt = Date.now();
+                // Streamed calls only: time to the first output chunk (metric and span).
+                callTelemetry?.firstChunk();
                 accumulator.push(chunk);
                 yield chunk;
                 if (chunk.complete) break;
@@ -1163,6 +1184,7 @@ export class LLMClient {
             modelId: model.id,
             continuation: continuations
           });
+          callTelemetry?.continued(continuations);
           client._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
             step,
             requestId,
@@ -1184,17 +1206,24 @@ export class LLMClient {
             callSignal,
             () => abortError('Aborted while the continuation request was built')
           );
-          const res = await client._connect(currentRequest, callSignal, model);
+          const res = await inCallContext(callTelemetry, () =>
+            client._connect(currentRequest, callSignal, model)
+          );
           if (!res || res.ok === false || (typeof res.status === 'number' && res.status >= 400)) {
             throw await client._httpError(res, model, language, currentRequest);
           }
           currentResponse = res;
         }
-        if (priorUsage) accumulator.usage = addUsage(priorUsage, accumulator.usage);
       } catch (rawErr) {
         failure = toLLMError(rawErr, errCtx());
         throw failure;
       } finally {
+        // Requests before a `pause_turn` reported their own usage: it counts
+        // however the call ends, a failed or stopped continuation included.
+        if (priorUsage) {
+          accumulator.usage = addUsage(priorUsage, accumulator.usage);
+          priorUsage = null;
+        }
         if (timer) clearTimeout(timer);
         clearStreamIdle();
         try {
@@ -1206,7 +1235,13 @@ export class LLMClient {
         await accumulator.settleMedia();
         const toolCalls = accumulator.toolCalls.length;
         if (failure) {
-          client._recordError({ runId, step, err: failure, span, startedAt });
+          client._recordError({
+            runId,
+            step,
+            err: failure,
+            callTelemetry,
+            usage: telemetryUsage(accumulator.usage)
+          });
           // A call that failed or was stopped after the answer started still
           // used tokens: the provider's count when it sent one, an estimate
           // otherwise (most providers report usage only in the last chunk, so
@@ -1219,12 +1254,31 @@ export class LLMClient {
             toolCalls
           });
         } else {
-          client._endSpan(span, { model, accumulator, startedAt });
+          const stopped = !accumulator.complete && callSignal?.aborted === true;
+          // The deadline ran out while the consumer held a chunk, so no read
+          // threw: a timeout all the same, not the user's stop. The reason
+          // that aborted the signal first decides: a user stop stays a stop
+          // even when a timer fires after it.
+          const deadlineWon =
+            callSignal?.reason === TIMEOUT_REASON || callSignal?.reason === STREAM_IDLE_REASON;
+          const expired =
+            stopped && deadlineWon
+              ? toLLMError(callSignal.reason, {
+                  ...errCtx(),
+                  timedOut: callSignal.reason === TIMEOUT_REASON,
+                  streamIdleTimedOut: callSignal.reason === STREAM_IDLE_REASON
+                })
+              : null;
+          if (expired) {
+            callTelemetry?.fail(expired, { usage: telemetryUsage(accumulator.usage) });
+          } else {
+            client._endCallTelemetry(callTelemetry, { model, accumulator, aborted: stopped });
+          }
           // A consumer that stopped reading before the end (a stop button
           // that broke out of the loop) ended the call early.
           recordUsage({
+            ...(expired ? { err: expired } : { aborted: stopped }),
             usage: accumulator.usage || estimateCallUsage(messages, accumulator),
-            aborted: !accumulator.complete && callSignal?.aborted === true,
             requestId,
             toolCalls
           });
@@ -1232,7 +1286,11 @@ export class LLMClient {
       }
     };
 
-    return new LLMStream({ meta, iterate, accumulator });
+    const llmStream = new LLMStream({ meta, iterate, accumulator });
+    // A stream nobody iterates never reaches the `finally` above, and its span
+    // would stay open forever. When it is collected, end the span as abandoned.
+    if (callTelemetry) abandonedStreams.register(llmStream, callTelemetry, callTelemetry);
+    return llmStream;
   }
 
   /**
@@ -1717,9 +1775,11 @@ export class LLMClient {
    * ledger keeps a safe sentence ({@link ledgerErrorMessage}), never the raw
    * failure text, because the ledger is replayed to the run's owner
    * (`GET /api/runs/:runId/events`); the raw text goes to the server log.
+   * `usage` is what the provider reported before the failure, for the token
+   * metrics.
    * @private
    */
-  _recordError({ runId, step, err, span, startedAt }) {
+  _recordError({ runId, step, err, callTelemetry, usage = null }) {
     if (runId && err && typeof err === 'object') ledgeredErrors.set(err, runId);
     if (runId && err?.code !== LLM_ERROR_CODES.ABORTED) {
       logger.warn('Model call failed', {
@@ -1742,39 +1802,39 @@ export class LLMClient {
       status: err.status ?? null,
       recoverable: err.retryable === true || err.code === LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED
     });
-    if (span) {
-      try {
-        const instrumentation = getGenAIInstrumentation();
-        if (instrumentation) instrumentation.endSpan(span, err, (Date.now() - startedAt) / 1000);
-      } catch {
-        /* telemetry must never break a call */
-      }
-    }
+    // A stop is not a failure: the call telemetry records it as aborted.
+    callTelemetry?.fail(err, { usage });
   }
 
-  _beginSpan({ model, messages, request, telemetry, effectiveStream }) {
-    let instrumentation;
+  /**
+   * Start the telemetry of one model call: the GenAI span (when spans are on)
+   * and the GenAI metrics (whenever metrics are on). Null when telemetry is not
+   * initialised.
+   * @private
+   */
+  _beginCallTelemetry({ model, messages, request, telemetry, effectiveStream, startedAt }) {
     try {
-      instrumentation = getGenAIInstrumentation();
-    } catch {
-      return null;
-    }
-    if (!instrumentation || !instrumentation.isEnabled()) return null;
-    try {
-      const span = instrumentation.createLLMSpan(
-        resolveOperation(model.provider),
+      const instrumentation = this.getInstrumentation();
+      if (!instrumentation) return null;
+      let runMeta = null;
+      try {
+        runMeta = telemetry.runId ? this.runLog?.getRunMeta?.(telemetry.runId) || null : null;
+      } catch {
+        runMeta = null;
+      }
+      const call = instrumentation.startCall({
+        operation: resolveOperation(model.provider),
+        surface: resolveSurface(telemetry, runMeta),
         model,
-        resolveProviderName(model.provider),
-        {
-          appId: telemetry.appId,
-          userId: telemetry.userId,
-          chatId: telemetry.chatId || telemetry.runId,
-          runId: telemetry.runId,
-          messageCount: messages.length,
-          isFollowUp: messages.length > 2
-        }
-      );
-      instrumentation.recordRequest(span, model, messages, {
+        provider: resolveProviderName(model.provider),
+        appId: telemetry.appId,
+        userId: telemetry.userId,
+        conversationId: telemetry.chatId || telemetry.runId,
+        messageCount: messages.length,
+        isFollowUp: messages.length > 2,
+        startedAt
+      });
+      call.recordRequest(messages, {
         temperature:
           request.body?.temperature ??
           request.body?.generationConfig?.temperature ??
@@ -1790,35 +1850,31 @@ export class LLMClient {
         topK: request.body?.top_k ?? request.body?.generationConfig?.topK,
         stream: effectiveStream
       });
-      return span;
+      return call;
     } catch {
       return null;
     }
   }
 
-  _endSpan(span, { model, accumulator, startedAt }) {
-    if (!span) return;
+  /**
+   * End a call's telemetry after it completed.
+   * @private
+   */
+  _endCallTelemetry(callTelemetry, { model, accumulator, aborted = false }) {
+    if (!callTelemetry) return;
     try {
-      const instrumentation = getGenAIInstrumentation();
-      if (!instrumentation) return;
-      const usage = accumulator.usage
-        ? {
-            inputTokens: accumulator.usage.promptTokens,
-            outputTokens: accumulator.usage.completionTokens,
-            cacheReadTokens: accumulator.usage.cacheReadTokens,
-            cacheWriteTokens: accumulator.usage.cacheWriteTokens,
-            reasoningTokens: accumulator.usage.reasoningTokens
-          }
-        : undefined;
-      instrumentation.recordResponse(
-        span,
-        {
-          finishReasons: accumulator.finishReason ? [accumulator.finishReason] : undefined,
-          model: model.modelId
-        },
-        usage
-      );
-      instrumentation.endSpan(span, null, (Date.now() - startedAt) / 1000);
+      const usage = telemetryUsage(accumulator.usage) ?? undefined;
+      callTelemetry.succeed({
+        // A user stop after the answer started: tokens count, the call is not
+        // an error and its duration says nothing about latency.
+        aborted,
+        usage,
+        finishReasons: accumulator.finishReason ? [accumulator.finishReason] : undefined,
+        responseModel: model.modelId,
+        // Captured only when an admin turned completion capture on.
+        outputText: accumulator.content,
+        toolCalls: accumulator.toolCalls
+      });
     } catch {
       /* telemetry must never break a call */
     }
@@ -1826,6 +1882,37 @@ export class LLMClient {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * A call's usage (`promptTokens`, `completionTokens`, …) in the field names
+ * of the call telemetry (`inputTokens`, `outputTokens`, …).
+ * @param {Object|null} usage
+ * @returns {Object|null}
+ */
+function telemetryUsage(usage) {
+  if (!usage) return null;
+  return {
+    inputTokens: usage.promptTokens,
+    outputTokens: usage.completionTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+    reasoningTokens: usage.reasoningTokens
+  };
+}
+
+/**
+ * Run `fn` with a call's LLM span active, or just run it without telemetry.
+ * @template T
+ * @param {import('../../telemetry/GenAIInstrumentation.js').LLMCallTelemetry|null} callTelemetry
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function inCallContext(callTelemetry, fn) {
+  return callTelemetry ? callTelemetry.span.run(fn) : fn();
+}
+
+/** Ends the span of a stream that was dropped without being iterated (see execute()). */
+const abandonedStreams = new FinalizationRegistry(callTelemetry => callTelemetry.abandon());
 
 /** The quota service, loaded on first use (it reads config this module must not import early). */
 let quotaModule = null;
@@ -1880,7 +1967,8 @@ function defaultTransport(request, { signal, onConnected }) {
     headers: request.headers,
     body: request.body !== undefined ? JSON.stringify(request.body) : undefined,
     signal,
-    onConnect: onConnected
+    onConnect: onConnected,
+    dependency: 'llm'
   });
 }
 

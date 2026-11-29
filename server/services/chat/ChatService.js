@@ -97,6 +97,8 @@ import { appendSchedulingContextNote } from '../scheduler/tasks/schedulingContex
 import * as defaultTelemetry from './chatTelemetry.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'ChatService';
 
@@ -341,6 +343,26 @@ async function claimLost(repository, chatId, runId) {
   return current?.activeRunId !== runId || hasActiveChatRequest(chatId);
 }
 
+/**
+ * The surface and client channel of a turn, for its metrics: a scheduled run
+ * is a `task`, a turn through the inference API, MCP or A2A is `api`, every
+ * other turn `chat`.
+ *
+ * @param {Object} params - `runTurn` parameters
+ * @returns {{surface: string, channel: string}}
+ */
+function turnSurfaceOf(params) {
+  const channel = currentClientChannel({
+    user: params?.user,
+    platform: configCache.getPlatform?.()
+  });
+  if (params?.trigger?.type === 'schedule') return { surface: 'task', channel };
+  if (channel === 'openai_proxy' || channel === 'mcp' || channel === 'a2a') {
+    return { surface: 'api', channel };
+  }
+  return { surface: 'chat', channel };
+}
+
 class ChatService {
   /**
    * @param {Object} [options]
@@ -572,6 +594,36 @@ class ChatService {
   // ── the turn ───────────────────────────────────────────────────────────
 
   /**
+   * Run one chat turn inside its trace span (`invoke_agent {app.id}`): every
+   * model call, tool call and outbound request of the turn becomes its child.
+   * See {@link ChatService#_runTurnTraced} for the parameters and result.
+   *
+   * @param {Object} params - As for `_runTurnTraced`
+   * @returns {Promise<Object>} The turn result
+   */
+  async runTurn(params) {
+    const span = startTurnSpan({
+      appId: params?.prep?.app?.id,
+      modelId: params?.prep?.model?.id,
+      chatId: params?.chatId,
+      userId: params?.user?.id,
+      trigger: params?.trigger?.type,
+      streaming: params?.streaming !== false,
+      ...turnSurfaceOf(params)
+    });
+    try {
+      const result = await span.run(() => this._runTurnTraced(params));
+      endTurnSpan(span, result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
    * Run one chat turn.
    *
    * With `streaming: true` the turn is one run on the chat's SSE v2 stream
@@ -668,7 +720,7 @@ class ChatService {
    * @returns {Promise<Object>} `{ runId, status, content, finishReason, usage, messages, knowledgeSources,
    *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal?, leftover? }`
    */
-  async runTurn({
+  async _runTurnTraced({
     prep,
     chatId,
     messageId,
@@ -2053,6 +2105,42 @@ class ChatService {
   // ── headless app invocation (app-as-tool gateway, MCP) ─────────────────
 
   /**
+   * Run an app as a sub-agent inside its trace span (`invoke_agent {app.id}`,
+   * `ihub.turn.kind=subagent`). See {@link ChatService#_invokeAppTraced}.
+   *
+   * @param {Object} opts - As for `_invokeAppTraced`
+   * @returns {Promise<Object>} The invocation result
+   */
+  async invokeAppInternal(opts) {
+    // MCP and A2A pass `turnSurface: 'api'`: their invocation is the client's
+    // turn. An app called as another app's tool passes none: it is part of the
+    // calling turn and records no turn of its own.
+    const turnSurface = opts?.turnSurface;
+    const span = startTurnSpan({
+      appId: opts?.appId,
+      chatId: opts?.chatId,
+      userId: opts?.user?.id,
+      trigger: 'agent',
+      streaming: false,
+      kind: 'subagent',
+      surface: turnSurface ?? 'agent',
+      channel: currentClientChannel({ user: opts?.user, platform: configCache.getPlatform?.() }),
+      metrics: turnSurface !== undefined
+    });
+    try {
+      const result = await span.run(() => this._invokeAppTraced(opts));
+      // A stopped invocation is returned as an error to its caller; the turn was aborted.
+      endTurnSpan(span, result?.aborted ? { ...result, status: 'aborted' } : result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
    * Run an app to completion without a client: the app-as-tool gateway and
    * the MCP `tools/call` surface. Tools execute server-side; interactive tools
    * are refused (no user to answer); passthrough output becomes the answer.
@@ -2079,7 +2167,7 @@ class ChatService {
    *   produced (`{ id, name, mimeType, bytes, data }`, `data` base64) and `images` the pictures
    *   (`{ mimeType, data, name? }`)
    */
-  async invokeAppInternal({
+  async _invokeAppTraced({
     appId,
     user,
     messages = [],
@@ -2267,6 +2355,7 @@ class ChatService {
         });
         return {
           status: 'error',
+          ...(result.status === 'aborted' ? { aborted: true } : {}),
           runId,
           error: {
             message: result.error?.message || `App invocation ${result.status}`,
