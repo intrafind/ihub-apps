@@ -125,7 +125,8 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
       !settled.has(item.id)
   );
   let delivered = item => read.has(item.id);
-  let undecided = () => false;
+  // A turn runs that has not shown what it was made of yet.
+  let turnRunning = false;
   if (!ended.reason) {
     const asQuestion = new Set(
       messages
@@ -142,9 +143,9 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
       if (joining) joined.add(item.id);
     }
     delivered = item => read.has(item.id) || asQuestion.has(item.id) || joined.has(item.id);
-    // A turn runs that has not shown what it was made of yet.
-    if (readModel?.chat?.status === 'running') undecided = item => !delivered(item);
+    turnRunning = readModel?.chat?.status === 'running';
   }
+  const undecided = item => turnRunning && !delivered(item);
   const decided = lost.filter(item => !undecided(item));
   return {
     gone: decided.map(item => item.id),
