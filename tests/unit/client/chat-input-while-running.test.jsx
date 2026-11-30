@@ -211,6 +211,88 @@ describe('the composer while iHub is working', () => {
     expect(field).toHaveValue('Use the ');
   });
 
+  test('a disabled composer or an unacknowledged model alert sends nothing; Stop stays', () => {
+    const onCancel = jest.fn();
+    const running = whileRunning();
+    const { rerender } = render(
+      <Composer initial="x" isProcessing disabled onCancel={onCancel} whileRunning={running} />
+    );
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'More ways to send' })).toBeDisabled();
+    rerender(
+      <Composer
+        initial="x"
+        isProcessing
+        onCancel={onCancel}
+        whileRunning={running}
+        models={[{ id: 'm', hint: { level: 'alert', message: 'Careful' } }]}
+        selectedModel="m"
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.keyDown(textbox(), { key: 'Enter', altKey: true });
+    expect(running.onSteer).not.toHaveBeenCalled();
+    expect(running.onSendAfter).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop answer' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  test('a submit of the form itself (an MCP app) sends nothing into the running answer', () => {
+    const running = whileRunning();
+    const onSubmit = jest.fn();
+    render(
+      <Composer initial="From the app" isProcessing onSubmit={onSubmit} whileRunning={running} />
+    );
+    fireEvent.submit(textbox().closest('form'));
+    expect(running.onSteer).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('Enter that confirms the text of an input method sends nothing', () => {
+    const running = whileRunning();
+    render(<Composer initial="にほん" isProcessing whileRunning={running} />);
+    fireEvent.keyDown(textbox(), { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(textbox(), { key: 'Enter', altKey: true, keyCode: 229 });
+    expect(running.onSteer).not.toHaveBeenCalled();
+    expect(running.onSendAfter).not.toHaveBeenCalled();
+    fireEvent.keyDown(textbox(), { key: 'Enter' });
+    expect(running.onSteer).toHaveBeenCalledWith('にほん');
+  });
+
+  test('the send menu closes once its action is no longer available, the focus back in the field', () => {
+    jest.useFakeTimers();
+    try {
+      const running = whileRunning();
+      const { rerender } = render(
+        <Composer initial="Then a summary" isProcessing whileRunning={running} />
+      );
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More ways to send' }), {
+        key: 'ArrowDown'
+      });
+      act(() => jest.runOnlyPendingTimers());
+      expect(screen.getByRole('menuitem', { name: /Send after this answer/ })).toHaveFocus();
+      rerender(
+        <Composer initial="Then a summary" isProcessing whileRunning={{ ...running, full: true }} />
+      );
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(textbox()).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('with a question above, the field describes why it is blocked, not how to send', () => {
+    render(
+      <Composer
+        initial="x"
+        isProcessing
+        whileRunning={whileRunning({ blockedReason: 'question' })}
+      />
+    );
+    expect(textbox()).toHaveAccessibleDescription('Answer the question above first');
+  });
+
   test('Send waits while the run has not started and while 20 messages wait', () => {
     const { rerender } = render(
       <Composer initial="x" isProcessing whileRunning={whileRunning({ ready: false })} />

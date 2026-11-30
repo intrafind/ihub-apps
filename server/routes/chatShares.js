@@ -282,12 +282,20 @@ function viewerMessages(messages, share = null) {
     share?.uploadedFilesAccess && share.uploadedFilesAccess !== 'none' ? share.fileIds || [] : []
   );
   const originalsShared = share?.uploadedFilesAccess === 'original';
+  // The share's own key per run: a message the answer read while it was written
+  // is drawn inside the answer of its run, which the viewer can only tell by it.
+  const runKeys = new Map();
+  const runKeyOf = runId => {
+    if (!runKeys.has(runId)) runKeys.set(runId, `run-${runKeys.size + 1}`);
+    return runKeys.get(runId);
+  };
   return (messages || []).map(message => {
     // A viewer renders none of these: `usage` is billing, `clientMessageId`
     // the owner's browser bookkeeping, `runId` a handle onto endpoints the
     // viewer is not authorized for anyway.
     // eslint-disable-next-line no-unused-vars
     const { usage, clientMessageId, runId, ...rest } = message;
+    if (typeof runId === 'string' && runId) rest.runKey = runKeyOf(runId);
     // An attachment chip always shows its name; whether the file behind it may
     // be opened is the owner's choice per file (`shared`).
     if (Array.isArray(rest.attachments)) {

@@ -129,7 +129,7 @@ describe('the notice of a message that was not delivered', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Copy to input: Use the 2025 numbers, not 2024' })
     );
-    expect(onCopy).toHaveBeenCalledWith(item);
+    expect(onCopy).toHaveBeenCalledWith(item, expect.anything());
     fireEvent.click(
       screen.getByRole('button', { name: 'Close notice: Use the 2025 numbers, not 2024' })
     );
