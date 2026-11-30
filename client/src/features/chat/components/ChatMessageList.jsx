@@ -5,6 +5,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ChatMessage from './ChatMessage';
 import RunAnnouncer from './RunAnnouncer';
+import { AnnounceLabelContext } from '../announceLabel';
 import Icon from '../../../shared/components/Icon';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 
@@ -292,14 +293,15 @@ function MessageLog({
  *
  * @param {Object} props - see `MessageLog`; `messages` is also what the announcer follows
  * @param {string} [props.announceLabel] - said before each announcement, for a
- *   list that is shown beside others (compare mode), so a screen reader says which one
+ *   list that is shown beside others (compare mode), so a screen reader says which one;
+ *   the cards in the log that speak (approval, question) say it too
  */
 function ChatMessageList({ announceLabel, ...props }) {
   return (
-    <>
+    <AnnounceLabelContext.Provider value={announceLabel || ''}>
       <MessageLog {...props} />
       <RunAnnouncer messages={props.messages} label={announceLabel} />
-    </>
+    </AnnounceLabelContext.Provider>
   );
 }
 

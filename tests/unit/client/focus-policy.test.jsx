@@ -21,6 +21,7 @@ import {
 import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 import ApprovalCard from '../../../client/src/features/chat/components/ApprovalCard';
 import ClarificationCard from '../../../client/src/features/chat/components/ClarificationCard';
+import { AnnounceLabelContext } from '../../../client/src/features/chat/announceLabel';
 
 /**
  * A card that appears by itself (an approval, a question of the assistant) does
@@ -337,6 +338,19 @@ describe('ApprovalCard and the focus policy', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Approval needed: Add comment');
   });
 
+  test('in a list shown beside others (compare mode), the card says which one waits', () => {
+    render(
+      <Page
+        card={
+          <AnnounceLabelContext.Provider value="Model A">
+            <ApprovalCard approval={APPROVAL} />
+          </AnnounceLabelContext.Provider>
+        }
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Model A: Approval needed: Add comment');
+  });
+
   test('draft text in the composer is enough to keep the focus away', () => {
     const { rerender } = render(<Page card={null} />);
     const composer = screen.getByRole('textbox', { name: 'Type your message' });
@@ -437,6 +451,25 @@ describe('ClarificationCard and the focus policy', () => {
     expect(composer).toHaveValue('Also');
     expect(screen.getByRole('status')).toHaveTextContent('The assistant asks: Which year?');
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('in a list shown beside others (compare mode), the question says which one asks', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Page card={null} />);
+    await user.click(screen.getByRole('textbox', { name: 'Type your message' }));
+    await user.keyboard('Also');
+    rerender(
+      <Page
+        card={
+          <AnnounceLabelContext.Provider value="Model B">
+            <ClarificationCard clarification={QUESTION} onSubmit={jest.fn()} />
+          </AnnounceLabelContext.Provider>
+        }
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Model B: The assistant asks: Which year?'
+    );
   });
 
   test('Ctrl+Enter inside the card still submits it', async () => {

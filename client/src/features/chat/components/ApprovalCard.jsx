@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Badge from '../../../shared/components/Badge';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
 import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
 
 /** English fallbacks of the side effect and data flow badges. */
@@ -80,6 +81,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
   const introId = useId();
   const regionRef = useRef(null);
   const announce = useAnnounce();
+  const announceLabel = useAnnounceLabel();
   const decided = approval?.decision || null;
   const pending = !decided && approval?.status === 'pending';
   const argsText = useMemo(() => formatApprovalArgs(approval?.args), [approval?.args]);
@@ -99,12 +101,15 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
       regionRef.current.focus({ preventScroll: false });
     } else {
       announce(
-        t('chat.toolApproval.waiting', 'Approval needed: {{tool}}', {
-          tool: toolLabel
-        })
+        withAnnounceLabel(
+          announceLabel,
+          t('chat.toolApproval.waiting', 'Approval needed: {{tool}}', {
+            tool: toolLabel
+          })
+        )
       );
     }
-  }, [pending, canAnswer, interactionId, announce, t, toolLabel]);
+  }, [pending, canAnswer, interactionId, announce, announceLabel, t, toolLabel]);
 
   if (!approval) return null;
 
