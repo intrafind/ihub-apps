@@ -656,9 +656,12 @@ describe('failures while ending and sweeping', () => {
     const spec = specOf();
     await executor.submit(spec);
     // Not `idle()`: a run that stayed held would keep it pending for good.
+    // Each round lets the event loop finish pending storage callbacks; the cap
+    // only ends the wait when the run stays held, so the asserts below fail.
     const settled = () => failures === 1 && executor.describe().held.length === 0;
-    for (let round = 0; round < 1000 && !settled(); round += 1) {
-      await new Promise(resolve => setTimeout(resolve, 5));
+    const giveUpAt = Date.now() + 10_000;
+    while (!settled() && Date.now() < giveUpAt) {
+      await new Promise(resolve => setImmediate(resolve));
     }
     assert.equal(failures, 1);
     assert.equal(await stateOf(executor, spec.runId), 'done', 'the end was written first');
