@@ -342,7 +342,7 @@ Several hosts on one `contents/` volume share the configuration, but the runs
 that wait to start (scheduled runs) and their limits assume **one server per
 contents directory** (any number of processes with `WORKERS`). Every start
 writes a boot record to `contents/data/run-boots/` and refuses to start while
-the server of the previous record still runs on the same host:
+the server of the previous record still runs, on this host or on another one:
 
 - **Same host, same process namespace:** the start checks whether the recorded
   process lives and refuses at once, naming the process id and the file.
@@ -361,14 +361,22 @@ the server of the previous record still runs on the same host:
   names the record, writes an audit entry (`force_boot`) and marks its own
   record `forced`. It applies to one start; do not leave it in the environment.
 
-For a rolling restart, stop the old server before the new one starts on the
-same directory, or expect the new one to wait up to 30 seconds or refuse.
+For a restart, stop the old server before the new one starts on the same
+directory, or expect the new one to wait up to 30 seconds or refuse.
 
 ## Operations
 
 ### Deploy / rolling restart
 
-A safe rolling restart looks like this:
+> [!WARNING]
+> With this version a rolling restart across hosts on one `contents/`
+> directory is not possible: host B still runs while host A restarts, so host
+> A refuses to start (see
+> [One server per contents directory](#one-server-per-contents-directory)).
+> Run one server per contents directory and restart it by stopping it first
+> and then starting it. The steps below apply to earlier versions only.
+
+With an earlier version, a rolling restart looks like this:
 
 1. Sync the new `contents/` snapshot to the shared volume (atomic
    directory swap is best).

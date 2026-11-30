@@ -277,7 +277,8 @@ runs of any task with `DELETE /api/admin/scheduled-tasks/:taskId/runs`.
 **Run now** queues a run immediately (`manual`); it is refused while another run
 of the same task is in progress (`409 RUN_IN_PROGRESS`), and when the owner has as
 many runs waiting and executing as `runs.maxQueuedPerUser` allows
-(`429 RUN_QUEUE_FULL`; the run leaves no entry in the history).
+(`429 RUN_QUEUE_FULL`; the run leaves no entry in the history). A **Run now**
+while the server shuts down is kept and starts after the next start.
 
 ### Exactly one run per slot
 
@@ -287,7 +288,8 @@ goes away. A due slot is planned with a compare-and-set on the task document
 before its run is created. The run of a planned slot has an id made from the
 task and the slot's time, and it executes once: should two processes plan the
 same slot (one stalled while the lock moved on), they write the same run, and
-it starts once. Runs then wait for a free place among the runs that execute at
+it starts once; the second plan overwrites nothing of the run (its chat, its
+start, its result). Runs then wait for a free place among the runs that execute at
 once and start in whichever server process has one. What happens to a slot:
 
 - **On time** (found within 10 minutes of its start): it runs (`schedule`).

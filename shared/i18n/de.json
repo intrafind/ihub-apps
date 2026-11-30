@@ -12592,6 +12592,7 @@
       "TASK_NOT_ACTIVE": "Die Aufgabe war nicht mehr aktiv, als der Lauf fällig war",
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
+      "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {

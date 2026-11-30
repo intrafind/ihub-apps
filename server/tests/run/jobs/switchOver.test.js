@@ -55,6 +55,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const BOOT = Date.parse('2026-12-01T08:00:00.000Z');
 const SETTINGS = { ...DEFAULT_SCHEDULED_TASK_SETTINGS, staggerMinutes: 0 };
 const PLATFORM = { runs: { principalMaxAgeDays: 30 } };
+/** The platform the executor and the due-finder read (one case switches the rule off). */
+let platform = PLATFORM;
 
 let env;
 let repository;
@@ -98,7 +100,7 @@ before(async () => {
     recipeFor: () => host,
     workerId: 'boot572:0:900',
     now: () => clock,
-    platform: () => PLATFORM,
+    platform: () => platform,
     claimOptions: {
       documents,
       lookupUser: userId =>
@@ -112,7 +114,7 @@ before(async () => {
   source = new ScheduledTaskSource({
     repository: () => repository,
     executor: () => executor,
-    policy: () => ({ configured: true, settings: SETTINGS, platform: PLATFORM })
+    policy: () => ({ configured: true, settings: SETTINGS, platform })
   });
 });
 
@@ -217,8 +219,11 @@ describe('principalMaxAgeDays', () => {
     assert.equal(await noteAuthenticatedRequest(ana, { now: clock + 1000 }), null);
   });
 
-  it('a proxy-auth owner has no sign-in event: any authenticated request counts', async () => {
+  it('a proxy-auth owner has no sign-in event: any authenticated request counts', async t => {
     resetPrincipalRefreshForTests();
+    // The middleware reads the time itself: the request is made at the
+    // scenario's time, day 31.
+    t.mock.timers.enable({ apis: ['Date'], now: clock });
     const req = {
       url: '/api/apps',
       method: 'GET',
@@ -235,11 +240,31 @@ describe('principalMaxAgeDays', () => {
       passed = true;
     });
     assert.equal(passed, true, 'the request was not held up');
-    // The middleware started the refresh without waiting for it; a second
-    // note within the hour is not due and shows the first one's effect.
-    await flushRefresh();
-    assert.equal((await taskOf('proxy owner')).status, 'active');
-    assert.equal((await taskOf('proxy owner')).statusReason, null);
+    // The middleware started the refresh without waiting for it.
+    try {
+      await flushRefresh();
+    } finally {
+      t.mock.timers.reset();
+    }
+    const task = await taskOf('proxy owner');
+    assert.equal(task.status, 'active');
+    assert.equal(task.statusReason, null);
+    assert.equal(task.owner.capturedAt, new Date(clock).toISOString(), 'seen at the request');
+    // Its next slot runs, and it is not paused again.
+    const runsBefore = (await repository.listRuns(task.id)).items.length;
+    clock = Date.parse(task.nextRunAt) + 30_000;
+    await source.refresh(task.id);
+    await source.runDue({ now: clock });
+    await until(
+      async () =>
+        (await repository.listRuns(task.id)).items.some(
+          run => run.status === 'succeeded' && Date.parse(run.queuedAt) >= clock - 30_000
+        ),
+      'the proxy owner’s next run'
+    );
+    const after = await taskOf('proxy owner');
+    assert.equal(after.status, 'active');
+    assert.ok((await repository.listRuns(task.id)).items.length > runsBefore);
   });
 
   it('a personal API key does not count as the owner being seen', async () => {
@@ -295,5 +320,70 @@ describe('a run left waiting for an approval by v5.7.2', () => {
       }),
       error => error.code === 'NO_PENDING_APPROVAL'
     );
+  });
+});
+
+describe('the age rule after the upgrade', () => {
+  /** A copy of the OIDC owner's task, as v5.7.2 wrote it, under another id. */
+  async function copyOfOidcTask(id, fields = {}) {
+    const task = { ...structuredClone(byName('OIDC owner')), id, ...fields };
+    await repository.createTask(task);
+    return task;
+  }
+
+  it("principalMaxAgeDays 0: an OIDC owner's task unseen for 31 days still runs", async () => {
+    platform = { runs: { principalMaxAgeDays: 0 } };
+    try {
+      const task = await copyOfOidcTask('st-57200000-0000-4000-8000-0000000000a0', {
+        owner: {
+          ...byName('OIDC owner').owner,
+          capturedAt: new Date(clock - 31 * DAY).toISOString()
+        },
+        nextRunAt: new Date(clock - 1000).toISOString(),
+        nextSlotAt: new Date(clock - 1000).toISOString()
+      });
+      await source.refresh(task.id);
+      await source.runDue({ now: clock });
+      await until(
+        async () =>
+          (await repository.listRuns(task.id)).items.some(run => run.status === 'succeeded'),
+        'the run of a task the rule does not judge'
+      );
+      const stored = await repository.getTask(task.id);
+      assert.equal(stored.status, 'active');
+      assert.equal(stored.statusReason, null);
+    } finally {
+      platform = PLATFORM;
+    }
+  });
+
+  it("'Run now' before the first rebuild: a snapshot without capturedAt does not pause it", async () => {
+    // v5.7.2 wrote the task and last edited it 60 days ago; this start has
+    // not given it a capturedAt yet.
+    const task = await copyOfOidcTask('st-57200000-0000-4000-8000-0000000000a1', {
+      updatedAt: new Date(clock - 60 * DAY).toISOString(),
+      createdAt: new Date(clock - 90 * DAY).toISOString()
+    });
+    assert.equal(task.owner.capturedAt, undefined);
+    const run = {
+      ...structuredClone(runs.find(item => item.status === 'awaiting_approval')),
+      id: 'r1790000000000-a1a1a1a1',
+      taskId: task.id,
+      trigger: 'manual',
+      status: 'queued',
+      approval: null,
+      continuation: null,
+      jobRunId: `${task.id}.r1790000000000-a1a1a1a1`
+    };
+    await repository.putRun(run);
+    await repository.mutateTask(task.id, stored => {
+      stored.activeRun = { id: run.id, status: 'queued', trigger: 'manual' };
+      return stored;
+    });
+    assert.equal(await source.submit(await repository.getTask(task.id), run, { now: clock }), true);
+    await until(() => executed.includes(run.id), 'the run');
+    const stored = await repository.getTask(task.id);
+    assert.notEqual(stored.status, 'paused');
+    assert.equal((await repository.getRun(task.id, run.id)).status, 'succeeded');
   });
 });

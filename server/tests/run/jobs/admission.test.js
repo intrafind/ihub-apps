@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { scratchDocuments } from '../../helpers/testStorage.js';
 import { stalledWriter } from '../../helpers/stalledWriter.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
 import {
   Admission,
   AdmissionStore,
@@ -64,7 +65,7 @@ const run = (runId, extra = {}) => ({
 /** The versions a record has in storage. */
 async function versionsOf(namespace, scope) {
   const page = await scratch.documents.list(namespace, { prefix: `${scope}__`, limit: 100 });
-  return page.items.map(item => item.key).sort();
+  return page.items.map(item => item.key).sort(byCodeUnit);
 }
 
 describe('the quota of a principal', () => {

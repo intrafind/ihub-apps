@@ -25,7 +25,12 @@ import { startGoldenEnv } from '../../golden/harness.js';
 import { JobStore, RUN_CLAIMS_NAMESPACE } from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
 import { Admission, AdmissionStore, RUN_QUEUE_FULL } from '../../../services/run/jobs/admission.js';
-import { RunExecutor, poolOfHead } from '../../../services/run/jobs/RunExecutor.js';
+import {
+  RunExecutor,
+  SHUTTING_DOWN,
+  TOO_MANY_WAITING,
+  poolOfHead
+} from '../../../services/run/jobs/RunExecutor.js';
 import { epochKey } from '../../../services/run/jobs/lease.js';
 import { stalledWriter } from '../../helpers/stalledWriter.js';
 import { createFakeClock } from '../../helpers/fakeClock.js';
@@ -633,24 +638,197 @@ describe('the ground `exited`', () => {
   });
 });
 
+describe('failures while ending and sweeping', () => {
+  beforeEach(clearRecords);
+
+  it('a storage failure while giving back the place does not keep the run held', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const releaseSlot = executor.admission.releaseSlot.bind(executor.admission);
+    let failures = 0;
+    executor.admission.releaseSlot = async (...args) => {
+      if (failures === 0) {
+        failures += 1;
+        throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+      }
+      return releaseSlot(...args);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    // Not `idle()`: a run that stayed held would keep it pending for good.
+    const settled = () => failures === 1 && executor.describe().held.length === 0;
+    for (let round = 0; round < 1000 && !settled(); round += 1) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(failures, 1);
+    assert.equal(await stateOf(executor, spec.runId), 'done', 'the end was written first');
+    assert.deepEqual(executor.describe().held, [], 'the run is no longer held');
+    // The sweep frees what the failed give-back left: the job is final.
+    await executorOf(B, { hosts }).sweep();
+    assert.deepEqual(await slotsOf(executor), []);
+    assert.deepEqual(await entriesOf(executor), []);
+  });
+
+  it('a failed read in the sweep leaves the entry; the sweep goes on and claims what is queued', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const unreadable = specOf();
+    const queued = specOf();
+    await executor.submit(unreadable, { poke: false });
+    await executor.submit(queued, { poke: false });
+    const sweeper = executorOf(B, { hosts });
+    const read = sweeper.store.read.bind(sweeper.store);
+    sweeper.store.read = async runId => {
+      if (runId === unreadable.runId) {
+        throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
+      }
+      return read(runId);
+    };
+    const report = await sweeper.sweep();
+    assert.deepEqual(report.failed, [unreadable.runId]);
+    assert.deepEqual(report.removed, [], 'a failed read is no proof that the run is gone');
+    await until(async () => (await stateOf(sweeper, queued.runId)) === 'done', 'the queued run');
+    const entries = await entriesOf(executor);
+    assert.deepEqual(
+      entries.map(entry => [entry.runId, entry.state]),
+      [[unreadable.runId, 'queued']]
+    );
+    // Readable again: claimed and run.
+    sweeper.store.read = read;
+    await sweeper.sweep();
+    await until(async () => (await stateOf(sweeper, unreadable.runId)) === 'done', 'the run');
+  });
+
+  it('a run that would wait while its owner has maxWaitingPerUser waiting ends as TOO_MANY_WAITING', async () => {
+    platform.runs.maxWaitingPerUser = 1;
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      return { wait: { kind: 'approval', id: `int-${head.runId}` } };
+    };
+    const executor = executorOf(A, { hosts });
+    const first = specOf();
+    const second = specOf();
+    await executor.submit(first);
+    await until(async () => (await stateOf(executor, first.runId)) === 'waiting', 'the wait');
+    await executor.submit(second);
+    await until(async () => (await stateOf(executor, second.runId)) === 'failed', 'the end');
+    assert.equal((await executor.store.read(second.runId)).latest.endState.code, TOO_MANY_WAITING);
+    assert.deepEqual(hosts.ended, [[second.runId, TOO_MANY_WAITING]]);
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[first.runId, 'waiting']]
+    );
+    assert.deepEqual(await slotsOf(executor), []);
+  });
+});
+
 describe('shutdown', () => {
   beforeEach(clearRecords);
 
   it('writes the end only after the run returned; nothing else touches it meanwhile', async () => {
     const hosts = probe();
     const executor = executorOf(A, { hosts });
+    // Another worker whose ground for A is not known: it must leave A's run alone.
+    const other = executorOf(B, { hosts });
     const spec = specOf();
-    const gate = hosts.hold(spec.runId);
+    const seen = [];
+    let started;
+    const startedP = new Promise(resolve => (started = resolve));
+    hosts.host.execute = async ({ head, signal }) => {
+      hosts.executed.push(head.runId);
+      started();
+      await new Promise(resolve => signal.addEventListener('abort', resolve));
+      // Aborted, and the loop has not returned yet: the job still runs here,
+      // its slot is still held, and a sweep of another worker changes nothing.
+      const report = await other.sweep();
+      seen.push({
+        reason: signal.reason?.code,
+        state: await stateOf(executor, head.runId),
+        epoch: (await executor.store.read(head.runId)).latestEpoch,
+        slots: (await slotsOf(executor)).map(slot => slot.runId),
+        entry: (await entriesOf(executor))[0]?.state,
+        interrupted: report.interrupted
+      });
+      return { state: 'failed', code: 'INTERRUPTED' };
+    };
     await executor.submit(spec);
-    await gate.started;
+    await startedP;
     const result = await executor.shutdown({ graceMs: 2000 });
     assert.deepEqual(result, { ended: [spec.runId], abandoned: [] });
+    assert.deepEqual(seen, [
+      {
+        reason: 'SHUTDOWN',
+        state: 'running',
+        epoch: 1,
+        slots: [spec.runId],
+        entry: 'running',
+        interrupted: []
+      }
+    ]);
     const job = await executor.store.read(spec.runId);
     assert.equal(job.state, 'failed');
     assert.equal(job.latest.endState.code, 'INTERRUPTED');
     assert.equal(job.latestEpoch, 1, 'the holder settled its own epoch');
     assert.deepEqual(await slotsOf(executor), []);
-    await assert.rejects(executor.submit(specOf()), error => error.code === RUN_QUEUE_FULL);
+  });
+
+  it('a submit while the process shuts down answers 503, not a quota refusal', async () => {
+    const executor = executorOf(A, { hosts: probe() });
+    await executor.shutdown({ graceMs: 50 });
+    await assert.rejects(executor.submit(specOf()), error => {
+      assert.equal(error.code, SHUTTING_DOWN);
+      assert.equal(error.status, 503);
+      return true;
+    });
+    assert.deepEqual(await entriesOf(executor), [], 'nothing was reserved');
+  });
+
+  it('a claim in flight when the shutdown begins: aborted before it starts, and waited for', async () => {
+    const hosts = probe();
+    const started = [];
+    hosts.host.execute = async ({ head, signal }) => {
+      started.push({ runId: head.runId, aborted: signal.aborted, reason: signal.reason?.code });
+      return { state: 'failed', code: signal.reason?.code === 'SHUTDOWN' ? 'INTERRUPTED' : 'X' };
+    };
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const executor = executorOf(A, { hosts, pause: stall.pause });
+    const spec = specOf();
+    await executor.submit(spec, { poke: false });
+    const claiming = executor.poke(spec.runId);
+    await stall.reached;
+    const shutdown = executor.shutdown({ graceMs: 5000 });
+    // The claim creates its epoch after the shutdown began.
+    setImmediate(() => stall.release());
+    const result = await shutdown;
+    await claiming;
+    assert.deepEqual(result, { ended: [spec.runId], abandoned: [] });
+    assert.deepEqual(started, [{ runId: spec.runId, aborted: true, reason: 'SHUTDOWN' }]);
+    const job = await executor.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, 'INTERRUPTED');
+    assert.deepEqual(await slotsOf(executor), []);
+    assert.deepEqual(await entriesOf(executor), []);
+  });
+
+  it('a claim that wins its create after the grace ended starts nothing and writes no end', async () => {
+    const hosts = probe();
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const executor = executorOf(A, { hosts, pause: stall.pause });
+    const spec = specOf();
+    await executor.submit(spec, { poke: false });
+    const claiming = executor.poke(spec.runId);
+    await stall.reached;
+    const result = await executor.shutdown({ graceMs: 30 });
+    assert.deepEqual(result, { ended: [], abandoned: [] });
+    stall.release();
+    await claiming;
+    await executor.idle();
+    assert.deepEqual(hosts.executed, [], 'no model call after the shutdown');
+    // Its epoch stays running: it is settled on the ground `exited`.
+    assert.equal(await stateOf(executor, spec.runId), 'running');
+    const survivor = executorOf(B, { hosts, groundOf: async id => (id === A ? 'exited' : null) });
+    assert.deepEqual((await survivor.sweep()).interrupted, [spec.runId]);
   });
 
   it('a run whose abort is blocked past the grace is not settled by it; the ground `exited` ends it once', async () => {

@@ -53,9 +53,15 @@ export function countsAsSeen(user) {
   return !mode.startsWith('oauth_');
 }
 
+/** Code-unit order, the order `sort()` without a comparator gives strings. */
+function byCodeUnit(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 function sameGroups(a, b) {
-  const left = [...(Array.isArray(a) ? a : [])].map(String).sort();
-  const right = [...(Array.isArray(b) ? b : [])].map(String).sort();
+  const left = [...(Array.isArray(a) ? a : [])].map(String).sort(byCodeUnit);
+  const right = [...(Array.isArray(b) ? b : [])].map(String).sort(byCodeUnit);
   return left.length === right.length && left.every((group, index) => group === right[index]);
 }
 

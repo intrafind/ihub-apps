@@ -94,35 +94,48 @@ function runStatusOf(state) {
   return 'failed';
 }
 
-/** The host of a scheduled run: one headless turn of the task's app (`taskExecution.js`). */
-export const scheduledTaskHost = Object.freeze({
-  async execute({ head, signal }) {
-    const { executeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
-    const run = await executeTaskRun(
-      { taskId: head.recipe.taskId, runId: head.recipe.taskRunId },
-      { signal }
-    );
-    return outcomeOfTaskRun(run);
-  },
+/**
+ * The host of a scheduled run: one headless turn of the task's app
+ * (`taskExecution.js`).
+ *
+ * @param {Object} [options]
+ * @param {() => Object} [options.deps] - What `executeTaskRun` is given beside the abort
+ *   signal (tests pass a scripted chat service); default nothing
+ * @returns {Object} The host
+ */
+export function createScheduledTaskHost({ deps = () => ({}) } = {}) {
+  return Object.freeze({
+    async execute({ head, signal }) {
+      const { executeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
+      const run = await executeTaskRun(
+        { taskId: head.recipe.taskId, runId: head.recipe.taskRunId },
+        { ...deps(), signal }
+      );
+      return outcomeOfTaskRun(run);
+    },
 
-  async onEnded(head, { state, code, message }) {
-    const { closeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
-    await closeTaskRun(head.recipe.taskId, head.recipe.taskRunId, {
-      status: runStatusOf(state),
-      code,
-      message
-    });
-  },
+    async onEnded(head, { state, code, message }) {
+      const { closeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
+      await closeTaskRun(head.recipe.taskId, head.recipe.taskRunId, {
+        status: runStatusOf(state),
+        code,
+        message
+      });
+    },
 
-  async onPaused(head, { code, message }, executor) {
-    // A scheduled run does not wait for its owner to sign in: the run is
-    // skipped and the task pauses with the reason, until the next sign-in
-    // resumes it (`principalRefresh.js`).
-    await executor.cancel(head.runId, { by: 'system', code });
-    const { pauseTaskForSignIn } = await import('../../scheduler/tasks/taskExecution.js');
-    await pauseTaskForSignIn(head.recipe.taskId, head.recipe.taskRunId, { code, message });
-  }
-});
+    async onPaused(head, { code, message }, executor) {
+      // A scheduled run does not wait for its owner to sign in: the run is
+      // skipped and the task pauses with the reason, until the next sign-in
+      // resumes it (`principalRefresh.js`).
+      await executor.cancel(head.runId, { by: 'system', code });
+      const { pauseTaskForSignIn } = await import('../../scheduler/tasks/taskExecution.js');
+      await pauseTaskForSignIn(head.recipe.taskId, head.recipe.taskRunId, { code, message });
+    }
+  });
+}
+
+/** The host every scheduled run's job runs with. */
+export const scheduledTaskHost = createScheduledTaskHost();
 
 registerRecipe(SCHEDULED_TASK_SOURCE, scheduledTaskHost);
 
@@ -142,13 +155,20 @@ export function scheduledJobRunId(taskId, runId) {
 /**
  * The spec a scheduled run is submitted with.
  *
+ * An owner snapshot without `capturedAt` (written by an earlier version, and
+ * not yet given the time of the first start) counts from now: the same rule
+ * as `ownerPrincipal.isOwnerSnapshotStale`, which does not judge it, so no
+ * run pauses at the upgrade for the age of a task's last edit.
+ *
  * @param {Object} task - The task document
  * @param {Object} run - The run document
+ * @param {Object} [options]
+ * @param {number} [options.now] - ms
  * @returns {Object} For `RunExecutor.submit`
  */
-export function scheduledRunSpec(task, run) {
+export function scheduledRunSpec(task, run, { now = Date.now() } = {}) {
   const owner = task.owner || {};
-  const capturedAt = owner.capturedAt || task.updatedAt || task.createdAt;
+  const capturedAt = owner.capturedAt || new Date(now).toISOString();
   return {
     runId: run.jobRunId || scheduledJobRunId(task.id, run.id),
     kind: SCHEDULED_TASK_KIND,

@@ -33,8 +33,10 @@ import {
   startStack,
   until
 } from './harness.mjs';
+import { byCodeUnit } from '../golden/byCodeUnit.js';
 
 const CASE = { timeout: CASE_TIMEOUT_MS };
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 describe('a scheduled run whose server is killed', () => {
@@ -92,9 +94,25 @@ describe('a scheduled run whose server is killed', () => {
   });
 
   test('a second server on the same contents directory refuses to start', CASE, async () => {
-    const runJobs = path.join(stack.contentsPath, 'data', 'run-jobs');
-    const count = () => (fs.existsSync(runJobs) ? fs.readdirSync(runJobs).length : 0);
-    const before = count();
+    // Every file of the run stores, with its size and time: a boot scan, a
+    // sweep or an admission write of the second server would change one.
+    const stores = ['run-jobs', 'run-claims', 'run-admission', 'run-pools'];
+    const listing = () =>
+      stores.flatMap(store => {
+        const dir = path.join(stack.contentsPath, 'data', store);
+        if (!fs.existsSync(dir)) return [];
+        return fs
+          .readdirSync(dir, { recursive: true, withFileTypes: true })
+          .filter(entry => entry.isFile())
+          .map(entry => {
+            const file = path.join(entry.parentPath, entry.name);
+            const stat = fs.statSync(file);
+            return `${path.relative(stack.contentsPath, file)} ${stat.size} ${stat.mtimeMs}`;
+          })
+          .sort(byCodeUnit);
+      });
+    const before = listing();
+    assert.ok(before.length > 0, 'the first case left records to compare');
     const second = spawn(process.execPath, ['server.js'], {
       cwd: path.join(ROOT, 'server'),
       env: {
@@ -113,7 +131,11 @@ describe('a scheduled run whose server is killed', () => {
     const code = await new Promise(resolve => second.once('exit', resolve));
     assert.equal(code, 1, output.slice(-2000));
     assert.match(output, /Another iHub server uses this contents directory/);
-    assert.equal(count(), before, 'it wrote nothing into the run stores');
+    assert.deepEqual(
+      listing(),
+      before,
+      'it wrote nothing into run-jobs, run-claims, run-admission or run-pools'
+    );
     assert.equal(stack.running, true, 'the first server still runs');
   });
 });

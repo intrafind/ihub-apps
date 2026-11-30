@@ -12593,6 +12593,7 @@
       "TASK_NOT_ACTIVE": "The task was no longer active when the run was due",
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
+      "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
     },
     "memory": {

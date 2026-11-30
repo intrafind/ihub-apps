@@ -78,7 +78,7 @@ import { copyTaskFiles, deleteTaskFiles, taskFileScope } from '../../chatFiles/t
 import { requiresApproval } from './runSeams.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { withoutAdminRights } from '../../run/principalResolver.js';
-import { getRunExecutor } from '../../run/jobs/RunExecutor.js';
+import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 
@@ -1016,8 +1016,17 @@ export async function requestRun(user, taskId) {
     try {
       await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId }, queued));
     } catch (error) {
-      if (error?.code === 'RUN_QUEUE_FULL') await withdrawQueuedRun(taskId, queued.id);
-      throw error;
+      if (error?.code === 'RUN_QUEUE_FULL') {
+        await withdrawQueuedRun(taskId, queued.id);
+        throw error;
+      }
+      // This process is shutting down: the run stays queued, and the
+      // scheduler owner of the next start submits it at its tick.
+      if (error?.code !== SHUTTING_DOWN) throw error;
+      logger.info('A run asked for during a shutdown stays queued for the next start', {
+        component: COMPONENT,
+        taskId
+      });
     }
   }
   announceTaskChanged(taskId);

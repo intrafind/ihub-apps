@@ -296,6 +296,31 @@ export class ScheduledTaskRepository {
   }
 
   /**
+   * Store a run that must not exist yet: a create-only write, which the
+   * storage decides at the write (claim by create). The run of a planned slot
+   * has an id derived from the task and the slot, so a second due-finder that
+   * planned the same slot after a stall finds it and overwrites nothing (not
+   * the chat, the start or the end the run has by then).
+   *
+   * @param {Object} run - Must carry `id`, `taskId` and `ownerId`.
+   * @returns {Promise<{created: boolean, run: Object|null}>} The stored run: this one when it
+   *   was created, the one that existed otherwise
+   */
+  async createRun(run) {
+    this._require();
+    try {
+      const doc = await this.documents.put(RUNS_NAMESPACE, runKey(run.taskId, run.id), run, {
+        ownerId: run.ownerId,
+        etag: null
+      });
+      return { created: true, run: doc.data };
+    } catch (error) {
+      if (!(error instanceof EtagMismatchError)) throw error;
+      return { created: false, run: await this.getRun(run.taskId, run.id) };
+    }
+  }
+
+  /**
    * Read a run.
    *
    * @param {string} taskId

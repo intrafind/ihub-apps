@@ -185,6 +185,7 @@ branches in [`server/startup/primary.js`](../server/startup/primary.js) and
 | `NUM_WORKERS`     | derived | Alias of `WORKERS` (accepted for backwards-compat).                    |
 | `STICKY_SESSIONS` | `false` | Pin each client to one worker by hashing its TCP peer address.         |
 | `NODE_OPTIONS=--max-old-space-size=<MB>` | derived | V8 old-space limit of every process (`--max-heap-size` sets the whole heap). Unset: each worker gets its share of the container memory limit. |
+| `IHUB_FORCE_BOOT` | unset   | `1` lets **one** start go on although another server seems to run on the same `contents/` directory; see [One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory). Not a setting: remove it after that start. |
 
 `WORKERS` is read **once at process start** by `server/config.js`. Changing
 it at runtime has no effect — see [Why it is not in the Admin UI](#why-it-is-not-in-the-admin-ui).
@@ -384,8 +385,10 @@ rather than broadcast, and in round-robin mode the primary has no other work —
 but token traffic for cross-worker chats does pass through a single process.
 With `WORKERS=N`, roughly `(N-1)/N` of chats are cross-worker.
 
-If that becomes the bottleneck, the answer is more replicas rather than more
-workers per replica: each replica's bus is independent.
+If that becomes the bottleneck, give the one server more CPU and more processes (`WORKERS`).
+More replicas on the same `contents/` directory are not possible with this
+version: a second server on that directory refuses to start (see
+[One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory)).
 
 ### Worker-local state
 
@@ -468,7 +471,12 @@ not implemented.
 
 ## Kubernetes
 
-Two working configurations, depending on whether you scale up or out.
+Run **one replica per `contents/` directory** and scale it up with `WORKERS`.
+A second replica on the same `contents/` volume refuses to start with this
+version (see
+[One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory));
+use the `Recreate` deployment strategy so the old pod stops before the new one
+starts.
 
 **Single replica, several workers.** Nothing special: set `WORKERS` to the pod's
 CPU limit — or leave it unset and let the server size it from the pod's memory
@@ -484,7 +492,9 @@ resources:
     cpu: '4'
 ```
 
-**Several replicas.** The bus does not span pods, so the ingress has to keep a
+**Several replicas (not supported by this version).** A second replica on one
+`contents/` volume refuses to start, so this applies to earlier versions only.
+The bus does not span pods, so the ingress has to keep a
 chat on one pod. Cookie affinity at L7 is the mechanism — `sessionAffinity:
 ClientIP` on the Service is **not** a substitute, since it keys on the ingress
 controller's address and sends everything to one pod, reproducing the original
@@ -501,9 +511,9 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
 ```
 
-Multiple replicas also require a shared `contents/` volume and identical
-secrets across pods — read
-[multi-server deployment](multi-server-deployment.md) before enabling it.
+Multiple replicas also required a shared `contents/` volume and identical
+secrets across pods — see
+[multi-server deployment](multi-server-deployment.md).
 
 Set `trustProxy` to the real hop count so `req.ip` is the client rather than the
 ingress; this fixes rate-limit and audit-log attribution — see

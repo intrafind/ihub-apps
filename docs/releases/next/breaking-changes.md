@@ -179,6 +179,11 @@ it:
 - When `platform.runs.maxQueuedPerUser` is set, a run over it is refused: **Run now** answers
   `429 RUN_QUEUE_FULL`, and a slot that comes due is recorded as not started with that reason.
   Without the setting nothing changes.
+- `platform.runs.maxWaitingPerUser` (default `50`) is now enforced: a scheduled run that asks for
+  approval while its owner already has that many runs waiting for approval ends as failed
+  (**You had as many runs waiting for approval as allowed**) instead of waiting.
+- `platform.runs.unattended.maxConcurrentPerModel`, when set, now limits the scheduled runs that
+  run at the same time on one model; the others wait for a free place.
 
 **Before upgrading:** nothing to do. Tell users of an identity provider whose tasks matter that a
 task pauses when they have not used iHub for 30 days, or raise `principalMaxAgeDays`.
@@ -189,7 +194,7 @@ iHub supports one server per contents directory (with any number of processes, `
 that: a second server started on the same directory, for example a second container on a shared
 volume, ran beside the first and both executed the same scheduled runs. Now every start writes a
 record to `contents/data/run-boots/`, and a start refuses while the server of the previous record
-still runs on the same host:
+still runs, on this host or on another one:
 
 - **Same host, same process namespace:** the start checks whether the recorded process lives and
   refuses at once with a message that names the process and the file.

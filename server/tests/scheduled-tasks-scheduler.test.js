@@ -279,15 +279,29 @@ async function bareClaim(runId, { workerId, reason, store, admit }) {
  * A run executor over the same store; its host counts executions (the model
  * calls of a run) and ends the run document the way a run does.
  */
-function testExecutor({ workerId = 'boot1:0:101', platform = {} } = {}) {
+function testExecutor({ workerId = 'boot1:0:101', platform = {}, endTask = false } = {}) {
   const executed = [];
   const submitted = [];
   const host = {
     async execute({ head }) {
       executed.push(head.recipe.taskRunId);
-      await repository.mutateRun(head.recipe.taskId, head.recipe.taskRunId, stored =>
-        stored.status === 'queued' ? { ...stored, status: 'succeeded' } : null
+      const at = Date.now();
+      const ended = await repository.mutateRun(head.recipe.taskId, head.recipe.taskRunId, stored =>
+        stored.status === 'queued'
+          ? {
+              ...stored,
+              status: 'succeeded',
+              startedAt: new Date(at).toISOString(),
+              finishedAt: new Date(at).toISOString()
+            }
+          : null
       );
+      // `endTask`: the end reaches the task as well, as at the end of a real run.
+      if (endTask && ended) {
+        await repository.mutateTask(head.recipe.taskId, stored =>
+          applyRunOutcome(stored, ended, { now: at, settings: SETTINGS })
+        );
+      }
       return { state: 'done', code: 'DONE' };
     }
   };
@@ -404,10 +418,11 @@ describe('ScheduledTaskSource', () => {
     await until(() => ofThisRun() === 1, 'one execution');
   });
 
-  it('two due-finders that plan the same slot (one stalled 20 s inside mutateTask) run it once', async () => {
-    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
-    await repository.createTask(t);
-    const clock = createFakeClock({ start: T0 + HOUR + 1000 });
+  /**
+   * A due-finder whose plan stalls 20 s inside `mutateTask` on the fake clock,
+   * after its compare, and whose task write then lands anyway.
+   */
+  function stalledDueFinder(t, clock, executor) {
     let armed = false;
     const stall = stalledWriter({
       at: 'mutateTask',
@@ -416,9 +431,13 @@ describe('ScheduledTaskSource', () => {
     });
     // The stalled due-finder's conditional write passed its compare before the
     // stall and lands after the other one's (the hole of an advisory lease the
-    // other side took over): its documents ignore the etag.
+    // other side took over): its documents ignore an etag string. A create
+    // (`etag: null`) is decided by the file system at the write, stall or not.
     const stalledDocuments = Object.create(provider.documents);
     stalledDocuments.put = (namespace, key, data, options = {}) => {
+      if (typeof options.etag !== 'string') {
+        return provider.documents.put(namespace, key, data, options);
+      }
       const { etag: _etag, ...rest } = options;
       return provider.documents.put(namespace, key, data, rest);
     };
@@ -433,13 +452,26 @@ describe('ScheduledTaskSource', () => {
         await stall.pause('mutateTask', { taskId });
         return next;
       });
+    return {
+      stall,
+      source: source(executor, { repo: stalledRepository }),
+      arm: () => {
+        armed = true;
+      }
+    };
+  }
+
+  it('two due-finders that plan the same slot (one stalled 20 s inside mutateTask) run it once', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    await repository.createTask(t);
+    const clock = createFakeClock({ start: T0 + HOUR + 1000 });
     const first = testExecutor();
     const second = testExecutor({ workerId: 'boot1:1:102' });
-    const stalled = source(first.executor, { repo: stalledRepository });
+    const { stall, source: stalled, arm } = stalledDueFinder(t, clock, first.executor);
     const other = source(second.executor);
     await stalled.rebuild({ now: clock.now(), reason: 'owner' });
     await other.rebuild({ now: clock.now(), reason: 'owner' });
-    armed = true;
+    arm();
     const stalledTick = stalled.runDue({ now: clock.now() });
     await stall.reached;
     await other.runDue({ now: clock.now() });
@@ -464,6 +496,56 @@ describe('ScheduledTaskSource', () => {
     );
     assert.equal(submittedForSlot.length, 2, 'both due-finders submitted it');
     assert.equal(new Set(submittedForSlot.map(spec => spec.runId)).size, 1, 'as one job');
+    const run = await repository.getRun(t.id, items[0].id);
+    assert.equal(run.status, 'succeeded', 'the run ended as it ran');
+    assert.equal(run.chatId, items[0].chatId, 'with the chat of the one plan');
+  });
+
+  it('a stalled due-finder that resumes after the run ended overwrites nothing of it', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    await repository.createTask(t);
+    const clock = createFakeClock({ start: T0 + HOUR + 1000 });
+    const first = testExecutor({ endTask: true });
+    const second = testExecutor({ workerId: 'boot1:1:102', endTask: true });
+    const { stall, source: stalled, arm } = stalledDueFinder(t, clock, first.executor);
+    const other = source(second.executor);
+    await stalled.rebuild({ now: clock.now(), reason: 'owner' });
+    await other.rebuild({ now: clock.now(), reason: 'owner' });
+    arm();
+    const stalledTick = stalled.runDue({ now: clock.now() });
+    await stall.reached;
+    await other.runDue({ now: clock.now() });
+    const [planned] = (await repository.listRuns(t.id)).items;
+    await until(
+      async () => (await repository.getRun(t.id, planned.id)).status === 'succeeded',
+      'the run to end before the stalled due-finder resumes'
+    );
+    const ended = await repository.getRun(t.id, planned.id);
+    assert.equal((await repository.getTask(t.id)).activeRun, null);
+
+    stall.release();
+    await stalledTick;
+    await until(async () => true, 'the stalled submit to settle');
+    assert.deepEqual(
+      await repository.getRun(t.id, planned.id),
+      ended,
+      'the run keeps its chat, its start and its end'
+    );
+    // The stalled plan's task write landed: the task points at the ended run.
+    assert.equal((await repository.getTask(t.id)).activeRun?.id, planned.id);
+    // The next tick releases the task from it with the run's own end.
+    await other.refresh(t.id);
+    await other.runDue({ now: clock.now() });
+    const stored = await repository.getTask(t.id);
+    assert.equal(stored.activeRun, null);
+    assert.equal(stored.lastRun.id, planned.id);
+    assert.equal(stored.lastRun.status, 'succeeded');
+    assert.equal(
+      [...first.executed, ...second.executed].filter(id => id === planned.id).length,
+      1,
+      'executed once'
+    );
+    assert.equal((await repository.listRuns(t.id)).items.length, 1);
   });
 
   it('closes a run the runner of an earlier version left running, at the first start', async () => {
@@ -541,6 +623,66 @@ describe('ScheduledTaskSource', () => {
     const stored = await repository.getTask(t.id);
     assert.equal(stored.activeRun, null);
     assert.equal(stored.lastRun.status, 'failed');
+  });
+
+  it("leaves a queued run without its document alone at the first rebuild ('Run now' in between)", async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
+    attachQueuedRun(t, run);
+    // 'Run now' stored the task; its run document is not written yet.
+    await repository.createTask(t);
+    const { executor, executed } = testExecutor();
+    const src = source(executor);
+    await src.rebuild({ now: T0 + 1000, reason: 'periodic' });
+    let stored = await repository.getTask(t.id);
+    assert.equal(stored.activeRun?.id, run.id, 'not released at the first sighting');
+    assert.equal(stored.lastRun?.status ?? null, null);
+    // The run document arrives; the run executes as asked.
+    await repository.putRun(run);
+    await src.rebuild({ now: T0 + 2000, reason: 'periodic' });
+    await src.runDue({ now: T0 + 2000 });
+    await until(() => executed.includes(run.id), 'the run');
+    assert.equal((await repository.getRun(t.id, run.id)).status, 'succeeded');
+  });
+
+  it('releases a queued run whose document never came at the second rebuild', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
+    attachQueuedRun(t, run);
+    await repository.createTask(t);
+    const { executor } = testExecutor();
+    const src = source(executor);
+    await src.rebuild({ now: T0 + 1000, reason: 'periodic' });
+    assert.equal((await repository.getTask(t.id)).activeRun?.id, run.id);
+    await src.rebuild({ now: T0 + 600_000, reason: 'periodic' });
+    const stored = await repository.getTask(t.id);
+    assert.equal(stored.activeRun, null);
+    assert.equal(stored.lastRun.status, 'failed');
+  });
+
+  it('a failed read of the job leaves a running run alone at a rebuild', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
+    attachQueuedRun(t, run);
+    t.activeRun.status = 'running';
+    await repository.createTask(t);
+    await repository.putRun({ ...run, status: 'running', startedAt: new Date(T0).toISOString() });
+    const { executor } = testExecutor();
+    const read = executor.store.read.bind(executor.store);
+    executor.store.read = async runId => {
+      if (runId === run.jobRunId) throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      return read(runId);
+    };
+    const src = source(executor);
+    await src.rebuild({ now: T0 + 1000, reason: 'periodic' });
+    assert.equal((await repository.getRun(t.id, run.id)).status, 'running');
+    assert.equal((await repository.getTask(t.id)).activeRun.status, 'running');
+    // Readable again, and the job is not there: the run is closed as interrupted.
+    executor.store.read = read;
+    await src.rebuild({ now: T0 + 2000, reason: 'periodic' });
+    const closed = await repository.getRun(t.id, run.id);
+    assert.equal(closed.status, 'failed');
+    assert.equal(closed.reason.code, 'INTERRUPTED');
   });
 
   it('catches up after a restart: one run for the latest missed slot', async () => {

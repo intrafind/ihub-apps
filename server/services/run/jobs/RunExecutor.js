@@ -86,6 +86,12 @@ export const SHUTDOWN_GRACE_MS = 3_000;
 /** The end code of a run whose process stopped while it ran. */
 export const INTERRUPTED = 'INTERRUPTED';
 
+/** The end code of a run that would wait while its owner has `maxWaitingPerUser` waiting. */
+export const TOO_MANY_WAITING = 'TOO_MANY_WAITING';
+
+/** A submit while this process shuts down: the run is not refused, it is to be tried again. */
+export const SHUTTING_DOWN = 'SERVICE_UNAVAILABLE';
+
 /** End codes must be codes (`JobStore`); anything else is reported as this. */
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 export function endCodeOf(code, fallback = 'RUN_FAILED') {
@@ -176,6 +182,8 @@ export class RunExecutor {
     /** epoch key → heartbeat observation, for the warning about a silent holder. */
     this._observed = new Map();
     this._stopping = false;
+    /** Set once a shutdown gave up waiting: a claim that ends after that starts nothing. */
+    this._shutDown = false;
     this._timer = null;
     this._unsubscribe = [];
     this._sweeping = null;
@@ -213,7 +221,7 @@ export class RunExecutor {
       this.bus.subscribe(BUS_WORKER_EXITED, payload => {
         if (typeof payload?.workerId === 'string') {
           this._endedWorkers.add(payload.workerId);
-          this.sweepSoon();
+          void this.sweepSoon();
         }
       }),
       this.bus.subscribe(BUS_STOP, payload => {
@@ -221,10 +229,10 @@ export class RunExecutor {
         if (held) this._abortHeld(held, new RunAbort('STOP_REQUESTED', 'A stop was requested'));
       })
     );
-    this._timer = setInterval(() => this.sweepSoon(), this.sweepMs);
+    this._timer = setInterval(() => void this.sweepSoon(), this.sweepMs);
     this._timer.unref?.();
     // The boot scan: what an earlier start left is settled now.
-    this.sweepSoon();
+    void this.sweepSoon();
     return this;
   }
 
@@ -260,11 +268,12 @@ export class RunExecutor {
    * @param {boolean} [options.poke=true] - Claim it right away (false: the caller pokes it
    *   once what the run reads is stored)
    * @returns {Promise<{runId: string, created: boolean, state?: string}>}
-   * @throws {ServiceError} `RUN_QUEUE_FULL`
+   * @throws {ServiceError} `RUN_QUEUE_FULL` over the quota; `SERVICE_UNAVAILABLE` (503) while
+   *   this process shuts down, which is no refusal: the caller keeps the run for the next process
    */
   async submit(spec, { poke = true } = {}) {
     if (this._stopping) {
-      throw new ServiceError(RUN_QUEUE_FULL, 'The server is shutting down; try again shortly');
+      throw new ServiceError(SHUTTING_DOWN, 'The server is shutting down; try again shortly');
     }
     const principalId = String(spec.ownerId ?? spec.principalRef?.id ?? spec.principal?.id ?? '');
     const pool = spec.pool || (spec.origin === 'person' ? 'interactive' : 'unattended');
@@ -316,7 +325,8 @@ export class RunExecutor {
       throw queueFull();
     }
     if (created.created) recordRunJobEvent('admitted', spec.kind);
-    if (poke) this.poke(spec.runId);
+    // The claim reports its own failures (`poke`); the submit does not wait for it.
+    if (poke) void this.poke(spec.runId);
     return { runId: spec.runId, created: created.created };
   }
 
@@ -478,13 +488,18 @@ export class RunExecutor {
     const { handle, head, principal } = claimed;
     const runId = handle.runId;
     const controller = new AbortController();
+    // A claim that ended after the shutdown began: the run is aborted before it
+    // starts, so its host records the interruption and nothing else happens.
+    if (this._stopping) controller.abort(new RunAbort('SHUTDOWN', 'The server is shutting down'));
     const held = {
       runId,
       handle,
       head,
       admitted,
       controller,
-      abandoned: false,
+      // After the shutdown gave up waiting nothing is run or written for it:
+      // its epoch stays `running` and is settled on the ground `exited`.
+      abandoned: this._shutDown,
       returned: false,
       ended: null
     };
@@ -500,25 +515,43 @@ export class RunExecutor {
       try {
         const host = this.recipeFor(head);
         if (!host?.execute) throw new Error(`No host runs the recipe ${head.recipe?.source}`);
-        outcome = await host.execute({
-          head,
-          handle,
-          principal,
-          signal: controller.signal,
-          executor: this
-        });
+        if (held.abandoned) {
+          logger.warn('A run claimed after the shutdown grace ended is left to the next start', {
+            component: COMPONENT,
+            runId
+          });
+        } else {
+          outcome = await host.execute({
+            head,
+            handle,
+            principal,
+            signal: controller.signal,
+            executor: this
+          });
+        }
       } catch (error) {
         logger.error('A run crashed', { component: COMPONENT, runId, error: error.message });
         outcome = { state: 'failed', code: 'RUN_CRASHED' };
       } finally {
         clearInterval(beat);
+        held.returned = true;
       }
-      held.returned = true;
-      // The end is the last act for this run; a shutdown whose grace ended
-      // before the run returned leaves it to the ground `exited`.
-      if (!held.abandoned) await this._end(held, outcome || { state: 'done', code: 'DONE' });
-      this._held.delete(runId);
-      if (!this._stopping) this._pumpSoon();
+      try {
+        // The end is the last act for this run; a shutdown whose grace ended
+        // before the run returned leaves it to the ground `exited`.
+        if (!held.abandoned) await this._end(held, outcome || { state: 'done', code: 'DONE' });
+      } catch (error) {
+        // `_end` reports its own failures; this is the last guard, so the run
+        // never stays held (the sweep recovers what was not given back).
+        logger.error('The end of a run could not be completed', {
+          component: COMPONENT,
+          runId,
+          error: error.code || error.message
+        });
+      } finally {
+        this._held.delete(runId);
+        if (!this._stopping) void this._pumpSoon();
+      }
       return outcome;
     })();
   }
@@ -564,14 +597,14 @@ export class RunExecutor {
           const settled = await this.store.settle(runId, {
             workerId: this.workerId,
             state: 'failed',
-            endState: { code: RUN_QUEUE_FULL }
+            endState: { code: TOO_MANY_WAITING }
           });
-          await this.admission.remove(principalId, runId);
+          await this._giveBack(held, principalId, { slot: false });
           if (settled.ok) {
             await this.recipeFor(held.head)?.onEnded?.(held.head, {
               state: 'failed',
-              code: RUN_QUEUE_FULL,
-              message: 'Too many runs are waiting for you; this one was ended.'
+              code: TOO_MANY_WAITING,
+              message: 'Too many of your runs were waiting for approval; this one was ended.'
             });
           }
         }
@@ -594,8 +627,24 @@ export class RunExecutor {
         });
       }
     }
-    if (admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
-    if (principalId) await this.admission.remove(principalId, runId);
+    await this._giveBack(held, principalId);
+  }
+
+  /**
+   * Free a held run's slot and remove its entry. A storage failure is logged
+   * and not thrown: the sweep frees what a lost settle left (its job is final).
+   */
+  async _giveBack({ admitted, runId }, principalId, { slot = true } = {}) {
+    try {
+      if (slot && admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
+      if (principalId) await this.admission.remove(principalId, runId);
+    } catch (error) {
+      logger.error('The place of an ended run could not be given back; the sweep frees it', {
+        component: COMPONENT,
+        runId,
+        error: error.code || error.message
+      });
+    }
   }
 
   /** Claim what is queued, oldest first (after a run ended, and at the sweep). */
@@ -804,52 +853,74 @@ export class RunExecutor {
       silent: []
     };
     if (this._stopping) return report;
-    const snapshot = await this.admission.snapshot();
-    const byRun = new Map();
-    for (const quota of snapshot.quotas) {
-      for (const entry of quota.entries) {
-        byRun.set(entry.runId, { principalId: quota.principalId, entry });
-      }
-    }
-    for (const { principalId, entry } of byRun.values()) {
-      if (this._held.has(entry.runId) || this._claiming.has(entry.runId)) continue;
-      await this._sweepEntry(principalId, entry, report);
-    }
-    for (const pool of snapshot.pools) {
-      for (const slot of pool.slots) {
-        const owner = byRun.get(slot.runId)?.entry;
-        const holds = owner && owner.state === 'running' && owner.claimEpoch === slot.epoch;
-        if (holds || this._held.get(slot.runId)?.admitted?.epoch === slot.epoch) continue;
-        const seen = await this.admission.sightSlot(pool.pool, slot.runId, slot.epoch);
-        if (seen !== null && seen >= 2) {
-          // Read the entry again: a claim may have named this epoch since.
-          const quota = owner
-            ? await this.admission.quotaOf(byRun.get(slot.runId).principalId)
-            : null;
-          const now = quota?.entries.find(item => item.runId === slot.runId);
-          if (now?.state === 'running' && now.claimEpoch === slot.epoch) {
-            await this.admission.sightSlot(pool.pool, slot.runId, slot.epoch, { clear: true });
-            continue;
-          }
-          if (await this.admission.releaseSlot(pool.pool, slot.runId, slot.epoch)) {
-            recordRunJobEvent('slot_freed', owner?.kind);
-            report.slotsFreed.push(`${slot.runId}#${slot.epoch}`);
-          }
+    try {
+      const snapshot = await this.admission.snapshot();
+      const byRun = new Map();
+      for (const quota of snapshot.quotas) {
+        for (const entry of quota.entries) {
+          byRun.set(entry.runId, { principalId: quota.principalId, entry });
         }
       }
+      for (const { principalId, entry } of byRun.values()) {
+        if (this._held.has(entry.runId) || this._claiming.has(entry.runId)) continue;
+        // One entry that cannot be handled (an unreadable record) must not
+        // keep the sweep from the others, or the queue from being looked at.
+        await this._guarded('entry', entry.runId, report, () =>
+          this._sweepEntry(principalId, entry, report)
+        );
+      }
+      for (const pool of snapshot.pools) {
+        for (const slot of pool.slots) {
+          await this._guarded('slot', slot.runId, report, () =>
+            this._sweepSlot(pool.pool, slot, byRun, report)
+          );
+        }
+      }
+    } finally {
+      await this._pump();
     }
-    await this._pump();
     return report;
+  }
+
+  /** Run one step of a sweep; a failure is logged and counted, not thrown. */
+  async _guarded(what, runId, report, fn) {
+    try {
+      await fn();
+    } catch (error) {
+      report.failed = [...(report.failed || []), runId];
+      logger.warn(`The sweep could not handle a run's ${what}; the next sweep tries again`, {
+        component: COMPONENT,
+        runId,
+        error: error.code || error.message
+      });
+    }
+  }
+
+  async _sweepSlot(pool, slot, byRun, report) {
+    const owner = byRun.get(slot.runId)?.entry;
+    const holds = owner && owner.state === 'running' && owner.claimEpoch === slot.epoch;
+    if (holds || this._held.get(slot.runId)?.admitted?.epoch === slot.epoch) return;
+    const seen = await this.admission.sightSlot(pool, slot.runId, slot.epoch);
+    if (seen === null || seen < 2) return;
+    // Read the entry again: a claim may have named this epoch since.
+    const quota = owner ? await this.admission.quotaOf(byRun.get(slot.runId).principalId) : null;
+    const now = quota?.entries.find(item => item.runId === slot.runId);
+    if (now?.state === 'running' && now.claimEpoch === slot.epoch) {
+      await this.admission.sightSlot(pool, slot.runId, slot.epoch, { clear: true });
+      return;
+    }
+    if (await this.admission.releaseSlot(pool, slot.runId, slot.epoch)) {
+      recordRunJobEvent('slot_freed', owner?.kind);
+      report.slotsFreed.push(`${slot.runId}#${slot.epoch}`);
+    }
   }
 
   async _sweepEntry(principalId, entry, report) {
     const runId = entry.runId;
-    let job;
-    try {
-      job = await this.store.read(runId);
-    } catch {
-      job = null;
-    }
+    // `read` answers null for a job that is not there and throws only when the
+    // storage failed: a failed read says nothing about the job, so the entry
+    // stays until a sweep that can read it.
+    const job = await this.store.read(runId);
     const missing = !job || (job.headMissing && job.latestEpoch === 0);
     if (missing) {
       if (entry.state === 'reserved') {
@@ -977,17 +1048,21 @@ export class RunExecutor {
     if (this._timer) clearInterval(this._timer);
     this._timer = null;
     for (const off of this._unsubscribe.splice(0)) off?.();
-    const held = [...this._held.values()];
-    for (const item of held) {
-      this._abortHeld(item, new RunAbort('SHUTDOWN', 'The server is shutting down'));
-    }
     let timer;
     const grace = new Promise(resolve => {
       timer = setTimeout(resolve, graceMs);
       timer.unref?.();
     });
+    // A claim in flight decides first: one that wins its create is held (and
+    // aborted at once by `_run`), so it is in the list this shutdown waits for.
+    await Promise.race([Promise.allSettled([...this._claiming.values()]), grace]);
+    const held = [...this._held.values()];
+    for (const item of held) {
+      this._abortHeld(item, new RunAbort('SHUTDOWN', 'The server is shutting down'));
+    }
     await Promise.race([Promise.allSettled(held.map(item => item.ended)), grace]);
     clearTimeout(timer);
+    this._shutDown = true;
     const ended = [];
     const abandoned = [];
     for (const item of held) {

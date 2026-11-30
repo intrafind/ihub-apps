@@ -25,14 +25,16 @@
  * The plan is a conditional write under the advisory scheduler lock, which a
  * stalled due-finder can outlive, so two due-finders can plan the same slot.
  * The run of a planned slot therefore has an id derived from the task and the
- * slot time, and its job is created create-only: the second plan writes the
- * same run and its submit is the same job.
+ * slot time, its document is created create-only, and so is its job: the
+ * second plan overwrites nothing and its submit is the same job. A task the
+ * stalled plan left pointing at a run that has ended is released from it at
+ * the next hand-over.
  *
  * At every rebuild it also settles what an earlier version left (the
- * switch-over): a run left `queued` or `running` by the runner of an earlier
- * version (it carries no job id) is closed as failed and interrupted, and a
- * task whose owner snapshot has no `capturedAt` gets the time of this start,
- * so no task pauses at the upgrade.
+ * switch-over): a run document left `queued` or `running` by the runner of an
+ * earlier version (it carries no job id) is closed as failed and interrupted,
+ * and a task whose owner snapshot has no `capturedAt` gets the time of this
+ * start, so no task pauses at the upgrade.
  *
  * @module services/scheduler/tasks/taskSource
  */
@@ -50,7 +52,7 @@ import {
 import { onTaskChanged, announceTaskChanged } from './taskEvents.js';
 import { currentPolicy, failAwaitingRun, pruneTaskRuns } from './taskService.js';
 import { closeTaskRun, PRINCIPAL_STALE_MESSAGE } from './taskExecution.js';
-import { getRunExecutor } from '../../run/jobs/RunExecutor.js';
+import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { isFinalState } from '../../run/jobs/lease.js';
 import { isOwnerSnapshotStale } from './ownerPrincipal.js';
@@ -58,6 +60,9 @@ import { runLimitSettings } from '../../run/limits.js';
 import { RUN_QUEUE_FULL } from '../../run/jobs/admission.js';
 
 const COMPONENT = 'ScheduledTaskSource';
+
+/** The reason of a run the server stopped while it was in flight. */
+const INTERRUPTED_MESSAGE = 'The server stopped while the run was in progress';
 
 export const SCHEDULED_TASK_SOURCE_ID = 'scheduled-tasks';
 
@@ -102,6 +107,12 @@ export class ScheduledTaskSource {
     this.index = new Map();
     /** Queued runs handed to the executor since the task last changed. */
     this.handed = new Set();
+    /**
+     * `<taskId>/<runId>` of a queued `activeRun` without a run document, seen
+     * at a rebuild. 'Run now' writes the task before the run document, so one
+     * sighting may be that window; the second rebuild releases the task.
+     */
+    this._unwritten = new Set();
     this.active = false;
     this._lastSweep = 0;
     this._warnedNoExecutor = false;
@@ -159,10 +170,11 @@ export class ScheduledTaskSource {
     this.handed.clear();
     const next = new Map();
     this.index = next;
+    const unwritten = new Set();
     for await (const task of repository.scanTasks()) {
       let current = task;
       try {
-        current = (await this._switchOver(current, now)) || current;
+        current = (await this._switchOver(current, now, unwritten)) || current;
         current = current.activeRun ? (await this._recover(current, now)) || current : current;
       } catch (error) {
         logger.warn('Could not settle the state of a scheduled task at a rebuild', {
@@ -173,6 +185,7 @@ export class ScheduledTaskSource {
       }
       this._indexTask(current);
     }
+    this._unwritten = unwritten;
     logger.info('Scheduled task index built', {
       component: COMPONENT,
       reason,
@@ -183,12 +196,21 @@ export class ScheduledTaskSource {
   /**
    * The switch-over from an earlier version: an owner snapshot without
    * `capturedAt` gets the time of this start (no task pauses at the upgrade),
-   * and a run the runner of an earlier version left `queued` or `running`
-   * is closed as failed and interrupted. Nothing starts twice.
+   * and a run document the runner of an earlier version left `queued` or
+   * `running` (it carries no job id) is closed as failed and interrupted.
+   * Nothing starts twice.
    *
+   * A task in flight without a run document is released too: at once when
+   * the run was `running`, and at the second rebuild that sees it when it was
+   * `queued` ('Run now' stores the task before the run document, so the first
+   * sighting can fall between the two writes).
+   *
+   * @param {Object} task
+   * @param {number} now
+   * @param {Set<string>} [unwritten] - Collects the queued runs without a document seen now
    * @returns {Promise<Object|null>} The task as it is now
    */
-  async _switchOver(task, now) {
+  async _switchOver(task, now, unwritten = new Set()) {
     const repository = this.repository();
     let current = task;
     if (current.owner && !current.owner.capturedAt) {
@@ -203,16 +225,17 @@ export class ScheduledTaskSource {
     if (!active || (active.status !== 'queued' && active.status !== 'running')) return current;
     const run = await repository.getRun(current.id, active.id);
     if (run?.jobRunId) return current;
+    if (!run && active.status === 'queued') {
+      const key = `${current.id}/${active.id}`;
+      unwritten.add(key);
+      if (!this._unwritten.has(key)) return current;
+    }
     // A continuation approved after the upgrade carries its job id; one that
     // does not was left by the earlier runner.
     await closeTaskRun(
       current.id,
       active.id,
-      {
-        status: 'failed',
-        code: 'INTERRUPTED',
-        message: 'The server stopped while the run was in progress'
-      },
+      { status: 'failed', code: 'INTERRUPTED', message: INTERRUPTED_MESSAGE },
       { repository, now: () => now }
     );
     if (!run) {
@@ -225,7 +248,7 @@ export class ScheduledTaskSource {
             ...active,
             status: 'failed',
             finishedAt: new Date(now).toISOString(),
-            reason: reasonOf('INTERRUPTED', 'The server stopped while the run was in progress', now)
+            reason: reasonOf('INTERRUPTED', INTERRUPTED_MESSAGE, now)
           },
           { now, settings: this.policy().settings }
         );
@@ -245,9 +268,21 @@ export class ScheduledTaskSource {
     const repository = this.repository();
     if (active.status === 'running' || active.status === 'queued') {
       const run = await repository.getRun(task.id, active.id);
+      if (run && isFinalRunStatus(run.status)) return (await this._releaseEnded(task, run)) || task;
       const executor = this.executor();
       if (!run?.jobRunId || !executor) return task;
-      const job = await executor.store.read(run.jobRunId).catch(() => null);
+      let job;
+      try {
+        job = await executor.store.read(run.jobRunId);
+      } catch (error) {
+        // A failed read says nothing about the job: decide at the next rebuild.
+        logger.warn('Could not read the job of a scheduled run; it is looked at again later', {
+          component: COMPONENT,
+          taskId: task.id,
+          error: error.code || error.message
+        });
+        return task;
+      }
       if (job && isFinalState(job.state)) {
         await closeTaskRun(
           task.id,
@@ -265,11 +300,7 @@ export class ScheduledTaskSource {
         await closeTaskRun(
           task.id,
           active.id,
-          {
-            status: 'failed',
-            code: 'INTERRUPTED',
-            message: 'The server stopped while the run was in progress'
-          },
+          { status: 'failed', code: 'INTERRUPTED', message: INTERRUPTED_MESSAGE },
           { repository, now: () => now }
         );
         return repository.getTask(task.id);
@@ -306,7 +337,7 @@ export class ScheduledTaskSource {
     for (const [taskId, entry] of [...this.index]) {
       if (entry.queuedRunId && !this.handed.has(taskId)) {
         try {
-          await this._handOver(taskId, entry.queuedRunId);
+          await this._handOver(taskId, entry.queuedRunId, now);
         } catch (error) {
           logger.error('Could not hand a queued scheduled run to the executor', {
             component: COMPONENT,
@@ -343,7 +374,7 @@ export class ScheduledTaskSource {
    * waits (an approval was given), or leave it to the executor when its job
    * is queued or running already.
    */
-  async _handOver(taskId, runId) {
+  async _handOver(taskId, runId, now = Date.now()) {
     const executor = this.executor();
     if (!executor) {
       if (!this._warnedNoExecutor) {
@@ -359,12 +390,18 @@ export class ScheduledTaskSource {
       repository.getTask(taskId),
       repository.getRun(taskId, runId)
     ]);
+    if (task && run && isFinalRunStatus(run.status)) {
+      await this._releaseEnded(task, run);
+      return;
+    }
     if (!task || !run || run.status !== 'queued') return;
-    this.handed.add(taskId);
     const jobRunId = run.jobRunId || jobRunIdOf(taskId, runId);
-    const job = await executor.store.read(jobRunId).catch(() => null);
+    // A failed read is thrown (and logged by the tick, which tries again):
+    // only a job that is not there is submitted.
+    const job = await executor.store.read(jobRunId);
+    this.handed.add(taskId);
     if (!job) {
-      await this.submit(task, run);
+      await this.submit(task, run, { now });
       return;
     }
     if (job.state === 'waiting') {
@@ -384,24 +421,57 @@ export class ScheduledTaskSource {
       );
       return;
     }
-    if (job.state === 'queued') executor.poke(jobRunId);
+    if (job.state === 'queued') await executor.poke(jobRunId);
+  }
+
+  /**
+   * A task still in flight with a run that has ended: the end was applied to
+   * a version of the task that a stalled due-finder overwrote afterwards. It
+   * is applied again to the task as it is now; as long as the task points at
+   * the run the end was not applied to it.
+   *
+   * @returns {Promise<Object|null>} The task as it is now
+   */
+  async _releaseEnded(task, run) {
+    if (task.activeRun?.id !== run.id) return task;
+    const { settings } = this.policy();
+    const { task: updated } = await this.repository().mutateTask(task.id, stored => {
+      if (stored.activeRun?.id !== run.id) return null;
+      return applyRunOutcome(stored, run, {
+        now: Date.parse(run.finishedAt) || Date.now(),
+        settings
+      });
+    });
+    if (updated) announceTaskChanged(task.id);
+    return updated || task;
   }
 
   /**
    * Submit a queued run's job. Refused over the owner's quota: the run is
-   * skipped with `RUN_QUEUE_FULL`.
+   * skipped with `RUN_QUEUE_FULL`. While this process shuts down the run
+   * stays queued.
    *
    * @param {Object} task
    * @param {Object} run
+   * @param {Object} [options]
+   * @param {number} [options.now] - The time of the tick (ms)
    * @returns {Promise<boolean>} Whether it was admitted
    */
-  async submit(task, run) {
+  async submit(task, run, { now = Date.now() } = {}) {
     const executor = this.executor();
     if (!executor) return false;
     try {
-      await executor.submit(scheduledRunSpec(task, run));
+      await executor.submit(scheduledRunSpec(task, run, { now }));
       return true;
     } catch (error) {
+      if (error?.code === SHUTTING_DOWN) {
+        // No refusal: the run stays queued for the next start's hand-over.
+        logger.info('A queued scheduled run waits for the next start', {
+          component: COMPONENT,
+          taskId: task.id
+        });
+        return false;
+      }
       if (error?.code !== RUN_QUEUE_FULL) throw error;
       await closeTaskRun(
         task.id,
@@ -447,7 +517,10 @@ export class ScheduledTaskSource {
       announceTaskChanged(taskId);
     }
     if (plan) {
-      for (const run of plan.runs) await repository.putRun(run);
+      // Create-only: a second due-finder that planned the same slot after a
+      // stall finds the run (with its chat, its start and maybe its end) and
+      // leaves it alone.
+      for (const run of plan.runs) await repository.createRun(run);
       if (plan.queued) {
         logger.info('Scheduled task run queued', {
           component: COMPONENT,
@@ -461,7 +534,7 @@ export class ScheduledTaskSource {
     this._indexTask(task);
     if (plan?.queued) {
       this.handed.add(taskId);
-      await this.submit(task, plan.queued);
+      await this.submit(task, plan.queued, { now });
     }
   }
 
