@@ -68,13 +68,18 @@ active tasks pause on their next run (`PERMISSION_REVOKED`).
 and editable in Admin → Scheduled Tasks → Settings. Changes apply without a
 restart.
 
+How many runs execute at once is a run limit: `platform.json → runs.unattended`,
+`maxConcurrent` (4, across the installation) and `maxConcurrentPerUser` (1 per
+owner; the rest wait in the queue, and the owner's groups can lower it). It is
+edited under Admin → Usage Reports → Limits & quotas → Run limits; see
+[Run limits](usage-limits.md#run-limits). Migration V271 moved the former
+`scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
+
 | Key                        | Default | Meaning                                                                 |
 | -------------------------- | ------- | ----------------------------------------------------------------------- |
 | `enabled`                  | `true`  | Second switch under the feature flag                                    |
 | `maxTasksPerUser`          | `10`    | Tasks one user may own (`409 TASK_LIMIT_REACHED` beyond it)             |
 | `minIntervalMinutes`       | `15`    | Shortest gap between two runs; enforced on the server for every schedule type, cron included |
-| `maxConcurrentRuns`        | `4`     | Runs executing at once, across the installation                         |
-| `maxConcurrentRunsPerUser` | `1`     | Runs executing at once for one owner; the rest wait in the queue         |
 | `staggerMinutes`           | `5`     | Each task starts up to this many minutes after its slot, by a stable per-task offset, so "08:00" does not start every task at the same second |
 | `catchUpWindowHours`       | `24`    | How old a missed slot may be and still get one catch-up run             |
 | `maxConsecutiveFailures`   | `3`     | Failed runs in a row after which a task pauses itself (`0` = never)      |
@@ -83,7 +88,7 @@ restart.
 | `maxRunsPerTask`           | `0`     | Finished runs kept per task, newest first (`0` = no limit); a task can set a lower count of its own |
 | `maxRunChatsPerTask`       | `20`    | Run chats kept per task; older ones are deleted after each run           |
 | `maxInstructionLength`     | `8000`  | Characters in a task's instructions                                     |
-| `maxRunMinutes`            | `30`    | Wall-clock limit of one run                                             |
+| `maxRunMinutes`            | `30`    | Wall-clock limit of one run; `runs.unattended.maxWallClockMinutes` (30) is the upper bound |
 | `memoryEnabled`            | `true`  | Switch for task memory across the installation: off, tasks run without notes (the notes are kept) |
 | `memoryMaxChars`           | `16000` | Size limit of one task's notes, 1000–64000 characters (8000 before V161) |
 | `maxHistoryReadChars`      | `8000`  | How much of an earlier run's answer a run gets back from `get_task_run`, 1000–50000 |

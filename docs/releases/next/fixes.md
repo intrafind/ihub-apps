@@ -1,5 +1,12 @@
 # Fixes — Unreleased
 
+## A Stopped Answer Keeps What It Had Written
+
+An answer stopped while it was being written (with **Stop answer**, by a newer message in the same
+chat, or at the time limit of an answer) showed its text until the chat was opened again; the
+stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
+everything that was shown, followed by the note that it was stopped.
+
 ## Website Corpus: Starting a Corpus Counts as a Change
 
 Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
