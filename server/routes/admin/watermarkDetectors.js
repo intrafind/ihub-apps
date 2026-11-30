@@ -14,8 +14,10 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import llmClient from '../../services/loop/LLMClient.js';
-import { getActiveKeyId } from '../../services/provenance/watermark/activeKeySnapshot.js';
-import { listDetectorConfigs } from '../../services/provenance/watermark/detect.js';
+import {
+  detectorConfigOf,
+  listDetectorConfigs
+} from '../../services/provenance/watermark/detect.js';
 import { checkDetectorUrl } from '../../services/provenance/watermark/detectorUrlPolicy.js';
 import { recordSelfTest } from '../../services/euAiAct/selfTestStore.js';
 import { pingDetector, runSelfTest } from '../../services/provenance/watermark/selfTest.js';
@@ -40,22 +42,17 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *     tags: [Admin - Watermark]
    *     responses:
    *       200:
-   *         description: "`{ items: [{ modelId, detectorUrl, tokenizer, algorithm, prf, contextWidth, credentialRef, hasActiveKey, urlPolicyOk, urlPolicyProblem? }], nextCursor: null }`"
+   *         description: "`{ items: [{ modelId, detectorApi: model|gateway, detectorUrl, sendsModelKey, urlPolicyOk, urlPolicyProblem? }], nextCursor: null }`"
    */
   app.get(buildServerPath(base), adminAuth, async (req, res) => {
     const configs = listDetectorConfigs({ includeDisabled: true });
-    const hasActiveKey = Boolean(getActiveKeyId());
     const items = [];
     for (const config of configs) {
       const item = {
         modelId: config.modelId,
+        detectorApi: config.api,
         detectorUrl: config.detectorUrl,
-        tokenizer: config.tokenizer,
-        algorithm: config.algorithm,
-        prf: config.prf,
-        contextWidth: config.contextWidth,
-        credentialRef: config.credentialRef,
-        hasActiveKey,
+        sendsModelKey: config.sendModelKey,
         urlPolicyOk: false
       };
       if (!config.detectorUrl) {
@@ -76,15 +73,17 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *   post:
    *     summary: Test the connection to a model's detector
    *     description: >-
-   *       Calls the detector with a throwaway random key and a fixed sentence, so URL, TLS,
-   *       token and response contract are checked without sending a real key. "Not
+   *       Calls the model's detection endpoint (its if-vllm image, or the Model Gateway its
+   *       chat goes through) with a fixed sentence, so URL, TLS, authentication and response
+   *       contract are checked. The model's API key goes along only when the endpoint is on
+   *       the model URL's origin; a `detectorUrl` elsewhere is called without it. "Not
    *       reachable" is a result, not an error.
    *     tags: [Admin - Watermark]
    *     responses:
-   *       200: { description: "`{ reachable, authenticated, contractValid, latencyMs, error? }`" }
+   *       200: { description: "`{ reachable, authenticated, contractValid, keySent, latencyMs, error? }`" }
    *       404: { description: No such model }
    *       403: { description: The EU AI Act features are switched off (FEATURE_DISABLED) }
-   *       409: { description: No detector URL or credential configured }
+   *       409: { description: No detection endpoint can be derived }
    */
   app.post(
     buildServerPath(`${base}/:modelId/_test`),
@@ -100,17 +99,18 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    * @swagger
    * /api/admin/eu-ai-act/watermark-detectors/{modelId}/_self-test:
    *   post:
-   *     summary: Generate text with the model and detect it with all keys
+   *     summary: Generate text with the model and detect its watermark
    *     description: >-
    *       One real generation (about 350 words, temperature 1). Admin only, no retries.
-   *       Tells whether iHub and vLLM agree on the key.
+   *       Tells whether the model's detection endpoint (its if-vllm image, or the Model
+   *       Gateway its chat goes through) found the watermark, and with which key file.
    *     tags: [Admin - Watermark]
    *     responses:
    *       200:
-   *         description: "`{ ok, diagnosis: keys_match|matches_retired_key|no_watermark_found|too_short|detector_unreachable|not_applied|no_keys, status, matchedKeyId?, scoredTokens, pValue? }`"
+   *         description: "`{ ok, diagnosis: watermark_found|no_watermark_found|too_short|detector_unreachable|not_applied, status, matchedKeyLabel?, scoredTokens, pValue? }`"
    *       404: { description: No such model }
    *       403: { description: The EU AI Act features are switched off (FEATURE_DISABLED) }
-   *       409: { description: No detector URL or credential configured }
+   *       409: { description: No detection endpoint can be derived }
    */
   app.post(
     buildServerPath(`${base}/:modelId/_self-test`),
@@ -118,16 +118,24 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
     requireEuAiActEnabled('watermark'),
     async (req, res) => {
       const model = findIhubModel(req.params.modelId);
+      // The overview page (#3329) shows the last result and marks it outdated after a
+      // change of the detection route. Captured before the generation, so a change
+      // during the test does not count as tested.
+      const tested = detectorConfigOf(model);
       const result = await runSelfTest(model, { llmClient, user: req.user });
-      // The overview page (#3329) shows the last result and marks it outdated after a key change.
-      await recordSelfTest(model.id, result);
+      await recordSelfTest(model.id, result, {
+        detector: tested ? { api: tested.api, url: tested.detectorUrl } : null
+      });
       await logAudit({
         req,
         action: 'execute',
         resource: 'watermarkDetector',
         resourceId: model.id,
         summary: `Watermark self-test of ${model.id}: ${result.diagnosis}`,
-        details: { diagnosis: result.diagnosis, matchedKeyId: result.matchedKeyId }
+        details: {
+          diagnosis: result.diagnosis,
+          matchedKeyLabel: result.matchedKeyLabel
+        }
       });
       res.json(result);
     }
