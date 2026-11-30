@@ -1448,6 +1448,34 @@ Configures the skills system, which provides reusable AI behaviors that can be a
 
 See [How skills reach the model](skills.md#how-skills-reach-the-model).
 
+## Run Limits and Switches
+
+`runs` holds the run limits (see [Usage Limits](usage-limits.md#run-limits)) and two switches that
+are not in the admin and need a server restart:
+
+```json
+{
+  "runs": {
+    "chatJobs": false,
+    "chatOnRunService": true
+  }
+}
+```
+
+| Field              | Type    | Default | Description |
+| ------------------ | ------- | ------- | ----------- |
+| `chatJobs`         | Boolean | `false` | The turn of a kept chat is stored as a run that outlives its request (see [Chat Persistence → How a turn runs](chat-persistence.md#how-a-turn-runs)). Off, every turn runs in the server process that took the request, as before. `POST /api/chats/{chatId}/messages` exists in both positions. To roll back, set it to `false` |
+| `chatOnRunService` | Boolean | `true`  | Internal kill switch of the run service (see [Agent Loop](agent-loop.md)). `false` also turns `chatJobs` off, whatever it says, so the rollback lands on the chat path of v5.7.2 |
+
+Rules the server applies at start, and says in its log:
+
+- `chatOnRunService: false` resolves `chatJobs` to `false` and logs that chat turns run on the
+  v5.7.2 path; with `chatJobs: true` set as well it warns that the setting has no effect.
+- `chatJobs: true` while the run ledger does not record (no chat storage and the ledger off) gives
+  stored runs that are not resumable, with a warning at start.
+- A server whose storage provider cannot create a document exclusively runs no executor; its chat
+  turns run in memory whatever `chatJobs` says.
+
 ## Further Sections
 
 These `platform.json` sections are documented with their feature:
