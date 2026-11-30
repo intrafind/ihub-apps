@@ -348,8 +348,8 @@ iHub-specific span attributes:
 | `ihub.aborted` | `true` when the user stopped the answer or the client went away. Not an error: the status stays unset and no duration is recorded |
 | `conversation.is_follow_up` | True when the chat already had >2 messages |
 | `conversation.message_count` | Length of the message array |
-| `ihub.run.id` | The run the call belongs to (a chat turn, a scheduled run, an app turn of the OpenAI-compatible API, an app called as a tool or through MCP or A2A) |
-| `ihub.run.parent_id` | The run that started it (an app called as a tool: the chat turn that called it) |
+| `ihub.run.id` | The run the call belongs to (a chat turn, a scheduled run, an app turn of the OpenAI-compatible API, an app called through MCP or A2A) |
+| `ihub.run.parent_id` | The run or call that started it (an app called through MCP or A2A: the caller's id) |
 | `ihub.run.kind` | `chat` or `subagent` |
 | `ihub.principal.id` | Whom the run acts as; hashed like `user.hash` (the same value for the same user), in clear text only with `userIdMode: clear`, left out with `off` |
 | `ihub.agent.id` | The agent the run belongs to (not set until agents exist) |
@@ -517,7 +517,7 @@ iHub product counters & gauges:
   and a download are both `content`, and opens of an external link are not counted
 - `ihub.runs.active` - **observable gauge**, the runs on the run service in progress in this
   process (chat turns, scheduled runs and app turns of the OpenAI-compatible API as `chat`, apps
-  called as a tool or through MCP or A2A as `subagent`), labelled by `run.kind` and
+  called through MCP or A2A as `subagent`), labelled by `run.kind` and
   `gen_ai.request.model`. Per process: sum over the workers for the pod
 - `ihub.structured_output.validation` - server-side structured-output checks of
   the inference API, labelled by `structured_output.outcome` (`valid`,
