@@ -611,7 +611,8 @@
       "dataFlow": {
         "internal": "Internal",
         "external": "External"
-      }
+      },
+      "waiting": "Approval needed: {{tool}}"
     },
     "sourcePassage": {
       "less": "less",
@@ -619,6 +620,14 @@
     },
     "input": {
       "contextSection": "Message context"
+    },
+    "pending": {
+      "steer": "Will be read at the next step",
+      "sendAfter": "Will be sent as the next message",
+      "listLabel": "Pending in this chat",
+      "remove": "Remove message: {{text}}",
+      "showAll": "{{count}} pending · Show all",
+      "showLess": "Show less"
     },
     "failureCause": {
       "certificateUntrusted": "The AI model could not be reached securely: the iHub server does not trust the certificate of its service. Please tell your administrator.",
@@ -14302,7 +14311,8 @@
     "numberMax": "Maximum: {{max}}",
     "datePlaceholder": "Select a date",
     "startDate": "Start Date",
-    "endDate": "End Date"
+    "endDate": "End Date",
+    "waiting": "The assistant asks: {{question}}"
   },
   "upload": {
     "fileTypeNotSupported": "File type not supported",
@@ -14337,6 +14347,27 @@
     "loadFailed": "The notice could not be loaded. Check your connection and try again.",
     "cookieBlocked": "Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open iHub in its own tab to confirm.",
     "openInBrowser": "Open iHub in the browser"
+  },
+  "runState": {
+    "queued": "Queued",
+    "running": "Running",
+    "waiting": "Waiting for an answer",
+    "scheduled": "Scheduled",
+    "done": "Done",
+    "noChange": "No change",
+    "blocked": "Blocked",
+    "needsAttention": "Needs attention",
+    "failed": "Failed",
+    "stopped": "Stopped",
+    "interrupted": "Interrupted",
+    "stalled": "No progress",
+    "stalledSince": "No progress since {{time}}",
+    "paused": "Paused",
+    "skipped": "Skipped"
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close notification: {{text}}"
   },
   "userApps": {
     "list": {
