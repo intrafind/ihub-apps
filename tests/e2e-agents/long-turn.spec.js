@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import {
+  MESSAGES_PATH,
   openApp,
   sendButton,
   sendMessage,
@@ -23,16 +24,21 @@ import { OVERLAY_NAME, USER } from '../config/agents-scenario.mjs';
  * Two limits exist in the browser, one per way a chat turn travels:
  *
  * - **GET, then POST** (the seeded settings): the request that sends the message
- *   is answered when the turn ends, and gives up after five minutes. The reply is
- *   lost, not the turn: the page asks whether the turn is running and keeps
- *   reading the stream. A development build lets a test shorten that timeout
- *   (`window.__ihubStreamTimeoutMs`, `client/src/api/endpoints/apps.js`), so the
- *   first test below loses the reply after two seconds instead of five minutes.
+ *   is answered when the turn ends on the app chat POST, and gives up after five
+ *   minutes. The reply is lost, not the turn: the page asks whether the turn is
+ *   running and keeps reading the stream. A development build lets a test shorten
+ *   that timeout (`window.__ihubStreamTimeoutMs`, `client/src/api/endpoints/apps.js`),
+ *   so the first test below loses the reply after two seconds instead of five
+ *   minutes. The web client sends through the messages route
+ *   (`POST /api/chats/{chatId}/messages`) when the server offers it
+ *   (`chats.messagesRoute`, on unless `platform.runs.chatOnRunService` is false):
+ *   that request is answered at once with 202, so there is no reply to lose.
  * - **One POST that streams** (`chatPostStream`): no total timeout, only an idle
  *   limit of 60 seconds without a byte. The second test runs past it.
  *
- * Both tests run in both positions (`@matrix`): the second one also takes the
- * GET stream past its status poll, which runs every 60 seconds.
+ * Both tests run in every position of the transport matrix (`@matrix`:
+ * `chatPostStream` and `platform.runs.chatJobs`): the second one also takes the GET
+ * stream past its status poll, which runs every 60 seconds.
  */
 
 /** What the test sets the timeout of the chat POST to. */
@@ -74,7 +80,11 @@ function watchTurn(page, appId) {
   const statuses = [];
   const stops = [];
   const chat = new RegExp(`/api/apps/${appId}/chat/([^/]+)(/status|/stop)?$`);
-  const partOf = request => chat.exec(new URL(request.url()).pathname);
+  // A message sent through the messages route is a turn request too.
+  const partOf = request => {
+    const pathname = new URL(request.url()).pathname;
+    return chat.exec(pathname) || MESSAGES_PATH.exec(pathname);
+  };
 
   page.on('request', request => {
     const match = partOf(request);
@@ -109,6 +119,19 @@ function watchTurn(page, appId) {
     statusChecks: () => [...statuses],
     stops: () => [...stops],
     chatId: () => turns[0]?.id ?? null
+  };
+}
+
+/**
+ * How this server's page sends a turn: on the POST that streams it
+ * (`chatPostStream`), and through the messages route (`chats.messagesRoute`).
+ */
+async function transportOf(page) {
+  const { overlay } = await serverStatus();
+  const platform = await (await page.request.get('/api/configs/platform')).json();
+  return {
+    postStream: overlay.features?.chatPostStream === true,
+    messagesRoute: platform.chats?.messagesRoute === true
   };
 }
 
@@ -159,9 +182,8 @@ test.describe('A turn that outlasts a timeout of the browser', () => {
     'an answer that takes longer than the request that sent the message is completed',
     { tag: ['@gate', '@matrix'] },
     async ({ page }) => {
-      const { overlay } = await serverStatus();
-      const postStream = overlay.features?.chatPostStream === true;
       await openChat(page);
+      const { postStream, messagesRoute } = await transportOf(page);
       const turn = watchTurn(page, 'chat');
       const abortedBefore = (await stub.stats()).aborted;
       const key = `long-${crypto.randomUUID().slice(0, 8)}`;
@@ -178,6 +200,16 @@ test.describe('A turn that outlasts a timeout of the browser', () => {
       if (postStream) {
         // The message went out on the request that streams the answer: nothing
         // waits for a reply, so the shortened timeout has nothing to cut.
+        await page.waitForTimeout(CLIENT_TIMEOUT_MS + 1500);
+      } else if (messagesRoute) {
+        // The messages route answered the request that sent the message at once
+        // (202): there is no reply left for the shortened timeout to cut.
+        await expect
+          .poll(() => turn.turns().at(-1), {
+            message: `the request that sent the message, with the settings "${OVERLAY_NAME}"`,
+            timeout: 15_000
+          })
+          .toEqual({ method: 'POST', type: 'application/json', failed: false });
         await page.waitForTimeout(CLIENT_TIMEOUT_MS + 1500);
       } else {
         // The request that sent the message gives up while the turn is running.
@@ -211,6 +243,13 @@ test.describe('A turn that outlasts a timeout of the browser', () => {
           { method: 'POST', type: 'text/event-stream', failed: false }
         ]);
         expect(turn.statusChecks()).toEqual([]);
+      } else if (messagesRoute) {
+        // Nothing was lost, so nothing was asked; the stream stayed open.
+        expect(turn.statusChecks()).toEqual([]);
+        expect(turn.turns()).toEqual([
+          { method: 'GET', type: 'text/event-stream', failed: false },
+          { method: 'POST', type: 'application/json', failed: false }
+        ]);
       } else {
         // The server said the turn is being worked on, and the stream stayed open.
         expect(turn.statusChecks()).toEqual([
@@ -241,9 +280,8 @@ test.describe('A turn that outlasts a timeout of the browser', () => {
     async ({ page }) => {
       const totalMs = SLOW.everyMs * SLOW.words;
       test.setTimeout(totalMs + 90_000);
-      const { overlay } = await serverStatus();
-      const postStream = overlay.features?.chatPostStream === true;
       await openChat(page);
+      const { postStream, messagesRoute } = await transportOf(page);
       const turn = watchTurn(page, 'chat');
       const abortedBefore = (await stub.stats()).aborted;
       const message = unique(`e2e-slow:${SLOW.everyMs}:${SLOW.words}`);
@@ -271,14 +309,20 @@ test.describe('A turn that outlasts a timeout of the browser', () => {
         ]);
         expect(turn.statusChecks()).toEqual([]);
       } else {
-        // The reply was lost after two seconds; the stream opened before it is
+        // On the app chat POST the reply was lost after two seconds; the messages
+        // route answered it at once. Either way the stream opened before it is
         // still the one that carries the answer, past its status poll at 60 seconds.
         expect(turn.turns()).toEqual([
           { method: 'GET', type: 'text/event-stream', failed: false },
-          { method: 'POST', type: null, failed: true }
+          messagesRoute
+            ? { method: 'POST', type: 'application/json', failed: false }
+            : { method: 'POST', type: null, failed: true }
         ]);
         const checks = turn.statusChecks();
-        expect(checks.length, 'the lost reply and the poll at 60 seconds').toBeGreaterThan(1);
+        expect(
+          checks.length,
+          messagesRoute ? 'the poll at 60 seconds' : 'the lost reply and the poll at 60 seconds'
+        ).toBeGreaterThan(messagesRoute ? 0 : 1);
         for (const check of checks) {
           expect(check).toEqual(expect.objectContaining({ active: true, processing: true }));
         }

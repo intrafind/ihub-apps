@@ -1,5 +1,5 @@
 {
-  "description": "Read by tests/config/agents-run.mjs. 'specs': when a pull request touches one of 'paths' (a file, or a directory ending with '/'), its gate runs every test of the listed spec files of tests/e2e-agents ('*' for all of them), next to the tests tagged @gate. A spec file that changed always runs. 'overlays': the settings the transport matrix starts one server each with, for the tests tagged @matrix ({ platform, features }, laid over config/platform.json and config/features.json).",
+  "description": "Read by tests/config/agents-run.mjs. 'specs': when a pull request touches one of 'paths' (a file, or a directory ending with '/'), its gate runs every test of the listed spec files of tests/e2e-agents ('*' for all of them), next to the tests tagged @gate. A spec file that changed always runs. 'overlays': the settings the transport matrix starts one server each with, for the tests tagged @matrix ({ platform, features }, laid over config/platform.json and config/features.json). With the seeded settings (chatPostStream and platform.runs.chatJobs off) they make the four positions of the chat transport.",
   "specs": [
     {
       "paths": [
@@ -73,12 +73,40 @@
         "server/routes/runs.js"
       ],
       "specs": ["steer.spec.js"]
+    },
+    {
+      "paths": [
+        "server/routes/chats.js",
+        "server/services/chat/chatTurnJob.js",
+        "server/services/chat/chatRunClaim.js",
+        "server/services/loop/steerMessage.js",
+        "client/src/api/chatTurnRequest.js",
+        "client/src/api/endpoints/apps.js"
+      ],
+      "specs": ["long-turn.spec.js", "steer.spec.js", "smoke.spec.js"]
     }
   ],
   "overlays": {
     "chat-post-stream": {
       "features": {
         "chatPostStream": true
+      }
+    },
+    "chat-jobs": {
+      "platform": {
+        "runs": {
+          "chatJobs": true
+        }
+      }
+    },
+    "chat-post-stream-chat-jobs": {
+      "features": {
+        "chatPostStream": true
+      },
+      "platform": {
+        "runs": {
+          "chatJobs": true
+        }
       }
     }
   }
