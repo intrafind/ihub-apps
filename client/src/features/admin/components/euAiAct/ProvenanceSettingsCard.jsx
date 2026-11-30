@@ -112,8 +112,9 @@ function Group({ title, hideLegend = false, children }) {
  * @param {'provenance'|'thresholds'} props.section
  * @param {boolean} [props.hideLegend] - The surrounding heading already names the group
  * @param {() => void} [props.onSaved] - Called after a save so the status checks refresh
- * @param {boolean} [props.gatewayActive] - A model's chat goes through an iFinder Model Gateway,
- *   which then detects: the thresholds say which of their fields it ignores
+ * @param {boolean} [props.gatewayActive] - At least one model is detected by an iFinder Model
+ *   Gateway (its detection route, not its chat route): the thresholds say which of their fields
+ *   the gateway ignores
  */
 export function ProvenanceSettingsForm({
   section,

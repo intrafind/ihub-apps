@@ -20,6 +20,13 @@
  *    goes too unless the model image already held the key (`keyHolder:
  *    "model"`): it pointed at a detector of iHub's own contract, and would now
  *    be taken for an image endpoint. Unreadable files are skipped.
+ *
+ *    That decision reads `keyHolder`, which the same step removes, so it is made
+ *    for every model before any model file is written and kept in
+ *    `config/.v270-detector-urls.json`. A rerun (after a partial failure, or
+ *    after a run whose success could not be recorded) takes the decision from
+ *    that file instead of from a model it already stripped, where a kept URL
+ *    would look like one to drop.
  * 4. `config/platform.json`: `provenance.watermark.gatewayUrl` and
  *    `gatewayCredentialRef` are removed.
  */
@@ -36,6 +43,9 @@ const REMOVED_MARKING_FIELDS = [
   'contextWidth'
 ];
 
+/** Where the detector URL decisions of the first run are kept for a rerun. */
+export const DECISIONS_FILE = 'config/.v270-detector-urls.json';
+
 export async function precondition(ctx) {
   return (
     (await ctx.fileExists('config/watermark-keys.json')) ||
@@ -45,14 +55,27 @@ export async function precondition(ctx) {
   );
 }
 
-/** The model's text marking without the removed fields, or null when nothing changes. */
-function strippedMarking(text) {
+/**
+ * What to do with the model's detector URL, from the unmigrated marking: a URL of
+ * iHub's own contract (key held by iHub, the default) is no image endpoint.
+ *
+ * @returns {'drop'|'keep'|null} null when the model has no iHub detector URL
+ */
+function detectorUrlDecision(text) {
+  if (!text || typeof text !== 'object' || text.by !== 'ihub' || !text.detectorUrl) return null;
+  return text.keyHolder === 'model' ? 'keep' : 'drop';
+}
+
+/**
+ * The model's text marking without the removed fields, or null when nothing changes.
+ *
+ * @param {Object} text
+ * @param {'drop'|'keep'|null} urlDecision - From {@link detectorUrlDecision}, made before any write
+ */
+function strippedMarking(text, urlDecision) {
   if (!text || typeof text !== 'object') return null;
   const present = REMOVED_MARKING_FIELDS.filter(field => field in text);
-  // A detector URL of iHub's own contract (key held by iHub) is no image endpoint.
-  if (text.by === 'ihub' && text.detectorUrl && text.keyHolder !== 'model') {
-    present.push('detectorUrl');
-  }
+  if (urlDecision === 'drop' && 'detectorUrl' in text) present.push('detectorUrl');
   if (present.length === 0) return null;
   const next = { ...text };
   for (const field of present) delete next[field];
@@ -68,20 +91,55 @@ async function deleteStoreFiles(ctx) {
   }
 }
 
-async function stripModels(ctx) {
-  let updated = 0;
+/** The readable model files, by path. Unreadable ones are counted and left alone. */
+async function readModels(ctx) {
+  const models = new Map();
   let skipped = 0;
-  // One file after the other: the migration context writes atomically, not in parallel.
+  // One file after the other: the migration context reads and writes atomically, not in parallel.
   for (const file of await ctx.listFiles('models', '*.json')) {
     const rel = `models/${file}`;
-    let model;
     try {
-      model = await ctx.readJson(rel);
+      models.set(rel, await ctx.readJson(rel));
     } catch {
       skipped += 1;
-      continue;
     }
-    const text = strippedMarking(model?.contentMarking?.text);
+  }
+  return { models, skipped };
+}
+
+/**
+ * The detector URL decision per model file. A decision a previous run recorded
+ * wins: that run read the model before it removed `keyHolder`. A model it did
+ * not record is decided now, and the decisions are saved before any model is
+ * written. On a rerun only a model that still carries a removed field is
+ * decided: one without them is migrated already or was written after the first
+ * run, and its detector URL is an image endpoint.
+ */
+async function urlDecisions(ctx, models) {
+  const rerun = await ctx.fileExists(DECISIONS_FILE);
+  const recorded = rerun ? (await ctx.readJson(DECISIONS_FILE))?.models || {} : {};
+  const decisions = { ...recorded };
+  for (const [rel, model] of models) {
+    if (rel in decisions) continue;
+    const text = model?.contentMarking?.text;
+    const legacy =
+      text && typeof text === 'object' && REMOVED_MARKING_FIELDS.some(field => field in text);
+    if (rerun && !legacy) continue;
+    const decision = detectorUrlDecision(text);
+    if (decision) decisions[rel] = decision;
+  }
+  if (Object.keys(decisions).length > Object.keys(recorded).length) {
+    await ctx.writeJson(DECISIONS_FILE, { models: decisions });
+  }
+  return decisions;
+}
+
+async function stripModels(ctx) {
+  const { models, skipped } = await readModels(ctx);
+  const decisions = await urlDecisions(ctx, models);
+  let updated = 0;
+  for (const [rel, model] of models) {
+    const text = strippedMarking(model?.contentMarking?.text, decisions[rel] ?? null);
     if (!text) continue;
     model.contentMarking.text = text;
     await ctx.writeJson(rel, model);

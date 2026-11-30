@@ -21,7 +21,8 @@ import {
   up,
   precondition,
   version,
-  description
+  description,
+  DECISIONS_FILE
 } from '../migrations/V270__remove_ihub_watermark_keys.js';
 import { removeKey } from '../migrations/utils.js';
 import { modelConfigSchema } from '../validators/modelConfigSchema.js';
@@ -339,6 +340,105 @@ describe('V270 remove iHub watermark keys', () => {
     await up(again);
     assert.deepEqual(again.writes, []);
     assert.deepEqual(again.deletes, []);
+  });
+
+  describe('a rerun keeps the detector URL decisions of the first run', () => {
+    const IMAGE_URL = 'https://vllm.internal:8000/watermark/v1/detect';
+    const IHUB_URL = 'https://detector.internal:8443/detect';
+    const models = () => ({
+      held: legacyModel('held', { keyHolder: 'model', detectorUrl: IMAGE_URL }),
+      ihubKeys: legacyModel('ihubKeys', { detectorUrl: IHUB_URL }),
+      noHolder: legacyModel('noHolder', { keyHolder: undefined, detectorUrl: IHUB_URL })
+    });
+    const urlOf = async (dir, id) =>
+      (await readJson(dir, `models/${id}.json`)).contentMarking.text.detectorUrl;
+
+    async function assertDecided(dir) {
+      assert.equal(await urlOf(dir, 'held'), IMAGE_URL);
+      assert.equal(await urlOf(dir, 'ihubKeys'), undefined);
+      assert.equal(await urlOf(dir, 'noHolder'), undefined);
+      for (const id of ['held', 'ihubKeys', 'noHolder']) {
+        const text = (await readJson(dir, `models/${id}.json`)).contentMarking.text;
+        for (const field of REMOVED) assert.equal(field in text, false, `${id}.${field}`);
+      }
+    }
+
+    it('records the decisions before it writes any model', async () => {
+      const dir = await setUp({ models: models() });
+      const ctx = makeCtx(dir);
+      await up(ctx);
+      assert.equal(ctx.writes[0], DECISIONS_FILE);
+      assert.deepEqual(await readJson(dir, DECISIONS_FILE), {
+        models: {
+          'models/held.json': 'keep',
+          'models/ihubKeys.json': 'drop',
+          'models/noHolder.json': 'drop'
+        }
+      });
+      await assertDecided(dir);
+    });
+
+    it('after a failure that followed the model writes', async () => {
+      const dir = await setUp({
+        platform: { provenance: { watermark: { gatewayUrl: 'https://gw/x' } } },
+        models: models()
+      });
+      const failing = makeCtx(dir);
+      const write = failing.writeJson;
+      failing.writeJson = async (rel, data) => {
+        if (rel === 'config/platform.json') throw new Error('disk full');
+        return write(rel, data);
+      };
+      await assert.rejects(up(failing), /disk full/);
+      // Every model is stripped already: `keyHolder` is gone from the kept one too.
+      assert.equal(
+        'keyHolder' in (await readJson(dir, 'models/held.json')).contentMarking.text,
+        false
+      );
+      await up(makeCtx(dir));
+      await assertDecided(dir);
+      assert.equal(
+        'gatewayUrl' in (await readJson(dir, 'config/platform.json')).provenance.watermark,
+        false
+      );
+    });
+
+    it('after a failure halfway through the model writes', async () => {
+      const dir = await setUp({ models: models() });
+      const failing = makeCtx(dir);
+      const write = failing.writeJson;
+      let modelWrites = 0;
+      failing.writeJson = async (rel, data) => {
+        if (rel.startsWith('models/') && ++modelWrites === 2) throw new Error('disk full');
+        return write(rel, data);
+      };
+      await assert.rejects(up(failing), /disk full/);
+      await up(makeCtx(dir));
+      await assertDecided(dir);
+    });
+
+    it('after a successful run that was not recorded, and twice over', async () => {
+      const dir = await setUp({ models: models() });
+      await up(makeCtx(dir));
+      for (let run = 0; run < 2; run += 1) {
+        const again = makeCtx(dir);
+        await up(again);
+        assert.deepEqual(again.writes, []);
+        await assertDecided(dir);
+      }
+    });
+
+    it('leaves the detector URL of a model written after the first run alone', async () => {
+      const dir = await setUp({ models: models() });
+      await up(makeCtx(dir));
+      const current = legacyModel('current', { detectorUrl: IHUB_URL });
+      for (const field of REMOVED) delete current.contentMarking.text[field];
+      await fs.writeFile(path.join(dir, 'models/current.json'), JSON.stringify(current), 'utf8');
+      const again = makeCtx(dir);
+      await up(again);
+      assert.equal(await urlOf(dir, 'current'), IHUB_URL);
+      assert.deepEqual(again.writes, []);
+    });
   });
 
   it('skips a model file it cannot read and migrates the others', async () => {
