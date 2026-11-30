@@ -587,6 +587,7 @@ export default function registerAdminSkillsRoutes(app) {
 
       const skillsDir = getSkillsDirectory();
       const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + randomUUID());
+      let keepTempDir = false;
 
       try {
         await fs.mkdir(tempDir, { recursive: true });
@@ -647,13 +648,18 @@ export default function registerAdminSkillsRoutes(app) {
         } catch (error) {
           if (previous) {
             await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {});
-            await moveDirectory(previous, targetPath).catch(restoreError =>
+            try {
+              await moveDirectory(previous, targetPath);
+            } catch (restoreError) {
+              // The moved-aside copy is the only one left: keep it for the operator.
+              keepTempDir = true;
               logger.error('Could not restore the skill after a failed import', {
                 component: 'AdminSkills',
                 skillName,
+                backupDir: previous,
                 error: restoreError
-              })
-            );
+              });
+            }
           }
           throw error;
         }
@@ -674,7 +680,7 @@ export default function registerAdminSkillsRoutes(app) {
 
         res.json({ skillName, metadata: validation.metadata });
       } finally {
-        await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+        if (!keepTempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
       }
     }
   );

@@ -12,7 +12,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
@@ -108,6 +108,59 @@ describe('POST /api/admin/skills/_import', () => {
     assert.match(await fs.readFile(skillFile, 'utf8'), /Second version/);
     // Files the new zip does not carry are gone.
     assert.equal(fsSync.existsSync(path.join(skillsDir, 'zeitschiene', 'references')), false);
+  });
+
+  describe('when the new skill cannot be moved into place', () => {
+    afterEach(() => mock.restoreAll());
+
+    /**
+     * Makes the renames whose (1-based) number `fails` accepts reject. An
+     * import's renames are: 1 installed skill aside, 2 new skill in, 3 restore.
+     */
+    function failRenames(fails) {
+      const rename = fs.rename;
+      let calls = 0;
+      mock.method(fs, 'rename', (...args) => {
+        calls += 1;
+        if (!fails(calls)) return rename(...args);
+        return Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' }));
+      });
+    }
+
+    async function installVersion(name, body) {
+      await postZip(await zipOf({ [`${name}/SKILL.md`]: skillMd(name, body) }), {
+        overwrite: 'true'
+      }).expect(200);
+    }
+
+    it('puts the installed skill back', async () => {
+      await installVersion('kept', 'First version.');
+      failRenames(call => call === 2);
+
+      const zip = await zipOf({ 'kept/SKILL.md': skillMd('kept', 'Second version.') });
+      await postZip(zip, { overwrite: 'true' }).expect(500);
+
+      const skillFile = path.join(skillsDir, 'kept', 'SKILL.md');
+      assert.match(await fs.readFile(skillFile, 'utf8'), /First version/);
+    });
+
+    it('keeps the moved-aside copy when it cannot be put back either', async () => {
+      await installVersion('stranded', 'First version.');
+      const before = new Set(await fs.readdir(contentsDir));
+      failRenames(call => call >= 2);
+
+      const zip = await zipOf({ 'stranded/SKILL.md': skillMd('stranded', 'Second version.') });
+      await postZip(zip, { overwrite: 'true' }).expect(500);
+      mock.restoreAll();
+
+      const kept = (await fs.readdir(contentsDir)).filter(
+        name => !before.has(name) && name.startsWith('.skill-import-tmp-')
+      );
+      assert.equal(kept.length, 1, 'the temporary directory with the backup is kept');
+      const backup = path.join(contentsDir, kept[0], '.previous', 'SKILL.md');
+      assert.match(await fs.readFile(backup, 'utf8'), /First version/);
+      await fs.rm(path.join(contentsDir, kept[0]), { recursive: true, force: true });
+    });
   });
 
   it('ignores the __MACOSX folder and .DS_Store files of a zip made with macOS Finder', async () => {
