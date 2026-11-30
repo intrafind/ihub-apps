@@ -104,6 +104,31 @@ what to do, instead of "Request failed with status code 413" or "Payload Too Lar
   connection to iHub" instead of the general "Could not be saved", and is still sent with the
   message.
 
+## Text Watermark With iFinder's vLLM Image
+
+iHub now works with iFinder's vLLM image, which holds its watermark key itself. iHub holds no key:
+it asks the model to watermark, records the answers as watermarked, and recognises the watermark
+where the model is served.
+
+- In **Admin → Models → Output marking**, choose **vLLM watermark**. Nothing else is needed: the
+  watermark is detected at the image's endpoint next to the model URL, with the model's API key.
+- A model whose chat goes through an iFinder Model Gateway is detected by that gateway, without a
+  setting of its own. The gateway's thresholds then apply.
+- Without a gateway, iHub decides from the image's results with the rule of the Model Gateway, but
+  with its own thresholds, which are stricter by default. **Check an output** names the key file
+  that matched and the route that decided.
+- An optional **Detector URL** on the model points at another endpoint, such as a standalone
+  detector that also holds retired keys.
+- The EU AI Act page keeps everything about the text watermark in one card, **Text watermark**: the
+  detectors with their self-test, and the detection thresholds, which moved there from
+  **Provenance settings**. The card **Verification** is now called **Check an output**.
+- iHub's own watermark key store and its admin API are removed, together with the key file
+  `config/watermark-keys.json`: `GET /api/admin/eu-ai-act/watermark-keys`,
+  `POST /api/admin/eu-ai-act/watermark-keys`,
+  `POST /api/admin/eu-ai-act/watermark-keys/:keyId/_activate`,
+  `POST /api/admin/eu-ai-act/watermark-keys/:keyId/_reveal` and
+  `DELETE /api/admin/eu-ai-act/watermark-keys/:keyId`. The key is set where vLLM runs.
+
 ## Web Search: Search Through Your Own SearXNG Instance
 
 Web search can now go through a [SearXNG](https://docs.searxng.org/) instance you run yourself. The

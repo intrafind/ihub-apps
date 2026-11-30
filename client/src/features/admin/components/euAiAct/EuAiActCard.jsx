@@ -8,7 +8,7 @@ import { useId } from 'react';
  * reader lists the four topics and each card can fail on its own.
  *
  * @param {Object} props
- * @param {string} props.id - Anchor id (e.g. `watermark-keys`)
+ * @param {string} props.id - Anchor id (e.g. `text-watermark`)
  * @param {string} props.title
  * @param {React.ReactNode} [props.description]
  * @param {React.ReactNode} [props.actions] - Header buttons
