@@ -5,7 +5,8 @@ import cluster from 'node:cluster';
 import { loadJson } from '../configLoader.js';
 import logger from '../utils/logger.js';
 import { startStickyPrimary, logStickyRoutingCaveat } from '../clusterSticky.js';
-import { initPrimaryBus } from '../clusterBus.js';
+import { initPrimaryBus, publishFromPrimary, respondInPrimary } from '../clusterBus.js';
+import { BUS_ENDED_WORKERS, BUS_WORKER_EXITED } from '../services/run/jobs/processRegister.js';
 import { getQuotaLedger } from '../services/quota/QuotaLedger.js';
 import {
   RESTART_MESSAGE_KEY,
@@ -81,8 +82,26 @@ export async function startPrimary({ workerCount, stickyRouting }) {
   // before the container is killed. The count goes along as `WORKERS`: a worker
   // reads it to know how many peers to wait for.
   cluster.setupPrimary({ execArgv: workerExecArgv(config.WORKER_SIZING) });
-  const forkWorker = workerIndex =>
-    cluster.fork({ WORKER_INDEX: String(workerIndex), WORKERS: String(workerCount) });
+  // The worker id of every worker this start forked (`<bootId>:<index>:<pid>`,
+  // as the run executor names its claims), and those whose exit was seen: a
+  // run held by an ended worker is settled by another one (the ground
+  // `exited`). Node emits `exit` after the system reported the end of the
+  // process, so no code of that worker runs afterwards.
+  const bootId = process.env.BOOT_ID || 'local';
+  const workerIds = new Map();
+  const endedWorkerIds = new Set();
+  respondInPrimary(BUS_ENDED_WORKERS, () => ({
+    ended: [...endedWorkerIds],
+    live: workers.filter(w => w && !w.isDead?.()).map(w => w.process.pid)
+  }));
+  const forkWorker = workerIndex => {
+    const forked = cluster.fork({
+      WORKER_INDEX: String(workerIndex),
+      WORKERS: String(workerCount)
+    });
+    workerIds.set(forked.id, `${bootId}:${workerIndex}:${forked.process.pid}`);
+    return forked;
+  };
 
   for (let workerIndex = 0; workerIndex < workerCount; workerIndex++) {
     workers[workerIndex] = forkWorker(workerIndex);
@@ -95,6 +114,12 @@ export async function startPrimary({ workerCount, stickyRouting }) {
   let unconfirmedUpdateWorkerDeaths = 0;
 
   cluster.on('exit', (worker, code, signal) => {
+    const ended = workerIds.get(worker.id);
+    if (ended) {
+      endedWorkerIds.add(ended);
+      // The hint; a worker that missed it asks for the list.
+      publishFromPrimary(BUS_WORKER_EXITED, { workerId: ended });
+    }
     const slot = workers.findIndex(w => w === worker);
     if (shuttingDown) {
       logger.info({

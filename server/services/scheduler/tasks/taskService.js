@@ -58,11 +58,13 @@ import {
   isFinalRunStatus,
   newRunDocument,
   newTaskDocument,
+  jobRunIdOf,
   reasonOf,
   resumeTask,
   computeNextRun
 } from './taskModel.js';
-import { ownerSnapshot } from './ownerPrincipal.js';
+import { isOwnerSnapshotStale, taskOwnerSnapshot } from './ownerPrincipal.js';
+import { runLimitSettings } from '../../run/limits.js';
 import {
   checkTaskPrincipal,
   isScheduledTasksConfigured,
@@ -76,6 +78,9 @@ import { copyTaskFiles, deleteTaskFiles, taskFileScope } from '../../chatFiles/t
 import { requiresApproval } from './runSeams.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { withoutAdminRights } from '../../run/principalResolver.js';
+import { getRunExecutor } from '../../run/jobs/RunExecutor.js';
+import { scheduledRunSpec } from '../../run/jobs/recipes.js';
+import { refreshTaskOwners } from '../../run/principalRefresh.js';
 
 const COMPONENT = 'ScheduledTaskService';
 
@@ -635,7 +640,7 @@ export async function createTask(
     const task = newTaskDocument(fields, {
       id: newTaskId(),
       ownerId: identity.id,
-      owner: ownerSnapshot(user, identity.mode),
+      owner: taskOwnerSnapshot(user, identity.mode),
       now,
       staggerMinutes: settings.staggerMinutes,
       createdVia,
@@ -698,7 +703,7 @@ export async function updateTask(
     if (stored.ownerId !== ownerId) throw notFound();
     const scheduleChanged = JSON.stringify(stored.schedule) !== JSON.stringify(fields.schedule);
     Object.assign(stored, fields);
-    stored.owner = ownerSnapshot(user, identity.mode);
+    stored.owner = taskOwnerSnapshot(user, identity.mode);
     if (scheduleChanged) {
       // A new schedule starts over: its max-runs count from now on.
       stored.scheduledRunCount = 0;
@@ -816,8 +821,25 @@ async function stopActiveRun(task, reasonCode, message, cause) {
   if (!active) return;
   const repository = getScheduledTaskRepository();
   const now = Date.now();
+  // The run's job: stopped where it runs (the marker), or settled when it
+  // waits for a slot or an approval.
+  const executor = getRunExecutor();
+  if (executor) {
+    await executor
+      .cancel(jobRunIdOf(task.id, active.id), {
+        by: cause?.actor?.type === 'admin' ? 'admin' : 'owner',
+        code: reasonCode
+      })
+      .catch(error =>
+        logger.warn('Could not stop the job of a scheduled run', {
+          component: COMPONENT,
+          taskId: task.id,
+          error: error.message
+        })
+      );
+  }
   if (active.status === 'running' && active.chatId) {
-    // The runner records the aborted turn as cancelled.
+    // The run records the aborted turn as cancelled.
     abortChatRequest(active.chatId, cause);
     return;
   }
@@ -949,6 +971,24 @@ export async function requestRun(user, taskId) {
   assertPrincipal(user);
   const { ownerId } = await loadOwnedTask(user, taskId);
   const repository = getScheduledTaskRepository();
+  // The owner is here: a snapshot too old to run on is taken again from this
+  // request first, so 'Run now' does not pause the task for its age.
+  const current = await repository.getTask(taskId);
+  if (
+    current &&
+    isOwnerSnapshotStale(current, {
+      now: Date.now(),
+      maxAgeDays: runLimitSettings(configCache.getPlatform() || {}).principalMaxAgeDays
+    })
+  ) {
+    await refreshTaskOwners(user, { force: true }).catch(error =>
+      logger.warn('Could not refresh the owner snapshot before a run', {
+        component: COMPONENT,
+        taskId,
+        error: error.message
+      })
+    );
+  }
   const now = Date.now();
   let queued = null;
   await repository.mutateTask(taskId, stored => {
@@ -967,8 +1007,36 @@ export async function requestRun(user, taskId) {
     return stored;
   });
   await repository.putRun(queued);
+  // Admitted by the run executor now, so a run over the owner's quota is
+  // refused here (429) rather than queued; without an executor in this
+  // process the scheduler owner submits it at its next tick.
+  const executor = getRunExecutor();
+  if (executor) {
+    const task = await repository.getTask(taskId);
+    try {
+      await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId }, queued));
+    } catch (error) {
+      if (error?.code === 'RUN_QUEUE_FULL') await withdrawQueuedRun(taskId, queued.id);
+      throw error;
+    }
+  }
   announceTaskChanged(taskId);
   return queued;
+}
+
+/**
+ * Take back a queued run that was not admitted: it was never acknowledged,
+ * so it leaves no trace in the history.
+ */
+async function withdrawQueuedRun(taskId, runId) {
+  const repository = getScheduledTaskRepository();
+  await repository.mutateTask(taskId, stored => {
+    if (stored.activeRun?.id !== runId) return null;
+    stored.activeRun = null;
+    stored.runNumber = Math.max(0, (stored.runNumber || 1) - 1);
+    return stored;
+  });
+  await repository.deleteRun(taskId, runId);
 }
 
 /**
@@ -1332,6 +1400,9 @@ export async function applyApprovalAnswer(interaction) {
     if (approved) {
       stored.status = 'queued';
       stored.continuation = { approvedToolId: toolId, interactionId: interaction.id };
+      // A run that waited since an earlier version gets its job now; the
+      // continuation runs once, as that job.
+      stored.jobRunId = stored.jobRunId || jobRunIdOf(taskId, runId);
     } else {
       stored.status = 'cancelled';
       stored.finishedAt = new Date(now).toISOString();
@@ -1356,7 +1427,23 @@ export async function applyApprovalAnswer(interaction) {
     }
     return stored;
   });
+  // A rejected run's job stops waiting (an approved one is woken by the
+  // scheduler, which hands the queued run over).
+  if (!approved) await endWaitingJob(taskId, runId, 'APPROVAL_REJECTED');
   announceTaskChanged(taskId);
+}
+
+/** End the job of a run that waited and will not continue, so it takes no place any more. */
+async function endWaitingJob(taskId, runId, code) {
+  const executor = getRunExecutor();
+  if (!executor) return;
+  await executor.cancel(jobRunIdOf(taskId, runId), { by: 'system', code }).catch(error =>
+    logger.warn('Could not end the job of a scheduled run that waited', {
+      component: COMPONENT,
+      taskId,
+      error: error.message
+    })
+  );
 }
 
 /**
@@ -1405,6 +1492,7 @@ export async function failAwaitingRun(taskId, runId, interactionId, code, messag
     if (stored.activeRun?.id !== runId) return null;
     return applyRunOutcome(stored, run, { now, settings: currentPolicy().settings });
   });
+  await endWaitingJob(taskId, runId, code);
   announceTaskChanged(taskId);
 }
 

@@ -1,0 +1,172 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Kill during a scheduled run: the server dies right after the run's write
+ * tool wrote, and a new server is started on the same contents directory.
+ *
+ * The run is not started again (re-queue and pick-up come later, after the
+ * flush rule exists): the counter stays at 1, and the run ends failed and
+ * interrupted. The new start settles the job of the earlier start at its boot
+ * scan (one worker: every other worker id is of an earlier start, and the
+ * boot record shows its process gone).
+ *
+ * A second server started on the same contents directory while the first runs
+ * refuses to start, and writes nothing into the run stores.
+ *
+ * With two workers the kill point ends the worker that ran it: the primary saw
+ * its exit and announces it, and a worker that lives settles the run at its
+ * next sweep (the ground `exited`), without a restart of the server.
+ */
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  CASE_TIMEOUT_MS,
+  COUNTER_WRITE,
+  MODELS,
+  SETUP_TIMEOUT_MS,
+  TOOLS_APP,
+  startStack,
+  until
+} from './harness.mjs';
+
+const CASE = { timeout: CASE_TIMEOUT_MS };
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+describe('a scheduled run whose server is killed', () => {
+  /** @type {Awaited<ReturnType<typeof startStack>>} */
+  let stack;
+
+  before(
+    async () => {
+      stack = await startStack({
+        seed: { features: { chatPersistence: true, scheduledTasks: true } },
+        killPoint: 'e2e-counter-after-write'
+      });
+    },
+    { timeout: SETUP_TIMEOUT_MS }
+  );
+  after(async () => {
+    await stack?.stop();
+  });
+
+  test('is not started again: the counter stays at 1, the run ends interrupted', CASE, async () => {
+    const api = await stack.api();
+    const created = await api.post('/api/scheduled-tasks', {
+      name: 'Counter',
+      instructions: `e2e-tool:${COUNTER_WRITE}:{"key":"scheduled"}`,
+      appId: TOOLS_APP,
+      modelId: MODELS.tools,
+      schedule: { type: 'manual' },
+      notify: 'never'
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const taskId = created.body.id;
+    const started = await api.post(`/api/scheduled-tasks/${taskId}/_run`, {});
+    assert.equal(started.status, 202, JSON.stringify(started.body));
+    const runId = started.body.id;
+
+    await stack.waitKilledAt('e2e-counter-after-write');
+    assert.equal(stack.counter.count('scheduled'), 1);
+
+    await stack.restart();
+    const again = await stack.api();
+    let run = null;
+    await until(
+      async () => {
+        const response = await again.get(`/api/scheduled-tasks/${taskId}/runs/${runId}`);
+        run = response.body?.run || response.body;
+        return run?.status === 'failed';
+      },
+      { what: 'the run to end', detail: () => JSON.stringify(run) }
+    );
+    assert.equal(run.reason?.code, 'INTERRUPTED');
+    // A later sweep and a tick of the scheduler start nothing.
+    const task = await again.get(`/api/scheduled-tasks/${taskId}`);
+    assert.equal(task.body?.activeRun ?? null, null);
+    assert.equal(stack.counter.count('scheduled'), 1);
+  });
+
+  test('a second server on the same contents directory refuses to start', CASE, async () => {
+    const runJobs = path.join(stack.contentsPath, 'data', 'run-jobs');
+    const count = () => (fs.existsSync(runJobs) ? fs.readdirSync(runJobs).length : 0);
+    const before = count();
+    const second = spawn(process.execPath, ['server.js'], {
+      cwd: path.join(ROOT, 'server'),
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        WORKERS: '1',
+        CONTENTS_DIR: stack.contentsDir,
+        HOST: '127.0.0.1',
+        PORT: '0'
+      },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let output = '';
+    second.stdout.on('data', chunk => (output += chunk));
+    second.stderr.on('data', chunk => (output += chunk));
+    const code = await new Promise(resolve => second.once('exit', resolve));
+    assert.equal(code, 1, output.slice(-2000));
+    assert.match(output, /Another iHub server uses this contents directory/);
+    assert.equal(count(), before, 'it wrote nothing into the run stores');
+    assert.equal(stack.running, true, 'the first server still runs');
+  });
+});
+
+describe('a scheduled run whose worker is killed, with two workers', () => {
+  /** @type {Awaited<ReturnType<typeof startStack>>} */
+  let stack;
+
+  before(
+    async () => {
+      stack = await startStack({
+        workers: 2,
+        seed: { features: { chatPersistence: true, scheduledTasks: true } },
+        killPoint: 'e2e-counter-after-write'
+      });
+    },
+    { timeout: SETUP_TIMEOUT_MS }
+  );
+  after(async () => {
+    await stack?.stop();
+  });
+
+  test('another worker settles it as interrupted; it is not started again', CASE, async () => {
+    const api = await stack.api();
+    const created = await api.post('/api/scheduled-tasks', {
+      name: 'Counter',
+      instructions: `e2e-tool:${COUNTER_WRITE}:{"key":"two-workers"}`,
+      appId: TOOLS_APP,
+      modelId: MODELS.tools,
+      schedule: { type: 'manual' },
+      notify: 'never'
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const taskId = created.body.id;
+    const started = await api.post(`/api/scheduled-tasks/${taskId}/_run`, {});
+    assert.equal(started.status, 202, JSON.stringify(started.body));
+    const runId = started.body.id;
+
+    await stack.waitKilledAt('e2e-counter-after-write');
+    assert.equal(stack.counter.count('two-workers'), 1);
+    assert.equal(stack.running, true, 'the primary lives');
+    await stack.healthy();
+
+    let run = null;
+    await until(
+      async () => {
+        const response = await api.get(`/api/scheduled-tasks/${taskId}/runs/${runId}`);
+        run = response.body?.run || response.body;
+        return run?.status === 'failed';
+      },
+      { what: 'the run to be settled by a sweep', detail: () => JSON.stringify(run) }
+    );
+    assert.equal(run.reason?.code, 'INTERRUPTED');
+    assert.equal(stack.counter.count('two-workers'), 1);
+  });
+});

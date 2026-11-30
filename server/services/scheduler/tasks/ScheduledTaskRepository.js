@@ -26,7 +26,7 @@
  *
  * @module services/scheduler/tasks/ScheduledTaskRepository
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getStorage, readFacet } from '../../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
 import { walkDocuments } from '../../../storage/walk.js';
@@ -70,6 +70,28 @@ export function newRunId(now = Date.now()) {
     '0'
   );
   return `r${inverted}-${randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * The run id of a planned slot: sortable like {@link newRunId} (by the slot's
+ * time), and the same for the same task, slot and kind, so a slot planned
+ * twice is one run.
+ *
+ * @param {string} taskId
+ * @param {number} slotMs - The slot's time
+ * @param {string} kind - `run`, `skipped`, `missed`
+ * @returns {string}
+ */
+export function slotRunId(taskId, slotMs, kind) {
+  const inverted = String(MAX_TS - Math.min(MAX_TS, Math.max(0, Math.floor(slotMs)))).padStart(
+    13,
+    '0'
+  );
+  const digest = createHash('sha256')
+    .update(`${taskId}|${Math.floor(slotMs)}|${kind}`)
+    .digest('hex')
+    .slice(0, 8);
+  return `r${inverted}-${digest}`;
 }
 
 /**

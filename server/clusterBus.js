@@ -141,6 +141,9 @@ const sharedKinds = new Set();
  */
 const primaryResponders = new Map();
 
+/** The primary's fan-out to every worker (`publishFromPrimary`); null outside the primary. */
+let primaryBroadcast = null;
+
 const stats = { published: 0, received: 0, presenceAnnounced: 0 };
 
 // Per-type counters for `GET /api/admin/system/resources` (`diagnostics`).
@@ -292,6 +295,10 @@ export function initPrimaryBus({ getWorkers }) {
         workerPid: worker.process?.pid
       });
     }
+  };
+  primaryBroadcast = (type, payload) => {
+    busType(type).broadcasts += 1;
+    broadcast({ kind: MSG_PUBLISH, type, payload });
   };
 
   const snapshotFor = workerId => {
@@ -643,6 +650,21 @@ export function initWorkerBus() {
       });
     }
   }
+}
+
+/**
+ * Send a message from the primary to every live worker, where `subscribe`
+ * handlers receive it as if a worker had published it. Answers false outside
+ * the primary (or before `initPrimaryBus`), where nothing is sent.
+ *
+ * @param {string} type
+ * @param {*} payload - Structured-cloneable
+ * @returns {boolean}
+ */
+export function publishFromPrimary(type, payload) {
+  if (!primaryBroadcast) return false;
+  primaryBroadcast(type, payload);
+  return true;
 }
 
 /** Whether cross-worker relaying is available in this process. */
@@ -1072,6 +1094,7 @@ export function resetClusterBusForTests() {
   pendingRequests.clear();
   pendingGathers.clear();
   primaryResponders.clear();
+  primaryBroadcast = null;
   replyChannels.clear();
   stats.published = 0;
   stats.received = 0;

@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What a job's recipe turns into when it runs: the host that builds the run
+ * (its `RunSpec`, through `assemble/fromApp.js`) and drives it, and how the
+ * end of the job is recorded where the user sees it (#3777).
+ *
+ * A recipe holds ids only (`JobStore.recipeOf`); its `source` names the host.
+ * A host is
+ *
+ *     {
+ *       execute({ head, handle, principal, signal, executor }) → outcome,
+ *       onEnded(head, { state, code, message }),   // ended without the host
+ *       onPaused(head, { code, message }, executor) // a claim paused it
+ *     }
+ *
+ * where an outcome is `{ state: 'done'|'failed'|'cancelled', code }`, or
+ * `{ wait: { kind, id } }` for a run that waits (an approval). `signal`
+ * aborts the run: a stop request, or the server shutting down.
+ *
+ * Today one source exists: a scheduled run (`scheduledTask`). Chat turns,
+ * event wakes, sub-agents and workflow steps follow.
+ *
+ * @module services/run/jobs/recipes
+ */
+import logger from '../../../utils/logger.js';
+import { jobRunIdOf } from '../../scheduler/tasks/taskModel.js';
+
+const COMPONENT = 'RunRecipes';
+
+/** The source of a scheduled run's recipe. */
+export const SCHEDULED_TASK_SOURCE = 'scheduledTask';
+
+/** The kind of a scheduled run's job. */
+export const SCHEDULED_TASK_KIND = 'scheduled';
+
+const hosts = new Map();
+
+/**
+ * Register the host of a recipe source (tests register their own).
+ *
+ * @param {string} source
+ * @param {Object} host
+ * @returns {() => void} Unregister
+ */
+export function registerRecipe(source, host) {
+  const before = hosts.get(source);
+  hosts.set(source, host);
+  return () => {
+    if (before) hosts.set(source, before);
+    else hosts.delete(source);
+  };
+}
+
+/** The host of a job, or null for a source nothing runs. */
+export function recipeFor(head) {
+  return hosts.get(head?.recipe?.source) || null;
+}
+
+/** The task run statuses and the job end states they are. */
+const RUN_STATE = Object.freeze({
+  succeeded: 'done',
+  failed: 'failed',
+  skipped: 'cancelled',
+  cancelled: 'cancelled'
+});
+
+/**
+ * The outcome of a scheduled run as the job records it.
+ *
+ * @param {Object|null} run - The run document as `executeTaskRun` left it
+ * @returns {Object}
+ */
+export function outcomeOfTaskRun(run) {
+  if (!run) return { state: 'cancelled', code: 'TASK_DELETED' };
+  if (run.status === 'awaiting_approval') {
+    return {
+      wait: {
+        kind: 'approval',
+        ...(run.approval?.interactionId ? { id: String(run.approval.interactionId) } : {})
+      }
+    };
+  }
+  const state = RUN_STATE[run.status];
+  if (!state) return { state: 'cancelled', code: 'NOT_STARTED' };
+  return { state, code: run.reason?.code || (state === 'done' ? 'DONE' : 'RUN_FAILED') };
+}
+
+/** The status a task run gets when its job ended without the host. */
+function runStatusOf(state) {
+  if (state === 'done') return 'succeeded';
+  if (state === 'cancelled') return 'cancelled';
+  return 'failed';
+}
+
+/** The host of a scheduled run: one headless turn of the task's app (`taskExecution.js`). */
+export const scheduledTaskHost = Object.freeze({
+  async execute({ head, signal }) {
+    const { executeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
+    const run = await executeTaskRun(
+      { taskId: head.recipe.taskId, runId: head.recipe.taskRunId },
+      { signal }
+    );
+    return outcomeOfTaskRun(run);
+  },
+
+  async onEnded(head, { state, code, message }) {
+    const { closeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
+    await closeTaskRun(head.recipe.taskId, head.recipe.taskRunId, {
+      status: runStatusOf(state),
+      code,
+      message
+    });
+  },
+
+  async onPaused(head, { code, message }, executor) {
+    // A scheduled run does not wait for its owner to sign in: the run is
+    // skipped and the task pauses with the reason, until the next sign-in
+    // resumes it (`principalRefresh.js`).
+    await executor.cancel(head.runId, { by: 'system', code });
+    const { pauseTaskForSignIn } = await import('../../scheduler/tasks/taskExecution.js');
+    await pauseTaskForSignIn(head.recipe.taskId, head.recipe.taskRunId, { code, message });
+  }
+});
+
+registerRecipe(SCHEDULED_TASK_SOURCE, scheduledTaskHost);
+
+/**
+ * The job of a scheduled run: one per run document, under an id derived from
+ * the task and the run, so a run submitted twice (two due-finders, a restart)
+ * is one job.
+ *
+ * @param {string} taskId
+ * @param {string} runId - The run document's id
+ * @returns {string}
+ */
+export function scheduledJobRunId(taskId, runId) {
+  return jobRunIdOf(taskId, runId);
+}
+
+/**
+ * The spec a scheduled run is submitted with.
+ *
+ * @param {Object} task - The task document
+ * @param {Object} run - The run document
+ * @returns {Object} For `RunExecutor.submit`
+ */
+export function scheduledRunSpec(task, run) {
+  const owner = task.owner || {};
+  const capturedAt = owner.capturedAt || task.updatedAt || task.createdAt;
+  return {
+    runId: run.jobRunId || scheduledJobRunId(task.id, run.id),
+    kind: SCHEDULED_TASK_KIND,
+    origin: 'schedule',
+    // The app, the model and the tools are checked by the run itself, as the
+    // owner (`taskExecution.js`): a lost app skips the run and pauses the task,
+    // which a refused claim would not. The claim checks whom it runs as.
+    recipe: {
+      source: SCHEDULED_TASK_SOURCE,
+      taskId: task.id,
+      taskRunId: run.id
+    },
+    principalRef: {
+      type: 'user',
+      id: String(owner.userId || task.ownerId),
+      authMode: owner.authMode || null,
+      provider: owner.provider || null,
+      groups: Array.isArray(owner.groups) ? owner.groups : [],
+      recorded: owner.recorded === true,
+      capturedAt
+    },
+    principal: { id: owner.userId || task.ownerId, groups: owner.groups || [] },
+    ownerId: task.ownerId,
+    pool: 'unattended',
+    model: task.modelId || null,
+    resumable: false
+  };
+}
+
+/** Log a host failure without failing the caller. */
+export function reportHostFailure(what, runId, error) {
+  logger.warn(`The host of a run could not ${what}`, {
+    component: COMPONENT,
+    runId,
+    error: error?.message
+  });
+}
+
+export default recipeFor;

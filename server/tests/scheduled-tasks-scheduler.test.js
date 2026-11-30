@@ -4,13 +4,15 @@
 /**
  * The scheduler: slot planning (run, overlap skip, catch-up, missed),
  * run outcomes (completion, auto-pause), the task source over a real
- * filesystem store (one claim per slot, restart recovery), the owner-only
- * tick, and workflow schedule triggers read from the config.
+ * filesystem store handing its runs to the run executor (one job per slot,
+ * also when two due-finders plan it; the switch-over from the runner of an
+ * earlier version), the owner-only tick, and workflow schedule triggers read
+ * from the config.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { normalizeSchedule } from '../services/scheduler/schedule.js';
@@ -25,7 +27,13 @@ import {
   attachQueuedRun
 } from '../services/scheduler/tasks/taskModel.js';
 import { ScheduledTaskSource } from '../services/scheduler/tasks/taskSource.js';
-import { ScheduledTaskRunner } from '../services/scheduler/tasks/taskRunner.js';
+import { RunExecutor } from '../services/run/jobs/RunExecutor.js';
+import { JobStore } from '../services/run/jobs/JobStore.js';
+import { createJobSeal } from '../services/run/jobs/jobSeal.js';
+import { Admission, AdmissionStore } from '../services/run/jobs/admission.js';
+import { scheduledRunSpec } from '../services/run/jobs/recipes.js';
+import { stalledWriter } from './helpers/stalledWriter.js';
+import { createFakeClock } from './helpers/fakeClock.js';
 import { SchedulerService } from '../services/scheduler/SchedulerService.js';
 import { WorkflowTriggerSource } from '../services/scheduler/workflowTriggerSource.js';
 import { DEFAULT_SCHEDULED_TASK_SETTINGS } from '../services/scheduler/tasks/taskPolicy.js';
@@ -228,7 +236,7 @@ describe('run-context variables', () => {
   });
 });
 
-// ── the source over a real store ────────────────────────────────────────────
+// ── the source over a real store, handing runs to the run executor ──────────
 
 let baseDir;
 let provider;
@@ -246,34 +254,86 @@ before(async () => {
 
 after(async () => {
   await provider.shutdown?.();
-  await fs.rm(baseDir, { recursive: true, force: true });
+  await fs.rm(baseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 });
 
-function fakeRunner() {
-  const jobs = [];
-  return {
-    jobs,
-    running: new Set(),
-    has(runId) {
-      return jobs.some(job => job.runId === runId);
-    },
-    isRunning(runId) {
-      return this.running.has(runId);
-    },
-    enqueue(job) {
-      if (!this.has(job.runId)) jobs.push(job);
-    },
-    clearQueue() {},
-    describe: () => ({})
-  };
+const SEAL_KEY = '56'.repeat(32);
+
+/**
+ * The claim of the executor without the principal checks (`claim.js` has its
+ * own tests): plan, take the place, create the epoch.
+ */
+async function bareClaim(runId, { workerId, reason, store, admit }) {
+  const planned = await store.planClaim(runId, { reason, workerId });
+  if (!planned.ok) return { ok: false, code: planned.code };
+  const { plan } = planned;
+  const principal = { id: plan.head.principalRef.id, groups: plan.head.principalRef.groups };
+  const admitted = await admit({ plan, head: plan.head, principal });
+  if (!admitted.ok) return { ok: false, code: admitted.code, retry: true };
+  const claimed = await store.claim(plan);
+  if (!claimed.ok) return { ok: false, code: claimed.code, lost: true };
+  return { ok: true, handle: claimed.handle, head: plan.head, principal };
 }
 
-function source(runner) {
-  return new ScheduledTaskSource({
-    repository: () => repository,
-    runner,
-    policy: () => ({ configured: true, settings: SETTINGS })
+/**
+ * A run executor over the same store; its host counts executions (the model
+ * calls of a run) and ends the run document the way a run does.
+ */
+function testExecutor({ workerId = 'boot1:0:101', platform = {} } = {}) {
+  const executed = [];
+  const submitted = [];
+  const host = {
+    async execute({ head }) {
+      executed.push(head.recipe.taskRunId);
+      await repository.mutateRun(head.recipe.taskId, head.recipe.taskRunId, stored =>
+        stored.status === 'queued' ? { ...stored, status: 'succeeded' } : null
+      );
+      return { state: 'done', code: 'DONE' };
+    }
+  };
+  const executor = new RunExecutor({
+    store: new JobStore({
+      documents: provider.documents,
+      seal: createJobSeal({ keySource: () => SEAL_KEY }),
+      onIntegrity: () => {}
+    }),
+    admission: new Admission({ store: new AdmissionStore({ documents: provider.documents }) }),
+    recipeFor: () => host,
+    workerId,
+    platform: () => platform,
+    claim: bareClaim,
+    groundOf: async () => null,
+    bus: { publish: () => true, subscribe: () => () => {}, request: async () => null }
   });
+  const submit = executor.submit.bind(executor);
+  executor.submit = async (spec, options) => {
+    submitted.push(spec);
+    return submit(spec, options);
+  };
+  return { executor, executed, submitted };
+}
+
+const executors = [];
+afterEach(async () => {
+  for (const executor of executors.splice(0)) await executor.shutdown({ graceMs: 50 });
+});
+
+function source(executor, { repo = repository } = {}) {
+  executors.push(executor);
+  return new ScheduledTaskSource({
+    repository: () => repo,
+    executor: () => executor,
+    policy: () => ({ configured: true, settings: SETTINGS, platform: {} })
+  });
+}
+
+/** Let the executors finish what they claimed and ran (no timer), then check. */
+async function until(check, what) {
+  for (let round = 0; round < 5; round += 1) {
+    await Promise.all(executors.map(executor => executor.idle()));
+    if (await check()) return;
+  }
+  assert.fail(`expected ${what}`);
 }
 
 let counter = 0;
@@ -286,25 +346,25 @@ describe('ScheduledTaskSource', () => {
   it('claims a due slot exactly once, even when two ticks race', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     await repository.createTask(t);
-    const runner = fakeRunner();
-    const src = source(runner);
+    const { executor, executed, submitted } = testExecutor();
+    const src = source(executor);
     await src.rebuild({ now: T0, reason: 'owner' });
     const now = T0 + HOUR + 1000;
     await Promise.all([src.runDue({ now }), src.runDue({ now })]);
-    assert.equal(runner.jobs.filter(job => job.taskId === t.id).length, 1);
+    assert.equal(submitted.filter(spec => spec.recipe.taskId === t.id).length, 1);
     const { items } = await repository.listRuns(t.id);
-    assert.equal(items.filter(run => run.status === 'queued').length, 1);
+    assert.equal(items.length, 1);
+    await until(() => executed.length === 1, 'the run');
     const stored = await repository.getTask(t.id);
-    assert.equal(stored.activeRun.status, 'queued');
     assert.equal(stored.nextSlotAt, '2026-10-24T09:00:00.000Z');
   });
 
-  it("hands the runner the groups of the task's owner, which can lower the owner's cap", async () => {
+  it("submits the run with the groups of the task's owner, which can lower the owner's cap", async () => {
     // A claimed slot.
     const claimed = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     claimed.owner = { ...claimed.owner, groups: ['interns', 'users'] };
     await repository.createTask(claimed);
-    // A run queued before (run-now, or one a previous owner did not execute).
+    // A run queued before (run-now, or one whose submit did not get through).
     const queued = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     queued.owner = { ...queued.owner, groups: ['researchers'] };
     const run = newRunDocument(queued, { trigger: 'manual', status: 'queued', now: T0 });
@@ -312,71 +372,155 @@ describe('ScheduledTaskSource', () => {
     await repository.createTask(queued);
     await repository.putRun(run);
 
-    const runner = fakeRunner();
-    const src = source(runner);
+    const { executor, submitted } = testExecutor();
+    const src = source(executor);
     await src.rebuild({ now: T0, reason: 'owner' });
     await src.runDue({ now: T0 + HOUR + 1000 });
 
-    const jobOf = taskId => runner.jobs.find(job => job.taskId === taskId);
-    assert.deepEqual(jobOf(claimed.id)?.ownerGroups, ['interns', 'users'], 'the claimed slot');
-    assert.deepEqual(jobOf(queued.id)?.ownerGroups, ['researchers'], 'the queued run');
-    assert.equal(jobOf(queued.id)?.runId, run.id);
+    const specOf = taskId => submitted.find(spec => spec.recipe.taskId === taskId);
+    assert.deepEqual(specOf(claimed.id)?.principalRef.groups, ['interns', 'users'], 'the slot');
+    assert.deepEqual(specOf(queued.id)?.principalRef.groups, ['researchers'], 'the queued run');
+    assert.equal(specOf(queued.id)?.recipe.taskRunId, run.id);
+    assert.equal(specOf(queued.id)?.runId, run.jobRunId);
+    assert.equal(specOf(queued.id)?.origin, 'schedule');
   });
 
-  it('a second source (another owner after failover) does not claim the same slot again', async () => {
+  it('a second source (another owner after failover) does not plan the same slot again', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     await repository.createTask(t);
     const now = T0 + HOUR + 1000;
-    const first = source(fakeRunner());
+    const firstExecutor = testExecutor();
+    const first = source(firstExecutor.executor);
     await first.rebuild({ now: T0, reason: 'owner' });
     await first.runDue({ now });
-    const secondRunner = fakeRunner();
-    const second = source(secondRunner);
-    await second.rebuild({ now, reason: 'owner' });
-    await second.runDue({ now });
-    // The queued run is handed over, not claimed twice.
+    const second = testExecutor({ workerId: 'boot1:1:102' });
+    const next = source(second.executor);
+    await next.rebuild({ now, reason: 'owner' });
+    await next.runDue({ now });
     const { items } = await repository.listRuns(t.id);
     assert.equal(items.length, 1);
-    const handedOver = secondRunner.jobs.filter(job => job.taskId === t.id);
-    assert.equal(handedOver.length, 1);
-    assert.equal(handedOver[0].runId, items[0].id);
+    const ofThisRun = () =>
+      [...firstExecutor.executed, ...second.executed].filter(id => id === items[0].id).length;
+    await until(() => ofThisRun() === 1, 'one execution');
   });
 
-  it('fails a run the previous owner was executing when it died', async () => {
+  it('two due-finders that plan the same slot (one stalled 20 s inside mutateTask) run it once', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    await repository.createTask(t);
+    const clock = createFakeClock({ start: T0 + HOUR + 1000 });
+    let armed = false;
+    const stall = stalledWriter({
+      at: 'mutateTask',
+      clock,
+      match: info => armed && info.taskId === t.id
+    });
+    // The stalled due-finder's conditional write passed its compare before the
+    // stall and lands after the other one's (the hole of an advisory lease the
+    // other side took over): its documents ignore the etag.
+    const stalledDocuments = Object.create(provider.documents);
+    stalledDocuments.put = (namespace, key, data, options = {}) => {
+      const { etag: _etag, ...rest } = options;
+      return provider.documents.put(namespace, key, data, rest);
+    };
+    const stalledRepository = new ScheduledTaskRepository({
+      documents: stalledDocuments,
+      locks: { withLock: (_key, fn) => fn() }
+    });
+    const mutate = stalledRepository.mutateTask.bind(stalledRepository);
+    stalledRepository.mutateTask = (taskId, fn) =>
+      mutate(taskId, async stored => {
+        const next = await fn(stored);
+        await stall.pause('mutateTask', { taskId });
+        return next;
+      });
+    const first = testExecutor();
+    const second = testExecutor({ workerId: 'boot1:1:102' });
+    const stalled = source(first.executor, { repo: stalledRepository });
+    const other = source(second.executor);
+    await stalled.rebuild({ now: clock.now(), reason: 'owner' });
+    await other.rebuild({ now: clock.now(), reason: 'owner' });
+    armed = true;
+    const stalledTick = stalled.runDue({ now: clock.now() });
+    await stall.reached;
+    await other.runDue({ now: clock.now() });
+    stall.release();
+    await stalledTick;
+    const { items } = await repository.listRuns(t.id);
+    assert.equal(items.length, 1, 'the task history shows one run');
+    const executed = () =>
+      [...first.executed, ...second.executed].filter(id => id === items[0].id).length;
+    await until(
+      async () => (await first.executor.store.read(items[0].jobRunId)).state === 'done',
+      'the job to end'
+    );
+    assert.equal(executed(), 1, 'the counter is 1');
+    assert.equal(
+      (await first.executor.store.read(items[0].jobRunId)).latestEpoch,
+      1,
+      'one job, claimed once'
+    );
+    const submittedForSlot = [...first.submitted, ...second.submitted].filter(
+      spec => spec.recipe.taskRunId === items[0].id
+    );
+    assert.equal(submittedForSlot.length, 2, 'both due-finders submitted it');
+    assert.equal(new Set(submittedForSlot.map(spec => spec.runId)).size, 1, 'as one job');
+  });
+
+  it('closes a run the runner of an earlier version left running, at the first start', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
+    delete run.jobRunId; // written by the runner before the run executor
     attachQueuedRun(t, run);
     t.activeRun.status = 'running';
     await repository.createTask(t);
-    await repository.putRun({ ...run, status: 'running', startedAt: new Date(T0).toISOString() });
-    const src = source(fakeRunner());
-    await src.rebuild({ now: T0 + 1000, reason: 'owner' });
-    const stored = await repository.getTask(t.id);
-    assert.equal(stored.activeRun, null);
-    assert.equal(stored.lastRun.status, 'failed');
-    const storedRun = await repository.getRun(t.id, run.id);
-    assert.equal(storedRun.reason.code, 'INTERRUPTED');
-  });
-
-  it('leaves a run alone while its worker still renews the lease, and recovers it once lapsed', async () => {
-    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
-    const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
-    attachQueuedRun(t, run);
-    t.activeRun.status = 'running';
-    await repository.createTask(t);
-    // The previous owner lost the scheduler lock but is still executing.
     await repository.putRun({
       ...run,
       status: 'running',
       startedAt: new Date(T0).toISOString(),
       execution: { token: 'old-worker', leaseUntil: new Date(T0 + 60_000).toISOString() }
     });
-    const src = source(fakeRunner());
+    const { executor, submitted } = testExecutor();
+    const src = source(executor);
+    await src.rebuild({ now: T0 + 1000, reason: 'owner' });
+    const stored = await repository.getTask(t.id);
+    assert.equal(stored.activeRun, null);
+    assert.equal(stored.lastRun.status, 'failed');
+    const storedRun = await repository.getRun(t.id, run.id);
+    assert.equal(storedRun.reason.code, 'INTERRUPTED');
+    assert.equal(storedRun.execution, undefined);
+    await src.runDue({ now: T0 + 2000 });
+    assert.deepEqual(submitted, [], 'nothing starts twice');
+  });
+
+  it('leaves a run alone while its job runs elsewhere, and closes it once the job ended', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    const run = newRunDocument(t, { trigger: 'manual', status: 'queued', now: T0 });
+    attachQueuedRun(t, run);
+    await repository.createTask(t);
+    await repository.putRun(run);
+    const { executor } = testExecutor();
+    // Another process holds the job.
+    await executor.submit(scheduledRunSpec(t, run), { poke: false });
+    const planned = await executor.store.planClaim(run.jobRunId, {
+      reason: 'start',
+      workerId: 'boot1:7:777'
+    });
+    const claimed = await executor.store.claim(planned.plan);
+    await repository.mutateRun(t.id, run.id, stored => ({ ...stored, status: 'running' }));
+    await repository.mutateTask(t.id, stored => {
+      stored.activeRun.status = 'running';
+      return stored;
+    });
+    const src = source(executor);
     await src.rebuild({ now: T0 + 1000, reason: 'owner' });
     assert.equal((await repository.getRun(t.id, run.id)).status, 'running');
     assert.equal((await repository.getTask(t.id)).activeRun.id, run.id);
 
-    // Its lease ran out without a renewal: the process is gone after all.
+    // The process that held it settled the job and died before it wrote the run.
+    await executor.store.transition(claimed.handle, 'finish', {
+      state: 'failed',
+      endState: { code: 'INTERRUPTED' }
+    });
     await src.rebuild({ now: T0 + 120_000, reason: 'periodic' });
     const recovered = await repository.getRun(t.id, run.id);
     assert.equal(recovered.status, 'failed');
@@ -391,7 +535,8 @@ describe('ScheduledTaskSource', () => {
     t.activeRun.status = 'running';
     await repository.createTask(t);
     // The run document was never written, or was deleted out of band.
-    const src = source(fakeRunner());
+    const { executor } = testExecutor();
+    const src = source(executor);
     await src.rebuild({ now: T0 + 1000, reason: 'periodic' });
     const stored = await repository.getTask(t.id);
     assert.equal(stored.activeRun, null);
@@ -401,19 +546,42 @@ describe('ScheduledTaskSource', () => {
   it('catches up after a restart: one run for the latest missed slot', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     await repository.createTask(t);
-    const runner = fakeRunner();
-    const src = source(runner);
+    const { executor, submitted } = testExecutor();
+    const src = source(executor);
     const now = Date.parse('2026-10-25T09:30:00Z');
     await src.rebuild({ now, reason: 'owner' });
     await src.runDue({ now });
     const { items } = await repository.listRuns(t.id);
-    const queued = items.filter(run => run.status === 'queued');
+    const runs = items.filter(run => run.trigger === 'catch-up');
     const skipped = items.filter(run => run.status === 'skipped');
-    assert.equal(queued.length, 1);
-    assert.equal(queued[0].trigger, 'catch-up');
-    assert.equal(queued[0].scheduledFor, '2026-10-25T09:00:00.000Z');
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].scheduledFor, '2026-10-25T09:00:00.000Z');
     assert.equal(skipped[0].missedSlots, 2);
-    assert.equal(runner.jobs.filter(job => job.taskId === t.id).length, 1);
+    assert.equal(submitted.filter(spec => spec.recipe.taskId === t.id).length, 1);
+  });
+
+  it('over the owner’s quota the slot is skipped with RUN_QUEUE_FULL, and the task moves on', async () => {
+    const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    await repository.createTask(t);
+    const { executor, executed } = testExecutor({ platform: { runs: { maxQueuedPerUser: 1 } } });
+    // The owner has a run in the queue already.
+    await executor.admission.reserve('user-1', {
+      runId: 'other-run',
+      kind: 'scheduled',
+      origin: 'schedule',
+      pool: 'unattended'
+    });
+    const src = source(executor);
+    await src.rebuild({ now: T0, reason: 'owner' });
+    await src.runDue({ now: T0 + HOUR + 1000 });
+    const { items } = await repository.listRuns(t.id);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].status, 'cancelled');
+    assert.equal(items[0].reason.code, 'RUN_QUEUE_FULL');
+    const stored = await repository.getTask(t.id);
+    assert.equal(stored.activeRun, null);
+    assert.equal(stored.nextSlotAt, '2026-10-24T09:00:00.000Z');
+    assert.ok(!executed.includes(items[0].id), 'it never ran');
   });
 
   it('lists runs newest first', async () => {
@@ -427,35 +595,6 @@ describe('ScheduledTaskSource', () => {
     const { items } = await repository.listRuns(t.id, { limit: 2 });
     assert.equal(items.length, 2);
     assert.ok(Date.parse(items[0].queuedAt) > Date.parse(items[1].queuedAt));
-  });
-});
-
-describe('ScheduledTaskRunner', () => {
-  it('respects the global and per-owner limits', async () => {
-    const release = [];
-    const started = [];
-    const runner = new ScheduledTaskRunner({
-      execute: job =>
-        new Promise(resolve => {
-          started.push(job.runId);
-          release.push(resolve);
-        }),
-      limits: () => ({ maxConcurrent: 2, maxConcurrentPerUser: 1 })
-    });
-    runner.enqueue({ taskId: 'a', runId: 'r1', ownerId: 'u1' });
-    runner.enqueue({ taskId: 'b', runId: 'r2', ownerId: 'u1' });
-    runner.enqueue({ taskId: 'c', runId: 'r3', ownerId: 'u2' });
-    runner.enqueue({ taskId: 'd', runId: 'r4', ownerId: 'u3' });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(started, ['r1', 'r3']);
-    release.shift()();
-    await new Promise(resolve => setTimeout(resolve, 5));
-    assert.deepEqual(started, ['r1', 'r3', 'r2']);
-    release.forEach(fn => fn());
-    await new Promise(resolve => setTimeout(resolve, 5));
-    release.forEach(fn => fn());
-    await runner.drain();
-    assert.equal(started.length, 4);
   });
 });
 

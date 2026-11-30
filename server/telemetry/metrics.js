@@ -96,7 +96,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'run.kind',
   // cleanups after a deleted user: closed sets
   'ihub.user_cleanup.outcome',
-  'ihub.user_cleanup.trigger'
+  'ihub.user_cleanup.trigger',
+  // the run executor (`services/run/jobs/RunExecutor.js`): closed sets
+  'ihub.run_job.event',
+  'ihub.run_job.sweep.outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -185,6 +188,8 @@ let toolDurationHistogram = null;
 let workflowExecutionsCounter = null;
 let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
+let runJobEventsCounter = null;
+let runJobSweepHistogram = null;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -1213,6 +1218,30 @@ export const USER_CLEANUP_TRIGGERS = Object.freeze(['delete', 'retry']);
 const USER_CLEANUP_OUTCOME_SET = new Set(USER_CLEANUP_OUTCOMES);
 const USER_CLEANUP_TRIGGER_SET = new Set(USER_CLEANUP_TRIGGERS);
 
+/**
+ * What happened to a run in the run executor: admitted, refused over the
+ * quota, claimed, ended (done, failed, cancelled), started to wait, settled as
+ * interrupted after its process ended, a claim recovered behind a fence by the
+ * sweep, a slot nobody held freed.
+ */
+export const RUN_JOB_EVENTS = Object.freeze([
+  'admitted',
+  'refused',
+  'claimed',
+  'done',
+  'failed',
+  'cancelled',
+  'waiting',
+  'interrupted',
+  'recovered',
+  'slot_freed'
+]);
+const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
+/** The kinds of run a job can be (`run.kind` on the executor's metrics). */
+export const RUN_JOB_KINDS = Object.freeze(['scheduled']);
+const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
+const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
+
 /** The kinds of outbound dependency. */
 export const DEPENDENCY_KINDS = Object.freeze([
   'llm',
@@ -1300,6 +1329,16 @@ function initializeOperationsInstruments(meter) {
     description: 'Duration of a cleanup after a deleted user, every step',
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  runJobEventsCounter = meter.createCounter('ihub.run_job.events', {
+    description:
+      'What the run executor did with runs, by event (admitted, refused, claimed, ended, waiting, interrupted, recovered)',
+    unit: '{event}'
+  });
+  runJobSweepHistogram = meter.createHistogram('ihub.run_job.sweep.duration', {
+    description: 'Duration of one sweep of the run executor over the admission records',
+    unit: 's',
+    advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1467,6 +1506,33 @@ export function recordUserCleanup({ outcome, trigger, seconds }) {
       userCleanupDurationHistogram.record(seconds, labels);
     }
   });
+}
+
+/**
+ * Record what the run executor did with a run.
+ *
+ * @param {string} event - One of {@link RUN_JOB_EVENTS}; anything else is `other`
+ * @param {string} [kind] - The job's kind (`scheduled`); anything else is `other`
+ */
+export function recordRunJobEvent(event, kind) {
+  if (!runJobEventsCounter) return;
+  const labels = {
+    'ihub.run_job.event': inSet(event, RUN_JOB_EVENT_SET),
+    'run.kind': inSet(kind, RUN_JOB_KIND_SET)
+  };
+  safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/**
+ * Record one sweep of the run executor.
+ *
+ * @param {'ok'|'failed'} outcome
+ * @param {number} seconds
+ */
+export function recordRunJobSweep(outcome, seconds) {
+  if (!runJobSweepHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'ihub.run_job.sweep.outcome': inSet(outcome, SWEEP_OUTCOME_SET) };
+  safely('run job sweep', () => runJobSweepHistogram.record(seconds, labels));
 }
 
 /**

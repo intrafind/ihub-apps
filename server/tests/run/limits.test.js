@@ -12,10 +12,7 @@ import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { resolve, runLimitSettings, minutesToMs } from '../../services/run/limits.js';
-import {
-  ScheduledTaskRunner,
-  unattendedPoolLimits
-} from '../../services/scheduler/tasks/taskRunner.js';
+import { RunExecutor } from '../../services/run/jobs/RunExecutor.js';
 import configCache from '../../configCache.js';
 
 const groups = {
@@ -42,11 +39,6 @@ const groups = {
   },
   tries: { id: 'tries', runLimits: { unattended: { maxConcurrent: 1 } } }
 };
-
-/** Let the runner's queued starts run. */
-async function settle() {
-  for (let i = 0; i < 5; i += 1) await Promise.resolve();
-}
 
 const at = (platform, origin, principalGroups) =>
   resolve(origin, { id: 'u1', groups: principalGroups }, null, { platform, groups });
@@ -169,56 +161,25 @@ describe('run limits: group overrides', () => {
   });
 });
 
-describe('the scheduled-task runner uses the unattended pool', () => {
-  /** A runner whose runs never finish, so the queue shows what the pool allows. */
-  function blockedRunner(limits) {
-    const started = [];
-    const runner = new ScheduledTaskRunner({
-      execute: job => {
-        started.push(job.runId);
-        return new Promise(() => {});
-      },
-      limits
-    });
-    return { runner, started };
-  }
+describe('the run executor reads the unattended pool when it claims a run', () => {
+  const executorWith = platform =>
+    new RunExecutor({ store: {}, admission: {}, platform: () => platform, workerId: 'b:0:1' });
 
-  it('starts at most maxConcurrent runs, and per owner what their groups allow', async () => {
+  it('allows maxConcurrent runs at once, and per owner what their groups allow', () => {
     const platform = { runs: { unattended: { maxConcurrent: 3, maxConcurrentPerUser: 2 } } };
-    const pool = () => ({
-      maxConcurrent: resolve('unattended', null, null, { platform, groups }).maxConcurrent,
-      maxConcurrentPerUser: job =>
-        resolve('unattended', { groups: job.ownerGroups }, null, { platform, groups })
-          .maxConcurrentPerUser
-    });
-    const { runner, started } = blockedRunner(pool);
-    runner.enqueue({ taskId: 't1', runId: 'i1', ownerId: 'intern', ownerGroups: ['interns'] });
-    runner.enqueue({ taskId: 't2', runId: 'i2', ownerId: 'intern', ownerGroups: ['interns'] });
-    runner.enqueue({ taskId: 't3', runId: 'u1', ownerId: 'user', ownerGroups: ['users'] });
-    runner.enqueue({ taskId: 't4', runId: 'u2', ownerId: 'user', ownerGroups: ['users'] });
-    runner.enqueue({ taskId: 't5', runId: 'u3', ownerId: 'user', ownerGroups: ['users'] });
-    await settle();
-    assert.deepEqual(started, ['i1', 'u1', 'u2'], 'the intern group allows one, others two');
-    assert.deepEqual(
-      runner.queue.map(job => job.runId),
-      ['i2', 'u3']
-    );
-  });
-
-  it('still takes a fixed per-owner number', async () => {
-    const { runner, started } = blockedRunner(() => ({
-      maxConcurrent: 2,
-      maxConcurrentPerUser: 1
-    }));
-    runner.enqueue({ taskId: 't1', runId: 'a1', ownerId: 'a' });
-    runner.enqueue({ taskId: 't2', runId: 'a2', ownerId: 'a' });
-    runner.enqueue({ taskId: 't3', runId: 'b1', ownerId: 'b' });
-    await settle();
-    assert.deepEqual(started, ['a1', 'b1']);
+    const executor = executorWith(platform);
+    executor.limits = (origin, principal, model, options) =>
+      resolve(origin, principal, model, { ...options, groups });
+    assert.equal(executor.caps('unattended', { groups: ['interns'] }).perUser, 1);
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).perUser, 2);
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).poolMax, 3);
+    // No queue quota and no share per model until an admin sets one.
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).maxQueued, Infinity);
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).perModel, Infinity);
   });
 });
 
-describe('the scheduled-task runner as shipped (its default pool, read from the config cache)', () => {
+describe('the run executor as shipped (its pool read from the config cache)', () => {
   afterEach(() => mock.restoreAll());
 
   function cached(platform) {
@@ -226,35 +187,14 @@ describe('the scheduled-task runner as shipped (its default pool, read from the 
     mock.method(configCache, 'getGroups', () => ({ data: { groups } }));
   }
 
-  it("holds a member of a lowering group at the group's cap", async () => {
-    cached({ runs: { unattended: { maxConcurrent: 10, maxConcurrentPerUser: 3 } } });
-    const started = [];
-    const runner = new ScheduledTaskRunner({
-      execute: job => {
-        started.push(job.runId);
-        return new Promise(() => {});
-      }
-    });
-    for (const runId of ['i1', 'i2', 'i3']) {
-      runner.enqueue({ taskId: runId, runId, ownerId: 'intern', ownerGroups: ['interns'] });
-    }
-    for (const runId of ['u1', 'u2', 'u3', 'u4']) {
-      runner.enqueue({ taskId: runId, runId, ownerId: 'user', ownerGroups: ['users'] });
-    }
-    await settle();
-    assert.deepEqual(started, ['i1', 'u1', 'u2', 'u3'], 'interns: 1; others: the installation 3');
-    assert.deepEqual(
-      runner.queue.map(job => job.runId),
-      ['i2', 'i3', 'u4']
-    );
-  });
-
-  it('reads the caps when a run starts, so a change applies without a restart', () => {
+  it('reads the caps when a run is claimed, so a change applies without a restart', () => {
     cached({ runs: { unattended: { maxConcurrent: 2, maxConcurrentPerUser: 2 } } });
-    const pool = unattendedPoolLimits();
-    assert.equal(pool.maxConcurrent, 2);
-    assert.equal(pool.maxConcurrentPerUser({ ownerGroups: ['users'] }), 2);
-    assert.equal(pool.maxConcurrentPerUser({ ownerGroups: ['internsChild'] }), 1, 'inherited');
-    assert.equal(pool.maxConcurrentPerUser({}), 2, 'a job without groups');
+    const executor = new RunExecutor({ store: {}, admission: {}, workerId: 'b:0:1' });
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).poolMax, 2);
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).perUser, 2);
+    assert.equal(executor.caps('unattended', { groups: ['internsChild'] }).perUser, 1, 'inherited');
+    assert.equal(executor.caps('unattended', {}).perUser, 2, 'a principal without groups');
+    cached({ runs: { unattended: { maxConcurrent: 5 } } });
+    assert.equal(executor.caps('unattended', { groups: ['users'] }).poolMax, 5);
   });
 });
