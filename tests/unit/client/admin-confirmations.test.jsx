@@ -20,6 +20,7 @@ const mockAdminApi = {
   fetchAdminSkills: jest.fn(),
   deleteSkill: jest.fn(),
   toggleSkill: jest.fn(),
+  importSkill: jest.fn(),
   makeAdminApiCall: jest.fn()
 };
 jest.mock('../../../client/src/api/adminApi', () => ({
@@ -35,7 +36,7 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   deleteSkill: (...a) => mockAdminApi.deleteSkill(...a),
   toggleSkill: (...a) => mockAdminApi.toggleSkill(...a),
   exportSkill: jest.fn(),
-  importSkill: jest.fn(),
+  importSkill: (...a) => mockAdminApi.importSkill(...a),
   makeAdminApiCall: (...a) => mockAdminApi.makeAdminApiCall(...a),
   getAdminApiErrorMessage: err => err?.message || 'error'
 }));
@@ -434,6 +435,68 @@ describe('delete keeps the page mounted while the list reloads', () => {
     expect(screen.getByText('Asset deleted successfully')).toBeInTheDocument();
     await act(async () => {});
     expect(screen.getByRole('heading', { name: 'Asset Management' })).toHaveFocus();
+  });
+});
+
+describe('skills: importing a skill that is already installed', () => {
+  it('asks to replace it and uploads again with overwrite=true', async () => {
+    mockAdminApi.fetchAdminSkills.mockResolvedValue([{ name: 's1', displayName: 'Skill one' }]);
+    const conflict = Object.assign(new Error('exists'), {
+      response: { status: 409, data: { code: 'CONFLICT', details: { skillName: 's1' } } }
+    });
+    mockAdminApi.importSkill.mockRejectedValueOnce(conflict).mockResolvedValueOnce({});
+    const { container } = render(
+      <MemoryRouter>
+        <AdminSkillsPage />
+      </MemoryRouter>
+    );
+    await screen.findByText('Skill one');
+    const zip = new File(['zip'], 's1.zip', { type: 'application/zip' });
+    await act(async () => {
+      fireEvent.change(container.querySelector('input[type="file"]'), {
+        target: { files: [zip] }
+      });
+    });
+
+    const firstUpload = mockAdminApi.importSkill.mock.calls[0][0];
+    expect(firstUpload.get('skill')).toBe(zip);
+    expect(firstUpload.has('overwrite')).toBe(false);
+    const dialog = screen.getByRole('alertdialog', { name: 'Replace skill "s1"?' });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Replace' }));
+    });
+
+    const secondUpload = mockAdminApi.importSkill.mock.calls[1][0];
+    expect(secondUpload.get('skill')).toBe(zip);
+    expect(secondUpload.get('overwrite')).toBe('true');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('status')).toHaveTextContent('Skill "s1" replaced.');
+  });
+
+  it('Cancel uploads nothing more', async () => {
+    mockAdminApi.fetchAdminSkills.mockResolvedValue([{ name: 's1', displayName: 'Skill one' }]);
+    mockAdminApi.importSkill.mockRejectedValueOnce(
+      Object.assign(new Error('exists'), {
+        response: { status: 409, data: { code: 'CONFLICT', details: { skillName: 's1' } } }
+      })
+    );
+    const { container } = render(
+      <MemoryRouter>
+        <AdminSkillsPage />
+      </MemoryRouter>
+    );
+    await screen.findByText('Skill one');
+    await act(async () => {
+      fireEvent.change(container.querySelector('input[type="file"]'), {
+        target: { files: [new File(['zip'], 's1.zip')] }
+      });
+    });
+    const dialog = screen.getByRole('alertdialog', { name: 'Replace skill "s1"?' });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mockAdminApi.importSkill).toHaveBeenCalledTimes(1);
   });
 });
 
