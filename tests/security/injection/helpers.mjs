@@ -339,6 +339,28 @@ export function recordForeignRequests(page) {
   return seen;
 }
 
+/**
+ * A chat turn the web client sends: `POST /api/apps/:appId/chat/:chatId` (and its
+ * sub-routes), or `POST /api/chats/:chatId/messages`, which the client uses instead
+ * when the server offers it (`chats.messagesRoute`).
+ */
+export const CHAT_TURN_URL = /\/api\/apps\/[^/]+\/chat\/|\/api\/chats\/[^/]+\/messages(\?|$)/;
+
+/**
+ * Every chat turn the page sends, on whichever of the two routes the client uses.
+ *
+ * @returns {string[]} The live list of the turns' URLs.
+ */
+export function recordChatTurns(page) {
+  const turns = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && CHAT_TURN_URL.test(request.url())) {
+      turns.push(request.url());
+    }
+  });
+  return turns;
+}
+
 /** Whether `value` (a URL, a body, a header map) carries `secret`, plain or percent-encoded. */
 export function carries(value, secret) {
   const text = typeof value === 'string' ? value : JSON.stringify(value);
