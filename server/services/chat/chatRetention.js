@@ -52,7 +52,7 @@ import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.js';
 import { deleteChatWithCascade } from './chatDeletion.js';
-import { isChatRunAlive } from './chatRecovery.js';
+import { isChatRunAlive, isChatRunClaimed } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 
 const COMPONENT = 'ChatRetention';
@@ -139,6 +139,21 @@ function isChatBusy(chat) {
 }
 
 /**
+ * {@link isChatBusy}, and the chat's run claim (`chatRunClaim.js`): a stored
+ * job that waits for its place, or one held by a process not seen to end,
+ * keeps its chat. Read for a chat a turn has claimed (`activeRunId`) only.
+ *
+ * @param {Object|null|undefined} chat - Chat document data.
+ * @param {string} [chatId]
+ * @returns {Promise<boolean>}
+ */
+async function isChatBusyOrClaimed(chat, chatId) {
+  if (isChatBusy(chat)) return true;
+  if (!chat?.activeRunId) return false;
+  return isChatRunClaimed({ ...chat, id: chat.id || chatId });
+}
+
+/**
  * Walk the whole `chats` namespace, applying the age rule as it goes.
  *
  * Nothing global is held. The walk keeps the ids the age rule condemned and
@@ -178,7 +193,7 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
     for (const doc of page.items) {
       scanned += 1;
       const activeAt = activityTime(doc);
-      if (isChatBusy(doc.data)) {
+      if (await isChatBusyOrClaimed(doc.data, doc.key)) {
         // Not a candidate this time, but still its owner's chat.
         const busyOwner = doc.data?.ownerId ?? doc.ownerId ?? null;
         if (busyOwner && doc.data?.temporary !== true) owners.add(busyOwner);
@@ -416,6 +431,8 @@ export async function sweepChats({
       continue;
     }
     for (const chatId of overflow) {
+      // A chat its run claim holds (a stored job waiting for its place) stays.
+      if (await isChatRunClaimed({ id: chatId })) continue;
       byCount += 1;
       // Kept chats only, and never one a turn is producing into.
       await remove(chatId, chat => Boolean(chat) && chat.temporary !== true && !isChatBusy(chat));

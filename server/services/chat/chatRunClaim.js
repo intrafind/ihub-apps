@@ -1,0 +1,419 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Which run a chat has: one run per chat, decided by a create-only write
+ * (claim by create, section 2.8 of the implementation plan; #3777).
+ *
+ * A claim is a small document in `chat-run-claims`, keyed `<chatId>__<seq>`
+ * (zero-padded) and filed under the chat's owner:
+ *
+ *     { v, chatId, seq, runId, workerId, origin, inMemory?, at, ended? }
+ *
+ * It holds ids only, never message text. Whoever created the highest claim
+ * may start a turn in the chat; nobody acts under a claim another process
+ * created.
+ *
+ * - **Claim.** A post lists the chat's claims and reads the highest, n. When n
+ *   has not ended, the chat is busy (`CHAT_BUSY`). Otherwise the post creates
+ *   n+1 create-only and lists again: `EtagMismatchError`, or a higher seq in
+ *   the second listing (the post then removes its own document), is busy as
+ *   well, and such a post stores nothing. The creator of n+1 deletes the
+ *   claims below n, so a chat keeps two small documents; a key pruned that way
+ *   can be created again by a post that stalled for long, and the second
+ *   listing covers that.
+ * - **End.** A claim has ended when it carries `ended`. (a) When a job head
+ *   exists under its run id, the claim ends with the job: the settle adds the
+ *   mark, and a reader that finds the job final adds it too. (b) Without a
+ *   head (an in-memory job, a refused admission, a stop before the head was
+ *   created) the creating process writes the mark itself; another process
+ *   writes it only on the ground `exited` for the claim's `workerId` (the
+ *   creator's process ended), never for its age. That is safe because only the
+ *   creator could have created the head. A creator that is alive and stalled
+ *   keeps the chat busy until it continues.
+ * - **Delete.** A chat's claims are deleted after the chat document (by its
+ *   owner, by chat retention, by user deletion). A post reads the chat again
+ *   after its create and removes a claim whose chat is gone.
+ *
+ * Adding `ended` is a plain write of the document with the mark added: the
+ * mark is never taken away, so a write that is lost or repeated is harmless.
+ *
+ * `chat.activeRunId` stays as a derived field for lists and the client; no
+ * decision reads it.
+ *
+ * @module services/chat/chatRunClaim
+ */
+import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { EtagMismatchError } from '../../storage/errors.js';
+import { getStorage } from '../../storage/bootstrap.js';
+import logger from '../../utils/logger.js';
+
+const COMPONENT = 'ChatRunClaim';
+
+/** Where the claims live. */
+export const CHAT_RUN_CLAIMS_NAMESPACE = RUNTIME_NAMESPACES.chatRunClaims;
+
+/** Version of the claim document. */
+export const CHAT_RUN_CLAIM_VERSION = 1;
+
+/** The code of a post to a chat that has a run (`shared/apiErrors.js`). */
+export const CHAT_BUSY = 'CHAT_BUSY';
+
+/** Digits of a seq in its key: sorts as a number does. */
+const SEQ_DIGITS = 8;
+
+const SEQ_SUFFIX = new RegExp(`^\\d{${SEQ_DIGITS}}$`);
+
+/** The key of claim `seq` of a chat. */
+export function claimKey(chatId, seq) {
+  return `${chatId}__${String(seq).padStart(SEQ_DIGITS, '0')}`;
+}
+
+/** The seq of a key of the chat, or null for a key of another chat. */
+export function seqOfKey(chatId, key) {
+  const prefix = `${chatId}__`;
+  if (typeof key !== 'string' || !key.startsWith(prefix)) return null;
+  const suffix = key.slice(prefix.length);
+  return SEQ_SUFFIX.test(suffix) ? Number(suffix) : null;
+}
+
+/** A chat that can hold claims: an id the store keys, without the separator. */
+export function isClaimableChatId(chatId) {
+  return (
+    typeof chatId === 'string' &&
+    chatId.length > 0 &&
+    chatId.length <= 200 &&
+    !chatId.includes('__')
+  );
+}
+
+/**
+ * The claims of one installation.
+ */
+export class ChatRunClaims {
+  /**
+   * @param {Object} [options]
+   * @param {Object} [options.documents] - The document facet; default the process-wide one
+   * @param {string|(() => string)} [options.workerId] - This process (`<bootId>:<index>:<pid>`)
+   * @param {(workerId: string) => Promise<'exited'|null>} [options.groundOf] - Whether the
+   *   process of a worker id ended; default the run executor's answer
+   * @param {(runId: string) => Promise<Object|null>} [options.readJob] - The job of a run id
+   *   (`JobStore.read`); default the process-wide job store
+   * @param {() => number} [options.now]
+   * @param {(point: string, info: Object) => (void|Promise<void>)} [options.pause] - Called at
+   *   `chatClaim.afterList` (between the listing and the create) and `chatClaim.afterCreate`;
+   *   tests stall a post there (`tests/helpers/stalledWriter.js`)
+   */
+  constructor({ documents, workerId, groundOf, readJob, now = Date.now, pause } = {}) {
+    this._documents = documents || null;
+    this._workerId = workerId || null;
+    this._groundOf = groundOf || null;
+    this._readJob = readJob || null;
+    this._now = now;
+    this._pause = typeof pause === 'function' ? pause : null;
+  }
+
+  get documents() {
+    const documents = this._documents || getStorage()?.documents;
+    if (!documents) throw new Error('Chat run claims need the storage provider');
+    return documents;
+  }
+
+  /** This process. */
+  async workerId() {
+    if (typeof this._workerId === 'function') return this._workerId();
+    if (this._workerId) return this._workerId;
+    const { workerIdOf } = await import('../run/jobs/JobStore.js');
+    return workerIdOf();
+  }
+
+  async _stall(point, info) {
+    if (this._pause) await this._pause(point, info);
+  }
+
+  async _ground(workerId) {
+    if (this._groundOf) return this._groundOf(workerId);
+    const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
+    const executor = getRunExecutor();
+    return executor ? executor.groundOf(workerId) : null;
+  }
+
+  async _job(runId) {
+    if (this._readJob) return this._readJob(runId);
+    const { getJobStore, isJobRunId } = await import('../run/jobs/JobStore.js');
+    if (!isJobRunId(runId)) return null;
+    return getJobStore().read(runId);
+  }
+
+  /**
+   * The claims of a chat, ascending by seq.
+   *
+   * @param {string} chatId
+   * @returns {Promise<Array<{seq: number, key: string, data: Object|null, etag: string|null, ownerId: string|null}>>}
+   */
+  async list(chatId) {
+    const out = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(CHAT_RUN_CLAIMS_NAMESPACE, {
+        prefix: `${chatId}__`,
+        limit: 1000,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) {
+        const seq = seqOfKey(chatId, doc.key);
+        if (seq !== null) {
+          out.push({
+            seq,
+            key: doc.key,
+            data: doc.data ?? null,
+            etag: doc.etag ?? null,
+            ownerId: doc.ownerId ?? null
+          });
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return out.sort((a, b) => a.seq - b.seq);
+  }
+
+  /**
+   * The highest claim of a chat, or null when it has none.
+   *
+   * @param {string} chatId
+   * @returns {Promise<Object|null>}
+   */
+  async highest(chatId) {
+    const claims = await this.list(chatId);
+    return claims.length > 0 ? claims[claims.length - 1] : null;
+  }
+
+  /**
+   * Whether a claim has ended, adding the mark where that can be decided now:
+   * the job under its run id is final, or (without a job) its creator's
+   * process ended.
+   *
+   * @param {Object} claim - From {@link list}
+   * @returns {Promise<boolean>}
+   */
+  async hasEnded(claim) {
+    if (!claim?.data) return true;
+    if (claim.data.ended) return true;
+    let job = null;
+    try {
+      job = await this._job(claim.data.runId);
+    } catch (error) {
+      // A job that cannot be read says nothing: the chat stays busy.
+      logger.warn('The job of a chat run claim could not be read', {
+        component: COMPONENT,
+        chatId: claim.data.chatId,
+        runId: claim.data.runId,
+        error: error.code || error.message
+      });
+      return false;
+    }
+    if (job && !job.headMissing) {
+      const { isFinalState } = await import('../run/jobs/lease.js');
+      if (!isFinalState(job.state)) return false;
+      await this._markEnded(claim, { reason: 'job-final' });
+      return true;
+    }
+    // No head: only the creator could have created one. Its own process
+    // knows; another one acts only on the ground `exited`.
+    if (claim.data.workerId === (await this.workerId())) return false;
+    const ground = await this._ground(claim.data.workerId);
+    if (ground !== 'exited') return false;
+    await this._markEnded(claim, { reason: 'exited' });
+    return true;
+  }
+
+  /**
+   * Whether the chat has a run: its highest claim has not ended.
+   *
+   * @param {string} chatId
+   * @returns {Promise<{busy: boolean, claim: Object|null}>}
+   */
+  async state(chatId) {
+    const claim = await this.highest(chatId);
+    if (!claim) return { busy: false, claim: null };
+    return { busy: !(await this.hasEnded(claim)), claim };
+  }
+
+  /**
+   * Claim the chat for a run.
+   *
+   * @param {Object} params
+   * @param {string} params.chatId
+   * @param {string} params.runId
+   * @param {string} params.ownerId - The chat's owner (the claims are filed under it)
+   * @param {string} [params.origin='person'] - What starts the turn
+   * @param {boolean} [params.inMemory] - The turn runs as an in-memory job (no job head)
+   * @returns {Promise<{ok: true, claim: {chatId: string, seq: number, runId: string, key: string}} |
+   *   {ok: false, code: 'CHAT_BUSY', holder: Object|null}>}
+   */
+  async claim({ chatId, runId, ownerId, origin = 'person', inMemory = false }) {
+    if (!isClaimableChatId(chatId)) throw new TypeError('A chat run claim needs a chat id');
+    const workerId = await this.workerId();
+    const claims = await this.list(chatId);
+    const top = claims.length > 0 ? claims[claims.length - 1] : null;
+    if (top && !(await this.hasEnded(top))) return busy(top);
+    const seq = (top?.seq ?? 0) + 1;
+    await this._stall('chatClaim.afterList', { chatId, runId, seq });
+    const key = claimKey(chatId, seq);
+    const record = {
+      v: CHAT_RUN_CLAIM_VERSION,
+      chatId,
+      seq,
+      runId,
+      workerId,
+      origin,
+      ...(inMemory ? { inMemory: true } : {}),
+      at: new Date(this._now()).toISOString()
+    };
+    try {
+      await this.documents.put(CHAT_RUN_CLAIMS_NAMESPACE, key, record, {
+        etag: null,
+        ...(ownerId ? { ownerId: String(ownerId) } : {})
+      });
+    } catch (error) {
+      if (error instanceof EtagMismatchError) return busy(await this.highest(chatId));
+      throw error;
+    }
+    await this._stall('chatClaim.afterCreate', { chatId, runId, seq });
+    const after = await this.list(chatId);
+    const highest = after.length > 0 ? after[after.length - 1] : null;
+    if (highest && highest.seq > seq) {
+      // A key pruned while this post stood still: a later claim exists.
+      await this._delete(key);
+      return busy(highest);
+    }
+    // A chat keeps two small documents: this claim and the one before it.
+    for (const old of after) {
+      if (old.seq >= seq - 1) break;
+      await this._delete(old.key);
+    }
+    return { ok: true, claim: { chatId, seq, runId, key } };
+  }
+
+  /**
+   * Mark the claim of a run as ended (the creator at the settle of an
+   * in-memory job or a refused admission, or the settle of its job).
+   *
+   * @param {string} chatId
+   * @param {string} runId
+   * @param {Object} [options]
+   * @param {string} [options.reason]
+   * @returns {Promise<boolean>} Whether a claim of the run was found
+   */
+  async end(chatId, runId, { reason = 'settled' } = {}) {
+    if (!isClaimableChatId(chatId) || !runId) return false;
+    const claims = await this.list(chatId);
+    const own = claims.filter(claim => claim.data?.runId === runId);
+    for (const claim of own) await this._markEnded(claim, { reason });
+    return own.length > 0;
+  }
+
+  /**
+   * Remove a claim this process created and gives up before anything ran
+   * under it (the chat was deleted under the post).
+   *
+   * @param {{key: string}} claim
+   */
+  async release(claim) {
+    if (claim?.key) await this._delete(claim.key);
+  }
+
+  /**
+   * Delete every claim of a chat (after the chat document was deleted).
+   *
+   * @param {string} chatId
+   * @returns {Promise<number>}
+   */
+  async deleteAll(chatId) {
+    if (!isClaimableChatId(chatId)) return 0;
+    const claims = await this.list(chatId);
+    for (const claim of claims) await this._delete(claim.key);
+    return claims.length;
+  }
+
+  async _markEnded(claim, { reason }) {
+    for (let tries = 0; tries < 3; tries += 1) {
+      const doc = await this.documents.get(CHAT_RUN_CLAIMS_NAMESPACE, claim.key);
+      if (!doc || doc.data?.ended) return;
+      try {
+        await this.documents.put(
+          CHAT_RUN_CLAIMS_NAMESPACE,
+          claim.key,
+          { ...doc.data, ended: { at: new Date(this._now()).toISOString(), reason } },
+          {
+            ...(doc.etag ? { etag: doc.etag } : {}),
+            ...(doc.ownerId ? { ownerId: doc.ownerId } : {})
+          }
+        );
+        return;
+      } catch (error) {
+        // Somebody else wrote the mark (or the claim went): read again.
+        if (!(error instanceof EtagMismatchError)) throw error;
+      }
+    }
+  }
+
+  async _delete(key) {
+    try {
+      await this.documents.delete(CHAT_RUN_CLAIMS_NAMESPACE, key);
+    } catch (error) {
+      logger.warn('A chat run claim could not be deleted', {
+        component: COMPONENT,
+        error: error.code || error.message
+      });
+    }
+  }
+}
+
+function busy(holder) {
+  return {
+    ok: false,
+    code: CHAT_BUSY,
+    holder: holder?.data
+      ? {
+          seq: holder.seq,
+          runId: holder.data.runId,
+          inMemory: holder.data.inMemory === true,
+          ownerId: holder.ownerId ?? null
+        }
+      : null
+  };
+}
+
+let defaultClaims = null;
+
+/** The claims of this process. */
+export function getChatRunClaims() {
+  if (!defaultClaims) defaultClaims = new ChatRunClaims();
+  return defaultClaims;
+}
+
+/** Tests: use these claims (null resets to the default). */
+export function setChatRunClaimsForTests(claims) {
+  defaultClaims = claims;
+}
+
+/**
+ * Delete a chat's claims, after its document; a failure is logged, not thrown.
+ *
+ * @param {string} chatId
+ */
+export async function deleteChatRunClaims(chatId) {
+  try {
+    await getChatRunClaims().deleteAll(chatId);
+  } catch (error) {
+    logger.warn('The run claims of a deleted chat could not be deleted', {
+      component: COMPONENT,
+      chatId,
+      error: error.code || error.message
+    });
+  }
+}
+
+export default getChatRunClaims;
