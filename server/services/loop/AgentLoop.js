@@ -35,7 +35,7 @@ import { addUsage, normalizeUsage } from './llmUsage.js';
 import { repairToolArguments, applyParameterDefaults, matchTool } from './toolArgs.js';
 import { classifyToolResult } from './toolClassify.js';
 import { isCitationProducing } from '../tools/toolCategory.js';
-import { startedDisplayOf } from '../../utils/toolDisplay.js';
+import { activityOriginOf, startedDisplayOf } from '../../utils/toolDisplay.js';
 import { extractToolOutcome, extractToolSources, finalizeSourceFrame } from '../sources/index.js';
 import { runToolCallScope } from '../sources/toolCallScope.js';
 import {
@@ -44,7 +44,8 @@ import {
   sourcesFromGrounding
 } from '../../../shared/sources/index.js';
 import { planToolBatches } from './segmentPlanner.js';
-import { takeSteers, steerMessage, STEER_MARKER } from './steering.js';
+import { takeSteers, steerMessage, openSteering, STEER_MARKER } from './steering.js';
+import { neutraliseSteerMarker } from '../../../shared/steerMarker.js';
 import {
   isNativeWebSearchRejection,
   isNativeWebSearchUnavailable,
@@ -101,6 +102,7 @@ import {
 
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
+import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -157,6 +159,40 @@ function serializeToolContent(result) {
   } catch {
     return String(result);
   }
+}
+
+/**
+ * Whether a seam may take a call over before it runs: hold it for a person's
+ * approval, put a question, hand the turn to a passthrough tool. Asked of
+ * every seam that has the hook `mayTakeOver`; a seam that fails to answer
+ * counts as yes, so a call is never put beside another one by mistake.
+ *
+ * The planner reads the approval stamp of a tool; the seam resolves the
+ * policy itself, also for a tool nobody stamped (the loop's own
+ * `recall_tool_result`, `search_tools`). Asking the seam keeps the two from
+ * disagreeing about a call that pauses the turn.
+ *
+ * @param {Array<Object>} seams
+ * @param {Object} ctx - the run context
+ * @param {{call: Object, toolDef: Object|null, args: Object}} item - a resolved call
+ * @returns {boolean}
+ */
+function seamsMayTakeOver(seams, ctx, item) {
+  const info = {
+    call: item.call,
+    toolDef: item.toolDef,
+    toolId: item.toolDef?.id || item.call?.function?.name,
+    name: item.call?.function?.name,
+    args: item.args
+  };
+  return seams.some(seam => {
+    if (typeof seam?.mayTakeOver !== 'function') return false;
+    try {
+      return seam.mayTakeOver(ctx, info) === true;
+    } catch {
+      return true;
+    }
+  });
 }
 
 async function runHooks(seams, hook, ...args) {
@@ -261,6 +297,8 @@ export class AgentLoop {
     const toolExecution = request.toolExecution === 'caller' ? 'caller' : 'server';
     const seams = [...this._seams, ...(request.seams || [])];
     const runId = request.runId || null;
+    // A run that continues after a pause takes messages from its person again.
+    openSteering(runId);
     // Ledger events need a well-formed run id; anything else is telemetry-only.
     const ledgerId = runId && isValidRunId(runId) ? runId : null;
     if (runId && !ledgerId) {
@@ -563,8 +601,15 @@ export class AgentLoop {
         );
         if (first && placeholder >= 0) ctx.messages.splice(placeholder, 1, first);
         else if (first) ctx.messages.push(first);
-        // A circuit-breaker nudge (a user message) goes after the tool block.
         for (const message of rest) ctx.messages.push(message);
+        // A circuit-breaker nudge (a user message) goes after the tool block.
+        if (outcome.breaker) {
+          const nudge = await this._applyCircuitBreaker(ctx, outcome.breaker, {
+            seams,
+            iteration: 0
+          });
+          if (nudge) ctx.messages.push(nudge);
+        }
         if (outcome.terminate) return terminalResult(outcome.terminate);
       }
 
@@ -578,13 +623,28 @@ export class AgentLoop {
 
         // Human steer messages queued for this run are delivered here, at the
         // step boundary, inside an explicit trust marker (see steering.js).
+        // Here every tool call of the previous step has its result, so a
+        // message never lands between a call and its result, nor inside a
+        // batch of calls that ran side by side.
         for (const steer of takeSteers(runId)) {
           const message = steerMessage(steer);
           ctx.messages.push(message);
           this._ledger(ledgerId, RUN_LOG_EVENTS.MESSAGE_USER, {
             step: iteration,
             content: message.content,
-            synthetic: 'steer'
+            synthetic: 'steer',
+            steerId: steer.id,
+            text: steer.message,
+            by: steer.by,
+            at: steer.at
+          });
+          // The surface tells its reader and stores the message at this step.
+          await runHooks(seams, 'onSteerApplied', ctx, {
+            id: steer.id,
+            step: iteration,
+            text: steer.message,
+            by: steer.by,
+            at: steer.at
           });
         }
 
@@ -987,8 +1047,13 @@ export class AgentLoop {
           const args = applyParameterDefaults(repair.args, toolDef);
           return { call, toolDef, args, argsRepaired: repair.repaired };
         });
-        const batches = planToolBatches(resolved, policies.tools);
+        const batches = planToolBatches(resolved, policies.tools, {
+          mayTakeOver: item => seamsMayTakeOver(seams, ctx, item)
+        });
         const outcomes = new Array(resolved.length);
+        // Circuit-breaker nudges (user messages): appended after all tool
+        // results of the step, never between them.
+        const nudges = [];
         let aborted = false;
 
         for (let groupIndex = 0; groupIndex < batches.length; groupIndex++) {
@@ -1006,11 +1071,22 @@ export class AgentLoop {
                 seams,
                 iteration,
                 groupIndex,
+                groupSize: batch.length,
                 toolExecution
               }).catch(err => ({ position: item.position, error: err }))
             )
           );
           for (const outcome of settled) outcomes[outcome.position] = outcome;
+          // The breaker counts the calls of the batch in the model's order, so
+          // a tool is disabled the same way whichever call finished first.
+          for (const outcome of [...settled].sort((a, b) => a.position - b.position)) {
+            if (!outcome.breaker) continue;
+            const nudge = await this._applyCircuitBreaker(ctx, outcome.breaker, {
+              seams,
+              iteration
+            });
+            if (nudge) nudges.push(nudge);
+          }
           const abortedOutcome = settled.find(o => o.error && isAbortError(o.error));
           if (abortedOutcome) aborted = abortedOutcome.error;
           const terminating = settled.find(o => o.terminate);
@@ -1045,6 +1121,7 @@ export class AgentLoop {
           }
           for (const message of outcome.messages) ctx.messages.push(message);
         }
+        for (const nudge of nudges) ctx.messages.push(nudge);
 
         if (aborted) throw aborted;
         if (terminal) return terminalResult(terminal);
@@ -1277,19 +1354,60 @@ export class AgentLoop {
   }
 
   /**
+   * Execute one tool call inside its span (`execute_tool {tool}`): what the
+   * tool calls out to (a search, an MCP server, a sub-agent) becomes its child.
+   * See {@link AgentLoop#_executeOneTraced}.
+   */
+  async _executeOne(ctx, item, opts) {
+    const toolId = item?.toolDef?.id || item?.call?.function?.name;
+    const span = startToolSpan({
+      toolDef: item?.toolDef,
+      toolId,
+      callId: item?.call?.id,
+      origin: activityOriginOf(item?.toolDef)
+    });
+    try {
+      return await span.run(() => this._executeOneTraced(ctx, item, opts, span));
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
    * Execute one resolved tool call through the seams.
    * @private
    * @returns {Promise<{position:number, messages:Array, terminate?:Object}>}
    */
-  async _executeOne(ctx, item, { seams, iteration, groupIndex, toolExecution }) {
+  async _executeOneTraced(
+    ctx,
+    item,
+    { seams, iteration, groupIndex, groupSize = 1, toolExecution },
+    span
+  ) {
     const { call, toolDef, args, argsRepaired, position } = item;
     const toolId = toolDef?.id || call.function.name;
     const name = call.function.name;
     const ledgerId = ctx.ledgerId;
-    const runId = ctx.runId;
     const started = Date.now();
     const messages = [];
-    const info = { call, toolDef, toolId, name, args, argsRepaired, iteration, groupIndex };
+    // A call that shares its batch with others says so, and where it stands
+    // in the model's order: its row is placed by that, whichever call of the
+    // batch starts or finishes first. A call that runs alone carries neither.
+    const sideBySide = groupSize > 1 ? { parallelGroup: groupIndex, callIndex: position } : null;
+    const info = {
+      call,
+      toolDef,
+      toolId,
+      name,
+      args,
+      argsRepaired,
+      iteration,
+      groupIndex,
+      ...(sideBySide ? { sideBySide } : {})
+    };
     const display = startedDisplayOf(toolDef);
 
     if (ctx.signal?.aborted) throw abortError('Agent loop aborted (cancelled or timed out)');
@@ -1309,7 +1427,8 @@ export class AgentLoop {
         args,
         argsRepaired,
         execution: toolExecution,
-        parallelGroup: groupIndex
+        parallelGroup: groupIndex,
+        ...(sideBySide ? { callIndex: position } : {})
       });
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
         step: iteration,
@@ -1337,7 +1456,8 @@ export class AgentLoop {
         args,
         argsRepaired,
         execution: handled.execution || (toolDef?.passthrough ? 'passthrough' : 'clarification'),
-        parallelGroup: groupIndex
+        parallelGroup: groupIndex,
+        ...(sideBySide ? { callIndex: position } : {})
       });
       if (handled.message) messages.push(handled.message);
       if (Array.isArray(handled.messages)) messages.push(...handled.messages);
@@ -1353,7 +1473,8 @@ export class AgentLoop {
       args,
       argsRepaired,
       execution: toolExecution,
-      parallelGroup: groupIndex
+      parallelGroup: groupIndex,
+      ...(sideBySide ? { callIndex: position } : {})
     });
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
@@ -1500,9 +1621,19 @@ export class AgentLoop {
       })
     };
     await runHooks(seams, 'postTool', ctx, info, outcome);
+    // No tool result poses as a message of the person (`shared/steerMarker.js`).
+    outcome.message = withoutSteerMarker(outcome.message);
     messages.push(outcome.message);
 
     const verdict = classifyToolResult(outcome.message);
+    endToolSpan(span, {
+      origin: outcome.activityOrigin || display.activityOrigin,
+      outcome: toolCallOutcomeOf(outcome, { failed: callFailed }),
+      count: outcome.resultCount,
+      bytes: bound.bytes,
+      failed: verdict.failed || callFailed,
+      rateLimited: verdict.rateLimited
+    });
     // Where a search or fetch looked, and what it came to: the server's own
     // decision, counted so a call it cannot place shows up.
     if (display.activityKind === 'search' || display.activityKind === 'fetch') {
@@ -1539,7 +1670,25 @@ export class AgentLoop {
     }
     if (ctx.channel?.onToolEnd) await ctx.channel.onToolEnd({ ...info, outcome, verdict }, ctx);
 
-    // ── circuit breaker ───────────────────────────────────────────────
+    // The circuit breaker runs after the batch, in the model's call order
+    // (`_applyCircuitBreaker`), so whether a tool is disabled does not depend
+    // on which call of a batch finishes first.
+    return { position, messages, terminate: null, breaker: { toolId, toolDef, verdict } };
+  }
+
+  /**
+   * The circuit breaker for one call that ran:
+   * counts its failure, and disables the tool for the rest of the segment once
+   * it failed too often in a row (or was rate-limited too often). Run once per
+   * call, after its batch, in the model's call order.
+   *
+   * @private
+   * @returns {Promise<Object|null>} the nudge to append after the step's tool
+   *   results when this call disabled the tool, else null
+   */
+  async _applyCircuitBreaker(ctx, { toolId, toolDef, verdict }, { seams, iteration }) {
+    const ledgerId = ctx.ledgerId;
+    const runId = ctx.runId;
     const key = toolId;
     if (verdict.failed) {
       if (verdict.rateLimited) ctx._rateLimitFails = bump(ctx._rateLimitFails, key);
@@ -1577,19 +1726,17 @@ export class AgentLoop {
         lastMessage: verdict.message,
         iteration
       });
-      messages.push(
-        nudgeMessage(
-          toolDisabledNudge({
-            toolId: key,
-            reason,
-            count,
-            message: verdict.message,
-            isSearch: isCitationProducing(toolDef)
-          })
-        )
+      return nudgeMessage(
+        toolDisabledNudge({
+          toolId: key,
+          reason,
+          count,
+          message: verdict.message,
+          isSearch: isCitationProducing(toolDef)
+        })
       );
     }
-    return { position, messages, terminate: null };
+    return null;
   }
 
   /**
@@ -2294,6 +2441,34 @@ function wrappedUpIn(messages) {
     if (!synthetic) return false;
   }
   return false;
+}
+
+/**
+ * A tool message with the marker of a person's message neutralised in its
+ * text: a tool result, a report or a file the tool read never starts or holds
+ * what reads as a message the person sent into the running answer. The same
+ * message comes back when there is nothing to change.
+ *
+ * @param {*} message - a `role: 'tool'` message; anything else is returned as it is
+ * @returns {*}
+ */
+export function withoutSteerMarker(message) {
+  if (!message || typeof message !== 'object') return message;
+  const { content } = message;
+  if (typeof content === 'string') {
+    const neutral = neutraliseSteerMarker(content);
+    return neutral === content ? message : { ...message, content: neutral };
+  }
+  if (!Array.isArray(content)) return message;
+  let changed = false;
+  const parts = content.map(part => {
+    if (typeof part?.text !== 'string') return part;
+    const neutral = neutraliseSteerMarker(part.text);
+    if (neutral === part.text) return part;
+    changed = true;
+    return { ...part, text: neutral };
+  });
+  return changed ? { ...message, content: parts } : message;
 }
 
 /**

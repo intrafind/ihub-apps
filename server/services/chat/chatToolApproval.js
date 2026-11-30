@@ -46,6 +46,7 @@ import { authorizeInteraction as defaultAuthorizeInteraction } from '../loop/run
 import { APPROVAL_DECISIONS, APPROVAL_GRANTS } from '../../../shared/toolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { publicPendingConnect } from './chatConnectResume.js';
+import { recordSecurityEvent } from '../../telemetry/metrics.js';
 
 const COMPONENT = 'ChatToolApproval';
 
@@ -119,6 +120,9 @@ function slim(message, limit) {
   // A loop nudge stays one: a resumed turn tells it from the user's own words.
   if (message._nudge) out._nudge = true;
   if (message._steer) out._steer = true;
+  // A message the person sent mid-run stays theirs (`loop/steering.js`).
+  if (typeof message._steerId === 'string') out._steerId = message._steerId;
+  if (message._origin === 'person') out._origin = 'person';
   if (
     Array.isArray(message.thoughtSignatures) &&
     JSON.stringify(message.thoughtSignatures).length <= limit
@@ -396,7 +400,9 @@ export async function prepareChatApproval({
   const cancelOthers = async keepId => {
     for (const interaction of pendingList) {
       if (interaction.id === keepId) continue;
-      if (!(await authorizeInteraction(interaction, user))) continue;
+      // Superseding is the owner's own message moving on, so it takes the
+      // owner's right (`answer`), not the `cancel` an admin also holds.
+      if (!(await authorizeInteraction(interaction, user, { intent: 'answer' }))) continue;
       await interactionService.cancel(interaction.id, 'superseded').catch(() => {});
     }
   };
@@ -418,7 +424,9 @@ export async function prepareChatApproval({
   }
 
   const interaction = await interactionService.get(response.interactionId);
-  if (interaction && !(await authorizeInteraction(interaction, user))) {
+  // Only the owner of the run approves: the approved call runs with the
+  // owner's rights, so an admin does not answer in the owner's place.
+  if (interaction && !(await authorizeInteraction(interaction, user, { intent: 'answer' }))) {
     result.refusal = {
       status: 403,
       code: 'APPROVAL_FORBIDDEN',
@@ -488,6 +496,7 @@ async function commitChatApproval({
         { user, channel: 'chat' }
       );
       outcome = response.decision === 'approve' ? 'approved' : 'rejected';
+      if (outcome === 'rejected') recordSecurityEvent('tool_approval_denied');
     } catch (err) {
       if (err?.code === 'EXPIRED' || err?.code === 'NOT_FOUND') {
         outcome = 'expired';

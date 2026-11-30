@@ -8,7 +8,7 @@
  * (`RequestBuilder`); `runTurn` runs the turn through `AgentLoop` and projects
  * it onto SSE v2 frames via `chatChannel` / `chatSeams` (one run per turn,
  * `run/started` … `run/ended`); `invokeAppInternal` runs an app headlessly
- * (app-as-tool gateway, MCP) and returns the assembled answer. There is no
+ * (MCP, A2A) and returns the assembled answer. There is no
  * chat-specific model loop any more: budgets, tool execution, argument
  * repair, compaction and abort handling are the loop's.
  *
@@ -21,6 +21,7 @@ import { logInteraction as defaultLogInteraction, inspectModelApiKey } from '../
 import { isAdmin } from '../../utils/authorization.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import configCache from '../../configCache.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import {
   abortChatRequest,
@@ -62,6 +63,7 @@ import {
   structuredOutputSeam
 } from '../loop/seams/index.js';
 import { createChatChannel } from './chatChannel.js';
+import { chatSteerSeam, createLeftover } from './chatSteering.js';
 import { discardRunActivity, recordRunActivity } from './runActivity.js';
 import { createPageReadGate, resolveMaxPageReads } from './pageReadLimit.js';
 import { createTurnSkillLog } from './turnSkillLog.js';
@@ -95,6 +97,8 @@ import { appendSchedulingContextNote } from '../scheduler/tasks/schedulingContex
 import * as defaultTelemetry from './chatTelemetry.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'ChatService';
 
@@ -183,6 +187,33 @@ export function chatContextPolicies(model) {
 }
 
 /**
+ * How a chat turn (and an app run headlessly: MCP, A2A) runs the tool calls of one model
+ * step (`policies.tools`).
+ *
+ * One call at a time, as always, unless the feature `parallelToolCalls` is on
+ * and the model does not opt out (`parallelToolCalls: false` in its config):
+ * then the calls of a step that are all trusted reads run side by side, at
+ * most four at once (`segmentPlanner`, mode `readOnly`). A call that changes
+ * something, asks a person or needs an approval makes its step serial again.
+ *
+ * @param {Object} params
+ * @param {Object} params.app - the app (its `toolChoice`)
+ * @param {Object} [params.model] - resolved model config
+ * @param {Object} [params.features] - feature configuration (default: the cached one)
+ * @returns {Object} `policies.tools`
+ * @example
+ * chatToolPolicies({ app: {}, model: { id: 'm' }, features: {} })
+ * // → { parallel: false, choice: undefined }
+ */
+export function chatToolPolicies({ app, model, features = configCache.getFeatures() }) {
+  const sideBySide =
+    isFeatureEnabled('parallelToolCalls', features) && model?.parallelToolCalls !== false;
+  return sideBySide
+    ? { parallel: true, parallelMode: 'readOnly', maxParallel: 4, choice: app?.toolChoice }
+    : { parallel: false, choice: app?.toolChoice };
+}
+
+/**
  * The model that writes a chat turn's findings digests (#3819): the one an
  * admin set (`chats.compaction.modelId`) when this user may use it, else the
  * chat's own model. Chosen like the chat-title model: a configured model the
@@ -215,7 +246,7 @@ const MAX_CHAT_ENTRIES = 5000;
  *
  * `PromptService.processMessageTemplates` only interpolates an app's `prompt`
  * when the message carries it as `promptTemplate` — the browser client puts it
- * there. Headless callers (MCP gateway, A2A, app-as-tool) build their messages
+ * there. Headless callers (MCP gateway, A2A) build their messages
  * themselves, so without this the template and every declared variable were
  * silently dropped and the model saw only the raw message.
  */
@@ -294,6 +325,42 @@ function clientConnectedOf(persist, chatId) {
     }
   }
   return hasChatClient(chatId);
+}
+
+/**
+ * Whether a chat claimed for `runId` before its turn started is no longer
+ * claimed for it, or another turn is in flight on it: the turn then yields
+ * (`ChatService.runTurn`, `claimed`). Read right before the turn registers.
+ *
+ * @param {Object|null|undefined} repository
+ * @param {string} chatId
+ * @param {string} runId
+ * @returns {Promise<boolean>}
+ */
+async function claimLost(repository, chatId, runId) {
+  if (!repository) return false;
+  const current = await repository.getChat(chatId).catch(() => null);
+  return current?.activeRunId !== runId || hasActiveChatRequest(chatId);
+}
+
+/**
+ * The surface and client channel of a turn, for its metrics: a scheduled run
+ * is a `task`, a turn through the inference API, MCP or A2A is `api`, every
+ * other turn `chat`.
+ *
+ * @param {Object} params - `runTurn` parameters
+ * @returns {{surface: string, channel: string}}
+ */
+function turnSurfaceOf(params) {
+  const channel = currentClientChannel({
+    user: params?.user,
+    platform: configCache.getPlatform?.()
+  });
+  if (params?.trigger?.type === 'schedule') return { surface: 'task', channel };
+  if (channel === 'openai_proxy' || channel === 'mcp' || channel === 'a2a') {
+    return { surface: 'api', channel };
+  }
+  return { surface: 'chat', channel };
 }
 
 class ChatService {
@@ -437,6 +504,30 @@ class ChatService {
     }
   }
 
+  /**
+   * The answer of a turn the chat was claimed for that yielded to a newer turn
+   * (`runTurn`, `claimed`).
+   *
+   * @param {string} chatId
+   * @param {string} runId
+   * @returns {Object}
+   */
+  _yieldedTurn(chatId, runId) {
+    logger.info('Next turn made of messages sent while answering yields to a newer turn', {
+      component: COMPONENT,
+      chatId,
+      runId
+    });
+    return {
+      runId,
+      status: 'superseded',
+      superseded: true,
+      content: '',
+      finishReason: 'aborted',
+      knowledgeSources: []
+    };
+  }
+
   _endLedgerRun(
     runId,
     {
@@ -501,6 +592,36 @@ class ChatService {
   }
 
   // ── the turn ───────────────────────────────────────────────────────────
+
+  /**
+   * Run one chat turn inside its trace span (`invoke_agent {app.id}`): every
+   * model call, tool call and outbound request of the turn becomes its child.
+   * See {@link ChatService#_runTurnTraced} for the parameters and result.
+   *
+   * @param {Object} params - As for `_runTurnTraced`
+   * @returns {Promise<Object>} The turn result
+   */
+  async runTurn(params) {
+    const span = startTurnSpan({
+      appId: params?.prep?.app?.id,
+      modelId: params?.prep?.model?.id,
+      chatId: params?.chatId,
+      userId: params?.user?.id,
+      trigger: params?.trigger?.type,
+      streaming: params?.streaming !== false,
+      ...turnSurfaceOf(params)
+    });
+    try {
+      const result = await span.run(() => this._runTurnTraced(params));
+      endTurnSpan(span, result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
 
   /**
    * Run one chat turn.
@@ -586,10 +707,20 @@ class ChatService {
    * @param {boolean} [params.promptResent] - The next turn resends this turn's prompt as it
    *   is (whole history, nothing left out, no context only this turn carries): only then is
    *   the stored context one a next turn can start from.
+   * @param {boolean} [params.startsLeftover=false] - The caller starts the messages the person
+   *   sent into this answer and the answer did not read as the next turn of a kept chat
+   *   (the chat route does, `chatTurnStart.js`): the chat is claimed for that turn when this
+   *   one lets go of it, and the result names it (`leftover`). Otherwise they are dropped.
+   * @param {boolean} [params.claimed=false] - The chat was claimed for `runId` before this
+   *   turn started (a next turn made of an answer's leftover, `chatTurnStart.js`). The turn
+   *   then yields to any newer one: it runs only while that claim holds and no other turn
+   *   is in flight on the chat, checked before it would supersede anything and again under
+   *   the chat lock when its question is stored. A turn that yields stores nothing and
+   *   answers `{ status: 'superseded', superseded: true }`.
    * @returns {Promise<Object>} `{ runId, status, content, finishReason, usage, messages, knowledgeSources,
-   *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal? }`
+   *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal?, leftover? }`
    */
-  async runTurn({
+  async _runTurnTraced({
     prep,
     chatId,
     messageId,
@@ -616,7 +747,9 @@ class ChatService {
     clientTimezone = null,
     outputId = undefined,
     priorContext = null,
-    promptResent = false
+    promptResent = false,
+    startsLeftover = false,
+    claimed = false
   }) {
     const {
       app,
@@ -673,6 +806,15 @@ class ChatService {
       }
     }
 
+    // A turn the chat was claimed for already never supersedes a newer one: a
+    // message the person sent while it was being prepared wins. Checked right
+    // before the turn registers, with nothing awaited in between, so a newer
+    // turn on this worker either registered first (this one yields) or comes
+    // after and supersedes this one.
+    if (claimed && (await claimLost(persistence?.repository, chatId, runId))) {
+      return this._yieldedTurn(chatId, runId);
+    }
+
     const controller = new AbortController();
     const trackRequest = !!chatId && (streaming || !!persistence?.repository);
     if (trackRequest) {
@@ -722,6 +864,12 @@ class ChatService {
         : [];
     // What the run used before the pause: its end counts the whole turn.
     const carriedUsage = continued?.paused?.data?.usage || null;
+    // The messages the person sent into this answer that it did not read: they
+    // become the next turn, or are dropped, when the turn lets go of the chat.
+    const leftover = createLeftover({
+      runId,
+      startsNextTurn: startsLeftover === true && Boolean(persistence?.repository)
+    });
 
     // The turn's SSE v2 emitter (chat stream id = chatId, run id = this turn).
     // A caller with its own consumer (the inference API turning frames into
@@ -802,10 +950,27 @@ class ChatService {
         projects: persist.projects,
         projectId: persist.projectId,
         origin: persist.origin,
-        temporary: persist.temporary === true
+        temporary: persist.temporary === true,
+        onlyWhileClaimed: claimed === true
       });
       const { refusal } = settled;
       chatStored = settled.chatStored === true;
+      // Claimed for this turn before it started, and taken by a newer turn on
+      // another worker since: nothing of it was stored, and nothing was told
+      // (`run/started` comes after this), so the newer turn's stream stays its own.
+      if (settled.superseded) {
+        discardRunActivity(runId);
+        this._endLedgerRun(runId, {
+          status: 'aborted',
+          finishReason: 'aborted',
+          usage: carriedUsage,
+          cause: abortCause('superseded', { via: 'ChatService.runTurn' }),
+          startedAt
+        });
+        if (stream !== NO_STREAM) unbindStreamRun(chatId, runId);
+        if (activeRequests.get(chatId) === controller) activeRequests.delete(chatId);
+        return this._yieldedTurn(chatId, runId);
+      }
       // The chat's container changed under this turn (a first turn that
       // raced it opened the chat in another project): nothing of it was
       // stored, and it ends here, before the model is called.
@@ -993,7 +1158,14 @@ class ChatService {
       ),
       imageLiftSeam,
       ...(outputSeam ? [outputSeam] : []),
-      turnSeam
+      turnSeam,
+      // A message the person sent into the answer, read at a step: told and stored.
+      chatSteerSeam({
+        chatId,
+        runId,
+        stream,
+        repository: chatStored ? persist.repository : null
+      })
     ];
 
     const pageReads = createPageReadGate(resolveMaxPageReads(app));
@@ -1085,9 +1257,9 @@ class ChatService {
                 }
               : {})
           },
-          // Chat tools have side effects and the client renders tool frames in
-          // order — run one call at a time.
-          tools: { parallel: false, choice: app.toolChoice },
+          // Chat tools have side effects — one call at a time, except the
+          // trusted reads of a step when the feature is on (`chatToolPolicies`).
+          tools: chatToolPolicies({ app, model }),
           context: chatContextPolicies(model)
         },
         summaryModel: chatCompactionModel({ model, user }),
@@ -1279,7 +1451,8 @@ class ChatService {
           summary: outcome,
           clientConnected: clientConnectedOf(persist, chatId),
           message: persist.assistant,
-          runLog: this.runLog
+          runLog: this.runLog,
+          takeLeftover: leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
         // A named chat is easier to find again. After the answer is stored and
         // not awaited: the title never delays the turn, and it works the same
@@ -1296,6 +1469,9 @@ class ChatService {
           });
         }
       }
+      // A leftover the caller starts as the next turn (`chatTurnStart.js`).
+      const next = leftover.finish(persist ? 'superseded' : 'run_ended');
+      if (next) outcome.leftover = next;
       return outcome;
     } catch (error) {
       // The loop never throws for model or tool failures; this is a bug path.
@@ -1331,11 +1507,15 @@ class ChatService {
             errorInfo: { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' }
           },
           clientConnected: clientConnectedOf(persist, chatId),
-          runLog: this.runLog
+          runLog: this.runLog,
+          takeLeftover: leftover.takerFor('error')
         });
       }
       throw error;
     } finally {
+      // Whatever the turn did not settle above is dropped: a run that no
+      // longer held its chat was replaced by a newer message.
+      leftover.finish(persist ? 'superseded' : 'run_ended');
       if (stream !== NO_STREAM) unbindStreamRun(chatId, runId);
       if (trackRequest && activeRequests.get(chatId) === controller) {
         activeRequests.delete(chatId);
@@ -1922,11 +2102,46 @@ class ChatService {
     };
   }
 
-  // ── headless app invocation (app-as-tool gateway, MCP) ─────────────────
+  // ── headless app invocation (MCP, A2A) ─────────────────────────────────
 
   /**
-   * Run an app to completion without a client: the app-as-tool gateway and
-   * the MCP `tools/call` surface. Tools execute server-side; interactive tools
+   * Run an app as a sub-agent inside its trace span (`invoke_agent {app.id}`,
+   * `ihub.turn.kind=subagent`). See {@link ChatService#_invokeAppTraced}.
+   *
+   * @param {Object} opts - As for `_invokeAppTraced`
+   * @returns {Promise<Object>} The invocation result
+   */
+  async invokeAppInternal(opts) {
+    // MCP and A2A pass `turnSurface: 'api'`: their invocation is the client's
+    // turn. A caller that passes none records no turn of its own.
+    const turnSurface = opts?.turnSurface;
+    const span = startTurnSpan({
+      appId: opts?.appId,
+      chatId: opts?.chatId,
+      userId: opts?.user?.id,
+      trigger: 'agent',
+      streaming: false,
+      kind: 'subagent',
+      surface: turnSurface ?? 'agent',
+      channel: currentClientChannel({ user: opts?.user, platform: configCache.getPlatform?.() }),
+      metrics: turnSurface !== undefined
+    });
+    try {
+      const result = await span.run(() => this._invokeAppTraced(opts));
+      // A stopped invocation is returned as an error to its caller; the turn was aborted.
+      endTurnSpan(span, result?.aborted ? { ...result, status: 'aborted' } : result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
+   * Run an app to completion without a client: the MCP `tools/call` and
+   * A2A surfaces. Tools execute server-side; interactive tools
    * are refused (no user to answer); passthrough output becomes the answer.
    *
    * @param {Object} opts
@@ -1951,7 +2166,7 @@ class ChatService {
    *   produced (`{ id, name, mimeType, bytes, data }`, `data` base64) and `images` the pictures
    *   (`{ mimeType, data, name? }`)
    */
-  async invokeAppInternal({
+  async _invokeAppTraced({
     appId,
     user,
     messages = [],
@@ -2071,7 +2286,7 @@ class ChatService {
         toolExecution: 'server',
         policies: {
           budgets: { maxToolRounds: CHAT_MAX_TOOL_ROUNDS, maxWallClockMs },
-          tools: { parallel: false, choice: app.toolChoice },
+          tools: chatToolPolicies({ app, model }),
           context: chatContextPolicies(model)
         },
         summaryModel: chatCompactionModel({ model, user }),
@@ -2081,7 +2296,7 @@ class ChatService {
         timeoutMs,
         refs: { chatId, appId: app.id, userId: user?.id, executionId: parentRunId },
         seams: [
-          // Nobody can approve inside an app invoked as a tool, over MCP or
+          // Nobody can approve inside an app an agent calls, over MCP or
           // A2A: a gated call is refused with APPROVAL_REQUIRED_NO_USER (#2945).
           approvalSeam(
             chatApprovalOptions({
@@ -2139,6 +2354,7 @@ class ChatService {
         });
         return {
           status: 'error',
+          ...(result.status === 'aborted' ? { aborted: true } : {}),
           runId,
           error: {
             message: result.error?.message || `App invocation ${result.status}`,
@@ -2148,7 +2364,7 @@ class ChatService {
           toolCalls: collected.toolCalls
         };
       }
-      // One place for MCP, A2A and the app-as-tool gateway: the provenance of
+      // One place for MCP and A2A: the provenance of
       // the answer this invocation returns (null for an answer without text).
       const provenance = await recordTextOutput({
         text: result.content || '',

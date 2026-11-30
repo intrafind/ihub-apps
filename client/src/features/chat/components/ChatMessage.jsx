@@ -20,6 +20,7 @@ import {
 import CustomResponseRenderer from '../../../shared/components/CustomResponseRenderer';
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
+import McpElicitationCard from './McpElicitationCard';
 import GeneratedImage from './GeneratedImage';
 import AnswerSources, { CitedSources, ReadSources, hasAnswerResults } from './AnswerSources';
 import { findTrailingSourceList, resolveCitations } from '../../../../../shared/sources/index.js';
@@ -982,6 +983,14 @@ function ChatMessage({
             checkpoint={message.workflowCheckpoint.checkpoint}
           />
         )}
+        {/* A question an MCP server asked in the middle of a tool call */}
+        {!isUser && message.mcpElicitation?.interaction && (
+          <McpElicitationCard
+            key={message.mcpElicitation.interaction.id}
+            interaction={message.mcpElicitation.interaction}
+            runId={message.mcpElicitation.runId}
+          />
+        )}
         {/* Show just the question for answered clarifications (at top of bubble) */}
         {!isUser && message.clarification && message.clarificationAnswered && (
           <div className="flex items-start gap-2">
@@ -1036,8 +1045,14 @@ function ChatMessage({
         )}
         {/* Searches, sources and other tool calls behind the answer. Above it,
             like the thoughts, so it stays put while the answer streams. */}
-        {!isUser && toolActivity && (
-          <ToolActivity activity={toolActivity} loading={!!message.loading} />
+        {/* With the activity: the messages the person sent while the answer was
+            written, each a row at the step where it was read, live and reopened. */}
+        {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
+          <ToolActivity
+            activity={toolActivity}
+            loading={!!message.loading}
+            applied={message.appliedMessages}
+          />
         )}
         {/* Interactive MCP App views the answer's tool calls rendered. */}
         {!isUser && message.mcpApps?.length > 0 && (

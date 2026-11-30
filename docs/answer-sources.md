@@ -279,7 +279,7 @@ serves would offer actions that cannot work. A source with a `ref` is always pri
 ## On the wire, in the ledger, in storage
 
 - **Loop**: `ctx.addSources(frame)` merges into `ctx.sources`. `LoopResult.sources` is
-  `{ items, queries, supports }` for every loop caller: chat, workflows, agents, app-as-tool and
+  `{ items, queries, supports }` for every loop caller: chat, workflows, agents (with their app tools) and
   MCP `tools/call`. See [Agent Loop](agent-loop.md).
 - **SSE and ledger**: one event, `sources/added { step?, callId?, toolId?, items, queries?,
   supports?, scopes? }`. It is written to the run ledger, so a re-sync replays it. See [Streaming Events](streaming-events.md).
@@ -295,7 +295,8 @@ serves would offer actions that cannot work. A source with a `ref` is always pri
 
 | Source | Private |
 |---|---|
-| Web search results of the platform's own search (Brave, Staan, Qwant, provider-run search) | no |
+| Web search results of the platform's own search (Brave, Staan, provider-run search) | no |
+| Web search results of SearXNG (the instance may search an intranet) | yes |
 | Hits of an MCP or custom tool named after a search engine | yes; a custom tool's `sources` declaration can say `"public": true` |
 | A page only the page reader read | yes (the reader can reach intranet hosts on the SSL whitelist) |
 | iFinder and iAssistant documents | yes |

@@ -111,8 +111,8 @@ const websearchSchema = z
     // native search where the model runs it.
     required: z.boolean().optional().prefault(false),
     // The engine: `auto` (the first engine the user may use: Brave, Staan,
-    // Qwant, then any other installation of type `web-search` by id) or the
-    // id of an engine installation (`brave`, `staan`, `qwant`, a third-party
+    // SearXNG, then any other installation of type `web-search` by id) or the
+    // id of an engine installation (`brave`, `staan`, `searxng`, a third-party
     // engine's id). A named engine that is not available means no tool-based
     // search; it never falls back to another one.
     provider: zSafeId.min(1).max(64).optional().prefault('auto'),
@@ -685,9 +685,6 @@ const baseAppConfigSchema = z.object({
     })
     .strict()
     .optional(),
-  // Other app ids this app may invoke as synthetic `app__<id>` tools
-  // (requires the `appAsTool` platform feature; see appToolsGateway).
-  apps: z.array(z.string()).optional(),
   skills: z.array(z.string()).optional(),
   skillSettings: z
     .object({
@@ -714,7 +711,9 @@ const baseAppConfigSchema = z.object({
   // Per-app override of `platform.uploads` (chat and task file storage).
   uploads: z
     .object({
-      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional()
+      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional(),
+      // Read images and scanned PDFs of this app's chats as text (`platform.ocr`).
+      recognizeText: z.boolean().optional()
     })
     .optional(),
   outputSchema: z.union([z.object({}).passthrough(), z.string()]).optional(),

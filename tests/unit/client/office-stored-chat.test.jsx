@@ -201,7 +201,10 @@ describe('useStoredChatHydration', () => {
     await flush();
 
     expect(mockFetchChat).toHaveBeenCalledWith('c1');
-    expect(chat.loadServerMessages).toHaveBeenCalledWith(stored, { preserveLocal: true });
+    expect(chat.loadServerMessages).toHaveBeenCalledWith(stored, {
+      preserveLocal: true,
+      activeRunId: null
+    });
     expect(result.current).toEqual({
       chatSettings: { websearchEnabled: true, modelId: 'gpt' },
       chatVariables: { tone: 'formal' }
@@ -271,7 +274,10 @@ describe('useStoredChatHydration', () => {
     resolveFirst({ chat: { id: 'c1' }, messages: [{ id: 'old', role: 'user', content: 'x' }] });
     await flush();
     expect(chat.loadServerMessages).toHaveBeenCalledTimes(1);
-    expect(chat.loadServerMessages).toHaveBeenCalledWith([], { preserveLocal: true });
+    expect(chat.loadServerMessages).toHaveBeenCalledWith([], {
+      preserveLocal: true,
+      activeRunId: null
+    });
   });
 
   test('a finished turn refreshes the chat list', () => {

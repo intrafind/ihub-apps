@@ -11,3 +11,219 @@ The documentation named only bearer tokens.
 **Before upgrading:** In **Admin → Models → Output marking**, look at the detector credential of
 the models whose key iHub holds. Replace one of another type with a bearer credential holding
 the same token, or with an OAuth2 client.
+
+## Only the Chat Owner Can Send a Message to a Running Answer or Answer Its Approvals
+
+A message into a running answer, the answer to an approval or to a question, and a rating are
+now the owner's alone. Until now every admin could do all of this in another user's run, and
+anyone who held the id of an anonymous visitor's run could do it there. An approved call runs
+with the owner's rights, so nobody else gives the approval.
+
+- **Admins** still read every run and can stop or delete it; a stop or a delete of somebody
+  else's run through `/api/runs` is now written to the audit log (Admin → Audit Log, resource
+  `run`), and the entry of a stop says whether anything was still running. An admin can no
+  longer answer an approval or a question of another user's run, rate its answers or send a
+  message into it. Unchanged: approvals that name an approver group (the group's members and
+  admins answer them), and the approvals and questions of agent runs and of workflow runs a
+  trigger started, which run under an identity of their own and are answered by admins as before.
+- **Admin → Agents → Pending Approvals & Questions** still lists every pending approval and
+  question. An entry of a run a user started that names no approver group can now only be read
+  there: the user who started the run answers it, and an admin who tries gets
+  `403 FORBIDDEN`. The page says so above the list; it does not mark the single entries yet.
+- **Not changed, and not audited:** cancelling, restarting or deleting a workflow run from the
+  workflow run pages (`/api/workflows/executions/...`) and cancelling or resuming an agent run
+  from the agent run pages (`/api/agents/runs/...`). These routes keep their own check: an admin
+  can still do this to another user's run, and no audit entry is written.
+- **Anonymous visitors**: a run started without sign-in is stopped, deleted, rated and answered
+  only from the browser session that started its chat (the guest cookie). The run id alone
+  still reads the run and nothing more.
+- **Agent runs** take no message while they run: they run under the agent's own identity, and
+  only an owner sends one. The person who triggered the run reads, stops and answers it as before.
+- **API**: `POST /api/runs/{runId}/human-events` with `kind: "steer"` answers
+  `403 RUN_STEER_FORBIDDEN` to anyone but the owner, `409 RUN_NOT_ACTIVE` while the run waits for
+  an approval (the approval stays pending), and `429 RATE_LIMITED` after 30 messages of one caller
+  in a minute. `POST /api/runs/{runId}/interactions/{id}/answer` answers `403 FORBIDDEN` to an
+  admin who is not the owner. There is no setting that restores the old behaviour.
+
+**Before upgrading:** If admins or a script answer approvals or questions of other users' runs
+through the API (a workflow a user started, a scheduled task of a user), have the owner answer
+them. A script that stops an anonymous visitor's run with the run id alone needs an admin
+sign-in now.
+
+## Qwant Is No Longer a Web Search Engine
+
+Qwant blocks requests from most data-centre IP addresses, so it rarely answered. iHub now ships two
+web search engines: **Brave Search** and **Staan**. Both need an API key.
+
+Migration V264 runs on the first start and changes what refers to Qwant:
+
+- The installation of `com.intrafind/qwant-search` (`qwant`) is removed from **Admin →
+  Integrations**.
+- Apps with `websearch.provider: "qwant"` are set to `auto`: the first engine the user may use
+  (Brave, then Staan, then any third-party engine).
+- Grants of `qwant` or `com.intrafind/qwant-search` are removed from the groups. The grant "All web
+  search engines" (`type:web-search`) is not touched.
+
+Nothing replaces it. If an install used Qwant, **install and configure Brave Search or Staan** under
+**Admin → Integrations → Catalog → Web search**. Until then an app with web search on searches only
+on models with native search (Google, OpenAI, Anthropic).
+
+Also gone:
+
+- The environment variables `QWANT_SEARCH_ENDPOINT` and `QWANT_SEARCH_USER_AGENT`.
+- The tool id `qwantSearch`.
+- The `blocked` result and its `blockedBy` field of the web search connection test; they only
+  reported Qwant's bot protection.
+
+## Projects Keep the Original of an Uploaded File
+
+A file uploaded to a project is now kept next to its extracted text, encrypted the same way, so it
+can be downloaded again and handed to an app as the file it was. Until now a project kept only the
+text. Projects follow the setting chat uploads already use, **Admin → Chat history → Uploaded
+files → What the server keeps** (`platform.uploads.storageMode`), which is `original_and_text` by
+default.
+
+- Project storage grows by the size of the uploaded files from now on. Documents uploaded before the
+  upgrade stay text only.
+- An app's own upload setting does not apply to projects; only the installation's does.
+- A project keeps an original as long as the document. `originalRetentionDays` applies to chats only.
+- Editing a document's text removes its original.
+
+**Before upgrading:** if your installation must keep no original files (for example because your
+compliance statement says so), set **What the server keeps** to "Only the text" (`server_text_only`).
+That applies to chat uploads too.
+
+## MCP: Approvals on the Gateway, Stricter Sign-In Discovery
+
+iHub's MCP support moves to version 2 of the MCP SDK. Two behaviors change.
+
+- **Approval-gated tools can run through the MCP gateway.** Until now the gateway refused every
+  tool whose approval mode needs a person. It now asks the person through their MCP client and
+  runs the call once they approve. A client that cannot ask still gets the refusal. What the
+  person sees is up to the client, and a client can be set up to answer on its own.
+- **Per-user sign-in checks the authorization server's metadata.** For an MCP server with
+  per-user OAuth, metadata whose `issuer` does not match the address it was fetched from is
+  refused (RFC 8414), and the user cannot sign in to that server.
+
+**Before upgrading:** if MCP clients should not run an approval-gated action at all, switch the
+action off on the installation, or take the integration out of the grants of the groups (or OAuth
+clients) that use the gateway, instead of relying on the gateway's refusal. If users cannot sign
+in to a per-user OAuth MCP server after the upgrade, ask its operator to fix the `issuer` in the
+authorization server's metadata.
+
+## Document Templates Take Their Design From the Word and PowerPoint Files
+
+A document template now holds a name, the company name, the brand colours (read from the Word and
+PowerPoint files unless set), the margins of PDFs and the fields of its Word template. The design
+itself lives in the company's Word and PowerPoint templates, so the settings that described it a
+second time are gone.
+
+- **Gone from a template:** the logo, the heading and body fonts and the font size, uploaded font
+  files, page size, orientation, margins of Word and PowerPoint, header, footer, page numbers, logo
+  position, the PDF base design (`default`, `professional`, `minimal`), both letterhead PDFs, the
+  PowerPoint layout choices, extra text slots, footer text, slide numbers and slide format.
+  Fonts are read from the themes of the files and cannot be edited.
+- **PDFs** are still made by iHub's own PDF engine, not from the Word file: they follow the brand
+  colours, the Word template's page and margins, and carry a footer with the company name and
+  "Page X of Y". They no longer print a letterhead or a logo.
+- **PowerPoint** finds its layouts by itself; a text slot is a placeholder named like `Kicker` or
+  `Lead`. Footer text comes from the model and slide numbers from the layout's placeholders.
+- **The chat export** keeps its built-in `default`, `professional` and `minimal` designs for
+  installations without a template; a document template no longer chooses one of them.
+- **Migration:** on the first start, every `contents/document-templates/<id>/template.json` is
+  rewritten (a margin set under `document.margins` moves to `pdf.margins`), the logo, font and
+  letterhead files are deleted, and the `{{placeholders}}` of the Word template become fields. The
+  names that do not fit in the 50 fields a template may have are written to the server log.
+  Template files with the removed settings are refused afterwards.
+
+**Before upgrading:** put the logo and the letterhead of your documents into the Word template (the
+first-page header) and the PowerPoint template (master and layouts), and check what the Word
+template's page setup gives your PDFs. The migration deletes the logo, font and letterhead files of
+your templates: keep copies of them if you still need them.
+
+
+## Telemetry: Users Are Pseudonymised on Spans, Content Capture Has a New Format
+
+Telemetry spans no longer name the user in clear text, and captured prompts and answers use the
+current OpenTelemetry format. Dashboards, trace queries or collector rules built on the old
+attribute names need updating.
+
+- The LLM span carries `user.hash`, a keyed hash of the user, instead of `user.id`. The new
+  setting `telemetry.spans.userIdMode` (**Admin → Telemetry → User on spans**) chooses
+  `pseudonymised` (default), `off` or `clear`; only `clear` exports `user.id`. `user.groups` is no
+  longer exported. `gen_ai.conversation.id` is hashed unless the mode is `clear`.
+- Captured content moves from the `gen_ai.content.prompt` / `gen_ai.content.completion` events to
+  the span attributes `gen_ai.input.messages` / `gen_ai.output.messages`. It is redacted (e-mail
+  addresses, phone numbers, IBANs, keys) and capped at 4096 characters whatever
+  `events.maxEventSize` says; a larger stored value is lowered to 4096. The `gen_ai.choice` event
+  is gone.
+- `telemetry.autoInstrumentation` now instruments HTTP, `fetch` and Express only. DNS, network
+  socket and file-system spans are no longer produced, URLs are exported without query string,
+  inbound spans without the caller's IP address, and winston no longer sends log records.
+- In Prometheus mode every series carries a `cluster_worker_id` label, and `service.instance.id`
+  is `<host>-w<worker>` instead of a random id per process.
+- `process.runtime.nodejs.event_loop.delay` is gone; use `nodejs.eventloop.delay.*` (with
+  percentiles) and `nodejs.eventloop.utilization` instead.
+- `process.runtime.nodejs.memory.usage` is `process.memory.usage` (resident set size); heap
+  figures are `v8js.memory.heap.*`.
+- `gen_ai.provider.name` uses the semantic-convention values: `gcp.gemini` for Google,
+  `aws.bedrock` for Bedrock, `openai` for the OpenAI Responses API.
+- The resource attribute `deployment.environment` is `deployment.environment.name`; the
+  migration renames it in `telemetry.resource`.
+- A new installation binds the Prometheus endpoint to `127.0.0.1` instead of `0.0.0.0`;
+  existing configurations keep their value.
+- A missing or unknown `telemetry.provider` exports nothing (with a warning) instead of writing
+  spans and metrics to the container log.
+- `ihub.auth.events` reports an unknown `auth.provider` or `auth.event` as `other`.
+
+**Before upgrading:**
+
+- Queries on `user.id`: switch them to `user.hash`, or set `userIdMode` to `clear` where your
+  works agreement allows it. `clear` brings back `user.id` only.
+- Queries on the `gen_ai.content.*` events: switch them to `gen_ai.input.messages` /
+  `gen_ai.output.messages`, whatever the `userIdMode`.
+- Queries on `user.groups`: there is no replacement on spans; group-level analysis needs the
+  usage reports or the audit log instead.
+- Aggregate Prometheus series across workers with `sum` (or `max` for the active-user gauges).
+
+## Telemetry: LLM Metrics Use the OpenTelemetry Inference Names
+
+The LLM call metrics follow the current OpenTelemetry GenAI semantic conventions
+(`semantic-conventions-genai` v0.1.0), which name them after the inference operation. Dashboards
+and alerts built on the old names show no data until they are updated.
+
+| Before | Now |
+| --- | --- |
+| `gen_ai.client.operation.duration` | `gen_ai.client.inference.duration` |
+| `gen_ai.client.token.usage` with `gen_ai.token.type` `input` / `output` | `gen_ai.client.inference.usage.input_tokens` / `.output_tokens` (counters, for totals) and `gen_ai.client.inference.operation.input_tokens` / `.output_tokens` (histograms, per call) |
+| `gen_ai.client.token.usage` with `cache_read` / `cache_write` / `reasoning` | `gen_ai.client.inference.usage.cache_read.input_tokens`, `.cache_write.input_tokens`, `.reasoning.output_tokens` |
+
+- The duration histogram uses the buckets of the conventions, up to 60 seconds.
+- A failed call now also records its tokens (`0`) with `error.type`, so failures show in the
+  per-call token histograms.
+
+**Before upgrading:** Replace the old metric names in your dashboards, alerts and recording rules
+as shown above; in Prometheus, `gen_ai_client_token_usage_sum{gen_ai_token_type="input"}` becomes
+`gen_ai_client_inference_usage_input_tokens_total`. The dashboards and alerts shipped in
+`docs/observability/` already use the new names.
+
+## Apps Can No Longer Be Called as Tools by the Model
+
+The model can no longer hand a question to another app as a tool (`app__<appId>`, the "concierge"
+pattern), neither in a chat nor in an Agent Factory run. The **Apps as Tools** section of the app
+editor, the apps field of the agent editor and the preview feature **App-as-Tool** (Admin →
+Features) are gone.
+
+- On upgrade, a migration removes the feature setting and the list of apps (`apps`) from every
+  app. Nothing replaces the list: the app answers on its own from then on. This also holds when
+  the app is called over MCP or A2A.
+- An app that listed `appAsTool` under `requiredFeatures` loses that entry. If App-as-Tool was off,
+  the migration also disables the app, so it stays hidden as before; enable it again under
+  Admin → Apps if you want users to see it.
+- Agent profiles keep their `apps` list, but it is ignored: no app is offered to the agent.
+- Unchanged: MCP and A2A clients (Microsoft 365 Copilot among them) still call apps as
+  `app__<appId>`.
+
+**Before upgrading:** Check which apps list other apps under **Apps as Tools**, and which agent
+profiles list apps. To let one request use several apps, build a workflow and assign it to the
+app, or let an external client reach the apps through the MCP gateway.

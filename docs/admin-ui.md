@@ -256,7 +256,7 @@ the **Jump to section** list: choose a group and press **Go**.
 | **Basics** | Name, short description (`description`), icon, color, category. **More details**: app type (`type`) and **Position in the app list** (`order`). |
 | **Instructions and inputs** | **Instructions** (`system`), **Hint in the message box** (`messagePlaceholder`), **Message template** (`prompt`), **Input fields** (`variables`), **Conversation starters** (`starterPrompts`). |
 | **Model** | **AI model** (`preferredModel`; empty means the standard model), **Allowed models**, **Answer format** (`preferredOutputFormat`). Token limits come from the model, not from the app. |
-| **Knowledge and tools** | Web search, **Connected systems** (`integrations`), tools, workflows, apps as tools, skills and projects. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)). |
+| **Knowledge and tools** | Web search, **Connected systems** (`integrations`), tools, workflows, skills and projects. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)). |
 | **Chat features** | Upload, Magic Prompt, export, document template, compare mode, feedback, AI notice, usage guide, and **Chat behavior**: **Auto-start conversation** and **Ephemeral chat**. |
 | **Input and voice** | Single-line or multi-line input and the microphone. |
 | **What users can change** | The settings users may change in the chat (`settings`). |
@@ -321,8 +321,7 @@ answer as for an app that does not exist.
 - If the panel says **Your groups cannot use this app yet**, none of your groups may use the
   app. **Who can use this app** opens the group where you grant access. The panel shows the same
   message when a feature or a connected system the app requires is switched off.
-- Only the chat runs the app. Scheduled tasks, apps used as tools, workflows and the inference
-  API treat it as not existing until it is published.
+- Only the chat runs the app. Scheduled tasks, workflows, the inference API, MCP and A2A treat it as not existing until it is published.
 - A few parts of the chat behave differently than after publishing: read-aloud uses the voices
   of the model, not those set for the app; an export uses the default export settings; an
   `@workflow` mention is refused; and the view of an MCP App tool does not open.
@@ -367,7 +366,7 @@ Models define which AI providers and specific model versions are available on yo
 
 **Timeouts for all providers** (a summary line above the list; **Edit** opens it) sets the two transport ceilings for every model: the **connect timeout** (longest wait for the provider's response headers, 30 s) and the **stream idle timeout** (longest silence between two chunks of a running stream, 60 s). Raise the idle timeout for thinking models that reason silently for a while. A change applies to the next request, no restart. Open a provider to give all of its models their own values (empty = use the installation value); a model's own value in **Models → Edit** still wins. `0` turns a ceiling off. See [Stream deadlines](llm-client.md#tuning-the-ceilings).
 
-The web search engines (Brave, Staan, Qwant) are not providers: each is an integration of its own under **Integrations → Web search**, installed only when wanted. Brave and Staan reference their API key as a **secret** credential from **Integrations → Credentials** (the environment variables `BRAVE_SEARCH_API_KEY` / `STAAN_API_KEY` apply when no credential is referenced); the groups decide who may use an engine, and its **Test** runs one live search. Apps with web search on search natively on Google, OpenAI and Anthropic models without any engine. See [Web Tools](web-tools.md#api-key-setup).
+The web search engines (Brave, Staan, SearXNG) are not providers: each is an integration of its own under **Integrations → Web search**, installed only when wanted. Brave and Staan reference their API key as a **secret** credential from **Integrations → Credentials** (the environment variables `BRAVE_SEARCH_API_KEY` / `STAAN_API_KEY` apply when no credential is referenced); the groups decide who may use an engine, and its **Test** runs one live search. Apps with web search on search natively on Google, OpenAI and Anthropic models without any engine. See [Web Tools](web-tools.md#api-key-setup).
 
 ![Provider credentials with status and linked models](assets/screenshots/admin-providers.png)
 

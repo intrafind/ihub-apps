@@ -277,7 +277,15 @@ export const messageUserData = z.object({
     )
     .optional(),
   /** Set when this user message was injected by the system (wrap-up nudge, steer). */
-  synthetic: z.enum(['nudge', 'steer', 'system']).optional()
+  synthetic: z.enum(['nudge', 'steer', 'system']).optional(),
+  /** A message the person sent into the running answer: its id, as the route minted it. */
+  steerId: z.string().optional(),
+  /** ... what the person wrote (`content` is the message as the model read it). */
+  text: z.string().optional(),
+  /** ... who sent it, in the run's identity mode. */
+  by: z.string().nullable().optional(),
+  /** ... when it was sent. */
+  at: z.string().optional()
 });
 
 export const messageAssistantData = z.object({
@@ -317,7 +325,14 @@ export const toolCallData = z.object({
   argsRepaired: z.boolean().optional(),
   /** Execution class decided by the segment planner. */
   execution: z.enum(['server', 'caller', 'clarification', 'passthrough']).prefault('server'),
-  parallelGroup: z.number().int().nonnegative().optional()
+  /** The batch of the step the call ran in (`segmentPlanner`); every call has one. */
+  parallelGroup: z.number().int().nonnegative().optional(),
+  /**
+   * The call's place in the model's order of the step. Only on a call that
+   * shared its batch with another one: it is what tells a batch of several
+   * calls from a call that ran alone, and what orders their rows.
+   */
+  callIndex: z.number().int().nonnegative().optional()
 });
 
 /**

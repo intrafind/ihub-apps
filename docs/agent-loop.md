@@ -8,8 +8,8 @@ type: reference
 
 Every tool-using model turn in the server runs through `AgentLoop`
 (`server/services/loop/AgentLoop.js`): workflow prompt/agent nodes, the
-tool-enabled verifier, chat (`ChatService`), the app-as-tool gateway and the
-MCP `tools/call` surface. There is no second loop: a loop behaviour is
+tool-enabled verifier, chat (`ChatService`) and the headless app runs of the
+MCP `tools/call` and A2A surfaces. There is no second loop: a loop behaviour is
 implemented once, tested once (`server/tests/loop/agentLoop.test.js`) and every
 caller gets it.
 
@@ -53,7 +53,7 @@ const result = await agentLoop.run({
   kind: 'workflow',         // chat | workflow | agent | subagent | inference | utility
   model,                    // resolved model object (see llmClient.resolveModel)
   messages,                 // starting transcript, system message first
-  tools,                    // ToolSpec[]: { id, description, parameters, readOnly?, interactive?, passthrough? }
+  tools,                    // ToolSpec[]: { id, description, parameters, sideEffect?, readOnly?, interactive?, passthrough? }
   toolExecution: 'server',  // 'caller' hands tool calls back instead of executing them
   policies: { budgets, tools, context, interactions, approval },
   options: { maxTokens, responseSchema, nativeWebSearch, thinking… },
@@ -81,7 +81,8 @@ defaults.
 | `budgets.maxWallClockMs`          | —       | Wall-clock deadline for the invocation, enforced as an abort signal: it cuts the in-flight model call or tool short (a tool that ignores the signal is abandoned) |
 | `tools.maxRateLimitFailures`      | 2       | 429/503-style failures before a tool is withheld for the segment       |
 | `tools.maxConsecutiveFailures`    | 3       | Consecutive failures (any error) before a tool is withheld              |
-| `tools.parallel` / `maxParallel`  | true / 4 | Segment planner: read-only tools and non-overlapping calls run concurrently |
+| `tools.parallel` / `maxParallel`  | true / 4 | Segment planner: whether calls of one model step may run concurrently, and how many at once |
+| `tools.parallelMode`              | `targets` | Which calls may share a batch. `targets`: read-only tools (the stamped `readOnly`, a read by declaration), and calls whose arguments do not overlap. `readOnly`: only calls of tools that are a read by declaration (`isTrustedReadOnly`, see [Tool Approval](tool-approval.md#for-developers)), and only when every call of the step is one; any other call makes the step run one call at a time, in the model's order. A chat turn uses `readOnly` |
 | `tools.choice`                    | `auto`  | `required` makes the first model call of a turn call a tool; later calls are `auto`. See [Requiring a tool call](tool-calling.md#requiring-a-tool-call) |
 | `context.compactThresholdTokens`  | 16000   | Proactive compaction threshold (see [Context compaction](#context-compaction)) |
 | `context.strategy`                | `elide` | `elide`: old tool/assistant bodies collapse to previews (lossy). `digest`: old tool batches are condensed into a findings digest |
@@ -126,12 +127,14 @@ is an object with any of these hooks; register it for every run with
 | `onChunk(ctx, chunk)`           | Every streamed chunk (`chunk.toolCallProgress` is the early signal of a tool call whose arguments are still streaming) | Forward to a client |
 | `streamEnd(ctx, { outcome, result? })` | Once per model call, after the last chunk, before `stepEnd` and any tool: `outcome` is `completed` (with the accumulated `result`), `error` (the provider or a later hook failed) or `aborted` (Stop, the run's deadline). It also runs on the paths that never reach `stepEnd` (the loop returns from its `catch`) | Close what `preStep` / `onChunk` opened. A throw is logged, never raised |
 | `stepEnd(ctx, step)`            | After each model turn (`step.result`, `step.usage`, `step.toolCalls`) | Capture grounding metadata, telemetry            |
+| `mayTakeOver(ctx, info)`        | Before the calls of a step are grouped (`parallelMode: 'readOnly'`); synchronous, without effects | Return `true` when this seam's `preTool` may take the call over (hold it for an approval, put a question, end the turn). Such a call never runs beside another one. Every seam whose `preTool` can return `handled` has this hook |
 | `preTool(ctx, info)`            | Before a tool executes                                              | Return `{ handled, message, terminate }` to take the call over |
 | `postTool(ctx, info, outcome)`  | After a tool executed                                               | Rewrite `outcome.message`, lift images, add knowledge sources |
 | `onHallucinated(ctx, info)`     | Model called an unregistered tool                                   | Record for audit                                   |
 | `onCircuitBroken(ctx, info)`    | A tool was withheld                                                 | Record / notify                                    |
 | `onCompactionStart(ctx, info)`  | A findings digest is about to be written (`compactionId`, `tokensBefore`, `itemsSummarised`, `kinds`) | Tell the user (the summary call takes a while) |
 | `onCompaction(ctx, info)`       | Transcript was compacted: the fields of the ledger's `context/compaction` (`compactionId`, `trigger` (`proactive`, `overflow`, `retried_call`), `strategy`, `lossy`, `tokensBefore`, `tokensAfter`, `digest`, …) plus `freedTokens` and the new `messages` | Telemetry, rebase a context figure |
+| `onSteerApplied(ctx, info)`     | A message the person sent into the run was read, before the model call of its step (`info.id`, `info.step`, `info.text`, `info.by`, `info.at`) | Tell the reader and store it (the chat: `steer/applied` and a stored user message) |
 | `onAnswer(ctx, info)`           | The model answered without a tool call (`info.stepText` — this step's answer; `info.content` — the run's text so far; `info.canRetry`) | Return `{ handled, retry, error? }` to reject the answer: the loop appends it and the `retry` correction, and the model answers again (only while `canRetry`) |
 
 Built-in seams live in `server/services/loop/seams/`:
@@ -143,10 +146,19 @@ Built-in seams live in `server/services/loop/seams/`:
   message; a workflow or agent node pauses its execution on a question
   checkpoint and resumes the same step from the answer
   (`services/workflow/questionPause.js`).
-- Steer — a `steer` human event (`POST /api/runs/:runId/human-events`) is
-  queued for the run's loop (`services/loop/steering.js`) and appended before
-  the next model call as a `role: 'user'` message carrying the `[steer]` trust
-  marker; the ledger records it as `message/user { synthetic: 'steer' }`.
+- Steer — a `steer` human event of the run's owner (`POST /api/runs/:runId/human-events`) is
+  queued for the run's loop under the id the route minted (`services/loop/steering.js`) and
+  appended before the next model call as a `role: 'user'` message carrying the `[steer]` trust
+  marker; the ledger records it as `message/user { synthetic: 'steer', steerId, text, by }` and
+  the seams are told (`onSteerApplied`). The marker is rendered from the message's metadata
+  (`_origin: 'person'`, `_steerId`); the literal `[steer]` in a tool result is rewritten to
+  `(steer)` before the model reads it, and so is a workflow's answer to a question
+  (`questionPause.answeredToolContent`). A workflow answer carries `_steer` but no `_steerId`, so it
+  is never reported as a message of the person. A queued message can be removed until it is read
+  (`DELETE /api/runs/:runId/human-events/:id`); a `mode: 'afterwards'` message is not read at a
+  step, and what waits when the run ends is the leftover its surface sends as the next turn or
+  drops; a run that is not a chat turn drops it when its `run/end` is recorded (see
+  [Run ledger, Human events](run-ledger.md#human-events)).
 - `passthroughSeam` — `passthrough: true` tools stream their own answer to the
   user and end the turn.
 - `imageLiftSeam` — image payloads in tool results become `message.imageData`.
@@ -352,7 +364,7 @@ supplies `executeToolCall` as the tool executor. Node config knobs:
 | Node config                   | Maps to                                     |
 | ----------------------------- | ------------------------------------------- |
 | `maxIterations`               | `budgets.maxToolRounds` (else the agent profile's `budgets.maxToolRoundsPerNode`, else 10) |
-| `parallelToolCalls`           | `tools.parallel` (default **false** for workflow nodes — workflow tools mutate shared run state) |
+| `parallelToolCalls`           | `tools.parallel` (default **false** for workflow nodes — workflow tools mutate shared run state). The mode stays `targets`; the feature `parallelToolCalls` of chats does not apply to workflow nodes. In `targets`, "read-only" is the tool's stamped `readOnly`, which is a read by declaration (`isTrustedReadOnly`): a node that sets `true` batches two calls of iHub's own read tools (`read_memory` and `read_inbox`, for example) since they declare `read`, where it ran them one after the other before |
 | `maxRateLimitFailures`        | `tools.maxRateLimitFailures`                |
 | `maxConsecutiveToolFailures`  | `tools.maxConsecutiveFailures`              |
 | `toolChoice`                  | `tools.choice` (`auto` or `required`; default `auto`) |
@@ -372,8 +384,8 @@ they were never enforced; profiles that set `maxTokensPerRun` or
 `ChatService` (`server/services/chat/ChatService.js`) is the chat adapter:
 `prepareChatRequest()` resolves app, model, messages and tools through
 `RequestBuilder`; `runTurn()` runs one `kind: 'chat'` segment and projects it
-onto the chat SSE dialect; `invokeAppInternal()` runs an app headlessly for the
-app-as-tool gateway and MCP `tools/call`. There is no chat-specific model loop:
+onto the chat SSE dialect; `invokeAppInternal()` runs an app headlessly for
+MCP `tools/call` and A2A. There is no chat-specific model loop:
 budgets, tool execution, argument repair, compaction and abort handling are the
 loop's.
 
@@ -382,7 +394,7 @@ Chat policies:
 | Policy                   | Value                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------- |
 | `budgets.maxToolRounds`  | 50 (`CHAT_MAX_TOOL_ROUNDS`); the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
-| `tools.parallel`         | **false** — chat tools have side effects and the client renders tool events in order |
+| `tools.parallel`         | **false**: one call at a time. With the feature `parallelToolCalls` on and a model that does not opt out (`parallelToolCalls: false` in the model file): **true** with `parallelMode: 'readOnly'` and `maxParallel: 4` (`chatToolPolicies`), for a chat turn and for an app that a client runs over MCP or A2A. See [Read-only tool calls side by side](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
 | `tools.choice`           | the app's `toolChoice` (default `auto`) |
 | `budgets.maxWallClockMs` | headless invocations only (`invokeAppInternal`, default 180 s)                        |
 | `timeoutMs`              | hard timeout per model call (the chat route's `DEFAULT_TIMEOUT`)                      |
@@ -414,7 +426,7 @@ emits the run frames itself: `run/started`, `run/paused`, `stream/error`
 (payload from `chatErrors.describeChatError()`) and `run/ended`.
 
 **Headless mode.** `runTurn({ streaming: false })` — a POST without an open SSE
-connection — and `invokeAppInternal()` (app-as-tool gateway, MCP `tools/call`)
+connection — and `invokeAppInternal()` (MCP `tools/call`, A2A)
 register the question seam with `headless: true`: tools still execute, but
 nobody can answer a question, so `ask_user` gets a `NO_USER_AVAILABLE` error
 result instead of pausing the segment. The non-SSE POST answers with

@@ -3,6 +3,7 @@
 # Get started
 
 - [Core Concepts](concepts.md)
+- [Glossary](glossary.md)
 - [Installation](INSTALLATION.md)
 - [Getting Started](GETTING_STARTED.md)
 - [Admin UI](admin-ui.md)
@@ -108,6 +109,7 @@
 - [Multi-Server Deployment](multi-server-deployment.md)
 - [Logging](logging.md)
 - [Telemetry and Observability](telemetry.md)
+  - [Dashboards, Alerts and Collector Setup](observability/README.md)
 - [Update Signing](update-signing.md)
 - [Rate Limiting](rate-limiting.md)
 
@@ -153,10 +155,12 @@
 - [Agent Loop](agent-loop.md)
 - [Streaming Events](streaming-events.md)
 - [Run Ledger](run-ledger.md)
+- [Testing Runs](run-testing.md)
 - [Storage Providers](storage.md)
 - [Chat Persistence](chat-persistence.md)
 - [Artifacts](artifacts.md)
 - [API Guidelines](api-guidelines.md)
+- [Observability Guidelines](observability-guidelines.md)
 - [Configuration Migrations](configuration-migrations.md)
 - [Building an Integration](integration-development.md)
 - [Release Process](release-process.md)

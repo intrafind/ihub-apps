@@ -797,6 +797,18 @@
               "synthetic": {
                 "type": "string",
                 "enum": ["nudge", "steer", "system"]
+              },
+              "steerId": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "by": {
+                "type": ["string", "null"]
+              },
+              "at": {
+                "type": "string"
               }
             },
             "required": ["step", "content"],
@@ -1030,6 +1042,11 @@
                 "enum": ["server", "caller", "clarification", "passthrough"]
               },
               "parallelGroup": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "callIndex": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
@@ -1499,6 +1516,33 @@
                           }
                         },
                         "required": ["appId", "viewToolId", "serverId", "name"],
+                        "additionalProperties": false
+                      },
+                      "mcpElicitation": {
+                        "type": "object",
+                        "properties": {
+                          "serverId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "serverName": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "toolId": {
+                            "type": "string",
+                            "maxLength": 400
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["form", "url"]
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": ["serverId"],
                         "additionalProperties": false
                       },
                       "scheduledTaskId": {
@@ -2216,6 +2260,17 @@
               "rating": {
                 "type": ["number", "string"]
               },
+              "steerId": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["steer", "afterwards"]
+              },
+              "removed": {
+                "type": "boolean",
+                "const": true
+              },
               "by": {
                 "type": "string"
               },
@@ -2858,6 +2913,33 @@
             "required": ["appId", "viewToolId", "serverId", "name"],
             "additionalProperties": false
           },
+          "mcpElicitation": {
+            "type": "object",
+            "properties": {
+              "serverId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "serverName": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "toolId": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["form", "url"]
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": ["serverId"],
+            "additionalProperties": false
+          },
           "scheduledTaskId": {
             "type": "string"
           },
@@ -3031,6 +3113,17 @@
       "rating": {
         "type": ["number", "string"]
       },
+      "steerId": {
+        "type": "string"
+      },
+      "mode": {
+        "type": "string",
+        "enum": ["steer", "afterwards"]
+      },
+      "removed": {
+        "type": "boolean",
+        "const": true
+      },
       "by": {
         "type": "string"
       },
@@ -3194,6 +3287,10 @@
               "parallel": {
                 "type": "boolean"
               },
+              "parallelMode": {
+                "type": "string",
+                "enum": ["targets", "readOnly"]
+              },
               "maxParallel": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
@@ -3211,6 +3308,7 @@
               "maxRateLimitFailures",
               "maxConsecutiveFailures",
               "parallel",
+              "parallelMode",
               "maxParallel",
               "applyDefaults",
               "choice"
@@ -4061,6 +4159,33 @@
                   }
                 },
                 "required": ["appId", "viewToolId", "serverId", "name"],
+                "additionalProperties": false
+              },
+              "mcpElicitation": {
+                "type": "object",
+                "properties": {
+                  "serverId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "serverName": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "toolId": {
+                    "type": "string",
+                    "maxLength": 400
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["form", "url"]
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                },
+                "required": ["serverId"],
                 "additionalProperties": false
               },
               "scheduledTaskId": {
@@ -5261,6 +5386,16 @@
                 "type": "string",
                 "enum": ["server", "caller", "clarification", "passthrough"]
               },
+              "parallelGroup": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "callIndex": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "mcpApp": {
                 "type": "object",
                 "properties": {
@@ -6378,6 +6513,33 @@
                         "required": ["appId", "viewToolId", "serverId", "name"],
                         "additionalProperties": false
                       },
+                      "mcpElicitation": {
+                        "type": "object",
+                        "properties": {
+                          "serverId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "serverName": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "toolId": {
+                            "type": "string",
+                            "maxLength": 400
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["form", "url"]
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": ["serverId"],
+                        "additionalProperties": false
+                      },
                       "scheduledTaskId": {
                         "type": "string"
                       },
@@ -6743,6 +6905,180 @@
         },
         "required": ["v", "seq", "runId", "ts", "type", "data"],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "steer/queued"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["steer", "send_after"]
+              },
+              "text": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              }
+            },
+            "required": ["id", "kind", "text"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "steer/applied"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["steer", "send_after"]
+              },
+              "text": {
+                "type": "string"
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "nextRunId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "activityKind": {
+                "type": "string",
+                "const": "user_message"
+              }
+            },
+            "required": ["id", "kind", "text"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "steer/dropped"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["steer", "send_after"]
+              },
+              "text": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "expired",
+                  "queue_full",
+                  "removed",
+                  "run_paused",
+                  "run_stopped",
+                  "run_failed",
+                  "superseded",
+                  "temporary_chat",
+                  "run_ended",
+                  "not_started"
+                ]
+              }
+            },
+            "required": ["id", "kind", "text", "reason"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
       }
     ]
   },
@@ -6886,7 +7222,10 @@
     "interaction/raised",
     "interaction/answered",
     "progress/node",
-    "meta"
+    "meta",
+    "steer/queued",
+    "steer/applied",
+    "steer/dropped"
   ],
   "INTERACTION_KINDS": ["question", "approval", "review", "notify"]
 }

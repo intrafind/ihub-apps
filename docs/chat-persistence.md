@@ -838,7 +838,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 | Method & path            | Purpose                                                                    |
 | ------------------------ | -------------------------------------------------------------------------- |
 | `GET /api/chats`         | The caller's kept chats, most recent activity first. `?limit` (default 30, max 100) and `?cursor` |
-| `GET /api/chats/:chatId` | `{ chat, messages, version }` — the transcript, and clears `hasUnseenActivity` |
+| `GET /api/chats/:chatId` | `{ chat, messages, version }` — the transcript, and clears `hasUnseenActivity`. With the feature `steering` on also `pending` and `maySteer`, see [Messages for the running answer](#messages-for-the-running-answer) |
 | `GET /api/chats/:chatId/artifacts` | What this chat's turns produced, newest first, as descriptors |
 | `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one artifact, as its own media type |
 | `GET /api/chats/:chatId/artifacts/:artifactId/provenance` | What the provider embedded in a generated image (its Content Credentials); `404` when no record was kept |
@@ -862,6 +862,60 @@ and `PATCH { temporary: false }` answer `503` with
 tell "not configured" from "not found" and hide the history. Reading, the
 artifacts, `DELETE` and every other `PATCH` (rename, projects) answer as long as
 storage is up: they are what temporary chats need.
+
+## Messages for the running answer
+
+While an answer is written, its owner can send messages into it
+(`POST /api/runs/{runId}/human-events`, `kind: 'steer'`; see
+[Run ledger, Human events](run-ledger.md#human-events)). The chat stores and lists them like this:
+
+- **Read at a step.** A message the answer read is stored as a user message of the answer's run,
+  between its question and its answer: `{ role: 'user', content, steer: true, runId,
+  appliedAtStep, steerId, activityKind: 'user_message' }`. `activityKind` is the row the message
+  makes in the activity list at step `appliedAtStep`, decided by the server as in the live
+  `steer/applied` frame, so a reloaded chat draws the same row. It follows the chat's retention and deletion, an edit or a
+  regenerate before it removes it like any message, and later turns read it as the model read it
+  then, behind the `[steer]` marker. The chat page draws it inside the answer of its run, with
+  the caption "Sent while iHub was working", in the same place as live: a row of the answer's
+  activity list, before the first call of step `appliedAtStep` (`appliedMessages` of the answer,
+  built from the stored messages by `transformStoredMessages` in
+  `client/src/features/chat/hooks/useChatMessages.js`). To place it there, the stored activity of
+  an answer that read a message keeps the step of each call (`step` of a `toolActivity` item);
+  the activity of an answer that read none is stored as before, and a shared chat keeps that
+  step. A share never carries run ids: each message of a shared chat has `runKey` instead, a key
+  of that share's own per run, which is how its page places such a message inside its answer.
+  Such a message belongs to the first answer of its run stored after it; a run that paused
+  without an answer has none, and the message shows as a message of the person where it was
+  sent, unless that run still runs and the page replays it.
+- **Left over.** A message the answer did not read before it ended (one sent during its last model
+  call, every message sent with `mode: 'afterwards'`) becomes the next turn. The server takes it
+  where the answer lets go of the chat, under the chat lock and only while that answer still holds
+  the chat, and claims the chat for the next turn in the same write: of two server processes and
+  two requests exactly one has it, and the client never sends it again. Several steers the answer
+  did not read are one question; a send-afterwards message is a question of its own, and what was
+  queued behind it waits in the next turn, still removable under the run it was sent to. The next
+  turn runs with the chat's settings and is told on the chat's stream
+  (`GET /api/apps/{appId}/chat/{chatId}`), as a turn without a stream of its own. It never
+  replaces a newer message: when the person sent one while the next turn was being prepared, the
+  next turn yields (checked before it would replace anything and again under the chat lock when
+  its question is stored), and its messages are dropped with `superseded`.
+- **Dropped.** Nothing is started, and the client is told `steer/dropped` with the reason, when the
+  answer stopped for a question or an approval (`run_paused`), was stopped (`run_stopped`), failed
+  (`run_failed`), was replaced by a newer message (`superseded`), or ran in a temporary or guest
+  chat (`temporary_chat`): the server starts no turn of its own in a chat that ends when its reader
+  leaves. The frame carries the text, so the client can give it back to the person: the chat
+  page shows a notice with the text and **Copy to input**.
+- **Read model.** With the feature `steering` (Admin → Features, preview, off by default) on,
+  `GET /api/chats/:chatId` also answers `pending`, the messages that wait for the chat's running
+  answer, oldest first, each `{ id, runId, kind: 'steer' | 'send_after', text, labelKey, actions }`
+  (`runId` is the run the removal names: the one the message was sent to, also when it waits in
+  the next turn's run since; `actions` is `['remove']` for the owner and empty for anybody else who may read the chat, such
+  as an admin), and `maySteer`, true for the chat's owner. A client that attaches again rebuilds
+  what waits from `pending` alone. With the feature off neither field is sent; a client reads that
+  as nothing pending and `maySteer: false`. The run routes work either way.
+- **Lost on a restart.** The queue is held in the memory of the server process that runs the
+  answer. A restart of that process loses what waits; `pending` is empty afterwards and no frame
+  says so.
 
 ## What a turn produced
 
@@ -953,7 +1007,7 @@ therefore shows what the live one showed, in the same components.
   256 KiB in all, past which the full text of long arguments goes first.
 - **Shared chats** carry it without anything a call found or read with the
   owner's permissions — the reason a share keeps only public sources. Only the public
-  web searches (Brave, Qwant, Staan, a model's own web search) keep their hits;
+  web searches (Brave, Staan, a model's own web search) keep their hits;
   every other call keeps its name, query and status (`shareableActivity`),
   pages read by the page reader included, as it can reach intranet hosts on the
   SSL whitelist.
@@ -1043,6 +1097,25 @@ Temporary chats keep expiring either way.
   than two minutes ago. The liveness signals are those of one host: two
   installations sharing one store are not supported (see the filesystem
   provider below), and recovery would treat the other host's live runs as dead.
+- **A lost reply does not end a turn.** The request that sends a message is
+  answered when the turn ends. When the turn takes longer than the browser
+  waits for that reply (five minutes), or a reverse proxy answers 502 or 504
+  first, the reply is lost and the turn runs on. The browser asks
+  `GET /api/apps/:appId/chat/:chatId/status` and keeps reading the stream while
+  the server reports `processing: true`. A check that fails, or gets no answer
+  within 5 seconds, is repeated after 1, 2 and 4 seconds, so the search ends
+  after 27 seconds at the latest. A turn whose start the stream has already
+  shown is followed whatever the check says (`/status.processing` is per pod,
+  so without sticky sessions another pod may answer that nothing is running).
+  Otherwise, when the server says that nothing is running or all four checks
+  fail, the answer ends with the error of the lost reply: "Request timed out.
+  The operation may have taken longer than expected." after the browser's own
+  timeout, "A server error occurred. Please try again later." after a 502 or
+  504 (that text is English in every language). No path here sends a stop. With the feature
+  **Chat answers on one connection** (`chatPostStream`) the answer arrives on
+  the request that sent the message: there is no separate reply to lose, and
+  the browser sets no overall time limit on that connection, only a limit of
+  60 seconds without data (the server sends a heartbeat every 30).
 - **One in-flight turn per chat, still.** Starting a turn on a chat that is
   already producing aborts the first one. Two tabs on the same chat cannot
   corrupt the stored transcript, but they can cut each other off. The aborted

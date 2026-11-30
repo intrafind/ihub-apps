@@ -79,7 +79,6 @@ writeJson(featuresPath, {
   export: true,
   toolsService: true,
   agentFactory: true,
-  appAsTool: true,
   runLog: true,
   integrations: true,
   userApps: true

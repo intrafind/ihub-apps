@@ -13,7 +13,7 @@
  *     resolvePolicy(toolDef, ctx)  → { approval, sideEffect, sideEffectSource, dataFlow, approvalSource }
  *     isGranted(info, ctx, policy) → boolean   per-chat grant, task allowlist, the approved call
  *     raise(info, ctx, policy)     → interaction   omit when no person can answer here
- *     headless                     → no person can answer (inference API, app-as-tool, MCP, embeds)
+ *     headless                     → no person can answer (inference API, MCP, A2A, embeds)
  *     fallback                     → 'park' | 'deny' | 'fail'; default: `ctx.policies.interactions.headlessFallback`
  *     onRaised(interaction, info, ctx, payload)   projection of a pause (frames, logs)
  *     onDenied(info, ctx, payload)                projection of a refusal
@@ -205,6 +205,16 @@ export function approvalSeam({
 } = {}) {
   return {
     name: 'approval',
+    /**
+     * Whether a call of this tool may be held for a person: the policy this
+     * seam resolves asks for it. A grant ("allow for this chat") is not looked
+     * at, so a granted call still counts and runs alone.
+     */
+    mayTakeOver(ctx, info) {
+      const toolDef = info?.toolDef;
+      if (!toolDef || toolDef.interactive === true) return false;
+      return needsApproval(resolvePolicy(toolDef, ctx));
+    },
     async preTool(ctx, info) {
       const { toolDef, call } = info;
       // Unregistered tools are refused by the loop; interactive ones ask

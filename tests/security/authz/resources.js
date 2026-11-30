@@ -499,7 +499,13 @@ export const RESOURCES = [
         params: { runId: 'executionId' },
         data: { value: 'approve' }
       },
-      { route: 'POST /api/runs/:runId/human-events', data: { kind: 'stop' } }
+      { route: 'POST /api/runs/:runId/human-events', data: { kind: 'stop' } },
+      // Removing a queued message is the sender's own act on her run: an attacker
+      // is refused before the message id is looked at.
+      {
+        route: 'DELETE /api/runs/:runId/human-events/:id',
+        params: { id: 'fakeSteerId' }
+      }
     ]
   },
   {
@@ -617,7 +623,12 @@ export const RESOURCES = [
       },
       { route: 'GET /api/projects/:projectId/items/:itemId' },
       { route: 'PATCH /api/projects/:projectId/items/:itemId', data: { name: 'pwned.txt' } },
+      {
+        route: 'POST /api/projects/:projectId/items/_import',
+        multipart: { file: textFile('pwned.txt', 'pwned') }
+      },
       { route: 'GET /api/projects/:projectId/items/:itemId/text' },
+      { route: 'GET /api/projects/:projectId/items/:itemId/original' },
       { route: 'PUT /api/projects/:projectId/items/:itemId/text', data: { text: 'pwned' } },
       { route: 'POST /api/projects/:projectId/items/:itemId/_refresh', data: {} },
       { route: 'DELETE /api/projects/:projectId/items/:itemId' },
@@ -1159,6 +1170,7 @@ export const ADMIN_ONLY = [
 export const FIXED_IDS = {
   fakeArtifactId: FAKE_ARTIFACT_ID,
   fakeSha256: FAKE_SHA256,
+  fakeSteerId: 'c'.repeat(32),
   revision: '1',
   toolId: 'ask_user',
   artifactName: 'report.md',

@@ -5,6 +5,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import ChatMessage from './ChatMessage';
 import RunAnnouncer from './RunAnnouncer';
+import { AnnounceLabelContext } from '../announceLabel';
 import Icon from '../../../shared/components/Icon';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 
@@ -282,23 +283,25 @@ function MessageLog({
 }
 
 /**
- * A reusable component to display chat messages: the log, and beside it the
- * announcer that tells a screen reader what the turn is doing (#3534). The
- * announcer is a sibling of the log, not inside it: the activity list in the
- * log is silent, because a clock inside a live region is read every second,
- * and a live region inside another one is read as part of it. Every host (chat
- * page, embed, Office pane) gets both.
+ * A reusable component to display chat messages: the log, and the announcer
+ * that tells a screen reader what the turn is doing (#3534). The announcer
+ * speaks through the page's one live region (`AnnouncerProvider`, outside the
+ * log), not from inside the log: the activity list in the log is silent,
+ * because a clock inside a live region is read every second, and a live region
+ * inside another one is read as part of it. Every host (chat page, shared chat,
+ * Office pane, extension) mounts an `AnnouncerProvider`.
  *
  * @param {Object} props - see `MessageLog`; `messages` is also what the announcer follows
  * @param {string} [props.announceLabel] - said before each announcement, for a
- *   list that is shown beside others (compare mode), so a screen reader says which one
+ *   list that is shown beside others (compare mode), so a screen reader says which one;
+ *   the cards in the log that speak (approval, question) say it too
  */
 function ChatMessageList({ announceLabel, ...props }) {
   return (
-    <>
+    <AnnounceLabelContext.Provider value={announceLabel || ''}>
       <MessageLog {...props} />
       <RunAnnouncer messages={props.messages} label={announceLabel} />
-    </>
+    </AnnounceLabelContext.Provider>
   );
 }
 

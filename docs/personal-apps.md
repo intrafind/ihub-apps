@@ -2,7 +2,7 @@
 description: "Let users build apps of their own, share them with roles, publish them as company apps and hand them over."
 audience: admin
 type: how-to
-adminPage: /admin/apps?tab=personal
+adminPage: /admin/apps
 ---
 
 # Personal apps
@@ -171,7 +171,7 @@ The editor of a personal app is a page of its own, at `/apps/<id>/edit`. It has 
 | People and groups it is shared with    | 100 entries                                                           |
 
 Everything else an app configuration can hold is not available: website and link apps, HTML
-answers, custom answer views, structured output, workflows, other apps as tools and the
+answers, custom answer views, structured output, workflows and the
 settings that decide who may use an app. A personal app cannot store these settings, so they
 cannot run. An administrator can add them after the app was
 [published](#publishing-as-a-company-app).
@@ -591,7 +591,7 @@ With the feature on, in addition:
 - Knowledge: no project can be attached in the chat of a personal app, and the owner cannot attach
   their own project in their own chat. The builder proposes projects of a person, not the admin
   projects a person reaches through apps; pick those in the editor.
-- Scheduled tasks, workflows, apps as tools, the inference API, MCP and A2A do not see personal
+- Scheduled tasks, workflows, agents, the inference API, MCP and A2A do not see personal
   apps.
 - Owners cannot restore an earlier version.
 - No request-and-approve flow for publishing: an owner publishes directly, or not at all.

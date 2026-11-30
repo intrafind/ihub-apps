@@ -12,7 +12,7 @@
  *                  getCount(key, ctx), incrementCount(key, ctx), maxQuestions,
  *                  headless, onRejected(reason, info, ctx, payload) })
  *
- * `headless: true` (no user can answer — app-as-tool, MCP, scheduled runs)
+ * `headless: true` (no user can answer — MCP, A2A, scheduled runs)
  * turns every question into a `NO_USER_AVAILABLE` error result instead of
  * pausing a turn nobody resumes.
  *
@@ -46,6 +46,10 @@ export function questionSeam({
 } = {}) {
   return {
     name: 'question',
+    /** A question is put to a person, or answered in the tool's place: never beside another call. */
+    mayTakeOver(_ctx, info) {
+      return info?.toolDef?.interactive === true;
+    },
     async preTool(ctx, info) {
       const { toolDef, call } = info;
       if (!toolDef || toolDef.interactive !== true) return null;
@@ -56,7 +60,7 @@ export function questionSeam({
         content: JSON.stringify(payload)
       });
       if (headless) {
-        // No user can answer (app-as-tool, MCP, scheduled runs): hand the
+        // No user can answer (MCP, A2A, scheduled runs): hand the
         // model an explicit refusal instead of pausing a turn nobody resumes.
         const payload = {
           error: true,

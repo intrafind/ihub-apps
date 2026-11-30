@@ -16,7 +16,11 @@
  *
  * @module features/chat/runToMessage
  */
-import { isRunFinished, getInteractions } from '../../../../shared/run/runReducer.js';
+import {
+  isRunFinished,
+  getInteractions,
+  getAppliedSteers
+} from '../../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../../shared/run/toolActivity.js';
 import {
   buildWorkflowSteps,
@@ -32,6 +36,7 @@ import {
   interactionToCheckpoint,
   isCheckpointInteraction,
   isClarificationInteraction,
+  isMcpElicitationInteraction,
   isToolApprovalInteraction
 } from '../../shared/run/interactionToCheckpoint';
 
@@ -151,6 +156,17 @@ function addToolApproval(extras, interactions) {
   return true;
 }
 
+/**
+ * A question an MCP server asked mid-call (elicitation), while it waits for
+ * the answer. The run it is raised on is a child of the chat run.
+ */
+function addMcpElicitation(extras, run, interactions, finished) {
+  const question = last(interactions, isMcpElicitationInteraction);
+  if (!question) return;
+  extras.mcpElicitation =
+    question.status === 'pending' && !finished ? { interaction: question, runId: run.runId } : null;
+}
+
 /** Chat-launched workflow: checkpoint, steps, result. */
 function addWorkflowState(extras, run, interactions, finished) {
   const workflow = run.meta?.extra?.workflow;
@@ -216,6 +232,11 @@ function addToolSideChannels(extras, run) {
   // Files the turn's tools generated (a PDF from `create_pdf`): download cards.
   const generatedFiles = generatedFilesOf((run.tools || []).flatMap(tool => tool.files || []));
   if (generatedFiles.length) extras.generatedFiles = generatedFiles;
+  // Messages the person sent while the answer was written and the answer read
+  // at a step (`steer/applied` with `step`), with the activity item the server
+  // named: the same field a stored answer gets from its stored messages.
+  const appliedMessages = getAppliedSteers(run);
+  if (appliedMessages.length) extras.appliedMessages = appliedMessages;
 }
 
 function addCompletionMetadata(extras, run, finished) {
@@ -262,6 +283,7 @@ export function projectRunToMessage(run, options = {}) {
   const awaitingQuestion = addClarification(extras, interactions);
   const awaitingApproval = addToolApproval(extras, interactions);
   addWorkflowState(extras, run, interactions, finished);
+  addMcpElicitation(extras, run, interactions, finished);
   addToolSideChannels(extras, run);
   addCompletionMetadata(extras, run, finished);
 
@@ -275,6 +297,15 @@ export function projectRunToMessage(run, options = {}) {
       (run.status === 'paused' && !awaitingQuestion && !awaitingApproval));
 
   return { content, loading, extras };
+}
+
+/** Carry a child run's workflow state (and server questions) onto the message. */
+function mergeChildExtras(extras, child) {
+  for (const key of ['workflowStep', 'workflowCheckpoint', 'mcpElicitation']) {
+    if (child[key] !== undefined) extras[key] = child[key];
+  }
+  if (child.workflowResult) extras.workflowResult = child.workflowResult;
+  if (child.outputFormat && !extras.outputFormat) extras.outputFormat = child.outputFormat;
 }
 
 /**
@@ -297,10 +328,7 @@ export function projectMessageRuns(run, childRuns = [], options = {}) {
   for (const child of childRuns) {
     const c = projectRunToMessage(child, options).extras;
     if (c.workflowSteps?.length) steps = [...steps, ...c.workflowSteps];
-    if (c.workflowStep !== undefined) extras.workflowStep = c.workflowStep;
-    if (c.workflowCheckpoint !== undefined) extras.workflowCheckpoint = c.workflowCheckpoint;
-    if (c.workflowResult) extras.workflowResult = c.workflowResult;
-    if (c.outputFormat && !extras.outputFormat) extras.outputFormat = c.outputFormat;
+    mergeChildExtras(extras, c);
   }
   if (steps.length) extras.workflowSteps = steps;
   return { ...base, extras };

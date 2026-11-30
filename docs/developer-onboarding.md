@@ -825,6 +825,139 @@ npm run test:adapters
 node scripts/run-server-tests.js toolCalling
 ```
 
+### CI Tiers
+
+Tests run in tiers, so a pull request gets a fast answer and slow tests still run.
+
+| Tier | Workflow | What runs | When |
+|---|---|---|---|
+| Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request |
+| Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
+| End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
+| Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`); none yet | every pull request |
+| Full end-to-end | `e2e.yml`, job **Agents (full suite and transport matrix)** | every browser test of the agents suite | every night, called by `nightly.yml`; also started by hand |
+| Nightly | `nightly.yml` | the fault tier (`npm run test:faults`), the quarantine check, the end-to-end suite on Chromium, Firefox and WebKit, the full end-to-end job above, and a load smoke on the fake LLM (`npm run loadtest:smoke`) | every night at 02:17 UTC; by hand; the fault tier alone on a pull request with the label `run-faults` |
+
+A server test is in the `pr` tier unless its path puts it into the `nightly` tier. `node scripts/run-server-tests.js --list` shows how many files each tier has. Put a test into the nightly tier only when it starts real server processes or runs for minutes.
+
+The runner tiers, the quarantine list and the test tools for runs (scripted model, fake clock, golden tests, difference list, fault harness) are described in [Testing Runs](run-testing.md).
+
+#### The nightly run
+
+GitHub starts a schedule only from the workflow file on the default branch. "Run workflow" offers every branch that holds the workflow file; a run that is started by hand on another branch than the default one runs every job and reports nothing, because the issue below is about the default branch. A branch that is not merged gets its evidence from the fault tier this way: put the label `run-faults` on its pull request. The job **Fault tier** then runs on the head of the pull request, and again on every push while the label is there. Take the label off when you have what you need. The other jobs of the nightly do not run on a pull request.
+
+No job of the nightly continues on error. Do not make one do so.
+
+#### When the nightly is red
+
+A failed nightly opens an issue with the label `nightly-red` and the title "The nightly run is red". There is at most one: while it is open, every further red night adds a comment to it. The issue lists the failed jobs and links the run.
+
+- **Who acts.** The person the product owner names. Their GitHub login is the repository variable `NIGHTLY_OWNER` (Settings, Secrets and variables, Actions, Variables), and the issue is assigned to that login. While the variable is empty, the issue is assigned to the author of the pull request that was merged last, because the newest change is the first suspect.
+- **What to do.** Open the run, read the log of each failed job, and run the failed job on your machine with the command of the table below; the issue names it next to each failed job. Fix the cause. Do not skip the test, do not add it to the quarantine, do not set the job to continue on error.
+- **When it is done.** Close the issue when a later nightly is green.
+- **Release candidates.** No release candidate is tagged while an issue with the label `nightly-red` is open. Nothing enforces this yet: whoever cuts the release candidate checks for the issue.
+
+| Job of the nightly | On your machine |
+|---|---|
+| Fault tier | `npm run test:faults` |
+| Quarantine check | `node scripts/run-server-tests.js --check-quarantine` |
+| End-to-end (chromium, firefox, webkit) | `npm run test:e2e -- --project=chromium`, or `firefox`, `webkit` |
+| Agents suite and transport matrix | `npm run test:e2e:agents`, then `npm run test:e2e:agents:matrix` |
+| Load smoke on the fake LLM | `npm run loadtest:smoke` |
+
+Run one at a time: each starts servers of its own.
+
+A pull request run with the label `run-faults` never opens the issue; its result is the check on the pull request. A run started by hand on another branch than the default one opens none either.
+
+### Agents End-to-End Suite
+
+The specs in `tests/e2e-agents/` drive the chat page in a real browser against the real server. Nothing of iHub is mocked: the only stand-in is the model, a local stub that does what a marker in the message tells it. The suite starts its own server, client and stub on its own ports and its own contents directory (`contents-e2e-agents/`, deleted and seeded again on every run), so it needs no model key and no network, and it does not touch your `contents/`.
+
+```bash
+# Node 24 is required (see .nvmrc)
+npm run test:e2e:agents                      # every spec
+npm run test:e2e:agents -- smoke.spec.js     # one spec
+npm run test:e2e:agents:gate                 # what the pull request job runs
+npm run test:e2e:agents:matrix               # the @matrix tests, once per overlay
+
+# When the installed Chromium is not the one this Playwright version expects
+# (a container with a pinned browser), name the executable:
+PW_CHROMIUM_PATH=/path/to/chromium npm run test:e2e:agents
+```
+
+`PW_CHROMIUM_PATH` also works for the default suite: `PW_CHROMIUM_PATH=… npx playwright test --config tests/config/playwright.config.js tests/e2e/chat.spec.js --project=chromium`.
+
+Do not run the suite at the same time as `npm run test:quick`: together they can exhaust the memory of a jest worker.
+
+#### Telling the model what to do
+
+A marker in the user message scripts the stub (`tests/config/e2e-llm-stub.mjs`). Without a marker it answers `E2E reply to: <message> (turn N)`.
+
+| Marker | The model then |
+|---|---|
+| `e2e-slow:<ms>:<n>` | writes `slow-1` … `slow-<n>`, one word every `<ms>` milliseconds (at most 60 000 ms, 500 words, two minutes in all) |
+| `e2e-hang:<key>` | starts the answer and waits until the spec calls `stub.release('<key>')`; a hang nobody releases ends after two minutes |
+| `e2e-tool:<name>:<json-args>` | calls the tool once and then answers `E2E tool result seen: <start of the result>` |
+| `e2e-tools-parallel:<a>,<b>` | calls the tools in one step (arguments: an optional JSON array, `:[{…},{…}]`) |
+| `e2e-script:<name>` | follows the named script in `tests/config/e2e-scripts.mjs` (see below) |
+| `e2e-fail` | fails with HTTP 400 (not when the word stands inside the JSON arguments of `e2e-tool:`) |
+
+A script picks its turn by counting the assistant messages in the request, not the calls it has had: a request with no assistant message gets turn 1, one with two gets turn 3. Assistant messages from earlier in the chat therefore shift the turn (start `e2e-script:two-step` after two earlier answers and the first call gets "no turn 3"), so start a script in a new chat or build the history it expects. The same request sent again gets the same turn again.
+
+Two models are seeded: `e2e-stub` (the default, without tools) and `e2e-stub-tools`, which is offered the tools of the app. The app `e2e-tools` prefers the second and offers iHub's own tools (`ask_user`, the scheduled-task tools) and the two counter tools below. The app `e2e-approval` is the same app with an approval before every tool call (`toolApproval.default: "always"`): send a tool call there with `toolApprovalCapable: true` in the request body, and the turn ends on a pending approval (`interaction/raised`).
+
+#### A write that can be counted, and content from outside
+
+The suite starts its server as a test server (`NODE_ENV=test` and `IHUB_TEST_TOOLS=1`). Such a server has two more tools, which no installation has:
+
+| Tool | Does | Use it for |
+|---|---|---|
+| `e2e_counter_write` | adds one to a counter, by `key`; an optional `value` is stored with the write | a write whose effect you can count: "this ran once", "this did not run after the refusal" |
+| `e2e_counter_read` | returns the count and the stored values of a `key`; a read | content that comes from outside iHub, without a network |
+
+The counter lives in the helper process of the suite, not in the server, so a restarted server cannot lose or hide a write. A spec reads it with `counter.read()`, `counter.count(key)` and `counter.reset()` from `helpers.mjs` (`GET /__counter` and `POST /__counter/reset` on the helper's port):
+
+```js
+await sendMessage(page, `e2e-tool:e2e_counter_write:{"key":"${key}"}`);
+await expect(shown(page, /E2E tool result seen/)).toBeVisible();
+expect(await counter.count(key)).toBe(1);
+```
+
+`counter.hold()` makes every read of `e2e_counter_read` wait until `counter.release()`, and `counter.waiting()` lists the keys of the reads that wait. Two keys in the list were read at the same time, which is how a spec shows that two tool calls ran side by side without a timer (`parallel-tools.spec.js`). A spec that holds resets the counter in `afterEach`, which also ends the hold.
+
+For content from outside, write it into the counter and let the model read it: `e2e-tool:e2e_counter_read:{"key":"…"}`. A page reader pointed at the test machine does not work: iHub refuses to fetch from a private address. Use these tools, not a fixture of your own.
+
+The two tools are all that `NODE_ENV=test` switches on in the suite's server. Only two server files read that value: the module of the test tools, and `server/utils/killPoint.js`, which stays inert because the suite never sets `IHUB_TEST_KILLPOINT`. `server/tests/killPoint-inventory.test.js` fails when a third file starts to.
+
+The suite's server is never started with a kill point. A test that kills a server at a chosen place is a fault test and starts its own server; see [Testing Runs](run-testing.md#the-fault-tier).
+
+A spec reads what reached the model with `stub.requests('<text of its message>')` and how many calls the server cancelled with `stub.stats()`; both are in `tests/e2e-agents/helpers.mjs`, next to `signedIn`, `chatTurn` and `restartServer`.
+
+#### Users, restarts and settings
+
+- Sign in as the default admin (`admin` / `password123`) or as one of the two regular users the suite seeds, `e2e-user` and `e2e-other` (`tests/config/agents-scenario.mjs`). Use the second to show that one user cannot see or change what the other owns.
+- `restartServer()` stops the server and starts it again on the same contents directory; `restartServer({ signal: 'SIGKILL' })` does it the hard way. The stub keeps running, with the requests it has seen.
+- Platform settings are read once at startup. A spec that needs another setting restarts the server with an overlay: `restartServer({ overlay: { platform: { … }, features: { … } } })`. The overlay is laid over the seeded `platform.json` and `features.json`; `{ overlay: {} }` goes back to them.
+- The request that sends a chat message waits five minutes for its reply. A spec that needs that reply to be lost sets `window.__ihubStreamTimeoutMs` (milliseconds) with `page.addInitScript` before the page loads, as `long-turn.spec.js` does. Only a development build reads the value (`client/src/api/endpoints/apps.js`), and it can only shorten the timeout; a production build does not contain the name.
+
+#### Tags and the pull request gate
+
+Every test carries a tag: `test('…', { tag: '@gate' }, async ({ page }) => { … })`.
+
+| Tag | Runs |
+|---|---|
+| `@gate` | on every pull request |
+| `@matrix` | in the full run, once per overlay in `tests/config/agents-spec-map.json` |
+| `@slow` | in the full run; never in the pull request job |
+
+The pull request job (`.github/workflows/e2e.yml`, 10 minutes) runs the `@gate` tests, the tests of every spec that `agents-spec-map.json` maps to a path the pull request touches (except those tagged `@slow`), and `tests/e2e/chat.spec.js`. When you add a spec for a feature, add a row that maps the feature's directories to it. A test in the gate should finish in well under a minute.
+
+The full run is the `full` job of the same workflow: every test of the suite, then the `@matrix` tests once per overlay. The nightly workflow runs it every night. Start it by hand as well (Actions, **End-to-end**, **Run workflow**) before a slice of the agents epic is merged, and whenever you add or change a `@slow` test or a test that depends on an overlay: the pull request job runs no `@slow` test and starts no server with an overlay.
+
+An overlay of the matrix may set only features that `server/featureRegistry.js` knows; `agents-run.mjs` stops on any other key. A `@matrix` test should also show that its overlay is in effect, as `smoke.spec.js` does for the chat connection with `watchChatRequests` (`helpers.mjs`): otherwise the run repeats the seeded one.
+
+Two rules are checked by `server/tests/e2e-agents-suite.test.js`: every test has a tag, and no spec answers an `/api` request itself (`page.route` with `route.fulfill`). `route.abort()` and `route.continue()` are fine: they lose or delay a real response, they do not invent one.
+
 ### Manual Testing Checklist
 
 #### Basic Functionality

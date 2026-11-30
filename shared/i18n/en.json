@@ -34,7 +34,16 @@
       "unsupportedType": "This file type cannot be saved to the chat; the file is sent with the message only",
       "unreadable": "The server could not read this file, so it was not saved to the chat; the file is sent with the message only",
       "scanRejected": "Rejected by the security scan, so it was not saved to the chat; the file is sent with the message only",
-      "notSaved": "Could not be saved to the chat; the file is sent with the message only"
+      "notSaved": "Could not be saved to the chat; the file is sent with the message only",
+      "recognition": {
+        "unavailable": "Text recognition is not available right now; this image is not sent",
+        "failed": "The text of this image could not be recognized; it is not sent. Please try again later",
+        "noText": "No text was found in this image; it is not sent",
+        "notSaved": "Could not be saved to the chat, so its text was not recognized; this image is not sent"
+      },
+      "ocrUnavailable": "Text recognition is not available right now; the file is sent with the message only",
+      "ocrFailed": "The text of the scanned pages could not be recognized; the file is sent with the message only",
+      "ocrNoText": "No text was found on the scanned pages; the file is sent with the message only"
     },
     "stored": "Saved to this chat",
     "templateReady": "can be used as a template",
@@ -53,7 +62,9 @@
       "audio": "Audio sent to the model",
       "truncated": "shortened to fit",
       "textOnly": "only the text is kept in this chat",
-      "textServer": "Text extracted on the server: {{size}}"
+      "textServer": "Text extracted on the server: {{size}}",
+      "recognizing": "Its text is recognized when it is saved to the chat",
+      "recognitionFailed": "Not sent with the message"
     },
     "downloadDiscarded": "The original file is no longer stored; only its text is kept.",
     "downloadFailed": "The download failed. Please try again."
@@ -600,7 +611,8 @@
       "dataFlow": {
         "internal": "Internal",
         "external": "External"
-      }
+      },
+      "waiting": "Approval needed: {{tool}}"
     },
     "sourcePassage": {
       "less": "less",
@@ -608,6 +620,59 @@
     },
     "input": {
       "contextSection": "Message context"
+    },
+    "pending": {
+      "steer": "Will be read at the next step",
+      "sendAfter": "Will be sent as the next message",
+      "listLabel": "Pending in this chat",
+      "remove": "Remove message: {{text}}",
+      "showAll": "{{count}} pending · Show all",
+      "showLess": "Show less"
+    },
+    "steer": {
+      "placeholder": "Add an instruction for the running answer…",
+      "blockedPlaceholder": "Answer the question above first",
+      "hint": "iHub reads it at the next step of the running answer. Alt+Enter sends it after this answer.",
+      "stop": "Stop answer",
+      "moreWays": "More ways to send",
+      "sendAfter": "Send after this answer",
+      "sendAfterShortcut": "Alt+Enter",
+      "availableAfter": "Available when the answer is finished",
+      "full": "20 messages are waiting. Remove one or wait.",
+      "appliedCaption": "Sent while iHub was working",
+      "appliedListLabel": "Messages sent while iHub was working",
+      "announceQueued": "Your message will be read at the next step",
+      "announceSendAfter": "Your message will be sent as the next message",
+      "announceRead": "iHub read your message",
+      "announceSentNext": "Your message was sent as the next message",
+      "announceRemoved": "Your message was removed",
+      "announceDropped": "Your message was not delivered",
+      "alreadyRead": "Already read by iHub",
+      "removeFailed": "The message could not be removed right now. Please try again.",
+      "notSentForbidden": "Not sent: only the person this answer is written for can add a message to it.",
+      "notSentApproval": "Not sent: answer the approval above first.",
+      "notSentInvalid": "Not sent: the message could not be taken. Shorten it and try again.",
+      "notSentTooMany": "Not sent: too many messages in a short time. Please wait a moment.",
+      "notSentBusy": "Not sent: iHub is busy. Please try again in a moment.",
+      "notSentRetry": "Not sent. Please try again.",
+      "answerFinished": "Not sent. The answer had already finished: press Send to send it as a new message.",
+      "notDelivered": "Not delivered",
+      "droppedListLabel": "Messages not delivered",
+      "copyToInput": "Copy to input",
+      "copyToInputNamed": "Copy to input: {{text}}",
+      "dismissNamed": "Close notice: {{text}}",
+      "dropped": {
+        "expired": "iHub did not read it in time.",
+        "queueFull": "Too many messages were waiting.",
+        "runPaused": "The answer stopped to ask you something first.",
+        "runStopped": "The answer was stopped.",
+        "runFailed": "The answer ended with an error.",
+        "superseded": "A newer message replaced the answer.",
+        "temporaryChat": "In a temporary chat, iHub does not send a next message on its own.",
+        "notStarted": "The next message could not be started.",
+        "notSent": "It could not be sent.",
+        "ended": "The answer ended before iHub read it."
+      }
     },
     "failureCause": {
       "certificateUntrusted": "The AI model could not be reached securely: the iHub server does not trust the certificate of its service. Please tell your administrator.",
@@ -856,7 +921,7 @@
           "serverTextOnly": "Only the text (the server extracts it and discards the file)",
           "clientTextOnly": "Only the text, extracted in the browser (files never leave the device)"
         },
-        "storageModeHelp": "An app can override this in its settings. Word, PowerPoint, Excel and PDF files can only be used as templates or filled in while the original is kept.",
+        "storageModeHelp": "Also applies to files uploaded to projects. An app can override this for its chats, not for projects. Word, PowerPoint, Excel and PDF files can only be used as templates or filled in while the original is kept.",
         "originalRetentionDays": "Keep original files (days)",
         "originalRetentionDaysHelp": "After this many days only the text of a chat file stays, until the chat itself is deleted. Files attached to scheduled tasks are kept as long as the task exists. 0 keeps originals as long as the chat.",
         "evict": "Make room by removing the oldest originals",
@@ -874,7 +939,35 @@
         "maxApiFiles": "Inference API: files per user",
         "maxApiFilesHelp": "The most files one user may keep through the Inference API (/v1/files). 0 removes the limit.",
         "maxApiBytes": "Inference API: size per user",
-        "maxApiBytesHelp": "All files one user keeps through the Inference API together. 0 removes the limit."
+        "maxApiBytesHelp": "All files one user keeps through the Inference API together. 0 removes the limit.",
+        "ocr": {
+          "title": "Text recognition",
+          "description": "The text of an image (PNG, JPEG, GIF, WebP) or of the PDF pages without a text layer is read once, when the file is uploaded; every model then works with that text. Projects use it whenever an engine is ready; chats only when switched on below. The images and pages are sent to the engine when they are uploaded: the provider of the model, or the OCR service.",
+          "modelId": "Text recognition model",
+          "off": "Off",
+          "unavailable": "{{model}} (not available)",
+          "modelIdHelp": "Only enabled models that read images are offered. \"Off\" stops text recognition: images are then refused and scanned PDFs are handled as before.",
+          "maxPages": "Most pages per document",
+          "maxPagesHelp": "Pages beyond this are not read; the document then says that only the first pages were recognized. Each page is one request to the engine.",
+          "pages": "Pages of PDFs with text",
+          "pagesScanned": "Only pages without text",
+          "pagesSmart": "Smart: also pages with large pictures or drawings",
+          "pagesAll": "All pages",
+          "pagesHelp": "Pages without a text layer are always read. A page with text that is read gets the recognized text in place of its own, so a chart or diagram next to the text is read too; if reading it fails, the page keeps its text.",
+          "minFigurePercent": "Smart: least picture or drawing share of a page (%)",
+          "minFigurePercentHelp": "A page with text is read when pictures, charts, diagrams or tables cover at least this much of it. A logo or a line covers a few percent; a chart over half the page about 30 to 50.",
+          "recognizeText": "Read images and scanned PDFs in chats as text",
+          "recognizeTextHelp": "An image or a scanned PDF attached to a chat is then stored with its recognized text instead of being sent to the chat model as pictures, so models without vision can use it too. Not where only the text extracted in the browser is kept. An app can override this.",
+          "recognizeTextNoModel": "Choose a text recognition model or a ready OCR integration first.",
+          "engine": "Engine",
+          "engineModel": "A model that reads images",
+          "engineOff": "{{name}} (switched off)",
+          "engineHelp": "An OCR integration reads the pages on its own servers instead of a model; set it up under Admin → Integrations.",
+          "engineNone": "To use an OCR service instead of a model, install an OCR integration (such as the iFinder OCR service) under Admin → Integrations.",
+          "integrationsLink": "Open Integrations",
+          "engineReady": "Images and scanned pages go to {{name}}. Its own settings (address, languages) decide how well it reads them.",
+          "engineNotReady": "This integration is switched off or no longer installed, so nothing is recognized: images are refused and scanned PDFs are handled as before."
+        }
       }
     },
     "voiceInput": {
@@ -1078,9 +1171,7 @@
         "modelWarn": "No model selected — the platform default may be an image model and break the planner.",
         "maxIterations": "Max tool-call iterations per step",
         "capabilities": "Capabilities (task executors)",
-        "capabilitiesHint": "What each planned task can use: installed integrations, platform tools, web search, apps and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).",
-        "apps": "$t(product.name) (App-as-tool)",
-        "appsHint": "Apps the agent can invoke as synthetic tools (app__<id>). Requires the features.appAsTool flag to be ON.",
+        "capabilitiesHint": "What each planned task can use: installed integrations, platform tools, web search and knowledge sources. Memory tools are auto-attached. Inbox and artifact lifecycle are owned by the runtime now, NOT exposed as LLM tools (add them as platform tools only as an opt-in escape hatch).",
         "skills": "Skills (instructional knowledge)",
         "skillsHint": "Skills describe HOW to do something (e.g. \"for person research, do these steps\"). The planner sees the list and can pre-activate skills via the plan JSON; task workers can also activate them mid-run via the activate_skill tool. The runtime injects activated skill bodies into the system prompt so the agent follows them.",
         "decomposition": "Decomposition",
@@ -1099,7 +1190,7 @@
         "maxDepth": "Max depth (refuse create_task beyond this nesting)",
         "dynamicTasksModel": "Preferred model for sub-task executions",
         "dynamicTasksModelDefault": "(use agent preferred model)",
-        "dynamicTasksModelHint": "Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model. The selected model is also propagated to any app__* invocations.",
+        "dynamicTasksModelHint": "Optional: pick a cheaper / faster model for the per-task workers while the orchestrating agent keeps a stronger model.",
         "synthesizer": "Synthesizer (final report)",
         "synthesizerHint": "A single LLM call that composes the final markdown deliverable from the planned task results. The synthesizer has no tools — it is pure text-in/text-out, and the runtime persists its output as the primary artifact. Disable for cases where the last task is itself the final artifact.",
         "synthesizerEnabled": "Synthesize final report",
@@ -1151,10 +1242,7 @@
         "maxConcurrent": "Max concurrent runs",
         "hitl": "HITL approver groups",
         "serviceAccount": "Service account groups",
-        "serviceAccountHint": "Groups the agent principal (agent:<id>) belongs to. These determine which apps/tools/models the agent can access via the standard group permission system.",
-        "noApps": "No chat-type apps available.",
-        "groundingWarningTitle": "⚠ App tools won’t run on this profile.",
-        "groundingWarning": "{{model}} (Google) uses native grounding when webSearch is configured, and Google models can’t combine native grounding with function calling. To use apps: turn off webSearch for this agent, or pick a non-Google model."
+        "serviceAccountHint": "Groups the agent principal (agent:<id>) belongs to. These determine which apps/tools/models the agent can access via the standard group permission system."
       },
       "approvals": {
         "defaultMessage": "Approval requested",
@@ -1326,10 +1414,10 @@
         "args": "args",
         "result": "result",
         "appReason": {
-          "featureFlagOff": "features.appAsTool is OFF — enable it in features.json (or via Admin → Features) to allow apps as tools",
+          "featureFlagOff": "the app-as-tool feature was off when this step ran",
           "groundingSwap": "Gemini native grounding cannot co-exist with function tools; webSearch dropped this app",
           "appInAppGuard": "agent is itself invoked from an app — synthetic app__* tools were stripped",
-          "resolveFailed": "app could not be resolved (missing config or no permissions)"
+          "resolveFailed": "app could not be resolved (missing config, no permissions, or the Agent Factory feature is off)"
         },
         "sourceStatus": {
           "loaded": "loaded",
@@ -1882,6 +1970,7 @@
         "supportsTools": "Tool Calling",
         "supportsVision": "Supports Vision",
         "supportsAudio": "Supports Audio",
+        "parallelToolCalls": "Read-only tool calls side by side",
         "enabled": "Enabled",
         "defaultModel": "Default Model",
         "supportsImageGeneration": "Supports Image Generation",
@@ -1941,6 +2030,7 @@
         "apiKeyEnvVars": "Environment variables (in priority order):\n{{envVars}}",
         "supportsVision": "Enable if this model can process image inputs",
         "supportsAudio": "Enable if this model can process audio inputs",
+        "parallelToolCalls": "Only has an effect while the feature \"Read-only tool calls side by side\" is on (Admin → Features). Turn it off for a model whose tool calls should run one after the other.",
         "supportsImageGeneration": "Enable if this model can generate images (e.g., Gemini Image models)",
         "maxReferenceImages": "Maximum number of reference images (1-14)",
         "modelType": "Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS).",
@@ -3415,7 +3505,7 @@
         },
         "WebSearch": {
           "name": "Web Search",
-          "description": "Web search requests to Brave, Staan, Qwant and other search engines"
+          "description": "Web search requests to Brave, Staan, SearXNG and other search engines"
         },
         "McpClientManager": {
           "name": "MCP Clients",
@@ -3558,17 +3648,18 @@
       "prometheusSettings": "Prometheus Settings",
       "promPort": "Port",
       "promHost": "Bind Host",
-      "promHelp": "Metrics will be available at http://{host}:{port}/metrics for Prometheus to scrape.",
+      "promHelp": "Metrics will be available at http://{host}:{port}/metrics for Prometheus to scrape. The endpoint has no authentication: 127.0.0.1 keeps it on this host; set 0.0.0.0 only behind a firewall or a Kubernetes NetworkPolicy.",
       "signals": "Signals",
       "spans": "Emit spans (gen_ai.* attributes)",
       "metrics": "Emit metrics (token usage, durations, app/conversation counters, active users/chats)",
       "events": "Emit gen_ai events (prompts, completions, tool calls)",
-      "autoInstrumentation": "Auto-instrument HTTP/Express/DNS/fs/net (requires restart)",
+      "autoInstrumentation": "Auto-instrument HTTP, fetch and Express; URLs are exported without query strings (requires restart)",
       "privacy": "Content & Privacy",
-      "privacyWarn": "Including prompts and completions may capture PII or sensitive data. Disabled by default.",
+      "privacyWarn": "Including prompts and completions exports conversation text to the trace backend. E-mail addresses, phone numbers, IBANs and keys are redacted on a best-effort basis; names and other personal data are not. Keep it off in production; turning it on is written to the audit log.",
       "includePrompts": "Include prompt content in events",
       "includeCompletions": "Include completion content in events",
-      "maxEventSize": "Max event size (bytes)",
+      "maxEventSize": "Max captured characters (up to 4096)",
+      "maxEventSizeInvalid": "Max captured characters must be a whole number from 1 to 4096.",
       "exportInterval": "Metric export interval (ms)",
       "activitySummary": "Activity Summary",
       "activitySummaryDescription": "Periodically log the number of distinct active users and chats observed in a rolling window. Counts are also exposed as the OpenTelemetry observable gauges ihub.active.users and ihub.active.chats.",
@@ -3581,7 +3672,12 @@
       "refEnvHint": "Standard OTEL_* environment variables (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, ...) are honored at startup.",
       "refMetricsHint": "Custom iHub metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.",
       "resource": "telemetry settings",
-      "genAiConventions": "OpenTelemetry Gen-AI semantic conventions:"
+      "genAiConventions": "OpenTelemetry Gen-AI semantic conventions:",
+      "userIdMode": "User on spans",
+      "userIdModePseudonymised": "Pseudonymised (recommended)",
+      "userIdModeOff": "Not recorded",
+      "userIdModeClear": "Clear text user id",
+      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement."
     },
     "systemResources": {
       "title": "System resources",
@@ -3663,6 +3759,27 @@
         "cachedChars": "Cached text",
         "characters": "{{count}} characters",
         "capacity": "Each worker caches at most {{chars}} characters (about {{bytes}} of memory). Totals above add up all workers since they started."
+      },
+      "telemetry": {
+        "title": "Telemetry",
+        "description": "Whether OpenTelemetry is on and whether its last exports succeeded, as seen by the server process that answered.",
+        "disabled": "Telemetry is off. Turn it on under Telemetry to export traces and metrics.",
+        "provider": "Exporter",
+        "signal": {
+          "traces": "Traces",
+          "metrics": "Metrics",
+          "logs": "Logs"
+        },
+        "state": {
+          "off": "Off",
+          "pending": "No export yet",
+          "ok": "Exporting",
+          "failing": "Failing"
+        },
+        "lastSuccess": "Last success: {{time}}",
+        "lastFailure": "Last failure: {{time}} ({{reason}})",
+        "failures": "{{count}} failed exports since start",
+        "never": "never"
       }
     },
     "storageAlert": {
@@ -3973,7 +4090,7 @@
         "websearchEnabled": "Enable Web Search",
         "websearchProvider": "Search engine",
         "websearchProviderAuto": "Auto",
-        "websearchProviderDesc": "Models with native search (Google, OpenAI, Anthropic) search themselves when Use Native Search is on; no engine is needed for that. On other models the app uses this engine. Auto takes the first engine the user may use: Brave, Staan, Qwant, then any other engine.",
+        "websearchProviderDesc": "Models with native search (Google, OpenAI, Anthropic) search themselves when Use Native Search is on; no engine is needed for that. On other models the app uses this engine. Auto takes the first engine the user may use: Brave, Staan, SearXNG, then any other engine.",
         "websearchEngineDisabledOption": "{{name}} — disabled",
         "websearchEngineMissingOption": "{{name}} — not installed",
         "websearchEngineMissing": "The engine \"{{engine}}\" is not installed. The app searches natively where the model can and not at all on other models. Install it under Integrations or pick Auto.",
@@ -4077,13 +4194,6 @@
         "maxVideoSize": "Max Video File Size (MB)",
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
-        "appsAsTools": "Apps as Tools",
-        "appsAsToolsDesc": "Let this app delegate to other apps. The model can call each selected app as a tool and use its answer (concierge pattern).",
-        "appsAsToolsHelper": "Each selected app becomes a tool (app__<id>) the model can call. Users only reach apps they have permission for, and a called app cannot call further apps.",
-        "searchApps": "Search apps to add...",
-        "appsAsToolsNoResults": "No apps match your search",
-        "appsAsToolsNoApps": "No apps available",
-        "removeAppTool": "Remove {{name}}",
         "feedback": "Response Feedback",
         "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
         "enableFeedback": "Enable response feedback",
@@ -4476,7 +4586,12 @@
           "use": "Use this text",
           "close": "Close",
           "noChange": "No new text was suggested."
-        }
+        },
+        "recognizeText": "Text recognition in chats",
+        "recognizeTextDefault": "Installation default",
+        "recognizeTextOn": "On",
+        "recognizeTextOff": "Off",
+        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5097,7 +5212,9 @@
         "description": "Description",
         "descriptionHelp": "What this installation holds, for admins and — where the integration reads it, like a people directory — for the model: say what is in it and what to search by.",
         "alwaysInstalledHelp": "This integration is always installed and enabled; switch single actions off below instead.",
-        "onePerLine": "One entry per line"
+        "onePerLine": "One entry per line",
+        "elicitation": "Let the server ask chat users questions during a call",
+        "elicitationHelp": "The server can ask for a confirmation or a missing value, or send the user to a page of its own, while one of its tools runs; the chat shows it. Servers connected over Streamable HTTP only. Off: the server is not offered this, and goes on without asking."
       },
       "connections": {
         "title": "Connected users",
@@ -5198,7 +5315,8 @@
         "tabs": {
           "overview": "Overview",
           "settings": "Settings",
-          "releases": "Releases"
+          "releases": "Releases",
+          "skills": "Skills"
         },
         "remove": "Remove",
         "definitionMissing": "The definition \"{{definition}}\" of this installation is not loaded: it offers no actions and cannot be edited. Install the definition again from the marketplace, or remove the installation.",
@@ -5288,7 +5406,9 @@
         },
         "secretSet": "set",
         "secretNotSet": "not set",
-        "noKeyNeeded": "no key needed",
+        "instanceUrl": "Instance",
+        "serviceUrl": "Service URL",
+        "authorization": "Authorization",
         "yes": "yes",
         "no": "no",
         "directoryType": "Directory type",
@@ -5313,6 +5433,10 @@
         "storage": {
           "title": "Storage providers",
           "description": "Cloud storage users browse and attach files from in the chat and in projects."
+        },
+        "ocr": {
+          "title": "Text recognition",
+          "description": "OCR services that read uploaded images and scanned PDF pages; pick one under Chat history → Text recognition."
         },
         "mcp": {
           "title": "MCP servers",
@@ -5350,14 +5474,14 @@
         },
         "webSearch": {
           "engineSection": "Search engine",
-          "engineSectionHelp": "Apps with web search on use this engine when they name it, or on Auto when it is the first engine a user may use (Brave, Staan, Qwant, then any other engine). Models with native search do not need an engine.",
+          "engineSectionHelp": "Apps with web search on use this engine when they name it, or on Auto when it is the first engine a user may use (Brave, Staan, SearXNG, then any other engine). Models with native search do not need an engine.",
           "apiKey": "API key",
           "apiKeyHelp": "A credential of type secret holding the {{engine}} API key. Add one under Admin → Integrations → Credentials.",
           "envFallback": "Without a credential, the server uses the environment variable {{env}} when it is set. A picked credential always wins.",
           "noKeyNeeded": "{{engine}} needs no API key.",
-          "egressHint": "Qwant blocks many data-centre IP addresses. Run Test connection to see whether it answers this server.",
+          "searxngHint": "SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in iHub. Run Test connection to check the URL and the JSON output.",
           "testResults": "Search engine test",
-          "testHelp": "The test checks the API key of the values above (unsaved) and runs one live search from this server."
+          "testHelp": "The test checks the API key or the instance URL of the values above (unsaved) and runs one live search from this server."
         },
         "ifinder": {
           "privateKey": "Private key",
@@ -6109,6 +6233,36 @@
           "declined": "Declined",
           "fulfilled": "Installed"
         }
+      },
+      "skills": {
+        "intro": "Skills are instructions the server ships for using its tools well. A skill reaches chats only after you approve it here, in apps that turn skills on and use this integration. If the server changes an approved skill, it stops loading until you approve it again.",
+        "unsupported": "This server offers no skills.",
+        "connectFirst": "Each user signs in to this server. Connect your own account to see the skills it offers.",
+        "none": "The server lists no skills.",
+        "files_one": "{{count}} file, {{size}}",
+        "files_other": "{{count}} files, {{size}}",
+        "approvedAt": "Approved {{date}}",
+        "approve": "Approve",
+        "approveAgain": "Approve again",
+        "revoke": "Withdraw approval",
+        "status": {
+          "approved": "Approved",
+          "changed": "Changed on the server",
+          "missing": "No longer offered",
+          "notApprovable": "Cannot be approved",
+          "available": "Not approved"
+        },
+        "reason": {
+          "duplicateName": "The server offers more than one skill by this name.",
+          "dynamic": "The server does not list this skill’s files, so they cannot be checked.",
+          "exceedsLimits": "The skill is larger than an approval can hold: more than 512 files, or a file address over 2,048 characters.",
+          "invalidName": "The skill’s name does not follow the skill naming rules."
+        },
+        "loading": "Loading the skills…",
+        "loadingFile": "Reading the file…",
+        "binaryFile": "Not a text file.",
+        "truncated": "Only the start of the file is shown.",
+        "changedSinceListed": "The server changed this skill since the list was loaded. Review it again before you approve it."
       }
     },
     "sidebar": {
@@ -8117,68 +8271,36 @@
         "description": "Description",
         "enabled": "Enabled",
         "default": "Default template — used by every app that does not name one of its own",
-        "createFirst": "Create the template first; then you can set its colours and fonts and upload your logo, letterhead and Office templates.",
-        "brand": "Brand",
-        "brandHelp": "Colours, fonts and logo for every format. A Word or PowerPoint template below takes precedence for its own format.",
+        "createFirst": "Create the template first; then you can upload your Word and PowerPoint templates, set the company name and declare fields.",
+        "brand": "Company and brand",
+        "brandHelp": "Used in charts, spreadsheets, PDFs and web pages, and for the {{company}} placeholder. Colours and fonts are read from the themes of the Word and PowerPoint templates; set a colour here only to override it.",
         "primaryColor": "Primary colour",
         "accentColor": "Accent colour",
         "textColor": "Text colour",
         "headingFont": "Heading font",
-        "fontHelp": "\"sans\", \"serif\", an uploaded font, or a font installed on your computers (Word, PowerPoint).",
         "bodyFont": "Body font",
-        "fontSize": "Body size (pt)",
         "companyName": "Company name",
-        "companyHelp": "Author of documents without one, and {company} in headers and footers.",
-        "fonts": "Fonts for PDFs",
-        "fontsHelp": "PDFs embed their fonts. Upload your brand fonts as .ttf or .otf (one file per style) and use their family name above. Word and PowerPoint files name the font; it must be installed on the computers that open them. Check that your font licence allows embedding.",
-        "page": "Page, header and footer",
-        "pageHelp": "For PDF and Word documents without a Word template. Placeholders: {title}, {date}, {page}, {pages}, {company}. An empty header or footer means none.",
-        "pageSize": "Page size",
-        "notSet": "Not set",
-        "orientation": "Orientation",
-        "portrait": "Portrait",
-        "landscape": "Landscape",
+        "companyHelp": "The author of documents without one, the {{company}} placeholder and the footer of PDFs.",
         "margins": "Margins (pt)",
-        "marginsHelp": "Left, top, right, bottom. With a letterhead, keep the text clear of its logo and address block.",
+        "marginsHelp": "Left, top, right, bottom, in points. They keep the text of a PDF clear of the page edges.",
         "marginLeft": "Left",
         "marginTop": "Top",
         "marginRight": "Right",
         "marginBottom": "Bottom",
-        "header": "Header",
-        "footer": "Footer",
-        "logoPosition": "Logo in the header",
-        "logoRight": "Right",
-        "logoLeft": "Left",
-        "logoNone": "None",
-        "logoWidth": "Logo width (pt)",
-        "pageNumbers": "Page numbers",
-        "coverLogo": "Logo on cover pages",
-        "pdf": "PDF",
-        "pdfHelp": "A letterhead PDF is printed under every page: its first page under the first page of a document, the \"following pages\" letterhead (or its second page) under the rest.",
-        "theme": "Base design",
-        "word": "Word",
-        "wordHelp": "Upload your Word template (.dotx or .docx). Its styles, headers, footers and page setup are used; the content is placed at a paragraph that holds only {{content}}, else after the template's text. {{fields}} are filled in.",
-        "powerpoint": "PowerPoint",
-        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours and logos come from it; sample slides in the file are not copied. Without a template, slides are made from the brand above.",
-        "aspectRatio": "Slide format",
-        "aspectRatioHelp": "Without a PowerPoint template.",
-        "slideFooter": "Slide footer",
-        "slideNumbers": "Slide numbers",
+        "word": "Word template",
+        "wordHelp": "Upload your Word template (.dotx or .docx). Its styles, headers, footers (logo, letterhead, page numbers), page setup and theme are used. Type {{placeholders}} in it where text is filled in.",
+        "powerpoint": "PowerPoint template",
+        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied. Without a template, slides are made in the brand colours.",
         "preview": "Preview",
         "previewHelp": "Sample documents with the saved template. Pending changes are saved first.",
-        "themes": {
-          "default": "Default",
-          "professional": "Professional",
-          "minimal": "Minimal"
-        }
+        "marginsOwn": "Set on this page.",
+        "marginsFromWord": "Use the Word template's margins",
+        "marginsDefault": "Use the default margins",
+        "fields": "Fields",
+        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value."
       },
       "files": {
         "uploaded": "\"{{name}}\" uploaded.",
-        "logo": "Logo",
-        "logoHelp": "PNG (with transparency) or JPEG, at least 600 pixels wide.",
-        "logoPreview": "Logo preview",
-        "letterhead": "Letterhead (first page)",
-        "letterheadFollowing": "Letterhead (following pages)",
         "wordTemplate": "Word template",
         "powerpointTemplate": "PowerPoint template",
         "none": "No file",
@@ -8187,22 +8309,21 @@
         "removeNamed": "Remove {{name}}"
       },
       "title": "Document templates",
-      "fonts": {
-        "newFamily": "New font family",
-        "normal": "Regular",
-        "bold": "Bold",
-        "italics": "Italic",
-        "bolditalics": "Bold italic"
-      },
       "word": {
-        "placeholders": "Placeholders: {{list}}",
-        "noPlaceholders": "No placeholders.",
-        "noHeadings": "The template does not define Heading 1–3; headings use its theme fonts and colours."
+        "noHeadings": "The template does not define Heading 1–3; headings use its theme fonts and colours.",
+        "contentHere": "The content goes where the template has {{content}}.",
+        "contentAfter": "There is no {{content}} placeholder: the content goes after the template text. Put {{content}} in a paragraph of its own to choose the place.",
+        "tocHere": "A table of contents goes where the template has {{toc}}.",
+        "tocNone": "No {{toc}} placeholder: a table of contents, when asked for, starts the content. Put {{toc}} in a paragraph of its own to choose the place.",
+        "builtIn": "Built-in placeholders: {{list}}",
+        "noBuiltIn": "No built-in placeholders.",
+        "fieldsFound": "Fields: {{list}}",
+        "noFields": "No fields of its own.",
+        "page": "Page: {{width}} × {{height}} pt, {{layout}}.",
+        "landscape": "landscape",
+        "portrait": "portrait"
       },
       "pptx": {
-        "layouts": "Layouts for each kind of slide",
-        "layoutsHelp": "Chosen from the layout types; change a choice if it does not fit. Slide size: {{size}}.",
-        "automatic": "Automatic ({{name}})",
         "kinds": {
           "title": "Title slide",
           "section": "Section",
@@ -8211,41 +8332,8 @@
           "titleOnly": "Title only",
           "blank": "Blank"
         },
-        "slots": {
-          "title": "Text slots",
-          "help": "Text placeholders of your layouts that slides can fill besides title and content, for example a label above the title. The model is told which slots exist, where they sit and how much text fits. A placeholder named \"Kicker\" or \"Lead\" is a slot without any setup here.",
-          "foundIn": "found in: {{layouts}}",
-          "placeholder": "Placeholder in the layouts",
-          "placeholderHelp": "The placeholder's name in PowerPoint (View → Selection Pane), without regard to case.",
-          "ifMissing": "In a layout without it",
-          "drop": "Leave the text out",
-          "text": "First paragraph of the slide text",
-          "description": "What to put in it ({{language}})",
-          "descriptionHelp": "The model reads this to know what belongs in the slot.",
-          "notFound": "No layout has a placeholder with this name yet. Save, then upload the template or check the name.",
-          "remove": "Remove slot",
-          "newId": "New slot id",
-          "add": "Add slot",
-          "newIdHelp": "Letters and digits, starting with a letter, such as \"presenter\" or \"chapter\".",
-          "suggestionsTitle": "Found in your template",
-          "suggestionsHelp": "Small text placeholders with a name of their own. Add the ones slides should be able to fill.",
-          "suggestionDetail": "{{position}}, about {{chars}} characters, in: {{layouts}}",
-          "addSuggestion": "Add as slot",
-          "positions": {
-            "above-title": "above the title",
-            "below-title": "below the title",
-            "top-left": "top left",
-            "top-centre": "top centre",
-            "top-right": "top right",
-            "middle-left": "middle left",
-            "middle-centre": "middle",
-            "middle-right": "middle right",
-            "bottom-left": "bottom left",
-            "bottom-centre": "bottom centre",
-            "bottom-right": "bottom right"
-          },
-          "limit": "At most {{max}} slots."
-        }
+        "found": "{{count}} layouts, slide format {{size}}. iHub picks the layout of each kind of slide by itself:",
+        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}."
       },
       "preview": {
         "show": "Show PDF page",
@@ -8255,11 +8343,9 @@
         "alt": "First page of a sample PDF"
       },
       "parts": {
-        "logo": "Logo",
-        "fonts": "Fonts",
-        "letterhead": "Letterhead",
         "word": "Word template",
-        "powerpoint": "PowerPoint template"
+        "powerpoint": "PowerPoint template",
+        "fields": "{{count}} fields"
       },
       "list": {
         "deleted": "\"{{name}}\" deleted.",
@@ -8272,16 +8358,49 @@
         "deleteTitle": "Delete template",
         "deleteConfirm": "Delete \"{{name}}\" and its files? Apps that use it fall back to the default template."
       },
-      "subtitle": "Your corporate design for the PDF, Word and PowerPoint files iHub creates: colours, fonts, logo, letterhead, and your own Word and PowerPoint templates. The default template applies everywhere; an app can use a template of its own.",
+      "subtitle": "Your corporate design for the PDF, Word and PowerPoint files iHub creates: your own Word and PowerPoint templates, the company name, the brand colours and the fields of your documents. The default template applies everywhere; an app can use a template of its own.",
       "errors": {
         "id": "Use 1–64 lower-case letters, digits and \"-\", starting with a letter or digit.",
         "reservedId": "This id is reserved; choose another one.",
         "name": "Give the template a name.",
         "color": "Use a hex colour like #e30613.",
-        "slotPlaceholder": "Name the placeholder for the slot \"{{id}}\".",
-        "slotCount": "At most {{max}} slots.",
-        "slotPlaceholderLength": "The placeholder name is too long (at most {{max}} characters).",
-        "slotDuplicate": "Another slot already uses this placeholder."
+        "margins": "Give all four margins, between {{min}} and {{max}} points.",
+        "fieldCount": "At most {{max}} fields.",
+        "fieldOptionTwice": "An allowed value is listed twice.",
+        "fieldDefault": "The default value must be one of the allowed values."
+      },
+      "sources": {
+        "template": "Set on this page",
+        "powerpoint": "From the PowerPoint template",
+        "word": "From the Word template",
+        "default": "Neutral default"
+      },
+      "brand": {
+        "noColours": "The {{file}} has no theme colours to take.",
+        "taken": "Colours taken from the {{file}}. Save to keep them.",
+        "takeFromPowerpoint": "Take colours from the PowerPoint template",
+        "takeFromWord": "Take colours from the Word template",
+        "palette": "Palette and fonts",
+        "derivedHelp": "Read from the templates and told to the model; they cannot be edited here. Charts use the palette. Saved template shown.",
+        "busy": "The colours are still being read from the file. Save again in a moment."
+      },
+      "fields": {
+        "notInWord": "The Word template has no {{placeholder}} placeholder any more. Remove the field, or add the placeholder to the Word template.",
+        "label": "Label",
+        "labelHelp": "What the user is asked for, for example \"Classification\".",
+        "description": "Description",
+        "descriptionHelp": "Told to the model, so it knows what belongs in the field.",
+        "options": "Allowed values",
+        "optionsHelp": "One value per line. Empty: any text is allowed.",
+        "default": "Default value",
+        "required": "Required: the model asks the user when there is no value",
+        "remove": "Remove field",
+        "none": "No fields. A {{example}} in the Word template that is not a built-in placeholder becomes a field when the template is uploaded.",
+        "newName": "New field",
+        "add": "Add field",
+        "nameInvalid": "Use a letter first, then letters, digits or \"_\" (up to 32 characters).",
+        "nameBuiltIn": "\"{{name}}\" is a built-in placeholder and cannot be a field.",
+        "nameTaken": "This field exists already."
       }
     },
     "integrationReleases": {
@@ -9244,7 +9363,6 @@
         "defaultMoves": "It is the default model. \"{{name}}\" becomes the default.",
         "defaultNone": "It is the default model, and no other enabled chat model can take over. Apps without a model of their own have none until you enable one.",
         "appPrompts": "Prompts that open in it: {{names}}",
-        "appTools": "Apps that call it as a tool: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
         "appGroups": "Groups that grant it by name: {{names}}"
@@ -9846,7 +9964,8 @@
       "defaultReview": "A review is requested",
       "title": "Pending Approvals & Questions",
       "subtitle": "Every approval, question and review a paused agent run or workflow is waiting for.",
-      "empty": "Nothing is waiting for you."
+      "empty": "Nothing is waiting for you.",
+      "whoAnswers": "You can read every entry. You answer an entry that names an approver group, and one of an agent run or of a workflow that a trigger started. Any other entry is answered by the person who started the run."
     },
     "title": "Admin",
     "promptVariables": {
@@ -10235,6 +10354,7 @@
     "modelTakesNoImage": "The selected model cannot process images. Select a model with vision, or remove the image attachment.",
     "streamingError": "An error occurred during streaming",
     "connectionLost": "The connection was lost before the answer was complete.",
+    "requestTimedOut": "Request timed out. The operation may have taken longer than expected.",
     "runInterrupted": "This answer was interrupted: the server stopped while it was being produced.",
     "failedToGenerateResponse": "Failed to generate response. Please try again or select a different model.",
     "sessionExpired": "Your session has expired. Please log in again to continue.",
@@ -10478,7 +10598,11 @@
       "sheets": "{{count}} sheets",
       "open": "Open",
       "share": "Share",
-      "shareNamed": "Share {{name}}"
+      "shareNamed": "Share {{name}}",
+      "moreNamed": "More actions for {{name}}",
+      "more": "More actions",
+      "useInApp": "Use in app…",
+      "copyToProject": "Copy to project…"
     },
     "readAloud": "Read aloud",
     "readAloudLoading": "Loading audio… click to cancel",
@@ -12056,6 +12180,10 @@
         "ifinder": "The iFinder search returned no results",
         "iassistant": "The iAssistant search returned no results",
         "documents": "The document sources returned no results"
+      },
+      "batch": {
+        "searches": "{{count}} searches running",
+        "calls": "{{count}} calls running"
       }
     },
     "read": "Read",
@@ -12390,7 +12518,8 @@
       "shared": "Shared with me",
       "skills": "Skills",
       "mySkills": "My skills",
-      "sharedSkills": "Shared skills"
+      "sharedSkills": "Shared skills",
+      "serverSkills": "Skills of connected servers"
     },
     "history": {
       "current": "current",
@@ -13082,7 +13211,9 @@
       "linkFromAppsDetail": "Comes with one of your apps",
       "nothingToAdd": "This kind of item is not available here.",
       "ifinderProfile": "Search in",
-      "crawlOtherHosts": "Include files on other websites"
+      "crawlOtherHosts": "Include files on other websites",
+      "archiveHint": "A ZIP archive is unpacked: each supported file in it becomes a document.",
+      "recognitionHint": "The text of images and of scanned PDF pages is recognized when they are added: the pages are sent to the provider of the text recognition model."
     },
     "chatBar": {
       "inProject": "In project: {{name}}",
@@ -13157,7 +13288,8 @@
       "ifinderWritePartial": "iFinder reported an error after part of the change went through: {{done}} done, {{not}} not. Reload the collection and try again.",
       "ifinderWriteNone": "iFinder reported an error and nothing was changed. Try again in a moment.",
       "ifinderWriteUnknown": "iFinder did not answer, so it is not known whether the change went through. Reload the collection to see.",
-      "kindNotAllowed": "A smart collection from iFinder holds iFinder documents only."
+      "kindNotAllowed": "A smart collection from iFinder holds iFinder documents only.",
+      "downloadNotSaved": "The file arrived, but the browser did not save it. Please try again."
     },
     "form": {
       "description": "Description",
@@ -13185,7 +13317,9 @@
         "transfer": "Move or copy to…",
         "openInIFinder": "Open in iFinder",
         "edit": "Edit",
-        "schedule": "Refresh schedule"
+        "schedule": "Refresh schedule",
+        "downloadOriginal": "Download original",
+        "useInApp": "Use in app…"
       },
       "add": "Add documents",
       "columns": {
@@ -13204,7 +13338,10 @@
         "scanRejected": "Rejected by the malware scanner.",
         "sourceForbidden": "Connect the integration again; the document could not be read with your account.",
         "sourceGone": "The source document was removed.",
-        "unsupportedType": "This file type is not supported."
+        "unsupportedType": "This file type is not supported.",
+        "ocrUnavailable": "Text recognition is not available right now, so the text of this image or scan could not be read. Ask an administrator, or upload a file with a text layer.",
+        "ocrFailed": "The text of this image or scan could not be recognized. Upload it again later.",
+        "ocrNoText": "No text was found in this image or scan."
       },
       "full": "This project holds as many items as it may.",
       "pinItem": "Pin {{name}}",
@@ -13318,7 +13455,10 @@
       "pickedFrom": "Picked from {{site}}",
       "snapshot": "text taken {{date}}",
       "uploaded": "Uploaded",
-      "linkedFrom": "Linked from {{project}}"
+      "linkedFrom": "Linked from {{project}}",
+      "fromArchive": "From {{archive}}",
+      "fromChat": "From a chat",
+      "fromShare": "From a shared file"
     },
     "roles": {
       "admin": "From an app",
@@ -13451,12 +13591,10 @@
       "dialogTitle": "Project catalog",
       "dialogHint": "Projects published for everyone, by their owners or by the administrators: add one to your projects to use it in your chats. Whoever published it keeps it up to date.",
       "search": "Search the catalog",
-      "noMatches": "No published project matches.",
       "empty": "Nothing has been published yet.",
       "byOwner": "By {{name}}",
       "byAdmins": "From the administrators",
       "inYourList": "In your projects",
-      "removeNamed": "Remove {{name}} from my projects",
       "addNamed": "Add {{name}} to my projects",
       "added": "Added",
       "addShort": "Add",
@@ -13464,12 +13602,26 @@
       "publishedOffHint": "Published, but the catalog is switched off: nobody finds or uses it through the catalog until an administrator turns it on again.",
       "adminAddedHint": "You added this project to your projects; the administrators keep it up to date. New chat starts a chat with the project attached, and the chat input offers it.",
       "adminNotAddedHint": "The administrators made this project available to everyone. Add it to your projects to find it in your list and in the chat input.",
-      "publishedTitle": "Published projects",
-      "collectionsTitle": "Your iFinder smart collections",
       "collectionsHint": "Add a collection to your projects to chat with it, with a default app and instructions of its own. Its documents stay in iFinder.",
       "collectionsUnavailable": "iFinder could not be reached, so your smart collections are missing from this list.",
-      "noCollectionMatches": "No smart collection matches.",
-      "noCollections": "You have no smart collections in iFinder."
+      "noCollections": "You have no smart collections in iFinder.",
+      "addedRemoveNamed": "Added: remove {{name}} from my projects",
+      "resultCount_one": "{{count}} result",
+      "resultCount_other": "{{count}} results",
+      "filterLabel": "Show",
+      "howItWorks": "How adding works",
+      "noMatchesQuery": "Nothing matches “{{query}}”.",
+      "noMatchesFilter": "Nothing matches this filter.",
+      "clearFilters": "Clear search and filter",
+      "emptyAll": "Nothing has been published yet, and you have no smart collections in iFinder.",
+      "chips": {
+        "all": "All",
+        "admin": "Administrators",
+        "colleagues": "Colleagues",
+        "ifinder": "iFinder",
+        "yours": "Yours"
+      },
+      "collectionsLoading": "Loading your iFinder smart collections…"
     },
     "picker": {
       "search": "Search projects",
@@ -13550,6 +13702,37 @@
       "refreshingNotice_other": "Refreshing {{count}} outdated documents. Answers use the stored text until they are done.",
       "outdatedNotice_one": "{{count}} document is outdated. It is refreshed the next time the project is used in a chat or a search; answers use the stored text until then.",
       "outdatedNotice_other": "{{count}} documents are outdated. They are refreshed the next time the project is used in a chat or a search; answers use the stored text until then."
+    },
+    "import": {
+      "title": "Copy to project",
+      "subtitle": "A copy of “{{name}}” is added to the project as a document. It stays there when this chat is deleted.",
+      "loading": "Loading your projects…",
+      "noProjects": "You have no project you can add documents to. Ask the owner of a project to make you an editor.",
+      "choose": "Project",
+      "newProject": "New project",
+      "newProjectName": "Name of the new project",
+      "newProjectHint": "It stays private until you share it.",
+      "nameRequired": "Enter a name for the new project.",
+      "nameTooLong": "The name is too long.",
+      "whoSees": "Who sees it: {{audience}}",
+      "skippedEntry": "{{name}}: {{reason}}",
+      "copying": "Copying…",
+      "submit": "Copy",
+      "addedTo_one": "{{count}} document added to {{project}}.",
+      "addedTo_other": "{{count}} documents added to {{project}}.",
+      "added_one": "{{count}} document added.",
+      "added_other": "{{count}} documents added.",
+      "skipped_one": "{{count}} skipped:",
+      "skipped_other": "{{count}} skipped:",
+      "openProject": "Open project",
+      "audience": {
+        "everyone": "Everyone signed in",
+        "catalog": "Everyone signed in (published in the catalog)",
+        "members_one": "Shared with {{count}} person or group",
+        "members_other": "Shared with {{count}} people or groups",
+        "private": "Only you"
+      },
+      "doneTitle": "Copied to project"
     }
   },
   "integrationScopes": {
@@ -13658,7 +13841,9 @@
     "pageNotFound": "This file could not be found.",
     "promptRequest": "The artifact wants to ask in the chat:",
     "promptSend": "Send",
-    "promptBusy": "An answer is still being written. Send once it is done."
+    "promptBusy": "An answer is still being written. Send once it is done.",
+    "useInApp": "Use in app…",
+    "copyToProject": "Copy to project…"
   },
   "chatFiles": {
     "deleted": "{{name}} deleted.",
@@ -13918,6 +14103,12 @@
     "INVALID_REASON": "The reason must be text.",
     "REASON_TOO_LONG": "The reason is too long.",
     "INTEGRATION_NOT_FOUND": "The integration was not found.",
+    "SKILLS_NOT_SUPPORTED": "This integration does not offer skills.",
+    "SERVER_SKILL_NOT_FOUND": "The server does not offer this skill.",
+    "SKILL_NOT_APPROVABLE": "This skill cannot be approved.",
+    "SKILL_UNREADABLE": "The skill's files could not be read from the server.",
+    "SKILL_LISTING_CHANGED": "The skill changed on the server since it was listed. Review it again.",
+    "INVALID_SKILL_APPROVAL": "The skill approval is not valid.",
     "INTEGRATION_NOT_CONFIGURED": "The integration is not configured.",
     "INTEGRATION_NOT_GRANTED": "You are not allowed to use this integration.",
     "DOCUMENT_DETAILS_UNAVAILABLE": "This integration has no details for its documents.",
@@ -13992,6 +14183,8 @@
     "SOURCE_FAILED": "The file could not be fetched from the connected system.",
     "EVIDENCE_NOT_RECORDED": "No evidence record was kept for this answer.",
     "JOURNAL_NOT_KEPT": "The events of this run are no longer kept. Read its evidence record instead.",
+    "RUN_STEER_FORBIDDEN": "Only the person this answer is written for can send a message while it is being written.",
+    "STEER_ALREADY_APPLIED": "iHub has already read or sent this message, so it can no longer be removed.",
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
@@ -14092,7 +14285,10 @@
     "QUOTA_USER_APPS": "The limit of personal apps is reached.",
     "QUOTA_USER_APP_OFFERS": "Too many open offers.",
     "USER_APP_CAPABILITY_DENIED": "The app cannot use this. Remove it and save again.",
-    "USER_APP_ACCESS_CHANGED": "Your access to this app changed. Reload the page."
+    "USER_APP_ACCESS_CHANGED": "Your access to this app changed. Reload the page.",
+    "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
+    "OCR_FAILED": "The text could not be recognized. Try again later.",
+    "OCR_NO_TEXT": "No text was found in the image or the scanned pages."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -14191,7 +14387,8 @@
     "numberMax": "Maximum: {{max}}",
     "datePlaceholder": "Select a date",
     "startDate": "Start Date",
-    "endDate": "End Date"
+    "endDate": "End Date",
+    "waiting": "The assistant asks: {{question}}"
   },
   "upload": {
     "fileTypeNotSupported": "File type not supported",
@@ -14226,6 +14423,27 @@
     "loadFailed": "The notice could not be loaded. Check your connection and try again.",
     "cookieBlocked": "Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open iHub in its own tab to confirm.",
     "openInBrowser": "Open iHub in the browser"
+  },
+  "runState": {
+    "queued": "Queued",
+    "running": "Running",
+    "waiting": "Waiting for an answer",
+    "scheduled": "Scheduled",
+    "done": "Done",
+    "noChange": "No change",
+    "blocked": "Blocked",
+    "needsAttention": "Needs attention",
+    "failed": "Failed",
+    "stopped": "Stopped",
+    "interrupted": "Interrupted",
+    "stalled": "No progress",
+    "stalledSince": "No progress since {{time}}",
+    "paused": "Paused",
+    "skipped": "Skipped"
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close notification: {{text}}"
   },
   "userApps": {
     "list": {
@@ -14477,5 +14695,49 @@
       "share": "You may not share personal apps.",
       "ownerMayNotShare": "The owner of this app may not share it, so it cannot be shared."
     }
+  },
+  "useInApp": {
+    "title": "Use in app",
+    "subtitle": "A new chat of the app you pick starts with a copy of “{{name}}” attached.",
+    "search": "Search apps",
+    "loading": "Loading apps…",
+    "loadFailed": "The apps could not be loaded. Please try again.",
+    "noApps": "None of your apps accepts this kind of file.",
+    "noMatch": "No app matches your search.",
+    "attach": {
+      "modelCannot": "The file could not be attached: the selected model cannot take this kind of file.",
+      "noServerFiles": "The document could not be attached: this installation does not keep chat files.",
+      "refused": "The file could not be attached: {{detail}}",
+      "failed": "The file could not be attached. Please try again."
+    }
+  },
+  "mcpElicitation": {
+    "title": "{{server}} asks",
+    "titleUnknown": "A connected system asks",
+    "notice": "Your answer goes to {{server}}, not into the conversation. The request waits until you answer.",
+    "theServer": "the server",
+    "choose": "Choose…",
+    "submit": "Submit",
+    "decline": "Decline",
+    "required": "Required",
+    "invalid": "Check this value",
+    "sent": "Answer sent to {{server}}.",
+    "declined": "You declined. {{server}} was told no.",
+    "failed": "The answer could not be sent.",
+    "pageHost": "Opens {{host}}",
+    "pageNotice": "Check the address before you open it. iHub opens nothing by itself and sends nothing to the page.",
+    "pageOpen": "Open {{host}}",
+    "pageOpenAgain": "Open again",
+    "pageOpened": "Finish on {{host}}, then come back here and click Done.",
+    "pageDone": "Done",
+    "pageSent": "{{server}} was told you are done.",
+    "pageUnsafe": "iHub does not open this address."
+  },
+  "textRecognition": {
+    "recognized": "Text recognized",
+    "recognizedPages": "Text recognized from {{count}} page(s)",
+    "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
+    "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
+    "recognizedBy": "Recognized by {{model}}"
   }
 }

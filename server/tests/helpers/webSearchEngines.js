@@ -10,7 +10,7 @@
  *
  * ```js
  * before(setUpWebSearch);
- * beforeEach(() => useWebSearch({ installed: [engine('qwant')] }));
+ * beforeEach(() => useWebSearch({ installed: [engine('staan')] }));
  * ```
  */
 import configCache from '../../configCache.js';
@@ -29,7 +29,7 @@ import {
 export const ENGINE_DEFINITIONS = Object.freeze({
   brave: 'com.intrafind/brave-search',
   staan: 'com.intrafind/staan-search',
-  qwant: 'com.intrafind/qwant-search'
+  searxng: 'com.intrafind/searxng-search'
 });
 
 /** A third-party engine (`type: web-search`, installation `acme`, tool `acme__search`) used by the tests. */
@@ -47,7 +47,7 @@ export const STAFF = Object.freeze({ id: 's', groups: ['staff'] });
 
 /**
  * An engine installation.
- * @param {string} id - `brave`, `staan`, `qwant` or a third-party id
+ * @param {string} id - `brave`, `staan` or a third-party id
  * @param {Object} [extra] - fields to override (`enabled`, `values`, `actions`)
  */
 export function engine(id, extra = {}) {
@@ -85,7 +85,7 @@ export async function setUpWebSearch() {
   ]);
   publishDefinitionTypes(integrationRegistry.list());
   mcpClientManager.listAllTools = async () => [];
-  configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+  configCache.getFeatures = () => ({ skills: false });
   configCache.setCacheEntry('config/platform.json', { defaultLanguage: 'en' });
   configCache.setCacheEntry('config/sources.json', []);
 }
