@@ -1,5 +1,5 @@
 ---
-description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, troubleshooting and a query cheat sheet."
+description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iHub inside iFinder, troubleshooting and a query cheat sheet."
 audience: admin
 type: how-to
 adminPage: /admin/integrations
@@ -763,6 +763,116 @@ Images and audio are fetched in the browser. The installation must be configured
 user's groups, otherwise the list says so. See
 [Auto-Send and URL Parameters](auto-send-feature.md#document-attachment-from-an-integration) and
 [Chat and Scheduled-Task Files](chat-files.md#in-the-ui).
+
+## iHub inside iFinder
+
+From iFinder 6.9.1, iFinder shows iHub in its own search interface: an **iHub** entry in the app
+bar opens iHub in a frame, and a teaser on the start page offers a "Go to iHub" button and optional
+shortcut tiles to single apps. iFinder configures the entry, the tiles and who sees them. On the
+iHub side, only the sign-in inside the frame may need setting up.
+
+| Where | What | Needed |
+| --- | --- | --- |
+| iFinder `config.json` | `iHub.url` = the iHub base URL; optional `iHub.apps`, `iHub.openIn`, `iHub.params` | Always |
+| iFinder roles | A role with the feature `fi_ihub` ("Enable iHub"), assigned to the users; iFinder 6.9.2 ships it as `ri_ihub` | Always |
+| iHub `platform.json` → `embedAuth` | Sign-in in a popup, and the iFinder origin in `allowedHostOrigins` | With OpenID Connect, or when iFinder and iHub are on different sites |
+| Reverse proxy in front of iHub | No `X-Frame-Options` or own `frame-ancestors` | Always |
+
+Required versions: iFinder 6.9.1 or later, iHub 5.7.0 or later ([embed mode](embed-mode.md)), and
+iHub 5.7.5 or later for the sign-in inside the frame.
+
+### On the iHub side
+
+Whether anything is needed depends on how people sign in to iHub and on where the two run:
+
+| iFinder and iHub | iHub sign-in | What to do |
+| --- | --- | --- |
+| Same site (`search.example.com`, `ihub.example.com`) | Local or LDAP | Nothing: the `SameSite=Lax` session cookie reaches the frame |
+| Same site | OpenID Connect | Switch on `embedAuth`. Without it, only people already signed in to iHub see it; everyone else meets a provider page that refuses to load in the frame |
+| Different sites | OpenID Connect | Switch on `embedAuth` |
+| Different sites | Local or LDAP | Not supported: the browser drops the cookie. Use OpenID Connect with `embedAuth`, or let iFinder open iHub in a new tab (`iHub.openIn: "external"`) |
+
+Open **Admin → Integrations → iHub in another site**, switch the sign-in on and add the iFinder
+origin, or set it in `contents/config/platform.json`:
+
+```json
+{
+  "embedAuth": {
+    "enabled": true,
+    "allowedHostOrigins": ["https://ifinder.example.com"]
+  }
+}
+```
+
+While the list is set, iHub sends `Content-Security-Policy: frame-ancestors 'self' <origins>`, so
+**every other site that shows iHub in a frame must be on the list too** (an intranet portal, a
+Teams tab). People need pop-ups allowed for the iHub address. Details:
+[Signing in inside a frame](embed-mode.md#signing-in-inside-a-frame).
+
+### On the iFinder side
+
+iFinder reads the integration from its searchbar `config.json` (in Kubernetes the
+`if-ifinder-webapp` Helm values, `files."config.json"`). Set single keys: an `"iHub": { … }` block
+replaces all of iFinder's defaults, including the parameters that hide iHub's header and sidebar in
+the frame.
+
+```json
+{
+  "iHub.url": "https://ihub.example.com",
+  "iHub.params.header": true,
+  "iHub.params.sidebar": true,
+  "iHub.apps": [
+    { "label": "ifs.ihub.chat", "path": "/apps/web-chat" },
+    { "label": "IT Support", "path": "/apps/it-support" },
+    { "label": "ifs.ihub.email-composer", "path": "/apps/email-composer", "openIn": "external" }
+  ],
+  "startPage.starterApps": ["ifs-search-starter", "ifs-workspace-starter", "ifs-ihub"]
+}
+```
+
+| Key | Effect |
+| --- | --- |
+| `iHub.url` | Required. Base URL of iHub, a path prefix is kept (`https://example.com/ihub`) |
+| `iHub.apps[]` | Optional tiles: `label` (an iFinder translation key or plain text), `path` of the iHub app, optional `openIn` and `params`. Without tiles the teaser shows only "Go to iHub" |
+| `iHub.openIn` | `internal` (default) opens iHub in the frame, `external` in a new tab; also the default of every tile |
+| `iHub.params` | URL parameters for every iHub link, see below |
+| `startPage.starterApps` | Must contain `ifs-ihub` when an installation sets its own list, otherwise the teaser is hidden |
+
+The iHub entry and the teaser appear only for users with the `fi_ihub` feature, and only while
+`iHub.url` is set. The iFinder searchbar documentation (chapter *Start Page*, section *iHub
+Integration*) describes every key.
+
+### What iFinder sends
+
+iFinder builds the frame URL from `iHub.url`, the app's `path` and the parameters, and always adds
+`embed=true` last:
+
+```text
+https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&language=de&mode=auto&embed=true
+```
+
+- `header`, `footer`, `sidebar` are `false` by default, because the iFinder app bar does the
+  navigation. To show iHub's sidebar, set **both** `iHub.params.header` and `iHub.params.sidebar`
+  to `true`: in iHub the sidebar is part of the header. These parameters are sent to the frame
+  only, never to a new tab.
+- `language: "auto"` passes the current iFinder UI language; `mode` is `light`, `dark` or `auto`.
+- Per tile, `prefill`, `send`, `model`, `style`, `outfmt`, `history` and `var_*` are passed on as
+  described in [Auto-Send and URL Parameters](auto-send-feature.md#parameters).
+- iFinder drops any other parameter.
+- With `embed=true`, iHub keeps the language, colour mode and layout of the frame in the browser
+  tab only ([Embed Mode](embed-mode.md)), so people who also open iHub directly keep their own
+  settings.
+
+### Troubleshooting the frame
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| No iHub entry in iFinder | `iHub.url` not set, or the user has no role with `fi_ihub` | Configure both in iFinder |
+| The frame stays empty, "refused to connect" | `frame-ancestors` or `X-Frame-Options` from iHub or the proxy | Add the iFinder origin to `embedAuth.allowedHostOrigins`; remove proxy frame headers |
+| Sign-in loops or the provider page fails in the frame | OpenID Connect without `embedAuth`, or local/LDAP sign-in across sites | Switch on `embedAuth`; allow pop-ups for iHub |
+| Another portal can no longer show iHub | `allowedHostOrigins` now limits who may frame iHub | Add that origin |
+| `sidebar: true` shows no sidebar | The sidebar needs the header | Set `iHub.params.header: true` as well |
+| iHub shows its header and sidebar unasked | iFinder sets a whole `"iHub"` or `"iHub.params"` object | Set single keys in iFinder |
 
 ## Corpus workflows
 
