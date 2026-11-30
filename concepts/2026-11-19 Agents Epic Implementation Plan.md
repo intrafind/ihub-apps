@@ -3,6 +3,33 @@
 Date: 2026-11-19, revised 2026-11-20 after three adversarial reviews (sections 11 and 12). Epic: #3771. Code state: main at dd586bb (v5.7.2).
 Product design: `concepts/2026-11-17 Agents, Sub-Agents and Workflow Steps — Target Model.md` and the product owner decisions on the epic. This document plans the implementation only. It is added to the repository as `concepts/2026-11-19 Agents Epic Implementation Plan.md` by the first pull request of the stack.
 
+> **Note, 2026-11-29: chat app-as-tool removed.** On the decision of Intradmin, the chat
+> "app as a tool" feature was removed on main in a separate pull request before PRs 8 to 17
+> continue: chat apps no longer offer `app__<appId>` tools, the `apps` app field, the editor
+> section and the `appAsTool` flag are gone, and migration **V269** `remove_app_as_tool` removes
+> `appAsTool` from `features.json` (and a stale copy in `platform.json`) and `apps` from every app,
+> with no carry-over to `subAgents`; an app that required `appAsTool` while it was off is set
+> `enabled: false` so it stays hidden. MCP and A2A keep exposing apps as `app__<appId>`. The
+> Agent Factory path (a profile's `apps` on a legacy prompt node) is switched off as well: the
+> app tools gateway is deleted, and the frozen `PromptNodeExecutor` is edited on purpose (its
+> hash updated) so it no longer offers a profile's apps or dispatches an `app__` call; such a call
+> is refused as a tool that is not registered. No principal (bare agent principals included) runs
+> an app that way, and the gateway's fail-open check is gone with the code. The agent editor no longer shows the
+> `apps` field; stored profile `apps` lists are ignored. The goldens `app-as-tool/*` are deleted
+> (difference row `app-as-tool-removed`); the rows `fail-open-removal` and
+> `app-as-tool-display-fields` are gone. What this changes:
+> - **PR 13** (`agent-factory-removal`): the app tools gateway is already gone.
+> - **PR 14** (`tool-runner`): no chat or agent `app__` dispatch to fold in; the runner serves
+>   chat, MCP and A2A.
+> - **PR 15** (`run-service-headless`): app-as-tool is no longer a headless caller; its golden
+>   rows (fail-open, display fields) are moot. Fail-closed applies to MCP and A2A.
+> - **PR 17** (`chat-on-run-service`): the chat no longer offers or runs app tools; drop the
+>   app-as-tool parts and the `appAsTool` end-to-end check.
+> - **PR 33** (`sub-agents-flag-hidden-chats`): `appAsTool` no longer exists to rename; V261 must
+>   not carry anything to `subAgents` and need not remove `appAsTool` (V269 did). The `subAgents`
+>   flag no longer "governs the `app__` tools of the MCP gateway" through a carry-over. PR 35
+>   (`app-as-sub-agent`) has no chat `apps` list to build on and needs a new design decision.
+
 ## 1. Goal
 
 Build the epic as one ordered stack of 78 pull requests. Each pull request is one feature or one behaviour-neutral refactor, can be reviewed alone, leaves the product releasable, and carries its tests, its docs, a release entry where an admin or user sees a change, and one end-to-end check that runs without a model key.
@@ -77,14 +104,14 @@ The pull request job runs the specs tagged `@gate` plus the specs mapped to the 
 | `platform.runs.chatOnRunService` | internal switch | true | PR 17 | Kill switch, not in Admin, Features; false implies `chatJobs` false; removed one release later |
 | `platform.runs.chatJobs` | platform switch | false, true from PR 32 | PR 23 | Rollback: set it to false. The route `POST /api/chats/{chatId}/messages` exists in both positions |
 | `activity` | feature, preview | off | PR 31 | |
-| `subAgents` | feature, preview | off | PR 33 | Carried over from an admin-set `appAsTool: true`; also governs the `app__` tools of the MCP gateway |
+| `subAgents` | feature, preview | off | PR 33 | Carried over from an admin-set `appAsTool: true`; also governs the `app__` tools of the MCP gateway (superseded 2026-11-29: `appAsTool` removed by V269, no carry-over; see the note above) |
 | `delegation` | definition setting | `normal` | app: PR 33; agent: PR 44; workflow: PR 58 | off, normal, extensive |
 | `platform.runs.subAgents.background` | config | false | PR 42 | Needs `subAgents` and the permission `scheduledTasks` |
 | `followUps` | feature, preview | off | PR 40 | Needs the permission `scheduledTasks` ('Unattended work') |
 | `agents` | feature, preview | off | PR 43 | Permissions `agents`, `publishAgents` |
 | `workflows` | feature (exists), preview | off | - | Gates the new steps too |
 | `agentPlannedMode` | feature, preview | off | PR 75 | |
-| `agentFactory`, `appAsTool` | removed | - | PR 13, PR 33 | Stored keys removed by V261; no alias |
+| `agentFactory`, `appAsTool` | removed | - | PR 13, PR 33 | Stored keys removed by V261; no alias (2026-11-29: `appAsTool` already removed on main by V269) |
 
 Tested chat combinations in slice B: `chatPostStream` off and on, each with `chatJobs` off and on. `chatOnRunService: false` always runs with `chatJobs` off, because the server resolves it that way and logs it; a test boots with only the kill switch set and asserts the v5.7.2 chat path. `chatJobs` on with the run ledger off gives jobs that are not resumable, with a boot warning.
 
@@ -95,7 +122,7 @@ Numbers assume nothing else lands first; they are assigned at merge, because CI 
 | Migration | PR | What it does |
 |---|---|---|
 | V260 `move_task_concurrency_to_platform_runs` | 19 | Copies two keys to `platform.runs.unattended` where absent and removes the old keys |
-| V261 `sub_agents_flag` | 33 | Removes `agentFactory` and `appAsTool` from `features.json`; carries `appAsTool: true` to `subAgents` |
+| V261 `sub_agents_flag` | 33 | Removes `agentFactory` and `appAsTool` from `features.json`; carries `appAsTool: true` to `subAgents` (2026-11-29: `appAsTool` part and carry-over dropped, V269 removed it; next free number re-checked) |
 | V262 `agent_permissions` | 43 | Writes `permissions.agents` and `publishAgents` for built-in groups where absent |
 | V263 `add_rebuilt_law_consultation` | 65 | Adds the two rebuilt law consultation workflows; changes no existing file |
 | V264 `add_rebuilt_corpus_analysis` | 70 | Adds `corpus-analysis` |
@@ -554,6 +581,8 @@ Issues: #3773, #3782, #3784. Size: L. Stacks on: PR 12.
 
 #### PR 14: `tool-runner`
 
+> 2026-11-29: chat app-as-tool was removed on main; there is no chat `app__` dispatch left to fold in.
+
 **refactor(run): one tool runner for chat, app-as-tool, MCP and A2A tool calls**
 
 Issues: #3772. Size: M. Stacks on: PR 13.
@@ -574,6 +603,8 @@ Issues: #3772. Size: M. Stacks on: PR 13.
 - **Risk.** Raw MCP and A2A tool calls change behaviour. Guard: their goldens from PR 4.
 
 #### PR 15: `run-service-headless`
+
+> 2026-11-29: chat app-as-tool was removed on main; the app-as-tool goldens and the rows `fail-open-removal` and `app-as-tool-display-fields` are gone. The app-as-tool parts below no longer apply.
 
 **refactor(run): run service and headless host; app-as-tool, MCP and A2A run on it; app calls fail closed**
 
@@ -618,6 +649,8 @@ Issues: #3772. Size: L. Stacks on: PR 15.
 - **Risk.** A 3,000-line PR that nobody reviews. Guard: the move and the change are two PRs.
 
 #### PR 17: `chat-on-run-service`
+
+> 2026-11-29: chat app-as-tool was removed on main; the chat no longer offers app tools, so the app-as-tool parts below no longer apply.
 
 **refactor(run): chat, scheduled runs and /v1 run through the run service; architecture guard tests**
 
@@ -1018,6 +1051,8 @@ Issues: #3777. Size: S. Stacks on: PR 31.
 ### Slice C: blocking sub-agents
 
 #### PR 33: `sub-agents-flag-hidden-chats`
+
+> 2026-11-29: chat app-as-tool and `appAsTool` were removed on main (V269, decision of Intradmin). The `appAsTool` rename, the carry-over to `subAgents` and the V261 removal of `appAsTool` below no longer apply.
 
 **feat(config): subAgents flag, delegation setting and hidden sub-agent chats**
 

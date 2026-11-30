@@ -200,6 +200,62 @@ describe('a reopened chat', () => {
     expect(messages.find(m => m.id === 'q2').appliedMessages).toBeUndefined();
   });
 
+  test('a message whose run paused without an answer stays as a message of the person', () => {
+    // Read at step 1, then the run paused for a question; the person sent a new
+    // message instead of answering, so the run stored no answer.
+    const paused = [
+      { id: 'q1', role: 'user', content: 'Write the report', runId: 'run-p' },
+      {
+        id: 'st1',
+        role: 'user',
+        content: 'use the 2025 numbers',
+        runId: 'run-p',
+        steer: true,
+        appliedAtStep: 1,
+        steerId: 's1',
+        activityKind: 'user_message'
+      },
+      { id: 'q2', role: 'user', content: 'Something else', runId: 'run-n' },
+      { id: 'a2', role: 'assistant', content: 'Sure.', runId: 'run-n' }
+    ];
+    const messages = transformStoredMessages(paused);
+    expect(messages.map(m => m.id)).toEqual(['q1', 'st1', 'q2', 'a2']);
+    expect(messages[1]).toMatchObject({ role: 'user', content: 'use the 2025 numbers' });
+    expect(messages[3].appliedMessages).toBeUndefined();
+  });
+
+  test('a run continued after a pause gives each answer the messages read before it', () => {
+    const continued = [
+      { id: 'q1', role: 'user', content: 'Write the report', runId: 'run-c' },
+      {
+        id: 'st1',
+        role: 'user',
+        content: 'before the pause',
+        runId: 'run-c',
+        steer: true,
+        appliedAtStep: 1,
+        steerId: 's1',
+        activityKind: 'user_message'
+      },
+      { id: 'a1', role: 'assistant', content: 'Which year?', runId: 'run-c' },
+      {
+        id: 'st2',
+        role: 'user',
+        content: 'after the pause',
+        runId: 'run-c',
+        steer: true,
+        appliedAtStep: 3,
+        steerId: 's2',
+        activityKind: 'user_message'
+      },
+      { id: 'a2', role: 'assistant', content: 'The report.', runId: 'run-c' }
+    ];
+    const messages = transformStoredMessages(continued);
+    expect(messages.map(m => m.id)).toEqual(['q1', 'a1', 'a2']);
+    expect(messages[1].appliedMessages.map(entry => entry.id)).toEqual(['s1']);
+    expect(messages[2].appliedMessages.map(entry => entry.id)).toEqual(['s2']);
+  });
+
   test('a transcript without such messages comes out as before', () => {
     const plain = [stored[0], stored[3]];
     expect(transformStoredMessages(plain).map(m => m.appliedMessages)).toEqual([

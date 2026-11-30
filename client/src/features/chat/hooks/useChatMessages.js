@@ -174,19 +174,41 @@ function isAppliedMessage(msg) {
  * its question and its answer. The chat draws it inside the answer, where a live
  * turn draws it from `steer/applied` (`appliedMessages`, `runToMessage.js`):
  * `{ id, text, step, activityKind }`, in step order, the activity item as the
- * server stored it. A message whose answer is not stored yet (the answer still
- * runs) is left out: the replay of the running answer draws it, and the
- * transcript read once the answer ends has its answer.
+ * server stored it. Each message goes to the first answer of its run that
+ * follows it: a run continued after a pause stores one answer per part, and a
+ * message read after the pause belongs to the later one.
+ *
+ * A message no stored answer of its run follows:
+ * - after the last stored answer of the chat, the answer still runs: it is left
+ *   out; the replay of the running answer draws it, and the transcript read
+ *   once the answer ends has its answer;
+ * - otherwise its run stored no answer (it paused for a question or an approval
+ *   and the person went on with a new message): it stays where it was sent, as
+ *   a message of the person, as the model still has it.
  *
  * @param {Object[]} serverMessages - Stored messages, oldest first.
  * @returns {Object[]} Chat messages.
  */
 export function transformStoredMessages(serverMessages) {
   const list = Array.isArray(serverMessages) ? serverMessages : [];
-  const appliedByRun = new Map();
+  // For each applied message, the index of the first answer of its run after it.
+  const answerOf = new Map();
+  const nextAnswerOfRun = new Map();
+  let lastAnswer = -1;
+  for (let index = list.length - 1; index >= 0; index--) {
+    const msg = list[index];
+    if (msg?.role === 'assistant') {
+      if (lastAnswer === -1) lastAnswer = index;
+      if (typeof msg.runId === 'string') nextAnswerOfRun.set(msg.runId, index);
+    } else if (isAppliedMessage(msg) && nextAnswerOfRun.has(msg.runId)) {
+      answerOf.set(index, nextAnswerOfRun.get(msg.runId));
+    }
+  }
+  const appliedByAnswer = new Map();
   list.forEach((msg, index) => {
-    if (!isAppliedMessage(msg)) return;
-    const entries = appliedByRun.get(msg.runId) || [];
+    if (!answerOf.has(index)) return;
+    const target = answerOf.get(index);
+    const entries = appliedByAnswer.get(target) || [];
     entries.push({
       entry: {
         id: typeof msg.steerId === 'string' ? msg.steerId : msg.id,
@@ -196,23 +218,21 @@ export function transformStoredMessages(serverMessages) {
       },
       index
     });
-    appliedByRun.set(msg.runId, entries);
+    appliedByAnswer.set(target, entries);
   });
   const stepOf = item => (Number.isInteger(item.entry.step) ? item.entry.step : Infinity);
   const messages = [];
-  for (const msg of list) {
-    if (isAppliedMessage(msg)) continue;
+  list.forEach((msg, index) => {
+    if (isAppliedMessage(msg) && (answerOf.has(index) || index > lastAnswer)) return;
     const message = transformStoredMessage(msg);
-    const applied = message.role === 'assistant' ? appliedByRun.get(msg.runId) : null;
+    const applied = appliedByAnswer.get(index);
     if (applied?.length) {
       message.appliedMessages = [...applied]
         .sort((a, b) => stepOf(a) - stepOf(b) || a.index - b.index)
         .map(item => item.entry);
-      // One answer per run takes them: a run continued after a pause stores more.
-      appliedByRun.delete(msg.runId);
     }
     messages.push(message);
-  }
+  });
   return messages;
 }
 

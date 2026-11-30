@@ -175,7 +175,7 @@
   },
   "com.intrafind/website-corpus": {
     "discover_site": {
-      "sideEffect": "read",
+      "sideEffect": "write",
       "dataFlow": "external"
     },
     "outline_pages": {

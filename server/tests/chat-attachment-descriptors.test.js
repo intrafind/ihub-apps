@@ -18,7 +18,7 @@ import path from 'node:path';
 import { FilesystemStorageProvider } from '../storage/index.js';
 import { ChatFileRepository } from '../services/chatFiles/ChatFileRepository.js';
 import { describeStored, prepareTurnFiles } from '../services/chatFiles/ChatFileService.js';
-import { messageAttachments } from '../routes/chat/sessionRoutes.js';
+import { messageAttachments } from '../services/chat/chatTurnStart.js';
 import { normalizeAttachments } from '../services/chat/chatMaterializer.js';
 
 const BYTES = Buffer.from('Quarterly numbers: 1, 2, 3\n');

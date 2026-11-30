@@ -343,9 +343,15 @@ How the web client follows them (`useAppChat.js`, `useRunSteering.js`):
   again: the run's ledger first, then the chat's GET stream with `resumeRun`. Once that stream is
   connected, the chat is read: a next turn that already ended before the stream was open is read
   from the store.
-- What waits behind it is read from `pending` again. A message still listed a few seconds after
-  the end of its answer (its frame did not arrive, for example after **Stop answer**, which closes
-  the stream) is checked against `pending` as well.
+- What waits behind it is read from `pending` again. A message that moved into the next turn's
+  queue (`steer/queued` under `nextRunId`) waits for that turn from then on: its end holds the
+  stream, and **Stop answer** during it gives the message back. It is still removed under the run
+  it was sent to.
+- A message still listed a few seconds after the end of its answer (its frame did not arrive, for
+  example after **Stop answer**, which closes the stream) is checked against `pending` as well, a
+  few times while it is still being sent or still listed. After **Stop answer**, every read of the
+  chat gives back a message of the stopped answer that `pending` no longer lists and that the
+  stored chat does not have as read.
 
 ## Where a Tool Call Looked
 

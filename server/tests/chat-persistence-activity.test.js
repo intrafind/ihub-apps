@@ -265,6 +265,54 @@ describe('recording what a turn did', () => {
     );
   });
 
+  it('keeps the step of each call in a share, so a shared chat places a read message', () => {
+    recordRunActivity(RUN_ID);
+    const stream = emitter();
+    stream.emit(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 1,
+      callId: 'call-a',
+      toolId: 'lookup',
+      name: 'lookup',
+      args: {}
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 1,
+      callId: 'call-a',
+      toolId: 'lookup',
+      name: 'lookup'
+    });
+    stream.emit(SSE_V2_EVENTS.STEER_APPLIED, {
+      id: 'steer-1',
+      kind: 'steer',
+      text: 'Use the 2025 numbers',
+      step: 2,
+      activityKind: 'user_message'
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 2,
+      callId: 'call-b',
+      toolId: 'lookup',
+      name: 'lookup',
+      args: {}
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 2,
+      callId: 'call-b',
+      toolId: 'lookup',
+      name: 'lookup'
+    });
+    stream.emit(SSE_V2_EVENTS.RUN_ENDED, { status: 'completed', finishReason: 'stop' });
+    const shared = shareableActivity(boundStoredActivity(takeRunActivity(RUN_ID)));
+    assert.deepEqual(
+      shared.toolActivity.items.map(item => [item.id, item.step]),
+      [
+        ['call-a', 1],
+        ['call-b', 2]
+      ]
+    );
+  });
+
   it('records nothing for a run nobody asked to record', () => {
     emitSearchingTurn(emitter());
     assert.equal(takeRunActivity(RUN_ID), null);
