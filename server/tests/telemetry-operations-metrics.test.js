@@ -183,7 +183,7 @@ describe('turn outcome', () => {
 });
 
 describe('sub-agent turns', () => {
-  test('an app called as a tool records no turn; an MCP/A2A call is an api turn', () => {
+  test('a sub-agent run without a surface records no turn; an MCP/A2A call is an api turn', () => {
     const subagent = startTurnSpan({ appId: 'helper', kind: 'subagent', metrics: false });
     endTurnSpan(subagent, { status: 'completed', content: 'x' });
     subagent.end();

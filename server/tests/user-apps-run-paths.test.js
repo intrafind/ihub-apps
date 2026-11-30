@@ -8,8 +8,8 @@
  * The interactive chat is the only run path. The owner and the people the app
  * is shared with chat through the normal chat route; everyone else gets the
  * 404 of an unknown ID, on an installation with and without the `apps: ["*"]`
- * wildcard. Every other way of running an app (scheduled task, app as a tool,
- * workflow, inference API, MCP, A2A) answers for a personal ID as for an
+ * wildcard. Every other way of running an app (scheduled task, workflow,
+ * inference API, MCP, A2A) answers for a personal ID as for an
  * unknown one. And the sites that fall back to a default for an unknown app
  * (the upload policy of a chat, attaching a project, feedback) refuse a
  * personal-shaped ID that does not resolve.
@@ -559,7 +559,7 @@ describe('every other run path answers for a personal app as for an unknown ID (
     assert.equal(harness.turns.length, 0);
   });
 
-  it('the request builder without the route’s app: scheduled tasks, tools and the inference API get "not found"', async () => {
+  it('the request builder without the route’s app: scheduled tasks, MCP, A2A and the inference API get "not found"', async () => {
     const record = await sharedApp();
     const prepare = (appId, name) =>
       new RequestBuilder().prepareChatRequest({

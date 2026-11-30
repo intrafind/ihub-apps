@@ -102,7 +102,7 @@ graph LR
 ```
 
 The round trip between model and tools is the shared [Agent Loop](agent-loop.md):
-chat, workflow nodes, agent app tools and MCP all run tool calls through it (tool
+chat, workflow nodes and the headless app runs of MCP and A2A all run tool calls through it (tool
 matching, argument repair, circuit breakers, round budgets), and the tool itself
 is executed by `runTool()` (`server/services/tools/runTool.js`). In chat, one tool runs at a time and each
 call is surfaced to the client as `tool/started` / `tool/completed` SSE v2 frames
@@ -717,7 +717,7 @@ no longer applies to the steps after the search. Every request of a turn that di
 same as the one before.
 
 What is never left out: the search of web search engines and the page reader, `ask_user`, passthrough
-tools, skills, project knowledge, workflows and apps used as tools. Only integration actions are
+tools, skills, project knowledge and workflows. Only integration actions are
 left out. Agents and workflows keep sending the tools they list, and a model that cannot call tools
 is not affected.
 
