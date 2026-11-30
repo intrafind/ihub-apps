@@ -350,6 +350,7 @@
         "superseded": "Eine neuere Nachricht hat die Antwort ersetzt.",
         "temporaryChat": "In einem temporären Chat sendet iHub keine nächste Nachricht von sich aus.",
         "notStarted": "Die nächste Nachricht konnte nicht gestartet werden.",
+        "notSent": "Sie konnte nicht gesendet werden.",
         "ended": "Die Antwort endete, bevor iHub sie gelesen hat."
       }
     },

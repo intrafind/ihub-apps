@@ -368,17 +368,20 @@ function useRunSteering({ chatId }) {
    * Ask the chat's read model again.
    *
    * @param {Object} [options] - See {@link adopt}
+   * @returns {Promise<boolean>} Whether the chat could be read
    */
   const refresh = useCallback(
     async (options = {}) => {
       const requested = chatRef.current;
-      if (!requested) return;
+      if (!requested) return false;
       const since = revisionRef.current;
       try {
         const body = await fetchChat(requested);
         if (chatRef.current === requested) adopt(body, { since, ...options });
+        return true;
       } catch {
         // What is listed stays; the next frame or read corrects it.
+        return false;
       }
     },
     [adopt]
@@ -655,6 +658,18 @@ function useRunSteering({ chatId }) {
   );
   checkAfterEndRef.current = checkAfterEnd;
 
+  /**
+   * Give a text back as a notice with "Copy to input": a message whose send was
+   * refused while something new was typed in its place.
+   *
+   * @param {string} text
+   */
+  const giveBack = useCallback(text => {
+    if (!text) return;
+    const id = `not-sent-${uuidv4()}`;
+    setDropped(list => [...list, { id, text, reason: 'not_sent' }]);
+  }, []);
+
   /** Close the notice of a message that was not delivered. */
   const dismissDropped = useCallback(id => {
     setDropped(list => list.filter(entry => entry.id !== id));
@@ -673,6 +688,7 @@ function useRunSteering({ chatId }) {
       onFrame,
       hasWaitingFor,
       checkAfterEnd,
+      giveBack,
       dismissDropped
     }),
     [
@@ -686,6 +702,7 @@ function useRunSteering({ chatId }) {
       onFrame,
       hasWaitingFor,
       checkAfterEnd,
+      giveBack,
       dismissDropped
     ]
   );

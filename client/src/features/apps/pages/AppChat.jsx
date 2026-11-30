@@ -286,6 +286,10 @@ const MAX_TRANSCRIPTION_SECONDS = 3600;
 // chat request as 16 kHz WAV (~1.9 MB a minute), within the request size limit.
 const MAX_ATTACHED_RECORDING_SECONDS = 900;
 
+/** How often the first read of a chat for `maySteer` is tried, and the step of its back-off. */
+const STEERING_READ_TRIES = 3;
+const STEERING_READ_RETRY_MS = 2000;
+
 // Loaded on first use: "Save as prompt" is one click among many, and the
 // editor brings the apps list and the icon picker with it.
 const PromptEditorModal = lazyWithRetry(() => import('../../prompts/components/PromptEditorModal'));
@@ -357,6 +361,9 @@ function AppChat({
   const attachProjectParams = searchParams.getAll(ATTACH_PROJECT_QUERY_PARAM);
   const [app, setApp] = useState(preloadedApp);
   const [input, setInput] = useState(prefillMessage);
+  // What the composer holds as of the last render, for a send that finishes later.
+  const inputValueRef = useRef(input);
+  inputValueRef.current = input;
   // Set by handleResendMessage once the resend content/variables/files have
   // been applied to state; the effect below fires the actual submit only
   // after React has committed that state, so handleSubmit's closure reads
@@ -1243,11 +1250,30 @@ function AppChat({
   const adoptSteering = steering.adopt;
   const refreshSteering = steering.refresh;
   const { show: showToast } = useToasts();
-  // A chat started here is read once its first turn runs, for `maySteer`.
+  // A chat started here is read once its first turn runs, for `maySteer`. A
+  // read that fails is tried again a few times while the same run goes on; the
+  // server's no (`maySteer: false`) ends it like a yes.
   useEffect(() => {
-    if (!steeringEnabled || !runningRunId || steering.maySteer !== null) return;
-    void refreshSteering();
+    if (!steeringEnabled || !runningRunId || steering.maySteer !== null) return undefined;
+    let cancelled = false;
+    let timer = null;
+    const attempt = async tries => {
+      const read = await refreshSteering();
+      if (cancelled || read || tries >= STEERING_READ_TRIES) return;
+      timer = setTimeout(() => void attempt(tries + 1), STEERING_READ_RETRY_MS * tries);
+    };
+    void attempt(1);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [steeringEnabled, runningRunId, steering.maySteer, refreshSteering]);
+
+  // The chat on screen, for work that outlives the render it started in.
+  const currentChatIdRef = useRef(chatId);
+  useEffect(() => {
+    currentChatIdRef.current = chatId;
+  }, [chatId]);
 
   // The chat the last hydration attempt was for.
   const chatHydratedRef = useRef(null);
@@ -1285,7 +1311,10 @@ function AppChat({
     // cancel this fetch through the effect's own cleanup and, because the
     // guard above was already latched, the stored transcript was then lost for
     // the rest of the chat's life.
-    const owns = () => chatHydratedRef.current === attempt;
+    // A switch to a chat that is not fetched (its first render still shows
+    // the chat left) leaves the attempt ref as it was: the chat on screen is
+    // compared too, so the answer for the chat left is never taken for it.
+    const owns = () => chatHydratedRef.current === attempt && currentChatIdRef.current === attempt;
     void (async () => {
       try {
         const result = await fetchChat(chatId);
@@ -1295,7 +1324,10 @@ function AppChat({
         // letting the greeting appear a beat late. A turn started meanwhile is
         // kept, with the stored history restored in front of it.
         const storedMessages = Array.isArray(result?.messages) ? result.messages : [];
-        loadServerMessages(storedMessages, { preserveLocal: true });
+        // A run still going is replayed below: it draws the messages it read.
+        const runningNow =
+          result?.chat?.status === 'running' ? result.chat.activeRunId || null : null;
+        loadServerMessages(storedMessages, { preserveLocal: true, activeRunId: runningNow });
         // Whether this person may send into a running answer, and what waits for it.
         adoptSteering(result);
         // `modelId` lives on the chat document rather than inside `settings`,
@@ -1389,10 +1421,6 @@ function AppChat({
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless
   // the user moved to another chat meanwhile, whose transcript this is not.
-  const currentChatIdRef = useRef(chatId);
-  useEffect(() => {
-    currentChatIdRef.current = chatId;
-  }, [chatId]);
   const reloadScheduledRunChat = useCallback(async () => {
     if (!chatId) return;
     const requestedChatId = chatId;
@@ -3048,7 +3076,10 @@ function AppChat({
     const result = await steering.send(runId, text, mode);
     // Delivered, or another chat is on screen now: its input is not this text's place.
     if (result.delivered || result.chatLeft) return;
-    setInput(current => current || text);
+    // Something new was typed meanwhile: it stays, and the text comes back as a
+    // notice with "Copy to input" instead of being lost.
+    if (inputValueRef.current) steering.giveBack(text);
+    else setInput(text);
     showToast({
       id: `steer-not-sent-${Date.now()}`,
       tone: result.error ? 'danger' : 'info',
@@ -3092,10 +3123,14 @@ function AppChat({
         )}
         <DroppedMessageNotices
           items={steering.dropped}
-          onCopy={item => {
+          onCopy={(item, event) => {
+            // The composer whose notice it was (the page's or the full-screen dock's).
+            const field =
+              event?.currentTarget?.closest?.('form')?.querySelector('textarea') ||
+              inputRef.current;
             setInput(current => withCopiedText(current, item.text));
             steering.dismissDropped(item.id);
-            setTimeout(() => inputRef.current?.focus(), 0);
+            setTimeout(() => field?.focus(), 0);
           }}
           onDismiss={steering.dismissDropped}
         />
