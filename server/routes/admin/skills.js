@@ -135,19 +135,19 @@ async function safeExtractZip(zipBuffer, targetDir) {
 }
 
 /**
- * Moves a directory: a rename where source and target share a file system,
- * otherwise a copy followed by removing the source.
- * @param {string} source - Directory to move
- * @param {string} target - Path it ends up at (must not exist)
+ * Moves a skill directory: a rename where source and target share a file
+ * system, otherwise a copy followed by removing the source.
+ * @param {string} skillDir - Skill directory to move
+ * @param {string} targetPath - Path it ends up at (must not exist)
  * @returns {Promise<void>}
  */
-async function moveDirectory(source, target) {
+async function moveDirectory(skillDir, targetPath) {
   try {
-    await fs.rename(source, target);
+    await fs.rename(skillDir, targetPath);
   } catch (error) {
     if (error.code !== 'EXDEV') throw error;
-    await fs.cp(source, target, { recursive: true });
-    await fs.rm(source, { recursive: true, force: true });
+    await fs.cp(skillDir, targetPath, { recursive: true });
+    await fs.rm(skillDir, { recursive: true, force: true });
   }
 }
 
