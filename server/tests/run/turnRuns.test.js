@@ -192,6 +192,22 @@ describe('a tool call outside the grant of a turn is refused and audited', () =>
   });
 });
 
+describe('the idempotency key of a call', () => {
+  it('reaches the connector from a chat turn on the run service as <runId>:<callId>', async t => {
+    env.script(t, [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE }),
+      turn.text('Record A-1 is open.', { usage: USAGE })
+    ]);
+    const { context } = requestRunContext(user);
+    const chatId = newChatId('key');
+    const prep = await prepared(context, chatId);
+    const summary = await runTurn({ spec: turnRunSpec({ context, prep }), chatId, prep });
+    assert.equal(summary.status, 'completed');
+    assert.equal(toolRuns.lookup.length, 1);
+    assert.equal(toolRuns.lookup[0].idempotencyKey, `${summary.runId}:call_1`);
+  });
+});
+
 describe('the run context of a turn', () => {
   /** Capture `ctx.meta.run` from a seam of the run. */
   const capturingSeam = seen => ({

@@ -82,7 +82,7 @@ function pendingCall(entry) {
  * A call without an id or a name, or with a disposition the loop does not
  * know, is left out: the loop cannot place its result.
  *
- * @param {Object|null|undefined} resume
+ * @param {unknown} resume - What the request hands in; anything other than an object reads as no resume
  * @returns {{messages: Array|null, pendingCalls: Array<{call: Object, disposition: string,
  *   args: Object, result?: unknown}>}} `messages` is null when the resume names
  *   no transcript of its own (the request's `messages` are the transcript)

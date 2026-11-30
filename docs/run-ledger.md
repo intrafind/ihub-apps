@@ -75,7 +75,8 @@ on a busy installation the run history can be the largest part of
 Events are written to disk in batches, every `flushIntervalMs`. For most of a run that is enough:
 what a run loses when its process ends between two batches can be produced again. A tool call that
 changes something cannot. So the run writes its journal to disk at once, and waits until it is
-there:
+there: on stable storage (fsynced), so that it also outlasts a machine that loses power, not only a
+process that ends:
 
 - **before a call runs** whose tool is not a trusted read. A trusted read is a tool whose `read`
   side effect someone iHub trusts declared: an admin on the action, the integration's definition,

@@ -7,6 +7,25 @@ import logger from './logger.js';
 import { lockStats, recordTiming } from '../telemetry/waitDiagnostics.js';
 
 /**
+ * Flush the entries of a directory to stable storage; best effort where a
+ * directory cannot be fsynced (Windows, some network filesystems).
+ *
+ * @param {string} dir
+ * @returns {Promise<void>}
+ */
+async function syncDirectory(dir) {
+  let handle;
+  try {
+    handle = await fs.open(dir, 'r');
+    await handle.sync();
+  } catch {
+    // Not supported here: the file itself is synced either way.
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+/**
  * Create an append-only JSONL queue: entries are buffered in memory,
  * debounce-flushed to disk (grouped by resolved file path), with an unref'd
  * periodic safety-net flush, an optional overflow cap, and a write lock that
@@ -170,6 +189,41 @@ export function createJsonlAppender({
   }
 
   /**
+   * Append `text` to `filePath` and wait until it is on stable storage: the
+   * file is fsynced; a file that did not exist before also gets its directory
+   * entry fsynced, and so does every directory `mkdir` created for it.
+   *
+   * @param {string} filePath
+   * @param {string} text
+   * @returns {Promise<void>}
+   */
+  async function appendDurably(filePath, text) {
+    const dir = path.dirname(filePath);
+    // The first directory mkdir created, or undefined when `dir` was there.
+    const firstCreated = await fs.mkdir(dir, { recursive: true });
+    const existed = await fs.access(filePath).then(
+      () => true,
+      () => false
+    );
+    await ensureTerminated(filePath);
+    const handle = await fs.open(filePath, 'a');
+    try {
+      await handle.appendFile(text, 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    if (existed) return;
+    // A new entry lives in its parent: the file's in `dir`, a created
+    // directory's in the directory above it.
+    const top = firstCreated ? path.dirname(firstCreated) : dir;
+    for (let current = dir; ; current = path.dirname(current)) {
+      await syncDirectory(current);
+      if (current === top || current === path.dirname(current)) break;
+    }
+  }
+
+  /**
    * Write the buffered entries of one file and leave every other entry
    * buffered: a run ledger flushes one run's stream before a call that
    * changes something (`RunLog.flushRun`), and the streams of the other runs
@@ -180,6 +234,12 @@ export function createJsonlAppender({
    * that could not be written are buffered again, in front of the others, and
    * the error is thrown: the caller has to know that its entries are not on
    * disk.
+   *
+   * The entries are on stable storage when this returns, not only in the
+   * operating system's cache: the file is fsynced, and so is the directory
+   * entry of a file (and of directories) this call created. The rule it
+   * serves has to hold when the machine is lost, not only the process. The
+   * batched drains do not pay for this.
    *
    * @param {string} filePath - The file, as `getFilePath` resolves it
    * @returns {Promise<number>} How many entries were written
@@ -193,9 +253,7 @@ export function createJsonlAppender({
       queue = rest;
       const startedAt = performance.now();
       try {
-        await fs.mkdir(path.dirname(filePath), { recursive: true });
-        await ensureTerminated(filePath);
-        await fs.appendFile(filePath, mine.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+        await appendDurably(filePath, mine.map(e => JSON.stringify(e)).join('\n') + '\n');
         return mine.length;
       } catch (error) {
         queue = mine.concat(queue);

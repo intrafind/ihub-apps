@@ -170,6 +170,120 @@ test('a failed write of one file keeps its entries buffered and says so', async 
   assert.equal(appender.queueLength(), 2, 'nothing was dropped');
 });
 
+/**
+ * Record what `fs.open` hands out and which of those handles were fsynced:
+ * `[{ path, flags, synced }]`, in the order they were opened.
+ */
+function recordSyncs(t) {
+  const opened = [];
+  const original = fs.open;
+  t.mock.method(fs, 'open', async (file, flags, ...rest) => {
+    const handle = await original(file, flags, ...rest);
+    const record = { path: String(file), flags, synced: false };
+    opened.push(record);
+    const sync = handle.sync.bind(handle);
+    handle.sync = async () => {
+      await sync();
+      record.synced = true;
+    };
+    return handle;
+  });
+  return opened;
+}
+
+test('the appender fsyncs the file it flushed, and the directories of a new one', async t => {
+  const dir = await scratch(t, 'appender-flush-sync-');
+  const nested = path.join(dir, 'runs', '2026-11-30');
+  const file = path.join(nested, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(nested, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  const opened = recordSyncs(t);
+
+  appender.append({ stream: 'a', n: 1 });
+  assert.equal(await appender.flushFile(file), 1);
+  const synced = opened.filter(entry => entry.synced).map(entry => entry.path);
+  assert.ok(synced.includes(file), 'the file is on stable storage, not only in the page cache');
+  // The new file's entry, and the entries of the two directories mkdir created.
+  for (const directory of [nested, path.join(dir, 'runs'), dir]) {
+    assert.ok(synced.includes(directory), `the entry in ${directory} is synced`);
+  }
+
+  // An existing file: the file again, no directory.
+  opened.length = 0;
+  appender.append({ stream: 'a', n: 2 });
+  assert.equal(await appender.flushFile(file), 1);
+  assert.deepEqual(
+    opened.filter(entry => entry.synced).map(entry => entry.path),
+    [file]
+  );
+});
+
+test('a failed fsync keeps the entries buffered and says so', async t => {
+  const dir = await scratch(t, 'appender-flush-sync-fail-');
+  const file = path.join(dir, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(dir, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  const original = fs.open;
+  t.mock.method(fs, 'open', async (...args) => {
+    const handle = await original(...args);
+    handle.sync = async () => {
+      throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' });
+    };
+    return handle;
+  });
+  appender.append({ stream: 'a', n: 1 });
+  await assert.rejects(appender.flushFile(file), { code: 'EIO' });
+  assert.equal(appender.queueLength(), 1, 'not reported as written');
+});
+
+test('the appender waits for a drain in flight that holds entries of the file', async t => {
+  const dir = await scratch(t, 'appender-flush-in-flight-');
+  const file = path.join(dir, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(dir, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  // The batched drain stops inside its write until the test lets it go.
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  let started;
+  const inFlight = new Promise(resolve => {
+    started = resolve;
+  });
+  const original = fs.appendFile;
+  t.mock.method(fs, 'appendFile', async (...args) => {
+    started();
+    await gate;
+    return original(...args);
+  });
+
+  appender.append({ stream: 'a', n: 1 });
+  appender.append({ stream: 'a', n: 2 });
+  const draining = appender.flush();
+  await inFlight;
+  assert.equal(appender.queueLength(), 0, 'the drain holds the entries, the queue does not');
+
+  const flushing = appender.flushFile(file);
+  setImmediate(release);
+  await flushing;
+  // When flushFile resolves, the entries the drain held are in the file.
+  const lines = (await fs.readFile(file, 'utf8')).trim().split('\n');
+  assert.deepEqual(
+    lines.map(line => JSON.parse(line).n),
+    [1, 2]
+  );
+  assert.equal(await draining, 2);
+});
+
 test('RunLog.flushRun writes one run and leaves the other runs batched', async t => {
   const { runLog, onDisk } = await ledger(t);
   runLog.append(RUN_ID, RUN_LOG_EVENTS.SEGMENT_START, { segment: 's1', purpose: 'agent-step' });
@@ -400,6 +514,38 @@ test('resume: a call with a result runs nothing; the result takes the placeholde
   const tools = requests[0].body.messages.filter(m => m.role === 'tool');
   assert.equal(tools.length, 1, 'in place of the placeholder');
   assert.deepEqual(JSON.parse(tools[0].content), refusal);
+});
+
+test('resume: a call with a result and no placeholder gets one tool message after its call', async t => {
+  const { runLog } = await ledger(t);
+  const { loop, requests } = loopWith([textTurn('Understood.')], { runLog });
+  let ran = 0;
+  const refusal = { error: true, code: 'USER_REJECTED', message: 'The user rejected it.' };
+  // A stored transcript without the placeholder: it ends with the model's call.
+  const messages = pausedStep('close_ticket', { key: 'ACME-1' }).slice(0, 2);
+  await loop.run({
+    runId: RUN_ID,
+    kind: 'chat',
+    model: MODELS.openai,
+    messages,
+    resume: {
+      pendingCalls: [callWithResult({ id: 'call_1', name: 'close_ticket' }, refusal)]
+    },
+    tools: [WRITE_TOOL],
+    executeTool: async () => {
+      ran += 1;
+    }
+  });
+  assert.equal(ran, 0);
+  const sent = requests[0].body.messages;
+  const tools = sent.filter(m => m.role === 'tool');
+  assert.equal(tools.length, 1, 'exactly one answer to the call');
+  assert.equal(tools[0].tool_call_id, 'call_1');
+  assert.equal(tools[0].name, 'close_ticket');
+  assert.deepEqual(JSON.parse(tools[0].content), refusal);
+  const assistant = sent.findIndex(m => m.role === 'assistant' && m.tool_calls?.length);
+  assert.equal(sent.indexOf(tools[0]), assistant + 1, 'right after the call it answers');
+  assert.equal(messages.length, 2, "the caller's transcript is not mutated");
 });
 
 test('resume: the shapes of the legacy workflow path still run their calls', async t => {
