@@ -26,7 +26,8 @@
  *    `config/.v270-detector-urls.json`. A rerun (after a partial failure, or
  *    after a run whose success could not be recorded) takes the decision from
  *    that file instead of from a model it already stripped, where a kept URL
- *    would look like one to drop.
+ *    would look like one to drop. The file also lists the model files a run
+ *    could not read: still unmigrated, they are decided once a rerun reads them.
  * 4. `config/platform.json`: `provenance.watermark.gatewayUrl` and
  *    `gatewayCredentialRef` are removed.
  */
@@ -91,52 +92,64 @@ async function deleteStoreFiles(ctx) {
   }
 }
 
-/** The readable model files, by path. Unreadable ones are counted and left alone. */
+/** The readable model files, by path, and the paths of the unreadable ones (left alone). */
 async function readModels(ctx) {
   const models = new Map();
-  let skipped = 0;
+  const unreadable = [];
   // One file after the other: the migration context reads and writes atomically, not in parallel.
   for (const file of await ctx.listFiles('models', '*.json')) {
     const rel = `models/${file}`;
     try {
       models.set(rel, await ctx.readJson(rel));
     } catch {
-      skipped += 1;
+      unreadable.push(rel);
     }
   }
-  return { models, skipped };
+  return { models, unreadable };
 }
 
 /**
  * The detector URL decision per model file. A decision a previous run recorded
  * wins: that run read the model before it removed `keyHolder`. A model it did
  * not record is decided now, and the decisions are saved before any model is
- * written. On a rerun only a model that still carries a removed field is
- * decided: one without them is migrated already or was written after the first
- * run, and its detector URL is an image endpoint.
+ * written. On a rerun only a model that still carries a removed field, or one
+ * an earlier run could not read (so it is still unmigrated), is decided: any
+ * other is migrated already or was written after the first run, and its detector
+ * URL is an image endpoint.
  */
-async function urlDecisions(ctx, models) {
+async function urlDecisions(ctx, models, unreadable) {
   const rerun = await ctx.fileExists(DECISIONS_FILE);
-  const recorded = rerun ? (await ctx.readJson(DECISIONS_FILE))?.models || {} : {};
+  const state = rerun ? (await ctx.readJson(DECISIONS_FILE)) || {} : {};
+  const recorded = state.models || {};
+  const unread = new Set(state.unreadable || []);
   const decisions = { ...recorded };
   for (const [rel, model] of models) {
     if (rel in decisions) continue;
     const text = model?.contentMarking?.text;
     const legacy =
       text && typeof text === 'object' && REMOVED_MARKING_FIELDS.some(field => field in text);
-    if (rerun && !legacy) continue;
+    if (rerun && !legacy && !unread.has(rel)) continue;
     const decision = detectorUrlDecision(text);
     if (decision) decisions[rel] = decision;
   }
-  if (Object.keys(decisions).length > Object.keys(recorded).length) {
-    await ctx.writeJson(DECISIONS_FILE, { models: decisions });
+  // A file stays "never read" until a run reads it: then it is decided above.
+  const stillUnread = [...new Set([...unread].filter(rel => !models.has(rel)).concat(unreadable))];
+  const changed =
+    Object.keys(decisions).length > Object.keys(recorded).length ||
+    stillUnread.length !== unread.size ||
+    stillUnread.some(rel => !unread.has(rel));
+  if (changed) {
+    await ctx.writeJson(DECISIONS_FILE, {
+      models: decisions,
+      ...(stillUnread.length ? { unreadable: stillUnread.sort() } : {})
+    });
   }
   return decisions;
 }
 
 async function stripModels(ctx) {
-  const { models, skipped } = await readModels(ctx);
-  const decisions = await urlDecisions(ctx, models);
+  const { models, unreadable } = await readModels(ctx);
+  const decisions = await urlDecisions(ctx, models, unreadable);
   let updated = 0;
   for (const [rel, model] of models) {
     const text = strippedMarking(model?.contentMarking?.text, decisions[rel] ?? null);
@@ -145,7 +158,9 @@ async function stripModels(ctx) {
     await ctx.writeJson(rel, model);
     updated += 1;
   }
-  ctx.log(`Removed iHub detector fields from ${updated} model(s), ${skipped} unreadable skipped`);
+  ctx.log(
+    `Removed iHub detector fields from ${updated} model(s), ${unreadable.length} unreadable skipped`
+  );
 }
 
 async function stripPlatform(ctx) {

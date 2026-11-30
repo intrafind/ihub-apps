@@ -428,6 +428,33 @@ describe('V270 remove iHub watermark keys', () => {
       }
     });
 
+    it('decides a model the failed first run could not read once a rerun reads it', async () => {
+      // Its only former field is the detector URL itself: nothing else marks it unmigrated.
+      const only = legacyModel('only', { detectorUrl: IHUB_URL });
+      for (const field of REMOVED) delete only.contentMarking.text[field];
+      const dir = await setUp({
+        platform: { provenance: { watermark: { gatewayUrl: 'https://gw/x' } } },
+        models: models()
+      });
+      await fs.writeFile(path.join(dir, 'models/only.json'), '{ not json', 'utf8');
+      const failing = makeCtx(dir);
+      const write = failing.writeJson;
+      failing.writeJson = async (rel, data) => {
+        if (rel === 'config/platform.json') throw new Error('disk full');
+        return write(rel, data);
+      };
+      await assert.rejects(up(failing), /disk full/);
+      assert.deepEqual((await readJson(dir, DECISIONS_FILE)).unreadable, ['models/only.json']);
+      // The admin repairs the file; the next start runs V270 again.
+      await fs.writeFile(path.join(dir, 'models/only.json'), JSON.stringify(only), 'utf8');
+      await up(makeCtx(dir));
+      assert.equal(await urlOf(dir, 'only'), undefined);
+      await assertDecided(dir);
+      const decisions = await readJson(dir, DECISIONS_FILE);
+      assert.equal(decisions.models['models/only.json'], 'drop');
+      assert.equal('unreadable' in decisions, false);
+    });
+
     it('leaves the detector URL of a model written after the first run alone', async () => {
       const dir = await setUp({ models: models() });
       await up(makeCtx(dir));
