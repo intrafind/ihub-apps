@@ -51,7 +51,7 @@ Set per model with `contentMarking.text` (see [Models](models.md#output-marking-
 | --- | --- | --- |
 | `none` (default) | No marking. | `false` |
 | `provider` | The operator states that the provider marks the output (for example SynthID). Models imported from Google, and the Claude models Anthropic names, are [filled in](models.md#filled-in-on-import). | `true`, on the operator's written statement. iHub cannot check it. |
-| `ihub` | iHub's own text watermark for self-hosted vLLM models ([Text Watermarking](ai-act-text-watermarking.md)). | `true` only when the request asked vLLM to mark and was neither greedy nor structured output; else `false` with a `reason` (`greedy`, `structured_output`, `no_active_key`). `key_id` names the key used. |
+| `ihub` | iHub's own text watermark for self-hosted vLLM models ([Text Watermarking](ai-act-text-watermarking.md)). | `true` only when the request asked vLLM to mark and was neither greedy nor structured output; else `false` with a `reason` (`greedy`, `structured_output`). No `key_id`: the vLLM server holds the key and does not say which one it used. |
 
 ## `nfc-trim`
 
@@ -155,7 +155,7 @@ prompt, name, email, chat or run ID.**
 
 - **Only in the stored record.** The provenance object in a chat message, an API response, an MCP or A2A
   result never carries `user`. `POST /api/eu-ai-act/provenance/_verify` returns it to admins only (the
-  verification card on the EU AI Act page shows it); any other caller gets the record without it.
+  card *Check an output* on the EU AI Act page shows it); any other caller gets the record without it.
 - **Applies from the moment it is saved.** Records already stored keep what they had.
 - **Kept when a user is deleted**, like the rest of the record, until the retention period ends. With
   `pseudonymous` or `identified` the records hold personal data for that time: cover them in your data

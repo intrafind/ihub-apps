@@ -91,7 +91,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.dependency.kind',
   'ihub.storage.mount',
   'clusterbus.operation',
-  'security.event'
+  'security.event',
+  // text watermark detection (RAG-1183): closed sets
+  'ihub.watermark.route',
+  'ihub.watermark.status'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -150,6 +153,9 @@ let toolCallsCounter = null;
 let originMismatchCounter = null;
 let answerBasisCounter = null;
 let sourceActionsCounter = null;
+
+// Text watermark detection (#3331, RAG-1183)
+let watermarkDetectionsCounter = null;
 
 // Project working set, knowledge index cache and extraction (#3652)
 let projectsActiveGauge = null;
@@ -266,6 +272,11 @@ export function initializeMetrics(meterSource) {
   rateLimitHitsCounter = meter.createCounter('ihub.ratelimit.hits', {
     description: 'Number of times a request was rate-limited / throttled',
     unit: '{hit}'
+  });
+
+  watermarkDetectionsCounter = meter.createCounter('ihub.watermark.detections', {
+    description: 'Text watermark detections by the route that decided and their result',
+    unit: '{detection}'
   });
 
   toolCallsCounter = meter.createCounter('ihub.tool.calls', {
@@ -1006,6 +1017,39 @@ export function recordToolCall(origin, outcome) {
   }
 }
 
+const WATERMARK_ROUTES = new Set(['model', 'gateway']);
+const WATERMARK_STATUSES = new Set([
+  'detected',
+  'not_detected',
+  'too_short',
+  'unavailable',
+  'not_configured'
+]);
+
+/**
+ * Record one text watermark detection: the route whose verdict decided (`none`
+ * when no route gave one) and the result. Never the text, a key or a model.
+ * @param {'model'|'gateway'|null|undefined} route
+ * @param {string} status - a `WATERMARK_STATUS` value
+ */
+export function recordWatermarkDetection(route, status) {
+  if (!watermarkDetectionsCounter) return;
+  try {
+    watermarkDetectionsCounter.add(
+      1,
+      filterMetricLabels({
+        'ihub.watermark.route': WATERMARK_ROUTES.has(route) ? route : 'none',
+        'ihub.watermark.status': WATERMARK_STATUSES.has(status) ? status : 'unavailable'
+      })
+    );
+  } catch (error) {
+    logger.warn('Failed to record watermark detection', {
+      component: 'Telemetry',
+      error: error.message
+    });
+  }
+}
+
 /** Record an answer whose sources name an origin its basis leaves out (the footer and the timeline disagree). */
 export function recordAnswerOriginMismatch() {
   if (!originMismatchCounter) return;
@@ -1172,6 +1216,7 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'ocr',
   'transcription',
   'storage',
+  'watermark',
   'other'
 ]);
 const DEPENDENCY_SET = new Set(DEPENDENCY_KINDS);

@@ -4,9 +4,9 @@
 /**
  * The server-owned decision to watermark one text request (#3331).
  *
- * Pure: the adapter hands in the model, its resolved sampling, the request
- * options and the active key id. Nothing here reads anything a client sent;
- * the only inputs are the model config and the server's own key snapshot.
+ * Pure: the adapter hands in the model, its resolved sampling and the request
+ * options. Nothing here reads anything a client sent. The vLLM server holds the
+ * key; iHub only asks it to watermark.
  *
  * @module services/provenance/watermark/watermarkPlan
  */
@@ -18,8 +18,7 @@ export const GREEDY_TEMPERATURE = 1e-5;
 /** Reasons a requested watermark is not claimed. */
 export const WATERMARK_REASONS = Object.freeze({
   GREEDY: 'greedy',
-  STRUCTURED_OUTPUT: 'structured_output',
-  NO_ACTIVE_KEY: 'no_active_key'
+  STRUCTURED_OUTPUT: 'structured_output'
 });
 
 /**
@@ -40,11 +39,11 @@ export function isGreedy(sampling = {}) {
  * @param {Object} model - Model config
  * @param {{temperature?: number, topK?: number}} sampling - `adapter.resolveSampling(model)`
  * @param {Object} [options] - Adapter options (`responseSchema`, `responseFormat`)
- * @param {string|null} [activeKeyId]
- * @returns {null | {by: 'ihub', scheme: string, applied: boolean, keyId?: string, reason?: string}}
+ * @returns {null | {by: 'ihub', scheme: string, applied: boolean, reason?: string}}
  *   null when the model is not marked by iHub: nothing is added to the request.
+ *   The plan names no key: iHub cannot see which key the vLLM server uses.
  */
-export function planTextWatermark(model, sampling, options = {}, activeKeyId = null) {
+export function planTextWatermark(model, sampling, options = {}) {
   const marking = model?.contentMarking?.text;
   if (marking?.by !== 'ihub') return null;
   // The schema rejects this; the check keeps a hand-edited file from ever
@@ -55,11 +54,8 @@ export function planTextWatermark(model, sampling, options = {}, activeKeyId = n
     plan.reason = WATERMARK_REASONS.GREEDY;
   } else if (options.responseSchema || options.responseFormat === 'json') {
     plan.reason = WATERMARK_REASONS.STRUCTURED_OUTPUT;
-  } else if (!activeKeyId) {
-    plan.reason = WATERMARK_REASONS.NO_ACTIVE_KEY;
   } else {
     plan.applied = true;
-    plan.keyId = activeKeyId;
   }
   return plan;
 }
