@@ -12,6 +12,7 @@
  *   PATCH  /api/chats/:chatId    { title }       rename a chat
  *   PATCH  /api/chats/:chatId    { temporary: false }  keep a temporary chat
  *   DELETE /api/chats/:chatId                    erase a chat, its transcript and its runs
+ *   POST   /api/chats/:chatId/messages           send a message; the turn runs as a job
  *
  * The turns themselves are written by `services/chat/chatMaterializer.js` off
  * the chat request path; nothing here creates or appends to a chat. This
@@ -96,8 +97,85 @@ import { publicChatView } from '../services/chat/chatToolApproval.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
+import { chatAuthRequired } from '../middleware/authRequired.js';
+import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
+import validate from '../validators/validate.js';
+import { chatMessageSchema } from '../validators/index.js';
+import ChatService from '../services/chat/ChatService.js';
+import { principalRefOf, refusalError } from '../services/chat/chatTurnStart.js';
+import { startChatTurn, stopChatJob } from '../services/chat/chatTurnJob.js';
+import { openChatPostStream } from '../sse.js';
+import { settleChatClarifications, wantsEventStream } from './chat/sessionRoutes.js';
+import config from '../config.js';
+import logger from '../utils/logger.js';
 
 const COMPONENT = 'ChatRoutes';
+
+/**
+ * `POST /api/chats/{chatId}/messages` as a turn request (`TurnRequest` of
+ * `services/chat/chatTurnStart.js`): the one new message and the setup of the
+ * turn. What the body leaves out stays `undefined`: the chat's stored setup
+ * fills it in.
+ *
+ * @param {import('express').Request} req
+ * @returns {import('../services/chat/chatTurnStart.js').TurnRequest}
+ */
+export function messageTurnRequestOf(req) {
+  const { chatId } = req.params;
+  const body = req.body;
+  const message = body.message;
+  const messageId = typeof message?.messageId === 'string' ? message.messageId : null;
+  return {
+    chatId,
+    appId: body.appId,
+    principalRef: principalRefOf(req.user),
+    messageId,
+    message,
+    clientHistory: 0,
+    modelId: body.modelId,
+    style: body.style,
+    outputFormat: body.outputFormat,
+    sendChatHistory: body.sendChatHistory,
+    thinkingEnabled: body.thinkingEnabled,
+    thinkingLevel: body.thinkingLevel,
+    thinkingThoughts: body.thinkingThoughts,
+    enabledTools: body.enabledTools,
+    websearchEnabled: body.websearchEnabled,
+    imageAspectRatio: body.imageAspectRatio,
+    imageQuality: body.imageQuality,
+    integrationScopes: body.integrationScopes,
+    language: body.language || req.headers['accept-language']?.split(',')[0],
+    clientTimezone: body.clientTimezone || null,
+    toolApprovalCapable: body.toolApprovalCapable,
+    origin: 'person',
+    bypassAppPrompts: body.bypassAppPrompts,
+    requestedSkills: body.requestedSkills,
+    documentIds: body.documentIds,
+    replaceFromMessageId: body.replaceFromMessageId,
+    ephemeral: body.ephemeral,
+    mcpAppContext: body.mcpAppContext,
+    voiceMode: body.voiceMode,
+    projectId: body.projectId,
+    projects: body.projects,
+    testProjectId: body.testProjectId,
+    client: {
+      sessionId: req.headers['x-session-id'],
+      userAgent: req.headers['user-agent'],
+      ip: req.ip,
+      url: req.originalUrl || req.baseUrl || req.url || ''
+    }
+  };
+}
+
+/**
+ * The app gate of the message route reads the app from the body: the chat
+ * route checks it from its path (`chatAuthRequired`).
+ */
+function appFromBody(req, _res, next) {
+  const appId = typeof req.body?.appId === 'string' ? req.body.appId : '';
+  req.params = { ...req.params, appId };
+  next();
+}
 
 /**
  * How much of a submitted title survives to normalization. The global body
@@ -359,7 +437,12 @@ async function setChatAttachedProjects(req, repository, chat) {
  * @param {import('express').Application} app - Express application.
  * @returns {void}
  */
-export default function registerChatRoutes(app) {
+export default function registerChatRoutes(app, deps = {}) {
+  const turnDeps = {
+    chatService: deps.chatService || new ChatService(),
+    getLocalizedError: deps.getLocalizedError || getLocalizedError,
+    timeoutMs: deps.DEFAULT_TIMEOUT ?? config.REQUEST_TIMEOUT
+  };
   app.get(buildServerPath('/api/chats'), authenticatedOnly, async (req, res) => {
     const repository = requireRepository({ history: true });
     const ownerId = await resolveOwnerId(req.user);
@@ -918,6 +1001,8 @@ export default function registerChatRoutes(app) {
       );
       await cancelChatWorkflow(chatId);
     }
+    // A chat turn's job that waits for its place ends with the chat.
+    await stopChatJob(chatId, { code: 'CHAT_DELETED' });
     await deleteChatWithCascade(repository, chatId, {
       deleteRun: runId => runLog.deleteRun(runId),
       removeWorkflowState: runId => getWorkflowStateRepository().remove(runId),
@@ -937,4 +1022,151 @@ export default function registerChatRoutes(app) {
     // caller asked for — this chat no longer exists — holds either way.
     res.status(204).end();
   });
+
+  /**
+   * @swagger
+   * /chats/{chatId}/messages:
+   *   post:
+   *     summary: Send a message to a chat
+   *     description: |
+   *       Sends one new message to a chat and starts its turn (#3777, #2712). The turn runs
+   *       as a job: with `platform.runs.chatJobs` on, the turn of a kept chat is a stored
+   *       job that outlives this request; otherwise (and always for a temporary, guest or
+   *       anonymous chat) it runs in the process that took the request. The route exists
+   *       in both positions of the switch.
+   *
+   *       A chat has one run at a time: a message while an answer is still being written
+   *       answers `409 CHAT_BUSY`. The app chat POST (`/apps/{appId}/chat/{chatId}`) keeps
+   *       its contract instead: it stops the running answer and then starts its turn.
+   *     tags:
+   *       - Chat
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The chat id (a new chat starts with its first message)
+   *       - in: header
+   *         name: Accept
+   *         required: false
+   *         schema:
+   *           type: string
+   *           example: application/json
+   *         description: >-
+   *           `application/json` (or nothing) answers 202 at once; `text/event-stream` streams
+   *           the turn on this response, with the turn's run as `turnRunId` on the first frame.
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             allOf:
+   *               - $ref: '#/components/schemas/ChatRequest'
+   *               - type: object
+   *                 required: [appId, message]
+   *                 properties:
+   *                   appId:
+   *                     type: string
+   *                     description: The app the turn runs
+   *                   message:
+   *                     $ref: '#/components/schemas/ChatMessage'
+   *                   clientTimezone:
+   *                     type: string
+   *                     description: The sender's IANA time zone (for scheduling tools)
+   *                     example: Europe/Berlin
+   *           example:
+   *             appId: chat
+   *             message:
+   *               role: user
+   *               content: "What is the capital of France?"
+   *     responses:
+   *       202:
+   *         description: >-
+   *           The turn was accepted and runs; its frames are told on the chat's stream
+   *           (`GET /api/apps/{appId}/chat/{chatId}`). `Location` is the run.
+   *         headers:
+   *           Location:
+   *             schema:
+   *               type: string
+   *             description: /api/runs/{runId}
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 runId:
+   *                   type: string
+   *       200:
+   *         description: >-
+   *           `text/event-stream` (when asked for): the turn's frames (see
+   *           docs/streaming-events.md). JSON: the message mentioned a workflow, which took it.
+   *       400:
+   *         description: Invalid body (`VALIDATION_FAILED`) or message (`BAD_REQUEST`)
+   *       401:
+   *         description: Authentication required
+   *       403:
+   *         description: The app, the model or an integration scope may not be used
+   *       404:
+   *         description: Not the caller's chat, or the app does not exist
+   *       409:
+   *         description: >-
+   *           `CHAT_BUSY`: an answer is still being written in this chat (`details.runId`
+   *           names its run).
+   *       428:
+   *         description: The AI-use acknowledgement is missing (`AI_ACKNOWLEDGEMENT_REQUIRED`)
+   *       429:
+   *         description: >-
+   *           `RUN_QUEUE_FULL`: the caller has as many runs waiting and running as allowed
+   *       503:
+   *         description: '`CHAT_STORAGE_UNAVAILABLE`: chats cannot be stored right now'
+   */
+  app.post(
+    buildServerPath('/api/chats/:chatId/messages'),
+    appFromBody,
+    chatAuthRequired,
+    aiAcknowledgementRequired,
+    validate(chatMessageSchema),
+    async (req, res) => {
+      const { chatId } = req.params;
+      const stream = wantsEventStream(req);
+      const sink = stream
+        ? { open: turn => openChatPostStream({ req, res, ...turn, announceRun: true }) }
+        : null;
+      const started = await startChatTurn(messageTurnRequestOf(req), {
+        user: req.user,
+        appMemoKey: req,
+        ...turnDeps,
+        settleClarifications: settleChatClarifications,
+        sink
+      });
+      if (started.refusal) throw refusalError(started.refusal);
+      // An `@workflow` mention: the workflow took the message and runs on the chat's stream.
+      if (started.answer) return res.json(started.answer);
+      const accepted = () =>
+        res
+          .status(202)
+          .location(buildServerPath(`/api/runs/${encodeURIComponent(started.runId)}`))
+          .json({ runId: started.runId });
+      if (!stream || !started.done) {
+        // The turn goes on without this request; what becomes of it is told on
+        // the chat's stream and in the run.
+        started.done?.catch(error =>
+          logger.warn('A chat turn accepted with 202 failed', {
+            component: COMPONENT,
+            chatId,
+            runId: started.runId,
+            error: error.code || error.message
+          })
+        );
+        return accepted();
+      }
+      const outcome = await started.done;
+      if (outcome.status === 'refused' && !outcome.told) throw refusalError(outcome.refusal);
+      if (!res.headersSent) accepted();
+    }
+  );
 }

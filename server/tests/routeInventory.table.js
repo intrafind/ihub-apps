@@ -428,6 +428,25 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/chats/:chatId/messages',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        // 202 at once (JSON); a chat with a run answers 409 CHAT_BUSY.
+        expect: statuses(202, 404, 404, 202, 404),
+        declared: 'server/tests/chat-messages-route.test.js'
+      },
+      {
+        check: 'authorizeInteraction',
+        intent: 'answer',
+        when: 'the message answers or supersedes a question or a tool approval of the chat',
+        expect: statuses(202, 404, 404, 202, 404),
+        declared: 'server/tests/chat-messages-route.test.js'
+      }
+    ]
+  },
+  {
     route: 'GET /api/chats/:chatId/artifacts',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },
