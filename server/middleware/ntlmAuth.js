@@ -17,6 +17,11 @@ import {
   recordNtlmRejection,
   ntlmCooldownRemaining
 } from '../utils/ntlmRejectionCooldown.js';
+import {
+  installNtlmBindResultCapture,
+  getNtlmBindResult,
+  describeNtlmBindResult
+} from '../utils/ntlmBindResult.js';
 
 /**
  * NTLM/Windows Authentication middleware and utilities
@@ -103,6 +108,9 @@ export function createNtlmMiddleware(ntlmConfig = {}) {
   // it on from the single Logging page without a second, NTLM-only switch.
   const ntlmDebug = ntlmConfig.debug === true || authDebugService.isDebugEnabled('ntlm');
 
+  // Keep the domain controller's answer to a rejected bind for the 403 log.
+  installNtlmBindResultCapture();
+
   // express-ntlm only checks the sign-in: it relays the NTLM messages to
   // `domaincontroller` and returns the user, domain and workstation. It never
   // reads user details or groups; those come from `ldapGroupLookupProvider`.
@@ -121,13 +129,23 @@ export function createNtlmMiddleware(ntlmConfig = {}) {
     // enforced, NTLM restricted at the DC, or invalid credentials).
     forbidden: (request, response, next) => {
       const auth = request.headers.authorization || '';
+      // The domain controller's answer to the bind: LDAP result code and the
+      // Active Directory error code (e.g. 80090346 = channel binding), with
+      // a hint for the codes we know. Null when the answer was not readable.
+      const ldapBind = describeNtlmBindResult(getNtlmBindResult());
       logger.warn('NTLM Auth: 403 Forbidden from express-ntlm', {
         component: 'NtlmAuth',
         url: request.originalUrl,
         ntlm: request.ntlm || null,
         authHeaderType: auth.split(' ')[0] || 'none',
         authHeaderLength: auth.length,
-        hint: 'AD rejected the SASL bind carrying the NTLM Type 3 token. Likely causes: channel binding enforced (LdapEnforceChannelBinding=2), NTLM restricted at DC, or the browser sent invalid/empty credentials.'
+        ldapResultCode: ldapBind?.ldapResultCode ?? null,
+        ldapResult: ldapBind?.ldapResult ?? null,
+        adErrorCode: ldapBind?.adErrorCode ?? null,
+        adError: ldapBind?.adError ?? null,
+        hint:
+          ldapBind?.hint ||
+          'AD rejected the SASL bind carrying the NTLM Type 3 token. Likely causes: channel binding enforced (LdapEnforceChannelBinding=2), NTLM restricted at DC, or the browser sent invalid/empty credentials.'
       });
       // Hold this account's next answers back for a while (see ntlmRejectionCooldown.js).
       recordNtlmRejection(request.ntlm?.DomainName, request.ntlm?.UserName);

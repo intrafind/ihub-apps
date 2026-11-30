@@ -223,6 +223,8 @@ sequenceDiagram
   iHub or your reverse proxy sends: allow the host's origin there. With
   [OIDC sign-in in a frame](#signing-in-inside-a-frame), iHub sends that header itself, from
   `embedAuth.allowedHostOrigins`.
+- iFinder 6.9.1 and later embeds iHub out of the box and always sends `embed=true`; see
+  [iHub inside iFinder](iFinder-Integration.md#ihub-inside-ifinder).
 - The [Nextcloud embed](nextcloud-embed.md) uses the same mode; it switches it on itself and does
   not need the parameter.
 - Deployments under a sub-path work as usual: `https://example.com/ihub/apps/translator?embed=true`.
