@@ -257,7 +257,7 @@ does — for example a regulated app that must only use reviewed skills — set:
 **Import Skill (.zip)** installs a skill from a zip of up to 10 MB that holds one folder: the skill
 folder, named like the skill, with its `SKILL.md` and files. The `__MACOSX` folder and `.DS_Store`
 files a macOS zip adds are ignored. If a skill of that name is installed, the page asks whether to
-replace it; replacing removes its files and copies the zip's. The API takes the zip as
+replace it; replacing swaps its files for the zip's and ends its tracking as a marketplace install. The API takes the zip as
 `multipart/form-data` in the field `skill` (`POST /api/admin/skills/_import`, `overwrite=true` to
 replace). A system skill's name cannot be imported.
 

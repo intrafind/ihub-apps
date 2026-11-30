@@ -134,6 +134,23 @@ async function safeExtractZip(zipBuffer, targetDir) {
   }
 }
 
+/**
+ * Moves a directory: a rename where source and target share a file system,
+ * otherwise a copy followed by removing the source.
+ * @param {string} source - Directory to move
+ * @param {string} target - Path it ends up at (must not exist)
+ * @returns {Promise<void>}
+ */
+async function moveDirectory(source, target) {
+  try {
+    await fs.rename(source, target);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+    await fs.cp(source, target, { recursive: true });
+    await fs.rm(source, { recursive: true, force: true });
+  }
+}
+
 /** Display name the admin API stamps on what an admin does. */
 function adminName(req) {
   return String(req.user?.name ?? req.user?.username ?? req.user?.id ?? 'unknown');
@@ -542,12 +559,28 @@ export default function registerAdminSkillsRoutes(app) {
           );
         }
 
-        if (exists) {
-          await fs.rm(targetPath, { recursive: true, force: true });
+        // Move the installed skill aside first, so a failed copy can put it back.
+        const previous = exists ? path.join(tempDir, '.previous') : null;
+        if (previous) await moveDirectory(targetPath, previous);
+        try {
+          await moveDirectory(skillDir, targetPath);
+        } catch (error) {
+          if (previous) {
+            await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {});
+            await moveDirectory(previous, targetPath).catch(restoreError =>
+              logger.error('Could not restore the skill after a failed import', {
+                component: 'AdminSkills',
+                skillName,
+                error: restoreError
+              })
+            );
+          }
+          throw error;
         }
-        await fs.cp(skillDir, targetPath, { recursive: true });
 
         await configCache.refreshSkillsCache();
+        // The imported files are the admin's, not a marketplace version.
+        await removeMarketplaceInstallation('skill', skillName);
 
         await logAudit({
           req,

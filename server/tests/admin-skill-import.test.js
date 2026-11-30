@@ -95,7 +95,16 @@ describe('POST /api/admin/skills/_import', () => {
     const skillFile = path.join(skillsDir, 'zeitschiene', 'SKILL.md');
     assert.match(await fs.readFile(skillFile, 'utf8'), /Build the time line/);
 
+    // A marketplace installation of the skill is no longer what is installed.
+    const installationsFile = path.join(contentsDir, 'config', 'installations.json');
+    await fs.writeFile(
+      installationsFile,
+      JSON.stringify({ installations: { 'skill:zeitschiene': { version: '1.0.0' } } })
+    );
+
     await postZip(zip, { overwrite: 'true' }).expect(200);
+    const { installations } = JSON.parse(await fs.readFile(installationsFile, 'utf8'));
+    assert.equal(installations['skill:zeitschiene'], undefined);
     assert.match(await fs.readFile(skillFile, 'utf8'), /Second version/);
     // Files the new zip does not carry are gone.
     assert.equal(fsSync.existsSync(path.join(skillsDir, 'zeitschiene', 'references')), false);
