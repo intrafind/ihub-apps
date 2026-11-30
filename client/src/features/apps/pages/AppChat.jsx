@@ -3089,8 +3089,13 @@ function AppChat({
     if (result.delivered || result.chatLeft) return;
     // Something new was typed meanwhile: it stays, and the text comes back as a
     // notice with "Copy to input" instead of being lost.
+    // The ref is set at once: a second refusal before the next render sees the
+    // text back in the field and does not overwrite it.
     if (inputValueRef.current) steering.giveBack(text);
-    else setInput(text);
+    else {
+      inputValueRef.current = text;
+      setInput(text);
+    }
     showToast({
       id: `steer-not-sent-${Date.now()}`,
       tone: result.error ? 'danger' : 'info',

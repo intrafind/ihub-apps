@@ -394,6 +394,31 @@ test('a refused message comes back into an empty field', async () => {
   expect(screen.queryAllByTestId('dropped-message')).toHaveLength(0);
 });
 
+test('two refusals before a render keep both texts: one in the field, one as a notice', async () => {
+  await openRunningChat();
+  const refusals = [];
+  for (let i = 0; i < 2; i++) {
+    sendHumanEvent.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        refusals.push(() => reject(Object.assign(new Error('busy'), { status: 503 })));
+      })
+    );
+  }
+  act(() => {
+    mockComposer.props.whileRunning.onSteer('Use the 2025 numbers');
+  });
+  act(() => {
+    mockComposer.props.whileRunning.onSteer('And in euros');
+  });
+  // Both refusals come back before React renders again.
+  await act(async () => {
+    refusals[0]();
+    refusals[1]();
+  });
+  expect(screen.getAllByTestId('composer-value')[0]).toHaveTextContent('Use the 2025 numbers');
+  expect(screen.getAllByTestId('dropped-message')[0]).toHaveTextContent('And in euros');
+});
+
 test('the first read for maySteer is tried again after a failure while the run goes on', async () => {
   jest.useFakeTimers();
   try {
