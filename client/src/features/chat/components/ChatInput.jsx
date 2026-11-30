@@ -271,6 +271,7 @@ function ChatInput({
     ? t('chat.steer.availableAfter', 'Available when the answer is finished')
     : null;
   const sendMenuButtonRef = useRef(null);
+  const stopButtonRef = useRef(null);
   const sendAfterItemRef = useRef(null);
   const sendMenuRef = useRef(null);
   // Whether the focus was in the send menu when it closed for want of its action.
@@ -764,12 +765,15 @@ function ChatInput({
   };
 
   // Focus that was in the send menu when it went away (its action became
-  // unavailable) goes back to the text field, never to the page.
+  // unavailable) goes back to the text field, never to the page; to Stop when
+  // the field is disabled and cannot take it.
   useEffect(() => {
     if (sendMenuOpen || !menuFocusRef.current) return;
     menuFocusRef.current = false;
     if (!document.activeElement || document.activeElement === document.body) {
-      actualInputRef.current?.focus();
+      const field = actualInputRef.current;
+      if (field && !field.disabled) field.focus();
+      else stopButtonRef.current?.focus();
     }
   }, [sendMenuOpen, actualInputRef]);
 
@@ -1421,6 +1425,7 @@ function ChatInput({
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
+                  ref={stopButtonRef}
                   onClick={handleCancel}
                   aria-label={t('chat.steer.stop', 'Stop answer')}
                   title={t('chat.steer.stop', 'Stop answer')}

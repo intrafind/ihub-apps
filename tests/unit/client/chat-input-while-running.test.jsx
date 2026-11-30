@@ -321,6 +321,27 @@ describe('the composer while iHub is working', () => {
     expect(screen.getByRole('button', { name: 'Clear input' })).toBeInTheDocument();
   });
 
+  test('the send menu closing with the composer disabled puts the focus on Stop', () => {
+    jest.useFakeTimers();
+    try {
+      const running = whileRunning();
+      const { rerender } = render(
+        <Composer initial="Then a summary" isProcessing whileRunning={running} />
+      );
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More ways to send' }), {
+        key: 'ArrowDown'
+      });
+      act(() => jest.runOnlyPendingTimers());
+      expect(screen.getByRole('menuitem', { name: /Send after this answer/ })).toHaveFocus();
+      rerender(<Composer initial="Then a summary" isProcessing disabled whileRunning={running} />);
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(textbox()).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Stop answer' })).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('Send waits while the run has not started and while 20 messages wait', () => {
     const { rerender } = render(
       <Composer initial="x" isProcessing whileRunning={whileRunning({ ready: false })} />
