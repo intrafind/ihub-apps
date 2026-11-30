@@ -20,8 +20,8 @@
 #   their file name, `*.smoke.fault.test.js` under server/tests/faults
 #   (`npm run test:faults:smoke`). They kill and restart a real server, so only
 #   the few that guard a pull request against the worst regressions carry the
-#   tag; the whole fault tier runs in nightly.yml. No file carries the tag yet:
-#   the job then says so and passes.
+#   tag (the flush rule: durable-flush.smoke.fault.test.js); the whole fault
+#   tier runs in nightly.yml.
 # - difference-list (every pull request): the two checks of the golden tests that
 #   need the history of the target branch and the reviews of the pull request,
 #   which the unit test workflow has not (docs/run-testing.md). Every golden file

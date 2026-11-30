@@ -54,7 +54,7 @@ change anything on a running installation.
 | `identityMode`        | `default` | What is recorded about the acting user — see below                                                                     |
 | `retentionDays`       | `90`      | Run summaries (and the journals of workflow and agent runs) older than this are deleted by the daily sweep. Keep it at or above `chats.retentionDays` — see below |
 | `cleanupEnabled`      | `true`    | Turn the sweep off to keep run summaries forever (or to run your own). Journals of finished chat and `/v1` runs are deleted either way |
-| `flushIntervalMs`     | `2000`    | Buffered appends are flushed to disk at this interval (and on run end / shutdown)                                      |
+| `flushIntervalMs`     | `2000`    | Buffered appends are flushed to disk at this interval (and on run end / shutdown); a tool call that may change something is written at once, see [the flush rule](#the-flush-rule) |
 | `spillThresholdBytes` | `65536`   | Tool results and assistant content above this size are stored as separate spill files and referenced from the event    |
 
 **`retentionDays` and chat retention.** `retentionDays` applies to run
@@ -69,6 +69,35 @@ refer to runs that are gone; a higher value only keeps the runs of
 non-chat work (workflows, agents, scheduled tasks) longer, and costs disk —
 on a busy installation the run history can be the largest part of
 `contents/data`.
+
+## The flush rule
+
+Events are written to disk in batches, every `flushIntervalMs`. For most of a run that is enough:
+what a run loses when its process ends between two batches can be produced again. A tool call that
+changes something cannot. So the run writes its journal to disk at once, and waits until it is
+there:
+
+- **before a call runs** whose tool is not a trusted read. A trusted read is a tool whose `read`
+  side effect someone iHub trusts declared: an admin on the action, the integration's definition,
+  or the shipped tool itself ([Tool Approval](tool-approval.md)). An MCP server's own `readOnlyHint`
+  does not count, nor does a tool that declares nothing: both are written first. The loop's own
+  tools (`recall_tool_result`, `search_tools`) are never written first.
+- **before the call a person approved runs**, whatever its tool. That entry is the record that the
+  approval was used: `run/resumed` names the approval, and the `tool/call` of step 0 with the
+  approved call's id follows it on disk before the call starts.
+- **once the result of such a call is recorded**, so its outcome is known too.
+
+What is written is the run's own journal: every event of the run so far, in order. The other runs
+keep their batching. A journal on disk that holds a `tool/call` without its `tool/result` therefore
+means that the call started and that its outcome is not known.
+
+Each tool call gets `<runId>:<callId>` as its idempotency key, the same for every attempt of the
+call. A connector of an integration finds it as `ctx.idempotencyKey`; a system it calls can use it
+to recognise a repeat.
+
+If the journal cannot be written (a full or failing disk), the server logs `The run ledger could
+not be written before the call` and the call runs as it did before this rule; the events stay
+buffered and the next flush writes them.
 
 ## Journals of finished runs
 
