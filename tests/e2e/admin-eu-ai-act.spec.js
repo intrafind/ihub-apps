@@ -20,7 +20,7 @@ import { startMockModelDetector } from '../../server/tests/helpers/mockModelDete
 
 const ADMIN = { username: 'admin', password: 'password123' };
 const MODEL_ID = 'e2e-eu-ai-act-vllm';
-const API_KEY = 'e2e-vllm-api-key-123456';
+const API_KEY = 'e2e-test-vllm-api-key';
 
 test.describe('Admin EU AI Act page', () => {
   test.describe.configure({ mode: 'serial' });
