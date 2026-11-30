@@ -25,6 +25,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { walkDocuments } from '../../storage/walk.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
 
@@ -420,6 +421,47 @@ export class A2aTaskStore {
       logger.warn('A2A retention sweep failed', { component: COMPONENT, error: error.message });
     }
     return removed;
+  }
+
+  /**
+   * Cancel and delete every task and context of an owner: what deleting a
+   * user does here. A task still running is cancelled first, wherever it
+   * runs, so it stops acting for a user who no longer exists.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<{cancelled: number, tasks: number, contexts: number}>}
+   */
+  async forgetOwner(ownerId) {
+    const result = { cancelled: 0, tasks: 0, contexts: 0 };
+    if (typeof ownerId !== 'string' || !ownerId) return result;
+    const documents = this._docs();
+    const taskIds = new Set();
+    for await (const doc of walkDocuments(documents, A2A_TASKS_NAMESPACE, {
+      ownerId,
+      includeData: false
+    })) {
+      taskIds.add(doc.key);
+    }
+    for (const [taskId, entry] of this.tasks) {
+      if (entry?.ownerId === ownerId) taskIds.add(taskId);
+    }
+    for (const taskId of taskIds) {
+      const { cancelable } = await this.cancelTask(taskId, ownerId);
+      if (cancelable) result.cancelled += 1;
+      this.tasks.delete(taskId);
+      if (await documents.delete(A2A_TASKS_NAMESPACE, taskId)) result.tasks += 1;
+    }
+    const contextKeys = [];
+    for await (const doc of walkDocuments(documents, A2A_CONTEXTS_NAMESPACE, {
+      ownerId,
+      includeData: false
+    })) {
+      contextKeys.push(doc.key);
+    }
+    for (const key of contextKeys) {
+      if (await documents.delete(A2A_CONTEXTS_NAMESPACE, key)) result.contexts += 1;
+    }
+    return result;
   }
 
   /** Stop listening on the cluster bus (tests). */

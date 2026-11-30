@@ -539,6 +539,35 @@ export class ChatShareRepository {
   }
 
   /**
+   * Remove every recipient marker filed under a user: what deleting a user
+   * does to the chats other people shared with them. The shares stay with
+   * their chats; without the marker the share is no longer listed for that id.
+   *
+   * @param {string} userId - Recipient user id.
+   * @returns {Promise<number>} How many markers were removed.
+   */
+  async forgetRecipient(userId) {
+    if (!this.isAvailable() || typeof userId !== 'string' || !userId) return 0;
+    const keys = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(CHAT_SHARE_RECIPIENTS_NAMESPACE, {
+        ownerId: userId,
+        limit: SCAN_PAGE_SIZE,
+        includeData: false,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) keys.push(doc.key);
+      cursor = page.nextCursor;
+    } while (cursor);
+    let removed = 0;
+    for (const key of keys) {
+      if (await this.documents.delete(CHAT_SHARE_RECIPIENTS_NAMESPACE, key)) removed += 1;
+    }
+    return removed;
+  }
+
+  /**
    * Artifact ids that an active share of this chat still hands out.
    *
    * Asked by `ChatRepository.appendMessage` on the rare write that drops

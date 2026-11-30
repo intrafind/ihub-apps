@@ -40,6 +40,8 @@ function fakeBus(primary, { up = () => true } = {}) {
       case 'quota:reset':
         await primary.reset(copy.userKey, copy.windows, copy.scope);
         return { ok: true };
+      case 'quota:forget':
+        return { ok: true, removed: await primary.forget(copy.userKey) };
       default:
         return null;
     }
@@ -180,5 +182,45 @@ describe('quota counters held by the primary', () => {
     assert.equal((await primary.getUser('u1', windows)).models.m.day, 5, 'pending included');
     entry.models.m.day.tokens = 999;
     assert.equal((await primary.getUser('u1', windows)).models.m.day, 5, 'cache untouched');
+  });
+
+  it('a deleted user is forgotten through the primary, with their name, and only they', async () => {
+    const file = await filePath();
+    const primary = createQuotaLedger({ filePath: file, flushIntervalMs: 60000 });
+    const bus = fakeBus(primary);
+    const worker = createRemoteQuotaLedger({
+      local: createQuotaLedger({ filePath: file, flushIntervalMs: 60000 }),
+      ask: bus.ask,
+      isActive: () => true,
+      isConnected: () => true,
+      sendIntervalMs: 60000
+    });
+    worker.record('gone', { ...use(7), name: 'Gone User' });
+    worker.record('stays', use(3));
+
+    assert.equal(await worker.forget('gone'), true);
+    assert.equal(await worker.forget('gone'), false, 'a second time finds nothing');
+
+    const stored = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.deepEqual(Object.keys(stored.users), ['stays']);
+    assert.doesNotMatch(JSON.stringify(stored), /Gone User/);
+    assert.ok(bus.calls.some(c => c.type === 'quota:forget' && c.primaryOnly === true));
+  });
+
+  it('without the primary, a deleted user is forgotten in the file', async () => {
+    const file = await filePath();
+    const local = createQuotaLedger({ filePath: file, flushIntervalMs: 60000 });
+    local.record('gone', use(7));
+    await local.flush();
+    const worker = createRemoteQuotaLedger({
+      local,
+      ask: async () => null,
+      isActive: () => true,
+      isConnected: () => true,
+      sendIntervalMs: 60000
+    });
+
+    assert.equal(await worker.forget('gone'), true);
+    assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')).users, {});
   });
 });

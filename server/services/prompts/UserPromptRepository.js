@@ -447,6 +447,33 @@ export class UserPromptRepository {
   }
 
   /**
+   * Take one share target off every prompt shared with it, and remove the
+   * markers filed under it: what deleting a user does to the prompts other
+   * people shared with them. The prompts themselves stay with their owners.
+   *
+   * @param {string} targetKey - `user:<id>`.
+   * @param {Object} [options]
+   * @param {{id: string, name?: string}} [options.actor] - Who changed it.
+   * @returns {Promise<number>} How many prompts lost the share.
+   */
+  async dropShareTarget(targetKey, { actor = { id: 'system', name: 'user deletion' } } = {}) {
+    if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
+    let dropped = 0;
+    for (const prompt of await this.listSharedWith([targetKey])) {
+      const shares = (prompt.shares || []).filter(share => shareTargetKey(share) !== targetKey);
+      if (shares.length === (prompt.shares || []).length) continue;
+      if (await this.setShares(prompt.id, shares, { actor })) dropped += 1;
+    }
+    // Markers of prompts that no longer name the target, or whose prompt is gone.
+    const leftovers = await collect(this.documents, USER_PROMPT_SHARES_NAMESPACE, {
+      ownerId: targetKey,
+      includeData: false
+    });
+    for (const doc of leftovers) await this.documents.delete(USER_PROMPT_SHARES_NAMESPACE, doc.key);
+    return dropped;
+  }
+
+  /**
    * Walk every prompt — for the admin page only. Bounded twice: by the
    * documents read, whatever the filter keeps, and by the prompts returned.
    * Hitting either bound is reported so the page can say the list is cut.

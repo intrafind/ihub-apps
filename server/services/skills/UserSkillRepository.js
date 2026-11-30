@@ -383,6 +383,33 @@ export class UserSkillRepository {
   }
 
   /**
+   * Take one share target off every skill shared with it, and remove the
+   * markers filed under it: what deleting a user does to the skills other
+   * people shared with them. The skills themselves stay with their owners.
+   *
+   * @param {string} targetKey - `user:<id>`.
+   * @param {Object} [options]
+   * @param {{id: string, name?: string}} [options.actor] - Who changed it.
+   * @returns {Promise<number>} How many skills lost the share.
+   */
+  async dropShareTarget(targetKey, { actor = { id: 'system', name: 'user deletion' } } = {}) {
+    if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
+    let dropped = 0;
+    for (const skill of await this.listSharedWith([targetKey])) {
+      const shares = (skill.shares || []).filter(share => shareTargetKey(share) !== targetKey);
+      if (shares.length === (skill.shares || []).length) continue;
+      if (await this.setShares(skill.id, shares, { actor })) dropped += 1;
+    }
+    // Markers of skills that no longer name the target, or whose skill is gone.
+    const leftovers = await collect(this.documents, USER_SKILL_SHARES_NAMESPACE, {
+      ownerId: targetKey,
+      includeData: false
+    });
+    for (const doc of leftovers) await this.documents.delete(USER_SKILL_SHARES_NAMESPACE, doc.key);
+    return dropped;
+  }
+
+  /**
    * Walk every skill — for the admin page only, bounded by documents read and
    * skills returned; hitting either bound is reported.
    *

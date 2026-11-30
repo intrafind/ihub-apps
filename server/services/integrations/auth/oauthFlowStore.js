@@ -181,6 +181,37 @@ export class OAuthFlowStore {
     return { ok: true, flow: { ...record, codeVerifier } };
   }
 
+  /**
+   * Delete every started sign-in of a user, so a callback that arrives after
+   * the user was deleted cannot store a token for them. The namespace holds a
+   * handful of flows of the last 15 minutes, so it is read whole.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many were removed
+   */
+  async forgetUser(userId) {
+    if (typeof userId !== 'string' || !userId) return 0;
+    const documents = this._docs();
+    const keys = [];
+    let cursor = null;
+    do {
+      const page = await documents.list(OAUTH_FLOWS_NAMESPACE, {
+        limit: 500,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items || []) {
+        if (doc?.data?.userId === userId) keys.push(doc.key);
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    let removed = 0;
+    for (const key of keys) {
+      if (await documents.delete(OAUTH_FLOWS_NAMESPACE, key)) removed += 1;
+    }
+    return removed;
+  }
+
   /** Sweep expired flows at most every SWEEP_INTERVAL_MS, never blocking the caller. */
   _sweepSoon() {
     const now = this.now();

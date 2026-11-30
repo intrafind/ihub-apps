@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { walkDocuments } from '../../storage/walk.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
 
@@ -284,6 +285,39 @@ export class McpTaskStore {
       });
     }
     return removed;
+  }
+
+  /**
+   * Cancel and delete every task of an owner: what deleting a user does here.
+   * A task still running is cancelled first, wherever it runs.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<{cancelled: number, removed: number}>}
+   */
+  async forgetOwner(ownerId) {
+    const result = { cancelled: 0, removed: 0 };
+    if (typeof ownerId !== 'string' || !ownerId) return result;
+    const documents = this._docs();
+    const taskIds = new Set();
+    for await (const doc of walkDocuments(documents, MCP_TASKS_NAMESPACE, {
+      ownerId,
+      includeData: false
+    })) {
+      taskIds.add(doc.key);
+    }
+    for (const [taskId, record] of this.tasks) {
+      if (record?.ownerId === ownerId) taskIds.add(taskId);
+    }
+    for (const taskId of taskIds) {
+      const record = await this.get(taskId, ownerId);
+      if (record && !isFinalMcpTaskStatus(record.status)) {
+        await this.cancel(taskId, ownerId);
+        result.cancelled += 1;
+      }
+      this.tasks.delete(taskId);
+      if (await documents.delete(MCP_TASKS_NAMESPACE, taskId)) result.removed += 1;
+    }
+    return result;
   }
 
   /** Stop listening on the cluster bus (tests). */
