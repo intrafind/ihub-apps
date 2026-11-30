@@ -23,6 +23,7 @@ import {
 import { getAiAcknowledgementRepository } from '../services/aiAcknowledgement/AiAcknowledgementRepository.js';
 import {
   isRememberedAcknowledged,
+  readStamp,
   rememberAcknowledged
 } from '../services/aiAcknowledgement/acknowledgementCache.js';
 import {
@@ -102,12 +103,12 @@ export async function aiAcknowledgementRequired(req, res, next) {
     const isUser = Boolean(userId) && userId !== 'anonymous';
     if (isUser && isRememberedAcknowledged(userId, settings)) return next();
 
-    const readStartedAt = Date.now();
+    const stamp = readStamp();
     const { acknowledged, storeUnreadable } = await evaluateAcknowledgement(req, settings);
     if (acknowledged) {
       // A yes from the cookie alone while the store was unreadable (or absent)
       // is not remembered: the store may say the acknowledgement was removed.
-      if (isUser && !storeUnreadable) rememberAcknowledged(userId, settings, readStartedAt);
+      if (isUser && !storeUnreadable) rememberAcknowledged(userId, settings, stamp);
       return next();
     }
 
