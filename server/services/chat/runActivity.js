@@ -650,7 +650,9 @@ export function shareableActivity(activity) {
               details: [],
               sources: [],
               error: null,
-              durationMs: item?.durationMs ?? null
+              durationMs: item?.durationMs ?? null,
+              // Where the chat places a message the turn read at a step; not sensitive.
+              step: item?.step
             })
       )
     };
