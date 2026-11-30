@@ -39,7 +39,6 @@ import EuAiActStateNote from './euAiAct/EuAiActStateNote';
 import GatewaySyncDialog from './GatewaySyncDialog';
 import ModelHintSection from './ModelHintSection';
 import { CHECKBOX_CLASS, INPUT_CLASS, MONO_INPUT_CLASS } from './formStyles';
-import { CredentialRefSelect } from './OpenApiToolEditor';
 
 /** English fallbacks for the tool calling dropdown (`admin.models.toolSupport.*`). */
 const TOOL_SUPPORT_LABELS = {
@@ -309,6 +308,48 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
   return errors;
 }
 
+/** Strips trailing slashes with a loop instead of /\/+$/: no backtracking regex. */
+function trimTrailingSlashes(path) {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === '/') end -= 1;
+  return path.slice(0, end);
+}
+
+/**
+ * The detection endpoint the server derives for a model marked "vLLM watermark"
+ * when no detector URL is set, shown as the placeholder of that field. Mirrors
+ * `detectorConfigOf` in `server/services/provenance/watermark/detect.js`:
+ *
+ * - a chat URL through an iFinder Model Gateway's proxy (`…/v1/gateway/…`) is
+ *   detected by that gateway: `<origin><prefix>/v1/gateway/detections/text`;
+ * - any other chat URL by the endpoint of the vLLM image next to it:
+ *   `<origin><prefix>/watermark/v1/detect`.
+ *
+ * `<prefix>` is the path before `/v1` (a reverse proxy prefix).
+ *
+ * @param {string} [chatUrl] - The model URL
+ * @returns {string} The derived endpoint, or an example when the URL cannot be parsed
+ * @example
+ * derivedDetectorUrl('https://gw:9614/ai/v1/gateway/proxy/m/v1/chat/completions');
+ * // -> 'https://gw:9614/ai/v1/gateway/detections/text'
+ */
+function derivedDetectorUrl(chatUrl) {
+  let url;
+  try {
+    url = new URL(chatUrl);
+  } catch {
+    return 'https://vllm.internal/watermark/v1/detect';
+  }
+  const gatewayIndex = url.pathname.indexOf('/v1/gateway/');
+  if (gatewayIndex >= 0) {
+    const prefix = trimTrailingSlashes(url.pathname.slice(0, gatewayIndex));
+    return `${url.origin}${prefix}/v1/gateway/detections/text`;
+  }
+  const index = url.pathname.search(/\/v1(\/|$)/);
+  const prefix = trimTrailingSlashes(index >= 0 ? url.pathname.slice(0, index) : '');
+  return `${url.origin}${prefix}/watermark/v1/detect`;
+}
+
 /**
  * Form-based editor for model configuration
  * @param {Object} props
@@ -493,10 +534,12 @@ function ModelFormEditor({
     onChange({ ...data, sampling: next });
   };
 
-  // Output marking (EU AI Act Art. 50(2)). `ihub` (iHub's own text watermark) is
-  // offered for vLLM models only (`local`, or `openai` pointed at vLLM); the
-  // server rejects it for any other provider. Empty optional fields are dropped
-  // because the schema is strict about their shape.
+  // Output marking (EU AI Act Art. 50(2)). `ihub` (the vLLM watermark: iHub asks
+  // vLLM to mark, the vLLM server holds the key) is offered for vLLM models only
+  // (`local`, or `openai` pointed at vLLM); the server rejects it for any other
+  // provider. Its only setting is an optional detector URL, which no other value
+  // of `by` may carry; a key id is allowed only without `ihub`. Empty optional
+  // fields are dropped because the schema is strict about their shape.
   const isVllmProvider = data.provider === 'local' || data.provider === 'openai';
   const handleMarkingChange = (key, value) => {
     const current = data.contentMarking?.text || { by: 'none' };
@@ -509,24 +552,18 @@ function ModelFormEditor({
       delete text.statementRef;
     }
     if (text.by === 'ihub') {
+      // iHub holds no key, so a key id means nothing here; the server refuses it.
       delete text.keyId;
-    } else if (text.by !== 'provider') {
-      text = { by: text.by };
+    } else if (text.by === 'provider') {
+      // A detector URL belongs to the vLLM watermark: kept, the model's API key
+      // could later go to an address nobody chose for this marking.
+      delete text.detectorUrl;
     } else {
-      for (const field of ['detectorUrl', 'detectorCredentialRef', 'tokenizer', 'contextWidth']) {
-        delete text[field];
-      }
+      text = { by: text.by };
     }
-    for (const optional of [
-      'scheme',
-      'statementRef',
-      'detectorUrl',
-      'detectorCredentialRef',
-      'tokenizer'
-    ]) {
+    for (const optional of ['scheme', 'statementRef', 'detectorUrl']) {
       if (text[optional] === '') delete text[optional];
     }
-    if (text.contextWidth === '' || Number.isNaN(text.contextWidth)) delete text.contextWidth;
     onChange({ ...data, contentMarking: { ...data.contentMarking, text } });
   };
 
@@ -1716,7 +1753,7 @@ function ModelFormEditor({
                             </option>
                             {(isVllmProvider || data.contentMarking?.text?.by === 'ihub') && (
                               <option value="ihub">
-                                {t('admin.models.marking.optionIhub', 'iHub watermark (vLLM)')}
+                                {t('admin.models.marking.optionIhub', 'vLLM watermark')}
                               </option>
                             )}
                           </select>
@@ -1726,129 +1763,35 @@ function ModelFormEditor({
                             <p className="col-span-6 -mt-2 text-sm text-gray-500 dark:text-gray-400">
                               {t(
                                 'admin.models.hints.markingIhub',
-                                'iHub asks vLLM to watermark every answer with the active key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied. The settings below are only needed to recognise the watermark again (Verify and the self-test); all of them are optional.'
+                                'iHub asks vLLM to watermark every answer; the vLLM server holds the key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied.'
                               )}
                             </p>
-                            {/* Two equal columns when the card is wide enough, stacked
-                                otherwise, so a wrapping label never shifts an input. */}
-                            <div className="col-span-6 @container">
-                              <div className="grid grid-cols-1 gap-x-6 gap-y-5 @xl:grid-cols-2">
-                                <div className="min-w-0">
-                                  <label
-                                    htmlFor="contentMarking.text.detectorUrl"
-                                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                                  >
-                                    {t('admin.models.fields.markingDetectorUrl', 'Detector URL')}
-                                  </label>
-                                  <input
-                                    id="contentMarking.text.detectorUrl"
-                                    type="url"
-                                    maxLength={500}
-                                    value={data.contentMarking?.text?.detectorUrl ?? ''}
-                                    onChange={e =>
-                                      handleMarkingChange('detectorUrl', e.target.value)
-                                    }
-                                    placeholder="https://detector.internal:8443/detect"
-                                    aria-describedby="contentMarking.text.detectorUrl-help"
-                                    className={`${INPUT_CLASS} mt-1`}
-                                  />
-                                  <p
-                                    id="contentMarking.text.detectorUrl-help"
-                                    className="mt-1 text-xs text-gray-500 dark:text-gray-400"
-                                  >
-                                    {t(
-                                      'admin.models.hints.markingDetectorUrl',
-                                      'Optional. Without a detector the output is still watermarked, but Verify cannot recognise it and the self-test cannot run.'
-                                    )}
-                                  </p>
-                                </div>
-                                <div className="min-w-0">
-                                  <CredentialRefSelect
-                                    id="contentMarking.text.detectorCredentialRef"
-                                    value={data.contentMarking?.text?.detectorCredentialRef || ''}
-                                    onChange={value =>
-                                      handleMarkingChange('detectorCredentialRef', value)
-                                    }
-                                    types={['bearer']}
-                                    label={t(
-                                      'admin.models.fields.markingDetectorCredentialRef',
-                                      'Detector credential'
-                                    )}
-                                    emptyLabel={t(
-                                      'admin.models.marking.credentialNone',
-                                      'None (no authentication)'
-                                    )}
-                                    help={t(
-                                      'admin.models.hints.markingDetectorCredentialRef',
-                                      'Optional bearer token, if the detector asks for one.'
-                                    )}
-                                  />
-                                </div>
-                                <div className="min-w-0">
-                                  <label
-                                    htmlFor="contentMarking.text.tokenizer"
-                                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                                  >
-                                    {t('admin.models.fields.markingTokenizer', 'Tokenizer')}
-                                  </label>
-                                  <input
-                                    id="contentMarking.text.tokenizer"
-                                    type="text"
-                                    maxLength={300}
-                                    value={data.contentMarking?.text?.tokenizer ?? ''}
-                                    onChange={e => handleMarkingChange('tokenizer', e.target.value)}
-                                    placeholder={data.modelId || data.id || ''}
-                                    aria-describedby="contentMarking.text.tokenizer-help"
-                                    className={`${INPUT_CLASS} mt-1`}
-                                  />
-                                  <p
-                                    id="contentMarking.text.tokenizer-help"
-                                    className="mt-1 text-xs text-gray-500 dark:text-gray-400"
-                                  >
-                                    {t(
-                                      'admin.models.hints.markingTokenizer',
-                                      'The detector splits a text into the same tokens as the model to find the watermark. Leave empty to use the model ID; set a Hugging Face ID or path only if vLLM serves the model under another name.'
-                                    )}
-                                  </p>
-                                </div>
-                                <div className="min-w-0">
-                                  <label
-                                    htmlFor="contentMarking.text.contextWidth"
-                                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                                  >
-                                    {t(
-                                      'admin.models.fields.markingContextWidth',
-                                      'Watermark context'
-                                    )}
-                                  </label>
-                                  <input
-                                    id="contentMarking.text.contextWidth"
-                                    type="number"
-                                    min={1}
-                                    max={16}
-                                    step={1}
-                                    value={data.contentMarking?.text?.contextWidth ?? ''}
-                                    onChange={e =>
-                                      handleMarkingChange(
-                                        'contextWidth',
-                                        e.target.value === '' ? '' : Number(e.target.value)
-                                      )
-                                    }
-                                    placeholder="4"
-                                    aria-describedby="contentMarking.text.contextWidth-help"
-                                    className={`${INPUT_CLASS} mt-1`}
-                                  />
-                                  <p
-                                    id="contentMarking.text.contextWidth-help"
-                                    className="mt-1 text-xs text-gray-500 dark:text-gray-400"
-                                  >
-                                    {t(
-                                      'admin.models.hints.markingContextWidth',
-                                      'Tokens the watermark looks back on, not the context window. Must equal context_width of vLLM (default 4).'
-                                    )}
-                                  </p>
-                                </div>
-                              </div>
+                            <div className="col-span-6 sm:col-span-4">
+                              <label
+                                htmlFor="contentMarking.text.detectorUrl"
+                                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                              >
+                                {t('admin.models.fields.markingDetectorUrl', 'Detector URL')}
+                              </label>
+                              <input
+                                id="contentMarking.text.detectorUrl"
+                                type="url"
+                                maxLength={500}
+                                value={data.contentMarking?.text?.detectorUrl ?? ''}
+                                onChange={e => handleMarkingChange('detectorUrl', e.target.value)}
+                                placeholder={derivedDetectorUrl(data.url)}
+                                aria-describedby="contentMarking.text.detectorUrl-help"
+                                className={`${INPUT_CLASS} mt-1`}
+                              />
+                              <p
+                                id="contentMarking.text.detectorUrl-help"
+                                className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                              >
+                                {t(
+                                  'admin.models.hints.markingDetectorUrl',
+                                  "Optional. Leave empty to use the detection endpoint next to the model URL or, for a model whose chat goes through an iFinder Model Gateway, that gateway. The model's API key goes only to the model URL's own host."
+                                )}
+                              </p>
                             </div>
                           </>
                         )}

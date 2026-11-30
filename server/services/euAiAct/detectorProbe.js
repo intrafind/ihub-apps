@@ -3,14 +3,14 @@
 
 /**
  * Cached connectivity probe of the watermark detectors for the status page
- * (#3329). It reuses `pingDetector` of #3331, which sends a throwaway random key
- * (never a real one) through `callDetector` and so through `httpFetch`: the SSL
- * whitelist and the proxy configuration apply. Only the timeout is shorter
- * (3 s) so a dead detector cannot hold the page.
+ * (#3329). It reuses `pingDetector`, which sends a fixed sentence to the model's
+ * detection endpoint (its if-vllm image or the Model Gateway its chat goes
+ * through) through `httpFetch`: the SSL whitelist and the proxy configuration
+ * apply. Only the timeout is shorter (3 s) so a dead detector cannot hold the
+ * page.
  *
  * @module services/euAiAct/detectorProbe
  */
-import { callDetector } from '../provenance/watermark/DetectorClient.js';
 import { pingDetector } from '../provenance/watermark/selfTest.js';
 import { detectorConfigOf } from '../provenance/watermark/detect.js';
 
@@ -38,12 +38,10 @@ function cacheKey(model, { withModelId = true } = {}) {
   const config = detectorConfigOf(model) || {};
   return JSON.stringify([
     withModelId ? model.id : '',
+    config.api,
     config.detectorUrl,
-    config.credentialRef,
-    config.tokenizer,
-    config.algorithm,
-    config.prf,
-    config.contextWidth
+    // Models whose key comes from different sources may be answered differently.
+    config.sendModelKey ? config.keySource : null
   ]);
 }
 
@@ -54,12 +52,13 @@ function cacheKey(model, { withModelId = true } = {}) {
  * @param {Object} [options]
  * @param {boolean} [options.refresh] - Bypass the cache (rate limited)
  * @param {() => number} [options.now]
- * @param {Function} [options.call] - Detector call, for tests
- * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, latencyMs: number|null, error?: string, checkedAt: string}>}
+ * @param {Function} [options.callModel] - Image detector call, for tests
+ * @param {Function} [options.callGateway] - Gateway detector call, for tests
+ * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, keySent: boolean, latencyMs: number|null, error?: string, checkedAt: string}>}
  */
 export async function probeDetector(
   model,
-  { refresh = false, now = Date.now, call = callDetector } = {}
+  { refresh = false, now = Date.now, callModel, callGateway } = {}
 ) {
   const key = cacheKey(model);
   const hit = cache.get(key);
@@ -67,15 +66,15 @@ export async function probeDetector(
   if (hit && age < (refresh ? PROBE_REFRESH_MIN_MS : PROBE_TTL_MS)) return hit.result;
   let result;
   try {
-    const ping = await pingDetector(model, {
-      call: args => call({ ...args, timeoutMs: PROBE_TIMEOUT_MS })
-    });
+    // The short wait applies to every route: the image and the gateway as well.
+    const ping = await pingDetector(model, { callModel, callGateway, timeoutMs: PROBE_TIMEOUT_MS });
     result = { ...ping, checkedAt: new Date(now()).toISOString() };
   } catch (error) {
     result = {
       reachable: false,
       authenticated: false,
       contractValid: false,
+      keySent: false,
       latencyMs: null,
       error: error?.code === 'WATERMARK_DETECTOR_NOT_CONFIGURED' ? 'not_configured' : 'network',
       checkedAt: new Date(now()).toISOString()
