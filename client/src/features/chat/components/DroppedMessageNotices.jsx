@@ -46,6 +46,9 @@ export function droppedReasonText(t, reason) {
       );
     case 'not_started':
       return t('chat.steer.dropped.notStarted', 'The next message could not be started.');
+    case 'not_sent':
+      // Not a reason of the server: the send itself was refused (the toast says why).
+      return t('chat.steer.dropped.notSent', 'It could not be sent.');
     default:
       return t('chat.steer.dropped.ended', 'The answer ended before iHub read it.');
   }
@@ -60,7 +63,8 @@ export function droppedReasonText(t, reason) {
  *
  * @param {Object} props
  * @param {Array<{id: string, text: string, reason: string|null}>} props.items
- * @param {(item: Object) => void} props.onCopy - Put the text into the composer.
+ * @param {(item: Object, event: Event) => void} props.onCopy - Put the text into the composer
+ *   (the event names the composer the notice is in).
  * @param {(id: string) => void} props.onDismiss
  * @returns {JSX.Element|null}
  */
@@ -89,7 +93,7 @@ function DroppedMessageNotices({ items, onCopy, onDismiss }) {
             <span className="flex flex-none items-center gap-1">
               <button
                 type="button"
-                onClick={() => onCopy?.(item)}
+                onClick={event => onCopy?.(item, event)}
                 aria-label={t('chat.steer.copyToInputNamed', 'Copy to input: {{text}}', {
                   text: short
                 })}
