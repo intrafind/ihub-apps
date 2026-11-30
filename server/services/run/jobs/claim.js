@@ -16,7 +16,10 @@
  *    same id) runs.
  * 3. The principal is rebuilt from the job's reference through the principal
  *    resolver, against today's groups and today's user record: a deleted or
- *    deactivated owner is refused.
+ *    deactivated owner is refused. A service account is an agent's: its
+ *    groups are read from the agent profile the recipe names, as it is today
+ *    (`serviceAccount.groups`); a profile that was deleted or disabled is
+ *    refused, and the groups stored at submit are not used.
  * 4. An unattended job of a single-sign-on user whose groups were taken longer
  *    than `principalMaxAgeDays` ago is paused (it waits, with the reason 'sign
  *    in again') instead of running on old groups. When the user signs in
@@ -38,7 +41,7 @@
  * @module services/run/jobs/claim
  */
 import configCache from '../../../configCache.js';
-import { canUserAccessResource } from '../../../utils/authorization.js';
+import { buildAgentPrincipal, canUserAccessResource } from '../../../utils/authorization.js';
 import logger from '../../../utils/logger.js';
 import { resolvePrincipal } from '../principalResolver.js';
 import { runLimitSettings } from '../limits.js';
@@ -62,6 +65,8 @@ export const END_REASONS = Object.freeze({
   [JOB_INTEGRITY]: 'A record of this run was changed outside iHub, so the run was ended.',
   PRINCIPAL_DELETED: 'The user this run acts for was deleted after the run was queued.',
   PRINCIPAL_UNRESOLVED: 'Whom this run acts for cannot be resolved any more.',
+  AGENT_PROFILE_MISSING: 'The agent this run acts for no longer exists.',
+  AGENT_PROFILE_DISABLED: 'The agent this run acts for has been disabled.',
   PRINCIPAL_STALE:
     'Sign in again: the groups of the user this run acts for are older than this server allows.',
   OWNER_MISSING: 'The run has no owner.',
@@ -123,6 +128,41 @@ export const defaultAccess = Object.freeze({
   }
 });
 
+/**
+ * The agent profiles as configured now, disabled ones included, or null when
+ * they are not loaded (then nothing is decided). A load that failed leaves an
+ * empty list in the cache, which must not read as "every profile deleted".
+ */
+function currentAgentProfiles() {
+  if (configCache.loadFailed?.('config/agents.json')) return null;
+  const data = configCache.get?.('config/agents.json')?.data;
+  return Array.isArray(data) ? data : null;
+}
+
+/**
+ * The service account of the agent a job names, as configured now.
+ *
+ * @param {Object} ref - The job's `principalRef` (type `service`)
+ * @param {string|undefined} agentProfileId - The recipe's agent profile
+ * @param {() => Object[]|null} agentProfiles
+ * @returns {{ok: true, account: Object} | {ok: false, code: string, message: string,
+ *   action?: string}}
+ */
+function agentServiceAccount(ref, agentProfileId, agentProfiles) {
+  // The account is `agent:<profileId>` (`buildAgentPrincipal`); a record that
+  // names another one, or no profile, is not rebuilt.
+  if (!agentProfileId || ref.id !== `agent:${agentProfileId}`) {
+    return refusal('PRINCIPAL_UNRESOLVED');
+  }
+  const profiles = agentProfiles();
+  if (!profiles) return refusal('PRINCIPAL_UNRESOLVED', { action: 'retry' });
+  const profile = profiles.find(entry => entry?.id === agentProfileId);
+  if (!profile) return refusal('AGENT_PROFILE_MISSING');
+  if (profile.enabled === false) return refusal('AGENT_PROFILE_DISABLED');
+  const { id, groups } = buildAgentPrincipal(profile);
+  return { ok: true, account: { id, groups } };
+}
+
 /** The auth modes whose groups iHub reads itself at every run (`ownerPrincipal.js`). */
 const SELF_RESOLVED_AUTH_MODES = new Set(['local']);
 
@@ -134,15 +174,21 @@ const SELF_RESOLVED_AUTH_MODES = new Set(['local']);
  * @param {'person'|'schedule'} options.origin
  * @param {Object} [options.platform]
  * @param {Function} [options.lookupUser]
+ * @param {Object} [options.recipe] - The job's recipe (a service account's agent profile)
+ * @param {() => Object[]|null} [options.agentProfiles] - The agent profiles now (tests)
  * @returns {Promise<{ok: true, principal: Object, principalType: string} |
  *   {ok: false, code: string, message: string, action?: string}>}
  */
-export async function resolveJobPrincipal(ref, { origin, platform, lookupUser } = {}) {
+export async function resolveJobPrincipal(
+  ref,
+  { origin, platform, lookupUser, recipe, agentProfiles = currentAgentProfiles } = {}
+) {
   if (ref?.type === 'service') {
-    return resolvePrincipal(
-      { kind: 'service', account: { id: ref.id, groups: ref.groups || [] } },
-      { origin, platform }
-    );
+    // Never the groups stored at submit: an admin who narrows the agent's
+    // groups, disables or deletes it, reaches the jobs that wait.
+    const found = agentServiceAccount(ref, recipe?.agentProfileId, agentProfiles);
+    if (!found.ok) return found;
+    return resolvePrincipal({ kind: 'service', account: found.account }, { origin, platform });
   }
   if (ref?.type === 'user') {
     return resolvePrincipal(
@@ -288,6 +334,7 @@ async function endRefused(store, runId, { workerId, ground, code }) {
  * @param {Function} [params.lookupUser] - The user record lookup (tests)
  * @param {Object} [params.access] - See {@link defaultAccess}
  * @param {Object} [params.documents] - For the deleted-principal records
+ * @param {() => Object[]|null} [params.agentProfiles] - The agent profiles now (tests)
  * @param {{id: string, groups: string[], capturedAt: string}} [params.principalRefresh] - The
  *   groups the job's user brought along at a sign-in after the job was paused for old groups;
  *   the epoch carries them, and later claims use them while they are the newest
@@ -313,6 +360,7 @@ export async function claimJob(
     lookupUser,
     access = defaultAccess,
     documents,
+    agentProfiles,
     principalRefresh,
     admit
   } = {}
@@ -356,7 +404,9 @@ export async function claimJob(
   const resolved = await resolveJobPrincipal(ref, {
     origin,
     platform: platformConfig,
-    lookupUser
+    lookupUser,
+    recipe: head.recipe,
+    ...(agentProfiles ? { agentProfiles } : {})
   });
   if (!resolved.ok) {
     // Cannot tell right now (the users file could not be read): nothing is

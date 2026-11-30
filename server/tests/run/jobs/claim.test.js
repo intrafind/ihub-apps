@@ -167,6 +167,115 @@ describe('a claim that runs a job', () => {
   });
 });
 
+describe('a job that runs as an agent’s service account', () => {
+  /** A queued job of the agent `reporter`, stored with the groups it had at submit. */
+  async function agentJob({ storedGroups = ['users'], recipe = {}, id = 'agent:reporter' } = {}) {
+    runs += 1;
+    const runId = `claim-${runs}`;
+    await storeOf().create({
+      runId,
+      kind: 'agent',
+      origin: 'schedule',
+      recipe: { source: 'agent', agentProfileId: 'reporter', appId: 'desk', ...recipe },
+      principalRef: {
+        type: 'service',
+        id,
+        groups: storedGroups,
+        capturedAt: new Date().toISOString()
+      }
+    });
+    return runId;
+  }
+
+  const profiles = (...list) => env.configCache.setCacheEntry('config/agents.json', list);
+  const reporter = (extra = {}) => ({
+    id: 'reporter',
+    name: { en: 'Reporter' },
+    serviceAccount: { groups: ['users'] },
+    ...extra
+  });
+
+  it('runs on the groups the agent profile has today', async () => {
+    profiles(reporter());
+    const runId = await agentJob({ storedGroups: [] });
+    const claimed = await claim(runId);
+    assert.equal(claimed.ok, true);
+    assert.equal(claimed.principalType, 'service');
+    assert.equal(claimed.principal.id, 'agent:reporter');
+    assert.ok(claimed.principal.groups.includes('users'));
+    assert.ok(claimed.principal.permissions.apps.has('desk'));
+  });
+
+  it('applies groups an admin narrowed after the job was queued', async () => {
+    profiles(reporter());
+    const runId = await agentJob({ storedGroups: ['users'] });
+    profiles(reporter({ serviceAccount: { groups: ['agents'] } }));
+    const refused = await claim(runId);
+    assert.equal(refused.code, 'APP_ACCESS_DENIED');
+    assert.equal(refused.ended, true);
+    assert.equal((await storeOf().read(runId)).state, 'failed');
+  });
+
+  it('refuses a job of an agent that was disabled or deleted, and ends it', async () => {
+    profiles(reporter());
+    const disabled = await agentJob();
+    const deleted = await agentJob();
+    profiles(reporter({ enabled: false }));
+    assert.deepEqual(await claim(disabled), {
+      ok: false,
+      code: 'AGENT_PROFILE_DISABLED',
+      message: END_REASONS.AGENT_PROFILE_DISABLED,
+      ended: true
+    });
+    profiles();
+    assert.deepEqual(await claim(deleted), {
+      ok: false,
+      code: 'AGENT_PROFILE_MISSING',
+      message: END_REASONS.AGENT_PROFILE_MISSING,
+      ended: true
+    });
+    for (const runId of [disabled, deleted]) {
+      assert.equal((await storeOf().read(runId)).state, 'failed');
+    }
+  });
+
+  it('refuses a record whose account is not the agent it names', async () => {
+    profiles(reporter());
+    const runId = await agentJob({ id: 'agent:other' });
+    const refused = await claim(runId);
+    assert.equal(refused.code, 'PRINCIPAL_UNRESOLVED');
+    assert.equal(refused.ended, true);
+  });
+
+  it('writes nothing while the agent profiles are not loaded, so the next claim decides', async () => {
+    profiles(reporter());
+    const runId = await agentJob();
+    const refused = await claim(runId, { agentProfiles: () => null });
+    assert.equal(refused.retry, true);
+    assert.equal((await storeOf().read(runId)).state, 'queued');
+  });
+
+  it('writes nothing while the profiles hold the empty fallback of a failed load', async () => {
+    profiles(reporter());
+    const runId = await agentJob();
+    const before = await storeOf().read(runId);
+    // What boot caches when the agent profiles cannot be loaded: an empty
+    // list, marked as a failed load. That is not "the agent was deleted".
+    profiles();
+    env.configCache.loadFailures.add('config/agents.json');
+    try {
+      const refused = await claim(runId);
+      assert.equal(refused.ok, false);
+      assert.equal(refused.code, 'PRINCIPAL_UNRESOLVED');
+      assert.equal(refused.retry, true);
+      assert.equal(refused.ended, undefined);
+      assert.deepEqual(await storeOf().read(runId), before);
+    } finally {
+      env.configCache.loadFailures.delete('config/agents.json');
+    }
+  });
+});
+
 describe('re-authorising the recipe', () => {
   it('refuses a chat the principal does not own, and one that is gone', async () => {
     for (const chatId of ['chat-bob', 'chat-gone']) {
