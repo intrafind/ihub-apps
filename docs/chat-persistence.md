@@ -882,9 +882,10 @@ While an answer is written, its owner can send messages into it
   `client/src/features/chat/hooks/useChatMessages.js`). To place it there, the stored activity of
   an answer that read a message keeps the step of each call (`step` of a `toolActivity` item);
   the activity of an answer that read none is stored as before, and a shared chat keeps that
-  step. Such a message belongs to the first answer of its run stored after it; a run that paused
-  without an answer and was never continued has none, and the message shows as a message of the
-  person where it was sent.
+  step. A share never carries run ids: each message of a shared chat has `runKey` instead, a key
+  of that share's own per run, which is how its page places such a message inside its answer. Such a message belongs to the first answer of its run stored after it; a run that paused
+  without an answer has none, and the message shows as a message of the person where it was
+  sent, unless that run still runs and the page replays it.
 - **Left over.** A message the answer did not read before it ended (one sent during its last model
   call, every message sent with `mode: 'afterwards'`) becomes the next turn. The server takes it
   where the answer lets go of the chat, under the chat lock and only while that answer still holds

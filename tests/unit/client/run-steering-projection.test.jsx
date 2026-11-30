@@ -186,7 +186,7 @@ describe('a reopened chat', () => {
   ];
 
   test('draws a stored message inside the answer of its run, in step order', () => {
-    const messages = transformStoredMessages(stored);
+    const messages = transformStoredMessages(stored, { activeRunId: 'run-b' });
     expect(messages.map(m => m.id)).toEqual(['q1', 'a1', 'q2']);
     expect(messages[1].appliedMessages).toEqual([
       { id: 's1', text: 'use the 2025 numbers', step: 2, activityKind: 'user_message' },
@@ -195,9 +195,30 @@ describe('a reopened chat', () => {
   });
 
   test('a message of an answer that is not stored yet is left to the replay of that answer', () => {
-    const messages = transformStoredMessages(stored);
+    const messages = transformStoredMessages(stored, { activeRunId: 'run-b' });
     expect(messages.some(m => m.content === 'read by the running answer')).toBe(false);
     expect(messages.find(m => m.id === 'q2').appliedMessages).toBeUndefined();
+  });
+
+  test('a message after the last answer whose run no replay draws stays as a message of the person', () => {
+    // Read at step 1, then the run paused without answer text and is not running:
+    // nothing would draw the message again.
+    const messages = transformStoredMessages(stored);
+    expect(messages.map(m => m.id)).toEqual(['q1', 'a1', 'q2', 'st3']);
+    expect(messages.at(-1)).toMatchObject({ role: 'user', content: 'read by the running answer' });
+  });
+
+  test('a shared chat groups by the share’s own run key', () => {
+    const shared = stored.map(({ runId, ...message }) => ({
+      ...message,
+      runKey: runId === 'run-a' ? 'run-1' : 'run-2'
+    }));
+    const messages = transformStoredMessages(shared);
+    expect(messages.find(m => m.id === 'a1').appliedMessages.map(entry => entry.id)).toEqual([
+      's1',
+      's2'
+    ]);
+    expect(messages.some(m => m.id === 'st1' || m.id === 'st2')).toBe(false);
   });
 
   test('a message whose run paused without an answer stays as a message of the person', () => {
