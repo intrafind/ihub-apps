@@ -117,13 +117,15 @@ detection endpoint of the image, or through an iFinder Model Gateway where one r
   **Check an output** names the key file that matched.
 - **Admin → EU AI Act → Text watermark** takes the detection endpoint of an iFinder Model
   Gateway, above the detectors. With it set, detection goes there instead of to each image; its
-  credential can be a token or an OAuth2 client.
+  credential can be a token or an OAuth2 client and is sent over https only. Use the iFinder
+  Administration API's detection route where you can: its client needs only the permission
+  `fa_watermark_detection`.
 - The detector credential of a model can now also be an OAuth2 client (client credentials).
 - The EU AI Act page keeps everything about the text watermark in one card, **Text watermark**
   (formerly **Watermark keys**): the keys, the detectors with the gateway, and the detection
   thresholds, which moved there from **Provenance settings**. The card **Verification** is now
   called **Check an output**.
-  
+
 ## Web Search: Search Through Your Own SearXNG Instance
 
 Web search can now go through a [SearXNG](https://docs.searxng.org/) instance you run yourself. The

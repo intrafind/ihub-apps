@@ -2546,7 +2546,8 @@
         "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
         "markingKeyHolderModel": "Das vLLM-Image hält seine Schlüssel und erkennt das Wasserzeichen selbst unter /watermark/v1/detect, mit dem API-Schlüssel dieses Modells. iHub braucht keinen eigenen Schlüssel. Ist auf der EU-AI-Act-Seite ein iFinder Model Gateway eingetragen, geht die Erkennung dorthin.",
         "markingKeyHolderIhub": "vLLM läuft mit dem aktiven Schlüssel aus dem Schlüsselspeicher von iHub; ein Detektor-Dienst erhält Text und alle Schlüssel von iHub.",
-        "markingDetectorUrlModel": "Optional. Leer lassen, um den Erkennungs-Endpunkt neben der Modell-URL zu verwenden."
+        "markingDetectorUrlModel": "Optional. Leer lassen, um den Erkennungsendpunkt neben der Modell-URL zu verwenden. Der API-Schlüssel des Modells geht nur an den Host der Modell-URL. Wird ignoriert, solange auf der EU-AI-Act-Seite ein iFinder Model Gateway eingetragen ist.",
+        "markingDetectorUrlGatewayProxy": "Der Chat dieses Modells läuft über ein iFinder Model Gateway, das keinen Erkennungsendpunkt des Modell-Images hat. Tragen Sie auf der EU-AI-Act-Seite den Erkennungsendpunkt des Gateways ein oder hier die eigene Adresse des Modell-Containers."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -9409,7 +9410,7 @@
           "passed": "Bestanden",
           "failed": "Fehlgeschlagen",
           "inconclusive": "Nicht eindeutig",
-          "stale": "Veraltet (Schlüssel geändert)"
+          "stale": "Veraltet (Schlüssel oder Erkennungsweg geändert)"
         },
         "watermarkFound": "Bestanden: Der Detektor hat das Wasserzeichen des Schlüssels {{label}} gefunden ({{n}} Tokens bewertet)."
       },
@@ -9576,9 +9577,10 @@
           "selfTestPassed": "{{model}}: Der Selbsttest hat den aktiven Schlüssel gefunden.",
           "selfTestFailed": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen. vLLM und iHub nutzen wahrscheinlich nicht denselben Schlüssel.",
           "selfTestInconclusive": "{{model}}: Der letzte Selbsttest war nicht eindeutig (Text zu kurz). Führen Sie ihn erneut aus.",
-          "selfTestStale": "{{model}}: Der Schlüssel hat sich seit dem letzten Selbsttest geändert. Aktualisieren Sie vLLM und führen Sie ihn erneut aus.",
+          "selfTestStale": "{{model}}: Der Schlüssel oder der Erkennungsweg hat sich seit dem letzten Selbsttest geändert. Führen Sie ihn erneut aus.",
           "selfTestNever": "{{model}}: Der Selbsttest wurde noch nicht ausgeführt.",
           "detectorNotSet": "{{model}}: keine Detektor-URL. „Prüfen“ kann das Wasserzeichen nicht erkennen und der Selbsttest kann nicht laufen.",
+          "detectorGatewayProxy": "{{model}}: Der Chat läuft über ein iFinder Model Gateway, das keinen Erkennungsendpunkt des Modell-Images hat. Tragen Sie unter Text-Wasserzeichen den Erkennungsendpunkt des Gateways ein oder als Detektor-URL die eigene Adresse des Modell-Containers.",
           "detectorCredentialMissing": "{{model}}: Die Detektor-Zugangsdaten können nicht gelesen werden. Prüfen Sie sie auf der Seite Zugangsdaten.",
           "keyHeldByModel": "{{model}}: Das Modell-Image hält den Wasserzeichen-Schlüssel.",
           "selfTestFailedModel": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen: Das Wasserzeichen wurde im Beispieltext nicht gefunden.",
@@ -9654,9 +9656,9 @@
         "gateway": "iFinder Model Gateway",
         "gatewayIntro": "Nur für Modelle, deren Wasserzeichen-Schlüssel das Modell-Image hält (iFinder-vLLM-Image). Mit gesetztem Gateway schickt iHub jeden Text einmal dorthin, und das Gateway prüft ihn mit allen im Gateway konfigurierten Detektoren, auch denen von Modellen, die iHub nicht nutzt. Welche das sind, wird im Gateway festgelegt, nicht hier. Ohne Gateway fragt iHub das Image jedes solchen Modells selbst.",
         "gatewayUrl": "Erkennungs-Endpunkt",
-        "gatewayUrlHelp": "Die Adresse von …/v1/gateway/detections/text. Leer lassen, um jedes Modell-Image selbst zu fragen.",
+        "gatewayUrlHelp": "Empfohlen: die iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (braucht nur die Berechtigung fa_watermark_detection). Oder die eigene Adresse des Gateways, …/v1/gateway/detections/text. Leer lassen, um jedes Modell-Image selbst zu fragen.",
         "gatewayCredential": "Zugangsdaten des Gateways",
-        "gatewayCredentialHelp": "Ein Bearer-Token oder ein OAuth2-Client, dessen Token iHub abruft (Client Credentials), falls das Gateway eines verlangt."
+        "gatewayCredentialHelp": "Ein OAuth2-Client, dessen Token iHub abruft (Client Credentials), oder ein Bearer-Token. Wird nur über https gesendet. An der eigenen Adresse des Gateways kann jedes gültige Token die gesamte Verwaltungs-API nutzen; nutzen Sie daher bevorzugt die Administration API, für die der Client nur fa_watermark_detection braucht. Ein Projekt-API-Schlüssel des Gateways funktioniert hier nicht."
       },
       "master": {
         "title": "EU AI Act-Funktionen",

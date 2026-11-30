@@ -33,7 +33,8 @@
 import { isEuAiActEnabled } from '../../euAiAct/conformity.js';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { getApiKeyForModel } from '../../../utils.js';
+import { resolveModelApiKey } from '../../../utils.js';
+import { recordWatermarkDetection } from '../../../telemetry/metrics.js';
 import { getWatermarkKeyStore } from './WatermarkKeyStore.js';
 import { callDetector, callGatewayDetector, callModelDetector } from './DetectorClient.js';
 import { watermarkSettings } from './watermarkSettings.js';
@@ -87,7 +88,43 @@ export function modelDetectorUrl(model) {
 }
 
 /**
+ * Whether a model URL goes through an iFinder Model Gateway's proxy routes
+ * (`…/v1/gateway/proxy/…`, as the gateway provider import writes them). The
+ * gateway serves no image detection endpoint under them.
+ *
+ * @param {string} [modelUrl]
+ */
+export function isGatewayProxyUrl(modelUrl) {
+  try {
+    return /\/v1\/gateway\//.test(new URL(modelUrl).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Same scheme, host and port. */
+function sameOrigin(a, b) {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Why a model whose image holds the key has no detection endpoint. */
+export const DETECTOR_PROBLEM = Object.freeze({
+  // Chat goes through a Model Gateway's proxy and no gateway detection endpoint is set.
+  GATEWAY_PROXY: 'gateway_proxy'
+});
+
+/**
  * The static detector settings of a model (no network, no keys), or null.
+ *
+ * With `keyHolder: "model"` and no gateway: `sendModelKey` says whether the
+ * model's own API key may go to the detection endpoint, which is only the case
+ * on the model URL's own origin (a `detectorUrl` override elsewhere gets no
+ * key). A model whose chat goes through a gateway's proxy gets no endpoint
+ * (`problem`), since the derived one would be a path the gateway does not serve.
  *
  * @param {Object} model
  * @param {Object} [settings] - {@link watermarkSettings}
@@ -109,12 +146,24 @@ export function detectorConfigOf(model, settings = watermarkSettings()) {
         credentialRef: settings.gatewayCredentialRef
       };
     }
+    if (!marking.detectorUrl && isGatewayProxyUrl(model.url)) {
+      return {
+        ...base,
+        api: DETECTOR_API.MODEL,
+        detectorUrl: null,
+        credentialRef: null,
+        sendModelKey: false,
+        problem: DETECTOR_PROBLEM.GATEWAY_PROXY
+      };
+    }
     // The image checks the model's own API key; it is read at call time.
+    const detectorUrl = marking.detectorUrl || modelDetectorUrl(model);
     return {
       ...base,
       api: DETECTOR_API.MODEL,
-      detectorUrl: marking.detectorUrl || modelDetectorUrl(model),
-      credentialRef: null
+      detectorUrl,
+      credentialRef: null,
+      sendModelKey: Boolean(detectorUrl) && sameOrigin(detectorUrl, model.url)
     };
   }
   return {
@@ -138,7 +187,9 @@ export function listDetectorConfigs({ includeDisabled = false, settings } = {}) 
 
 /**
  * Distinct detectors by what the call depends on: models on one vLLM server share
- * its endpoint, and every model held by the image shares the gateway.
+ * its endpoint, and every model held by the image shares the gateway. A model
+ * whose own API key goes along stays apart: two models on one server may have
+ * different keys (the image counts identical checks once anyway).
  */
 export function distinctDetectors(configs) {
   const seen = new Map();
@@ -147,6 +198,7 @@ export function distinctDetectors(configs) {
     const id = JSON.stringify([
       config.api,
       config.detectorUrl,
+      config.sendModelKey ? config.modelId : null,
       config.credentialRef,
       config.tokenizer,
       config.algorithm,
@@ -468,6 +520,32 @@ async function runIhubDetectors(text, detectors, settings) {
 }
 
 /**
+ * The API key an if-vllm image's detection endpoint gets: the model's own, and
+ * only on the model URL's origin ({@link detectorConfigOf}). A disabled model
+ * counts too: an admin tests and self-tests a model before enabling it.
+ *
+ * @param {Object} detector - {@link detectorConfigOf} of a `model` detector
+ * @returns {Promise<string|null>}
+ */
+export async function modelDetectorApiKey(detector) {
+  if (!detector?.sendModelKey) return null;
+  return (await resolveModelApiKey(detector.modelId, { includeDisabled: true })).apiKey;
+}
+
+/**
+ * At least this long for a Model Gateway's answer: the gateway waits up to 30 s
+ * for each of its detectors (`watermark-detection.timeout`) and up to 5 s for the
+ * discovery of built-in detectors, so a shorter wait turns one slow image behind
+ * it into "unavailable" for every text.
+ */
+export const GATEWAY_MIN_TIMEOUT_MS = 40_000;
+
+/** How long to wait for a Model Gateway. */
+export function gatewayTimeoutMs(settings) {
+  return Math.max(settings.detectorTimeoutMs, GATEWAY_MIN_TIMEOUT_MS);
+}
+
+/**
  * One if-vllm image's detection endpoint, as an outcome for {@link evaluateChecks}:
  * without `checks` when it did not answer.
  *
@@ -477,7 +555,7 @@ export async function askModelDetector(detector, text, { timeoutMs, call = callM
   try {
     const answer = await call({
       url: detector.detectorUrl,
-      apiKey: await getApiKeyForModel(detector.modelId),
+      apiKey: await modelDetectorApiKey(detector),
       text,
       timeoutMs
     });
@@ -526,7 +604,7 @@ async function runGatewayDetectors(text, detectors, settings) {
         url: detector.detectorUrl,
         credentialRef: detector.credentialRef,
         text,
-        timeoutMs: settings.detectorTimeoutMs
+        timeoutMs: gatewayTimeoutMs(settings)
       });
       verdicts.push({ ...decideFromGateway(answer, { detector }), source: DETECTOR_API.GATEWAY });
     } catch (error) {
@@ -566,11 +644,16 @@ export async function detectWatermark(text, { modelId } = {}) {
   const verdicts = runs.flatMap(run => run.verdicts);
   const failures = runs.reduce((sum, run) => sum + run.failures, 0);
   if (verdicts.length === 0) {
-    return { status: failures ? WATERMARK_STATUS.UNAVAILABLE : WATERMARK_STATUS.NOT_CONFIGURED };
+    const status = failures ? WATERMARK_STATUS.UNAVAILABLE : WATERMARK_STATUS.NOT_CONFIGURED;
+    recordWatermarkDetection(null, status);
+    return { status };
   }
-  const result = combineVerdicts(verdicts);
+  const combined = combineVerdicts(verdicts);
   // A route that failed altogether may have held the watermark: no "not detected" then.
-  return failures && result.status === WATERMARK_STATUS.NOT_DETECTED
-    ? { ...result, status: WATERMARK_STATUS.UNAVAILABLE }
-    : result;
+  const result =
+    failures && combined.status === WATERMARK_STATUS.NOT_DETECTED
+      ? { ...combined, status: WATERMARK_STATUS.UNAVAILABLE }
+      : combined;
+  recordWatermarkDetection(result.source, result.status);
+  return result;
 }

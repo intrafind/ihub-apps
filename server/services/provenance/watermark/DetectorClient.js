@@ -41,7 +41,8 @@
  * and the URL is ever logged. The other calls get the same treatment, since they
  * carry a token and the text. A credential is optional (a detector on an
  * internal network may not ask for one): a `bearer` token, or an `oauth2` client
- * whose token iHub fetches and caches (client credentials); the model image's
+ * whose token iHub fetches and caches (client credentials). An OAuth2 token and
+ * a gateway credential only travel over https (or to loopback); the model image's
  * endpoint gets the model's own API key, as the chat API does. When a credential
  * is referenced but cannot be read, nothing is sent. The calls go through
  * `httpFetch`, so `ssl.ignoreInvalidCertificates` + `ssl.domainWhitelist` and the
@@ -149,6 +150,39 @@ function notConfigured(message) {
   return new ServiceError('WATERMARK_DETECTOR_NOT_CONFIGURED', message);
 }
 
+const isLoopbackAddress = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
+
+/**
+ * Whether a URL is https, or http that stays on the machine: a loopback host, or
+ * a name whose checked addresses are all loopback.
+ *
+ * @param {string} url
+ * @param {string[]} [addresses] - The addresses {@link checkDetectorUrl} accepted
+ */
+export function isEncryptedOrLoopback(url, addresses = []) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol === 'https:') return true;
+    if (isLoopbackAddress(hostname.replace(/^\[|\]$/g, ''))) return true;
+    return addresses.length > 0 && addresses.every(isLoopbackAddress);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Refuse a credentialed call over plain http to another machine: the client
+ * secret, the token and the text would cross the network in clear, and anyone
+ * on the path could forge a verdict.
+ */
+function requireEncrypted(url, what, addresses) {
+  if (!isEncryptedOrLoopback(url, addresses)) {
+    throw unreachable(`${what} must use https when a credential is sent`, {
+      reason: 'insecure'
+    });
+  }
+}
+
 /** The cache key of a detector credential's token: a changed secret gets a new entry. */
 function tokenCacheKey(credentialRef, profile) {
   return JSON.stringify([
@@ -192,7 +226,8 @@ function fetchToken(credentialRef, profile, addresses, signal) {
       body: body.toString(),
       signal,
       redirect: 'error',
-      lookup: pinnedDetectorLookup(addresses)
+      lookup: pinnedDetectorLookup(addresses),
+      dependency: 'idp'
     });
     if (!res.ok) throw new Error(`OAuth token request failed: ${res.status}`);
     const raw = await readBoundedBody(res, MAX_TOKEN_RESPONSE_BYTES, 'OAuth token response');
@@ -213,13 +248,19 @@ export function clearDetectorTokens() {
  * expires.
  *
  * @param {string|undefined} credentialRef
- * @param {{resolve?: Function, bearerToken?: string|null}} [options] - `bearerToken`: sent
- *   when no credential is referenced (a model's own API key)
+ * @param {{url?: string, urlAddresses?: string[], resolve?: Function, bearerToken?: string|null}}
+ *   [options] - `url` and its checked `urlAddresses`: the detector the headers go to (an OAuth2
+ *   token only over https or to loopback); `bearerToken`: sent when no credential is referenced
+ *   (a model's own API key)
  * @returns {Promise<{headers: Object<string, string>, secrets: string[], forget?: Function}>}
  *   `forget` drops a cached OAuth2 token the detector rejected
- * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED | WATERMARK_DETECTOR_UNREACHABLE (`token`)
+ * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED | WATERMARK_DETECTOR_UNREACHABLE
+ *   (`token`, `insecure`)
  */
-async function credentialHeaders(credentialRef, { resolve, bearerToken, signal } = {}) {
+async function credentialHeaders(
+  credentialRef,
+  { url, urlAddresses, resolve, bearerToken, signal } = {}
+) {
   if (!credentialRef) {
     return bearerToken
       ? { headers: { Authorization: `Bearer ${bearerToken}` }, secrets: [bearerToken] }
@@ -237,12 +278,14 @@ async function credentialHeaders(credentialRef, { resolve, bearerToken, signal }
   const headers = { ...credentialProfileAuth(profile).headers };
   let forget = () => {};
   if (profile.type === 'oauth2') {
+    if (url) requireEncrypted(url, 'A detector called with an OAuth2 token', urlAddresses);
     const check = await checkDetectorUrl(profile.tokenUrl, { resolve });
     if (!check.ok) {
       throw unreachable(`The token URL of the detector credential is refused: ${check.reason}`, {
         reason: 'token'
       });
     }
+    requireEncrypted(profile.tokenUrl, 'The token URL of the detector credential', check.addresses);
     try {
       const token = await fetchToken(credentialRef, profile, check.addresses, signal);
       headers.Authorization = `Bearer ${token}`;
@@ -280,7 +323,8 @@ async function postJson({
   logFields = {},
   timeoutMs = DEFAULT_TIMEOUT_MS,
   signal,
-  resolve
+  resolve,
+  encryptCredential = false
 }) {
   if (!url) throw notConfigured('No detector URL is configured');
   // One deadline for the whole call, the token request of an OAuth2 credential included.
@@ -297,7 +341,12 @@ async function postJson({
     // The URL first: a refused detector gets no token request.
     const check = await checkDetectorUrl(url, { resolve });
     if (!check.ok) throw unreachable(check.reason, { reason: 'url_refused' });
+    if (encryptCredential && credentialRef) {
+      requireEncrypted(url, 'The Model Gateway', check.addresses);
+    }
     const auth = await credentialHeaders(credentialRef, {
+      url,
+      urlAddresses: check.addresses,
       resolve,
       bearerToken,
       signal: controller.signal
@@ -311,7 +360,8 @@ async function postJson({
         body: JSON.stringify(body),
         signal: controller.signal,
         redirect: 'error',
-        lookup: pinnedDetectorLookup(check.addresses)
+        lookup: pinnedDetectorLookup(check.addresses),
+        dependency: 'watermark'
       });
     } catch (error) {
       const message = scrubSecrets(String(error?.message || error), secrets);
@@ -381,8 +431,8 @@ async function postJson({
  * @param {Function} [params.resolve] - DNS override for tests
  * @returns {Promise<{numScoredTokens: number, results: Array<{keyId: string, pValue: number, score?: number}>, latencyMs: number}>}
  * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED | WATERMARK_DETECTOR_UNREACHABLE
- *   (`details.reason`: `url_refused`, `token`, `unauthorized`, `http_error`, `timeout`,
- *   `network`, `redirect`, `too_large`, `bad_response`)
+ *   (`details.reason`: `url_refused`, `insecure`, `token`, `unauthorized`, `http_error`,
+ *   `timeout`, `network`, `redirect`, `too_large`, `bad_response`)
  */
 export async function callDetector({
   url,
@@ -517,7 +567,9 @@ export async function callGatewayDetector({
     schema: gatewayResponseSchema,
     timeoutMs,
     signal,
-    resolve
+    resolve,
+    // The gateway credential reaches its whole management API: never over plain http.
+    encryptCredential: true
   });
   const detection = data.detection;
   logger.info('Watermark detector call', {

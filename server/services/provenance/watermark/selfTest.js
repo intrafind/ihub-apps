@@ -4,9 +4,9 @@
 /**
  * Admin checks of a model's watermark chain (#3331).
  *
- * - {@link pingDetector}: reaches the detector with a throwaway random key and
- *   a fixed sentence. Proves URL, TLS, token and response contract without
- *   sending a real key.
+ * - {@link pingDetector}: reaches the detector with a fixed sentence (and, for a
+ *   detector of iHub's contract, a throwaway random key). Proves URL, TLS, token
+ *   and response contract without sending a real key.
  * - {@link runSelfTest}: generates about 350 words through the model, detects
  *   them with all keys and says whether iHub and vLLM agree on the key. A model
  *   whose image holds the key (`keyHolder: "model"`) is detected at its own
@@ -28,10 +28,12 @@ import {
   decideFromGateway,
   detectorConfigOf,
   DETECTOR_API,
+  DETECTOR_PROBLEM,
   evaluateChecks,
+  gatewayTimeoutMs,
+  modelDetectorApiKey,
   WATERMARK_STATUS
 } from './detect.js';
-import { getApiKeyForModel } from '../../../utils.js';
 import { watermarkSettings } from './watermarkSettings.js';
 
 /** Outcomes of {@link runSelfTest}. */
@@ -61,6 +63,14 @@ function requireDetector(model) {
       'This model is not marked by iHub (contentMarking.text.by is not "ihub")'
     );
   }
+  if (config.problem === DETECTOR_PROBLEM.GATEWAY_PROXY) {
+    throw new ServiceError(
+      'WATERMARK_DETECTOR_NOT_CONFIGURED',
+      "This model's chat goes through an iFinder Model Gateway, which serves no image detection " +
+        "endpoint: set the gateway's detection endpoint on the EU AI Act page, or the model " +
+        "container's own address as detectorUrl"
+    );
+  }
   if (!config.detectorUrl) {
     throw new ServiceError(
       'WATERMARK_DETECTOR_NOT_CONFIGURED',
@@ -74,22 +84,31 @@ function requireDetector(model) {
 
 /**
  * @param {Object} model
+ * @param {Object} [options]
+ * @param {number} [options.timeoutMs] - Overrides the configured wait (the status page's short
+ *   probe); without it a gateway gets at least {@link gatewayTimeoutMs}
  * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, latencyMs: number, error?: string}>}
  * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED
  */
 export async function pingDetector(
   model,
-  { call = callDetector, callModel = callModelDetector, callGateway = callGatewayDetector } = {}
+  {
+    call = callDetector,
+    callModel = callModelDetector,
+    callGateway = callGatewayDetector,
+    timeoutMs: timeoutOverride
+  } = {}
 ) {
   const config = requireDetector(model);
   const started = Date.now();
-  const timeoutMs = watermarkSettings().detectorTimeoutMs;
+  const settings = watermarkSettings();
+  const timeoutMs = timeoutOverride ?? settings.detectorTimeoutMs;
   try {
     let answer;
     if (config.api === DETECTOR_API.MODEL) {
       answer = await callModel({
         url: config.detectorUrl,
-        apiKey: await getApiKeyForModel(config.modelId),
+        apiKey: await modelDetectorApiKey(config),
         text: PING_TEXT,
         timeoutMs
       });
@@ -98,7 +117,7 @@ export async function pingDetector(
         url: config.detectorUrl,
         credentialRef: config.credentialRef,
         text: PING_TEXT,
-        timeoutMs
+        timeoutMs: timeoutOverride ?? gatewayTimeoutMs(settings)
       });
     } else {
       answer = await call({
@@ -262,7 +281,7 @@ async function modelHeldSelfTest({ config, text, settings, callModel, callGatewa
         url: config.detectorUrl,
         credentialRef: config.credentialRef,
         text,
-        timeoutMs: settings.detectorTimeoutMs
+        timeoutMs: gatewayTimeoutMs(settings)
       });
     } catch (error) {
       if (error?.code === 'WATERMARK_DETECTOR_NOT_CONFIGURED') throw error;

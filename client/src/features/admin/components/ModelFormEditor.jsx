@@ -328,6 +328,15 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
  * The detection endpoint an iFinder vLLM image offers next to a chat URL (as the
  * server derives it), for the placeholder of the detector URL.
  */
+/** Whether a chat URL goes through an iFinder Model Gateway's proxy routes. */
+function isGatewayProxyUrl(chatUrl) {
+  try {
+    return /\/v1\/gateway\//.test(new URL(chatUrl).pathname);
+  } catch {
+    return false;
+  }
+}
+
 function modelDetectorPlaceholder(chatUrl) {
   try {
     const url = new URL(chatUrl);
@@ -531,6 +540,10 @@ function ModelFormEditor({
       // `ihub` is the default key holder. A model image that holds its key detects
       // with its own settings and the model's API key; the server refuses the rest.
       if (text.keyHolder === 'ihub') delete text.keyHolder;
+      // A detector URL belongs to one key holder: kept across a switch, the model's
+      // API key would go to the old iHub detector service (or the image's
+      // endpoint would get the keys of iHub's contract).
+      if (key === 'keyHolder') delete text.detectorUrl;
       if (text.keyHolder === 'model') {
         for (const field of ['detectorCredentialRef', 'tokenizer', 'algorithm', 'prf']) {
           delete text[field];
@@ -1838,13 +1851,26 @@ function ModelFormEditor({
                                     {isModelHeldKey
                                       ? t(
                                           'admin.models.hints.markingDetectorUrlModel',
-                                          'Optional. Leave empty to use the detection endpoint next to the model URL.'
+                                          "Optional. Leave empty to use the detection endpoint next to the model URL. The model's API key goes only to the model URL's own host. Ignored while an iFinder Model Gateway is set on the EU AI Act page."
                                         )
                                       : t(
                                           'admin.models.hints.markingDetectorUrl',
                                           'Optional. Without a detector the output is still watermarked, but Verify cannot recognise it and the self-test cannot run.'
                                         )}
                                   </p>
+                                  {isModelHeldKey &&
+                                    !data.contentMarking?.text?.detectorUrl &&
+                                    isGatewayProxyUrl(data.url) && (
+                                      <p
+                                        role="status"
+                                        className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                                      >
+                                        {t(
+                                          'admin.models.hints.markingDetectorUrlGatewayProxy',
+                                          "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
+                                        )}
+                                      </p>
+                                    )}
                                 </div>
                                 {!isModelHeldKey && (
                                   <>
@@ -1857,7 +1883,7 @@ function ModelFormEditor({
                                         onChange={value =>
                                           handleMarkingChange('detectorCredentialRef', value)
                                         }
-                                        types={['bearer', 'oauth2']}
+                                        types={['bearer', 'secret', 'oauth2']}
                                         label={t(
                                           'admin.models.fields.markingDetectorCredentialRef',
                                           'Detector credential'

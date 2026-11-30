@@ -671,7 +671,7 @@ export function ProvenanceSettingsForm({
                 error={errors.gatewayUrl}
                 help={t(
                   'admin.euAiAct.settings.gatewayUrlHelp',
-                  'The address of …/v1/gateway/detections/text. Leave empty to ask each model image itself.'
+                  "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself."
                 )}
               >
                 <input
@@ -691,12 +691,12 @@ export function ProvenanceSettingsForm({
                 onChange={value =>
                   set({ gatewayCredentialRef: value || '' }, 'gatewayCredentialRef')
                 }
-                types={['bearer', 'oauth2']}
+                types={['bearer', 'secret', 'oauth2']}
                 label={t('admin.euAiAct.settings.gatewayCredential', 'Gateway credential')}
                 emptyLabel={t('admin.models.marking.credentialNone', 'None (no authentication)')}
                 help={t(
                   'admin.euAiAct.settings.gatewayCredentialHelp',
-                  'A bearer token, or an OAuth2 client whose token iHub fetches (client credentials), if the gateway asks for one.'
+                  "An OAuth2 client whose token iHub fetches (client credentials), or a bearer token. Sent over https only. On the gateway's own address any valid token can use its whole management API, so prefer the Administration API, where the client needs only fa_watermark_detection. A project API key of the gateway does not work here."
                 )}
               />
             </Group>

@@ -81,8 +81,9 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *   post:
    *     summary: Test the connection to a model's detector
    *     description: >-
-   *       Calls the detector with a throwaway random key and a fixed sentence, so URL, TLS,
-   *       token and response contract are checked without sending a real key. "Not
+   *       Calls the detector with a fixed sentence (a detector of iHub's contract also gets a
+   *       throwaway random key; a model image or Model Gateway holds its own keys), so URL,
+   *       TLS, token and response contract are checked without sending a real key. "Not
    *       reachable" is a result, not an error.
    *     tags: [Admin - Watermark]
    *     responses:
@@ -108,11 +109,12 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *     summary: Generate text with the model and detect it with all keys
    *     description: >-
    *       One real generation (about 350 words, temperature 1). Admin only, no retries.
-   *       Tells whether iHub and vLLM agree on the key.
+   *       Tells whether iHub and vLLM agree on the key or, for a key held by the model
+   *       image, whether the image or the Model Gateway found the watermark.
    *     tags: [Admin - Watermark]
    *     responses:
    *       200:
-   *         description: "`{ ok, diagnosis: keys_match|matches_retired_key|no_watermark_found|too_short|detector_unreachable|not_applied|no_keys, status, matchedKeyId?, scoredTokens, pValue? }`"
+   *         description: "`{ ok, diagnosis: keys_match|matches_retired_key|watermark_found|no_watermark_found|too_short|detector_unreachable|not_applied|no_keys, status, matchedKeyId?, matchedKeyLabel?, scoredTokens, pValue? }`"
    *       404: { description: No such model }
    *       403: { description: The EU AI Act features are switched off (FEATURE_DISABLED) }
    *       409: { description: No detector URL or credential configured }

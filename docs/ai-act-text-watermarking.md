@@ -129,8 +129,16 @@ its own, neither for generating nor for detecting:
 - **Detection at the image.** The detection endpoint is the model URL's server plus
   `/watermark/v1/detect` (a path before `/v1`, such as a proxy prefix, is kept);
   `detectorUrl` overrides it. iHub sends the text with the model's own API key as bearer token,
-  as for the chat API; the image checks it when `VLLM_API_KEY` is set. `tokenizer`, `prf`,
-  `contextWidth` and `detectorCredentialRef` are refused with `keyHolder: "model"`.
+  as for the chat API; the image checks it when `VLLM_API_KEY` is set. The key goes only to the
+  model URL's own scheme, host and port: a `detectorUrl` on another host gets no key, and an
+  image there that checks one answers 401. Switching the key holder in the model editor clears
+  `detectorUrl`. `tokenizer`, `algorithm`, `prf`, `contextWidth` and `detectorCredentialRef` are
+  refused with `keyHolder: "model"`.
+- **Chat through an iFinder Model Gateway.** A model imported from a gateway provider calls
+  `…/v1/gateway/proxy/…`, and the gateway serves no image detection endpoint. Without a gateway
+  detection endpoint (next item) such a model has none: the configuration check says so and the
+  self-test cannot run. Set the gateway's detection endpoint, or the model container's own
+  address as `detectorUrl`.
 - **The verdict.** The image answers with an uncorrected p-value per key file and algorithm
   (`gumbel`, `dual_key_gumbel`). iHub decides with the rule of an iFinder Model Gateway, with its
   own thresholds: a check that several images report with the same result counts once (same
@@ -145,13 +153,23 @@ its own, neither for generating nor for detecting:
   *unavailable*, so *not detected* means that every route answered.
 - **Through an iFinder Model Gateway.** Where iFinder runs alongside iHub, set the gateway's
   detection endpoint in **Admin → EU AI Act → Text watermark → Detectors and self-test**
-  (`provenance.watermark.gatewayUrl`, with `gatewayCredentialRef`: a `bearer` credential, or an
-  `oauth2` client whose token iHub fetches with client credentials). Detection of all models with
+  (`provenance.watermark.gatewayUrl`, with `gatewayCredentialRef`: an `oauth2` client whose token
+  iHub fetches with client credentials, or a `bearer` or `secret` credential).
+  **Prefer the iFinder Administration API** as the endpoint,
+  `https://<ifinder>/administration-api/v0/model-gateway/detections/text`: it passes the gateway's
+  answer through and needs only the permission `fa_watermark_detection`. The gateway's own
+  `/v1/gateway/detections/text` is one of its management routes: without an OAuth2 resource
+  server it is open to anyone who reaches the port, and with one *any* valid token may use the
+  whole management API (register deployments, which can plant a detector; create project keys).
+  A project API key of the gateway does not work there. A gateway credential and every OAuth2
+  token are sent over https only (or to the machine itself). Detection of all models with
   `keyHolder: "model"` then goes there, once per text, and iHub takes the gateway's verdict
   (`DETECTED`, `NOT_DETECTED`, `UNCLEAR`: too few tokens or a detector down). The answer also
   carries `watermark.gateway` (`verdict`, `alpha`, `textSha256`, `detectedAt`, `gatewayVersion`).
   On this path the gateway decides with its own thresholds (by default alpha 0.01 and 50 scored
-  tokens); iHub's `alpha` and `minScoredTokens` do not apply, `detectorTimeoutMs` does.
+  tokens); iHub's `alpha` and `minScoredTokens` do not apply. iHub waits at least 40 s for the
+  gateway, or `detectorTimeoutMs` if longer: the gateway itself waits up to 30 s for each of its
+  detectors. A model's `detectorUrl` is ignored while a gateway is set.
   The gateway checks with **all** detectors in its own configuration
   (`intrafind.modelgateway.watermark-detection.detectors`), including those of models iHub does
   not use, and asks none that are only registered in iHub. A *detected* is therefore evidence, not

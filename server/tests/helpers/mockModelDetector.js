@@ -27,17 +27,19 @@ import http from 'node:http';
  * @param {string} [options.apiKey] - `VLLM_API_KEY`: required as a bearer token when set
  * @param {string[]} [options.keys] - Key file names the image holds
  * @param {string} [options.tokenizer]
+ * @param {import('node:https').Server} [options.server] - An HTTPS server to serve on instead
  */
 export async function startMockModelDetector({
   apiKey,
   keys = ['key-2026-11'],
-  tokenizer = 'org/model@abc1234'
+  tokenizer = 'org/model@abc1234',
+  server: tlsServer
 } = {}) {
   const calls = [];
   const marked = new Map(); // text -> key label
   let mode = 'ok';
 
-  const server = http.createServer((req, res) => {
+  const handler = (req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
@@ -90,9 +92,11 @@ export async function startMockModelDetector({
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ tokenizer, vllm_version: '0.34.0', results }));
     });
-  });
+  };
+  const server = tlsServer || http.createServer(handler);
+  if (tlsServer) tlsServer.on('request', handler);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = `${tlsServer ? 'https' : 'http'}://127.0.0.1:${server.address().port}`;
   return {
     chatUrl: `${base}/v1/chat/completions`,
     detectUrl: `${base}/watermark/v1/detect`,

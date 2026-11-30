@@ -30,8 +30,9 @@ import crypto from 'node:crypto';
  * @param {string} [options.token] - Bearer token to require on the detection endpoint
  * @param {{clientId: string, clientSecret: string, accessToken: string}} [options.oauth]
  *   - Enables the token endpoint; the detection endpoint then wants `accessToken`
+ * @param {import('node:https').Server} [options.server] - An HTTPS server to serve on instead
  */
-export async function startMockModelGateway({ token, oauth } = {}) {
+export async function startMockModelGateway({ token, oauth, server: tlsServer } = {}) {
   const calls = [];
   const tokenCalls = [];
   const marked = new Map(); // text -> key label
@@ -118,9 +119,10 @@ export async function startMockModelGateway({ token, oauth } = {}) {
     });
   };
 
-  const server = http.createServer(handler);
+  const server = tlsServer || http.createServer(handler);
+  if (tlsServer) tlsServer.on('request', handler);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = `${tlsServer ? 'https' : 'http'}://127.0.0.1:${server.address().port}`;
   return {
     url: `${base}/v1/gateway/detections/text`,
     tokenUrl: `${base}/oauth/token`,

@@ -3,10 +3,11 @@
 
 /**
  * Cached connectivity probe of the watermark detectors for the status page
- * (#3329). It reuses `pingDetector` of #3331, which sends a throwaway random key
- * (never a real one) through `callDetector` and so through `httpFetch`: the SSL
- * whitelist and the proxy configuration apply. Only the timeout is shorter
- * (3 s) so a dead detector cannot hold the page.
+ * (#3329). It reuses `pingDetector` of #3331, which sends a fixed sentence (and a
+ * throwaway random key, never a real one, to a detector of iHub's contract)
+ * through `httpFetch`: the SSL whitelist and the proxy configuration apply. Only
+ * the timeout is shorter (3 s, on every route) so a dead detector cannot hold the
+ * page.
  *
  * @module services/euAiAct/detectorProbe
  */
@@ -37,7 +38,9 @@ export function clearProbeCache() {
 function cacheKey(model, { withModelId = true } = {}) {
   const config = detectorConfigOf(model) || {};
   return JSON.stringify([
-    withModelId ? model.id : '',
+    // A model whose own API key goes along is probed on its own: keys may differ.
+    withModelId || config.sendModelKey ? model.id : '',
+    config.api,
     config.detectorUrl,
     config.credentialRef,
     config.tokenizer,
@@ -67,9 +70,8 @@ export async function probeDetector(
   if (hit && age < (refresh ? PROBE_REFRESH_MIN_MS : PROBE_TTL_MS)) return hit.result;
   let result;
   try {
-    const ping = await pingDetector(model, {
-      call: args => call({ ...args, timeoutMs: PROBE_TIMEOUT_MS })
-    });
+    // The short wait applies to every route: the image and the gateway as well.
+    const ping = await pingDetector(model, { call, timeoutMs: PROBE_TIMEOUT_MS });
     result = { ...ping, checkedAt: new Date(now()).toISOString() };
   } catch (error) {
     result = {

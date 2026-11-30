@@ -2065,7 +2065,8 @@
         "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
         "markingKeyHolderModel": "The vLLM image holds its keys and detects the watermark itself at /watermark/v1/detect, with the API key of this model. iHub needs no key of its own. If an iFinder Model Gateway is set on the EU AI Act page, detection goes there.",
         "markingKeyHolderIhub": "vLLM runs with the active key of iHub's key store; a detector service gets the text and all keys from iHub.",
-        "markingDetectorUrlModel": "Optional. Leave empty to use the detection endpoint next to the model URL."
+        "markingDetectorUrlModel": "Optional. Leave empty to use the detection endpoint next to the model URL. The model's API key goes only to the model URL's own host. Ignored while an iFinder Model Gateway is set on the EU AI Act page.",
+        "markingDetectorUrlGatewayProxy": "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -8902,7 +8903,7 @@
           "passed": "Passed",
           "failed": "Failed",
           "inconclusive": "Inconclusive",
-          "stale": "Outdated (key changed)"
+          "stale": "Outdated (key or route changed)"
         },
         "watermarkFound": "Passed: the detector found the watermark of the key {{label}} ({{n}} tokens scored)."
       },
@@ -9069,9 +9070,10 @@
           "selfTestPassed": "{{model}}: the self-test found the active key.",
           "selfTestFailed": "{{model}}: the last self-test failed. vLLM and iHub probably do not use the same key.",
           "selfTestInconclusive": "{{model}}: the last self-test was inconclusive (text too short). Run it again.",
-          "selfTestStale": "{{model}}: the key changed since the last self-test. Update vLLM, then run it again.",
+          "selfTestStale": "{{model}}: the key or the detection route changed since the last self-test. Run it again.",
           "selfTestNever": "{{model}}: the self-test has not been run.",
           "detectorNotSet": "{{model}}: no detector URL. Verify cannot detect the watermark and the self-test cannot run.",
+          "detectorGatewayProxy": "{{model}}: chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint under Text watermark, or the model container's own address as detector URL.",
           "detectorCredentialMissing": "{{model}}: the detector credential cannot be read. Check it on the Credentials page.",
           "keyHeldByModel": "{{model}}: the model image holds the watermark key.",
           "selfTestFailedModel": "{{model}}: the last self-test failed: the watermark was not found in the sample text.",
@@ -9147,9 +9149,9 @@
         "gateway": "iFinder Model Gateway",
         "gatewayIntro": "Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself.",
         "gatewayUrl": "Detection endpoint",
-        "gatewayUrlHelp": "The address of …/v1/gateway/detections/text. Leave empty to ask each model image itself.",
+        "gatewayUrlHelp": "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself.",
         "gatewayCredential": "Gateway credential",
-        "gatewayCredentialHelp": "A bearer token, or an OAuth2 client whose token iHub fetches (client credentials), if the gateway asks for one."
+        "gatewayCredentialHelp": "An OAuth2 client whose token iHub fetches (client credentials), or a bearer token. Sent over https only. On the gateway's own address any valid token can use its whole management API, so prefer the Administration API, where the client needs only fa_watermark_detection. A project API key of the gateway does not work here."
       },
       "master": {
         "title": "EU AI Act features",

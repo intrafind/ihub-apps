@@ -41,9 +41,14 @@ const { ClientCredentialsTokenCache } =
 const {
   combineVerdicts,
   decideFromGateway,
+  DETECTOR_PROBLEM,
   detectorConfigOf,
   detectWatermark,
+  distinctDetectors,
   evaluateChecks,
+  GATEWAY_MIN_TIMEOUT_MS,
+  gatewayTimeoutMs,
+  modelDetectorApiKey,
   modelDetectorUrl,
   WATERMARK_STATUS
 } = await import('../services/provenance/watermark/detect.js');
@@ -660,5 +665,134 @@ describe('ping and self-test with a model-held key', () => {
     for (const secret of [MODEL_KEY, TOKEN, OAUTH.accessToken, OAUTH.clientSecret]) {
       expect(logged).not.toContain(secret);
     }
+  });
+});
+
+describe('review fixes (PR 3978)', () => {
+  const GATEWAY_CHAT = 'https://gw.example:9614/v1/gateway/proxy/chat/completions';
+
+  test('a model whose chat goes through a gateway proxy gets no derived endpoint', async () => {
+    const model = configure({ model: modelHeld({ url: GATEWAY_CHAT }) });
+    expect(detectorConfigOf(model)).toMatchObject({
+      detectorUrl: null,
+      sendModelKey: false,
+      problem: DETECTOR_PROBLEM.GATEWAY_PROXY
+    });
+    // Nothing is sent to the gateway host, and the result says nothing is configured.
+    expect(await detectWatermark(TEXT)).toMatchObject({ status: WATERMARK_STATUS.NOT_CONFIGURED });
+    await expect(pingDetector(model)).rejects.toMatchObject({
+      code: 'WATERMARK_DETECTOR_NOT_CONFIGURED'
+    });
+  });
+
+  test('a gateway proxy model with an explicit endpoint or a gateway set is detected', () => {
+    const own = detectorConfigOf(
+      modelHeld({ url: GATEWAY_CHAT, extra: { detectorUrl: image.detectUrl } }),
+      { detectorTimeoutMs: 1000 }
+    );
+    expect(own).toMatchObject({ detectorUrl: image.detectUrl, sendModelKey: false });
+    expect(own.problem).toBeUndefined();
+    const viaGw = detectorConfigOf(modelHeld({ url: GATEWAY_CHAT }), {
+      detectorTimeoutMs: 1000,
+      gatewayUrl: 'https://gw.example:9614/v1/gateway/detections/text'
+    });
+    expect(viaGw).toMatchObject({ api: 'gateway' });
+  });
+
+  test("the model's API key goes only to the model URL's own origin", async () => {
+    const same = detectorConfigOf(modelHeld(), { detectorTimeoutMs: 1000 });
+    expect(same.sendModelKey).toBe(true);
+    const elsewhere = detectorConfigOf(
+      modelHeld({
+        extra: { detectorUrl: 'https://detector.elsewhere.example/watermark/v1/detect' }
+      }),
+      { detectorTimeoutMs: 1000 }
+    );
+    expect(elsewhere.sendModelKey).toBe(false);
+    configure();
+    expect(await modelDetectorApiKey(elsewhere)).toBeNull();
+  });
+
+  test('a cross-origin override is called without the model key', async () => {
+    // Same mock, reached under another host name: another origin for iHub.
+    const otherOrigin = image.detectUrl.replace('127.0.0.1', 'localhost');
+    configure({ model: modelHeld({ extra: { detectorUrl: otherOrigin } }) });
+    await detectWatermark(TEXT);
+    expect(image.calls.length).toBeGreaterThan(0);
+    for (const call of image.calls) expect(call.headers.authorization).toBeUndefined();
+  });
+
+  test('a disabled model still sends its key (test before enabling)', async () => {
+    configure({ model: { ...modelHeld(), enabled: false } });
+    const config = detectorConfigOf(
+      { ...modelHeld(), enabled: false },
+      { detectorTimeoutMs: 1000 }
+    );
+    expect(await modelDetectorApiKey(config)).toBe(MODEL_KEY);
+  });
+
+  test('models sharing one image keep their own keys apart, the gateway is asked once', () => {
+    const a = { ...modelHeld(), id: 'a' };
+    const b = { ...modelHeld(), id: 'b' };
+    const settings = { detectorTimeoutMs: 1000 };
+    expect(distinctDetectors([a, b].map(model => detectorConfigOf(model, settings)))).toHaveLength(
+      2
+    );
+    const viaGw = { ...settings, gatewayUrl: 'https://gw.example/v1/gateway/detections/text' };
+    expect(distinctDetectors([a, b].map(model => detectorConfigOf(model, viaGw)))).toHaveLength(1);
+  });
+
+  test('iHub waits at least as long as the gateway waits for its detectors', () => {
+    expect(gatewayTimeoutMs({ detectorTimeoutMs: 15_000 })).toBe(GATEWAY_MIN_TIMEOUT_MS);
+    expect(gatewayTimeoutMs({ detectorTimeoutMs: 90_000 })).toBe(90_000);
+    expect(GATEWAY_MIN_TIMEOUT_MS).toBeGreaterThan(35_000);
+  });
+
+  test('a gateway credential is never sent over plain http to another machine', async () => {
+    await expect(
+      callGatewayDetector({
+        url: 'http://gateway.internal:9614/v1/gateway/detections/text',
+        credentialRef: 'gw',
+        text: TEXT,
+        resolve: async () => ['10.0.0.5']
+      })
+    ).rejects.toMatchObject({
+      code: 'WATERMARK_DETECTOR_UNREACHABLE',
+      details: { reason: 'insecure' }
+    });
+  });
+
+  test('an OAuth2 token URL over plain http to another machine is refused before any request', async () => {
+    configCache.setCacheEntry('config/credentials.json', {
+      credentials: {
+        remote: {
+          id: 'remote',
+          type: 'oauth2',
+          tokenUrl: 'http://keycloak.internal/realms/x/protocol/openid-connect/token',
+          clientId: 'c',
+          clientSecret: 's',
+          grantType: 'client_credentials'
+        }
+      }
+    });
+    await expect(
+      callGatewayDetector({
+        url: oauthGateway.url,
+        credentialRef: 'remote',
+        text: TEXT,
+        resolve: async host => (host === 'keycloak.internal' ? ['10.0.0.6'] : ['127.0.0.1'])
+      })
+    ).rejects.toMatchObject({ details: { reason: 'insecure' } });
+    expect(oauthGateway.tokenCalls).toHaveLength(0);
+    expect(oauthGateway.calls).toHaveLength(0);
+  });
+
+  test('no credential, plain http to a private gateway still works (open gateway)', async () => {
+    configure({ watermark: { gatewayUrl: gateway.url } });
+    gateway.markText(TEXT, 'key-2026-11');
+    // The mock asks for a token; without one it refuses, which proves the call went out.
+    const result = await detectWatermark(TEXT);
+    expect(gateway.calls.length).toBe(1);
+    expect(result.status).toBe(WATERMARK_STATUS.UNAVAILABLE);
   });
 });

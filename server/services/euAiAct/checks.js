@@ -16,7 +16,7 @@
  * @module services/euAiAct/checks
  */
 import { SELF_TEST_STATE } from './selfTestStore.js';
-import { detectorConfigOf } from '../provenance/watermark/detect.js';
+import { DETECTOR_PROBLEM, detectorConfigOf } from '../provenance/watermark/detect.js';
 
 export const LEVEL = Object.freeze({ OK: 'ok', WARN: 'warn', ERROR: 'error' });
 const RANK = { ok: 0, warn: 1, error: 2 };
@@ -309,6 +309,20 @@ export function modelChecks(
       stBase
     );
 
+  if (detector.problem === DETECTOR_PROBLEM.GATEWAY_PROXY) {
+    // The derived endpoint would be a path on the gateway, which it does not serve.
+    out.push(
+      check(
+        detectorId,
+        LEVEL.WARN,
+        'watermark.detectorGatewayProxy',
+        "{{model}}: chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint under Text watermark, or the model container's own address as detector URL.",
+        { ...base, params }
+      )
+    );
+    if (selfTest?.state === SELF_TEST_STATE.FAILED) out.push(selfTestFailed());
+    return out;
+  }
   if (!detector.detectorUrl) {
     // The output is still watermarked; only "is this text ours?" cannot detect
     // it. A hint, not a failure. The self-test needs a detector to run, so only
@@ -431,7 +445,7 @@ export function modelChecks(
           stId,
           LEVEL.WARN,
           'watermark.selfTestStale',
-          '{{model}}: the key changed since the last self-test. Update vLLM, then run it again.',
+          '{{model}}: the key or the detection route changed since the last self-test. Run it again.',
           stBase
         )
       );
