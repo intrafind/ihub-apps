@@ -122,8 +122,8 @@ installations.
   app called through the OpenAI-compatible API, whether the chat is stored or not. Until now an
   answer in an unstored chat had no time limit and one in a stored chat ended after 30 minutes
   as a failed answer. At the limit the answer is now stopped as if **Stop answer** had been
-  pressed: what it wrote is kept, the chat says that it reached the time limit and names the
-  minutes, and the person asks it to continue in a new message. The limit is
+  pressed: what it wrote is kept, the chat says that it stopped at the time limit and names the
+  minutes, and **Continue** under the answer sends a new message that picks it up. The limit is
   `runs.interactive.maxWallClockMinutes` (1 to 120 minutes). Scheduled runs keep their limit:
   the task's `maxRunMinutes`, at most 30 minutes.
 - **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now
@@ -143,7 +143,9 @@ The table of all run limits, with their defaults, ranges and which of them this 
 enforces, is in [Usage Limits](../../usage-limits.md#all-run-limits).
 
 **Before upgrading:** If users run answers that take longer than an hour (long research with many
-tool calls), raise `runs.interactive.maxWallClockMinutes`, for all or for one group. Scripts and
+tool calls), raise `runs.interactive.maxWallClockMinutes` for the installation; a group cannot
+raise it, only lower it, so give groups that should keep a shorter limit a lower value with
+`runLimits`. Scripts and
 configuration management that set `scheduledTasks.maxConcurrentRuns` or
 `maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
 instead.

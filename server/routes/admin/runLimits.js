@@ -6,7 +6,11 @@
  * run limits of `platform.runs` that this version enforces (#3781).
  *
  *   GET /api/admin/run-limits   every editable limit: default, range, saved and effective value
- *   PUT /api/admin/run-limits   `{ interactive: { maxWallClockMinutes: 45 }, unattended: { … } }`
+ *   PATCH /api/admin/run-limits `{ interactive: { maxWallClockMinutes: 45 }, unattended: { … } }`
+ *
+ * The PATCH body is a JSON Merge Patch (RFC 7396) of the editable limits:
+ * a key left out is unchanged, `null` removes the saved value, and `{}`
+ * changes nothing and answers the unchanged limits.
  *
  * The run service reads the block on every run (`services/run/limits.js`), so
  * a change applies to the next run and needs no restart. The other keys of
@@ -150,14 +154,14 @@ export default function registerAdminRunLimitRoutes(app) {
   /**
    * @swagger
    * /api/admin/run-limits:
-   *   put:
+   *   patch:
    *     summary: Change the run limits of platform.runs
    *     description: |
-   *       Saves the given limits to `platform.runs`, nested as there
-   *       (`{ "interactive": { "maxWallClockMinutes": 45 } }`). A whole number in
-   *       the limit's range; `null` removes the saved value so the default
-   *       applies. Keys left out are unchanged. Takes effect on the next run,
-   *       without a restart.
+   *       A JSON Merge Patch (RFC 7396) of the limits in `platform.runs`, nested
+   *       as there (`{ "interactive": { "maxWallClockMinutes": 45 } }`). A whole
+   *       number in the limit's range; `null` removes the saved value so the
+   *       default applies. Keys left out are unchanged; `{}` changes nothing.
+   *       Takes effect on the next run, without a restart.
    *     tags: [Admin - Run Limits]
    *     security:
    *       - bearerAuth: []
@@ -182,14 +186,14 @@ export default function registerAdminRunLimitRoutes(app) {
    *                   maxWallClockMinutes: { type: integer, nullable: true, minimum: 1, maximum: 30 }
    *     responses:
    *       200:
-   *         description: Saved; same shape as GET
+   *         description: Saved (or nothing to change); same shape as GET
    *       400:
-   *         description: "`VALIDATION_FAILED`: an unknown key, or a value outside its range; `BAD_REQUEST`: nothing to save"
+   *         description: "`VALIDATION_FAILED`: an unknown key, or a value outside its range"
    *       403:
    *         description: Admin access required
    */
-  app.put(buildServerPath('/api/admin/run-limits'), adminAuth, async (req, res) => {
-    const parsed = updateSchema.safeParse(req.body);
+  app.patch(buildServerPath('/api/admin/run-limits'), adminAuth, async (req, res) => {
+    const parsed = updateSchema.safeParse(req.body ?? {});
     if (!parsed.success) throw validationError(parsed.error);
     const changes = [];
     for (const [section, values] of Object.entries(parsed.data)) {
@@ -197,7 +201,11 @@ export default function registerAdminRunLimitRoutes(app) {
         if (value !== undefined) changes.push({ section, name, value });
       }
     }
-    if (changes.length === 0) throw new ServiceError('BAD_REQUEST', 'No run limits to save');
+    // An empty merge patch changes nothing: answer the limits as they are.
+    if (changes.length === 0) {
+      res.json(describeRunLimits(configCache.getPlatform()));
+      return;
+    }
 
     // The stored file, not the cache: the cache holds env overrides and
     // decrypted secrets, which must not be written back.

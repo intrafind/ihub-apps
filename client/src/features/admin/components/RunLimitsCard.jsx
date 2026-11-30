@@ -29,7 +29,7 @@ function toForm(limits) {
 }
 
 /**
- * The PUT body: every changed field, nested as in `platform.runs`. A field
+ * The PATCH body (a JSON Merge Patch): every changed field, nested as in `platform.runs`. A field
  * emptied that had a saved value sends `null`, so the default applies again.
  */
 export function runLimitsRequest(limits, form) {
@@ -85,7 +85,7 @@ function RunLimitsCard() {
     setSaving(true);
     setMessage(null);
     try {
-      const response = await makeAdminApiCall('/admin/run-limits', { method: 'PUT', body });
+      const response = await makeAdminApiCall('/admin/run-limits', { method: 'PATCH', body });
       apply(response.data);
       const text = t('admin.runLimits.saved', 'Run limits saved. They apply to the next run.');
       setMessage({ type: 'success', text });

@@ -269,8 +269,8 @@ const CARDS = [
           )
         }
       }),
-    sentCall: () => makeAdminApiCall.mock.calls.filter(call => call[1]?.method === 'PUT').at(-1),
-    sent: ['/admin/run-limits', { method: 'PUT', body: { unattended: { maxConcurrent: 7 } } }]
+    sentCall: () => makeAdminApiCall.mock.calls.filter(call => call[1]?.method === 'PATCH').at(-1),
+    sent: ['/admin/run-limits', { method: 'PATCH', body: { unattended: { maxConcurrent: 7 } } }]
   },
   {
     name: 'UsageQuotasPanel (settings)',

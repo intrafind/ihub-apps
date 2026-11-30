@@ -142,7 +142,8 @@ function ChatMessage({
   scheduleEnabledTools = null,
   // The chat's integration scopes right now, for "Schedule this…".
   scheduleIntegrationScopes = null,
-  // What an MCP App view in this answer may do in the composer:
+  // What an MCP App view in this answer, and "Continue" under an answer
+  // stopped at its time limit, may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
   // `(text) => void`: offer "Save as prompt" on the user's own messages. The
@@ -297,6 +298,18 @@ function ChatMessage({
     !isUser && message.abortCause?.kind === 'time_limit' ? message.abortCause.limit?.value : null;
   // Retry needs a place that can resend: not a shared, read-only transcript.
   const canRetry = !readOnly && typeof onResend === 'function';
+  // "Continue" under the latest answer stopped at its time limit sends a normal
+  // follow-up message through the chat's composer (#3777); a surface without a
+  // composer, or a shared transcript, offers none.
+  const canContinue =
+    Number.isFinite(timeLimitMinutes) &&
+    !readOnly &&
+    isLatestAssistantMessage &&
+    typeof mcpAppHost?.sendMessage === 'function';
+  const handleContinue = () => {
+    if (!canContinue || mcpAppHost.isProcessing === true) return;
+    mcpAppHost.sendMessage(t('pages.appChat.timeLimitContinueMessage', 'Continue'));
+  };
   const skillDraft = useMemo(
     () =>
       onSaveAsSkill && !isUser && !isError && !readOnly && !message.loading && !interrupted
@@ -1285,24 +1298,39 @@ function ChatMessage({
         )}
 
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
-        <p
-          className="mb-1 flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300"
+        <div
+          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
           data-testid="answer-time-limit"
         >
-          <Icon
-            name="clock"
-            size="sm"
-            className="mt-0.5 shrink-0 text-amber-500"
-            aria-hidden="true"
-          />
-          <span>
-            {t('pages.appChat.timeLimit', {
-              minutes: timeLimitMinutes,
-              defaultValue:
-                'This answer stopped at the time limit of {{minutes}} minutes. What it wrote so far is kept; to go on, ask it to continue in a new message.'
-            })}
+          <span className="flex items-start gap-1.5">
+            <Icon
+              name="clock"
+              size="sm"
+              className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+              aria-hidden="true"
+            />
+            <span>
+              {t('pages.appChat.timeLimit', {
+                count: timeLimitMinutes,
+                defaultValue_one:
+                  'Stopped: this answer reached the time limit of {{count}} minute. What it wrote so far is kept.',
+                defaultValue_other:
+                  'Stopped: this answer reached the time limit of {{count}} minutes. What it wrote so far is kept.'
+              })}
+            </span>
           </span>
-        </p>
+          {canContinue && (
+            <button
+              type="button"
+              onClick={handleContinue}
+              disabled={mcpAppHost.isProcessing === true}
+              className="underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300"
+              data-testid="answer-time-limit-continue"
+            >
+              {t('pages.appChat.timeLimitContinue', 'Continue')}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Info about finish reason and retry options */}
@@ -1352,14 +1380,17 @@ function ChatMessage({
               </button>
             </>
           )}
-          {(message.finishReason === 'connection_closed' || message.finishReason === 'error') && (
-            <>
-              <Icon name="exclamation-circle" size="sm" className="text-red-500" />
-              <button onClick={() => handleResend()} className="underline text-red-600">
-                {t('common.retry', 'Retry')}
-              </button>
-            </>
-          )}
+          {/* A stop at the time limit is not a failure: the notice above says
+              it neutrally and offers "Continue" instead of a red Retry. */}
+          {(message.finishReason === 'connection_closed' || message.finishReason === 'error') &&
+            !Number.isFinite(timeLimitMinutes) && (
+              <>
+                <Icon name="exclamation-circle" size="sm" className="text-red-500" />
+                <button onClick={() => handleResend()} className="underline text-red-600">
+                  {t('common.retry', 'Retry')}
+                </button>
+              </>
+            )}
         </div>
       )}
 

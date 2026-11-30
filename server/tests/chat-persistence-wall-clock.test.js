@@ -27,6 +27,8 @@ import ChatService from '../services/chat/ChatService.js';
 import { CHAT_MAX_TOOL_ROUNDS } from '../services/chat/chatTurnPolicies.js';
 import configCache from '../configCache.js';
 import { activeRequests } from '../sse.js';
+import { turnRunSpec } from '../services/run/RunService.js';
+import { requestRunContext, scheduledRunContext } from '../services/run/principalResolver.js';
 
 /** The minimum `prep` `runTurn` reads before it calls the loop. */
 const PREP = {
@@ -147,5 +149,46 @@ describe('chat turns are bounded by the run limits', () => {
     const budgets = await budgetsFor(STORED, { trigger: { type: 'schedule' } });
     assert.equal(budgets?.maxWallClockMs, 5 * 60_000);
     assert.equal(budgets?.maxToolRounds, CHAT_MAX_TOOL_ROUNDS);
+  });
+});
+
+/**
+ * The default path (`platform.runs.chatOnRunService` on): the caller's run
+ * spec carries the run context, and its origin says whether a person waits.
+ */
+async function specBudgetsFor(context, extra = {}) {
+  return budgetsFor(STORED, {
+    spec: turnRunSpec({ context, prep: PREP, caller: extra.caller ?? 'chat' }),
+    user: context.principal,
+    onRunService: undefined,
+    ...extra
+  });
+}
+
+const SPEC_USER = { id: 'user-1', groups: ['users'], permissions: {} };
+
+describe('chat turns on the run service are bounded by the run limits', () => {
+  it("gives a person's turn (origin person) no wall clock in the loop", async () => {
+    const { context } = requestRunContext(SPEC_USER);
+    assert.equal(context.origin, 'person');
+    const budgets = await specBudgetsFor(context);
+    assert.ok(budgets, 'the loop ran');
+    assert.equal(budgets.maxWallClockMs, undefined);
+    assert.equal(budgets.maxToolRounds, CHAT_MAX_TOOL_ROUNDS);
+  });
+
+  it('gives a scheduled turn (origin schedule) the lower of maxRunMinutes and the unattended limit', async () => {
+    const { context } = scheduledRunContext(SPEC_USER, { taskId: 'task-1', runId: 'run-1' });
+    assert.equal(context.origin, 'schedule');
+    assert.equal(
+      (await specBudgetsFor(context, { caller: 'schedule', maxWallClockMs: 20 * 60_000 }))
+        ?.maxWallClockMs,
+      20 * 60_000
+    );
+    assert.equal(
+      (await specBudgetsFor(context, { caller: 'schedule' }))?.maxWallClockMs,
+      30 * 60_000,
+      'without a task limit: unattended.maxWallClockMinutes'
+    );
   });
 });

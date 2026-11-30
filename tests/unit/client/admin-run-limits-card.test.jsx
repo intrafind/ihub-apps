@@ -115,11 +115,11 @@ describe('RunLimitsCard', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     });
 
-    const put = makeAdminApiCall.mock.calls.find(call => call[1]?.method === 'PUT');
-    expect(put).toEqual([
+    const patch = makeAdminApiCall.mock.calls.find(call => call[1]?.method === 'PATCH');
+    expect(patch).toEqual([
       '/admin/run-limits',
       {
-        method: 'PUT',
+        method: 'PATCH',
         body: {
           interactive: { maxWallClockMinutes: 45 },
           unattended: { maxConcurrentPerUser: 2, maxConcurrent: null }

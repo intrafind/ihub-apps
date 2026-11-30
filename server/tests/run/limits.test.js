@@ -8,11 +8,15 @@
  *
  * Run: node --test server/tests/run/limits.test.js
  */
-import { describe, it } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { resolve, runLimitSettings, minutesToMs } from '../../services/run/limits.js';
-import { ScheduledTaskRunner } from '../../services/scheduler/tasks/taskRunner.js';
+import {
+  ScheduledTaskRunner,
+  unattendedPoolLimits
+} from '../../services/scheduler/tasks/taskRunner.js';
+import configCache from '../../configCache.js';
 
 const groups = {
   users: { id: 'users', inherits: ['authenticated'] },
@@ -211,5 +215,46 @@ describe('the scheduled-task runner uses the unattended pool', () => {
     runner.enqueue({ taskId: 't3', runId: 'b1', ownerId: 'b' });
     await settle();
     assert.deepEqual(started, ['a1', 'b1']);
+  });
+});
+
+describe('the scheduled-task runner as shipped (its default pool, read from the config cache)', () => {
+  afterEach(() => mock.restoreAll());
+
+  function cached(platform) {
+    mock.method(configCache, 'getPlatform', () => platform);
+    mock.method(configCache, 'getGroups', () => ({ data: { groups } }));
+  }
+
+  it("holds a member of a lowering group at the group's cap", async () => {
+    cached({ runs: { unattended: { maxConcurrent: 10, maxConcurrentPerUser: 3 } } });
+    const started = [];
+    const runner = new ScheduledTaskRunner({
+      execute: job => {
+        started.push(job.runId);
+        return new Promise(() => {});
+      }
+    });
+    for (const runId of ['i1', 'i2', 'i3']) {
+      runner.enqueue({ taskId: runId, runId, ownerId: 'intern', ownerGroups: ['interns'] });
+    }
+    for (const runId of ['u1', 'u2', 'u3', 'u4']) {
+      runner.enqueue({ taskId: runId, runId, ownerId: 'user', ownerGroups: ['users'] });
+    }
+    await settle();
+    assert.deepEqual(started, ['i1', 'u1', 'u2', 'u3'], 'interns: 1; others: the installation 3');
+    assert.deepEqual(
+      runner.queue.map(job => job.runId),
+      ['i2', 'i3', 'u4']
+    );
+  });
+
+  it('reads the caps when a run starts, so a change applies without a restart', () => {
+    cached({ runs: { unattended: { maxConcurrent: 2, maxConcurrentPerUser: 2 } } });
+    const pool = unattendedPoolLimits();
+    assert.equal(pool.maxConcurrent, 2);
+    assert.equal(pool.maxConcurrentPerUser({ ownerGroups: ['users'] }), 2);
+    assert.equal(pool.maxConcurrentPerUser({ ownerGroups: ['internsChild'] }), 1, 'inherited');
+    assert.equal(pool.maxConcurrentPerUser({}), 2, 'a job without groups');
   });
 });

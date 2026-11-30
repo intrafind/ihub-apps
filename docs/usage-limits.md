@@ -140,7 +140,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 | `GET /api/admin/usage/limits/models` | admin | per-model overview |
 | `GET /api/admin/usage/limits/groups` | admin | per-group overview |
 | `GET /api/admin/usage/limits/near` | admin | users at or above `threshold` (default `0.8`) of a budget, soonest reset first (`threshold`, `limit`) |
-| `GET/PUT /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved and effective value; PUT takes `{ interactive: { … }, unattended: { … } }`, `null` restores a default |
+| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved and effective value; PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … } }`: a key left out is unchanged, `null` restores a default |
 
 ## Run limits
 
@@ -151,8 +151,8 @@ Run limits say how long one answer may take and how many runs execute at once. T
 An answer a person waits for (a chat, or an app called through the [OpenAI-compatible API](openai-compatible-api.md)) ends after `runs.interactive.maxWallClockMinutes`, **60 minutes** by default, whether the chat is stored or not. It is stopped the way **Stop answer** stops it:
 
 - what it wrote so far is kept, as a stopped answer;
-- the chat says why: it reached the time limit for an answer, with the number of minutes;
-- to go on, the person asks it to continue in a new message.
+- the chat says why: it stopped at the time limit for an answer, with the number of minutes;
+- **Continue** under the latest such answer sends a new message (“Continue”) that picks it up; it is a normal message and gets a time limit of its own.
 
 A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWallClockMinutes`, whichever is lower (30 minutes by default); it ends as a failed run, as before.
 

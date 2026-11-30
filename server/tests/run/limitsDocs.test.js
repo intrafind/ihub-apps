@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { RUN_LIMIT_FIELDS } from '../../validators/runLimitsSchema.js';
 import { platformConfigSchema } from '../../validators/platformConfigSchema.js';
 import { groupConfigSchema } from '../../validators/groupConfigSchema.js';
+import { byCodeUnit } from '../golden/byCodeUnit.js';
 
 const DOC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -72,8 +73,8 @@ describe('docs/usage-limits.md: All run limits', () => {
 
   it('lists every field once, and nothing else', () => {
     assert.deepEqual(
-      rows.map(row => row.key).sort(),
-      RUN_LIMIT_FIELDS.map(field => field.key).sort()
+      rows.map(row => row.key).sort(byCodeUnit),
+      RUN_LIMIT_FIELDS.map(field => field.key).sort(byCodeUnit)
     );
   });
 

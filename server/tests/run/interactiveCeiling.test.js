@@ -21,6 +21,8 @@ import ChatService from '../../services/chat/ChatService.js';
 import configCache from '../../configCache.js';
 import { activeRequests } from '../../sse.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { turnRunSpec } from '../../services/run/RunService.js';
+import { requestRunContext, scheduledRunContext } from '../../services/run/principalResolver.js';
 
 const MINUTE = 60_000;
 
@@ -47,11 +49,13 @@ function harness() {
   const ended = [];
   let loopStarted = false;
   let loopSignal = null;
+  let loopBudgets = null;
   const service = new ChatService({
     agentLoop: {
       run: request => {
         loopStarted = true;
         loopSignal = request.signal;
+        loopBudgets = request.policies?.budgets ?? request.budgets;
         return new Promise(resolve => {
           const finish = () =>
             resolve({
@@ -95,21 +99,61 @@ function harness() {
     stored,
     ended,
     started: () => loopStarted,
-    signal: () => loopSignal
+    signal: () => loopSignal,
+    budgets: () => loopBudgets
   };
 }
 
+const PERSON = { id: 'user-1', groups: ['users'], permissions: {} };
+
+/**
+ * A turn as the kill switch `platform.runs.chatOnRunService` off runs it: no
+ * spec, so whether a person waits for it is read from the user and trigger.
+ */
 function startTurn(h, { chatId, user, trigger } = {}) {
   return h.service.runTurn({
     prep: PREP,
     chatId,
     emitter: h.emitter,
     streaming: false,
-    user: user || { id: 'user-1', groups: ['users'], permissions: {} },
+    user: user || PERSON,
     persistence: { repository: h.repository, ownerId: 'user-1', content: 'Write a long report' },
     onRunService: false,
     ...(trigger ? { trigger } : {})
   });
+}
+
+/**
+ * A turn as the default path runs it (`platform.runs.chatOnRunService` on):
+ * the caller's run spec carries the run context, whose origin says whether a
+ * person waits (`chatTurnStart.js`: `person`; `taskExecution.js`: `schedule`).
+ */
+function startSpecTurn(h, { chatId, context, caller, maxWallClockMs, trigger }) {
+  return h.service.runTurn({
+    spec: turnRunSpec({ context, prep: PREP, caller }),
+    prep: PREP,
+    chatId,
+    emitter: h.emitter,
+    streaming: false,
+    user: context.principal,
+    persistence: { repository: h.repository, ownerId: 'user-1', content: 'Write a long report' },
+    ...(maxWallClockMs ? { maxWallClockMs } : {}),
+    ...(trigger ? { trigger } : {})
+  });
+}
+
+function personContext() {
+  const resolved = requestRunContext(PERSON);
+  assert.equal(resolved.ok, true, JSON.stringify(resolved));
+  assert.equal(resolved.context.origin, 'person');
+  return resolved.context;
+}
+
+function scheduleContext() {
+  const resolved = scheduledRunContext(PERSON, { taskId: 'task-1', runId: 'run-1' });
+  assert.equal(resolved.ok, true, JSON.stringify(resolved));
+  assert.equal(resolved.context.origin, 'schedule');
+  return resolved.context;
 }
 
 beforeEach(() => {
@@ -264,6 +308,105 @@ describe('the time limit of an answer a person waits for', () => {
       const controller = activeRequests.get(chatId);
       controller.abort();
       await turn;
+    } finally {
+      activeRequests.delete(chatId);
+    }
+  });
+});
+
+describe('the time limit on the run service (the default path, with a run context)', () => {
+  it("stops a person's turn at 60 minutes and names the limit", async () => {
+    const h = harness();
+    const chatId = 'chat-ceiling-spec-person';
+    try {
+      const turn = startSpecTurn(h, { chatId, context: personContext(), caller: 'chat' });
+      await settle();
+      assert.equal(h.started(), true, 'the loop runs on the run service');
+      assert.equal(h.budgets().maxWallClockMs, undefined, 'no wall clock in the loop');
+
+      mock.timers.tick(60 * MINUTE - 1);
+      await settle();
+      assert.equal(h.signal().aborted, false, 'not a moment early');
+      mock.timers.tick(1);
+      await settle();
+      assert.equal(h.signal().aborted, true, 'stopped at the limit');
+
+      const result = await turn;
+      assert.equal(result.status, 'aborted');
+      assert.equal(result.content, 'Partial answer');
+      assert.equal(result.abortCause.kind, 'time_limit');
+      assert.equal(result.abortCause.limit.key, 'runs.interactive.maxWallClockMinutes');
+      assert.equal(result.abortCause.limit.value, 60);
+      const answer = h.stored.find(message => message.role === 'assistant');
+      assert.equal(answer.content, 'Partial answer');
+      assert.equal(answer.error.cause.kind, 'time_limit');
+    } finally {
+      activeRequests.delete(chatId);
+    }
+  });
+
+  it('leaves a scheduled turn to the loop wall clock: the lower of the task and the unattended limit', async () => {
+    const h = harness();
+    const chatId = 'chat-ceiling-spec-schedule';
+    try {
+      // The task allows 20 minutes; runs.unattended.maxWallClockMinutes is 30.
+      const turn = startSpecTurn(h, {
+        chatId,
+        context: scheduleContext(),
+        caller: 'schedule',
+        maxWallClockMs: 20 * MINUTE
+      });
+      await settle();
+      assert.equal(h.started(), true, 'the loop runs on the run service');
+      assert.equal(h.budgets().maxWallClockMs, 20 * MINUTE, 'the task limit is the lower one');
+
+      mock.timers.tick(120 * MINUTE);
+      await settle();
+      assert.equal(h.signal().aborted, false, 'no interactive stop on a scheduled turn');
+      activeRequests.get(chatId).abort();
+      await turn;
+    } finally {
+      activeRequests.delete(chatId);
+    }
+
+    // A task that allows more than the unattended limit gets the unattended limit.
+    mock.method(configCache, 'getPlatform', () => ({
+      runs: { unattended: { maxWallClockMinutes: 10 } }
+    }));
+    const lower = harness();
+    const lowerChat = 'chat-ceiling-spec-schedule-lower';
+    try {
+      const turn = startSpecTurn(lower, {
+        chatId: lowerChat,
+        context: scheduleContext(),
+        caller: 'schedule',
+        maxWallClockMs: 20 * MINUTE
+      });
+      await settle();
+      assert.equal(lower.budgets().maxWallClockMs, 10 * MINUTE, 'the unattended limit is lower');
+      activeRequests.get(lowerChat).abort();
+      await turn;
+    } finally {
+      activeRequests.delete(lowerChat);
+    }
+  });
+
+  it("follows the context's origin, not the trigger: a person's context with a schedule trigger is interactive", async () => {
+    const h = harness();
+    const chatId = 'chat-ceiling-spec-origin';
+    try {
+      const turn = startSpecTurn(h, {
+        chatId,
+        context: personContext(),
+        caller: 'chat',
+        trigger: { type: 'schedule' }
+      });
+      await settle();
+      mock.timers.tick(60 * MINUTE);
+      await settle();
+      assert.equal(h.signal().aborted, true, 'stopped at the interactive limit');
+      const result = await turn;
+      assert.equal(result.abortCause.kind, 'time_limit');
     } finally {
       activeRequests.delete(chatId);
     }

@@ -299,6 +299,30 @@ describe('ScheduledTaskSource', () => {
     assert.equal(stored.nextSlotAt, '2026-10-24T09:00:00.000Z');
   });
 
+  it("hands the runner the groups of the task's owner, which can lower the owner's cap", async () => {
+    // A claimed slot.
+    const claimed = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    claimed.owner = { ...claimed.owner, groups: ['interns', 'users'] };
+    await repository.createTask(claimed);
+    // A run queued before (run-now, or one a previous owner did not execute).
+    const queued = task({ type: 'daily', time: '09:00' }, { id: freshId() });
+    queued.owner = { ...queued.owner, groups: ['researchers'] };
+    const run = newRunDocument(queued, { trigger: 'manual', status: 'queued', now: T0 });
+    attachQueuedRun(queued, run);
+    await repository.createTask(queued);
+    await repository.putRun(run);
+
+    const runner = fakeRunner();
+    const src = source(runner);
+    await src.rebuild({ now: T0, reason: 'owner' });
+    await src.runDue({ now: T0 + HOUR + 1000 });
+
+    const jobOf = taskId => runner.jobs.find(job => job.taskId === taskId);
+    assert.deepEqual(jobOf(claimed.id)?.ownerGroups, ['interns', 'users'], 'the claimed slot');
+    assert.deepEqual(jobOf(queued.id)?.ownerGroups, ['researchers'], 'the queued run');
+    assert.equal(jobOf(queued.id)?.runId, run.id);
+  });
+
   it('a second source (another owner after failover) does not claim the same slot again', async () => {
     const t = task({ type: 'daily', time: '09:00' }, { id: freshId() });
     await repository.createTask(t);

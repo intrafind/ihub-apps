@@ -18,6 +18,7 @@ import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { runHandler } from './helpers/runHandler.js';
+import { byCodeUnit } from './golden/byCodeUnit.js';
 
 const ROOT = fsSync.realpathSync(fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-run-limits-')));
 fsSync.mkdirSync(path.join(ROOT, 'contents', 'config'), { recursive: true });
@@ -36,7 +37,12 @@ function captureRoutes(register) {
     method =>
     (routePath, ...handlers) =>
       routes.push({ method, routePath, handlers });
-  register({ get: record('get'), put: record('put'), use: () => {} });
+  register({
+    get: record('get'),
+    put: record('put'),
+    patch: record('patch'),
+    use: () => {}
+  });
   return routes;
 }
 
@@ -132,7 +138,7 @@ describe('GET /api/admin/run-limits', () => {
     const res = await call('get');
     assert.equal(res.statusCode, 200);
     const limits = byKey(res.body);
-    assert.deepEqual(Object.keys(limits).sort(), [
+    assert.deepEqual(Object.keys(limits).sort(byCodeUnit), [
       'interactive.maxToolRounds',
       'interactive.maxWallClockMinutes',
       'unattended.maxConcurrent',
@@ -156,13 +162,13 @@ describe('GET /api/admin/run-limits', () => {
 
   it('is behind the admin guard', () => {
     assert.equal(route('get').handlers[0], adminAuth);
-    assert.equal(route('put').handlers[0], adminAuth);
+    assert.equal(route('patch').handlers[0], adminAuth);
   });
 });
 
-describe('PUT /api/admin/run-limits', () => {
+describe('PATCH /api/admin/run-limits', () => {
   it('saves into runs of the stored file and keeps everything else', async () => {
-    const res = await call('put', {
+    const res = await call('patch', {
       unattended: { maxConcurrentPerUser: 2 },
       interactive: { maxWallClockMinutes: 45 }
     });
@@ -181,7 +187,7 @@ describe('PUT /api/admin/run-limits', () => {
   });
 
   it('removes a value sent as null, so the default applies again', async () => {
-    const res = await call('put', { unattended: { maxConcurrent: null } });
+    const res = await call('patch', { unattended: { maxConcurrent: null } });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(stored.runs.unattended, {});
     assert.equal(byKey(res.body)['unattended.maxConcurrent'].effective, 4);
@@ -189,12 +195,12 @@ describe('PUT /api/admin/run-limits', () => {
 
   it('creates the block on an installation that has none', async () => {
     stored = { defaultLanguage: 'en' };
-    const res = await call('put', { unattended: { maxConcurrent: 3 } });
+    const res = await call('patch', { unattended: { maxConcurrent: 3 } });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(stored.runs, { unattended: { maxConcurrent: 3 } });
   });
 
-  it('refuses unknown keys, values outside the range and an empty body', async () => {
+  it('refuses unknown keys and values outside the range', async () => {
     const before = structuredClone(stored);
     for (const body of [
       { unattended: { maxConcurrent: 0 } },
@@ -203,14 +209,35 @@ describe('PUT /api/admin/run-limits', () => {
       { interactive: { maxWallClockMinutes: 1.5 } },
       { unattended: { maxConcurrentRuns: 2 } },
       { chatOnRunService: true },
-      { heartbeatMs: 10000 },
-      {}
+      { heartbeatMs: 10000 }
     ]) {
-      const res = await call('put', body);
+      const res = await call('patch', body);
       assert.equal(res.statusCode, 400, JSON.stringify(body));
       assert.equal(typeof res.body?.code, 'string', JSON.stringify(res.body));
     }
     assert.deepEqual(stored, before, 'nothing written');
+  });
+});
+
+describe('PATCH /api/admin/run-limits with an empty merge patch', () => {
+  it('changes nothing and answers the limits as they are', async () => {
+    const before = structuredClone(stored);
+    const res = await call('patch', {});
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(stored, before, 'nothing written');
+    assert.equal(
+      byKey(res.body)['unattended.maxConcurrent'].saved,
+      before.runs.unattended.maxConcurrent
+    );
+  });
+
+  it('is not registered as PUT: a partial update is a PATCH', () => {
+    assert.equal(
+      routes.find(
+        entry => entry.method === 'put' && entry.routePath.endsWith('/api/admin/run-limits')
+      ),
+      undefined
+    );
   });
 });
 
