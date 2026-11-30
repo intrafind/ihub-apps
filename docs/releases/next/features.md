@@ -457,3 +457,13 @@ answer goes on. The feature is a preview and off by default: turn it on under
 - The Outlook add-in and the browser extension keep one button that stops the answer.
 - A message that waits is held in the memory of the server that writes the answer and is lost if
   that server restarts.
+
+## HTTPS with a PFX certificate file
+
+iHub can serve HTTPS directly from a PKCS#12 (`.pfx` / `.p12`) file, as is common on Windows,
+without converting it to PEM files first.
+
+- Set `SSL_PFX` to the path of the PFX file and, if it has one, `SSL_PFX_PASSPHRASE`.
+- `SSL_PFX` is an alternative to `SSL_KEY` and `SSL_CERT`. Existing PEM setups keep working. If
+  both are set, the PEM files are used and a warning is logged.
+- See [Running with SSL/HTTPS](../../ssl-https-setup.md).
