@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * `POST /api/admin/skills/_import` (#4041): an administrator uploads a skill as
+ * a zip in the multipart field `skill`, as Admin → Skills sends it. The test
+ * posts real multipart requests through Express, so a route without a
+ * multipart parser fails here.
+ */
+
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import request from 'supertest';
+import JSZip from 'jszip';
+
+const baseDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-skill-import-'));
+const contentsDir = path.join(baseDir, 'contents');
+process.env.CONTENTS_DIR = contentsDir;
+fsSync.mkdirSync(path.join(contentsDir, 'config'), { recursive: true });
+fsSync.mkdirSync(path.join(contentsDir, 'skills'), { recursive: true });
+
+const { default: configCache } = await import('../configCache.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: registerAdminSkillsRoutes } = await import('../routes/admin/skills.js');
+
+const ADMIN = { id: 'root', name: 'Root', isAdmin: true, groups: ['admins'] };
+const IMPORT_URL = '/api/admin/skills/_import';
+const skillsDir = path.join(contentsDir, 'skills');
+
+configCache.setCacheEntry('config/features.json', { skills: true });
+
+const app = express();
+app.use((req, res, next) => {
+  req.user = ADMIN;
+  next();
+});
+registerAdminSkillsRoutes(app);
+app.use(errorHandler);
+
+after(() => fs.rm(baseDir, { recursive: true, force: true }));
+
+function skillMd(name, body = 'Build the time line.') {
+  return `---\nname: ${name}\ndescription: "Builds a time line. Use when asked for one."\n---\n\n${body}\n`;
+}
+
+/** A zip of `files` ({ path: content }), with explicit directory entries as a zip tool writes them. */
+async function zipOf(files, dirs = []) {
+  const zip = new JSZip();
+  for (const dir of dirs) zip.folder(dir);
+  for (const [entry, content] of Object.entries(files)) zip.file(entry, content);
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+function postZip(buffer, fields = {}) {
+  const req = request(app).post(IMPORT_URL);
+  for (const [key, value] of Object.entries(fields)) req.field(key, value);
+  return req.attach('skill', buffer, { filename: 'skill.zip', contentType: 'application/zip' });
+}
+
+describe('POST /api/admin/skills/_import', () => {
+  it('imports a skill uploaded as multipart/form-data', async () => {
+    const zip = await zipOf(
+      {
+        'zeitschiene/SKILL.md': skillMd('zeitschiene'),
+        'zeitschiene/references/ausgabeschema.json': '{"type":"object"}'
+      },
+      ['zeitschiene/', 'zeitschiene/references/']
+    );
+
+    const res = await postZip(zip).expect(200);
+
+    assert.equal(res.body.skillName, 'zeitschiene');
+    assert.equal(res.body.metadata.name, 'zeitschiene');
+    const imported = path.join(skillsDir, 'zeitschiene');
+    assert.match(await fs.readFile(path.join(imported, 'SKILL.md'), 'utf8'), /Build the time line/);
+    assert.equal(
+      await fs.readFile(path.join(imported, 'references', 'ausgabeschema.json'), 'utf8'),
+      '{"type":"object"}'
+    );
+  });
+
+  it('refuses to replace an installed skill unless overwrite is true', async () => {
+    const zip = await zipOf({ 'zeitschiene/SKILL.md': skillMd('zeitschiene', 'Second version.') });
+
+    for (const fields of [{}, { overwrite: 'false' }]) {
+      const res = await postZip(zip, fields).expect(409);
+      assert.equal(res.body.code, 'CONFLICT');
+      assert.equal(res.body.details.skillName, 'zeitschiene');
+    }
+    const skillFile = path.join(skillsDir, 'zeitschiene', 'SKILL.md');
+    assert.match(await fs.readFile(skillFile, 'utf8'), /Build the time line/);
+
+    await postZip(zip, { overwrite: 'true' }).expect(200);
+    assert.match(await fs.readFile(skillFile, 'utf8'), /Second version/);
+    // Files the new zip does not carry are gone.
+    assert.equal(fsSync.existsSync(path.join(skillsDir, 'zeitschiene', 'references')), false);
+  });
+
+  it('ignores the __MACOSX folder and .DS_Store files of a zip made with macOS Finder', async () => {
+    const zip = await zipOf({
+      'finder-skill/SKILL.md': skillMd('finder-skill'),
+      'finder-skill/.DS_Store': 'junk',
+      '__MACOSX/finder-skill/._SKILL.md': 'junk',
+      '__MACOSX/._finder-skill': 'junk'
+    });
+
+    const res = await postZip(zip).expect(200);
+
+    assert.equal(res.body.skillName, 'finder-skill');
+    assert.deepEqual(await fs.readdir(path.join(skillsDir, 'finder-skill')), ['SKILL.md']);
+    assert.equal(fsSync.existsSync(path.join(skillsDir, '__MACOSX')), false);
+  });
+
+  it('answers 400 when no file is uploaded', async () => {
+    const res = await request(app).post(IMPORT_URL).field('overwrite', 'true').expect(400);
+    assert.equal(res.body.code, 'BAD_REQUEST');
+    assert.match(res.body.detail, /No skill file uploaded/);
+  });
+
+  it('answers 400 when the file is in another field', async () => {
+    const zip = await zipOf({ 'other/SKILL.md': skillMd('other') });
+    const res = await request(app)
+      .post(IMPORT_URL)
+      .attach('file', zip, { filename: 'skill.zip', contentType: 'application/zip' })
+      .expect(400);
+    assert.equal(res.body.code, 'BAD_REQUEST');
+  });
+
+  it('answers 400 for a file that is not a zip', async () => {
+    const res = await postZip(Buffer.from('not a zip')).expect(400);
+    assert.equal(res.body.code, 'BAD_REQUEST');
+    assert.match(res.body.detail, /not a valid zip/);
+  });
+
+  it('answers 400 for a zip with more than one top-level directory', async () => {
+    const zip = await zipOf({ 'a/SKILL.md': skillMd('a'), 'b/SKILL.md': skillMd('b') });
+    const res = await postZip(zip).expect(400);
+    assert.match(res.body.detail, /exactly one top-level skill directory/);
+  });
+
+  it('answers 413 for an upload over 10 MB', async () => {
+    const res = await postZip(Buffer.alloc(10 * 1024 * 1024 + 1)).expect(413);
+    assert.equal(res.body.code, 'PAYLOAD_TOO_LARGE');
+  });
+});

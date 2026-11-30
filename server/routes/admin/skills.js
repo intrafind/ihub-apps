@@ -4,6 +4,7 @@
 import { promises as fs, existsSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
+import multer from 'multer';
 import { z } from 'zod';
 import { ZipArchive } from 'archiver';
 import { adminAuth } from '../../middleware/adminAuth.js';
@@ -61,6 +62,43 @@ const skillSettingsBodySchema = z
 
 const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
 
+const skillUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_SKILL_ZIP_SIZE, files: 1, fields: 5 }
+});
+
+/**
+ * Parses the multipart upload of `POST /api/admin/skills/_import`: the zip in
+ * the `skill` field lands in `req.file`, the other fields in `req.body`. Upload
+ * failures are answered as ServiceErrors.
+ */
+function receiveSkillUpload(req, res, next) {
+  skillUpload.single('skill')(req, res, uploadError => {
+    if (!uploadError) return next();
+    if (uploadError.code === 'LIMIT_FILE_SIZE') {
+      return next(
+        new ServiceError(
+          'PAYLOAD_TOO_LARGE',
+          `Skill zip must not exceed ${MAX_SKILL_ZIP_SIZE / 1024 / 1024} MB`
+        )
+      );
+    }
+    next(new ServiceError('BAD_REQUEST', 'Invalid upload. Send the zip in the "skill" field.'));
+  });
+}
+
+/**
+ * Whether a zip entry is metadata an archiver adds rather than part of the
+ * skill: the `__MACOSX/` resource forks and `.DS_Store` files of a zip made
+ * with macOS Finder's "Compress".
+ * @param {string} entryPath - Path of the entry inside the zip
+ * @returns {boolean}
+ */
+function isArchiverMetadata(entryPath) {
+  const segments = entryPath.split('/').filter(Boolean);
+  return segments[0] === '__MACOSX' || segments.at(-1) === '.DS_Store';
+}
+
 /**
  * Safely extract a zip file to a target directory using JSZip.
  * Validates every entry path to prevent zip-slip (path traversal) attacks.
@@ -69,13 +107,21 @@ const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
  * @returns {Promise<void>}
  */
 async function safeExtractZip(zipBuffer, targetDir) {
-  const zip = await JSZip.loadAsync(zipBuffer);
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(zipBuffer);
+  } catch (error) {
+    throw new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', {
+      cause: error
+    });
+  }
 
   for (const [relativePath, zipEntry] of Object.entries(zip.files)) {
+    if (isArchiverMetadata(relativePath.replaceAll('\\', '/'))) continue;
     const normalised = path.normalize(relativePath).replaceAll('\\', '/');
     const destPath = await resolveAndValidatePath(normalised, targetDir);
     if (!destPath) {
-      throw new Error(`Zip path escapes target directory: ${relativePath}`);
+      throw new ServiceError('BAD_REQUEST', 'Zip contains a path outside the skill directory.');
     }
 
     if (zipEntry.dir) {
@@ -433,20 +479,14 @@ export default function registerAdminSkillsRoutes(app) {
     buildServerPath('/api/admin/skills/_import'),
     adminAuth,
     requireFeature('skills'),
+    receiveSkillUpload,
     async (req, res) => {
-      if (!req.files || !req.files.skill) {
+      const file = req.file;
+      if (!file) {
         throw new ServiceError('BAD_REQUEST', 'No skill file uploaded');
       }
-
-      const file = req.files.skill;
-
-      // Enforce upload size limit before any extraction
-      if (file.size > MAX_SKILL_ZIP_SIZE) {
-        throw new ServiceError(
-          'PAYLOAD_TOO_LARGE',
-          `Skill zip must not exceed ${MAX_SKILL_ZIP_SIZE / 1024 / 1024} MB`
-        );
-      }
+      // Multipart fields arrive as strings.
+      const overwrite = ['true', true].includes(req.body?.overwrite);
 
       const skillsDir = getSkillsDirectory();
       const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + Date.now());
@@ -455,7 +495,7 @@ export default function registerAdminSkillsRoutes(app) {
         await fs.mkdir(tempDir, { recursive: true });
 
         // Extract zip safely — no shell, no exec, path-traversal-safe
-        await safeExtractZip(file.data, tempDir);
+        await safeExtractZip(file.buffer, tempDir);
 
         // The zip must contain exactly one top-level directory (no symlinks)
         const entries = await fs.readdir(tempDir, { withFileTypes: true });
@@ -492,20 +532,32 @@ export default function registerAdminSkillsRoutes(app) {
         }
 
         const targetPath = getSkillPath(skillName);
+        const exists = existsSync(targetPath);
 
-        if (existsSync(targetPath) && !req.body.overwrite) {
+        if (exists && !overwrite) {
           throw new ServiceError(
             'CONFLICT',
-            `Skill '${skillName}' already exists. Set overwrite=true to replace.`
+            `Skill '${skillName}' already exists. Set overwrite=true to replace.`,
+            { details: { skillName } }
           );
         }
 
-        if (existsSync(targetPath)) {
+        if (exists) {
           await fs.rm(targetPath, { recursive: true, force: true });
         }
         await fs.cp(skillDir, targetPath, { recursive: true });
 
         await configCache.refreshSkillsCache();
+
+        await logAudit({
+          req,
+          action: 'import',
+          resource: 'skill',
+          resourceId: skillName,
+          summary: exists
+            ? `Imported skill "${skillName}", replacing the installed one`
+            : `Imported skill "${skillName}"`
+        });
 
         res.json({ skillName, metadata: validation.metadata });
       } finally {
