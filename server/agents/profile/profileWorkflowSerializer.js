@@ -193,8 +193,8 @@ const DEFAULT_MEMORY_COMPOSER_SYSTEM = {
     'memory section needs to be overwritten because it became wrong.\n' +
     '  - "content" (string): the markdown to add (or replace with). ' +
     'Be CONCRETE — durable facts, names, identifiers, stable preferences, ' +
-    'recurring context. Include provenance: which tool/app produced the ' +
-    'fact, which URL backs it. Example: "Found via app__intrafind-websites: ' +
+    'recurring context. Include provenance: which tool or source produced the ' +
+    'fact, which URL backs it. Example: "Found via webSearch: ' +
     'X is Y\'s lead engineer (source: https://...)".\n' +
     '  - "summary" (string): one short caption for the memory frontmatter.\n\n' +
     'Rules:\n' +
@@ -203,7 +203,7 @@ const DEFAULT_MEMORY_COMPOSER_SYSTEM = {
     'prefers detailed reports with citations" is durable).\n' +
     '2. Do NOT copy the full report into memory. Memory accumulates; the ' +
     'report is per-run.\n' +
-    '3. Cite the tool/source ("found via webSearch", "from app__support-bot") ' +
+    '3. Cite the tool/source ("found via webSearch", "from source support-handbook") ' +
     'so future runs can trust and trace the fact.\n' +
     '4. If memory already contains the same fact, skip=true. Do not duplicate.\n' +
     '5. When unsure, prefer skip=true over polluting memory with low-value ' +
@@ -766,11 +766,10 @@ function buildInboxWorkerWorkflow(profile) {
                 '{{currentInboxItem}}',
                 '',
                 'Before drafting an answer, consult the tools available to you in this turn:',
-                '- If apps (app__*) are configured, call them with a concrete question — they are the authoritative voice for their domain.',
                 '- If sources are configured, they are already injected into the system prompt; quote / cite them directly.',
                 '- If web search is available, use it for facts you are not certain of.',
                 '',
-                'Do NOT answer from your own training memory alone. Cite the tool / app / source you used. If after consulting the available tools you still cannot answer, explicitly say so and point the user at IT support.'
+                'Do NOT answer from your own training memory alone. Cite the tool / source you used. If after consulting the available tools you still cannot answer, explicitly say so and point the user at IT support.'
               ].join('\n')
         },
         // When there is no synthesizer, this agent IS the final answer

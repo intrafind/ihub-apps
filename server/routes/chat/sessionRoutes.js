@@ -148,13 +148,6 @@ export function turnRequestOf(req) {
   };
 }
 
-// These helpers of a turn live with the turn start; the names stay importable from here.
-export {
-  announcedSkills,
-  historyForPrompt,
-  messageAttachments
-} from '../../services/chat/chatTurnStart.js';
-
 /**
  * The JSON answer of a chat POST whose turn was told on the chat's GET stream.
  * A refused turn is not answered here: the handler throws it once the turn has
@@ -917,7 +910,8 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         const prepared = await prepareTurn(turnRequestOf(req), {
           user: req.user,
           getLocalizedError,
-          settleClarifications: settleChatClarifications
+          settleClarifications: settleChatClarifications,
+          appMemoKey: req
         });
         if (prepared.refusal) throw refusalError(prepared.refusal);
         // An `@workflow` mention: the workflow took the message and runs on the GET stream.

@@ -53,13 +53,8 @@
     },
     "server/services/chat/RequestBuilder.js": {
       "calls": 1,
-      "why": "prepareChatRequest without resolvedApp: scheduled tasks, apps called as tools and the inference API keep getting 'not found' for an unpublished app (plan 5.4).",
+      "why": "prepareChatRequest without resolvedApp: scheduled tasks, apps called over MCP or A2A and the inference API keep getting 'not found' for an unpublished app (plan 5.4).",
       "personal": "Without the app the chat route resolved it answers APP_NOT_FOUND (user-apps-run-paths.test.js)."
-    },
-    "server/services/chat/appToolsGateway.js": {
-      "calls": 1,
-      "why": "getApps(true) with its own check (isAppAvailable): an app that is not published is neither offered as a tool nor run as one, and the refusal says so.",
-      "personal": "Neither offered nor run as a tool (user-apps-run-paths.test.js)."
     }
   }
 }

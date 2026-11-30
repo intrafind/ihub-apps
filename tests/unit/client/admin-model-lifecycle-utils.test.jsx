@@ -92,15 +92,12 @@ describe('modelDeleteConsequences', () => {
 });
 
 describe('appDeleteConsequences', () => {
-  test('lists prompts, tool callers, children, workflows and groups apart', () => {
+  test('lists prompts, children, workflows and groups apart', () => {
     expect(
       appDeleteConsequences(
         {
           prompts: [{ id: 'p', name: { en: 'Translate a mail' } }],
-          apps: [
-            { id: 'assistant', name: { en: 'Assistant' }, references: ['tool'] },
-            { id: 'child', name: { en: 'Child' }, references: ['parent'] }
-          ],
+          apps: [{ id: 'child', name: { en: 'Child' }, references: ['parent'] }],
           workflows: [{ id: 'flow', name: 'Flow' }],
           groups: [{ id: 'legal', name: 'Legal' }]
         },
@@ -108,7 +105,6 @@ describe('appDeleteConsequences', () => {
       )
     ).toEqual([
       'Prompts that open in it: Translate a mail',
-      'Apps that call it as a tool: Assistant',
       'Apps that inherit from it: Child',
       'Workflows that call it: Flow',
       'Groups that grant it by name: Legal'

@@ -6,7 +6,7 @@ type: reference
 
 # Testing Runs
 
-A run is one piece of model work: a chat turn, a scheduled task, an app called as a tool. This page describes the tools that test runs without a model key and without waiting on real time. Use it when you write a test for code in `server/services/chat/`, `server/services/loop/` or `server/services/scheduler/`, when a golden test fails, when you change behaviour that a golden pins, or when you test what a run does after its server died.
+A run is one piece of model work: a chat turn, a scheduled task, an app called over MCP. This page describes the tools that test runs without a model key and without waiting on real time. Use it when you write a test for code in `server/services/chat/`, `server/services/loop/` or `server/services/scheduler/`, when a golden test fails, when you change behaviour that a golden pins, or when you test what a run does after its server died.
 
 For the browser suite and its model stub see [Developer Onboarding](developer-onboarding.md#agents-end-to-end-suite).
 
@@ -106,7 +106,7 @@ clock.now();             // milliseconds since the epoch, like Date.now()
 
 `advance(ms)` fires timers by due time; timers due at the same time fire in the order they were set. `advanceAsync(ms)` also lets awaiting code continue between two timers. It calls a timer's function and does not wait for what the function returns, as real timers do. So an async function that waits on a later timer of the same clock, such as a tick that renews a lease and then waits for its backoff, continues inside the same call when that timer is due in it. When such a function rejects, `advanceAsync` rejects with its error after every due timer has fired. `setRepeatingTimer`, `clearTimer`, `runDue`, `jumpTo` and `pending` complete the set.
 
-The clock only helps code that takes its time source as a parameter. Write new code that reads time that way: `{ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }`, or one `clock` object. For existing code that calls `setTimeout` or `Date.now` itself, use the fake timers of the test runner (`mock.timers` of `node:test`, `jest.useFakeTimers()`). `server/tests/appToolsGateway.characterization.test.js` shows this for the 3-minute limit of an app call.
+The clock only helps code that takes its time source as a parameter. Write new code that reads time that way: `{ now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }`, or one `clock` object. For existing code that calls `setTimeout` or `Date.now` itself, use the fake timers of the test runner (`mock.timers` of `node:test`, `jest.useFakeTimers()`). `server/tests/debouncedJsonStore.test.js` shows this for a debounced write.
 
 No test of these tools waits on real time. `server/tests/no-real-time-waits.test.js` searches `server/tests/golden/`, the directories of the test tools and the test files that came with them for sleeps and for timers with a literal delay of one second or more, and fails on a hit. When you add a test file for runs at the top level of `server/tests/`, add it to the list `SEARCHED` in that test.
 
@@ -204,7 +204,6 @@ The goldens under `server/tests/golden/__goldens__/` were recorded before the fi
 | `scheduled-task` | plain, tool, notes in the prompt, notes composer, owner who is an admin, approval refused by the owner | the task service and `executeTaskRun` |
 | `completions` | non-stream, stream, a tool of the caller, unknown model, provider error, client disconnect | the HTTP route `POST /api/inference/v1/chat/completions` on a model |
 | `inference-app` | an app turn through `/chat/completions` (non-stream, stream, tools refused) and through `/responses` (non-stream, stream, a plain model, unknown app) | the HTTP routes of the inference API with `model: "app:<id>"` |
-| `app-as-tool` | from a chat turn, the 3-minute limit, depth 1, approval refused, question refused, a caller without resolved permissions, a user who may not open the app | a chat turn of the calling app, and `invokeAppTool` |
 | `mcp` | `tools/call` of an app, with a file, with a provider error, with a tool that needs approval | an MCP client of the SDK on the server iHub builds for the caller |
 | `a2a` | `message/send`, `message/stream`, a provider error | `dispatchA2A`, the function behind `POST /a2a` |
 | `legacy-workflow` | see [The legacy workflow path](#the-legacy-workflow-path) | the workflow runner, the trigger manager, the resume sweep, and for one case the chat route and `GET /api/chats/{chatId}` |
@@ -213,7 +212,7 @@ Every chat case is recorded twice, once for each position of the feature **Chat 
 
 The routes are mounted in an Express app with the error handler of the product. One thing stands in front of them that the product does not have: a middleware that signs the request in as the user of the case. For `mcp` and `a2a` the bearer token check (`mcpAuth`) is not part of the recording for the same reason; the caller is built with the scopes of a token.
 
-Two cases are named after a known weakness and pin it: `app-as-tool/user-without-permissions` (a caller without a permissions object may call any app) and `scheduled-task/admin-owner` (the run of a task whose owner is an admin: its model is offered a workflow that no group of the owner grants, because an administrator may run every workflow). A row of the difference list names each.
+One case is named after a known weakness and pins it: `scheduled-task/admin-owner` (the run of a task whose owner is an admin: its model is offered a workflow that no group of the owner grants, because an administrator may run every workflow). A row of the difference list names it.
 
 ## The legacy workflow path
 
@@ -264,7 +263,6 @@ The list starts with the differences that are known before any code moves. Each 
 
 | Row | What will differ |
 |---|---|
-| `fail-open-removal` | an app call by a caller without resolved permissions is refused |
 | `unattended-admin-rights` | an unattended run of an admin no longer carries admin rights |
 | `tool-result-truncation` | one rule for how a long tool result is cut |
 | `headless-approval-policy` | one policy for a call that needs approval where nobody can approve |
@@ -275,7 +273,6 @@ The list starts with the differences that are known before any code moves. Each 
 | `usage-origin-agent-id` | a usage record names the origin of its run and the agent |
 | `evidence-actor` | an evidence record names the actor of the run |
 | `run-started-additive-fields` | `run/started` gains fields |
-| `app-as-tool-display-fields` | the tool row of an app call gets the display fields of a sub-agent: the name of the app alone as its title (today `App: <name>`) and the activity kind of a sub-agent (today `tool`) |
 
 A proposed row accepts nothing yet. The pull request that makes the change edits the row (it says what was decided in the end and names the goldens and parts that really changed), records the goldens again, and gets the row signed.
 
@@ -559,9 +556,3 @@ The whole fault tier is too slow for every pull request. A fault test whose file
 ### A load smoke with tool rounds
 
 The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the fake LLM of the load harness and a server of its own, runs the profiles `smoke` and `agentic`, and fails when a scenario made no turn or a turn failed. The profile `agentic` makes every turn a turn with one to three tool rounds. It measures nothing at three users; it keeps the load harness working. See [`tests/load/README.md`](../tests/load/README.md).
-
-## App as tool
-
-`server/tests/appToolsGateway.characterization.test.js` pins what happens today when one app calls another as the tool `app__<id>`: the shape of the result, the run of kind `subagent` and its link to the caller, the usage record, the 3-minute limit, the depth of one, the refused approval and the refused question. It runs the real pipeline on a scripted model.
-
-Two of its tests are named `FAIL-OPEN, current behaviour`. They pin a known weakness: a caller without resolved permissions may call any app. Change them only together with the row of the difference list that removes the weakness.
