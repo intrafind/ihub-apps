@@ -33,7 +33,10 @@ import {
 } from '../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { getAiAcknowledgementRepository } from '../services/aiAcknowledgement/AiAcknowledgementRepository.js';
 import { evaluateAcknowledgement } from '../middleware/aiAcknowledgementRequired.js';
-import { rememberAcknowledged } from '../services/aiAcknowledgement/acknowledgementCache.js';
+import {
+  readStamp,
+  rememberAcknowledged
+} from '../services/aiAcknowledgement/acknowledgementCache.js';
 import {
   hasValidAcknowledgementCookie,
   setAcknowledgementCookie
@@ -208,14 +211,14 @@ export default function registerAiAcknowledgementRoutes(app) {
         });
 
       if (isUser) {
-        const writeStartedAt = Date.now();
+        const writeStamp = readStamp();
         const { recorded, entry: stored } = await getAiAcknowledgementRepository().record(
           user.id,
           entry,
           { resetAt: settings.resetAt }
         );
         if (stored) {
-          rememberAcknowledged(user.id, settings, writeStartedAt);
+          rememberAcknowledged(user.id, settings, writeStamp);
           if (!recorded) return res.status(200).json(stored);
           audit();
           setAcknowledgementCookie(req, res, version);

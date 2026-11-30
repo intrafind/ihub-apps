@@ -627,7 +627,7 @@ describe('per-worker acknowledgement cache', () => {
 
   test('the bus message from another worker forgets the user', () => {
     const settings = { requiredVersion: 1, resetAt: null };
-    ackCache.rememberAcknowledged('bob', settings, Date.now());
+    ackCache.rememberAcknowledged('bob', settings, ackCache.readStamp());
     expect(ackCache.isRememberedAcknowledged('bob', settings)).toBe(true);
     ackCache.onForgetMessage({ userId: 'bob' });
     expect(ackCache.isRememberedAcknowledged('bob', settings)).toBe(false);
@@ -651,6 +651,26 @@ describe('per-worker acknowledgement cache', () => {
     // A read that starts after the forget is remembered again.
     expect((await post(app, asUser('bob'))).status).toBe(200);
     expect(ackCache.isRememberedAcknowledged('bob', service.getSettings())).toBe(true);
+  });
+
+  test('a read that starts in the same millisecond as a forget is remembered', () => {
+    const settings = { requiredVersion: 1, resetAt: null };
+    const realNow = Date.now;
+    const frozen = realNow();
+    Date.now = () => frozen;
+    try {
+      // Read before the forget, same millisecond: dropped.
+      const before = ackCache.readStamp();
+      ackCache.onForgetMessage({ userId: 'bob' });
+      ackCache.rememberAcknowledged('bob', settings, before);
+      expect(ackCache.isRememberedAcknowledged('bob', settings)).toBe(false);
+      // Read after the forget, same millisecond: remembered.
+      const after = ackCache.readStamp();
+      ackCache.rememberAcknowledged('bob', settings, after);
+      expect(ackCache.isRememberedAcknowledged('bob', settings)).toBe(true);
+    } finally {
+      Date.now = realNow;
+    }
   });
 });
 
