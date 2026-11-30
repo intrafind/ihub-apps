@@ -241,7 +241,7 @@ describe('the shipped definitions as the tool list carries them', () => {
       installed: [],
       security: { blockPrivateIps: true, allowedHosts: [] }
     });
-    configCache.getFeatures = () => ({ skills: false, appAsTool: false, projects: true });
+    configCache.getFeatures = () => ({ skills: false, projects: true });
     loaded = await loadTools('de');
   });
 
