@@ -921,7 +921,7 @@ class ConfigCache {
    * Group permission is not checked here; every caller keeps its own check.
    * The decision reads `user.isContentAdmin` and `app.enabled` and nothing of
    * the request. Only the interactive chat and the routes its page calls use
-   * this method: scheduled tasks, apps called as tools, workflows, the
+   * this method: scheduled tasks, workflows, the
    * inference API, MCP and A2A look apps up in `getApps()`, where an
    * unpublished app does not exist. No list contains one either.
    *

@@ -567,7 +567,7 @@ describe('every other run path answers for a personal app as for an unknown ID (
     assert.equal(harness.turns.length, 0);
   });
 
-  it('the request builder without the route’s app: scheduled tasks, tools and the inference API get "not found"', async () => {
+  it('the request builder without the route’s app: scheduled tasks, MCP, A2A and the inference API get "not found"', async () => {
     const record = await sharedApp();
     const prepare = (appId, name) =>
       new RequestBuilder().prepareChatRequest({
