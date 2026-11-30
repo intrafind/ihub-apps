@@ -124,27 +124,32 @@ takes a free place of its pool and counts against the user's limits, like a new 
 **Where it goes on.** The transcript is rebuilt from the journal: the messages of the last model
 call of the run (`request/header`, its first full copy followed by the deltas). A document or a
 picture the journal keeps as a reference to a chat file (see
-[Run ledger messages](#storage-layout)) is read back from the file and checked against the SHA-256 and the length the reference recorded;
-a file that was deleted, or whose text or bytes changed, ends the run (`RESUME_FILE_MISSING`). The
-rebuilt messages must hash to what the journal recorded for that call (`messagesHash`); a
-difference ends the run (`RESUME_TRANSCRIPT_CHANGED`): it never answers from a transcript that is
-not the one the model had. `messagesHash` also covers the `fileData` of a message with stored
-documents, which the journal does not keep; for such a transcript the check is the one of each
-document and picture, and the rest is the journal's copy as it was recorded.
-Then each call of the model's last answer is decided:
+[Run ledger messages](#storage-layout)) is read back from the file and checked against the SHA-256 and the length the reference recorded.
+Only the references in user messages are read back: the journal writes them only into the messages
+that carried documents, and text a person typed or a tool returned may look like one. The rebuilt
+messages must hash to what the journal recorded for that call: `messagesHash`, or, when the call's
+messages carried `fileData` (which the journal does not keep), `contentHash`, the hash of the same
+messages without it. A difference ends the run: `RESUME_FILE_MISSING` when a document or picture
+was deleted or its text or bytes changed, otherwise `RESUME_TRANSCRIPT_CHANGED`. It never answers
+from a transcript that is not the one the model had.
+Then each call of the model's last answer is decided, by the tool the run offered under the call's
+name:
 
 | The call | On resume |
 | -------- | --------- |
 | its result is recorded | the result is used; nothing runs |
 | it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
 | started, no result, a trusted read | it runs again |
-| started, no result, an app called as a tool (`app__<appId>`) | it runs again only when every tool of the app is a trusted read; otherwise as below |
 | started, no result, anything else | **never repeated**: the run ends with `UNKNOWN_OUTCOME` and names the call (`needs: [{ kind: 'unknown_outcome', id: <callId> }]` on the stored run) |
 
 A model answer that was streaming when the process stopped is discarded and the model is asked
 again. The journal gets `run/resumed { attempt, reason: 'pickup' }`; the chat's stream gets the same
-frame, and the client drops the text it had shown for the step that is made again: the chat shows
-one answer, with one "Continued after an interruption" marker. The answer's
+frame. The continued run starts its steps again from the model call it continues, so the client
+replaces all the text it had shown for this answer with what the continued run writes; the tool
+calls and their results stay. The text that earlier steps of the run wrote before the restart is
+not written again, and the stored answer holds what the continued run wrote. The chat shows one
+answer with one "Continued at {time} after the server restarted" marker, live and after a reload
+(the stored answer keeps `resumedAfterRestart { attempt, reason, at }`). The answer's
 [evidence record](chat-evidence.md) lists the resume (`resumes`). A run whose journal ended before
 the process stopped (an answer stored, a pause for an approval or a question) is not continued: its
 end is recorded, and a pause stays pending.

@@ -58,7 +58,7 @@ import { publish, request, subscribe } from '../../../clusterBus.js';
 import { recordRunJobEvent, recordRunJobSweep } from '../../../telemetry/metrics.js';
 import { resolve as resolveLimits, runLimitSettings } from '../limits.js';
 import { JobGoneError, getJobStore, workerIdOf } from './JobStore.js';
-import { epochKey, isFinalState, REFUSALS } from './lease.js';
+import { epochKey, isFinalState, REFUSALS, releasedByHolder } from './lease.js';
 import { RUN_CLAIMS_NAMESPACE } from './JobStore.js';
 import { claimJob, describeEndState } from './claim.js';
 import { JobIntegrityError } from './jobSeal.js';
@@ -406,9 +406,11 @@ export class RunExecutor {
       ground = holder && holder !== this.workerId ? await this.groundOf(holder) : null;
       if (ground !== 'exited') return { ok: false, code: REFUSALS.HELD, retry: true };
       reason = 'pickup';
-    } else if (job?.state === 'queued' && Number.isInteger(job.latest?.attempt)) {
-      // It ran before (its holder put it back at a shutdown): a pickup.
-      if (job.latest.attempt >= 1) reason = 'pickup';
+    } else if (job?.state === 'queued' && releasedByHolder(job.latest)) {
+      // It ran before and its holder put it back at a shutdown: a pickup. A
+      // job behind the sweep's fence (`recovered`: a claim that never created
+      // its epoch) is started again, as before.
+      if (Number.isInteger(job.latest.attempt) && job.latest.attempt >= 1) reason = 'pickup';
     }
     if (reason === 'pickup' && job.head) {
       const verdict = pickupVerdict({
@@ -418,12 +420,22 @@ export class RunExecutor {
         settings: this._settings()
       });
       if (!verdict.pickup) {
-        // A job the sweep has not put back yet is left to the sweep.
-        if (ground) return { ok: false, code: verdict.code, retry: true };
         const principalId = String(job.ownerId ?? job.head.principalRef?.id ?? '');
+        let entry = null;
+        if (ground) {
+          // Its holder ended. While its entry still runs, the sweep settles it
+          // with the slot it holds; once the sweep put it back in the queue
+          // (a pickup that found no free slot, and later no longer passes the
+          // verdict), nothing else would: it is settled here.
+          entry =
+            (await this.admission.quotaOf(principalId)).entries.find(
+              item => item.runId === runId
+            ) || {};
+          if (entry.state === 'running') return { ok: false, code: verdict.code, retry: true };
+        }
         const ended = await this._settleInterrupted(runId, {
           principalId,
-          entry: null,
+          entry,
           head: job.head,
           code: verdict.code
         });
@@ -1197,7 +1209,7 @@ export class RunExecutor {
         await this.admission.releaseSlot(entry.pool, runId, epoch);
         await this.admission.backToQueued(principalId, runId, epoch);
         report.pickedUp.push(runId);
-        void this.poke(runId);
+        this.poke(runId)?.catch(() => {});
         return;
       }
       if (

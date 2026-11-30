@@ -1027,8 +1027,9 @@ Both chat routes start a turn the same way (the app chat POST with
    - A stored run is resumable only while the run ledger records
      (`RunLog.isEnabled()`); the server says so at start. A resumable turn
      interrupted by a restart **continues** in the next server process, from
-     its journal: the chat shows one answer, with a "Continued after an
-     interruption" marker, and an action that may have changed something and
+     its journal: the chat shows one answer, with a "Continued at {time}
+     after the server restarted" marker (stored with the answer, so it shows
+     after a reload too), and an action that may have changed something and
      was in flight is never repeated (the turn ends and says so). See
      [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
      At a shutdown the turn is put back for the next process instead of

@@ -860,6 +860,202 @@ describe('pickup after a restart (resumable runs)', () => {
     assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 1, reason: 'pickup' }]);
   });
 
+  it('a pickup put back in the queue that no longer passes the verdict at its claim is settled there', async () => {
+    const clock = createFakeClock();
+    const hosts = probe();
+    const spec = await killedHolder(hosts, { clock });
+    const survivor = executorOf(B, {
+      hosts,
+      clock,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    // The sweep puts its place back; the claim after it finds no free slot (kept
+    // out here), so the job waits in the queue, still `running` under A.
+    survivor.poke = () => null;
+    survivor._pump = async () => {};
+    assert.deepEqual((await survivor.sweep()).pickedUp, [spec.runId]);
+    assert.equal((await entriesOf(survivor))[0].state, 'queued');
+    assert.equal(await stateOf(survivor, spec.runId), 'running');
+    // Longer in the queue than resumeMaxAgeMinutes: the next claim ends it. The
+    // sweep no longer looks at a queued entry, so nothing else would.
+    clock.advance(31 * 60 * 1000);
+    delete survivor.poke;
+    delete survivor._pump;
+    const claimed = await survivor.poke(spec.runId);
+    assert.equal(claimed.ok, false);
+    assert.equal(claimed.code, 'RESUME_EXPIRED');
+    const job = await survivor.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, 'RESUME_EXPIRED');
+    assert.deepEqual(hosts.ended, [[spec.runId, 'RESUME_EXPIRED']]);
+    assert.deepEqual(await entriesOf(survivor), [], 'its place in the queue is given back');
+    assert.deepEqual(hosts.executed, [spec.runId], 'not started again');
+  });
+
+  it('a wake lost before its create and fenced by the sweep is started again, not picked up', async () => {
+    const hosts = probe();
+    const stall = stalledWriter({
+      at: 'claim.beforeCreate',
+      match: info => info.reason === 'wake'
+    });
+    const dead = executorOf(A, { hosts, storePause: stall.pause });
+    const spec = specOf({ resumable: true });
+    let firstTime = true;
+    const execute = hosts.host.execute;
+    hosts.host.execute = async args => {
+      if (firstTime) {
+        firstTime = false;
+        hosts.executed.push(args.head.runId);
+        hosts.resumes.push([args.head.runId, args.resume ?? null]);
+        return { wait: { kind: 'approval', id: 'int-1' } };
+      }
+      return execute(args);
+    };
+    await dead.submit(spec);
+    await until(async () => (await stateOf(dead, spec.runId)) === 'waiting', 'the wait');
+    // The approval is answered; the worker dies between its claim's record and its create.
+    dead.wake(spec.runId).catch(() => {});
+    await stall.reached;
+    dead._stopping = true;
+    created.splice(created.indexOf(dead), 1);
+    const sweeper = executorOf(B, { hosts });
+    sweeper._pump = async () => {};
+    await sweeper.sweep();
+    assert.equal((await sweeper.sweep()).recovered.length, 1, 'fenced at the second sighting');
+    const fenced = await sweeper.store.read(spec.runId);
+    assert.equal(fenced.latest.reason, 'recovered');
+    assert.equal(fenced.latest.attempt, 1);
+    delete sweeper._pump;
+    await sweeper.poke(spec.runId);
+    await until(async () => (await stateOf(sweeper, spec.runId)) === 'done', 'the run');
+    const job = await sweeper.store.read(spec.runId);
+    assert.equal(job.latest.reason, 'start', 'no pickup: nothing was released by its holder');
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, null], 'no resume from the journal');
+    assert.deepEqual(hosts.ended, []);
+  });
+
+  it('SIGTERM: the release is written only after the loop returned; another worker picks nothing up meanwhile', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const other = executorOf(B, { hosts, groundOf: async () => null });
+    const spec = specOf({ resumable: true });
+    const seen = [];
+    let started;
+    const startedP = new Promise(resolve => (started = resolve));
+    let calls = 0;
+    hosts.host.execute = async ({ head, signal }) => {
+      calls += 1;
+      if (calls > 1) return { state: 'done', code: 'DONE' };
+      started();
+      await new Promise(resolve => signal.addEventListener('abort', resolve));
+      // Aborted, and the loop (a write in flight) has not returned yet.
+      const report = await other.sweep();
+      seen.push({
+        state: await stateOf(leaving, head.runId),
+        epoch: (await leaving.store.read(head.runId)).latest.state,
+        pickedUp: report.pickedUp,
+        interrupted: report.interrupted
+      });
+      return { release: true };
+    };
+    await leaving.submit(spec);
+    await startedP;
+    await leaving.shutdown({ graceMs: 2000 });
+    assert.deepEqual(seen, [{ state: 'running', epoch: 'running', pickedUp: [], interrupted: [] }]);
+    const released = await other.store.read(spec.runId);
+    assert.equal(released.latest.state, 'released', 'its last act');
+    await other.sweep();
+    await until(async () => (await stateOf(other, spec.runId)) === 'done', 'the pickup');
+    assert.equal(calls, 2, 'run once by each worker, never twice at once');
+    assert.equal((await other.store.read(spec.runId)).latest.workerId, B);
+  });
+
+  it('SIGTERM with the abort blocked past the grace: not released; picked up after the exit is reported', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { deaf: true });
+    await leaving.submit(spec);
+    await gate.started;
+    const result = await leaving.shutdown({ graceMs: 30 });
+    assert.deepEqual(result, { ended: [], abandoned: [spec.runId] });
+    const job = await leaving.store.read(spec.runId);
+    assert.equal(job.state, 'running', 'not released: it wrote nothing');
+    assert.equal(job.latest.state, 'running');
+    const exited = new Set();
+    const survivor = executorOf(B, {
+      hosts,
+      groundOf: async workerId => (exited.has(workerId) ? 'exited' : null)
+    });
+    assert.deepEqual((await survivor.sweep()).pickedUp, [], 'A not known to have exited');
+    exited.add(A);
+    assert.deepEqual((await survivor.sweep()).pickedUp, [spec.runId]);
+    await until(async () => (await stateOf(survivor, spec.runId)) === 'done', 'the pickup', [
+      survivor
+    ]);
+    // The abandoned loop returns late: it writes nothing.
+    gate.release();
+    await leaving.idle();
+    const after = await survivor.store.read(spec.runId);
+    assert.equal(after.state, 'done');
+    assert.equal(after.latestEpoch, 2);
+    assert.equal(after.latest.attempt, 2);
+    assert.deepEqual(hosts.ended, []);
+  });
+
+  it('two workers: SIGTERM to A releases only its own; a worker that boots picks up nothing of B', async () => {
+    const hosts = probe();
+    const workerA = executorOf(A, { hosts });
+    const workerB = executorOf(B, { hosts });
+    const mine = specOf({ resumable: true });
+    const theirs = specOf({ resumable: true });
+    const myGate = hosts.hold(mine.runId, { putsBack: true });
+    const theirGate = hosts.hold(theirs.runId);
+    await workerA.submit(mine);
+    await workerB.submit(theirs);
+    await myGate.started;
+    await theirGate.started;
+    await workerA.shutdown({ graceMs: 1000 });
+    assert.equal((await workerA.store.read(mine.runId)).latest.state, 'released');
+    assert.equal(await stateOf(workerA, theirs.runId), 'running');
+    // A worker that boots while B runs: it picks up A's released run, nothing of B.
+    const booted = executorOf(`${BOOT}:3:4104`, { hosts });
+    const report = await booted.sweep();
+    assert.deepEqual(report.pickedUp, []);
+    assert.deepEqual(report.interrupted, []);
+    await until(async () => (await stateOf(booted, mine.runId)) === 'done', 'A’s run, picked up', [
+      booted
+    ]);
+    assert.equal(await stateOf(workerB, theirs.runId), 'running');
+    theirGate.release();
+    await until(async () => (await stateOf(workerB, theirs.runId)) === 'done', 'B ends');
+    assert.equal(hosts.executed.filter(id => id === theirs.runId).length, 1, 'B’s run ran once');
+    assert.equal((await workerB.store.read(theirs.runId)).latestEpoch, 1);
+  });
+
+  it('a live holder paused past the takeover time is neither picked up nor settled', async () => {
+    const clock = createFakeClock();
+    const hosts = probe();
+    const holder = executorOf(A, { hosts, clock });
+    const observer = executorOf(B, { hosts, clock });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { deaf: true });
+    await holder.submit(spec);
+    await gate.started;
+    await observer.sweep();
+    clock.advance(10 * 60 * 1000); // far past takeoverMs, no heartbeat
+    const report = await observer.sweep();
+    assert.deepEqual(report.pickedUp, []);
+    assert.deepEqual(report.interrupted, []);
+    assert.deepEqual(report.silent, [spec.runId]);
+    const job = await observer.store.read(spec.runId);
+    assert.equal(job.state, 'running');
+    assert.equal(job.latestEpoch, 1, 'no further epoch');
+    gate.release();
+    await until(async () => (await stateOf(holder, spec.runId)) === 'done', 'the held run');
+    assert.deepEqual(hosts.executed, [spec.runId], 'finished by its only holder');
+  });
+
   it('SIGTERM: a run that cannot be resumed still ends as it did', async () => {
     const hosts = probe();
     const leaving = executorOf(A, { hosts });

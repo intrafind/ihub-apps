@@ -239,6 +239,8 @@ describe('job state and planning', () => {
     // Put back at a shutdown: the attempt is kept.
     assert.equal(nextAttempt('pickup', { attempt: 1, state: 'released' }), 1);
     assert.equal(nextAttempt('pickup', { attempt: 0, state: 'released' }), 1);
+    // The sweep's fence is released too, but not by its holder: nothing is kept.
+    assert.equal(nextAttempt('pickup', { attempt: 1, state: 'released', reason: 'recovered' }), 2);
     assert.equal(nextAttempt('takeover', { attempt: 1 }), 2);
   });
 

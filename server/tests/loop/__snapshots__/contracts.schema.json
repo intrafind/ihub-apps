@@ -584,6 +584,9 @@
               "messagesHash": {
                 "type": "string"
               },
+              "contentHash": {
+                "type": "string"
+              },
               "messageCount": {
                 "type": "integer",
                 "minimum": 0,

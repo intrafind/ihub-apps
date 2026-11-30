@@ -19,7 +19,9 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { ChatHost } from '../../services/run/hosts/ChatHost.js';
+import { ChatHost, loopStartOf } from '../../services/run/hosts/ChatHost.js';
+import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
+import { CONTEXT_WRAP_UP_NUDGE } from '../../services/loop/nudges.js';
 import ChatService from '../../services/chat/ChatService.js';
 
 const run = promisify(execFile);
@@ -101,5 +103,55 @@ describe('ChatHost', () => {
     assert.equal(host._turnParts(turn(false)).approval.chatGrants, false);
     assert.equal(host._turnParts(turn(true)).approval.chatGrants, true);
     assert.deepEqual(host._turnParts(turn(false)).approval.grants, ['t1']);
+  });
+});
+
+describe('a turn continued after a restart (resumePlan)', () => {
+  const call = (id, name) => ({ id, type: 'function', function: { name, arguments: '{}' } });
+  const question = { role: 'user', content: 'Look up both tickets, then close one.' };
+  const steps = [
+    { role: 'system', content: 'You are helpful.' },
+    { role: 'user', content: 'An earlier question.' },
+    { role: 'assistant', content: 'An earlier answer.' },
+    question,
+    { role: 'assistant', content: null, tool_calls: [call('c1', 'lookup')] },
+    { role: 'tool', tool_call_id: 'c1', content: 'ticket 1' },
+    { role: 'assistant', content: null, tool_calls: [call('c2', 'lookup')] },
+    { role: 'tool', tool_call_id: 'c2', content: 'ticket 2' },
+    { role: 'user', content: CONTEXT_WRAP_UP_NUDGE },
+    { role: 'assistant', content: null, tool_calls: [call('c3', 'close')] }
+  ];
+
+  it('starts at the turn’s question, so a later pause keeps the steps before the restart', () => {
+    const plan = {
+      kind: 'continue',
+      messages: steps,
+      pendingCalls: [{ call: call('c3', 'close'), disposition: 'run' }]
+    };
+    const start = loopStartOf({ llmMessages: [], stream: null, resumePlan: plan });
+    assert.equal(start.messages, steps);
+    assert.deepEqual(start.resume, { messages: steps, pendingCalls: plan.pendingCalls });
+    assert.equal(start.startMessage, question, 'the question, not the step before the last answer');
+    // The resumed step pauses on an approval: what is kept for its continuation.
+    const paused = [...steps, { role: 'tool', tool_call_id: 'c3', content: 'awaiting_approval' }];
+    const transcript = pausedTurnTranscript(paused, {
+      startMessage: start.startMessage,
+      toolCallId: 'c3'
+    });
+    assert.deepEqual(
+      transcript.filter(m => m.role === 'tool').map(m => m.tool_call_id),
+      ['c1', 'c2', 'c3'],
+      'the results of steps 1 and 2 stay'
+    );
+  });
+
+  it('a plan without a call of the last answer starts at the question as well', () => {
+    const messages = steps.slice(0, 8);
+    const start = loopStartOf({
+      llmMessages: [],
+      stream: null,
+      resumePlan: { kind: 'continue', messages, pendingCalls: [] }
+    });
+    assert.equal(start.startMessage, question);
   });
 });

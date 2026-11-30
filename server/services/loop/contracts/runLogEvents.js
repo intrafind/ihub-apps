@@ -229,6 +229,13 @@ export const requestHeaderData = z.object({
   requestHash: z.string(),
   /** SHA-256 over the model-visible messages array (pre-adapter). */
   messagesHash: z.string(),
+  /**
+   * SHA-256 over the same messages without `fileData`, which the ledger copy
+   * leaves out: what a resume after a restart checks its rebuilt transcript
+   * against. Recorded only when a message carried `fileData` (otherwise it is
+   * `messagesHash`).
+   */
+  contentHash: z.string().optional(),
   messageCount: z.number().int().nonnegative(),
   /**
    * Full messages are recorded on 'initial' and 'change'; 'append' records only

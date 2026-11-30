@@ -299,11 +299,25 @@ export function decideClaim(situation, reason, ground) {
 }
 
 /**
+ * Whether an epoch was put back by its holder at a shutdown (`released` in
+ * its own epoch), as opposed to the sweep's fence over a claim that never
+ * created its epoch, which is `released` as well but with the reason
+ * `recovered`: the job behind a fence is started again (`start`), not
+ * picked up.
+ *
+ * @param {Object|null} epoch - An epoch (data)
+ * @returns {boolean}
+ */
+export function releasedByHolder(epoch) {
+  return epoch?.state === 'released' && epoch.reason !== 'recovered';
+}
+
+/**
  * The attempt an epoch of `reason` carries over the previous epoch. A start
  * counts as the first attempt, a wake and a settle carry the attempt over, a
  * pickup and a takeover raise it, and a recovered epoch leaves it unchanged.
- * A pickup of a job its holder put back at a shutdown (`released`) keeps the
- * attempt: the run did not fail, its process was asked to stop.
+ * A pickup of a job its holder put back at a shutdown ({@link releasedByHolder})
+ * keeps the attempt: the run did not fail, its process was asked to stop.
  *
  * @param {string} reason
  * @param {Object|null} previous - The highest epoch (data), or null
@@ -311,7 +325,7 @@ export function decideClaim(situation, reason, ground) {
  */
 export function nextAttempt(reason, previous) {
   const base = Number.isInteger(previous?.attempt) ? previous.attempt : 0;
-  if (reason === 'pickup' && previous?.state === 'released') return Math.max(base, 1);
+  if (reason === 'pickup' && releasedByHolder(previous)) return Math.max(base, 1);
   if (reason === 'pickup' || reason === 'takeover') return base + 1;
   if (reason === 'start') return Math.max(base, 1);
   return base;

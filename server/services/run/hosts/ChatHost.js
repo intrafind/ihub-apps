@@ -103,6 +103,7 @@ import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
 import { chatFileLookup, planResume } from '../jobs/resume.js';
 import { describeEndState } from '../jobs/claim.js';
 import { matchTool } from '../../loop/toolArgs.js';
+import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -331,6 +332,20 @@ function turnBudgets(turn) {
 }
 
 /**
+ * The question of a turn rebuilt from its journal: its last user message
+ * that is not the wrap-up nudge the loop adds (`loop/nudges.js`).
+ *
+ * @param {Array} messages
+ * @returns {Object|undefined}
+ */
+function questionOf(messages) {
+  const at = messages.findLastIndex(
+    message => message?.role === 'user' && message.content !== CONTEXT_WRAP_UP_NUDGE
+  );
+  return at >= 0 ? messages[at] : messages.at(-1);
+}
+
+/**
  * Where the turn's loop starts: a continuation of a turn that paused on an
  * approval puts the stored part of that turn in place of the decision message
  * (an approved call is run by the loop itself, with the arguments that were
@@ -345,16 +360,17 @@ function turnBudgets(turn) {
  * @returns {{messages: Array, resume: {messages: Array, pendingCalls: Array}|null,
  *   startMessage: Object}}
  */
-function loopStartOf({ llmMessages, toolApproval, connectResume, stream, resumePlan }) {
+export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, resumePlan }) {
   // Continued after a restart: the transcript the journal holds, with the
-  // calls of the model's last answer (`services/run/jobs/resume.js`).
+  // calls of the model's last answer (`services/run/jobs/resume.js`). The
+  // turn starts at its question, so a pause later in the turn keeps every
+  // step the turn made, also those before the restart.
   if (resumePlan?.kind === 'continue') {
     const { messages, pendingCalls } = resumePlan;
-    const answered = messages.at(-1)?.role === 'assistant' && pendingCalls.length > 0;
     return {
       messages,
       resume: { messages, pendingCalls },
-      startMessage: messages[messages.length - (answered ? 2 : 1)]
+      startMessage: questionOf(messages)
     };
   }
   const resume = toolApproval?.resume || null;
@@ -1063,13 +1079,17 @@ export class ChatHost {
       ...(turn.model?.id ? { model: turn.model.id } : {}),
       refs: turn.refs
     });
-    // Continued after a restart: the client drops what the run streamed of
-    // the step it was in, which is made again (one marker in the chat).
+    // Continued after a restart: the client replaces the text the run had
+    // streamed with what the continued run writes (one marker in the chat,
+    // stored with the answer as well).
     if (turn.restartResume) {
-      stream.emit(SSE_V2_EVENTS.RUN_RESUMED, {
-        attempt: turn.restartResume.attempt,
-        reason: turn.restartResume.reason
-      });
+      const { attempt, reason } = turn.restartResume;
+      const frame = stream.emit(SSE_V2_EVENTS.RUN_RESUMED, { attempt, reason });
+      turn.resumedAfterRestart = {
+        attempt,
+        reason: reason || null,
+        at: frame?.ts || new Date().toISOString()
+      };
     }
     // Which projects this turn reached, and whether each was loaded in full
     // or left to the knowledge tools (#1036): on the stream for the badge and
@@ -1544,6 +1564,7 @@ export class ChatHost {
       // What the turn this one continues had used (an approval paused it).
       priorBasis: prior,
       contextTracker: parts.contextTracker,
+      resumedAfterRestart: turn.resumedAfterRestart || null,
       signal: turn.controller.signal,
       structured: parts.outputSeam
         ? {
@@ -1846,7 +1867,8 @@ export class ChatHost {
     generatedImages = [],
     knowledgeScope = null,
     priorBasis = null,
-    contextTracker = null
+    contextTracker = null,
+    resumedAfterRestart = null
   }) {
     const svc = this.svc;
     // A continuation after an approval starts a new loop run: what the turn used
@@ -1879,7 +1901,9 @@ export class ChatHost {
       generatedFiles,
       // Everything the turn found — web pages, documents, records — and the
       // passages they back, which the sources panel draws again on reopen.
-      sources: result.sources || null
+      sources: result.sources || null,
+      // Continued after a server restart: the marker the answer keeps.
+      ...(resumedAfterRestart ? { resumedAfterRestart } : {})
       // `knowledgeSources` is set by the branches that name the answer's
       // sources on `run/ended` — the ledger records the summary's list, so it
       // must be exactly what the stream reported.

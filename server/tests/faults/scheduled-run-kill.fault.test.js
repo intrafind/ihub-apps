@@ -45,7 +45,7 @@ function finalEpoch(stack, jobRunId) {
   const keys = fs
     .readdirSync(dir)
     .filter(name => name.startsWith(`${jobRunId}__`) && /__\d{8}\.json$/.test(name))
-    .sort();
+    .sort(byCodeUnit);
   if (keys.length === 0) return null;
   const epoch = stack.stored('run-claims', keys.at(-1).slice(0, -'.json'.length));
   return ['done', 'failed', 'cancelled'].includes(epoch?.state) ? epoch : null;

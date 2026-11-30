@@ -122,7 +122,11 @@ describe('a turn whose server dies while the answer streams', () => {
       const chat = await settledChat(stack, chatId, again);
       const answers = answersOf(chat);
       assert.equal(answers.length, 1, 'one answer');
-      assert.match(String(answers[0].content), /^slow-1 .*slow-12$/, 'the whole answer, once');
+      assert.equal(
+        answers[0].content,
+        Array.from({ length: 12 }, (_, index) => `slow-${index + 1}`).join(' '),
+        'the whole answer, once'
+      );
       assert.equal(answers[0].error ?? null, null, 'never "interrupted"');
       const requests = await stack.stub.requests('e2e-slow:300:12');
       assert.equal(requests.length, 2, 'the model call was made again');
@@ -137,6 +141,9 @@ describe('a turn whose server dies while the answer streams', () => {
         [[2, 'pickup']],
         'one resume, as attempt 2'
       );
+      // The marker is stored with the answer: it shows after a reload too.
+      assert.equal(answers[0].resumedAfterRestart?.attempt, 2);
+      assert.equal(answers[0].resumedAfterRestart?.reason, 'pickup');
     }
   );
 });
@@ -308,5 +315,11 @@ describe('a scheduled run whose server dies while the model streams', () => {
     );
     assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
     assert.equal((await stack.stub.requests('e2e-slow:50:5')).length, 2);
+    // Its chat holds the question once and one answer.
+    const chat = (await stack.readChat(run.chatId, again)).body;
+    const questions = (chat?.messages || []).filter(message => message.role === 'user');
+    assert.equal(questions.length, 1, 'the question once');
+    assert.equal(answersOf(chat).length, 1, 'one answer');
+    assert.equal(answersOf(chat)[0].resumedAfterRestart?.attempt, 2);
   });
 });

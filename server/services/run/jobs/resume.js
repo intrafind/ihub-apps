@@ -20,23 +20,26 @@
  *    with the documents and pictures that the journal keeps as references to
  *    chat files read back from the files ({@link rehydrateMessages}), each
  *    checked against the SHA-256 and the length the reference recorded. The
- *    result must hash to the call's `messagesHash`. That hash also covers the
- *    `fileData` of a message with stored documents, which the journal leaves
- *    out (`ledgerMessages.js`) and a resume cannot rebuild: for a transcript
- *    with document references the check is the one of each document, and the
- *    rest is the journal's copy as recorded ({@link transcriptVerified}). A
- *    difference, or a file that was deleted or changed, ends the run as
- *    interrupted with that reason. What the model answered to that call, if
- *    the journal has it, is put back, and each of its tool calls gets a
- *    disposition:
+ *    result must hash to what the call recorded ({@link transcriptVerified}):
+ *    its `messagesHash`, or, when its messages carried `fileData` (which the
+ *    journal leaves out, `ledgerMessages.js`), its `contentHash` over the same
+ *    messages without it. A difference, or a file that was deleted or
+ *    changed, ends the run as interrupted with that reason. What the model
+ *    answered to that call, if the journal has it, is put back, and each of
+ *    its tool calls gets a disposition:
  *
  *    | The call | On resume |
  *    |---|---|
  *    | its result is recorded | the result is used, nothing runs |
  *    | it never started (no `tool/call`) | it runs |
  *    | started, no result, trusted read-only | it runs again |
- *    | started, no result, an app called as a tool (`app__<id>`) | it runs again when every tool of the app is trusted read-only; otherwise as a write |
  *    | started, no result, anything else | the run stops: the outcome is unknown (`UNKNOWN_OUTCOME`), and nothing is repeated |
+ *
+ *    Each call is judged by the tool the run offered under its name, whatever
+ *    the name looks like: an `app__<id>` tool of an integration is judged by
+ *    its own declaration. (An app called as a tool in-process, judged by the
+ *    tools of the app, no longer exists since #4024; `delegate` brings its
+ *    own rule.)
  *
  *    A model answer that was streaming (no `message/assistant` yet), or one
  *    that ended without a tool call before the run ended, is discarded, and
@@ -48,7 +51,6 @@
  * @module services/run/jobs/resume
  */
 import crypto from 'node:crypto';
-import configCache from '../../../configCache.js';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import {
   documentBlockOfReference,
@@ -58,6 +60,7 @@ import { isTrustedReadOnly } from '../../../utils/toolApproval.js';
 import { repairToolArguments } from '../../loop/toolArgs.js';
 import { hashPayload } from '../../loop/RunLog.js';
 import { JOB_FORMAT_VERSION } from './JobStore.js';
+import { releasedByHolder } from './lease.js';
 
 /** The end codes of a run that could not be continued after a restart. */
 export const RESUME_CODES = Object.freeze({
@@ -115,7 +118,7 @@ class ResumeStop extends Error {
  */
 export function pickupAttemptOf(latest) {
   const base = Number.isInteger(latest?.attempt) ? latest.attempt : 0;
-  if (latest?.state === 'released') return Math.max(base, 1);
+  if (releasedByHolder(latest)) return Math.max(base, 1);
   return base + 1;
 }
 
@@ -277,24 +280,32 @@ async function rehydrateImage(entry, files) {
 
 /**
  * The messages as the model got them, from the journal's copy: each document
- * reference replaced by the document's block, each picture reference by the
- * picture. A file that is gone, or whose text or bytes no longer match the
- * reference, ends the rebuild with `RESUME_FILE_MISSING`.
+ * reference in a user message replaced by the document's block, each picture
+ * reference by the picture. A picture that is gone or changed ends the rebuild
+ * with `RESUME_FILE_MISSING`. A document reference that cannot be read back
+ * (the file is gone, or its text no longer matches the SHA-256 and length the
+ * reference recorded) is left as it stands and counted in `missing`: the
+ * journal writes references only into the messages that carried documents,
+ * and text a person typed or a tool returned can look like one. Whether the
+ * result is the transcript the model got is the hash's to say
+ * ({@link transcriptVerified}); a mismatch with a reference missing ends the
+ * run as `RESUME_FILE_MISSING`.
  *
  * @param {Array} messages - The journal's copy (`request/header`)
  * @param {{readText: Function, readImage: Function}} files - See {@link chatFileLookup}
- * @returns {Promise<Array>}
- * @throws {Error} With `code` `RESUME_FILE_MISSING`
+ * @returns {Promise<{messages: Array, missing: number}>}
+ * @throws {Error} With `code` `RESUME_FILE_MISSING` (a picture)
  */
 export async function rehydrateMessages(messages, files) {
   const out = [];
+  let missing = 0;
   for (const message of messages) {
     if (!message || typeof message !== 'object') {
       out.push(message);
       continue;
     }
     const copy = { ...message };
-    if (typeof copy.content === 'string') {
+    if (copy.role === 'user' && typeof copy.content === 'string') {
       for (const reference of findDocumentReferences(copy.content)) {
         const text = reference.fileId ? await files.readText(reference.fileId) : null;
         if (
@@ -302,7 +313,8 @@ export async function rehydrateMessages(messages, files) {
           text.length !== reference.chars ||
           sha256(text) !== reference.textSha256
         ) {
-          throw new ResumeStop(RESUME_CODES.FILE_MISSING, 'A document of the run is gone');
+          missing += 1;
+          continue;
         }
         const block = documentBlockOfReference(reference.tag, text);
         copy.content = copy.content.replace(reference.tag, () => block);
@@ -317,42 +329,12 @@ export async function rehydrateMessages(messages, files) {
     }
     out.push(copy);
   }
-  return out;
+  return { messages: out, missing };
 }
 
 // ---------------------------------------------------------------------------
 // 4. Dispositions
 // ---------------------------------------------------------------------------
-
-/** The app an `app__<appId>` tool calls, or null. */
-export function appOfTool(name) {
-  return typeof name === 'string' && name.startsWith('app__') && name.length > 5
-    ? name.slice(5)
-    : null;
-}
-
-/**
- * Whether every tool of an app is a trusted read (so a call of the app as a
- * tool may run again): the tools the app offers (`getToolsForApp`). An app
- * without tools only asks its model. An app that cannot be found, or whose
- * tools cannot be read, counts as one that may write.
- *
- * @param {string} appId
- * @param {Object} [context] - `{ user, language }` the tools are resolved for
- * @returns {Promise<boolean>}
- */
-export async function appToolsTrusted(appId, { user = null, language = null } = {}) {
-  const apps = configCache.getApps?.()?.data || [];
-  const app = apps.find(entry => entry?.id === appId);
-  if (!app) return false;
-  try {
-    const { getToolsForApp } = await import('../../tools/appTools.js');
-    const tools = await getToolsForApp(app, language, { user });
-    return (tools || []).every(tool => isTrustedReadOnly(tool));
-  } catch {
-    return false;
-  }
-}
 
 /** What the model gets for a call whose result the journal recorded. */
 async function recordedResult(result, readSpill) {
@@ -373,11 +355,13 @@ async function recordedResult(result, readSpill) {
 }
 
 /**
- * The disposition of each call of the model's last answer.
+ * The disposition of each call of the model's last answer. A started call
+ * without a result is judged by the tool the run offered under its name
+ * (`toolOf`), never by the name alone.
  *
  * @returns {Promise<{pendingCalls: Array, unknown: Object|null}>}
  */
-async function dispositionsOf(calls, journal, { toolOf, appTrusted, readSpill }) {
+async function dispositionsOf(calls, journal, { toolOf, readSpill }) {
   const pendingCalls = [];
   for (const call of calls) {
     const id = call.id;
@@ -398,9 +382,7 @@ async function dispositionsOf(calls, journal, { toolOf, appTrusted, readSpill })
       pendingCalls.push({ call, disposition: 'run' });
       continue;
     }
-    const appId = appOfTool(name);
-    const again = appId ? await appTrusted(appId) : isTrustedReadOnly(toolOf(name));
-    if (again) {
+    if (isTrustedReadOnly(toolOf(name))) {
       pendingCalls.push({ call, disposition: 'run' });
       continue;
     }
@@ -414,21 +396,18 @@ async function dispositionsOf(calls, journal, { toolOf, appTrusted, readSpill })
 
 /**
  * Whether the rebuilt transcript is the one the model got: it hashes to the
- * call's `messagesHash`. A transcript whose journal copy holds document
- * references had `fileData` on those messages, which the hash covers and the
- * journal does not keep: it is accepted on the check of every document and
- * picture ({@link rehydrateMessages}), which the rebuild did already.
+ * call's `contentHash` (recorded when its messages carried `fileData`, which
+ * the journal leaves out) or else to its `messagesHash`. Never skipped: a
+ * changed, added or reordered message, a delta replayed against the wrong
+ * base, or a reference resolved where the model saw plain text fails it.
  *
  * @param {Array} messages - The rebuilt messages
  * @param {Object} journal - {@link readJournal}
  * @returns {boolean}
  */
 export function transcriptVerified(messages, journal) {
-  if (hashPayload(messages) === journal.header.messagesHash) return true;
-  return journal.messages.some(
-    message =>
-      typeof message?.content === 'string' && findDocumentReferences(message.content).length > 0
-  );
+  const expected = journal.header?.contentHash ?? journal.header?.messagesHash;
+  return typeof expected === 'string' && hashPayload(messages) === expected;
 }
 
 /** The model's last answer as the loop put it into the transcript. */
@@ -454,7 +433,6 @@ function assistantMessageOf(assistant) {
  * @param {Object[]} params.events - The run's journal, oldest first
  * @param {{readText: Function, readImage: Function}} params.files - See {@link chatFileLookup}
  * @param {(name: string) => Object|null} params.toolOf - The tool a call names, as the run offers it
- * @param {(appId: string) => Promise<boolean>} [params.appTrusted] - {@link appToolsTrusted}
  * @param {(ref: Object) => Promise<string>} [params.readSpill] - A spilled result of the run
  * @returns {Promise<Object>} One of
  *   - `{ kind: 'fresh' }`: the journal holds no model call; the turn runs from its start
@@ -462,26 +440,23 @@ function assistantMessageOf(assistant) {
  *   - `{ kind: 'continue', messages, pendingCalls }`: the loop's resume
  *   - `{ kind: 'stop', code, needs? , call? }`: the run ends with `code`
  */
-export async function planResume({
-  events,
-  files,
-  toolOf,
-  appTrusted = appToolsTrusted,
-  readSpill
-}) {
+export async function planResume({ events, files, toolOf, readSpill }) {
   const journal = readJournal(events);
   if (journal.ended) return { kind: 'ended', status: journal.ended.data?.status ?? null };
   if (!journal.header) return { kind: 'fresh' };
   if (!journal.messages) return { kind: 'stop', code: RESUME_CODES.TRANSCRIPT_CHANGED };
-  let messages;
+  let rebuilt;
   try {
-    messages = await rehydrateMessages(journal.messages, files);
+    rebuilt = await rehydrateMessages(journal.messages, files);
   } catch (error) {
     if (error instanceof ResumeStop) return { kind: 'stop', code: error.code };
     throw error;
   }
+  const { messages } = rebuilt;
   if (!transcriptVerified(messages, journal)) {
-    return { kind: 'stop', code: RESUME_CODES.TRANSCRIPT_CHANGED };
+    // A document the transcript named could not be read back: that is why.
+    const code = rebuilt.missing > 0 ? RESUME_CODES.FILE_MISSING : RESUME_CODES.TRANSCRIPT_CHANGED;
+    return { kind: 'stop', code };
   }
   const assistant = journal.assistant;
   // The answer streamed, or ended without a call: the model is asked again.
@@ -491,7 +466,6 @@ export async function planResume({
   const message = assistantMessageOf(assistant);
   const { pendingCalls, unknown } = await dispositionsOf(message.tool_calls, journal, {
     toolOf: typeof toolOf === 'function' ? toolOf : () => null,
-    appTrusted,
     readSpill
   });
   if (unknown) {

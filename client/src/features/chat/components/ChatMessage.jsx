@@ -102,12 +102,17 @@ const RESUME_END_CODES = new Set([
   'UNKNOWN_OUTCOME'
 ]);
 
-/** The time of a resume marker, in the reader's locale. */
+/**
+ * When a run was continued after a server restart, in the reader's locale: the
+ * time, with the date when it was not today.
+ */
 function formatResumeTime(at) {
   const date = new Date(at);
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '';
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = { hour: '2-digit', minute: '2-digit' };
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], time)
+    : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
 }
 
 /** How an answer ends when it stopped before it was complete. */
@@ -1335,7 +1340,7 @@ function ChatMessage({
             {t('pages.appChat.resumedAfterRestart', {
               time: formatResumeTime(message.resumedAfterRestart.at),
               defaultValue:
-                'Continued after an interruption at {{time}}: the server restarted while this answer was being written.'
+                'Continued at {{time}} after the server restarted while this answer was being written.'
             })}
           </span>
         </div>

@@ -814,9 +814,11 @@ export function reduceRunEvent(state, envelope) {
       return withRun(next, run);
 
     case SSE_V2_EVENTS.RUN_RESUMED: {
-      // Continued after a restart (`attempt`): what streamed of the step the
-      // run was in is made again, so the text shown so far is replaced. The
-      // calls and their results stay; the answer is one, with one marker.
+      // Continued after a restart (`attempt`): the continued run numbers its
+      // steps again from the model call it continues and writes its text
+      // anew, so all the text shown so far is replaced by what it writes
+      // (the text of earlier steps is not sent again). The calls and their
+      // results stay; the answer is one, with one marker.
       if (Number.isInteger(data.attempt)) {
         const steps = Object.fromEntries(
           Object.entries(run.steps || {}).map(([key, step]) => [key, { ...step, text: '' }])

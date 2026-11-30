@@ -638,6 +638,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       },
       ...extra
     });
+    // Continued after a restart: the attempt before stored the question under
+    // this ledger run only when it got that far (the run is marked running
+    // before the turn is prepared).
+    const questionKept =
+      resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository));
     const persistence = {
       repository: chatRepository,
       ownerId: task.ownerId,
@@ -653,8 +658,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         ...(integrationScopes ? { integrationScopes } : {})
       }),
       ...(task.variables && !continuation ? { variables: task.variables } : {}),
-      // The attempt before stored the question under this ledger run.
-      ...(resuming ? { questionStored: true } : {}),
+      ...(questionKept ? { questionStored: true } : {}),
       ...(continuation ? {} : { chat: { title: runTitle(task, run, language) } }),
       origin: {
         createdVia: SCHEDULED_TASK_ORIGIN,
@@ -986,6 +990,28 @@ const OWNER_GONE_CODES = new Set([
   'OWNER_DEACTIVATED',
   'PRINCIPAL_DELETED'
 ]);
+
+/**
+ * Whether a run's chat holds the question of a ledger run already: a run
+ * continued after a restart stores it again only when it does not. A chat
+ * that cannot be read counts as one without it (the question is stored).
+ *
+ * @param {string|undefined} chatId
+ * @param {string} ledgerRunId
+ * @param {{getMessages: Function}} [repository] - Default: the chat repository
+ * @returns {Promise<boolean>}
+ */
+export async function chatHoldsQuestion(chatId, ledgerRunId, repository = getChatRepository()) {
+  if (!chatId || !ledgerRunId) return false;
+  try {
+    const { messages } = await repository.getMessages(chatId);
+    return (messages || []).some(
+      message => message?.role === 'user' && message.runId === ledgerRunId
+    );
+  } catch {
+    return false;
+  }
+}
 
 /**
  * A run without the ledger run it had in progress (`activeLedgerRunId`): kept
