@@ -160,6 +160,40 @@ function serializeToolContent(result) {
   }
 }
 
+/**
+ * Whether a seam may take a call over before it runs: hold it for a person's
+ * approval, put a question, hand the turn to a passthrough tool. Asked of
+ * every seam that has the hook `mayTakeOver`; a seam that fails to answer
+ * counts as yes, so a call is never put beside another one by mistake.
+ *
+ * The planner reads the approval stamp of a tool; the seam resolves the
+ * policy itself, also for a tool nobody stamped (the loop's own
+ * `recall_tool_result`, `search_tools`). Asking the seam keeps the two from
+ * disagreeing about a call that pauses the turn.
+ *
+ * @param {Array<Object>} seams
+ * @param {Object} ctx - the run context
+ * @param {{call: Object, toolDef: Object|null, args: Object}} item - a resolved call
+ * @returns {boolean}
+ */
+function seamsMayTakeOver(seams, ctx, item) {
+  const info = {
+    call: item.call,
+    toolDef: item.toolDef,
+    toolId: item.toolDef?.id || item.call?.function?.name,
+    name: item.call?.function?.name,
+    args: item.args
+  };
+  return seams.some(seam => {
+    if (typeof seam?.mayTakeOver !== 'function') return false;
+    try {
+      return seam.mayTakeOver(ctx, info) === true;
+    } catch {
+      return true;
+    }
+  });
+}
+
 async function runHooks(seams, hook, ...args) {
   for (const seam of seams) {
     const fn = seam?.[hook];
@@ -564,8 +598,15 @@ export class AgentLoop {
         );
         if (first && placeholder >= 0) ctx.messages.splice(placeholder, 1, first);
         else if (first) ctx.messages.push(first);
-        // A circuit-breaker nudge (a user message) goes after the tool block.
         for (const message of rest) ctx.messages.push(message);
+        // A circuit-breaker nudge (a user message) goes after the tool block.
+        if (outcome.breaker) {
+          const nudge = await this._applyCircuitBreaker(ctx, outcome.breaker, {
+            seams,
+            iteration: 0
+          });
+          if (nudge) ctx.messages.push(nudge);
+        }
         if (outcome.terminate) return terminalResult(outcome.terminate);
       }
 
@@ -988,8 +1029,13 @@ export class AgentLoop {
           const args = applyParameterDefaults(repair.args, toolDef);
           return { call, toolDef, args, argsRepaired: repair.repaired };
         });
-        const batches = planToolBatches(resolved, policies.tools);
+        const batches = planToolBatches(resolved, policies.tools, {
+          mayTakeOver: item => seamsMayTakeOver(seams, ctx, item)
+        });
         const outcomes = new Array(resolved.length);
+        // Circuit-breaker nudges (user messages): appended after all tool
+        // results of the step, never between them.
+        const nudges = [];
         let aborted = false;
 
         for (let groupIndex = 0; groupIndex < batches.length; groupIndex++) {
@@ -1007,11 +1053,22 @@ export class AgentLoop {
                 seams,
                 iteration,
                 groupIndex,
+                groupSize: batch.length,
                 toolExecution
               }).catch(err => ({ position: item.position, error: err }))
             )
           );
           for (const outcome of settled) outcomes[outcome.position] = outcome;
+          // The breaker counts the calls of the batch in the model's order, so
+          // a tool is disabled the same way whichever call finished first.
+          for (const outcome of [...settled].sort((a, b) => a.position - b.position)) {
+            if (!outcome.breaker) continue;
+            const nudge = await this._applyCircuitBreaker(ctx, outcome.breaker, {
+              seams,
+              iteration
+            });
+            if (nudge) nudges.push(nudge);
+          }
           const abortedOutcome = settled.find(o => o.error && isAbortError(o.error));
           if (abortedOutcome) aborted = abortedOutcome.error;
           const terminating = settled.find(o => o.terminate);
@@ -1046,6 +1103,7 @@ export class AgentLoop {
           }
           for (const message of outcome.messages) ctx.messages.push(message);
         }
+        for (const nudge of nudges) ctx.messages.push(nudge);
 
         if (aborted) throw aborted;
         if (terminal) return terminalResult(terminal);
@@ -1305,15 +1363,33 @@ export class AgentLoop {
    * @private
    * @returns {Promise<{position:number, messages:Array, terminate?:Object}>}
    */
-  async _executeOneTraced(ctx, item, { seams, iteration, groupIndex, toolExecution }, span) {
+  async _executeOneTraced(
+    ctx,
+    item,
+    { seams, iteration, groupIndex, groupSize = 1, toolExecution },
+    span
+  ) {
     const { call, toolDef, args, argsRepaired, position } = item;
     const toolId = toolDef?.id || call.function.name;
     const name = call.function.name;
     const ledgerId = ctx.ledgerId;
-    const runId = ctx.runId;
     const started = Date.now();
     const messages = [];
-    const info = { call, toolDef, toolId, name, args, argsRepaired, iteration, groupIndex };
+    // A call that shares its batch with others says so, and where it stands
+    // in the model's order: its row is placed by that, whichever call of the
+    // batch starts or finishes first. A call that runs alone carries neither.
+    const sideBySide = groupSize > 1 ? { parallelGroup: groupIndex, callIndex: position } : null;
+    const info = {
+      call,
+      toolDef,
+      toolId,
+      name,
+      args,
+      argsRepaired,
+      iteration,
+      groupIndex,
+      ...(sideBySide ? { sideBySide } : {})
+    };
     const display = startedDisplayOf(toolDef);
 
     if (ctx.signal?.aborted) throw abortError('Agent loop aborted (cancelled or timed out)');
@@ -1333,7 +1409,8 @@ export class AgentLoop {
         args,
         argsRepaired,
         execution: toolExecution,
-        parallelGroup: groupIndex
+        parallelGroup: groupIndex,
+        ...(sideBySide ? { callIndex: position } : {})
       });
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
         step: iteration,
@@ -1361,7 +1438,8 @@ export class AgentLoop {
         args,
         argsRepaired,
         execution: handled.execution || (toolDef?.passthrough ? 'passthrough' : 'clarification'),
-        parallelGroup: groupIndex
+        parallelGroup: groupIndex,
+        ...(sideBySide ? { callIndex: position } : {})
       });
       if (handled.message) messages.push(handled.message);
       if (Array.isArray(handled.messages)) messages.push(...handled.messages);
@@ -1377,7 +1455,8 @@ export class AgentLoop {
       args,
       argsRepaired,
       execution: toolExecution,
-      parallelGroup: groupIndex
+      parallelGroup: groupIndex,
+      ...(sideBySide ? { callIndex: position } : {})
     });
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
@@ -1571,7 +1650,25 @@ export class AgentLoop {
     }
     if (ctx.channel?.onToolEnd) await ctx.channel.onToolEnd({ ...info, outcome, verdict }, ctx);
 
-    // ── circuit breaker ───────────────────────────────────────────────
+    // The circuit breaker runs after the batch, in the model's call order
+    // (`_applyCircuitBreaker`), so whether a tool is disabled does not depend
+    // on which call of a batch finishes first.
+    return { position, messages, terminate: null, breaker: { toolId, toolDef, verdict } };
+  }
+
+  /**
+   * The circuit breaker for one call that ran:
+   * counts its failure, and disables the tool for the rest of the segment once
+   * it failed too often in a row (or was rate-limited too often). Run once per
+   * call, after its batch, in the model's call order.
+   *
+   * @private
+   * @returns {Promise<Object|null>} the nudge to append after the step's tool
+   *   results when this call disabled the tool, else null
+   */
+  async _applyCircuitBreaker(ctx, { toolId, toolDef, verdict }, { seams, iteration }) {
+    const ledgerId = ctx.ledgerId;
+    const runId = ctx.runId;
     const key = toolId;
     if (verdict.failed) {
       if (verdict.rateLimited) ctx._rateLimitFails = bump(ctx._rateLimitFails, key);
@@ -1609,19 +1706,17 @@ export class AgentLoop {
         lastMessage: verdict.message,
         iteration
       });
-      messages.push(
-        nudgeMessage(
-          toolDisabledNudge({
-            toolId: key,
-            reason,
-            count,
-            message: verdict.message,
-            isSearch: isCitationProducing(toolDef)
-          })
-        )
+      return nudgeMessage(
+        toolDisabledNudge({
+          toolId: key,
+          reason,
+          count,
+          message: verdict.message,
+          isSearch: isCitationProducing(toolDef)
+        })
       );
     }
-    return { position, messages, terminate: null };
+    return null;
   }
 
   /**

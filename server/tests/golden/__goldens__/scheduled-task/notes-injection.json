@@ -371,7 +371,8 @@
               "properties": {},
               "type": "object"
             },
-            "script": "agentTools.js"
+            "script": "agentTools.js",
+            "sideEffect": "read"
           },
           {
             "_shipped": true,
@@ -408,7 +409,8 @@
               ],
               "type": "object"
             },
-            "script": "agentTools.js"
+            "script": "agentTools.js",
+            "sideEffect": "write"
           },
           {
             "_integration": {
@@ -485,7 +487,7 @@
             "type": "integration"
           }
         ],
-        "toolSchemasHash": "35f49a15d76a5c08ddd787a7f4054097d180fa96a758e8c4925cbf077007b6cc"
+        "toolSchemasHash": "868eb6e6d469f334aea604ac3f9c550d3b6191257b97fa3d2fa7189711ef3348"
       },
       "runId": "chat-<id:3>",
       "type": "request/header"

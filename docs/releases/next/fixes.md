@@ -1,5 +1,15 @@
 # Fixes — Unreleased
 
+## Website Corpus: Starting a Corpus Counts as a Change
+
+Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
+and, to make room, removes the user's corpora past their retention time and the oldest beyond the
+per-user limit. It is now declared a write: where an approval mode asks for writes, users confirm
+the discovery before it runs, and it never runs side by side with other tool calls. An admin who
+wants it unconfirmed can set the action back to read under **Admin → Integrations**. An
+installation with a tool approval setting lists the action as changed until an admin marks it
+reviewed.
+
 ## App Conversation: Typing No Longer Jumps into the Test Chat
 
 When an app opened under **Edit with → Conversation**, the test chat beside it took the keyboard
