@@ -165,11 +165,15 @@ resolved and whose groups grant the app.
 - Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
   give them.
 
-## Cancelling an MCP Tool Call Stops It
+## Cancelling an MCP Tool Call Stops the App It Started
 
-When an MCP client cancels a `tools/call`, the integration tool, app or workflow it started now
-stops as well, as it does when you press Stop in a chat. Before, it went on running on the server
-until it finished.
+When an MCP client cancels a `tools/call`, the app it started now stops as well, as it does when
+you press Stop in a chat. Before, it went on running on the server until it finished.
+
+- A call to an MCP or A2A connector passes the cancel on: the MCP server gets it, and an A2A agent
+  is asked to cancel its task if its task id is already known at that moment. Whether the remote
+  work stops is up to that server.
+- Native connectors, script tools and workflows started that way still run to their end.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
