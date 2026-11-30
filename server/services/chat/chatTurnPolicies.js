@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The policies of a chat turn: its tool rounds, the wall-clock ceiling of a
- * durable turn, compaction, how the tool calls of a step run, the model that
+ * The policies of a chat turn: its default tool rounds, compaction, how the tool calls of a step run, the model that
  * writes findings digests, and usage as it goes on the wire.
  *
  * A chat turn (`services/run/hosts/ChatHost.js`) and an app run on the run
@@ -24,7 +23,8 @@ import modelDiscoveryService from '../ModelDiscoveryService.js';
 export const COMPONENT = 'ChatService';
 
 /**
- * Tool rounds per chat turn (the loop forces a final answer on the last one).
+ * Tool rounds per chat turn (the loop forces a final answer on the last one),
+ * and the default of `platform.runs.interactive.maxToolRounds`.
  * Sized for multi-step web research (several searches plus reading the most
  * relevant pages with the page reader easily takes more than ten rounds) and for
  * resumable batch tools such as the website corpus crawl, which needs one round
@@ -32,33 +32,11 @@ export const COMPONENT = 'ChatService';
  */
 export const CHAT_MAX_TOOL_ROUNDS = 50;
 
-/**
- * Wall-clock ceiling on a durable chat turn.
- *
- * An interactive turn has an implicit one: the browser goes away and the
- * disconnect aborts it. Durability removes exactly that, on purpose — the
- * answer has to survive a closed tab — which also removes the only thing that
- * ever ended a wedged turn. A tool that never returns then holds the request
- * entry, the cluster-wide durable mark and the provider connection for the
- * life of the process, and the chat stays `running` forever, so every reopen
- * replays a dead run and spins on an empty placeholder. There is nobody left
- * to press Stop.
- *
- * An app run without a client on the run service (`services/run/RunService.js`)
- * already carries a deadline for the same reason; this is the chat path's.
- *
- * Half an hour rather than that run's three minutes: a durable turn
- * is meant to be waited out across a commute, and killing a legitimate long
- * agentic turn is a worse failure than a wedged one taking thirty minutes to
- * clear. When it does fire, the loop aborts with a budget error, the turn is
- * stored as failed and the run is released — so the chat comes unstuck and
- * says what happened, rather than spinning.
- *
- * It is deliberately not applied to interactive turns: those are bounded by
- * their client, and a user watching a long tool chain must not have it cut
- * short by a ceiling that exists for absent clients.
- */
-export const DURABLE_TURN_WALL_CLOCK_MS = 30 * 60 * 1000;
+// The time limit of a chat turn is a run limit of `platform.runs` (#3781):
+// `interactive.maxWallClockMinutes` for a turn a person waits for, stored or
+// not (it ends through the stop path and keeps what it wrote), and
+// `unattended.maxWallClockMinutes` for a scheduled run (the loop's wall
+// clock). See `services/run/limits.js` and `run/hosts/ChatHost.js`.
 
 /**
  * Floor for the chat compaction threshold, and the share of a model's context

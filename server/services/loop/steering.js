@@ -76,9 +76,10 @@ export const MAX_QUEUED_STEERS = 20;
 /** A steer nobody drained within this window is dropped (the loop has moved on). */
 export const STEER_TTL_MS = 10 * 60 * 1000;
 /**
- * An `afterwards` message waits for the end of the answer, which can take an
- * hour (`DURABLE_TURN_WALL_CLOCK_MS`); past this it is dropped all the same, so
- * the queue of a run nobody closed does not stay forever.
+ * An `afterwards` message waits for the end of the answer, which can take up
+ * to its time limit (`platform.runs.interactive.maxWallClockMinutes`, at most
+ * 120 minutes); past this it is dropped all the same, so the queue of a run
+ * nobody closed does not stay forever.
  */
 export const SEND_AFTER_TTL_MS = 2 * 60 * 60 * 1000;
 /** How long a read or sent message still answers a removal with "already read". */

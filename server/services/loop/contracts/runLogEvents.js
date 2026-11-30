@@ -134,7 +134,9 @@ export const abortCauseSchema = z.object({
     source: z.string().optional(),
     worker: z.string().optional()
   }),
-  related: z.record(z.string(), z.string()).optional()
+  related: z.record(z.string(), z.string()).optional(),
+  /** The limit the stop enforced (`time_limit`): which setting, and its value. */
+  limit: z.object({ key: z.string(), value: z.number(), unit: z.string().optional() }).optional()
 });
 
 /**

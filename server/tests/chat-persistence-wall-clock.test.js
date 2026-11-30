@@ -2,31 +2,30 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * A durable turn has to end by itself, because nothing else will end it.
+ * Every chat turn has to end by itself, because something else may never end it.
  *
- * An interactive chat turn carries an implicit deadline: the browser goes away
- * and the disconnect aborts it. Durability removes exactly that — the whole
- * point is that closing the tab no longer kills the answer — and with it the
+ * A stored turn keeps running after the browser went away — the whole point
+ * is that closing the tab no longer kills the answer — and with it goes the
  * only thing that ever ended a turn whose tool never returns. What is left
  * running holds the chat's request entry, its cluster-wide durable mark and
  * the provider connection for the life of the process, and the chat document
- * stays `running` forever, so every reopen replays a dead run and spins on an
- * empty placeholder. There is no client left to press Stop.
+ * stays `running` forever. There is no client left to press Stop.
  *
- * An app run without a client (`services/run/RunService.js`), the other path
- * that runs with no client, has carried a `maxWallClockMs` for this reason all along. These tests pin that the chat
- * path now does too — and only for turns that can outlive their client, since
- * a user watching a long tool chain must not have it cut short by a ceiling
- * that exists for absent clients.
+ * The limits are run limits of `platform.runs` (#3781, `services/run/limits.js`):
+ *
+ * - a turn a person started gets the interactive time limit (60 minutes by
+ *   default), stored or not; it ends through the stop path, so the loop itself
+ *   carries no wall clock (`run/interactiveCeiling.test.js` drives that end);
+ *   its tool rounds are `interactive.maxToolRounds`;
+ * - a scheduled run keeps the loop's wall clock: the lower of the task's
+ *   `maxRunMinutes` and `unattended.maxWallClockMinutes`.
  */
-import { describe, it } from 'node:test';
+import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import ChatService from '../services/chat/ChatService.js';
-import {
-  CHAT_MAX_TOOL_ROUNDS,
-  DURABLE_TURN_WALL_CLOCK_MS
-} from '../services/chat/chatTurnPolicies.js';
+import { CHAT_MAX_TOOL_ROUNDS } from '../services/chat/chatTurnPolicies.js';
+import configCache from '../configCache.js';
 import { activeRequests } from '../sse.js';
 
 /** The minimum `prep` `runTurn` reads before it calls the loop. */
@@ -38,6 +37,9 @@ const PREP = {
   maxTokens: 100,
   llmOptions: {}
 };
+
+/** `repository` is what marks a turn durable; a bare object is enough. */
+const STORED = { repository: { ensureChat: async () => null }, ownerId: 'user-1', content: 'hi' };
 
 /**
  * A service whose loop records what it was asked to run and answers at once.
@@ -70,18 +72,21 @@ function recordingService() {
  * Drive one turn and hand back the budgets the loop was given.
  *
  * @param {Object|null} persistence - durable context, or null for an ordinary turn
+ * @param {Object} [extra] - further `runTurn` parameters
  * @returns {Promise<Object|null>}
  */
-async function budgetsFor(persistence) {
+async function budgetsFor(persistence, extra = {}) {
   const { service, budgets } = recordingService();
-  const chatId = `wall-clock-${persistence ? 'durable' : 'ephemeral'}`;
+  const chatId = `wall-clock-${persistence ? 'durable' : 'ephemeral'}-${Math.random()}`;
   try {
     await service.runTurn({
       prep: PREP,
       chatId,
       streaming: false,
-      user: { id: 'user-1', permissions: {} },
-      persistence
+      user: { id: 'user-1', groups: ['users'], permissions: {} },
+      persistence,
+      onRunService: false,
+      ...extra
     });
   } finally {
     activeRequests.delete(chatId);
@@ -89,34 +94,58 @@ async function budgetsFor(persistence) {
   return budgets();
 }
 
-describe('durable chat turns are bounded by wall clock', () => {
-  it('gives a persisted turn a deadline', async () => {
-    // `repository` is what marks a turn durable; a bare object is enough,
-    // because materialization treats a repository it cannot use as a storage
-    // failure and logs rather than throwing.
-    const budgets = await budgetsFor({
-      repository: { ensureChat: async () => null },
-      ownerId: 'user-1',
-      content: 'hi'
-    });
+afterEach(() => mock.restoreAll());
 
-    assert.equal(
-      budgets?.maxWallClockMs,
-      DURABLE_TURN_WALL_CLOCK_MS,
-      'a turn that outlives its client must carry its own deadline — nothing else ends it'
-    );
-    assert.equal(budgets?.maxToolRounds, CHAT_MAX_TOOL_ROUNDS, 'and keeps the round budget');
+describe('chat turns are bounded by the run limits', () => {
+  it("gives a person's turn its tool rounds and no wall clock in the loop, stored or not", async () => {
+    for (const persistence of [STORED, null]) {
+      const budgets = await budgetsFor(persistence);
+      assert.equal(
+        budgets?.maxWallClockMs,
+        undefined,
+        "a person's turn ends at its time limit through the stop path, which keeps the answer"
+      );
+      assert.equal(budgets?.maxToolRounds, CHAT_MAX_TOOL_ROUNDS);
+    }
   });
 
-  it('leaves an interactive turn to its client', async () => {
-    const budgets = await budgetsFor(null);
+  it("reads a person's tool rounds from platform.runs.interactive", async () => {
+    mock.method(configCache, 'getPlatform', () => ({
+      runs: { interactive: { maxToolRounds: 12 } }
+    }));
+    assert.equal((await budgetsFor(STORED))?.maxToolRounds, 12);
+  });
 
+  it('gives a scheduled run the lower of maxRunMinutes and the unattended limit', async () => {
+    const scheduled = { trigger: { type: 'schedule', source: 'scheduled-task' } };
     assert.equal(
-      budgets?.maxWallClockMs,
-      undefined,
-      'an interactive turn is bounded by the browser holding it; a ceiling here would ' +
-        'cut short a long tool chain the user is watching'
+      (await budgetsFor(STORED, { ...scheduled, maxWallClockMs: 20 * 60_000 }))?.maxWallClockMs,
+      20 * 60_000,
+      'the task allows less than the pool'
     );
+    assert.equal(
+      (await budgetsFor(STORED, scheduled))?.maxWallClockMs,
+      30 * 60_000,
+      'without a task limit: unattended.maxWallClockMinutes, 30 by default'
+    );
+    mock.method(configCache, 'getPlatform', () => ({
+      runs: { unattended: { maxWallClockMinutes: 10 } }
+    }));
+    assert.equal(
+      (await budgetsFor(STORED, { ...scheduled, maxWallClockMs: 20 * 60_000 }))?.maxWallClockMs,
+      10 * 60_000,
+      'the pool allows less than the task'
+    );
+  });
+
+  it("lowers a scheduled run's wall clock through the owner's group", async () => {
+    mock.method(configCache, 'getGroups', () => ({
+      data: {
+        groups: { users: { id: 'users', runLimits: { unattended: { maxWallClockMinutes: 5 } } } }
+      }
+    }));
+    const budgets = await budgetsFor(STORED, { trigger: { type: 'schedule' } });
+    assert.equal(budgets?.maxWallClockMs, 5 * 60_000);
     assert.equal(budgets?.maxToolRounds, CHAT_MAX_TOOL_ROUNDS);
   });
 });

@@ -655,6 +655,8 @@ export class AgentLoop {
         let result;
         let streamOutcome = 'error';
         let choicePlan = null;
+        // The answer text of this call as it streamed, for a stop in the middle of it.
+        let streamedText = '';
         try {
           await runHooks(seams, 'preStep', ctx);
 
@@ -720,6 +722,9 @@ export class AgentLoop {
           });
           ctx.stream = stream;
           for await (const chunk of stream) {
+            for (const text of chunk.content || []) {
+              if (typeof text === 'string') streamedText += text;
+            }
             for (const seam of seams) {
               if (typeof seam.onChunk === 'function') await seam.onChunk(ctx, chunk);
             }
@@ -857,6 +862,13 @@ export class AgentLoop {
               iteration--;
               continue;
             }
+          }
+          // Stopped while this call streamed its answer (Stop, a newer message,
+          // the time limit of an answer): what the reader already saw is part of
+          // the answer, so a stopped answer keeps it.
+          if (streamOutcome === 'aborted' && streamedText) {
+            content += streamedText;
+            answerText = streamedText;
           }
           throw err;
         } finally {
