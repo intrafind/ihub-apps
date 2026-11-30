@@ -333,8 +333,7 @@ function useRunSteering({ chatId }) {
         .filter(item => item && !settledRef.current.has(item.id))
         .map(item => {
           const before = known.get(item.id);
-          const waitsIn =
-            activeRunId && activeRunId !== item.runId ? activeRunId : before?.waitsIn;
+          const waitsIn = activeRunId && activeRunId !== item.runId ? activeRunId : before?.waitsIn;
           // A row keeps the revision it was listed at; one this read lists first
           // is a change of its own, so a read that began earlier keeps it.
           const rev = before ? before.rev : (revisionRef.current += 1);
