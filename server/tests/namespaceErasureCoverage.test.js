@@ -204,7 +204,8 @@ const HOLDS_NO_PERSON = {
   'mcp-tool-catalog': 'the tool list of an MCP server',
   'runtime-imports': 'import markers of the stores',
   'user-cleanups':
-    'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)'
+    'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
+  'run-pools': 'run ids and claim epochs of a pool, filed under nobody'
 };
 
 /**
@@ -608,6 +609,36 @@ describe('the scan after a user deletion', () => {
         await import('../services/integrations/IntegrationRequestService.js');
       await getIntegrationRequestService().hide(`definition-hidden-by-${owner}`, person(owner));
     });
+    // A job queued for the owner and claimed once, their run quota record, and
+    // the record of an earlier deletion of the same id (a user who came back).
+    defineSeed(['run-jobs', 'run-claims', 'run-admission', 'deleted-principals'], async owner => {
+      const [{ JobStore }, { recordDeletedPrincipal }, { default: tokenStorageService }] =
+        await Promise.all([
+          import('../services/run/jobs/JobStore.js'),
+          import('../services/run/jobs/deletedPrincipals.js'),
+          import('../services/TokenStorageService.js')
+        ]);
+      await tokenStorageService.initializeEncryptionKey();
+      const jobs = new JobStore({ documents });
+      const runId = `job-${owner}`;
+      await jobs.create({
+        runId,
+        kind: 'scheduled',
+        origin: 'schedule',
+        recipe: { source: 'task', taskId: `task-${owner}` },
+        principal: { id: owner, groups: ['users'], authMode: 'local' }
+      });
+      expect(await jobs.claimNext(runId, { reason: 'start', workerId: 'boot:0:1' })).toMatchObject({
+        ok: true
+      });
+      await documents.put(
+        RUNTIME_NAMESPACES.runAdmission,
+        `${owner}__00000001`,
+        { v: 1, seq: 1, entries: [{ runId, state: 'running' }] },
+        { ownerId: owner }
+      );
+      await recordDeletedPrincipal(owner, { deletedAt: '2026-01-01T00:00:00.000Z', documents });
+    });
     defineSeed('run-evidence', async owner => {
       const { getChatEvidenceRepository } =
         await import('../services/chat/ChatEvidenceRepository.js');
@@ -714,5 +745,10 @@ describe('the scan after a user deletion', () => {
     expect(alicesRecords.filter(record => record.user !== undefined)).toEqual([]);
     // What a row keeps on purpose is still there.
     expect(after['integration-requests-hidden'].filter(belongsTo(aliceIds, ALICE))).toHaveLength(1);
+    // The deletion time of the deleted user moved to this deletion; the other user's stayed.
+    const deletedAt = id =>
+      after['deleted-principals'].find(doc => doc.data.principalId === id)?.data.deletedAt;
+    expect(Date.parse(deletedAt(ALICE))).toBeGreaterThan(Date.parse('2026-01-01T00:00:00.000Z'));
+    expect(deletedAt(BOB)).toBe('2026-01-01T00:00:00.000Z');
   }, 60_000);
 });

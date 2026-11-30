@@ -378,7 +378,7 @@ recorded` by design — but the IP and email columns can both be anonymized.
 | --- | --- |
 | **Access** (Art. 15) | Admin → Usage → Feedback (CSV export); audit log via Admin → Platform → Audit Log; user record at `contents/config/users.json`; the user's AI acknowledgements (version, text hash, time, language) in the storage provider's `ai-acknowledgements` namespace, one document per user; the caller can read their own via `GET /api/eu-ai-act/acknowledgements/me`; admins export them with `GET /api/admin/eu-ai-act/acknowledgements/_export` |
 | **Rectification** (Art. 16) | Edit the user via Admin → Users; OIDC/LDAP/NTLM users are read-only mirrors of the IdP |
-| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes everything filed under the user (see [What deleting a user removes](#what-deleting-a-user-removes)): API keys, connections, stored integration credentials, pending approvals and questions, scheduled tasks, workflow runs, chats, run records, prompts, skills, projects, apps and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
+| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes everything filed under the user (see [What deleting a user removes](#what-deleting-a-user-removes)): API keys, connections, stored integration credentials, pending approvals and questions, runs waiting to start, scheduled tasks, workflow runs, chats, run records, prompts, skills, projects, apps and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
 | **Portability** (Art. 20) | Export usage records as CSV or JSON (`GET /api/admin/usage/export?range=…`); user data lives in plain JSON files for direct extraction |
 | **Restrict / object** (Art. 18, 21) | Disable the user (`active: false` in `users.json`); set `usageTrackingMode: "anonymous"` |
 
@@ -387,8 +387,8 @@ recorded` by design — but the IP and email columns can both be anonymized.
 Deleting a user under **Admin → Users** removes the user record at once, which ends every session
 and API key of the user. Everything else filed under the user is removed right after, in the
 background, store by store. First everything that could still act for the user (keys,
-connections, sign-ins, running tasks, pending approvals and questions, running workflows,
-scheduled tasks), then what the user made.
+connections, sign-ins, running tasks, pending approvals and questions, running workflows, runs
+waiting to start or to continue, scheduled tasks), then what the user made.
 
 | Store | What goes | When it holds the user |
 | --- | --- | --- |
@@ -401,6 +401,7 @@ scheduled tasks), then what the user made.
 | `a2a-tasks`, `a2a-contexts`, `mcp-tasks` | Tasks the A2A endpoint and the MCP gateway ran for the user (cancelled first), and their A2A conversations | Up to 7 days |
 | `interactions` | The user's pending approvals and questions (cancelled first, which ends a run waiting on one), and settled ones | Until answered and swept |
 | `workflow-state`, `workflow-active` | Workflow runs the user started (a running or paused one is cancelled first) | Until workflow retention |
+| `run-jobs`, `run-claims`, `run-admission` | Runs of the user that wait to start or to continue (ids only: what to run, whom it runs as, its limits; never a message or a key), each claim of them, and the user's place in the run queue | Until the run ends |
 | `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
 | `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |
 | `chat-share-recipients`, and `chat-shares` of other users | That a chat of someone else was shared with the user; the user is taken off that share (id, name, email, views), and a share that names nobody else any more ends | While shared |
@@ -430,6 +431,11 @@ What stays:
   requesters. A hidden catalog integration names the admin who hid it.
 - **Shares by other users**: a chat someone shared with the deleted user stays with its owner, no
   longer names the deleted user, and is no longer listed for them.
+- **When the user was deleted** (`deleted-principals`): the user's id and the time of the deletion,
+  so that a run queued for the user before the deletion never starts, also one that another server
+  process submitted while the cleanup ran. A user who comes back under the same id (someone who
+  signs in again through the identity provider) works again: only runs created before the deletion
+  are refused. A later deletion of the same id moves the time forward.
 
 A step that fails does not stop the others. The steps still to do are kept in the `user-cleanups`
 store and run again when the server starts next, also when the server stopped during a cleanup (the
