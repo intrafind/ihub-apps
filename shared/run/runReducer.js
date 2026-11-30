@@ -814,6 +814,26 @@ export function reduceRunEvent(state, envelope) {
       return withRun(next, run);
 
     case SSE_V2_EVENTS.RUN_RESUMED: {
+      // Continued after a restart (`attempt`): what streamed of the step the
+      // run was in is made again, so the text shown so far is replaced. The
+      // calls and their results stay; the answer is one, with one marker.
+      if (Number.isInteger(data.attempt)) {
+        const steps = Object.fromEntries(
+          Object.entries(run.steps || {}).map(([key, step]) => [key, { ...step, text: '' }])
+        );
+        run = {
+          ...run,
+          status: 'running',
+          text: '',
+          steps,
+          error: null,
+          endedAt: null,
+          finishReason: null,
+          lastLifecycleAt: ts,
+          resumedAfterRestart: { attempt: data.attempt, reason: data.reason || null, at: ts }
+        };
+        return { ...withRun(next, run), activeRunId: runId };
+      }
       const interactions = { ...run.interactions };
       const id = data.interactionId || run.pendingInteractionId;
       if (id && interactions[id] && interactions[id].status === 'pending') {

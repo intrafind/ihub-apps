@@ -89,6 +89,27 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 
+/**
+ * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
+ * codes with a text of their own under `error.runResume`.
+ */
+const RESUME_END_CODES = new Set([
+  'PICKUP_LIMIT',
+  'RESUME_EXPIRED',
+  'RESUME_FORMAT_OUTDATED',
+  'RESUME_TRANSCRIPT_CHANGED',
+  'RESUME_FILE_MISSING',
+  'UNKNOWN_OUTCOME'
+]);
+
+/** The time of a resume marker, in the reader's locale. */
+function formatResumeTime(at) {
+  const date = new Date(at);
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
+}
+
 /** How an answer ends when it stopped before it was complete. */
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
 
@@ -695,11 +716,13 @@ function ChatMessage({
         message.errorCode === 'RUN_INTERRUPTED'
           ? t(
               'error.runInterrupted',
-              'This answer was interrupted: the server stopped while it was being produced.'
+              'The server stopped while this answer was being written, and it could not be continued.'
             )
-          : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
-            message.errorMessage ||
-            t('error.streamingError', 'An error occurred during streaming');
+          : RESUME_END_CODES.has(message.errorCode)
+            ? t(`error.runResume.${message.errorCode}`, message.errorMessage || '')
+            : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
+              message.errorMessage ||
+              t('error.streamingError', 'An error occurred during streaming');
     }
 
     if (isEditing) {
@@ -1297,6 +1320,26 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.resumedAfterRestart && (
+        <div
+          className="mb-1 flex items-start gap-1.5 text-xs text-gray-600 dark:text-gray-300"
+          data-testid="answer-resumed"
+        >
+          <Icon
+            name="refresh"
+            size="sm"
+            className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+            aria-hidden="true"
+          />
+          <span>
+            {t('pages.appChat.resumedAfterRestart', {
+              time: formatResumeTime(message.resumedAfterRestart.at),
+              defaultValue:
+                'Continued after an interruption at {{time}}: the server restarted while this answer was being written.'
+            })}
+          </span>
+        </div>
+      )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div
           className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
