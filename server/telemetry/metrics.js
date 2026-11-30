@@ -1248,7 +1248,8 @@ export const SECURITY_EVENTS = Object.freeze([
   'oauth_revoke',
   'tool_approval_denied',
   'bulk_export',
-  'share_created'
+  'share_created',
+  'job_integrity'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 

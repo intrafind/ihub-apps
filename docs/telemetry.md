@@ -454,7 +454,7 @@ Security:
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`. Derived from the audit log entries (and the tool approval answer); who and
+  `share_created`, `job_integrity` (a stored run record that does not verify). Derived from the audit log entries (and the tool approval answer); who and
   what is in the audit log, never on the metric
 
 iHub product counters & gauges:
