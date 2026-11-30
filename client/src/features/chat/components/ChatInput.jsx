@@ -255,8 +255,9 @@ function ChatInput({
   // A turn runs and this person may send into it (`whileRunning`, #3191).
   const steering = Boolean(whileRunning?.enabled) && isProcessing;
   // The answer waits for the person (a question or an approval above): the text
-  // field stays focusable, but takes no text.
-  const steerBlocked = steering && Boolean(whileRunning?.blockedReason);
+  // field stays focusable, but takes no text. A pause for a question is no
+  // longer processing, so this does not depend on the run going on.
+  const steerBlocked = Boolean(whileRunning?.enabled) && Boolean(whileRunning?.blockedReason);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   // The menu belongs to a running turn; it closes with it (adjusted while rendering).
   if (sendMenuOpen && !steering) setSendMenuOpen(false);
@@ -1110,7 +1111,7 @@ function ChatInput({
               // While a turn runs with `whileRunning`, the field stays open; with a
               // question above, read-only and still focusable.
               disabled={
-                (steering
+                (steering || steerBlocked
                   ? disabled || requiresAlertAcknowledgment
                   : isInputDisabled || isProcessing) || audioOnly
               }
@@ -1183,7 +1184,8 @@ function ChatInput({
                 <Icon name={expanded ? 'arrows-pointing-in' : 'arrows-pointing-out'} size="sm" />
               </button>
             )}
-            {value && (
+            {/* Not while the field is read-only: the draft stays as it is. */}
+            {value && !steerBlocked && (
               <button
                 type="button"
                 className={`absolute ${expandable ? 'right-9' : 'right-3'} ${textRowIconTop} text-gray-500 hover:text-gray-600 dark:hover:text-gray-300`}
