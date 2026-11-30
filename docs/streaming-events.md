@@ -328,6 +328,40 @@ a next turn made of a message it sent from the chat's `activeRunId` and its stor
 message is the question of that run). A restart of the server process that runs the answer loses
 what waits without a frame.
 
+How the web client follows them (`useAppChat.js`, `useRunSteering.js`):
+
+- The frames that come after the answer's `run/ended` reach a chat that streams its turn on the
+  chat's GET stream only because the client keeps that stream open past the end of the turn while
+  a message it sent into the turn has no `steer/applied` or `steer/dropped` yet, at most ten
+  seconds (`holdAfterTurnEnd` of `useEventSource.js`). A turn's own POST stream needs nothing: it
+  ends when the server ends it, after those frames.
+- On `steer/applied` with `nextRunId` the client places the next turn's question and an answer to
+  draw into at once, bound to `nextRunId` (the server names that turn's message by the id of its
+  first message). On the chat's GET stream, the held stream carries the next turn's `run/started`
+  and its frames like any turn's; the transcript is read again once that turn ends. After a turn's
+  own POST stream, or when the next turn's `run/started` has not come on the held stream within
+  ten and a half seconds of `steer/applied`, the client follows that turn like one it attaches to
+  again: the run's ledger first, then the chat's GET stream with `resumeRun`. Once that stream is
+  connected, the chat is read: a next turn that already ended before the stream was open is read
+  from the store.
+- What waits behind it is read from `pending` again. A message that moved into the next turn's
+  queue (`steer/queued` under `nextRunId`) waits for that turn from then on: its end holds the
+  stream, and **Stop answer** during it gives the message back. It is still removed under the run
+  it was sent to.
+- A message still listed a few seconds after the end of its answer (its frame did not arrive, for
+  example after **Stop answer**, which closes the stream) is checked against `pending` as well, a
+  few times while it is still being sent or still listed, and once more when a send into it
+  finishes after those checks. After **Stop answer**, every read of the chat that the steering
+  state takes (`useRunSteering`: its checks, the reads of what waits, the read when the chat
+  opens and the one after a followed next turn attached) gives back a message of the stopped
+  answer that `pending` no longer lists and that the stored chat does not have as read. The read
+  of the transcript after a turn settles loads its messages only. After an answer that ended on
+  its own, such a read gives a message back only when the chat runs no next turn and the stored
+  chat has it neither as read nor as the next turn's question (`clientMessageId`).
+- A `steer/dropped` (`not_started`, `superseded`) after the `steer/applied` with `nextRunId` of the
+  same message gives its text back as well, and takes the question and the answer placed for
+  that turn off again, unless the page saw that turn's run start.
+
 ## Where a Tool Call Looked
 
 `activityOrigin`, `resultCount`, `readOutcome` and `places` are optional and additive; a client keeps working when

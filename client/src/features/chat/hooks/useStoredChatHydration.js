@@ -81,7 +81,10 @@ export default function useStoredChatHydration({ chat, chatId, isFreshChat = fal
         const result = await fetchChat(chatId);
         if (!owns()) return;
         const storedMessages = Array.isArray(result?.messages) ? result.messages : [];
-        loadServerMessages(storedMessages, { preserveLocal: true });
+        // A run still going is replayed below: it draws the messages it read.
+        const runningNow =
+          result?.chat?.status === 'running' ? result.chat.activeRunId || null : null;
+        loadServerMessages(storedMessages, { preserveLocal: true, activeRunId: runningNow });
         // `modelId` lives on the chat document rather than in `settings`.
         const stored = result?.chat?.settings;
         const storedModelId = result?.chat?.modelId;
