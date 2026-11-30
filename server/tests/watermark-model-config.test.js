@@ -3,8 +3,9 @@
 
 /**
  * `contentMarking.text` for iHub's own text watermark (#3331): which providers
- * may use `by: "ihub"`, what the detector fields must look like, and that the
- * public model routes never expose the detector address or credential.
+ * may use `by: "ihub"`, that only `detectorUrl` is left of the detector fields
+ * (the removed ones are unknown keys), and that the public model routes never
+ * expose the detector address.
  */
 import { jest, describe, test, expect } from '@jest/globals';
 import request from 'supertest';
@@ -46,17 +47,12 @@ const text = extra => ({
 const ok = model => modelConfigSchema.safeParse(model).success;
 
 describe('contentMarking by "ihub"', () => {
-  test('is valid for local and openai (vLLM), with detector settings', () => {
-    const detector = {
-      detectorUrl: 'https://detector.internal:8443/detect',
-      detectorCredentialRef: 'wm-detector',
-      tokenizer: 'org/tok',
-      algorithm: 'gumbel',
-      prf: 'philox',
-      contextWidth: 4
-    };
+  test('is valid for local and openai (vLLM), with and without a detectorUrl', () => {
+    const detector = { detectorUrl: 'https://detector.internal:8443/watermark/v1/detect' };
+    expect(ok({ ...base, ...text() })).toBe(true);
     expect(ok({ ...base, ...text(detector) })).toBe(true);
     expect(ok({ ...base, provider: 'openai', ...text(detector) })).toBe(true);
+    expect(ok({ ...base, ...text({ statementRef: 'doc-1' }) })).toBe(true);
   });
 
   test.each(['anthropic', 'google', 'mistral', 'bedrock'])('is rejected for %s', provider => {
@@ -65,8 +61,12 @@ describe('contentMarking by "ihub"', () => {
     expect(JSON.stringify(result.error.issues)).toContain('vLLM');
   });
 
-  test('rejects keyId, another scheme, bad detector fields', () => {
-    expect(ok({ ...base, ...text({ keyId: 'wm-2026-1' }) })).toBe(false);
+  test('rejects keyId, another scheme, a bad detectorUrl', () => {
+    const keyId = modelConfigSchema.safeParse({ ...base, ...text({ keyId: 'wm-2026-1' }) });
+    expect(keyId.success).toBe(false);
+    expect(keyId.error.issues.map(issue => issue.path.join('.'))).toContain(
+      'contentMarking.text.keyId'
+    );
     expect(
       modelConfigSchema.safeParse({
         ...base,
@@ -75,19 +75,47 @@ describe('contentMarking by "ihub"', () => {
     ).toBe(false);
     expect(ok({ ...base, ...text({ detectorUrl: 'ftp://x/detect' }) })).toBe(false);
     expect(ok({ ...base, ...text({ detectorUrl: 'not a url' }) })).toBe(false);
-    expect(ok({ ...base, ...text({ contextWidth: 0 }) })).toBe(false);
-    expect(ok({ ...base, ...text({ contextWidth: 17 }) })).toBe(false);
-    expect(ok({ ...base, ...text({ contextWidth: 16 }) })).toBe(true);
-    expect(ok({ ...base, ...text({ algorithm: 'dual_key_gumbel' }) })).toBe(false);
+    expect(ok({ ...base, ...text({ detectorUrl: `https://d.example/${'a'.repeat(500)}` }) })).toBe(
+      false
+    );
   });
 
-  test('detector fields belong to by "ihub" only', () => {
+  // iHub holds no key and speaks no detector contract of its own any more (V270
+  // strips these fields from existing model files).
+  test.each([
+    ['keyHolder', 'model'],
+    ['keyHolder', 'ihub'],
+    ['detectorCredentialRef', 'wm-detector'],
+    ['tokenizer', 'org/tok'],
+    ['algorithm', 'gumbel'],
+    ['prf', 'philox'],
+    ['contextWidth', 4]
+  ])('rejects the removed field %s as an unknown key', (field, value) => {
+    const result = modelConfigSchema.safeParse({ ...base, ...text({ [field]: value }) });
+    expect(result.success).toBe(false);
+    const issue = result.error.issues.find(item => item.code === 'unrecognized_keys');
+    expect(issue).toBeDefined();
+    expect(issue.keys).toContain(field);
+  });
+
+  test('keyId stays valid for a provider marking', () => {
     expect(
       ok({
         ...base,
-        contentMarking: { text: { by: 'provider', detectorUrl: 'https://d.example/detect' } }
+        contentMarking: { text: { by: 'provider', keyId: 'provider-key', statementRef: 's' } }
       })
-    ).toBe(false);
+    ).toBe(true);
+  });
+
+  test.each(['provider', 'none'])('detectorUrl belongs to by "ihub" only (not %s)', by => {
+    const result = modelConfigSchema.safeParse({
+      ...base,
+      contentMarking: { text: { by, detectorUrl: 'https://d.example/detect' } }
+    });
+    expect(result.success).toBe(false);
+    expect(result.error.issues.map(issue => issue.path.join('.'))).toContain(
+      'contentMarking.text.detectorUrl'
+    );
   });
 });
 
@@ -100,15 +128,13 @@ describe('public model routes', () => {
   registerModelRoutes(app, { getLocalizedError: async () => 'Not found' });
   app.use(errorHandler);
 
-  test('the list and a single model hide detector address, credential, tokenizer and statement', async () => {
+  test('the list and a single model hide the detector address and the statement', async () => {
     state.models = {
       data: [
         {
           ...base,
           ...text({
-            detectorUrl: 'https://detector.internal:8443/detect',
-            detectorCredentialRef: 'wm-detector',
-            tokenizer: 'org/tok',
+            detectorUrl: 'https://detector.internal:8443/watermark/v1/detect',
             statementRef: 'internal-doc'
           })
         }
@@ -118,7 +144,7 @@ describe('public model routes', () => {
       const res = await request(app).get(url);
       expect(res.status).toBe(200);
       const body = JSON.stringify(res.body);
-      for (const secret of ['detector.internal', 'wm-detector', 'org/tok', 'internal-doc']) {
+      for (const secret of ['detector.internal', 'detectorUrl', 'internal-doc']) {
         expect(body).not.toContain(secret);
       }
       expect(body).toContain('"by":"ihub"');

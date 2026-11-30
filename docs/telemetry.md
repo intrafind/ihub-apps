@@ -445,7 +445,8 @@ Capacity and dependencies:
   provider answers 429 means saturation
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
-  `idp`, `search`, `web`, `integration`, …, `other`) and `error.type` (`http_<status>`, `tls`,
+  `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
+  or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`)
 - `ihub.outbound.tls.errors` - counter of TLS handshake failures by dependency kind: a private CA
   that rotated, a proxy that intercepts
@@ -517,6 +518,15 @@ iHub product counters & gauges:
 - `ihub.magicprompt.usage` - magic-prompt invocation counter
 - `ihub.feedback` + `ihub.feedback.rating` - user feedback counter (per rating)
   and 1-5 rating histogram
+- `ihub.watermark.detections` - text watermark detections (**Check an output**), labelled by
+  `ihub.watermark.route` (the route whose verdict decided: `model`, `gateway`, or `none`
+  when no route gave one) and `ihub.watermark.status` (`detected`, `not_detected`, `too_short`,
+  `unavailable`, `not_configured`), every check of a text that reached detection, also one
+  with no detector configured. A rise of `unavailable` with route `none` means every
+  detector failed; the detector calls themselves are `ihub.outbound.request.duration` with kind
+  `watermark`. The route is the one whose verdict was kept: when the image answered "not
+  detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
+  text, a key or a model
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in
