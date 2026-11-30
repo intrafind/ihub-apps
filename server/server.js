@@ -90,6 +90,36 @@ const workerCount = config.WORKERS;
 // peer address and collapses the cluster onto one worker.
 const stickyRouting = config.STICKY_SESSIONS === true;
 
+// One server per contents directory: the first process of a start registers
+// it before anything is written, and refuses to start while the server of the
+// previous record still runs (`services/run/jobs/processRegister.js`). Its
+// boot id goes to the workers, whose worker ids carry it.
+if (cluster.isPrimary) {
+  const { registerBoot } = await import('./services/run/jobs/processRegister.js');
+  try {
+    const boot = await registerBoot({
+      force: process.env.IHUB_FORCE_BOOT === '1',
+      log: {
+        info: (message, fields) => logger.info(message, { component: 'BootRecord', ...fields }),
+        warn: (message, fields) => logger.warn(message, { component: 'BootRecord', ...fields })
+      }
+    });
+    process.env.BOOT_ID = boot.bootId;
+    process.env.BOOT_PID = String(process.pid);
+    if (boot.forced) process.env.IHUB_BOOT_FORCED = '1';
+    boot.startRenewal();
+    // A clean shutdown (and any other exit of this process) marks the record
+    // ended, so the next start does not wait.
+    process.on('exit', () => boot.markEnded());
+  } catch (error) {
+    if (error.code !== 'BOOT_REFUSED') throw error;
+    logger.error(error.message, { component: 'BootRecord', file: error.file, pid: error.pid });
+    // The log line first; then exit without touching the stores.
+    setTimeout(() => process.exit(1), 100);
+    await new Promise(() => {});
+  }
+}
+
 if (cluster.isPrimary && workerCount > 1) {
   const { startPrimary } = await import('./startup/primary.js');
   await startPrimary({ workerCount, stickyRouting });

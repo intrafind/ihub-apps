@@ -370,8 +370,18 @@ export async function syncManagedDefaultFiles({
 let freshlySeeded = false;
 let createdFromDefaults = false;
 
-/** Entries a new, empty volume or folder can hold that belong to no installation. */
-const NOT_INSTALLATION_ENTRIES = new Set(['lost+found', '.DS_Store', 'Thumbs.db', 'desktop.ini']);
+/**
+ * Entries a new, empty volume or folder can hold that belong to no installation.
+ * `run-boots` holds the boot record a start writes before the setup runs
+ * (`services/run/jobs/processRegister.js`).
+ */
+const NOT_INSTALLATION_ENTRIES = new Set([
+  'lost+found',
+  '.DS_Store',
+  'Thumbs.db',
+  'desktop.ini',
+  'run-boots'
+]);
 
 /**
  * Whether `dir` is missing or holds nothing of an installation. Empty
