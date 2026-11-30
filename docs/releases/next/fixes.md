@@ -172,11 +172,15 @@ resolved and whose groups grant the app.
 - Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
   give them.
 
-## Cancelling an MCP Tool Call Stops It
+## Cancelling an MCP Tool Call Stops the App It Started
 
-When an MCP client cancels a `tools/call`, the integration tool, app or workflow it started now
-stops as well, as it does when you press Stop in a chat. Before, it went on running on the server
-until it finished.
+When an MCP client cancels a `tools/call`, the app it started now stops as well, as it does when
+you press Stop in a chat. Before, it went on running on the server until it finished.
+
+- A call to an MCP or A2A connector passes the cancel on: the MCP server gets it, and an A2A agent
+  is asked to cancel its task if its task id is already known at that moment. Whether the remote
+  work stops is up to that server.
+- Native connectors, script tools and workflows started that way still run to their end.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
@@ -201,7 +205,8 @@ restart, was never run again: the audit log named the failed step, but nothing r
 
 - Everything that could still act for the user goes first: pending approvals and questions are
   cancelled (a run waiting on one ends), running or paused workflows and A2A or MCP tasks are
-  cancelled, then removed with the rest of what the user made.
+  cancelled wherever they run, then removed with the rest of what the user made. A task that ends
+  on another server process afterwards does not store its result again.
 - Prompts, skills and chats that others shared with the user lose that share; a chat share that
   named only the deleted user ends.
 - Provenance records no longer name the deleted user (when `provenance.recordUser` names users at
@@ -212,3 +217,17 @@ restart, was never run again: the audit log named the failed step, but nothing r
 - Kept as before: the audit log, usage analytics and admins' decisions (an approved or refused
   website, a hidden catalog integration). [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
   every store.
+
+## Admin → Skills: Importing a Skill as a Zip Works Again
+
+**Import Skill (.zip)** failed for every file, even a correctly built skill, with
+
+> Failed to import skill: No skill file uploaded
+
+The server never read the uploaded file. Imports now install the skill.
+
+- A zip made with macOS Finder's **Compress** is accepted: its `__MACOSX` folder and `.DS_Store`
+  files are left out.
+- Importing a skill that is already installed asks whether to replace it. **Replace** swaps its
+  files for the ones in the zip; files the zip does not carry are removed.
+- Each import is recorded in the audit log.

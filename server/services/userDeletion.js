@@ -463,10 +463,14 @@ export const USER_CLEANUP_STEPS = [
       // worker still runs would write its summary back, so it waits for the
       // next run of this step.
       const { due, deferred } = await splitRunningElsewhere(runIds);
+      // One cascade for all of them: the interactions cascade pages its whole
+      // namespace, once per call.
+      const { failed } = await runLog.deleteRuns(due);
+      const failures = new Map(failed.map(({ runId, error }) => [runId, error]));
       const removed = await forEachSettled(
         due,
         async runId => {
-          await runLog.deleteRun(runId);
+          if (failures.has(runId)) throw failures.get(runId);
           await summaries.remove(runId);
         },
         'run deletions'

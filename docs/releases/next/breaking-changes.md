@@ -123,7 +123,10 @@ installations.
   answer in an unstored chat had no time limit and one in a stored chat ended after 30 minutes
   as a failed answer. At the limit the answer is now stopped as if **Stop answer** had been
   pressed: what it wrote is kept, the chat says that it stopped at the time limit and names the
-  minutes, and **Continue** under the answer sends a new message that picks it up. The limit is
+  minutes, and **Continue** under the answer sends a new message that picks it up. An app called
+  through the API answers with what it wrote, cut short: `finish_reason: "length"` on
+  `/v1/chat/completions`, `status: "incomplete"` on `/v1/responses`, both marked
+  `ihub_stop_reason: "time_limit"`. The limit is
   `runs.interactive.maxWallClockMinutes` (1 to 120 minutes). Scheduled runs keep their limit:
   the task's `maxRunMinutes`, at most 30 minutes.
 - **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now

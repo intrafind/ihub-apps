@@ -477,6 +477,22 @@ export class ToolRunner {
   }
 
   /**
+   * The grant check of a call, before anything else asks about it (the MCP
+   * gateway runs it before it asks a person for approval). Resolves when the
+   * call may run; throws (and audits) like `execute` does when it may not.
+   *
+   * @param {string} toolId
+   * @param {Object} toolDef
+   * @param {Object} run - the run context (`principal`, `toolGrant`, ...)
+   * @param {string} [origin] - the caller
+   * @returns {Promise<void>}
+   * @throws {ToolCallRefusedError} `TOOL_NOT_GRANTED`
+   */
+  checkGrant(toolId, toolDef, run, origin) {
+    return this._checkGrant(toolId, toolDef, run, origin);
+  }
+
+  /**
    * Whether the call may run in its run: refused with `TOOL_NOT_GRANTED` (and
    * audited) when the tool is outside the run's grant, or when the principal
    * may no longer use what the tool reaches. Loaded on demand: a call of an
