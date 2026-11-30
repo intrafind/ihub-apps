@@ -328,6 +328,36 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
  * The detection endpoint an iFinder vLLM image offers next to a chat URL (as the
  * server derives it), for the placeholder of the detector URL.
  */
+/**
+ * An iHub text watermark marking with only the fields of its key holder. `ihub` is
+ * the default key holder. A model image that holds its key detects with its own
+ * settings and the model's API key; the server refuses the rest.
+ *
+ * @param {Object} text - The marking after the change
+ * @param {string} changedKey - The field the admin changed
+ */
+function withIhubKeyHolderFields(text, changedKey) {
+  const next = { ...text };
+  delete next.keyId;
+  if (next.keyHolder === 'ihub') delete next.keyHolder;
+  // A detector URL belongs to one key holder: kept across a switch, the model's
+  // API key would go to the old iHub detector service (or the image's endpoint
+  // would get the keys of iHub's contract).
+  if (changedKey === 'keyHolder') delete next.detectorUrl;
+  if (next.keyHolder === 'model') {
+    for (const field of [
+      'detectorCredentialRef',
+      'tokenizer',
+      'algorithm',
+      'prf',
+      'contextWidth'
+    ]) {
+      delete next[field];
+    }
+  }
+  return next;
+}
+
 /** Whether a chat URL goes through an iFinder Model Gateway's proxy routes. */
 function isGatewayProxyUrl(chatUrl) {
   try {
@@ -539,20 +569,7 @@ function ModelFormEditor({
       delete text.statementRef;
     }
     if (text.by === 'ihub') {
-      delete text.keyId;
-      // `ihub` is the default key holder. A model image that holds its key detects
-      // with its own settings and the model's API key; the server refuses the rest.
-      if (text.keyHolder === 'ihub') delete text.keyHolder;
-      // A detector URL belongs to one key holder: kept across a switch, the model's
-      // API key would go to the old iHub detector service (or the image's
-      // endpoint would get the keys of iHub's contract).
-      if (key === 'keyHolder') delete text.detectorUrl;
-      if (text.keyHolder === 'model') {
-        for (const field of ['detectorCredentialRef', 'tokenizer', 'algorithm', 'prf']) {
-          delete text[field];
-        }
-        delete text.contextWidth;
-      }
+      text = withIhubKeyHolderFields(text, key);
     } else if (text.by !== 'provider') {
       text = { by: text.by };
     } else {

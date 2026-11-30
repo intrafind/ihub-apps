@@ -150,7 +150,7 @@ function notConfigured(message) {
   return new ServiceError('WATERMARK_DETECTOR_NOT_CONFIGURED', message);
 }
 
-const isLoopbackAddress = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
+const isLoopbackAddress = host => host === 'localhost' || host === '::1' || host.startsWith('127.');
 
 /**
  * Whether a URL is https, or http that stays on the machine: a loopback host, or
@@ -241,6 +241,42 @@ export function clearDetectorTokens() {
 }
 
 /**
+ * The `Authorization` header of an `oauth2` detector credential: its token URL must
+ * pass the detector URL policy, and the token travels over https only (or stays on
+ * the machine), to the token endpoint and to the detector alike.
+ *
+ * @returns {Promise<{authorization: string, forget: Function}>}
+ * @throws {ServiceError} WATERMARK_DETECTOR_UNREACHABLE (`token`, `insecure`, `timeout`)
+ */
+async function oauth2Authorization(credentialRef, profile, { url, urlAddresses, resolve, signal }) {
+  if (url) requireEncrypted(url, 'A detector called with an OAuth2 token', urlAddresses);
+  const check = await checkDetectorUrl(profile.tokenUrl, { resolve });
+  if (!check.ok) {
+    throw unreachable(`The token URL of the detector credential is refused: ${check.reason}`, {
+      reason: 'token'
+    });
+  }
+  requireEncrypted(profile.tokenUrl, 'The token URL of the detector credential', check.addresses);
+  try {
+    const token = await fetchToken(credentialRef, profile, check.addresses, signal);
+    return {
+      authorization: `Bearer ${token}`,
+      // A detector that rejects the token before it expires gets a new one next time.
+      forget: () => tokenCache.invalidate(tokenCacheKey(credentialRef, profile), token)
+    };
+  } catch (error) {
+    logger.warn('Watermark detector token request failed', {
+      component: COMPONENT,
+      credentialRef,
+      error: scrubSecrets(String(error?.message || error), [profile.clientSecret].filter(Boolean))
+    });
+    throw unreachable('The token for the detector credential could not be fetched', {
+      reason: signal?.aborted ? 'timeout' : 'token'
+    });
+  }
+}
+
+/**
  * The request headers of a detector credential, and the secrets they carry (for
  * scrubbing error messages). `bearer` (or an opaque `secret`) is sent as is; an
  * `oauth2` client gets a token from its token endpoint, which must pass the same
@@ -278,34 +314,63 @@ async function credentialHeaders(
   const headers = { ...credentialProfileAuth(profile).headers };
   let forget = () => {};
   if (profile.type === 'oauth2') {
-    if (url) requireEncrypted(url, 'A detector called with an OAuth2 token', urlAddresses);
-    const check = await checkDetectorUrl(profile.tokenUrl, { resolve });
-    if (!check.ok) {
-      throw unreachable(`The token URL of the detector credential is refused: ${check.reason}`, {
-        reason: 'token'
-      });
-    }
-    requireEncrypted(profile.tokenUrl, 'The token URL of the detector credential', check.addresses);
-    try {
-      const token = await fetchToken(credentialRef, profile, check.addresses, signal);
-      headers.Authorization = `Bearer ${token}`;
-      // A detector that rejects the token before it expires gets a new one next time.
-      forget = () => tokenCache.invalidate(tokenCacheKey(credentialRef, profile), token);
-    } catch (error) {
-      logger.warn('Watermark detector token request failed', {
-        component: COMPONENT,
-        credentialRef,
-        error: scrubSecrets(String(error?.message || error), [profile.clientSecret].filter(Boolean))
-      });
-      throw unreachable('The token for the detector credential could not be fetched', {
-        reason: signal?.aborted ? 'timeout' : 'token'
-      });
-    }
+    const oauth = await oauth2Authorization(credentialRef, profile, {
+      url,
+      urlAddresses,
+      resolve,
+      signal
+    });
+    headers.Authorization = oauth.authorization;
+    forget = oauth.forget;
   }
   const auth = { headers };
   const secrets = Object.values(auth.headers).filter(Boolean);
   if (profile.clientSecret) secrets.push(profile.clientSecret);
   return { headers: auth.headers, secrets, forget };
+}
+
+/**
+ * A detector's answer, checked: status, size and contract.
+ *
+ * @param {Response} res
+ * @param {import('zod').ZodType} schema
+ * @param {{forget?: Function}} auth - `forget` drops a token the detector rejected
+ * @throws {ServiceError} WATERMARK_DETECTOR_UNREACHABLE (`unauthorized`, `http_error`,
+ *   `too_large`, `bad_response`)
+ */
+async function readDetectorAnswer(res, schema, auth) {
+  if (res.status === 401 || res.status === 403) {
+    auth.forget?.();
+    throw unreachable('The watermark detector refused the credential', {
+      reason: 'unauthorized',
+      status: res.status
+    });
+  }
+  if (!res.ok) {
+    throw unreachable(`The watermark detector answered ${res.status}`, {
+      reason: 'http_error',
+      status: res.status
+    });
+  }
+  let parsed;
+  try {
+    const raw = await readBoundedBody(res, MAX_RESPONSE_BYTES, 'Watermark detector response');
+    parsed = schema.safeParse(JSON.parse(raw.toString('utf8')));
+  } catch (error) {
+    const tooLarge = /limit/.test(String(error?.message));
+    throw unreachable(
+      tooLarge
+        ? 'The watermark detector response is too large'
+        : 'The watermark detector answered with invalid JSON',
+      { reason: tooLarge ? 'too_large' : 'bad_response' }
+    );
+  }
+  if (!parsed.success) {
+    throw unreachable('The watermark detector response does not match the contract', {
+      reason: 'bad_response'
+    });
+  }
+  return parsed.data;
 }
 
 /**
@@ -376,38 +441,8 @@ async function postJson({
       });
       throw unreachable(`The watermark detector call failed (${reason})`, { reason });
     }
-    if (res.status === 401 || res.status === 403) {
-      auth.forget?.();
-      throw unreachable('The watermark detector refused the credential', {
-        reason: 'unauthorized',
-        status: res.status
-      });
-    }
-    if (!res.ok) {
-      throw unreachable(`The watermark detector answered ${res.status}`, {
-        reason: 'http_error',
-        status: res.status
-      });
-    }
-    let parsed;
-    try {
-      const raw = await readBoundedBody(res, MAX_RESPONSE_BYTES, 'Watermark detector response');
-      parsed = schema.safeParse(JSON.parse(raw.toString('utf8')));
-    } catch (error) {
-      const tooLarge = /limit/.test(String(error?.message));
-      throw unreachable(
-        tooLarge
-          ? 'The watermark detector response is too large'
-          : 'The watermark detector answered with invalid JSON',
-        { reason: tooLarge ? 'too_large' : 'bad_response' }
-      );
-    }
-    if (!parsed.success) {
-      throw unreachable('The watermark detector response does not match the contract', {
-        reason: 'bad_response'
-      });
-    }
-    return { data: parsed.data, status: res.status, latencyMs: Date.now() - started };
+    const data = await readDetectorAnswer(res, schema, auth);
+    return { data, status: res.status, latencyMs: Date.now() - started };
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener?.('abort', onAbort);
