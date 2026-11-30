@@ -254,6 +254,26 @@ describe('a job that runs as an agent’s service account', () => {
     assert.equal(refused.retry, true);
     assert.equal((await storeOf().read(runId)).state, 'queued');
   });
+
+  it('writes nothing while the profiles hold the empty fallback of a failed load', async () => {
+    profiles(reporter());
+    const runId = await agentJob();
+    const before = await storeOf().read(runId);
+    // What boot caches when the agent profiles cannot be loaded: an empty
+    // list, marked as a failed load. That is not "the agent was deleted".
+    profiles();
+    env.configCache.loadFailures.add('config/agents.json');
+    try {
+      const refused = await claim(runId);
+      assert.equal(refused.ok, false);
+      assert.equal(refused.code, 'PRINCIPAL_UNRESOLVED');
+      assert.equal(refused.retry, true);
+      assert.equal(refused.ended, undefined);
+      assert.deepEqual(await storeOf().read(runId), before);
+    } finally {
+      env.configCache.loadFailures.delete('config/agents.json');
+    }
+  });
 });
 
 describe('re-authorising the recipe', () => {

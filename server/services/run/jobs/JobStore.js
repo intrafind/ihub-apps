@@ -179,7 +179,7 @@ function defaultBootPart() {
  * @returns {string}
  */
 export function workerIdOf({ bootId, workerIndex, pid } = {}) {
-  const boot = bootId === undefined || bootId === null ? defaultBootPart() : String(bootId);
+  const boot = String(bootId ?? defaultBootPart());
   const index = Number(workerIndex ?? process.env.WORKER_INDEX ?? 0) || 0;
   return assertWorkerId(`${boot}:${index}:${pid ?? process.pid}`);
 }

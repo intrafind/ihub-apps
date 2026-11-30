@@ -127,9 +127,11 @@ export const defaultAccess = Object.freeze({
 
 /**
  * The agent profiles as configured now, disabled ones included, or null when
- * they are not loaded (then nothing is decided).
+ * they are not loaded (then nothing is decided). A load that failed leaves an
+ * empty list in the cache, which must not read as "every profile deleted".
  */
 function currentAgentProfiles() {
+  if (configCache.loadFailed?.('config/agents.json')) return null;
   const data = configCache.get?.('config/agents.json')?.data;
   return Array.isArray(data) ? data : null;
 }
