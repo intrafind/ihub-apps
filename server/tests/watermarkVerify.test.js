@@ -184,9 +184,11 @@ describe('verify with the watermark detector', () => {
   });
 
   test('an anonymous caller gets the hash lookup only, and nothing reaches a detector', async () => {
+    configure({ models: [imageModel(), gatewayModel()] });
     const res = await request(app).post('/api/eu-ai-act/provenance/_verify').send({ text: LONG });
     expect(res.body).toEqual({ found: false, normalization: 'nfc-trim' });
     expect(image.calls).toHaveLength(0);
+    expect(gateway.calls).toHaveLength(0);
   });
 
   test('modelId narrows the detectors; a contentHash lookup never runs the detector', async () => {

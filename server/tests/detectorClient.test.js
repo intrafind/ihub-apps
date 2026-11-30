@@ -447,8 +447,15 @@ describe.each(CONTRACTS)('%s: shared rules', (_name, mockOf, call) => {
       // A success, a refused key, a secret query parameter and a timeout.
       await call();
       await call({ apiKey: 'wrong-key-000000' }).catch(() => {});
-      // Answered, so the success log line with the (redacted) URL is written too.
+      // Answered, so the success log line of this call is written too: its URL
+      // carries no query at all.
+      const before = logLines.entries.length;
       await expect(call({ url: `${base}?api_key=query-secret-999` })).resolves.toBeDefined();
+      const ownLines = logLines.entries
+        .slice(before)
+        .filter(entry => entry.component === 'WatermarkDetector');
+      expect(ownLines).toHaveLength(1);
+      expect(ownLines[0].url).toBe(base);
       mockOf().setMode('slow');
       await call({ timeoutMs: 200 }).catch(() => {});
     } finally {

@@ -46,6 +46,21 @@ import { ServiceError } from '../../../utils/ServiceError.js';
 import logger from '../../../utils/logger.js';
 import { checkDetectorUrl, pinnedDetectorLookup } from './detectorUrlPolicy.js';
 
+/**
+ * The detector URL as log lines may carry it: credentials redacted, query and
+ * fragment dropped (no URL query on a log line).
+ */
+function loggableUrl(url) {
+  try {
+    const parsed = new URL(url);
+    parsed.search = '';
+    parsed.hash = '';
+    return redactUrl(parsed.toString());
+  } catch {
+    return redactUrl(String(url).split(/[?#]/)[0]);
+  }
+}
+
 const COMPONENT = 'WatermarkDetector';
 
 export const MAX_RESPONSE_BYTES = 64 * 1024;
@@ -182,7 +197,7 @@ async function postJson({
   }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = Date.now();
-  const safeUrl = redactUrl(url);
+  const safeUrl = loggableUrl(url);
   const secrets = apiKey ? [apiKey] : [];
   try {
     const check = await checkDetectorUrl(url, { resolve });
@@ -253,7 +268,7 @@ export async function callModelDetector({ url, apiKey, text, timeoutMs, signal, 
   });
   logger.info('Watermark detector call', {
     component: COMPONENT,
-    url: redactUrl(url),
+    url: loggableUrl(url),
     status,
     latencyMs,
     api: 'model',
@@ -305,7 +320,7 @@ export async function callGatewayDetector({ url, apiKey, text, timeoutMs, signal
   const detection = data.detection;
   logger.info('Watermark detector call', {
     component: COMPONENT,
-    url: redactUrl(url),
+    url: loggableUrl(url),
     status,
     latencyMs,
     api: 'ifinder-model-gateway',
