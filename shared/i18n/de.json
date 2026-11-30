@@ -7271,6 +7271,15 @@
           "quota": "Durch Limit abgewiesen",
           "rate_limited": "Ratenbegrenzt"
         },
+        "origin": {
+          "interactive": "Interaktiv",
+          "scheduled": "Geplante Aufgabe"
+        },
+        "trigger": {
+          "schedule": "Zeitplan",
+          "manual": "Manuell",
+          "catch-up": "Nachgeholt"
+        },
         "calls": {
           "time": "Zeit",
           "groups": "Gruppen",
@@ -7294,7 +7303,10 @@
           "any": "Alle",
           "empty": "Keine passenden Aufrufe",
           "emptyFiltered": "Weniger Filter oder einen längeren Zeitraum versuchen.",
-          "loadMore": "Mehr laden"
+          "loadMore": "Mehr laden",
+          "origin": "Herkunft",
+          "scheduledTask": "Geplante Aufgabe",
+          "trigger": "Gestartet durch"
         }
       },
       "title": "Nutzungsberichte",

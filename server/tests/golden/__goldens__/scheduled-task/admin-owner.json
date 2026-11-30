@@ -403,10 +403,10 @@
         "durationMs": "<ms>",
         "execution": {
           "leaseUntil": "<ts>",
-          "token": "<id:8>"
+          "token": "<id:9>"
         },
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:10>",
         "ledgerRunIds": [
           "chat-<id:3>"
         ],
@@ -418,7 +418,7 @@
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
         "status": "succeeded",
-        "taskId": "st-<id:10>",
+        "taskId": "st-<id:8>",
         "taskName": "Release watch",
         "trigger": "manual",
         "usage": {
@@ -446,10 +446,10 @@
       "durationMs": "<ms>",
       "execution": {
         "leaseUntil": "<ts>",
-        "token": "<id:8>"
+        "token": "<id:9>"
       },
       "finishedAt": "<ts>",
-      "id": "<id:9>",
+      "id": "<id:10>",
       "ledgerRunIds": [
         "chat-<id:3>"
       ],
@@ -461,7 +461,7 @@
       "scheduledFor": "<ts>",
       "startedAt": "<ts>",
       "status": "succeeded",
-      "taskId": "st-<id:10>",
+      "taskId": "st-<id:8>",
       "taskName": "Release watch",
       "trigger": "manual",
       "usage": {
@@ -484,14 +484,14 @@
         "maxRuns": 0
       },
       "enabledTools": null,
-      "id": "st-<id:10>",
+      "id": "st-<id:8>",
       "instructions": "Report on the installation.",
       "integrationScopes": null,
       "lastRun": {
         "chatId": "<id:1>",
         "durationMs": "<ms>",
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:10>",
         "reason": null,
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
@@ -533,7 +533,7 @@
         {
           "chatId": "<id:1>",
           "finishedAt": "<ts>",
-          "id": "<id:9>",
+          "id": "<id:10>",
           "status": "succeeded"
         }
       ],
@@ -560,8 +560,8 @@
       "modelId": "golden-model",
       "origin": {
         "createdVia": "scheduled-task",
-        "runId": "<id:9>",
-        "taskId": "st-<id:10>",
+        "runId": "<id:10>",
+        "taskId": "st-<id:8>",
         "taskName": "Release watch"
       },
       "ownerId": "golden-admin",
@@ -639,13 +639,16 @@
       ],
       "lat": "<ms>",
       "model": "golden-model",
+      "orig": "scheduled",
       "prov": "openai",
       "pt": 50,
       "rid": "req-<id:7>",
       "src": "provider",
       "st": "ok",
       "surf": "task",
+      "task": "st-<id:8>",
       "tc": 0,
+      "trg": "manual",
       "ts": "<ts>",
       "ttft": "<ms>",
       "type": "llm_call",

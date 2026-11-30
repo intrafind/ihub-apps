@@ -422,6 +422,7 @@
       ],
       "lat": "<ms>",
       "model": "golden-model",
+      "orig": "interactive",
       "prov": "openai",
       "pt": 80,
       "rid": "req-<id:6>",
