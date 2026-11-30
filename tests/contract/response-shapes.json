@@ -1626,6 +1626,7 @@
         {
           "activeKeyId": "null",
           "detector": "null",
+          "keyHolder": "null",
           "marking": "object",
           "modelId": "string",
           "name": "object",
