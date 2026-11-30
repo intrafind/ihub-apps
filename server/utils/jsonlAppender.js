@@ -169,6 +169,43 @@ export function createJsonlAppender({
     });
   }
 
+  /**
+   * Write the buffered entries of one file and leave every other entry
+   * buffered: a run ledger flushes one run's stream before a call that
+   * changes something (`RunLog.flushRun`), and the streams of the other runs
+   * keep their batching.
+   *
+   * Under the write lock, so a drain that is in flight (it may hold entries of
+   * this file in its local array) has finished before this returns. Entries
+   * that could not be written are buffered again, in front of the others, and
+   * the error is thrown: the caller has to know that its entries are not on
+   * disk.
+   *
+   * @param {string} filePath - The file, as `getFilePath` resolves it
+   * @returns {Promise<number>} How many entries were written
+   */
+  async function flushFile(filePath) {
+    return withWriteLock(async () => {
+      const mine = [];
+      const rest = [];
+      for (const entry of queue) (getFilePath(entry) === filePath ? mine : rest).push(entry);
+      if (mine.length === 0) return 0;
+      queue = rest;
+      const startedAt = performance.now();
+      try {
+        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        await ensureTerminated(filePath);
+        await fs.appendFile(filePath, mine.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+        return mine.length;
+      } catch (error) {
+        queue = mine.concat(queue);
+        throw error;
+      } finally {
+        recordTiming('storage', flushKey, startedAt);
+      }
+    });
+  }
+
   function scheduleFlush() {
     if (flushTimer) return;
     flushTimer = setTimeout(async () => {
@@ -224,5 +261,5 @@ export function createJsonlAppender({
     return queue.length;
   }
 
-  return { append, flush, drainToDisk, withWriteLock, stop, queueLength };
+  return { append, flush, flushFile, drainToDisk, withWriteLock, stop, queueLength };
 }

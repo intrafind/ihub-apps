@@ -278,4 +278,21 @@ export class AppendLog {
   async flush() {
     throw new NotSupportedError('AppendLog.flush is not implemented');
   }
+
+  /**
+   * Drain the buffered writes of one stream to durable storage.
+   *
+   * The run ledger calls it before a tool call that changes something, so the
+   * call is on disk before it runs (`RunLog.flushRun`). Writing more than the
+   * one stream is allowed; the default does exactly that and drains everything.
+   * A provider that buffers per stream overrides it to leave the other streams
+   * alone.
+   *
+   * @param {string} _stream - Stream identifier.
+   * @returns {Promise<void>}
+   * @throws {Error} When the records could not be written; they stay buffered.
+   */
+  async flushStream(_stream) {
+    await this.flush();
+  }
 }
