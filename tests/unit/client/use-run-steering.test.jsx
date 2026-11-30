@@ -260,6 +260,123 @@ test('a read taken by the caller with the revision from when it began keeps what
   expect(result.current.items).toEqual([]);
 });
 
+test('a read that began before a message was accepted keeps it after a later read listed it', async () => {
+  const { result } = renderHook(() => useRunSteering({ chatId: 'chat-1' }));
+  // Read A begins before the message is accepted.
+  const readA = deferred();
+  fetchChat.mockReturnValueOnce(readA.promise);
+  let refreshingA;
+  act(() => {
+    refreshingA = result.current.refresh();
+  });
+  sendHumanEvent.mockResolvedValue({ id: 'steer-1' });
+  await act(async () => {
+    await result.current.send(RUN, 'Use the 2025 numbers');
+  });
+  // Read B begins after it and lists it.
+  const listing = {
+    id: 'steer-1',
+    runId: RUN,
+    kind: 'steer',
+    text: 'Use the 2025 numbers',
+    actions: ['remove']
+  };
+  fetchChat.mockResolvedValueOnce({
+    chat: { status: 'running', activeRunId: RUN },
+    messages: [],
+    pending: [listing],
+    maySteer: true
+  });
+  await act(async () => {
+    await result.current.refresh();
+  });
+  expect(result.current.items.map(item => item.id)).toEqual(['steer-1']);
+  // Read A comes back last, with the queue as it was before the message.
+  await act(async () => {
+    readA.resolve({
+      chat: { status: 'running', activeRunId: RUN },
+      messages: [],
+      pending: [],
+      maySteer: true
+    });
+    await refreshingA;
+  });
+  expect(result.current.items).toEqual([
+    expect.objectContaining({ id: 'steer-1', actions: ['remove'] })
+  ]);
+});
+
+test('a row only a read listed is kept by a read that began before it', async () => {
+  const { result } = renderHook(() => useRunSteering({ chatId: 'chat-1' }));
+  const readA = deferred();
+  fetchChat.mockReturnValueOnce(readA.promise);
+  let refreshingA;
+  act(() => {
+    refreshingA = result.current.refresh();
+  });
+  fetchChat.mockResolvedValueOnce({
+    chat: { status: 'running', activeRunId: RUN },
+    messages: [],
+    pending: [{ id: 'steer-9', runId: RUN, kind: 'steer', text: 'From the other tab' }],
+    maySteer: true
+  });
+  await act(async () => {
+    await result.current.refresh();
+  });
+  await act(async () => {
+    readA.resolve({ chat: { status: 'running', activeRunId: RUN }, messages: [], pending: [] });
+    await refreshingA;
+  });
+  expect(result.current.items.map(item => item.id)).toEqual(['steer-9']);
+});
+
+test('a next turn that runs without the message yet does not count it as delivered', async () => {
+  const { result } = renderHook(() => useRunSteering({ chatId: 'chat-1' }));
+  sendHumanEvent.mockResolvedValue({ id: 'steer-1' });
+  await act(async () => {
+    await result.current.send(RUN, 'Use the 2025 numbers');
+  });
+  const ended = { runId: RUN, reason: null };
+  // The server took the leftover and claimed the chat for the next turn, but
+  // has not handed the message on to it: not queued there, no question stored.
+  act(() =>
+    result.current.adopt(
+      { chat: { status: 'running', activeRunId: 'run-2' }, messages: [], pending: [] },
+      { ended }
+    )
+  );
+  expect(result.current.items.map(item => item.id)).toEqual(['steer-1']);
+  expect(result.current.dropped).toEqual([]);
+  // The next turn did not start and its drop frame was missed: the text comes back.
+  act(() =>
+    result.current.adopt({ chat: { status: 'active' }, messages: [], pending: [] }, { ended })
+  );
+  expect(result.current.items).toEqual([]);
+  expect(result.current.dropped).toEqual([
+    { id: 'steer-1', text: 'Use the 2025 numbers', reason: null }
+  ]);
+});
+
+test('a next turn that runs with the message as its question settles it', async () => {
+  const { result } = renderHook(() => useRunSteering({ chatId: 'chat-1' }));
+  sendHumanEvent.mockResolvedValue({ id: 'steer-1' });
+  await act(async () => {
+    await result.current.send(RUN, 'Use the 2025 numbers');
+  });
+  act(() =>
+    result.current.adopt(
+      {
+        chat: { status: 'running', activeRunId: 'run-2' },
+        messages: [{ role: 'user', clientMessageId: 'steer-1', content: 'Use the 2025 numbers' }],
+        pending: []
+      },
+      { ended: { runId: RUN, reason: null } }
+    )
+  );
+  expect(result.current.items).toEqual([]);
+  expect(result.current.dropped).toEqual([]);
+});
+
 describe('goneAfterEnd after an answer that ended on its own', () => {
   const { goneAfterEnd } = require('../../../client/src/features/chat/hooks/useRunSteering');
   const item = (id, kind) => ({ id, runId: RUN, kind, text: `text of ${id}` });
