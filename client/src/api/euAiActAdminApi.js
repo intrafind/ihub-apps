@@ -5,8 +5,8 @@ import { makeAdminApiCall } from './adminApi';
 
 /**
  * Calls of the EU AI Act overview page. Thin wrappers over `makeAdminApiCall`;
- * the key and detector endpoints belong to the text watermark feature, the
- * verification endpoint to provenance.
+ * the detector endpoints belong to the text watermark feature, the verification
+ * endpoint to provenance. iHub holds no watermark key, so there is no key endpoint.
  */
 
 /** The configuration check (`refresh` probes the detectors again). */
@@ -17,52 +17,11 @@ export async function fetchEuAiActStatus({ refresh = false } = {}) {
   return response.data;
 }
 
-/** @returns {Promise<{items: Object[]}>} Keys without key material. */
-export async function fetchWatermarkKeys() {
-  const response = await makeAdminApiCall('/admin/eu-ai-act/watermark-keys');
-  return response.data;
-}
-
-/** Generate a key (no `key`) or add an own one; the answer carries the key once. */
-export async function createWatermarkKey({ key, label } = {}) {
-  const body = {};
-  if (key) body.key = key;
-  if (label) body.label = label;
-  const response = await makeAdminApiCall('/admin/eu-ai-act/watermark-keys', {
-    method: 'POST',
-    body
-  });
-  return response.data;
-}
-
-/** Show a stored key (audited by the server). */
-export async function revealWatermarkKey(keyId) {
-  const response = await makeAdminApiCall(
-    `/admin/eu-ai-act/watermark-keys/${encodeURIComponent(keyId)}/_reveal`,
-    { method: 'POST' }
-  );
-  return response.data;
-}
-
 /**
- * Make a retired key the active one (rollback). The answer is the item, never the
- * key value. Already active answers 200 too (nothing changes); unknown is 404.
+ * @returns {Promise<{items: Array<{modelId: string, detectorApi: 'model'|'gateway',
+ *   detectorUrl: string|null, sendsModelKey: boolean, urlPolicyOk: boolean,
+ *   urlPolicyProblem?: string}>}>} Static detector settings per "ihub" model.
  */
-export async function activateWatermarkKey(keyId) {
-  const response = await makeAdminApiCall(
-    `/admin/eu-ai-act/watermark-keys/${encodeURIComponent(keyId)}/_activate`,
-    { method: 'POST' }
-  );
-  return response.data;
-}
-
-export async function deleteWatermarkKey(keyId) {
-  await makeAdminApiCall(`/admin/eu-ai-act/watermark-keys/${encodeURIComponent(keyId)}`, {
-    method: 'DELETE'
-  });
-}
-
-/** @returns {Promise<{items: Object[]}>} Static detector settings per "ihub" model. */
 export async function fetchWatermarkDetectors() {
   const response = await makeAdminApiCall('/admin/eu-ai-act/watermark-detectors');
   return response.data;
