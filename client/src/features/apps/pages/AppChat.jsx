@@ -1248,6 +1248,7 @@ function AppChat({
   // server's word that this person may send into the chat's running answer.
   const steeringEnabled = featureFlags.isEnabled('steering', false);
   const adoptSteering = steering.adopt;
+  const steeringRevision = steering.revision;
   const refreshSteering = steering.refresh;
   const { show: showToast } = useToasts();
   // A chat started here is read once its first turn runs, for `maySteer`. A
@@ -1269,11 +1270,11 @@ function AppChat({
     };
   }, [steeringEnabled, runningRunId, steering.maySteer, refreshSteering]);
 
-  // The chat on screen, for work that outlives the render it started in.
+  // The chat on screen, for work that outlives the render it started in. Set
+  // while rendering: a read that resolves between the render of a switch and
+  // its effects already sees the chat switched to.
   const currentChatIdRef = useRef(chatId);
-  useEffect(() => {
-    currentChatIdRef.current = chatId;
-  }, [chatId]);
+  currentChatIdRef.current = chatId;
 
   // The chat the last hydration attempt was for.
   const chatHydratedRef = useRef(null);
@@ -1315,6 +1316,8 @@ function AppChat({
     // the chat left) leaves the attempt ref as it was: the chat on screen is
     // compared too, so the answer for the chat left is never taken for it.
     const owns = () => chatHydratedRef.current === attempt && currentChatIdRef.current === attempt;
+    // What the steering strip lists while the read is out stays.
+    const steeringSince = steeringRevision?.() ?? null;
     void (async () => {
       try {
         const result = await fetchChat(chatId);
@@ -1329,7 +1332,7 @@ function AppChat({
           result?.chat?.status === 'running' ? result.chat.activeRunId || null : null;
         loadServerMessages(storedMessages, { preserveLocal: true, activeRunId: runningNow });
         // Whether this person may send into a running answer, and what waits for it.
-        adoptSteering(result);
+        adoptSteering(result, { since: steeringSince });
         // `modelId` lives on the chat document rather than inside `settings`,
         // so it is folded in here; `useAppSettings` still checks the app
         // allows it before selecting it.
@@ -1416,7 +1419,15 @@ function AppChat({
     })();
 
     return undefined;
-  }, [app, chatId, messages.length, loadServerMessages, finishHydration, adoptSteering]);
+  }, [
+    app,
+    chatId,
+    messages.length,
+    loadServerMessages,
+    finishHydration,
+    adoptSteering,
+    steeringRevision
+  ]);
 
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless

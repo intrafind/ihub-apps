@@ -245,3 +245,46 @@ test('what a removal says belongs to the chat it was removed in', async () => {
   expect(mockShowToast).not.toHaveBeenCalled();
   expect(mockAnnounce).not.toHaveBeenCalled();
 });
+
+test('a read taken by the caller with the revision from when it began keeps what was listed meanwhile', async () => {
+  const { result } = renderHook(() => useRunSteering({ chatId: 'chat-1' }));
+  const since = result.current.revision();
+  sendHumanEvent.mockResolvedValue({ id: 'steer-1' });
+  await act(async () => {
+    await result.current.send(RUN, 'Use the 2025 numbers');
+  });
+  const body = { chat: { status: 'running', activeRunId: RUN }, messages: [], pending: [] };
+  act(() => result.current.adopt(body, { since }));
+  expect(result.current.items.map(item => item.id)).toEqual(['steer-1']);
+  act(() => result.current.adopt(body, { since: result.current.revision() }));
+  expect(result.current.items).toEqual([]);
+});
+
+describe('goneAfterEnd after an answer that ended on its own', () => {
+  const { goneAfterEnd } = require('../../../client/src/features/chat/hooks/useRunSteering');
+  const item = (id, kind) => ({ id, runId: RUN, kind, text: `text of ${id}` });
+
+  test('only the steers joined into the stored question count as sent', () => {
+    // The question was made of a and b; c was sent after this answer and d
+    // after c: they were never asked.
+    const items = [
+      item('a', 'steer'),
+      item('b', 'steer'),
+      item('c', 'send_after'),
+      item('d', 'steer')
+    ];
+    const readModel = {
+      chat: { status: 'active' },
+      messages: [{ role: 'user', clientMessageId: 'a', content: 'text of a\n\ntext of b' }]
+    };
+    const result = goneAfterEnd({
+      items,
+      listed: [],
+      readModel,
+      ended: { runId: RUN, reason: null },
+      settled: new Set()
+    });
+    expect(result.gone).toEqual(['a', 'b', 'c', 'd']);
+    expect(result.notDelivered.map(entry => entry.id)).toEqual(['c', 'd']);
+  });
+});

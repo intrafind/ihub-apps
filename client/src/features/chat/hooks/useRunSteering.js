@@ -130,9 +130,16 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
           )
           .map(message => message.clientMessageId)
       );
-      const steerQuestion = lost.some(item => item.kind === 'steer' && asQuestion.has(item.id));
-      delivered = item =>
-        read.has(item.id) || asQuestion.has(item.id) || (item.kind === 'steer' && steerQuestion);
+      // A steer that heads a question takes the steers sent after it along, up
+      // to the next message sent with "after this answer".
+      const joined = new Set();
+      let joining = false;
+      for (const item of lost) {
+        if (asQuestion.has(item.id)) joining = item.kind === 'steer';
+        else if (item.kind !== 'steer') joining = false;
+        if (joining) joined.add(item.id);
+      }
+      delivered = item => read.has(item.id) || asQuestion.has(item.id) || joined.has(item.id);
     }
   }
   return {
@@ -670,6 +677,15 @@ function useRunSteering({ chatId }) {
     setDropped(list => [...list, { id, text, reason: 'not_sent' }]);
   }, []);
 
+  /**
+   * The revision of the list now: a caller that reads the chat itself passes it
+   * to {@link adopt} as `since`, so its read never takes off what was listed
+   * while it was out.
+   *
+   * @returns {number}
+   */
+  const revision = useCallback(() => revisionRef.current, []);
+
   /** Close the notice of a message that was not delivered. */
   const dismissDropped = useCallback(id => {
     setDropped(list => list.filter(entry => entry.id !== id));
@@ -689,6 +705,7 @@ function useRunSteering({ chatId }) {
       hasWaitingFor,
       checkAfterEnd,
       giveBack,
+      revision,
       dismissDropped
     }),
     [
@@ -703,6 +720,7 @@ function useRunSteering({ chatId }) {
       hasWaitingFor,
       checkAfterEnd,
       giveBack,
+      revision,
       dismissDropped
     ]
   );

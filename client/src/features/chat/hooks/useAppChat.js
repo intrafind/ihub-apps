@@ -921,13 +921,15 @@ function useAppChat({
   const verifyFollowedTurn = useCallback(
     async runId => {
       let body = null;
+      // What was listed while the read was out stays (see `useRunSteering.adopt`).
+      const since = steeringRef.current.revision?.() ?? null;
       try {
         body = await fetchChat(chatId);
       } catch {
         return;
       }
       if (currentChatIdRef.current !== chatId || reattachedRunRef.current?.runId !== runId) return;
-      steeringRef.current.adopt(body);
+      steeringRef.current.adopt(body, { since });
       // The chat read decides: a resumed stream of a turn that ended in the
       // meantime may carry its start (replayed) and never its end.
       const running = body?.chat?.status === 'running' && body.chat.activeRunId === runId;
