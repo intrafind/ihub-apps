@@ -67,7 +67,7 @@ import {
   chatTurnSettings,
   normalizeChatVariables
 } from './ChatRepository.js';
-import { prepareChatApproval } from './chatToolApproval.js';
+import { chatApprovalState, prepareChatApproval } from './chatToolApproval.js';
 import { closeSteering, dropSteers, steerMessage } from '../loop/steering.js';
 import {
   isUnresolvedUserAppId,
@@ -860,31 +860,30 @@ function withoutFiles(history, ids) {
 /**
  * The stored history without the messages read at a step that the turn's
  * continuation puts back from its stored transcript: the transcript of a paused
- * run (an approval) holds every message the run read, and the transcript of a
- * resume after a connect holds those its step read. Kept in the history as
- * well, the model would read each twice, the first copy before the tool calls
- * it came after.
+ * run (an approval) and the transcript of a resume after a connect hold the
+ * messages their steps read (`_steerId`). Kept in the history as well, the
+ * model would read each twice, the first copy before the tool calls it came
+ * after. Only those the transcript holds are left out: a transcript bounded to
+ * the call's own step no longer has the messages read before it, and these stay
+ * in the history, read once.
  *
  * @param {Array<Object>} history
  * @param {Object} draft
  * @returns {Array<Object>}
  */
 function withoutReplayedSteers(history, draft) {
-  const pausedRunId = draft.approvals?.pausedTurn?.runId || null;
-  const transcript = draft.connectResume?.record?.transcript;
+  const transcripts = [
+    draft.approvals?.pausedTurn ? chatApprovalState(draft.access?.chat).pending?.transcript : null,
+    draft.connectResume?.record?.transcript
+  ];
   const replayedIds = new Set(
-    (Array.isArray(transcript) ? transcript : [])
+    transcripts
+      .flatMap(transcript => (Array.isArray(transcript) ? transcript : []))
       .map(message => message?._steerId)
       .filter(id => typeof id === 'string')
   );
-  if (!pausedRunId && replayedIds.size === 0) return history;
-  return history.filter(
-    entry =>
-      !(
-        entry?.steer === true &&
-        ((pausedRunId && entry.runId === pausedRunId) || replayedIds.has(entry.steerId))
-      )
-  );
+  if (replayedIds.size === 0) return history;
+  return history.filter(entry => !(entry?.steer === true && replayedIds.has(entry.steerId)));
 }
 
 /**

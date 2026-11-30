@@ -889,6 +889,50 @@ test('an approved call continues the paused answer with a message it read once, 
   assert.equal(messages[at - 1].role, 'tool', 'read after the result of the step before it');
 });
 
+test('a message read before the step a bounded transcript keeps is read once, from the history', async t => {
+  const chatId = crypto.randomUUID();
+  const marked = `${STEER_MARKER} Mid-run instruction from the person running this task: Use EUR`;
+  const model = script(
+    t,
+    [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'R-1' } }]),
+      turn.toolCalls([{ name: 'file_record', args: { key: 'R-1' } }]),
+      turn.text('Filed, in EUR.')
+    ],
+    {
+      onRequest: async () => {
+        if (model.calls === 1) await sendNow(chatId, { id: 'steer-a', message: 'Use EUR' });
+      }
+    }
+  );
+  await chatTurn(chatId, { overrides: { toolApprovalCapable: true } });
+  const repository = getChatRepository();
+  const { grants, pending } = chatApprovalState(await repository.getChat(chatId));
+  // A transcript too large to keep whole keeps only the call's own step
+  // (`pausedTurnTranscript`): the message read before it is not in it.
+  const callAt = pending.transcript.findLastIndex(m => Array.isArray(m.tool_calls));
+  const bounded = pending.transcript.slice(callAt);
+  assert.ok(!bounded.some(m => m._steerId === 'steer-a'));
+  await repository.updateChat(chatId, {
+    toolApproval: { grants, pending: { ...pending, transcript: bounded } }
+  });
+
+  await chatTurn(chatId, {
+    overrides: {
+      toolApprovalCapable: true,
+      messageId: 'msg-2',
+      message: {
+        role: 'user',
+        content: '',
+        messageId: 'msg-2',
+        approvalResponse: { interactionId: pending.interactionId, decision: 'approve' }
+      }
+    }
+  });
+  const users = userText(model.requests[2]);
+  assert.equal(users.filter(text => text === marked).length, 1, JSON.stringify(users));
+});
+
 test('a next turn whose @workflow mention is refused lets go of the chat and gives the text back', async t => {
   const chatId = crypto.randomUUID();
   // Runnable from chat and permitted, but not one of the app's workflows: refused.
