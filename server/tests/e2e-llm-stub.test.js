@@ -565,6 +565,79 @@ describe('e2e model stub', () => {
         'E2E script two-step: step 2'
       );
     });
+
+    test('hold-then-call holds one call of the named tool until its key is released', () => {
+      const message =
+        'e2e-script:hold-then-call hold=k-1 tool=ask_user args={"question":"Which year?"}';
+      const plan = planFor({ messages: [user(message)] });
+      assert.equal(plan.hangKey, 'k-1');
+      assert.equal(plan.toolCalls.length, 1);
+      assert.equal(plan.toolCalls[0].name, 'ask_user');
+      assert.deepEqual(JSON.parse(plan.toolCalls[0].arguments), { question: 'Which year?' });
+      assert.match(
+        planFor({ messages: [user('e2e-script:hold-then-call hold=k-2 args={broken')] }).content,
+        /needs hold=<key> tool=<name> args=<json>/
+      );
+    });
+  });
+
+  describe('a script past a message the person sent into the running answer', () => {
+    const toolMessage = (id, name) => ({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id, type: 'function', function: { name, arguments: '{}' } }]
+    });
+    const result = id => ({ role: 'tool', tool_call_id: id, content: 'ok' });
+    const steer = text =>
+      user(`[steer] Mid-run instruction from the person running this task: ${text}`);
+    const question = 'e2e-script:steer-two-steps hold=k-3 tool=e2e_counter_read args={"key":"k-3"}';
+
+    test('steer-two-steps holds the call, calls it again after the message, then answers', () => {
+      const first = planFor({ messages: [user(question)] });
+      assert.equal(first.hangKey, 'k-3');
+      assert.equal(first.toolCalls[0].name, 'e2e_counter_read');
+
+      const second = planFor({
+        messages: [
+          user(question),
+          toolMessage('c1', 'e2e_counter_read'),
+          result('c1'),
+          steer('Use 2025')
+        ]
+      });
+      assert.equal(second.hangKey, undefined);
+      assert.equal(second.toolCalls.length, 1);
+      assert.deepEqual(JSON.parse(second.toolCalls[0].arguments), { key: 'k-3' });
+
+      const third = planFor({
+        messages: [
+          user(question),
+          toolMessage('c1', 'e2e_counter_read'),
+          result('c1'),
+          steer('Use 2025'),
+          toolMessage('c2', 'e2e_counter_read'),
+          result('c2')
+        ]
+      });
+      assert.equal(third.content, 'E2E script steer-two-steps: done');
+    });
+
+    test('any other script answers such a message with the default reply', () => {
+      const held = 'e2e-script:hold-then-call hold=k-4 tool=e2e_counter_read args={}';
+      assert.equal(
+        planFor({
+          messages: [user(held), toolMessage('c1', 'e2e_counter_read'), result('c1'), steer('x')]
+        }),
+        null
+      );
+      // A plain message after the script is not a message sent into the answer.
+      assert.equal(
+        planFor({
+          messages: [user(question), assistant('x'), user('Use 2025')]
+        }),
+        null
+      );
+    });
   });
 
   describe('what the stub was sent', () => {

@@ -1,5 +1,15 @@
 # Fixes — Unreleased
 
+## Website Corpus: Starting a Corpus Counts as a Change
+
+Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
+and, to make room, removes the user's corpora past their retention time and the oldest beyond the
+per-user limit. It is now declared a write: where an approval mode asks for writes, users confirm
+the discovery before it runs, and it never runs side by side with other tool calls. An admin who
+wants it unconfirmed can set the action back to read under **Admin → Integrations**. An
+installation with a tool approval setting lists the action as changed until an admin marks it
+reviewed.
+
 ## App Conversation: Typing No Longer Jumps into the Test Chat
 
 When an app opened under **Edit with → Conversation**, the test chat beside it took the keyboard
@@ -122,3 +132,20 @@ expected." after five minutes, "A server error occurred. Please try again later.
   every language.
 
 No action is needed after the upgrade.
+
+## A Question or Approval Card No Longer Takes the Focus While You Type
+
+When the assistant asked a question or asked for approval of a tool call while you were typing
+somewhere else, for example in the app search (Ctrl+K), the card moved the keyboard focus to itself
+and the next keys landed in the card. At the end of an answer the chat input also took the focus
+back from wherever it was.
+
+- A card that appears while you type, or right after you pressed a key or clicked, leaves the focus
+  where it is. A screen reader announces it instead ("Approval needed: …", "The assistant asks:
+  …"). When you are not typing, the card takes the focus as before.
+- Enter in the chat input never answers a card.
+- At the end of an answer the chat input takes the focus back only when nothing else has it.
+- The question card is part of the chat, not a dialog: Tab moves on past its last control instead
+  of going round inside the card.
+- The notice of a scheduled run that waits for your approval stays until you close it; the other
+  notices still close by themselves after 12 seconds.

@@ -296,6 +296,34 @@ export const featureRegistry = [
     category: 'platform',
     // Off until measured (rollout phase 5 turns it on).
     default: false
+  },
+  {
+    id: 'parallelToolCalls',
+    name: {
+      en: 'Read-only tool calls side by side',
+      de: 'Lesende Tool-Aufrufe nebeneinander'
+    },
+    description: {
+      en: 'When a model asks for several tool calls in one step and all of them only read (a search, a page read, a document lookup), a chat runs up to four of them at the same time instead of one after the other. A call that changes something, asks a question or needs an approval still runs alone. A model can be excluded in its settings',
+      de: 'Fordert ein Modell in einem Schritt mehrere Tool-Aufrufe an, die alle nur lesen (eine Suche, das Lesen einer Seite, das Nachschlagen in Dokumenten), führt ein Chat bis zu vier davon gleichzeitig aus statt nacheinander. Ein Aufruf, der etwas ändert, eine Frage stellt oder eine Freigabe braucht, läuft weiterhin allein. Ein Modell kann in seinen Einstellungen ausgenommen werden'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'steering',
+    name: {
+      en: 'Messages while iHub is working',
+      de: 'Nachrichten während der Antwort'
+    },
+    description: {
+      en: 'While an answer is being written, the person it is written for can send a message into it: iHub reads it at its next step, or sends it as the next message once the answer is done. A message that waits can be removed until iHub has read it. The chat page offers it in its input (Stop and Send are then two buttons); the Outlook add-in and the browser extension do not',
+      de: 'Während eine Antwort geschrieben wird, kann die Person, für die sie geschrieben wird, eine Nachricht hineinschicken: iHub liest sie beim nächsten Schritt oder sendet sie als nächste Nachricht, sobald die Antwort fertig ist. Eine wartende Nachricht kann entfernt werden, bis iHub sie gelesen hat. Die Chat-Seite bietet dies in ihrer Eingabe an (Stoppen und Senden sind dann zwei Schaltflächen); das Outlook-Add-in und die Browser-Erweiterung nicht'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
   }
 ];
 

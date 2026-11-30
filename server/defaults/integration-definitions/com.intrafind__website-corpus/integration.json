@@ -115,7 +115,7 @@
         "en": "Read a website's sitemaps and start a corpus: how many pages, in which sections. Returns a corpusId for the other steps.",
         "de": "Die Sitemaps einer Website lesen und einen Korpus anlegen: wie viele Seiten, in welchen Bereichen. Liefert eine corpusId für die anderen Schritte."
       },
-      "sideEffect": "read",
+      "sideEffect": "write",
       "dataFlow": "external",
       "guidance": {
         "en": "Start here. Ask the user for the site, the scope (for example only /de/) and whether they may crawl it. Show the section counts and compare them with the site before crawling; a sitemap that looks too small means the corpus will have holes.",

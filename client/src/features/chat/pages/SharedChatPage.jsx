@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ChatMessageList from '../components/ChatMessageList';
+import { AnnouncerProvider } from '../../../shared/announce/AnnouncerProvider';
 import { ArtifactFetchContext } from '../contexts/ArtifactFetchContext';
 import { ArtifactProvenanceFetchContext } from '../contexts/ArtifactProvenanceFetchContext';
-import { transformStoredMessage } from '../hooks/useChatMessages';
+import { transformStoredMessages } from '../hooks/useChatMessages';
 import {
   downloadSharedArtifactsZip,
   fetchSharedArtifact,
@@ -36,15 +37,16 @@ const DEFAULT_APP_ICON = 'chat-bubble';
 
 /**
  * The snapshot messages as the chat bubbles render them: the mapping a reopened
- * chat uses. A user turn's attachments come out as the same views, each also
- * saying whether this viewer may open the file (`shared`), so the share and the
- * owner's chat show a file the same way.
+ * chat uses (a message sent while an answer was written is drawn inside it). A
+ * user turn's attachments come out as the same views, each also saying whether
+ * this viewer may open the file (`shared`), so the share and the owner's chat
+ * show a file the same way.
  *
  * @param {Object[]} messages - Snapshot messages from the share.
  * @returns {Object[]}
  */
 function toViewerMessages(messages) {
-  return (messages || []).map(stored => transformStoredMessage(stored));
+  return transformStoredMessages(messages);
 }
 
 function formatBytes(bytes) {
@@ -523,15 +525,18 @@ export default function SharedChatPage() {
               <ArtifactFetchContext.Provider value={fetchArtifact}>
                 <ArtifactProvenanceFetchContext.Provider value={fetchArtifactProvenance}>
                   <div className="flex-1 flex flex-col min-h-0">
-                    <ChatMessageList
-                      messages={messages}
-                      editable={false}
-                      readOnly
-                      appId={share.appId || undefined}
-                      chatId={share.id}
-                      app={null}
-                      models={[]}
-                    />
+                    {/* Outside the app shell: the page's own live region. */}
+                    <AnnouncerProvider>
+                      <ChatMessageList
+                        messages={messages}
+                        editable={false}
+                        readOnly
+                        appId={share.appId || undefined}
+                        chatId={share.id}
+                        app={null}
+                        models={[]}
+                      />
+                    </AnnouncerProvider>
                   </div>
                 </ArtifactProvenanceFetchContext.Provider>
               </ArtifactFetchContext.Provider>
