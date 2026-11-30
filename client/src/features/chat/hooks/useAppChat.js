@@ -273,6 +273,18 @@ function useAppChat({
   // `rereadStoredChat`, declared below the event handler that needs it.
   const rereadStoredChatRef = useRef(null);
   useEffect(() => () => clearTimeout(followTimerRef.current), []);
+  // Counts each turn this page sends and each Stop: a follow of an earlier
+  // turn (its re-attach, the read that checks it) that started before one is
+  // no longer this surface's and changes nothing.
+  const takeoverCountRef = useRef(0);
+  /** A new turn or a Stop takes the stream: no earlier turn is followed any more. */
+  const takeOverStream = useCallback(() => {
+    takeoverCountRef.current += 1;
+    nextTurnRef.current = null;
+    followCheckRef.current = null;
+    clearTimeout(followTimerRef.current);
+    followTimerRef.current = null;
+  }, []);
 
   // Refs to keep mutable values between renders without relying on window
   const lastMessageIdRef = useRef(null);
@@ -923,12 +935,20 @@ function useAppChat({
       let body = null;
       // What was listed while the read was out stays (see `useRunSteering.adopt`).
       const since = steeringRef.current.revision?.() ?? null;
+      const takeovers = takeoverCountRef.current;
       try {
         body = await fetchChat(chatId);
       } catch {
         return;
       }
-      if (currentChatIdRef.current !== chatId || reattachedRunRef.current?.runId !== runId) return;
+      // A turn sent or a Stop since: the stream is no longer the followed run's.
+      if (
+        currentChatIdRef.current !== chatId ||
+        takeoverCountRef.current !== takeovers ||
+        reattachedRunRef.current?.runId !== runId
+      ) {
+        return;
+      }
       steeringRef.current.adopt(body, { since });
       // The chat read decides: a resumed stream of a turn that ended in the
       // meantime may carry its start (replayed) and never its end.
@@ -1278,8 +1298,10 @@ function useAppChat({
       const settled = await fetchChat(chatId);
       if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
       // A turn sent while the read was out may not be in it: replacing would
-      // take it off the screen while its stream goes on. What is drawn stays.
-      if (messagesRef.current.some(message => !before.has(message.id))) return;
+      // take it off the screen while its stream goes on. A message deleted
+      // meanwhile is still stored: replacing would bring it back. What is drawn stays.
+      const now = messagesRef.current;
+      if (now.length !== before.size || now.some(message => !before.has(message.id))) return;
       loadServerMessages(settled.messages);
       invalidateChatsCache();
     } catch (err) {
@@ -1445,6 +1467,7 @@ function useAppChat({
         // Detach only: the server supersedes a turn still running on this chat
         // when the new message arrives, and says so in what it records.
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
         // The run of an earlier turn is not the one to send into: this turn's
         // `run/started` names its own.
@@ -1525,6 +1548,7 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       addUserMessage,
       addAssistantMessage,
       getMessagesForApi,
@@ -1654,17 +1678,14 @@ function useAppChat({
       markRunningRun(null);
       // A next turn this page was about to follow is not followed any more: Stop
       // ends what runs here, and a re-attach to it would draw it running again.
-      nextTurnRef.current = null;
-      followCheckRef.current = null;
-      clearTimeout(followTimerRef.current);
-      followTimerRef.current = null;
+      takeOverStream();
 
       // Reset the cancellation flag after a short delay to allow cleanup to complete
       setTimeout(() => {
         isCancellingRef.current = false;
       }, 100);
     },
-    [stopEventSource, appendToAssistantMessage, t, markRunningRun]
+    [stopEventSource, appendToAssistantMessage, t, markRunningRun, takeOverStream]
   );
 
   /**
@@ -1738,6 +1759,7 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
 
         const exchangeId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -1803,6 +1825,7 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       updateAssistantMessage,
       addUserMessage,
       addAssistantMessage,
@@ -1859,6 +1882,7 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
         // The run of an earlier turn is not the one to send into: this turn's
         // `run/started` names its own.
@@ -1896,6 +1920,7 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       updateAssistantMessage,
       addUserMessage,
       addAssistantMessage,
@@ -1927,6 +1952,7 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
         // The run of an earlier turn is not the one to send into: this turn's
         // `run/started` names its own.
@@ -1960,6 +1986,7 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       addAssistantMessage,
       getMessagesForApi,
       initEventSource,
@@ -2028,9 +2055,13 @@ function useAppChat({
       // Still the chat this replay was started for? The chat switch itself has
       // already reset the stream state and the busy flag for the new chat.
       // A Stop pressed while it waits on the ledger cancels it as well.
+      // A turn sent while it waits takes the stream as well.
       const stopsAtStart = stopCountRef.current;
+      const takeoversAtStart = takeoverCountRef.current;
       const stillCurrent = () =>
-        currentChatIdRef.current === chatId && stopCountRef.current === stopsAtStart;
+        currentChatIdRef.current === chatId &&
+        stopCountRef.current === stopsAtStart &&
+        takeoverCountRef.current === takeoversAtStart;
 
       let ended = false;
       let pausedAgain = false;
