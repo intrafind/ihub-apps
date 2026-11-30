@@ -457,3 +457,15 @@ answer goes on. The feature is a preview and off by default: turn it on under
 - The Outlook add-in and the browser extension keep one button that stops the answer.
 - A message that waits is held in the memory of the server that writes the answer and is lost if
   that server restarts.
+
+## NTLM: The Log Names Why the Domain Controller Refused a Sign-In
+
+When the domain controller refuses a Windows sign-in, the server log now says why. Before, every
+refusal looked the same, whether the password was wrong or the domain controller's LDAP hardening
+blocked it.
+
+- The `NTLM Auth: 403 Forbidden from express-ntlm` entry carries `ldapResultCode`, `adErrorCode`
+  and a hint for the cause, for example `80090346` (LDAP channel binding), `8009030c` (logon
+  denied, such as NTLM blocked or a Protected Users account), `52e` (wrong password) or `775`
+  (account locked out).
+- The domain controller's full error text is not logged.
