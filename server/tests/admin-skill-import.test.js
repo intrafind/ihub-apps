@@ -152,6 +152,34 @@ describe('POST /api/admin/skills/_import', () => {
     assert.match(res.body.detail, /exactly one top-level skill directory/);
   });
 
+  it('answers 400 for an entry whose name climbs out of the archive', async () => {
+    // JSZip drops the `..` when it loads the zip and would report `evil/SKILL.md`.
+    const zip = await zipOf({ '../../evil/SKILL.md': skillMd('evil') });
+    const res = await postZip(zip).expect(400);
+    assert.match(res.body.detail, /path outside the skill directory/);
+    assert.equal(fsSync.existsSync(path.join(skillsDir, 'evil')), false);
+    assert.equal(fsSync.existsSync(path.join(contentsDir, 'evil')), false);
+  });
+
+  it('answers 413 for a small zip that unpacks to more than 50 MB', async () => {
+    const zip = new JSZip();
+    zip.file('bomb/SKILL.md', skillMd('bomb'));
+    zip.file('bomb/references/zeros.bin', Buffer.alloc(60 * 1024 * 1024));
+    const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    assert.ok(buffer.length < 1024 * 1024, 'the upload itself is small');
+
+    const res = await postZip(buffer).expect(413);
+    assert.equal(res.body.code, 'PAYLOAD_TOO_LARGE');
+    assert.equal(fsSync.existsSync(path.join(skillsDir, 'bomb')), false);
+  });
+
+  it('answers 400 for a zip with more than 1000 entries', async () => {
+    const files = { 'many/SKILL.md': skillMd('many') };
+    for (let i = 0; i < 1000; i++) files[`many/references/${i}.txt`] = 'x';
+    const res = await postZip(await zipOf(files)).expect(400);
+    assert.match(res.body.detail, /more than 1000 entries/);
+  });
+
   it('answers 413 for an upload over 10 MB', async () => {
     const res = await postZip(Buffer.alloc(10 * 1024 * 1024 + 1)).expect(413);
     assert.equal(res.body.code, 'PAYLOAD_TOO_LARGE');

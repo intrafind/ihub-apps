@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomUUID } from 'node:crypto';
 import { promises as fs, existsSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
@@ -61,6 +62,9 @@ const skillSettingsBodySchema = z
   .strict();
 
 const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
+/** What a skill zip may unpack to: a small upload can expand to gigabytes. */
+const MAX_SKILL_EXPANDED_SIZE = 50 * 1024 * 1024; // 50 MB in all entries together
+const MAX_SKILL_ZIP_ENTRIES = 1000;
 
 const skillUpload = multer({
   storage: multer.memoryStorage(),
@@ -100,8 +104,68 @@ function isArchiverMetadata(entryPath) {
 }
 
 /**
+ * Whether a zip entry's name, as written in the archive, climbs out of the
+ * extraction directory. JSZip drops `..` segments when it loads an archive, so
+ * the name it reports would pass the containment check; the original is in
+ * `unsafeOriginalName`.
+ * @param {string} originalName - Entry name as stored in the zip
+ * @returns {boolean}
+ */
+function escapesArchiveRoot(originalName) {
+  const name = originalName.replaceAll('\\', '/');
+  return name.startsWith('/') || /^[a-z]:/i.test(name) || name.split('/').includes('..');
+}
+
+/**
+ * Reads one zip entry, decompressing it chunk by chunk, and stops as soon as
+ * it exceeds `budget` bytes, before the whole entry is held in memory.
+ * @param {Object} zipEntry - JSZip entry
+ * @param {number} budget - Bytes the entry may unpack to
+ * @returns {Promise<Buffer>}
+ */
+function readEntryWithin(zipEntry, budget) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    const stream = zipEntry.internalStream('nodebuffer');
+    stream
+      .on('data', chunk => {
+        if (settled) return;
+        size += chunk.length;
+        if (size > budget) {
+          settled = true;
+          stream.pause();
+          reject(
+            new ServiceError(
+              'PAYLOAD_TOO_LARGE',
+              `Skill zip must not unpack to more than ${MAX_SKILL_EXPANDED_SIZE / 1024 / 1024} MB`
+            )
+          );
+          return;
+        }
+        chunks.push(chunk);
+      })
+      .on('error', error => {
+        if (settled) return;
+        settled = true;
+        reject(
+          new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', { cause: error })
+        );
+      })
+      .on('end', () => {
+        if (settled) return;
+        settled = true;
+        resolve(Buffer.concat(chunks, size));
+      })
+      .resume();
+  });
+}
+
+/**
  * Safely extract a zip file to a target directory using JSZip.
- * Validates every entry path to prevent zip-slip (path traversal) attacks.
+ * Validates every entry path to prevent zip-slip (path traversal) attacks and
+ * bounds the number of entries and the bytes they unpack to (zip bombs).
  * @param {Buffer} zipBuffer - Raw zip file contents
  * @param {string} targetDir - Directory to extract into
  * @returns {Promise<void>}
@@ -116,7 +180,22 @@ async function safeExtractZip(zipBuffer, targetDir) {
     });
   }
 
-  for (const [relativePath, zipEntry] of Object.entries(zip.files)) {
+  const entries = Object.entries(zip.files);
+  if (entries.length > MAX_SKILL_ZIP_ENTRIES) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      `Skill zip must not contain more than ${MAX_SKILL_ZIP_ENTRIES} entries`
+    );
+  }
+  // Check every name before writing anything.
+  for (const [, zipEntry] of entries) {
+    if (escapesArchiveRoot(zipEntry.unsafeOriginalName ?? zipEntry.name)) {
+      throw new ServiceError('BAD_REQUEST', 'Zip contains a path outside the skill directory.');
+    }
+  }
+
+  let remaining = MAX_SKILL_EXPANDED_SIZE;
+  for (const [relativePath, zipEntry] of entries) {
     if (isArchiverMetadata(relativePath.replaceAll('\\', '/'))) continue;
     const normalised = path.normalize(relativePath).replaceAll('\\', '/');
     const destPath = await resolveAndValidatePath(normalised, targetDir);
@@ -128,7 +207,8 @@ async function safeExtractZip(zipBuffer, targetDir) {
       await fs.mkdir(destPath, { recursive: true });
     } else {
       await fs.mkdir(path.dirname(destPath), { recursive: true });
-      const content = await zipEntry.async('nodebuffer');
+      const content = await readEntryWithin(zipEntry, remaining);
+      remaining -= content.length;
       await fs.writeFile(destPath, content);
     }
   }
@@ -506,7 +586,7 @@ export default function registerAdminSkillsRoutes(app) {
       const overwrite = ['true', true].includes(req.body?.overwrite);
 
       const skillsDir = getSkillsDirectory();
-      const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + Date.now());
+      const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + randomUUID());
 
       try {
         await fs.mkdir(tempDir, { recursive: true });
