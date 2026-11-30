@@ -30,14 +30,35 @@ const FORGET_MESSAGE = 'aiAcknowledgement:forget';
 /** userId → {stamp, expiresAt}, in insertion order (the oldest first). */
 const remembered = new Map();
 
-/** userId → when this worker last forgot them, in insertion order (the oldest first). */
+/**
+ * userId → the {@link readStamp} of this worker's last forget of them, in
+ * insertion order (the oldest first).
+ */
 const forgotten = new Map();
+
+/**
+ * Orders forgets and store reads on this worker. A counter, not a clock: a read
+ * that starts in the same millisecond as a forget is still after it.
+ */
+let sequence = 0;
+
+/**
+ * Stamp taken before reading (or writing) the store; pass it to
+ * {@link rememberAcknowledged}. Each call returns a larger number than every
+ * earlier stamp and forget.
+ *
+ * @returns {number}
+ */
+export function readStamp() {
+  sequence += 1;
+  return sequence;
+}
 
 /** Note that `userId` was forgotten now. */
 function markForgotten(userId) {
   remembered.delete(userId);
   forgotten.delete(userId);
-  forgotten.set(userId, Date.now());
+  forgotten.set(userId, readStamp());
   if (forgotten.size > MAX_ENTRIES) forgotten.delete(forgotten.keys().next().value);
 }
 
@@ -67,15 +88,15 @@ export function isRememberedAcknowledged(userId, settings) {
 
 /**
  * Remember that the user acknowledged under these settings, unless they were
- * forgotten since `readStartedAt`: that "yes" may be from before the removal.
+ * forgotten after `stamp` was taken: that "yes" may be from before the removal.
  *
  * @param {string} userId
  * @param {{requiredVersion: number, resetAt?: string|null}} settings
- * @param {number} readStartedAt - `Date.now()` taken before the store was read
+ * @param {number} stamp - {@link readStamp} taken before the store was read
  *   (or written) that said "yes"
  */
-export function rememberAcknowledged(userId, settings, readStartedAt) {
-  if (forgotten.get(userId) >= readStartedAt) return;
+export function rememberAcknowledged(userId, settings, stamp) {
+  if (forgotten.get(userId) > stamp) return;
   remembered.delete(userId);
   remembered.set(userId, {
     stamp: stampOf(settings),
