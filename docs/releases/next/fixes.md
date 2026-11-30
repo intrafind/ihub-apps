@@ -188,3 +188,17 @@ answer, could show the question without its answer until the chat was opened onc
   complete.
 
 No action is needed after the upgrade.
+
+## Admin → Skills: Importing a Skill as a Zip Works Again
+
+**Import Skill (.zip)** failed for every file, even a correctly built skill, with
+
+> Failed to import skill: No skill file uploaded
+
+The server never read the uploaded file. Imports now install the skill.
+
+- A zip made with macOS Finder's **Compress** is accepted: its `__MACOSX` folder and `.DS_Store`
+  files are left out.
+- Importing a skill that is already installed asks whether to replace it. **Replace** swaps its
+  files for the ones in the zip; files the zip does not carry are removed.
+- Each import is recorded in the audit log.
