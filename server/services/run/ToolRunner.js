@@ -184,8 +184,9 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
     // The upload, for the workflow's input files.
     if (toolContext.fileData) params._fileData = toolContext.fileData;
     // A workflow links its execution back to the chat only when the chat is
-    // stored (see `tools/workflowRunner.js`).
-    if (typeof toolContext.chatStored === 'boolean') params._chatStored = toolContext.chatStored;
+    // stored (see `tools/workflowRunner.js`). Always set, so an argument can
+    // never claim a stored chat the caller did not vouch for.
+    params._chatStored = toolContext.chatStored === true;
   }
   return params;
 }
@@ -256,7 +257,8 @@ export class ToolRunner {
    * @param {Object} [request.toolContext.integrationScopes]
    * @param {Object} [request.toolContext.turnSkills]
    * @param {string} [request.toolContext.clientTimezone]
-   * @param {boolean} [request.toolContext.chatStored] - for workflow tools
+   * @param {boolean} [request.toolContext.chatStored] - for workflow tools; anything but
+   *   `true` is `false`
    * @param {Array} [request.toolContext.fileData] - the upload, for workflow tools
    * @param {boolean} [request.toolContext.passthrough] - a passthrough call (workflow from chat)
    * @param {{admit: Function}} [request.toolContext.pageReads] - the turn's page-read gate

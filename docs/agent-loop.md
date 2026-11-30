@@ -456,6 +456,11 @@ still call `runTool` themselves and get none of these guarantees.
 `server/tests/run/runToolAllowList.json` lists them with their reason and the
 issue that removes them (#3784); `server/tests/run/runToolCallers.test.js`
 fails for any other `runTool(` call outside `server/services/run/`.
+The runner trusts the `approval` its caller states, so
+`server/tests/run/approvalDeciders.test.js` fails for a `toolRunner.execute(`
+call outside `server/services/run/` that states anything but
+`approval: 'refuse'` until `server/tests/run/approvalDeciderAllowList.json`
+lists it with its reason.
 
 | Check (test in `server/tests/run/toolRunner.checks.test.js`) | Before the runner | With the runner |
 | --- | --- | --- |

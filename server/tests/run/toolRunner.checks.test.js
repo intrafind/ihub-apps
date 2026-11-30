@@ -360,6 +360,22 @@ describe('tool runner checks (S10)', () => {
     });
     assert.equal('_chatStored' in plain, false);
     assert.equal('_fileData' in plain, false);
+    // Whether the chat is stored is iHub's to say, never the arguments': a
+    // caller that vouches for no stored chat (MCP, A2A, an app MCP or A2A
+    // runs) gets `false`, whatever a model or a client put in `_chatStored`,
+    // so a workflow never links its execution to a chat that does not exist.
+    for (const toolContext of [
+      { origin: 'mcp', approval: 'caller', argsFrom: 'caller', principal: USER, chatId: 'mcp-1' },
+      { origin: 'subagent', approval: 'seam', principal: USER, chatId: 'agent:x', appConfig: APP }
+    ]) {
+      const forged = buildToolParams({
+        toolId: 'workflow_report',
+        toolDef: { id: 'workflow_report' },
+        args: { input: 'go', _chatStored: true },
+        toolContext
+      });
+      assert.equal(forged._chatStored, false, toolContext.origin);
+    }
     // An unknown timezone is not set: the model's own default may stand.
     assert.equal(
       buildToolParams({
