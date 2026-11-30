@@ -78,7 +78,7 @@ const PUBLISHED = 'app-published';
 const UNPUBLISHED = 'app-unpublished';
 /** Not published, and the feature it requires is switched off. */
 const GATED = 'app-unpublished-gated';
-/** Published; the app of the request builder and group checks. */
+/** Published; the narrow content admin's groups do not grant it. */
 const CALLER = 'app-caller';
 const UNKNOWN = 'app-does-not-exist';
 /** The marker of the unpublished app's texts: never in an answer to someone who may not get it. */

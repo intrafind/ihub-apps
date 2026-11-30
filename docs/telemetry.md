@@ -271,15 +271,14 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
    ├─ chat {model}                           one per model call (CLIENT)
    │  └─ POST                                the provider request (autoInstrumentation)
    ├─ execute_tool {tool}                    one per tool call
-   │  ├─ retrieval {provider}                knowledge search, iFinder, iAssistant (CLIENT)
-   │  │  └─ POST                             the outbound request
-   │  └─ invoke_agent {app.id}               an app called as a tool (ihub.turn.kind=subagent)
+   │  └─ retrieval {provider}                knowledge search, iFinder, iAssistant (CLIENT)
+   │     └─ POST                             the outbound request
    └─ chat {model}                           the next round of the tool loop
 ```
 
 | Span | Where it starts | Notable attributes |
 | --- | --- | --- |
-| `invoke_agent {app.id}` | a chat turn, an app run through the inference API, a scheduled task, an app called as a tool, MCP / A2A app calls | `app.id`, `ihub.turn.kind` (`turn`, `subagent`), `ihub.trigger.type`, `ihub.turn.status`, `user.hash`, `gen_ai.conversation.id` (hashed) |
+| `invoke_agent {app.id}` | a chat turn, an app run through the inference API, a scheduled task, MCP / A2A app calls | `app.id`, `ihub.turn.kind` (`turn`, `subagent`), `ihub.trigger.type`, `ihub.turn.status`, `user.hash`, `gen_ai.conversation.id` (hashed) |
 | `inference {api}` | `/api/inference/v1/chat/completions` (`chat_completions`) and `/responses` | `ihub.inference.target` (`app`, `model`), `ihub.streaming` |
 | `tools/call {tool}` (SERVER) | a tool call to iHub's MCP server | `mcp.method.name`, `gen_ai.tool.name` |
 | `a2a.task {kind}` | an A2A task (`app`, `workflow`) | `ihub.a2a.skill.kind`, `ihub.a2a.skill.id` |
@@ -397,9 +396,8 @@ Turns and tools:
 - `ihub.turns` - counter of turns by `ihub.turn.outcome`: `ok`, `error`, `quota` (usage limit),
   `rate_limited`, `aborted` (the user stopped it), `empty` (no answer, question or result to
   show), `tool_degraded` (it answered, but a tool call failed). Both carry `ihub.surface`,
-  `ihub.client.channel` and `app.id`. An MCP or A2A app call is a turn with surface `api`; an app
-  that another app calls as a tool is part of that turn and is not counted on its own (it keeps
-  its `invoke_agent` span with `ihub.turn.kind=subagent`)
+  `ihub.client.channel` and `app.id`. An MCP or A2A app call is a turn with surface `api` (its
+  `invoke_agent` span carries `ihub.turn.kind=subagent`)
 - `ihub.client.channel` - which client a turn came through: `web`, `office` (the Office add-in in
   Outlook, Word, Excel or PowerPoint; the server cannot tell the host apart), `browser_extension`,
   `teams`, `nextcloud`, `mcp`, `a2a`, `openai_proxy`, or `system` outside a request. Decided from

@@ -321,8 +321,7 @@ answer as for an app that does not exist.
 - If the panel says **Your groups cannot use this app yet**, none of your groups may use the
   app. **Who can use this app** opens the group where you grant access. The panel shows the same
   message when a feature or a connected system the app requires is switched off.
-- Only the chat runs the app. Scheduled tasks, apps used as tools, workflows and the inference
-  API treat it as not existing until it is published.
+- Only the chat runs the app. Scheduled tasks, workflows, the inference API, MCP and A2A treat it as not existing until it is published.
 - A few parts of the chat behave differently than after publishing: read-aloud uses the voices
   of the model, not those set for the app; an export uses the default export settings; an
   `@workflow` mention is refused; and the view of an MCP App tool does not open.

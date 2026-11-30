@@ -8,8 +8,8 @@ type: reference
 
 Every tool-using model turn in the server runs through `AgentLoop`
 (`server/services/loop/AgentLoop.js`): workflow prompt/agent nodes, the
-tool-enabled verifier, chat (`ChatService`), the app-tool gateway of agent runs and the
-MCP `tools/call` surface. There is no second loop: a loop behaviour is
+tool-enabled verifier, chat (`ChatService`) and the headless app runs of the
+MCP `tools/call` and A2A surfaces. There is no second loop: a loop behaviour is
 implemented once, tested once (`server/tests/loop/agentLoop.test.js`) and every
 caller gets it.
 
