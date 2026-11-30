@@ -241,7 +241,7 @@ describe('the shipped definitions as the tool list carries them', () => {
       installed: [],
       security: { blockPrivateIps: true, allowedHosts: [] }
     });
-    configCache.getFeatures = () => ({ skills: false, appAsTool: false, projects: true });
+    configCache.getFeatures = () => ({ skills: false, projects: true });
     loaded = await loadTools('de');
   });
 
@@ -337,22 +337,16 @@ describe('the tools the server builds in code declare their side effect', () => 
     }
   });
 
-  it('a tool that runs a workflow or another app declares nothing and is never a trusted read', () => {
-    const delegating = [
-      { id: 'workflow_review', isWorkflowTool: true, passthrough: true },
-      { id: 'app__specialist', isAppAsTool: true, _appId: 'specialist' }
-    ];
+  it('a tool that runs a workflow declares nothing and is never a trusted read', () => {
+    const delegating = [{ id: 'workflow_review', isWorkflowTool: true, passthrough: true }];
     for (const tool of delegating) {
       const out = stampToolApproval([tool], null, null)[0];
       assert.equal(out.sideEffect, 'unknown', tool.id);
       assert.equal(out.readOnly, undefined, tool.id);
       assert.equal(isTrustedReadOnly(out), false, tool.id);
     }
-    // Neither builder may start to declare a read: what they run can write.
-    for (const [file, mark] of [
-      ['services/tools/appTools.js', 'isWorkflowTool: true'],
-      ['services/chat/appToolsGateway.js', 'isAppAsTool: true']
-    ]) {
+    // The builder may not start to declare a read: what the workflow runs can write.
+    for (const [file, mark] of [['services/tools/appTools.js', 'isWorkflowTool: true']]) {
       const lines = readFileSync(path.join(SERVER_DIR, file), 'utf8').split('\n');
       const at = lines.findIndex(line => line.includes(mark));
       assert.ok(at >= 0, `${file} builds the tool`);

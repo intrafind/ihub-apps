@@ -75,7 +75,7 @@ const NAME = /^[a-z0-9][a-z0-9-]*$/;
  * Describe one golden case.
  *
  * @param {Object} definition
- * @param {string} definition.surface - Lower-case name of the surface (`chat`, `app-as-tool`, ...).
+ * @param {string} definition.surface - Lower-case name of the surface (`chat`, `mcp`, ...).
  * @param {string} definition.name - Lower-case name of the case, unique within the surface.
  * @param {string} definition.title - One sentence: what the case pins.
  * @param {Object|(() => Object)} definition.config - What the config cache holds, see

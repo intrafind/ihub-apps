@@ -23,7 +23,7 @@ import {
 import { ChatRepository } from '../services/chat/ChatRepository.js';
 import { ChatShareRepository } from '../services/chat/ChatShareRepository.js';
 import { sweepChats } from '../services/chat/chatRetention.js';
-import { historyForPrompt } from '../routes/chat/sessionRoutes.js';
+import { historyForPrompt } from '../services/chat/chatTurnStart.js';
 import { renderUserMessage } from '../../shared/promptContext.js';
 
 describe('Durable Chat & Task Files (Slice 1)', () => {

@@ -8,9 +8,8 @@
  * `execute(call, { toolId, toolDef, args, signal, toolContext })` applies the
  * checks every caller had on its own before (see docs/agent-loop.md, "Tool
  * runner"), builds the tool's parameters from the call's arguments and the
- * trusted context, and dispatches: an `app__<id>` call to the app-as-tool
- * gateway, everything else to `runTool` (`services/tools/runTool.js`), which
- * keeps the checks of the tool kinds themselves (skills, system skills,
+ * trusted context, and dispatches the call to `runTool`
+ * (`services/tools/runTool.js`), which keeps the checks of the tool kinds themselves (skills, system skills,
  * workflows, integrations, scripts).
  *
  * What a call is and how it is labelled is decided by `toolDisplayOf`
@@ -34,9 +33,6 @@ import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 
 const COMPONENT = 'ToolRunner';
-
-/** Prefix of the tool an app becomes when another app may call it. */
-const APP_TOOL_PREFIX = 'app__';
 
 /**
  * Prefix of a workflow's tool (`WORKFLOW_TOOL_ID_PREFIX` of `tools/catalog.js`,
@@ -85,7 +81,6 @@ export class ToolCallRefusedError extends Error {
 const RESERVED = new Set(RESERVED_TOOL_CONTEXT_KEYS);
 
 const isWorkflowTool = toolId => String(toolId).startsWith(WORKFLOW_TOOL_ID_PREFIX);
-const isAppTool = toolId => String(toolId).startsWith(APP_TOOL_PREFIX);
 
 /**
  * The tool definition of a workflow an external caller starts by name (the
@@ -120,8 +115,8 @@ function declaredParameters(toolDef) {
  * Arguments an external caller sent (`argsFrom: 'caller'`) lose every
  * reserved key. A model's arguments keep a reserved key only where the
  * tool's own schema declares that parameter (the `runId` of the evidence
- * tools), the tool is neither a workflow nor an app, whose runners read
- * those keys as context, and the call is not a passthrough call: the
+ * tools), the tool is not a workflow, whose runner reads those keys as
+ * context, and the call is not a passthrough call: the
  * passthrough seam never took a `runId` from the model, whatever the tool
  * declared, and keeps every reserved key for iHub.
  *
@@ -135,7 +130,7 @@ function declaredParameters(toolDef) {
  */
 function ownArguments(args, toolDef, toolId, { argsFrom, passthrough }) {
   const declared =
-    argsFrom === 'model' && !passthrough && !isWorkflowTool(toolId) && !isAppTool(toolId)
+    argsFrom === 'model' && !passthrough && !isWorkflowTool(toolId)
       ? declaredParameters(toolDef)
       : new Set();
   const own = {};
@@ -227,12 +222,10 @@ export class ToolRunner {
   /**
    * @param {Object} [options]
    * @param {Function} [options.runTool] - `runTool(toolId, params, options)`; tests inject a stub
-   * @param {Function} [options.invokeAppTool] - the app-as-tool gateway; tests inject a stub
    * @param {Function} [options.getPlatform] - the platform configuration (approval defaults)
    */
-  constructor({ runTool, invokeAppTool, getPlatform } = {}) {
+  constructor({ runTool, getPlatform } = {}) {
     this.runTool = runTool || defaultRunTool;
-    this.invokeAppTool = invokeAppTool || null;
     this.getPlatform = getPlatform || (() => configCache.getPlatform?.() || null);
   }
 
@@ -248,7 +241,7 @@ export class ToolRunner {
    *   without it is refused
    * @param {Object} [request.args] - The call's arguments; repaired from `call` when left out
    * @param {AbortSignal} [request.signal] - The caller's abort signal; reaches integration
-   *   tools and an app run as a tool
+   *   tools
    * @param {Object} request.toolContext - What the caller vouches for:
    * @param {string} request.toolContext.origin - `chat`, `subagent`, `mcp`, `a2a` (logged)
    * @param {'seam'|'refuse'|'caller'} request.toolContext.approval - who decides approval,
@@ -323,8 +316,6 @@ export class ToolRunner {
       ...toolDisplayOf(toolDef)
     });
 
-    if (isAppTool(toolId)) return this._invokeApp(toolId, params, signal);
-
     const options = {};
     if (signal) options.signal = signal;
     if (typeof context.onMcpAppResult === 'function') {
@@ -348,27 +339,6 @@ export class ToolRunner {
     ]);
     return directCallNeedsApproval(toolDef, context.platform ?? this.getPlatform(), {
       getInstallation: installedIntegrationById
-    });
-  }
-
-  /**
-   * An `app__<id>` call: the app-as-tool gateway runs the other app. Its
-   * permission, feature and nesting guards live there. The caller's abort
-   * signal ends the app's run too.
-   *
-   * @private
-   */
-  async _invokeApp(toolId, params, signal) {
-    const invoke = this.invokeAppTool || (await import('../chat/appToolsGateway.js')).invokeAppTool;
-    const { chatId, user, appConfig, language, ...args } = params;
-    return invoke({
-      toolId,
-      args,
-      user,
-      chatId,
-      language,
-      callerAppId: appConfig?.id,
-      ...(signal ? { abortSignal: signal } : {})
     });
   }
 }

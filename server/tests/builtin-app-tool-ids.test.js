@@ -47,7 +47,6 @@ before(async () => {
   });
   configCache.getFeatures = () => ({
     skills: false,
-    appAsTool: false,
     chatPersistence: true,
     scheduledTasks: true
   });

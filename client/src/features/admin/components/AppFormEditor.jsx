@@ -10,7 +10,6 @@ import ToolsConfigSection from './app-form/ToolsConfigSection';
 import IntegrationsConfigSection from './app-form/IntegrationsConfigSection';
 import SkillsConfigSection from './app-form/SkillsConfigSection';
 import WorkflowsConfigSection from './app-form/WorkflowsConfigSection';
-import AppsConfigSection from './app-form/AppsConfigSection';
 import IframeConfigSection from './app-form/IframeConfigSection';
 import RedirectConfigSection from './app-form/RedirectConfigSection';
 import Icon from '../../../shared/components/Icon';
@@ -360,15 +359,6 @@ function AppForm({
                   <WorkflowsConfigSection
                     selectedWorkflows={app.workflows || []}
                     onWorkflowsChange={workflows => handleInputChange('workflows', workflows)}
-                  />
-                )}
-
-                {/* Apps as tools */}
-                {featureFlags.isEnabled('appAsTool', false) && (
-                  <AppsConfigSection
-                    appId={app.id}
-                    selectedApps={app.apps || []}
-                    onAppsChange={apps => handleInputChange('apps', apps)}
                   />
                 )}
 

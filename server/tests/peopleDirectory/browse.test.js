@@ -106,7 +106,7 @@ configCache.getGroups = () => ({
 });
 configCache.getA2aAgents = () => ({ data: { agents: [] } });
 configCache.getApps = () => ({ data: [], etag: 'apps' });
-configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+configCache.getFeatures = () => ({ skills: false });
 
 const everything = { tools: new Set(['*']), apps: new Set(['*']) };
 const admin = {

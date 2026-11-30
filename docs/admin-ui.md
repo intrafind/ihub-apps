@@ -256,7 +256,7 @@ the **Jump to section** list: choose a group and press **Go**.
 | **Basics** | Name, short description (`description`), icon, color, category. **More details**: app type (`type`) and **Position in the app list** (`order`). |
 | **Instructions and inputs** | **Instructions** (`system`), **Hint in the message box** (`messagePlaceholder`), **Message template** (`prompt`), **Input fields** (`variables`), **Conversation starters** (`starterPrompts`). |
 | **Model** | **AI model** (`preferredModel`; empty means the standard model), **Allowed models**, **Answer format** (`preferredOutputFormat`). Token limits come from the model, not from the app. |
-| **Knowledge and tools** | Web search, **Connected systems** (`integrations`), tools, workflows, apps as tools, skills and projects. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)). |
+| **Knowledge and tools** | Web search, **Connected systems** (`integrations`), tools, workflows, skills and projects. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)). |
 | **Chat features** | Upload, Magic Prompt, export, document template, compare mode, feedback, AI notice, usage guide, and **Chat behavior**: **Auto-start conversation** and **Ephemeral chat**. |
 | **Input and voice** | Single-line or multi-line input and the microphone. |
 | **What users can change** | The settings users may change in the chat (`settings`). |

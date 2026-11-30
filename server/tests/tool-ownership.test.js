@@ -10,8 +10,8 @@
  *   - a platform tool of workflows and agents (`services/tools/platformTools.js`);
  *   - a feature: the project knowledge tools (`services/knowledge/knowledgeTools.js`),
  *     the chat context tools (`services/chat/chatContextTools.js`),
- *     the skill tools (`services/tools/runTool.js`, `services/systemSkillTools.js`), apps
- *     as tools (`app__<appId>`) and workflows as tools (`workflow_<id>`).
+ *     the skill tools (`services/tools/runTool.js`, `services/systemSkillTools.js`) and
+ *     workflows as tools (`workflow_<id>`).
  *
  * Nothing here lists the expected tools: the shipped files come from
  * `server/defaults/tools/`, the owners from the modules and definitions that
@@ -32,7 +32,6 @@ import { KNOWLEDGE_TOOL_IDS } from '../services/knowledge/knowledgeTools.js';
 import { CHAT_CONTEXT_TOOL_IDS } from '../services/chat/chatContextToolIds.js';
 import { SYSTEM_SKILL_TOOL_IDS } from '../services/systemSkillTools.js';
 import { SKILL_TOOL_IDS, WORKFLOW_TOOL_ID_PREFIX } from '../services/tools/catalog.js';
-import { APP_TOOL_ID_PREFIX } from '../services/chat/appToolsGateway.js';
 import { toolIdFor } from '../services/integrations/protocols/common.js';
 import '../services/integrations/protocols/native/connectors/register.js';
 import { getConnector } from '../services/integrations/protocols/native/connectors/index.js';
@@ -93,7 +92,6 @@ function toolOwners() {
   owners.push({ owner: 'chats (chat context tools)', ids: [...CHAT_CONTEXT_TOOL_IDS] });
   owners.push({ owner: 'skills', ids: [...SKILL_TOOL_IDS] });
   owners.push({ owner: 'system skills', ids: [...SYSTEM_SKILL_TOOL_IDS] });
-  owners.push({ owner: 'apps as tools', prefix: APP_TOOL_ID_PREFIX });
   owners.push({ owner: 'workflows as tools', prefix: WORKFLOW_TOOL_ID_PREFIX });
   return owners;
 }

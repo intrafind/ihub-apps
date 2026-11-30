@@ -3,7 +3,6 @@
 
 import { appendIntegrationGuidance } from '../integrations/actionGuidance.js';
 import configCache from '../../configCache.js';
-import { isFeatureEnabled } from '../../featureRegistry.js';
 import { getToolsForApp } from '../tools/appTools.js';
 import { appendToolIndex, prepareToolSearch } from '../tools/toolSearch.js';
 import { resolveAppNativeWebSearch, READ_URL_TOOL_ID } from '../tools/webSearchResolver.js';
@@ -354,14 +353,9 @@ export function filterModelsForApp(models, app) {
     availableModels = availableModels.filter(model => app.allowedModels.includes(model.id));
   }
 
-  // Filter by tools requirement (a bound integration, app.apps — apps invoked as
-  // tools — or websearch config all require tool support). app.apps only counts while
-  // the appAsTool feature is enabled: with the flag off no app__* tools are
-  // generated, so a configured-but-inactive delegation must not shrink the
-  // model list.
-  const appToolsActive =
-    app?.apps && app.apps.length > 0 && isFeatureEnabled('appAsTool', configCache.getFeatures());
-  if (appHasToolBindings(app) || appToolsActive || app?.websearch?.enabled) {
+  // Filter by tools requirement (a bound integration or websearch config both
+  // require tool support).
+  if (appHasToolBindings(app) || app?.websearch?.enabled) {
     availableModels = availableModels.filter(modelSupportsTools);
   }
 

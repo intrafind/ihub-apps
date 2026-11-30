@@ -531,8 +531,7 @@ export default function registerAdminAppsRoutes(app) {
    *     description: |
    *       Read-only. Lists what names the app, so the delete dialog can say what loses its
    *       reference before the app is deleted. Nothing here blocks a delete: a prompt whose
-   *       app is gone opens without it, an app-as-tool entry naming no app offers no tool, a
-   *       group entry naming no app grants nothing. A delete keeps a copy in the change
+   *       app is gone opens without it, a group entry naming no app grants nothing. A delete keeps a copy in the change
    *       history, from which an administrator can restore the app.
    *     tags:
    *       - Admin
@@ -563,7 +562,7 @@ export default function registerAdminAppsRoutes(app) {
    *                       name: { description: "Localized name object or text" }
    *                 apps:
    *                   type: array
-   *                   description: Apps that call it as a tool or inherit from it
+   *                   description: Apps that inherit from it
    *                   items:
    *                     type: object
    *                     properties:
@@ -571,7 +570,7 @@ export default function registerAdminAppsRoutes(app) {
    *                       name: { description: "Localized name object or text" }
    *                       references:
    *                         type: array
-   *                         items: { type: string, enum: [tool, parent] }
+   *                         items: { type: string, enum: [parent] }
    *                 workflows:
    *                   type: array
    *                   description: Workflows with a node that calls it as a tool

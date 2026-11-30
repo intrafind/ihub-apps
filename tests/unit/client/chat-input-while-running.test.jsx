@@ -202,6 +202,15 @@ describe('the composer while iHub is working', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
+  test('with a question above, no key changes the text: a typed / opens no picker', () => {
+    const running = whileRunning({ blockedReason: 'question' });
+    render(<Composer initial="Use the " isProcessing whileRunning={running} />);
+    const field = textbox();
+    field.setSelectionRange(8, 8);
+    fireEvent.keyDown(field, { key: '/' });
+    expect(field).toHaveValue('Use the ');
+  });
+
   test('Send waits while the run has not started and while 20 messages wait', () => {
     const { rerender } = render(
       <Composer initial="x" isProcessing whileRunning={whileRunning({ ready: false })} />

@@ -63,6 +63,26 @@ function pendingItemOf(item) {
 }
 
 /**
+ * Whether an item waits for the answer `runId`: the one it was sent to, or,
+ * once the answer it was sent to left it over, the next turn's run it moved
+ * into (`waitsIn`). `runId` stays the run a removal names.
+ *
+ * @param {Object} item
+ * @param {string} runId
+ * @returns {boolean}
+ */
+function waitsFor(item, runId) {
+  return (item.waitsIn || item.runId) === runId;
+}
+
+/**
+ * How often the check after an answer's end looks again: while a message sent
+ * into it is still being sent, or the read model still lists one (the server
+ * has not settled the answer yet).
+ */
+const MAX_SETTLE_CHECKS = 5;
+
+/**
  * What became of the messages of an answer that ended, as far as the chat's
  * read model tells: the ones it no longer lists (`gone`), and of those the ones
  * the stored chat does not have as read (a message with their `steerId`), which
@@ -85,7 +105,7 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
   );
   const lost = items.filter(
     item =>
-      item.runId === ended.runId &&
+      waitsFor(item, ended.runId) &&
       !item.sending &&
       !listedIds.has(item.id) &&
       !settled.has(item.id)
@@ -179,6 +199,10 @@ function useRunSteering({ chatId }) {
   const settledRef = useRef(new Set());
   const chatRef = useRef(chatId);
   const timersRef = useRef(new Set());
+  // Answers that ended with a known reason for what still waited for them
+  // (`run_stopped`): runId -> reason. Every read of the chat's read model
+  // settles their messages, not only the one the check after the end asked for.
+  const endedRef = useRef(new Map());
 
   const updateItems = useCallback(update => {
     const next = typeof update === 'function' ? update(itemsRef.current) : update;
@@ -191,11 +215,16 @@ function useRunSteering({ chatId }) {
     chatRef.current = chatId;
     settledRef.current = new Set();
     itemsRef.current = [];
+    endedRef.current = new Map();
   }, [chatId]);
 
+  // Unmounted: a check that was out sets no new timer.
+  const mountedRef = useRef(true);
   useEffect(() => {
     const timers = timersRef.current;
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
     };
@@ -220,7 +249,9 @@ function useRunSteering({ chatId }) {
    * lists and that the stored chat does not have as read (a message with its
    * `steerId`) was dropped with that reason. Its frame did not reach this page
    * (a stopped answer's stream closes at once), so its text comes back as a
-   * notice instead of going silently.
+   * notice instead of going silently. The same holds for every answer
+   * {@link checkAfterEnd} was told ended with a reason, whichever read comes
+   * first: a read without `ended` never takes such a message off silently.
    *
    * @param {Object|null} readModel - The body of `GET /api/chats/:chatId`
    * @param {Object} [options]
@@ -230,27 +261,50 @@ function useRunSteering({ chatId }) {
     (readModel, { ended = null } = {}) => {
       if (!readModel || typeof readModel !== 'object') return;
       setMaySteer(readModel.maySteer === true);
+      // `pending[]` lists what waits in the chat's running answer; an item sent
+      // to an earlier answer waits there since it was left over.
+      const chat = readModel.chat;
+      const activeRunId =
+        chat?.status === 'running' && typeof chat.activeRunId === 'string'
+          ? chat.activeRunId
+          : null;
+      const known = new Map(itemsRef.current.map(item => [item.id, item]));
       const listed = (Array.isArray(readModel.pending) ? readModel.pending : [])
         .map(item => pendingItemOf(item))
-        .filter(item => item && !settledRef.current.has(item.id));
-      if (ended?.runId) {
-        const { gone, notDelivered } = goneAfterEnd({
+        .filter(item => item && !settledRef.current.has(item.id))
+        .map(item => {
+          const waitsIn =
+            activeRunId && activeRunId !== item.runId ? activeRunId : known.get(item.id)?.waitsIn;
+          return waitsIn ? { ...item, waitsIn } : item;
+        });
+      const reasons = new Map(endedRef.current);
+      if (ended?.runId) reasons.set(ended.runId, ended.reason);
+      const endings = [...reasons].map(([runId, reason]) => ({ runId, reason }));
+      const notDelivered = [];
+      for (const ending of endings) {
+        const result = goneAfterEnd({
           items: itemsRef.current,
           listed,
           readModel,
-          ended,
+          ended: ending,
           settled: settledRef.current
         });
-        for (const id of gone) settledRef.current.add(id);
-        if (notDelivered.length > 0) {
-          setDropped(list => [
-            ...list,
-            ...notDelivered.filter(entry => !list.some(known => known.id === entry.id))
-          ]);
-          announce(t('chat.steer.announceDropped', 'Your message was not delivered'));
-        }
+        for (const id of result.gone) settledRef.current.add(id);
+        notDelivered.push(...result.notDelivered);
       }
-      updateItems(list => [...listed, ...list.filter(item => item.sending)]);
+      if (notDelivered.length > 0) {
+        setDropped(list => [
+          ...list,
+          ...notDelivered.filter(entry => !list.some(known => known.id === entry.id))
+        ]);
+        announce(t('chat.steer.announceDropped', 'Your message was not delivered'));
+      }
+      const next = [...listed, ...itemsRef.current.filter(item => item.sending)];
+      // An ended answer nothing waits for any more needs no further settling.
+      for (const runId of endedRef.current.keys()) {
+        if (!next.some(item => waitsFor(item, runId))) endedRef.current.delete(runId);
+      }
+      updateItems(next);
     },
     [announce, updateItems, t]
   );
@@ -281,12 +335,15 @@ function useRunSteering({ chatId }) {
    * @param {string} runId - The running answer
    * @param {string} text
    * @param {'steer'|'afterwards'} [mode='steer']
-   * @returns {Promise<{delivered: boolean, id?: string, error?: Error}>} `delivered: false`
-   *   without an error: no answer was running to take it (send it as a new message)
+   * @returns {Promise<{delivered: boolean, id?: string, error?: Error, chatLeft?: boolean}>}
+   *   `delivered: false` without an error: no answer was running to take it (send it
+   *   as a new message); `chatLeft`: another chat is on screen since, its text
+   *   belongs to none of its fields
    */
   const send = useCallback(
     async (runId, text, mode = 'steer') => {
       const kind = mode === 'afterwards' ? 'send_after' : 'steer';
+      const requested = chatRef.current;
       const tempId = `sending-${uuidv4()}`;
       updateItems(list => [
         ...list,
@@ -299,6 +356,12 @@ function useRunSteering({ chatId }) {
           message: text,
           ...(mode === 'afterwards' ? { mode } : {})
         });
+        // Another chat is on screen now: nothing of this one is listed there.
+        if (chatRef.current !== requested) {
+          return typeof body?.id === 'string'
+            ? { delivered: true, id: body.id }
+            : { delivered: false, chatLeft: true };
+        }
         if (typeof body?.id !== 'string') {
           dropTemp();
           return { delivered: false };
@@ -327,6 +390,7 @@ function useRunSteering({ chatId }) {
         );
         return { delivered: true, id };
       } catch (error) {
+        if (chatRef.current !== requested) return { delivered: false, error, chatLeft: true };
         dropTemp();
         return { delivered: false, error };
       }
@@ -391,7 +455,17 @@ function useRunSteering({ chatId }) {
         const kind = data.kind === 'send_after' ? 'send_after' : 'steer';
         const text = typeof data.text === 'string' ? data.text : '';
         updateItems(list => {
-          if (list.some(item => item.id === id)) return list;
+          const listedAt = list.findIndex(item => item.id === id);
+          if (listedAt !== -1) {
+            // Moved into the next turn's run (the answer it was sent to left it
+            // over): it now waits for that answer, and is still removed under
+            // the run it was sent to.
+            const item = list[listedAt];
+            if (!envelope.runId || waitsFor(item, envelope.runId)) return list;
+            return list.map((entry, at) =>
+              at === listedAt ? { ...entry, waitsIn: envelope.runId } : entry
+            );
+          }
           const entry = {
             id,
             runId: envelope.runId,
@@ -439,7 +513,7 @@ function useRunSteering({ chatId }) {
    * @returns {boolean}
    */
   const hasWaitingFor = useCallback(
-    runId => itemsRef.current.some(item => item.runId === runId && !item.sending),
+    runId => itemsRef.current.some(item => waitsFor(item, runId) && !item.sending),
     []
   );
 
@@ -447,7 +521,9 @@ function useRunSteering({ chatId }) {
    * The answer `runId` ended: when messages sent into it are still listed a
    * moment later (their frame did not reach this page), ask the read model.
    * With `reason` (the person stopped the answer: `run_stopped`), what the read
-   * model no longer lists was dropped for it and comes back as a notice.
+   * model no longer lists was dropped for it and comes back as a notice. A
+   * message still being sent into it is waited for (its answer can come after
+   * the end), and a message that moved into the next turn's run counts for that run.
    *
    * @param {string} runId
    * @param {Object} [options]
@@ -455,16 +531,34 @@ function useRunSteering({ chatId }) {
    */
   const checkAfterEnd = useCallback(
     (runId, { reason = null } = {}) => {
-      if (!hasWaitingFor(runId)) return;
+      // A message still being sent counts: its answer can come after the end
+      // (the person pressed Stop right after sending), and its item then waits too.
+      const anyFor = () => itemsRef.current.some(item => waitsFor(item, runId));
+      if (!anyFor()) return;
+      if (reason) endedRef.current.set(runId, reason);
       const requested = chatRef.current;
-      const timer = setTimeout(() => {
-        timersRef.current.delete(timer);
-        if (chatRef.current !== requested || !hasWaitingFor(runId)) return;
-        void refresh(reason ? { ended: { runId, reason } } : {});
-      }, SETTLE_CHECK_MS);
-      timersRef.current.add(timer);
+      const arm = checks => {
+        if (!mountedRef.current) return;
+        const timer = setTimeout(() => {
+          timersRef.current.delete(timer);
+          if (chatRef.current !== requested || !anyFor()) return;
+          const sending = itemsRef.current.some(item => waitsFor(item, runId) && item.sending);
+          if (sending && checks < MAX_SETTLE_CHECKS) {
+            arm(checks + 1);
+            return;
+          }
+          void refresh(reason ? { ended: { runId, reason } } : {}).then(() => {
+            // Still listed: the server has not settled the answer yet; look again.
+            if (chatRef.current === requested && anyFor() && checks < MAX_SETTLE_CHECKS) {
+              arm(checks + 1);
+            }
+          });
+        }, SETTLE_CHECK_MS);
+        timersRef.current.add(timer);
+      };
+      arm(1);
     },
-    [hasWaitingFor, refresh]
+    [refresh]
   );
 
   /** Close the notice of a message that was not delivered. */

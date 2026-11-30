@@ -163,11 +163,6 @@ export function appDeleteConsequences(dependants, { t, language }) {
         dependants.prompts
       ],
       [
-        'admin.confirm.dependants.appTools',
-        'Apps that call it as a tool: {{names}}',
-        apps.filter(app => app.references?.includes('tool'))
-      ],
-      [
         'admin.confirm.dependants.appChildren',
         'Apps that inherit from it: {{names}}',
         apps.filter(app => app.references?.includes('parent'))
