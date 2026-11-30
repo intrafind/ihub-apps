@@ -13786,6 +13786,7 @@
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
     "APP_NOT_FOUND": "The app does not exist or is not available to you.",
+    "CHAT_BUSY": "An answer is still being written in this chat. Wait until it has finished, or stop it.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats cannot be saved right now. Please try again later.",
     "GUEST_COOKIE_MISSING": "The guest session was not found. Reload the page and try again.",
     "INVALID_APP": "The app is not valid for this request.",

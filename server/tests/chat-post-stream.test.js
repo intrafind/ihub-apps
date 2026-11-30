@@ -487,6 +487,9 @@ describe('with Accept: text/event-stream', () => {
   });
 
   test('a late failure of an older turn never lands on the newer turn’s stream', async () => {
+    // A chat has one run at a time (chat run claims, #3777): the newer POST
+    // waits until the older turn ended, so the older turn's failure is told
+    // on its own stream and the newer turn starts after it.
     let failA;
     const aFailed = new Promise(resolve => {
       failA = resolve;
@@ -497,19 +500,21 @@ describe('with Accept: text/event-stream', () => {
         await aFailed;
         throw new Error('turn A broke');
       }
-      // B is the chat's POST stream now: let A fail, then play B.
-      failA();
-      await new Promise(resolve => setTimeout(resolve, 30));
       return playTurn(params);
     };
     const a = post('chat-overlap', message(), { accept: SSE });
     await waitFor(() => turn.calls.length === 1, 'turn A');
-    const b = await post('chat-overlap', message('again'), { accept: SSE });
+    const bPending = post('chat-overlap', message('again'), { accept: SSE });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(turn.calls.length).toBe(1);
+    failA();
+    const b = await bPending;
     const bEvents = framesOf(b.text).map(f => f.event);
     expect(bEvents).not.toContain('stream/error');
     expect(bEvents.at(-1)).toBe('run/ended');
     const aEvents = framesOf((await a).text).map(f => f.event);
-    expect(aEvents).toEqual(['stream/connected']);
+    expect(aEvents[0]).toBe('stream/connected');
+    expect(aEvents).toContain('stream/error');
   });
 
   test('closing a temporary chat’s POST aborts its turn', async () => {

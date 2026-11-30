@@ -272,6 +272,18 @@
       "signedBy": null,
       "signedOn": null,
       "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In' (which also describes runs as jobs)."
+    },
+    {
+      "id": "one-run-per-chat",
+      "title": "A second message stops the running answer and starts after it has ended",
+      "state": "proposed",
+      "decision": "Proposed: a chat has one run at a time (chat run claims, chat-jobs-route, #3777). On the app chat POST a second message still replaces the running answer, but it now stops that answer, waits until it has ended and only then starts its own turn; before, the new turn started first and the old one ended while it ran. The stored transcript is the same (the question, the stopped answer, the new question, the new answer); the stopped answer's cause names the route that stopped it (origin.via 'POST /api/apps/:appId/chat/:chatId' instead of 'ChatService.runTurn') and still names the run that replaced it. The ledger holds the same events in another order: the old run's error and run/end come before the new run's run/start. Nothing the model is sent changes. POST /api/chats/{chatId}/messages answers 409 CHAT_BUSY instead (no golden).",
+      "goldens": ["chat/superseded-turn-post-stream.json", "chat/superseded-turn.json"],
+      "parts": ["envelopes", "httpResponse", "ledger", "storedMessage"],
+      "pr": "chat-jobs-route",
+      "signedBy": null,
+      "signedOn": null,
+      "notes": "Re-recorded in chat-jobs-route (UPDATE_GOLDENS=1; only these two goldens changed). Both positions of platform.runs.chatJobs and of the kill switch run the same supersede."
     }
   ]
 }

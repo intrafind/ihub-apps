@@ -92,6 +92,14 @@ export const TOO_MANY_WAITING = 'TOO_MANY_WAITING';
 /** A submit while this process shuts down: the run is not refused, it is to be tried again. */
 export const SHUTTING_DOWN = 'SERVICE_UNAVAILABLE';
 
+/**
+ * How long a run a person waits for is left to the process that submitted it:
+ * that process claims it at once and tells the person on their own request
+ * (a chat turn streamed on its POST). Another process's pump takes it only
+ * after this, when the submitter did not (it ended, or the pool was full).
+ */
+export const SUBMITTER_GRACE_MS = 10_000;
+
 /** End codes must be codes (`JobStore`); anything else is reported as this. */
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 export function endCodeOf(code, fallback = 'RUN_FAILED') {
@@ -693,8 +701,15 @@ export class RunExecutor {
     if (this._stopping) return;
     const { quotas } = snapshot || (await this.admission.snapshot());
     const queued = [];
+    const now = this.now();
     for (const quota of quotas) {
-      for (const entry of quota.entries) if (entry.state === 'queued') queued.push(entry);
+      for (const entry of quota.entries) {
+        if (entry.state !== 'queued') continue;
+        // A run a person waits for is the submitter's for a moment (it pokes
+        // it at once); the queue takes it after that.
+        if (entry.pool === 'interactive' && !entry.claimEpoch && withinGrace(entry, now)) continue;
+        queued.push(entry);
+      }
     }
     queued.sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
     for (const entry of queued) {
@@ -765,6 +780,24 @@ export class RunExecutor {
   // -------------------------------------------------------------------------
   // Ground `exited`
   // -------------------------------------------------------------------------
+
+  /**
+   * Whether the process of a worker id ended (the ground `exited`): the
+   * primary saw its exit, or it belongs to an earlier start whose process is
+   * gone. A chat run claim without a job is ended on this ground
+   * (`chatRunClaim.js`).
+   *
+   * @param {string} workerId
+   * @returns {Promise<'exited'|null>}
+   */
+  async groundOf(workerId) {
+    if (workerId === this.workerId) return null;
+    try {
+      return await this._groundOf(workerId);
+    } catch {
+      return null;
+    }
+  }
 
   async _defaultGround(workerId) {
     const parts = parseWorkerId(workerId);
@@ -1094,6 +1127,12 @@ export class RunExecutor {
       claiming: [...this._claiming.keys()]
     };
   }
+}
+
+/** Whether a queued entry is still within the submitter's grace. */
+function withinGrace(entry, now) {
+  const queuedAt = Date.parse(entry.queuedAt || '');
+  return Number.isFinite(queuedAt) && now - queuedAt < SUBMITTER_GRACE_MS;
 }
 
 function queueFull() {

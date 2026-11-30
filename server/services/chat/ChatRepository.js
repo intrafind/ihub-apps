@@ -199,7 +199,10 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'steer',
   'appliedAtStep',
   'steerId',
-  'activityKind'
+  'activityKind',
+  // What a turn that runs as a job is rebuilt from: ids and settings, never a
+  // token or text (see services/chat/chatTurnJob.js, `turnSnapshotOf`).
+  'turn'
 ];
 
 /**

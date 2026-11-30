@@ -35,12 +35,8 @@ import {
 import { aiAcknowledgementRequired } from '../../middleware/aiAcknowledgementRequired.js';
 
 import ChatService from '../../services/chat/ChatService.js';
-import {
-  prepareTurn,
-  principalRefOf,
-  refusalError,
-  runPreparedTurn
-} from '../../services/chat/chatTurnStart.js';
+import { principalRefOf, refusalError } from '../../services/chat/chatTurnStart.js';
+import { configureChatTurnJobs, startChatTurn } from '../../services/chat/chatTurnJob.js';
 import { authorizeChat } from '../../services/chat/chatAccess.js';
 import { emitFailedRun } from '../../services/chat/failedRun.js';
 import validate from '../../validators/validate.js';
@@ -75,7 +71,7 @@ function refusal(status, message, { code, details } = {}) {
  * @param {import('express').Request} req
  * @returns {boolean}
  */
-function wantsEventStream(req) {
+export function wantsEventStream(req) {
   const accept = req.get?.('accept') || '';
   return (
     /\btext\/event-stream\b/i.test(accept) &&
@@ -237,6 +233,14 @@ export async function settleChatClarifications({ chatId, user, lastMessage }) {
 
 export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }) {
   const chatService = new ChatService();
+  // A chat turn's job that runs in a process that took no request for it runs
+  // with these (`services/chat/chatTurnJob.js`).
+  configureChatTurnJobs({
+    chatService,
+    getLocalizedError,
+    timeoutMs: DEFAULT_TIMEOUT,
+    settleClarifications: settleChatClarifications
+  });
 
   /**
    * @swagger
@@ -884,6 +888,15 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *                   type: string
    *                 code:
    *                   type: string
+   *       409:
+   *         description: >-
+   *           `CHAT_BUSY` — the answer this message stops did not end within 15
+   *           seconds (a chat has one run at a time; a second message stops the
+   *           running one and then starts).
+   *       429:
+   *         description: >-
+   *           `RUN_QUEUE_FULL` — the caller has as many runs waiting and running as
+   *           allowed (only when `platform.runs.chatJobs` is on).
    *       500:
    *         description: Internal server error
    *       503:
@@ -907,28 +920,31 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         ? { open: turn => openChatPostStream({ req, res, ...turn }) }
         : { answer: outcome => answerTurnAsJson(res, chatId, outcome) };
       try {
-        const prepared = await prepareTurn(turnRequestOf(req), {
+        // The turn claims the chat; a turn still running in it is stopped first
+        // (a second message supersedes), and the turn runs as a job
+        // (`services/chat/chatTurnJob.js`).
+        const started = await startChatTurn(turnRequestOf(req), {
           user: req.user,
-          getLocalizedError,
-          settleClarifications: settleChatClarifications,
-          appMemoKey: req
-        });
-        if (prepared.refusal) throw refusalError(prepared.refusal);
-        // An `@workflow` mention: the workflow took the message and runs on the GET stream.
-        if (prepared.answer) {
-          res.json(prepared.answer);
-          return;
-        }
-
-        const outcome = await runPreparedTurn(prepared.turn, {
-          sink,
+          appMemoKey: req,
           chatService,
           getLocalizedError,
+          settleClarifications: settleChatClarifications,
           timeoutMs: DEFAULT_TIMEOUT,
-          // The messages sent into the answer that it did not read become the
-          // next turn, started with this same host once the answer ended.
-          leftover: { settleClarifications: settleChatClarifications }
+          sink,
+          supersede: true
         });
+        if (started.refusal) throw refusalError(started.refusal);
+        // An `@workflow` mention: the workflow took the message and runs on the GET stream.
+        if (started.answer) {
+          res.json(started.answer);
+          return;
+        }
+        // A stored job another process runs: its turn is told on the chat's stream.
+        if (!started.done) {
+          res.json({ status: 'streaming', chatId });
+          return;
+        }
+        const outcome = await started.done;
         // Refused when it was about to run, with no stream to say so: answered
         // here, after the turn let go of the chat.
         if (outcome.status === 'refused' && !outcome.told) throw refusalError(outcome.refusal);

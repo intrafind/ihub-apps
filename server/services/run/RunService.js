@@ -122,6 +122,66 @@ export function chatOnRunService(platform = configCache.getPlatform?.()) {
   return on;
 }
 
+let chatJobsOffLogged = false;
+
+/**
+ * Whether the turn of a kept chat runs as a stored job that outlives its
+ * request (#3777): the platform switch `platform.runs.chatJobs` (default off).
+ * The kill switch wins: with `chatOnRunService: false` this is false, so the
+ * rollback always lands on the tested v5.7.2 chat path, and that is logged
+ * once. Off, a turn runs as an in-memory job of the process that took the
+ * request.
+ *
+ * @param {Object|null} [platform] - platform configuration (default: the cached one)
+ * @returns {boolean}
+ */
+export function chatJobs(platform = configCache.getPlatform?.()) {
+  if (!chatOnRunService(platform)) {
+    if (platform?.runs?.chatJobs === true && !chatJobsOffLogged) {
+      chatJobsOffLogged = true;
+      logger.warn(
+        'platform.runs.chatJobs is set, but chat turns do not run as jobs: platform.runs.chatOnRunService is false',
+        { component: COMPONENT }
+      );
+    }
+    return false;
+  }
+  return platform?.runs?.chatJobs === true;
+}
+
+/**
+ * Log at start how chat turns run: with the kill switch off, that `chatJobs`
+ * resolves to false; with `chatJobs` on and the run ledger off, that the jobs
+ * are not resumable.
+ *
+ * @param {Object} [options]
+ * @param {Object} [options.platform]
+ * @param {() => boolean} [options.ledgerOn] - Whether the run ledger records (`RunLog.isEnabled`)
+ * @returns {{chatOnRunService: boolean, chatJobs: boolean, resumable: boolean}}
+ */
+export function logChatJobSwitches({ platform = configCache.getPlatform?.(), ledgerOn } = {}) {
+  const onRunService = chatOnRunService(platform);
+  const jobs = chatJobs(platform);
+  const resumable = jobs && (typeof ledgerOn === 'function' ? ledgerOn() : false);
+  if (!onRunService) {
+    logger.info(
+      'Chat turns run on the v5.7.2 path: platform.runs.chatOnRunService is false, so platform.runs.chatJobs is off',
+      { component: COMPONENT }
+    );
+  } else if (jobs && !resumable) {
+    logger.warn(
+      'Chat turns run as jobs that are not resumable: the run ledger is off (platform.runs.chatJobs is on)',
+      { component: COMPONENT }
+    );
+  } else {
+    logger.info('Chat turns run as ' + (jobs ? 'stored jobs' : 'in-memory jobs'), {
+      component: COMPONENT,
+      chatJobs: jobs
+    });
+  }
+  return { chatOnRunService: onRunService, chatJobs: jobs, resumable };
+}
+
 /** Who can answer the interactions of a turn's run (`seamProfiles.js`). */
 const TURN_INTERACTIONS = Object.freeze(['none', 'person', 'owner']);
 

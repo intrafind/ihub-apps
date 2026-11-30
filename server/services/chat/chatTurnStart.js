@@ -79,6 +79,7 @@ import { assembleTurn } from '../run/assemble/fromApp.js';
 import { requestRunContext } from '../run/principalResolver.js';
 import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
+import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -161,6 +162,10 @@ const COMPONENT = 'chatTurnStart';
  * @property {string[]} [projects] - The projects attached for this turn.
  * @property {string} [testProjectId] - The admin project a project test puts in scope.
  * @property {TurnClient} [client]
+ * @property {{id: string}} [storedQuestion] - The message is stored already, under this id:
+ *   the turn of a job is rebuilt from it (`chatTurnJob.js`). The history is the chat up to
+ *   it, nothing is settled, handed to a workflow or stored again, and the uploads are the
+ *   files it names (`message.fileIds`).
  */
 
 /**
@@ -498,6 +503,11 @@ async function scopeProjects(draft) {
  * @returns {Promise<null>}
  */
 async function settlePendingClarifications(draft) {
+  // A rebuilt turn: its message settled them when it was posted.
+  if (draft.request.storedQuestion) {
+    draft.answeredClarification = null;
+    return null;
+  }
   draft.answeredClarification = await draft.settleClarifications({
     chatId: draft.request.chatId,
     user: draft.user,
@@ -693,6 +703,16 @@ async function forkHistory(draft) {
   let history = stored.messages;
   draft.forkStoredId = null;
   draft.replacedMessage = null;
+  if (request.storedQuestion) {
+    // A rebuilt turn: the history is the chat before its stored question (an
+    // edit or a regenerate was applied when the question was stored).
+    const at = history.findIndex(entry => entry.id === request.storedQuestion.id);
+    if (at === -1) {
+      return refused(404, 'The message of this turn is not in the chat', { code: 'NOT_FOUND' });
+    }
+    draft.history = history.slice(0, at);
+    return null;
+  }
   const record = draft.connectResume.record;
   if (record) {
     const last = history[history.length - 1];
@@ -960,6 +980,8 @@ function describePersistence(draft) {
     content: typeof newMessage.content === 'string' ? newMessage.content : '',
     // A resume after a connect stores no user message.
     silent: Boolean(draft.connectResume.record),
+    // A rebuilt turn: its question is stored already (`chatTurnJob.js`).
+    ...(request.storedQuestion ? { questionStored: true } : {}),
     clientMessageId: request.messageId,
     attachments: draft.attachments,
     variables: draft.turnVariables,
@@ -1020,6 +1042,8 @@ function describePersistence(draft) {
  */
 async function handOffToWorkflow(draft) {
   const { request } = draft;
+  // A rebuilt turn was not handed to a workflow when it was posted.
+  if (request.storedQuestion) return null;
   trackSession(request.chatId, {
     appId: request.appId,
     userSessionId: request.client?.sessionId,
@@ -1326,7 +1350,10 @@ async function commitTurn(run) {
   run.continuesRun = Boolean(pausedTurn && isValidRunId(pausedTurn.runId));
   // A next turn made of an answer's leftover runs as the run the chat was
   // claimed for when that answer let go of it (`chatSteering.js`).
-  run.runId = run.continuesRun ? pausedTurn.runId : run.host.runId || newRunId('chat');
+  // A turn that runs as a job runs as the job's run (`host.jobRunId`).
+  run.runId = run.continuesRun
+    ? pausedTurn.runId
+    : run.host.runId || run.host.jobRunId || newRunId('chat');
   // The commit point of a stream of the caller: its headers go out now, so the
   // wait for outdated documents already streams. From here on a refusal is a
   // `stream/error` frame (see the catch of `runPreparedTurn`).
@@ -1755,6 +1782,13 @@ async function abandonLeftoverTurn(previous, leftover, first, reason = 'not_star
  */
 async function startLeftoverTurn(previous, leftover, host) {
   const { first, text } = leftover;
+  // A next turn takes the chat's run claim like a post: a message the person
+  // posted since took it first, and this turn yields to it.
+  const claim = await claimLeftoverTurn(previous, leftover);
+  if (!claim.ok) {
+    await abandonLeftoverTurn(previous, leftover, first, 'superseded');
+    return { status: 'superseded', told: false };
+  }
   try {
     const prepared = await prepareTurn(leftoverTurnRequest(previous, first[0], text), {
       user: previous.user,
@@ -1788,7 +1822,8 @@ async function startLeftoverTurn(previous, leftover, host) {
       getLocalizedError: host.getLocalizedError,
       timeoutMs: host.timeoutMs,
       runId: leftover.runId,
-      leftover: host.leftover
+      leftover: host.leftover,
+      endClaim: claim.end
     });
     // A newer message took the chat while this turn was being prepared: it
     // wins, and the text of this one is given back.
@@ -1809,7 +1844,75 @@ async function startLeftoverTurn(previous, leftover, host) {
     });
     await abandonLeftoverTurn(previous, leftover, first);
     return null;
+  } finally {
+    // Ended once the turn is over (`runPreparedTurn` ends it first; this covers
+    // a turn that never got that far).
+    await claim.end();
   }
+}
+
+/**
+ * Claim the chat for a next turn made of an answer's leftover (`chatRunClaim.js`).
+ *
+ * @param {PreparedTurn} previous
+ * @param {{runId: string}} leftover
+ * @returns {Promise<{ok: boolean, end: () => Promise<void>}>}
+ */
+async function claimLeftoverTurn(previous, leftover) {
+  const nothing = async () => {};
+  if (!isClaimableChatId(previous.chatId)) return { ok: true, end: nothing };
+  const claims = getChatRunClaims();
+  try {
+    const claimed = await claims.claim({
+      chatId: previous.chatId,
+      runId: leftover.runId,
+      ownerId: previous.persistence?.ownerId,
+      origin: 'person',
+      inMemory: true
+    });
+    if (!claimed.ok) return { ok: false, end: nothing };
+    return { ok: true, end: endOnce(() => claims.end(previous.chatId, leftover.runId)) };
+  } catch (error) {
+    logger.warn('The chat could not be claimed for a next turn', {
+      component: COMPONENT,
+      chatId: previous.chatId,
+      runId: leftover.runId,
+      error: error.code || error.message
+    });
+    return { ok: false, end: nothing };
+  }
+}
+
+/**
+ * A function that runs `fn` once; later calls wait for the first. A failure is
+ * logged, never thrown: the claim of a turn that could not be marked ended is
+ * ended by the reader that finds its job final, or on the ground `exited`.
+ *
+ * @param {() => Promise<unknown>} fn
+ * @returns {() => Promise<void>}
+ */
+export function endOnce(fn) {
+  let done = null;
+  return () => {
+    if (!done) {
+      done = Promise.resolve()
+        .then(fn)
+        .then(
+          () => {},
+          error =>
+            logger.warn('The run claim of a chat could not be ended', {
+              component: COMPONENT,
+              error: error?.code || error?.message
+            })
+        );
+    }
+    return done;
+  };
+}
+
+/** End the turn's claim on the chat (`host.endClaim`), when it has one. */
+async function endTurnClaim(host) {
+  if (typeof host?.endClaim === 'function') await host.endClaim();
 }
 
 /**
@@ -1831,6 +1934,10 @@ async function startLeftoverTurn(previous, leftover, host) {
  * @param {number} host.timeoutMs - The request timeout of a model call.
  * @param {string|null} [host.runId] - The run the turn runs as, when the chat was claimed for
  *   it already (a next turn made of a leftover); a new one otherwise.
+ * @param {string|null} [host.jobRunId] - The run of the job the turn runs as (an in-memory
+ *   or a stored job, `chatTurnJob.js`); unlike `runId` it yields to nothing.
+ * @param {() => Promise<void>} [host.endClaim] - Ends the turn's run claim on the chat; called
+ *   once the turn is over, before a next turn made of its leftover claims the chat.
  * @param {{settleClarifications: Function}|null} [host.leftover] - Given, the messages the
  *   person sent into the answer and the answer did not read become the next turn of a kept
  *   chat, started here with this same host once this turn let go of the chat
@@ -1840,7 +1947,13 @@ async function startLeftoverTurn(previous, leftover, host) {
  * @returns {Promise<TurnOutcome>}
  */
 export async function runPreparedTurn(turn, host) {
-  const outcome = await runTurnOnce(turn, host);
+  let outcome;
+  try {
+    outcome = await runTurnOnce(turn, host);
+  } finally {
+    // The turn is over: its claim on the chat ends before a next turn claims it.
+    await endTurnClaim(host);
+  }
   const leftover = outcome.status === 'ran' ? outcome.result?.leftover : null;
   if (leftover && host.leftover) {
     // Not awaited: the caller has answered its request, and the next turn is
@@ -1859,12 +1972,20 @@ export async function runPreparedTurn(turn, host) {
  */
 async function runTurnOnce(
   turn,
-  { sink = null, chatService, getLocalizedError, timeoutMs, runId = null, leftover = null }
+  {
+    sink = null,
+    chatService,
+    getLocalizedError,
+    timeoutMs,
+    runId = null,
+    jobRunId = null,
+    leftover = null
+  }
 ) {
   const run = {
     turn,
     sink,
-    host: { chatService, getLocalizedError, timeoutMs, runId, leftover },
+    host: { chatService, getLocalizedError, timeoutMs, runId, jobRunId, leftover },
     durable: false,
     stream: null,
     streamRunId: null,

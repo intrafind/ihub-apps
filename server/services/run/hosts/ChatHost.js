@@ -919,6 +919,7 @@ export class ChatHost {
     }
     const settled = await settleUserTurn({
       silent: persist.silent === true,
+      questionStored: persist.questionStored === true,
       repository: persist.repository,
       chatId,
       ownerId: persist.ownerId,
