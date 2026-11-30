@@ -9,8 +9,8 @@
  * runs it (passthrough) or records it (the host's seams). A host adds its own
  * seams at the end and never in front of the approval seam.
  *
- * `interactions: 'none'` is a run nobody can answer (an app called as a tool,
- * the MCP gateway, an A2A task): a call that needs approval is refused
+ * `interactions: 'none'` is a run nobody can answer (the MCP gateway, an A2A
+ * task): a call that needs approval is refused
  * (`APPROVAL_REQUIRED_NO_USER`) and never becomes a pending approval, and a
  * question to the user is refused instead of pausing the run. A run with a
  * person who answers builds its seams in the chat host until the chat turn

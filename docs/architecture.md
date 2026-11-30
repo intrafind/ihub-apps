@@ -300,7 +300,7 @@ A chat turn is one invocation of the shared agent loop. `ChatService` prepares
 the request and projects the loop's output onto the chat SSE dialect; the model
 loop itself — rounds, tool execution, argument repair, compaction, budgets,
 abort handling — lives in `AgentLoop` and is shared with workflow nodes, the
-app-as-tool gateway and the MCP gateway. Every model call goes through
+app-tool gateway of agent runs and the MCP gateway. Every model call goes through
 `LLMClient`. See [Agent Loop](agent-loop.md) and [LLM Client](llm-client.md).
 
 ```mermaid
@@ -345,7 +345,7 @@ graph TB
 
 - **`chatTurnStart.js`**: The start of a chat turn from plain data: `prepareTurn()` checks and assembles a turn, `runPreparedTurn()` runs it (see [Chat Request Flow](#chat-request-flow))
 - **`ChatService.js`**: One chat turn. `prepareChatRequest()` delegates to `RequestBuilder`; `runTurn()` runs the turn as one run on the chat's SSE v2 stream (`run/started` … `run/ended`, see [Streaming Events](streaming-events.md)) on `AgentLoop` with the chat seams and channel
-- **`RunService.js`** (`server/services/run/`): Runs an app without a client (the app-as-tool gateway, MCP `tools/call`, A2A) from a run spec with a frozen run context; see [Headless App Invocation](#headless-app-invocation)
+- **`RunService.js`** (`server/services/run/`): Runs an app without a client (MCP `tools/call`, A2A) from a run spec with a frozen run context; see [Headless App Invocation](#headless-app-invocation)
 - **`RequestBuilder.js`**: Resolves app, model, messages, tools and model options for the turn (templates, variables, uploads, skills, sources)
 - **`chatChannel.js`**: Projects the loop's streamed chunks onto SSE v2 frames — `step/delta` (text, thinking, image), `tool/progress` (grounding, citations, search status) and `meta` (conversation title / ids)
 - **`chatSeams.js`**: Everything the chat surface adds to the loop, as seams: `tool/started` / `tool/completed` frames and interaction logs, the `ask_user` clarification (`interaction/raised`), the passthrough (workflow tool) projection, upload/email knowledge sources and per-call usage telemetry
@@ -414,9 +414,8 @@ when the model request could not be built.
 #### Headless App Invocation
 
 The run service (`server/services/run/RunService.js`) runs an app to
-completion without a client: `run(spec, host)`. The app-as-tool gateway
-(`server/services/chat/appToolsGateway.js`), the MCP `tools/call` surface and
-the A2A endpoint (`server/services/mcp/appInvoker.js`) build a run spec and
+completion without a client: `run(spec, host)`. The MCP `tools/call` surface
+and the A2A endpoint (`server/services/mcp/appInvoker.js`) build a run spec and
 run it with a headless host (`server/services/run/hosts/HeadlessHost.js`).
 
 | Part | File | What it does |
@@ -425,13 +424,13 @@ run it with a headless host (`server/services/run/hosts/HeadlessHost.js`).
 | Principal resolver | `server/services/run/principalResolver.js` | Resolves the principal from a request (`req.user`), the owner of a scheduled task or a service account an admin chose. A principal without resolved permissions is refused. Every origin other than `person`, and every service account, loses the admin flags |
 | Seam profiles | `server/services/run/seamProfiles.js` | The ordered seams of a run, the approval seam first |
 | Headless host | `server/services/run/hosts/HeadlessHost.js` | Collects the tool calls, files and pictures of the run and streams its text to a caller that wants it (A2A) |
-| App assembly | `server/services/run/assemble/fromApp.js` | Prepares the run from the app as `RequestBuilder` prepares a chat turn, with the caller's integration scopes where the app uses the same integrations |
+| App assembly | `server/services/run/assemble/fromApp.js` | Prepares the run from the app as `RequestBuilder` prepares a chat turn |
 
 Before the model is called the service refuses a spec without a run context
 it built (no context can be built for a principal without resolved
 permissions) and an app the principal may not open; each refusal is written to
 the audit log, and so is the refusal of a caller that never reaches the service
-(the app-as-tool gateway, the MCP and A2A app invoker). The run is granted exactly the tools it offers its model, and
+(the MCP and A2A app invoker). The run is granted exactly the tools it offers its model, and
 the tool runner re-checks that grant on every call (see
 [Agent Loop, Tool runner](agent-loop.md#tool-runner)). The run is a `subagent`
 segment on `AgentLoop` with a wall-clock deadline (180 s by default); nobody
@@ -603,7 +602,7 @@ graph TB
 - **`StateManager.js`**: Tracks and persists workflow execution state across nodes
 - **`ExecutionRegistry.js`**: Tracks active executions by user for monitoring and cancellation
 - **`LLMClient.js`** (`server/services/loop/LLMClient.js`): The single LLM call path for every workflow/agent node (planner, prompt/agent tool loop, verifier, query-plan, quote-validator, context summarizer). It owns model and API-key resolution, transient retries, abort-signal threading, usage normalization and the per-call run-ledger events
-- **`AgentLoop.js`** (`server/services/loop/AgentLoop.js`): The single tool loop, shared with chat (`ChatService`), the app-as-tool gateway and MCP. Prompt/agent nodes and the tool-enabled verifier hand it the model, transcript, tools, policies (budgets, circuit breakers, compaction) and a tool executor; it returns the final content, usage and transcript. Workflow-specific bookkeeping (citations, hallucinated tools, withheld tools) is a seam the executor registers — see [Agent Loop](agent-loop.md)
+- **`AgentLoop.js`** (`server/services/loop/AgentLoop.js`): The single tool loop, shared with chat (`ChatService`), the app-tool gateway of agent runs and MCP. Prompt/agent nodes and the tool-enabled verifier hand it the model, transcript, tools, policies (budgets, circuit breakers, compaction) and a tool executor; it returns the final content, usage and transcript. Workflow-specific bookkeeping (citations, hallucinated tools, withheld tools) is a seam the executor registers — see [Agent Loop](agent-loop.md)
 
 ### Node Types
 

@@ -47,7 +47,7 @@ export function resolveInvokableApp(appId) {
  * resolved with its permissions, with the origin `person` (the request comes
  * from a person or from a program acting for one), and runs it with a
  * headless host (`services/run/RunService.js`). Prompt templating, variables,
- * model selection and tools are the app's; a call that needs approval and a
+ * model selection, tools and structured output are the app's; a call that needs approval and a
  * question to the user are refused, because nobody can answer. A caller
  * without resolved permissions, or one who may not open the app, is refused
  * before the model is called.

@@ -12,8 +12,8 @@
  * - nobody can answer a headless run: a call that needs approval is denied, never pending;
  * - a tool the run may no longer use is refused by the tool runner and audited;
  * - the tools tool search loads and the web search fallback are in the grant;
- * - an app run as a tool cannot write memory;
- * - the caller's integration scopes reach the tools of the called app.
+ * - a headless run of an app cannot write memory;
+ * - a run of an app MCP or A2A starts works without a scope binding.
  *
  * Run: node --test server/tests/run/runService.test.js
  */
@@ -25,7 +25,7 @@ import { turn } from '../helpers/scriptedModel.js';
 import { RUN_REFUSAL_CODES, RunService, appRunSpec } from '../../services/run/RunService.js';
 import { HeadlessHost } from '../../services/run/hosts/HeadlessHost.js';
 import { build as buildSeams, INTERACTIONS } from '../../services/run/seamProfiles.js';
-import { childRunContext, createRunContext, isRunContext } from '../../services/run/RunContext.js';
+import { createRunContext, isRunContext } from '../../services/run/RunContext.js';
 import { requestRunContext } from '../../services/run/principalResolver.js';
 import { TOOL_REFUSAL_CODES } from '../../services/run/ToolRunner.js';
 import {
@@ -63,17 +63,14 @@ beforeEach(() => env.reset());
 
 const eventsOf = type => env.ledger.filter(event => event.type === type);
 
-/** The context of an app called as a tool from a chat turn of `principal`. */
-const childContext = (principal = user) =>
-  childRunContext(null, {
-    principal: { ...principal, isInvokedViaAppAsTool: true },
-    parentRunId: 'chat-of-the-caller'
-  });
+/** The context of an app an MCP client of `principal` calls. */
+const callerContext = (principal = user) =>
+  requestRunContext(principal, { parentRunId: 'mcp-of-the-caller' }).context;
 
 const run = (overrides = {}, host = new HeadlessHost()) =>
   service.run(
     appRunSpec({
-      context: childContext(),
+      context: callerContext(),
       appId: 'specialist',
       messages: [{ role: 'user', content: 'How do I file a claim?' }],
       language: 'en',
@@ -102,7 +99,7 @@ describe('the seams of a run', () => {
         chatId: 'c',
         app: { id: 'specialist' },
         principal: user,
-        run: childContext(),
+        run: callerContext(),
         buildLogData: () => ({}),
         logInteraction: async () => {},
         toolRunner: env.chatService.toolRunner
@@ -188,7 +185,7 @@ describe('what the service refuses before the model is called', () => {
     env.script(t, []);
     const since = new Date().toISOString();
     const bare = { id: 'bare', groups: ['users'] };
-    for (const context of [null, { principal: bare }, { ...childContext() }]) {
+    for (const context of [null, { principal: bare }, { ...callerContext() }]) {
       const result = await run({ context });
       assert.equal(result.status, 'error');
       assert.equal(result.error.code, RUN_REFUSAL_CODES.CONTEXT_INVALID);
@@ -288,7 +285,7 @@ describe('the grant of a run', () => {
     assert.match(entry.details.runId, /^subagent/);
     assert.equal(entry.details.runId, start.runId ?? start.data.runId);
     assert.equal(entry.details.runId, result.runId);
-    assert.equal(entry.details.parentRunId, 'chat-of-the-caller');
+    assert.equal(entry.details.parentRunId, 'mcp-of-the-caller');
   });
 
   it('a tool the run offers runs, granted as offered', async t => {
@@ -367,7 +364,7 @@ describe('the grant of a run', () => {
     assert.doesNotMatch(toolMessages(model, 1)[0].content, /not permitted/);
   });
 
-  it('an app run as a tool cannot write memory: the tool is not offered and does not run', async t => {
+  it('a headless run of an app cannot write memory: the tool is not offered and does not run', async t => {
     const model = env.script(t, [
       turn.toolCalls([{ name: 'write_memory', args: { content: 'remember this' } }], {
         usage: USAGE
@@ -387,7 +384,7 @@ describe('the grant of a run', () => {
   });
 });
 
-describe("the caller's integration scopes", () => {
+describe('integration scopes', () => {
   const provider = {
     id: 'lookup',
     appliesTo: ({ app }) => Boolean(app?.integrations?.lookup),
@@ -397,29 +394,7 @@ describe("the caller's integration scopes", () => {
         : { ok: true, scopeId }
   };
 
-  it('reach the tools of the called app, where it uses the same integration', async t => {
-    registerScopeProvider(provider);
-    t.after(() => unregisterScopeProvider('lookup'));
-    env.script(t, [
-      turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE }),
-      turn.text('ok', { usage: USAGE })
-    ]);
-    await run({ integrationScopes: { lookup: 'records-2026', other: 'x' } });
-    assert.equal(toolRuns.lookup[0].scope, 'records-2026');
-  });
-
-  it('a scope the principal may not use in the called app refuses the run', async t => {
-    registerScopeProvider(provider);
-    t.after(() => unregisterScopeProvider('lookup'));
-    env.script(t, []);
-    const result = await run({ integrationScopes: { lookup: 'forbidden' } });
-    assert.deepEqual(result.error, {
-      code: 'INTEGRATION_SCOPE_NOT_ALLOWED',
-      message: 'Not your scope'
-    });
-  });
-
-  it('without scopes from the caller the called app runs without a binding, as before', async t => {
+  it('an app MCP or A2A runs works without a scope binding: those callers pick no scopes', async t => {
     registerScopeProvider(provider);
     t.after(() => unregisterScopeProvider('lookup'));
     env.script(t, [

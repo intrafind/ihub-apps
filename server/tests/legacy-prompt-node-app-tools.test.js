@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * A legacy prompt node with a list of `apps` offers them as `app__<id>` tools
- * only inside an Agent Factory run, whose principal names an agent profile
- * (`PromptNodeExecutor`, frozen). Since the Agent Factory was removed (#3773)
- * no run carries such a principal, so no workflow run offers an app as a tool,
- * whatever the apps-as-tools flag says. This pins that; the second case shows
- * that the first one is not passing for another reason.
+ * A legacy prompt node with a list of `apps` offers none of them as an
+ * `app__<id>` tool (`PromptNodeExecutor`, frozen). Before apps as tools were
+ * removed (#4024) it did so only inside an Agent Factory run, whose principal
+ * names an agent profile; the Agent Factory is removed too (#3773). This pins
+ * that neither a user's run nor an agent principal gets an app as a tool.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,8 +46,7 @@ before(() => {
   }
   configCache.getModels = () => ({ data: [MODEL] });
   configCache.getApps = () => ({ data: [APP] });
-  // The apps-as-tools flag is on: only the missing agent principal keeps the apps away.
-  configCache.getFeatures = () => ({ appAsTool: true, skills: false });
+  configCache.getFeatures = () => ({ skills: false });
   configCache.getAgentProfiles = () => ({ data: [PROFILE] });
 });
 after(() => Object.assign(configCache, originals));
@@ -90,13 +88,18 @@ test('a workflow run registers no app__ tool for a prompt node with apps', async
   );
 });
 
-test('an agent principal (what only the removed Agent Factory started) would have', async () => {
-  const { offered } = await toolsOffered({
+test('an agent principal (what only the removed Agent Factory started) gets none either', async () => {
+  const { result, offered, calls } = await toolsOffered({
     id: 'agent:legacy-agent',
     isAgent: true,
     profileId: PROFILE.id,
     groups: ['authenticated'],
     permissions: { apps: new Set(['*']), models: new Set(['*']) }
   });
-  assert.ok(offered.includes('app__faq'), `offered: ${offered.join(', ')}`);
+  assert.notEqual(result.status, 'failed', result.error);
+  assert.equal(calls, 1, 'the model was asked once');
+  assert.deepEqual(
+    offered.filter(id => typeof id === 'string' && id.startsWith('app__')),
+    []
+  );
 });

@@ -172,7 +172,7 @@ describe('MCP tools/call of an app the client cancels', () => {
   });
 });
 
-describe('a refused app call over MCP and as a tool is audited', () => {
+describe('a refused app call over MCP is audited', () => {
   it('a caller who lost the app between listing and calling', async t => {
     env.script(t, []);
     const since = new Date().toISOString();

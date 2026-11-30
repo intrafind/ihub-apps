@@ -179,11 +179,22 @@ describe('PendingWorkStrip', () => {
   });
 
   /** A strip whose list the test sets, as the next read of the chat would; beside a composer. */
-  function Harness({ initial, removes = true, onHost }) {
+  function Harness({ initial, removes = true, onHost, hiddenComposerFirst = false }) {
     const [items, setItems] = useState(initial);
     onHost?.({ setItems });
     return (
       <>
+        {hiddenComposerFirst && (
+          <form data-composer="" className="md:hidden">
+            <textarea
+              aria-label="Mobile message"
+              ref={node => {
+                // In a subtree with display: none, as the mobile composer on a wide screen.
+                if (node) node.checkVisibility = () => false;
+              }}
+            />
+          </form>
+        )}
         <button type="button">elsewhere</button>
         <PendingWorkStrip
           items={items}
@@ -214,6 +225,15 @@ describe('PendingWorkStrip', () => {
     act(() => host.setItems([item(2)]));
     expect(screen.getByTestId('pending-work-strip')).toBeInTheDocument();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  test('with a hidden composer before the shown one (AppChat: mobile, then desktop), the focus goes to the shown one', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[item(1)]} hiddenComposerFirst />);
+    screen.getByRole('button', { name: 'Remove message: Message number 1' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByTestId('pending-work-strip')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Type your message' })).toHaveFocus();
   });
 
   test('a removal that did not happen leaves no entry behind that later moves the focus', async () => {

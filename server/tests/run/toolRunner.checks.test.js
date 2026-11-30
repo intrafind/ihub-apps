@@ -36,22 +36,17 @@ import { RESERVED_TOOL_CONTEXT_KEYS } from '../../utils/toolCallContext.js';
 import { createPageReadGate, PAGE_READ_LIMIT_CODE } from '../../services/chat/pageReadLimit.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 
-/** A runner whose `runTool` and app gateway record their calls. */
+/** A runner whose `runTool` records its calls. */
 function spyRunner({ platform = {}, result = { ok: true } } = {}) {
   const calls = [];
-  const appCalls = [];
   const runner = new ToolRunner({
     runTool: async (toolId, params, options) => {
       calls.push({ toolId, params, options });
       return result;
     },
-    invokeAppTool: async request => {
-      appCalls.push(request);
-      return { content: 'app answer' };
-    },
     getPlatform: () => platform
   });
-  return { runner, calls, appCalls };
+  return { runner, calls };
 }
 
 const USER = { id: 'alice', permissions: { apps: new Set(['*']) } };
@@ -82,7 +77,7 @@ const refusal = code => err => {
 
 describe('tool runner checks (S10)', () => {
   it('tool-id-valid: a call for an id that is not a safe id never reaches a tool', async () => {
-    const { runner, calls, appCalls } = spyRunner();
+    const { runner, calls } = spyRunner();
     for (const toolId of ['../etc/passwd', 'a b', '', undefined, 'app__../x']) {
       await assert.rejects(
         runner.execute(null, {
@@ -94,7 +89,7 @@ describe('tool runner checks (S10)', () => {
         refusal(TOOL_REFUSAL_CODES.INVALID_TOOL_ID)
       );
     }
-    assert.equal(calls.length + appCalls.length, 0);
+    assert.equal(calls.length, 0);
   });
 
   it('resolved-tool: only a tool the caller resolved from what it offers runs', async () => {
@@ -365,6 +360,22 @@ describe('tool runner checks (S10)', () => {
     });
     assert.equal('_chatStored' in plain, false);
     assert.equal('_fileData' in plain, false);
+    // Whether the chat is stored is iHub's to say, never the arguments': a
+    // caller that vouches for no stored chat (MCP, A2A, an app MCP or A2A
+    // runs) gets `false`, whatever a model or a client put in `_chatStored`,
+    // so a workflow never links its execution to a chat that does not exist.
+    for (const toolContext of [
+      { origin: 'mcp', approval: 'caller', argsFrom: 'caller', principal: USER, chatId: 'mcp-1' },
+      { origin: 'subagent', approval: 'seam', principal: USER, chatId: 'agent:x', appConfig: APP }
+    ]) {
+      const forged = buildToolParams({
+        toolId: 'workflow_report',
+        toolDef: { id: 'workflow_report' },
+        args: { input: 'go', _chatStored: true },
+        toolContext
+      });
+      assert.equal(forged._chatStored, false, toolContext.origin);
+    }
     // An unknown timezone is not set: the model's own default may stand.
     assert.equal(
       buildToolParams({
@@ -435,45 +446,6 @@ describe('tool runner checks (S10)', () => {
       { toolId: 'lookup', toolDef: lookup, args: { q: 'parsed' }, toolContext: chatContext() }
     );
     assert.equal(calls[1].params.q, 'parsed');
-  });
-
-  it('app-tool-routing: an app__ call goes to the app-as-tool gateway with the caller and its abort signal', async () => {
-    const { runner, calls, appCalls } = spyRunner();
-    const controller = new AbortController();
-    const answer = await runner.execute(null, {
-      toolId: 'app__specialist',
-      toolDef: { id: 'app__specialist' },
-      args: { message: 'How do I file a claim?', user: { id: 'bob' } },
-      signal: controller.signal,
-      toolContext: chatContext()
-    });
-    assert.deepEqual(answer, { content: 'app answer' });
-    assert.equal(calls.length, 0);
-    assert.equal(appCalls.length, 1);
-    const request = appCalls[0];
-    assert.equal(request.toolId, 'app__specialist');
-    assert.equal(request.user, USER);
-    assert.equal(request.chatId, 'chat-1');
-    assert.equal(request.language, 'de');
-    assert.equal(request.callerAppId, 'concierge');
-    assert.equal(request.abortSignal, controller.signal);
-    assert.equal(request.args.message, 'How do I file a claim?');
-    assert.equal('user' in request.args, false);
-    assert.equal('chatId' in request.args, false);
-    // iHub's context travels beside the arguments, never as an app variable (#3925).
-    assert.deepEqual(Object.keys(request.args), ['message']);
-    assert.deepEqual(request.integrationScopes, { search: 'profile-a' });
-    assert.equal(request.parentContext, undefined, 'a chat turn has no run context yet');
-    const withTimezone = spyRunner();
-    await withTimezone.runner.execute(null, {
-      toolId: 'app__specialist',
-      toolDef: { id: 'app__specialist' },
-      args: { message: 'hi', tone: 'formal' },
-      toolContext: chatContext({ clientTimezone: 'Europe/Berlin' })
-    });
-    const [timed] = withTimezone.appCalls;
-    assert.deepEqual(timed.args, { message: 'hi', tone: 'formal' });
-    assert.equal(timed.clientTimezone, 'Europe/Berlin');
   });
 
   it('abort-signal: the caller abort signal and the MCP App sink reach the tool', async () => {

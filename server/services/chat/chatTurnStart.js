@@ -67,7 +67,7 @@ import {
   chatTurnSettings,
   normalizeChatVariables
 } from './ChatRepository.js';
-import { prepareChatApproval } from './chatToolApproval.js';
+import { chatApprovalState, prepareChatApproval } from './chatToolApproval.js';
 import { closeSteering, dropSteers, steerMessage } from '../loop/steering.js';
 import {
   isUnresolvedUserAppId,
@@ -453,8 +453,12 @@ async function scopeProjects(draft) {
   // missed app would skip its `userProjects` gate.
   // A personal app (feature `userApps`) comes from its store with what the
   // ceiling grants this caller; `personalApp` then says how tool calls are
-  // approved in it. The principal object is what the decision is memoised on.
-  const appForChat = await resolveAppForChat(request.appId, draft.user, { req: principal });
+  // approved in it. The decision is memoised on the host's `appMemoKey` (the
+  // chat route passes its request, so the decision of its gate is reused),
+  // else on the principal object.
+  const appForChat = await resolveAppForChat(request.appId, draft.user, {
+    req: draft.appMemoKey ?? principal
+  });
   // A personal-shaped id that did not resolve is refused here. It must not
   // fall through to the lookup of the request builder, which would find a
   // config app that was given the id of a personal app.
@@ -854,6 +858,35 @@ function withoutFiles(history, ids) {
 }
 
 /**
+ * The stored history without the messages read at a step that the turn's
+ * continuation puts back from its stored transcript: the transcript of a paused
+ * run (an approval) and the transcript of a resume after a connect hold the
+ * messages their steps read (`_steerId`). Kept in the history as well, the
+ * model would read each twice, the first copy before the tool calls it came
+ * after. Only those the transcript holds are left out: a transcript bounded to
+ * the call's own step no longer has the messages read before it, and these stay
+ * in the history, read once.
+ *
+ * @param {Array<Object>} history
+ * @param {Object} draft
+ * @returns {Array<Object>}
+ */
+function withoutReplayedSteers(history, draft) {
+  const transcripts = [
+    draft.approvals?.pausedTurn ? chatApprovalState(draft.access?.chat).pending?.transcript : null,
+    draft.connectResume?.record?.transcript
+  ];
+  const replayedIds = new Set(
+    transcripts
+      .flatMap(transcript => (Array.isArray(transcript) ? transcript : []))
+      .map(message => message?._steerId)
+      .filter(id => typeof id === 'string')
+  );
+  if (replayedIds.size === 0) return history;
+  return history.filter(entry => !(entry?.steer === true && replayedIds.has(entry.steerId)));
+}
+
+/**
  * The conversation the prompt is built from: the stored history, when the app
  * and the sender include it, and the new message.
  *
@@ -867,7 +900,7 @@ async function buildConversation(draft) {
   const includeHistory =
     draft.chatApp?.sendChatHistory !== false && draft.settings.sendChatHistory !== false;
   const hydratedHistory = includeHistory
-    ? await hydrateHistoryForPrompt(request.chatId, history, {
+    ? await hydrateHistoryForPrompt(request.chatId, withoutReplayedSteers(history, draft), {
         store: repository.fileStore?.()
       })
     : [];
@@ -1109,6 +1142,10 @@ function preparedTurnOf(draft) {
  * @param {TurnRequest} request
  * @param {Object} host
  * @param {Object} [host.user] - The resolved principal `request.principalRef` names.
+ * @param {Object} [host.appMemoKey] - An opaque object the decision on a personal app is
+ *   memoised on; the turn never reads it. The chat route passes its request, so the turn
+ *   reuses the decision of the route's gate (`userAppAccessRequired`). A caller without a
+ *   request leaves it out.
  * @param {(key: string, params: Object, language: string) => Promise<string>} host.getLocalizedError
  * @param {(params: {chatId: string, user: Object, lastMessage: Object}) =>
  *   Promise<{runId: string, interactionId: string}|null>} host.settleClarifications - Answers
@@ -1121,7 +1158,10 @@ function preparedTurnOf(draft) {
  *   host of the turn that left the messages (`runPreparedTurn`, `host.leftover`).
  * @returns {Promise<TurnPreparation>}
  */
-export async function prepareTurn(request, { user, getLocalizedError, settleClarifications }) {
+export async function prepareTurn(
+  request,
+  { user, getLocalizedError, settleClarifications, appMemoKey }
+) {
   if (typeof getLocalizedError !== 'function' || typeof settleClarifications !== 'function') {
     throw new TypeError('prepareTurn needs getLocalizedError and settleClarifications');
   }
@@ -1133,7 +1173,7 @@ export async function prepareTurn(request, { user, getLocalizedError, settleClar
   if (ref?.type !== named.type || ref?.id !== named.id) {
     throw new TypeError('The principal of a turn request is not the user it is prepared for');
   }
-  const draft = { request, user, getLocalizedError, settleClarifications };
+  const draft = { request, user, getLocalizedError, settleClarifications, appMemoKey };
   for (const step of PREPARE_STEPS) {
     const ended = await step(draft);
     if (ended) return ended;
@@ -1613,6 +1653,26 @@ async function questionStored(chatId, runId) {
 }
 
 /**
+ * Whether a workflow an `@mention` started stored the message as its question
+ * (under its own run, with the message's id as `clientMessageId`).
+ *
+ * @param {string} chatId
+ * @param {string} messageId - The id of the next turn's question.
+ * @returns {Promise<boolean>} true as well when the chat cannot be read, as for
+ *   {@link questionStored}
+ */
+async function mentionQuestionStored(chatId, messageId) {
+  try {
+    const { messages } = await getChatRepository().getMessages(chatId);
+    return messages.some(
+      message => message.role === 'user' && message.clientMessageId === messageId
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
  * A next turn that could not start: its messages are dropped (the client gives
  * their text back) and the chat it was claimed for is let go of. A turn that
  * stored its question before it failed keeps it: its messages stay sent, and
@@ -1668,9 +1728,15 @@ async function startLeftoverTurn(previous, leftover, host) {
       settleClarifications: host.leftover.settleClarifications
     });
     if (prepared.answer) {
-      // An `@workflow` mention: the workflow took the message and holds the
-      // chat now; nothing waits for a run that will not start.
-      dropSteers(leftover.runId, closeSteering(leftover.runId), 'not_started');
+      // An `@workflow` mention the workflow took: it stored the message as its
+      // question and holds the chat now; nothing waits for a run that will not
+      // start. A mention refused on the chat's stream answers the same way but
+      // stored nothing: the chat is let go of and the text given back.
+      if (await mentionQuestionStored(previous.chatId, first[0].id)) {
+        dropSteers(leftover.runId, closeSteering(leftover.runId), 'not_started');
+      } else {
+        await abandonLeftoverTurn(previous, leftover, first);
+      }
       return null;
     }
     if (prepared.refusal) {

@@ -7,7 +7,7 @@
  * Built once per run by {@link createRunContext} and frozen, all the way down:
  * a seam, a host or a tool that tries to change the principal, its groups or
  * permissions, or the grant of a run throws instead. A change is a new context
- * ({@link withToolGrant}, {@link childRunContext}), never an edit.
+ * ({@link withToolGrant}), never an edit.
  *
  * | Field | Meaning |
  * | --- | --- |
@@ -18,7 +18,7 @@
  * | `origin` | what started the run: `person` (a request of a person or of a program acting for one, inbound `/v1`, MCP and A2A included) or `schedule` |
  * | `unattended` | no person can answer: every origin other than `person`, and every principal other than `user` |
  * | `runId` | the run's own id, set by the run service when it starts the run (`withToolGrant`); `null` before |
- * | `parentRunId`, `depth` | the run that started this one (an app called as a tool) and how deep it is nested; 0 for a top-level run |
+ * | `parentRunId`, `depth` | the run or call that started this one (an MCP or A2A caller's id) and how deep it is nested; 0 for a top-level run |
  * | `toolGrant` | the tool ids the run may call; the tool runner refuses any other (`null`: none) |
  * | `integrationGrant` | the installation ids the run may reach, or `null` for what the principal's groups grant |
  * | `approvalRoute` | who answers an approval: `person`, or `deny` where nobody can |
@@ -36,7 +36,7 @@ export const RUN_ORIGINS = Object.freeze(['person', 'schedule']);
 /** Who answers an approval of the run. */
 export const APPROVAL_ROUTES = Object.freeze(['person', 'deny']);
 
-/** How deep a run may be nested: an app called as a tool calls no further app. */
+/** How deep a run may be nested. */
 export const MAX_RUN_DEPTH = 1;
 
 /** Codes of a context that could not be built. */
@@ -242,40 +242,6 @@ export function withToolGrant(context, toolIds, { runId } = {}) {
     ...fieldsOf(context),
     toolGrant: toolIds,
     runId: runId ?? context.runId
-  });
-}
-
-/**
- * The context of a run that another run starts (an app called as a tool): the
- * same origin and attendance, one level deeper, under the parent's id, with
- * the principal the child acts as and no tools until the child's are known.
- *
- * Without a parent context (a chat turn, which does not run on the run service
- * yet) the parent is a top-level run of a person with this principal.
- *
- * @param {Object|null} parent - the parent's run context, or null
- * @param {Object} params
- * @param {Object} params.principal - the principal the child acts as
- * @param {string|null} [params.parentRunId]
- * @returns {Readonly<Object>}
- * @throws {RunContextError} past {@link MAX_RUN_DEPTH}, or a principal without permissions
- */
-export function childRunContext(parent, { principal, parentRunId = null }) {
-  if (parent && !isRunContext(parent)) {
-    throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, 'Not a run context');
-  }
-  return createRunContext({
-    principal,
-    principalType: parent?.principalType,
-    origin: parent?.origin ?? 'person',
-    approvalRoute: parent?.approvalRoute,
-    agentId: parent?.agentId ?? null,
-    agentVersion: parent?.agentVersion ?? null,
-    parentRunId: parentRunId ?? parent?.parentRunId ?? null,
-    depth: (parent?.depth ?? 0) + 1,
-    integrationGrant: parent?.integrationGrant ?? null,
-    budget: parent?.budget ?? {},
-    taint: parent?.taint === true
   });
 }
 

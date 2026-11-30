@@ -27,6 +27,7 @@ import {
   dropLeftoverAtRunEnd,
   endDropReasonOf,
   resetSteersForTests,
+  steeringSizesForTests,
   STEER_MARKER,
   MAX_QUEUED_STEERS,
   STEER_TTL_MS,
@@ -445,6 +446,19 @@ test('steerRun: queued on the owning worker, asked of a remote owner, nothing ot
 
   const refusing = { ...bus, request: async () => ({ queued: false }) };
   assert.equal(await steerRun('run-remote', { message: 'go' }, { runLog, bus: refusing }), null);
+  // No answer in time is not a refusal: the owner may still queue it, so the
+  // caller keeps the id and does not send the text again as a new message.
+  const silent = { ...bus, request: async () => null };
+  assert.equal(await steerRun('run-remote', { message: 'go' }, { runLog, bus: silent }), 'relayed');
+});
+
+test('closing a run does not grow the closed set without bound: old entries are swept', () => {
+  resetSteersForTests();
+  const start = Date.now();
+  for (let i = 0; i < 1500; i++) closeSteering(`old-${i}`, { now: start });
+  const later = start + 3 * 60 * 60 * 1000;
+  closeSteering('new-run', { now: later });
+  assert.equal(steeringSizesForTests().closed, 1, 'only the run closed within the window is kept');
 });
 
 test('cancelSteer and listPendingSteers ask the owning worker, and say when it does not answer', async () => {

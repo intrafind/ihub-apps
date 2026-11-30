@@ -148,9 +148,8 @@ test('the quarantine check reports a file that passes and an entry without a fil
   );
 });
 
-test('the three tests that guard the code the run service moves are out of the quarantine', () => {
+test('the two tests that guard the code the run service moves are out of the quarantine', () => {
   for (const name of [
-    'appToolsGateway.test.js',
     'mcpToolUserContext.test.js',
     'CorpusSearchNodeExecutor.pagination.test.js'
   ]) {
@@ -169,7 +168,7 @@ test('the three tests that guard the code the run service moves are out of the q
   );
 });
 
-test('--list shows the tiers; the three tests are counted in the pr tier', () => {
+test('--list shows the tiers; the two tests are counted in the pr tier', () => {
   const { status, stdout } = runScript('--list');
   assert.equal(status, 0);
   assert.match(stdout, /^tier: pr$/m);
@@ -183,7 +182,6 @@ test('--list shows the tiers; the three tests are counted in the pr tier', () =>
       Number(/^node:test\/plain: (\d+)$/m.exec(out)[1]) + Number(/^jest: (\d+)$/m.exec(out)[1])
     );
   };
-  assert.equal(listed('appToolsGateway.test.js'), 1);
   assert.equal(listed('mcpToolUserContext.test.js'), 1);
   assert.equal(listed('CorpusSearchNodeExecutor.pagination.test.js'), 1);
   // A quarantined file is in no tier.

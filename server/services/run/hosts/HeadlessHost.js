@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The host of a run nobody watches: an app called as a tool, an app called
- * through the MCP gateway, an inbound A2A task.
+ * The host of a run nobody watches: an app called through the MCP gateway,
+ * an inbound A2A task.
  *
  * Nobody can answer here (`interactions: 'none'`): `seamProfiles.build`
  * refuses a call that needs approval and a question to the user instead of

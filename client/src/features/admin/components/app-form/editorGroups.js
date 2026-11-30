@@ -236,7 +236,6 @@ const GROUP_STATES = {
     toolApproval: app.toolApproval,
     toolSearch: app.toolSearch,
     workflows: app.workflows,
-    apps: app.apps,
     skills: app.skillSettings?.enabled === true && [app.skillSettings, app.skills],
     projects: app.projects,
     projectsOff: app.features?.projects === false,

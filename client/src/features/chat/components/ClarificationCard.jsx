@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useCallback, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
 import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
 import ClarificationChips from './ClarificationChips';
 import ClarificationDropdown from './ClarificationDropdown';
@@ -84,6 +85,7 @@ function ClarificationCard({
   const context = clarification?.context || contextProp;
   const { t } = useTranslation();
   const announce = useAnnounce();
+  const announceLabel = useAnnounceLabel();
   const headingId = useId();
   const [value, setValue] = useState(inputType === 'multi_select' ? [] : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -223,7 +225,12 @@ function ClarificationCard({
     if (!cardRef.current || !isShown(cardRef.current)) return;
     if (!mayTakeFocus()) {
       if (question) {
-        announce(t('clarification.waiting', 'The assistant asks: {{question}}', { question }));
+        announce(
+          withAnnounceLabel(
+            announceLabel,
+            t('clarification.waiting', 'The assistant asks: {{question}}', { question })
+          )
+        );
       }
       return;
     }

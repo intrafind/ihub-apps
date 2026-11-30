@@ -7,8 +7,8 @@
  * `prepareChatRequest` resolves app, model, messages and tools
  * (`RequestBuilder`); `runTurn` runs the turn through `AgentLoop` and projects
  * it onto SSE v2 frames via `chatChannel` / `chatSeams` (one run per turn,
- * `run/started` … `run/ended`). An app that runs without a client (called as
- * a tool, through the MCP gateway or by an A2A agent) runs on the run service
+ * `run/started` … `run/ended`). An app that runs without a client (through
+ * the MCP gateway or by an A2A agent) runs on the run service
  * (`services/run/RunService.js`), which prepares it here. There is no
  * chat-specific model loop any more: budgets, tool execution, argument
  * repair, compaction and abort handling are the loop's.
@@ -185,7 +185,7 @@ export function chatContextPolicies(model) {
 }
 
 /**
- * How a chat turn (and an app run as a tool) runs the tool calls of one model
+ * How a chat turn (and an app run headlessly: MCP, A2A) runs the tool calls of one model
  * step (`policies.tools`).
  *
  * One call at a time, as always, unless the feature `parallelToolCalls` is on
@@ -241,7 +241,7 @@ const MAX_CHAT_ENTRIES = 5000;
  *
  * `PromptService.processMessageTemplates` only interpolates an app's `prompt`
  * when the message carries it as `promptTemplate` — the browser client puts it
- * there. Headless callers (MCP gateway, A2A, app-as-tool) build their messages
+ * there. Headless callers (MCP gateway, A2A, agent app tools) build their messages
  * themselves, so without this the template and every declared variable were
  * silently dropped and the model saw only the raw message.
  */
