@@ -645,6 +645,51 @@ describe('what a viewer sees', () => {
     }
   });
 
+  it('groups a message the answer read with its answer by a key of its own, never the run id', async () => {
+    chatCounter += 1;
+    const chatId = `chat-${chatCounter}`;
+    const repository = getChatRepository();
+    await repository.ensureChat({ chatId, ownerId: ADA.id, appId: 'chat', title: 'Steered' });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Write it',
+      runId: 'run-secret-a'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Use 2025',
+      runId: 'run-secret-a',
+      steer: true,
+      steerId: 's1',
+      appliedAtStep: 1,
+      activityKind: 'user_message'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'Done',
+      runId: 'run-secret-a'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Thanks',
+      runId: 'run-secret-b'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'Sure',
+      runId: 'run-secret-b'
+    });
+    const share = (await createShare(ADA, chatId, { mode: 'users', recipients: [GRACE.id] })).body;
+    const res = await drive(openHandlers, { params: { shareId: share.id }, user: GRACE });
+    assert.equal(res.statusCode, 200);
+    assert.equal(JSON.stringify(res.body).includes('run-secret'), false);
+    const keys = res.body.messages.map(message => message.runKey);
+    assert.equal(typeof keys[0], 'string');
+    assert.deepEqual(keys, [keys[0], keys[0], keys[0], keys[3], keys[3]]);
+    assert.notEqual(keys[0], keys[3]);
+    for (const message of res.body.messages) assert.equal('runId' in message, false);
+  });
+
   it('carries only the public sources behind an answer, never what the owner found with their own permissions', async () => {
     const chatId = await seedChat(ADA, { turns: 1 });
     const web = {

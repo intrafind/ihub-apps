@@ -349,7 +349,7 @@ function useEventSource({
         }
       };
 
-      connectionTimeoutRef.current = setTimeout(() => {
+      const connectTimer = setTimeout(() => {
         if (!connectionEstablished) {
           console.error('SSE connection timeout');
           detachEventSource();
@@ -363,14 +363,15 @@ function useEventSource({
           if (onProcessingChange) onProcessingChange(false);
         }
       }, timeoutDuration);
+      connectionTimeoutRef.current = connectTimer;
 
       try {
         await openSseStream(url, {
           signal: ac.signal,
           onOpen: () => {
             connectionEstablished = true;
-            clearTimeout(connectionTimeoutRef.current);
-            connectionTimeoutRef.current = null;
+            clearTimeout(connectTimer);
+            if (connectionTimeoutRef.current === connectTimer) connectionTimeoutRef.current = null;
             startHeartbeat();
           },
           onEvent: (name, data) => {
@@ -441,17 +442,19 @@ function useEventSource({
         } catch {
           // already aborted — nothing to do
         }
+        // A stream opened since (a turn's POST after this GET was let go of)
+        // owns the shared timers now: only this stream's own are cleared, or
+        // that stream would lose its accept timeout.
+        const replaced = abortControllerRef.current !== null && abortControllerRef.current !== ac;
         // Ensure we don't hold a stale abort controller after the stream ends
         if (abortControllerRef.current === ac) {
           abortControllerRef.current = null;
         }
-        if (heartbeatIntervalRef.current) {
+        clearTimeout(connectTimer);
+        if (connectionTimeoutRef.current === connectTimer) connectionTimeoutRef.current = null;
+        if (!replaced && heartbeatIntervalRef.current) {
           clearInterval(heartbeatIntervalRef.current);
           heartbeatIntervalRef.current = null;
-        }
-        if (connectionTimeoutRef.current) {
-          clearTimeout(connectionTimeoutRef.current);
-          connectionTimeoutRef.current = null;
         }
       }
     },

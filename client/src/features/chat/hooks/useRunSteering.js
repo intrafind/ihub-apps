@@ -88,18 +88,26 @@ const MAX_SETTLE_CHECKS = 5;
  * the stored chat does not have as read (a message with their `steerId`), which
  * were dropped with `ended.reason` and give their text back.
  *
+ * An answer that ended on its own (`ended.reason` null: no Stop) may have left
+ * its messages over as the next turn's question. A message gone from `pending[]`
+ * was dropped then only when the chat runs no next turn and the stored chat has
+ * it neither as read nor as a question: the server names the next turn's
+ * question by its first message (`clientMessageId`), and steers the answer did
+ * not read are joined into one question.
+ *
  * @param {Object} params
  * @param {Array<Object>} params.items - What the strip lists now
  * @param {Array<Object>} params.listed - What `pending[]` lists
  * @param {Object} params.readModel - The body of `GET /api/chats/:chatId`
- * @param {{runId: string, reason: string}} params.ended
+ * @param {{runId: string, reason: string|null}} params.ended
  * @param {Set<string>} params.settled - Ids already done with
  * @returns {{gone: string[], notDelivered: Array<{id: string, text: string, reason: string|null}>}}
  */
 export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
   const listedIds = new Set(listed.map(item => item.id));
+  const messages = Array.isArray(readModel?.messages) ? readModel.messages : [];
   const read = new Set(
-    (Array.isArray(readModel?.messages) ? readModel.messages : [])
+    messages
       .filter(message => message?.steer === true && typeof message.steerId === 'string')
       .map(message => message.steerId)
   );
@@ -110,10 +118,34 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
       !listedIds.has(item.id) &&
       !settled.has(item.id)
   );
+  let delivered = item => read.has(item.id);
+  if (!ended.reason) {
+    // A next turn runs: what it was made of is not known yet; nothing is given back.
+    if (readModel?.chat?.status === 'running') delivered = () => true;
+    else {
+      const asQuestion = new Set(
+        messages
+          .filter(
+            message => message?.role === 'user' && typeof message.clientMessageId === 'string'
+          )
+          .map(message => message.clientMessageId)
+      );
+      // A steer that heads a question takes the steers sent after it along, up
+      // to the next message sent with "after this answer".
+      const joined = new Set();
+      let joining = false;
+      for (const item of lost) {
+        if (asQuestion.has(item.id)) joining = item.kind === 'steer';
+        else if (item.kind !== 'steer') joining = false;
+        if (joining) joined.add(item.id);
+      }
+      delivered = item => read.has(item.id) || asQuestion.has(item.id) || joined.has(item.id);
+    }
+  }
   return {
     gone: lost.map(item => item.id),
     notDelivered: lost
-      .filter(item => !read.has(item.id) && item.text)
+      .filter(item => !delivered(item) && item.text)
       .map(item => ({ id: item.id, text: item.text, reason: ended.reason || null }))
   };
 }
@@ -199,10 +231,24 @@ function useRunSteering({ chatId }) {
   const settledRef = useRef(new Set());
   const chatRef = useRef(chatId);
   const timersRef = useRef(new Set());
-  // Answers that ended with a known reason for what still waited for them
-  // (`run_stopped`): runId -> reason. Every read of the chat's read model
-  // settles their messages, not only the one the check after the end asked for.
+  // Answers that ended while messages sent into them still waited: runId ->
+  // the reason for what still waited (`run_stopped`), or null for an answer
+  // that ended on its own. Every read of the chat's read model settles their
+  // messages, not only the one the check after the end asked for.
   const endedRef = useRef(new Map());
+  // Ids sent as the question of the next turn (`steer/applied` with
+  // `nextRunId`): that turn can still fail to start, and their drop then gives
+  // the text back.
+  const nextTurnIdsRef = useRef(new Set());
+  // Each change this page makes to the list counts up; an item carries the count
+  // of the change that added it (`rev`), so a read that began before it never
+  // takes it off.
+  const revisionRef = useRef(0);
+  // Answers whose check after the end is armed: a send that finishes after the
+  // last check arms it again.
+  const checkingRef = useRef(new Set());
+  // `checkAfterEnd`, declared below `send`, which needs it.
+  const checkAfterEndRef = useRef(null);
 
   const updateItems = useCallback(update => {
     const next = typeof update === 'function' ? update(itemsRef.current) : update;
@@ -216,6 +262,8 @@ function useRunSteering({ chatId }) {
     settledRef.current = new Set();
     itemsRef.current = [];
     endedRef.current = new Map();
+    nextTurnIdsRef.current = new Set();
+    checkingRef.current = new Set();
   }, [chatId]);
 
   // Unmounted: a check that was out sets no new timer.
@@ -253,13 +301,19 @@ function useRunSteering({ chatId }) {
    * {@link checkAfterEnd} was told ended with a reason, whichever read comes
    * first: a read without `ended` never takes such a message off silently.
    *
+   * With `since`, the read began at that revision of the list: a message this
+   * page listed after it (its answer or its frame came while the read was out)
+   * is not known to that read and stays.
+   *
    * @param {Object|null} readModel - The body of `GET /api/chats/:chatId`
    * @param {Object} [options]
-   * @param {{runId: string, reason: string}} [options.ended]
+   * @param {{runId: string, reason: string|null}} [options.ended]
+   * @param {number} [options.since] - The revision of the list when the read began
    */
   const adopt = useCallback(
-    (readModel, { ended = null } = {}) => {
+    (readModel, { ended = null, since = null } = {}) => {
       if (!readModel || typeof readModel !== 'object') return;
+      const newer = item => since !== null && (item.rev ?? 0) > since;
       setMaySteer(readModel.maySteer === true);
       // `pending[]` lists what waits in the chat's running answer; an item sent
       // to an earlier answer waits there since it was left over.
@@ -277,13 +331,14 @@ function useRunSteering({ chatId }) {
             activeRunId && activeRunId !== item.runId ? activeRunId : known.get(item.id)?.waitsIn;
           return waitsIn ? { ...item, waitsIn } : item;
         });
+      const listedIds = new Set(listed.map(item => item.id));
       const reasons = new Map(endedRef.current);
-      if (ended?.runId) reasons.set(ended.runId, ended.reason);
+      if (ended?.runId) reasons.set(ended.runId, ended.reason ?? null);
       const endings = [...reasons].map(([runId, reason]) => ({ runId, reason }));
       const notDelivered = [];
       for (const ending of endings) {
         const result = goneAfterEnd({
-          items: itemsRef.current,
+          items: itemsRef.current.filter(item => !newer(item)),
           listed,
           readModel,
           ended: ending,
@@ -299,7 +354,14 @@ function useRunSteering({ chatId }) {
         ]);
         announce(t('chat.steer.announceDropped', 'Your message was not delivered'));
       }
-      const next = [...listed, ...itemsRef.current.filter(item => item.sending)];
+      const next = [
+        ...listed,
+        ...itemsRef.current.filter(
+          item =>
+            item.sending ||
+            (newer(item) && !listedIds.has(item.id) && !settledRef.current.has(item.id))
+        )
+      ];
       // An ended answer nothing waits for any more needs no further settling.
       for (const runId of endedRef.current.keys()) {
         if (!next.some(item => waitsFor(item, runId))) endedRef.current.delete(runId);
@@ -313,16 +375,20 @@ function useRunSteering({ chatId }) {
    * Ask the chat's read model again.
    *
    * @param {Object} [options] - See {@link adopt}
+   * @returns {Promise<boolean>} Whether the chat could be read
    */
   const refresh = useCallback(
     async (options = {}) => {
       const requested = chatRef.current;
-      if (!requested) return;
+      if (!requested) return false;
+      const since = revisionRef.current;
       try {
         const body = await fetchChat(requested);
-        if (chatRef.current === requested) adopt(body, options);
+        if (chatRef.current === requested) adopt(body, { since, ...options });
+        return true;
       } catch {
         // What is listed stays; the next frame or read corrects it.
+        return false;
       }
     },
     [adopt]
@@ -372,13 +438,15 @@ function useRunSteering({ chatId }) {
           // Already listed by its frame, or already read: nothing to add.
           if (settledRef.current.has(id) || rest.some(item => item.id === id)) return rest;
           const at = list.findIndex(item => item.id === tempId);
+          revisionRef.current += 1;
           const entry = {
             id,
             runId,
             kind,
             text,
             labelKey: LABEL_KEYS[kind],
-            actions: ['remove']
+            actions: ['remove'],
+            rev: revisionRef.current
           };
           if (at === -1) return [...rest, entry];
           return [...list.slice(0, at), entry, ...list.slice(at + 1)];
@@ -388,6 +456,11 @@ function useRunSteering({ chatId }) {
             ? t('chat.steer.announceSendAfter', 'Your message will be sent as the next message')
             : t('chat.steer.announceQueued', 'Your message will be read at the next step')
         );
+        // Its answer ended while it was being sent, and the checks after that
+        // end are over: one more asks what became of it.
+        if (endedRef.current.has(runId) && !checkingRef.current.has(runId)) {
+          checkAfterEndRef.current?.(runId, { reason: endedRef.current.get(runId) });
+        }
         return { delivered: true, id };
       } catch (error) {
         if (chatRef.current !== requested) return { delivered: false, error, chatLeft: true };
@@ -407,13 +480,17 @@ function useRunSteering({ chatId }) {
   const remove = useCallback(
     async item => {
       if (!item?.id || item.sending) return;
+      const requested = chatRef.current;
+      // What it says belongs to the chat it was removed in.
+      const here = () => chatRef.current === requested;
       try {
         await removeHumanEvent(item.runId, item.id);
         settle(item.id);
-        announce(t('chat.steer.announceRemoved', 'Your message was removed'));
+        if (here()) announce(t('chat.steer.announceRemoved', 'Your message was removed'));
       } catch (error) {
         if (error?.status === 409 || error?.code === 'STEER_ALREADY_APPLIED') {
           settle(item.id);
+          if (!here()) return;
           showToast({
             id: `steer-read-${item.id}`,
             text: t('chat.steer.alreadyRead', 'Already read by iHub'),
@@ -423,8 +500,8 @@ function useRunSteering({ chatId }) {
           // It no longer waits (the frame that said so did not reach this page):
           // it will not be read, which is what the person asked for.
           settle(item.id);
-          announce(t('chat.steer.announceRemoved', 'Your message was removed'));
-        } else {
+          if (here()) announce(t('chat.steer.announceRemoved', 'Your message was removed'));
+        } else if (here()) {
           showToast({
             id: `steer-remove-${item.id}`,
             text: t(
@@ -466,13 +543,15 @@ function useRunSteering({ chatId }) {
               at === listedAt ? { ...entry, waitsIn: envelope.runId } : entry
             );
           }
+          revisionRef.current += 1;
           const entry = {
             id,
             runId: envelope.runId,
             kind,
             text,
             labelKey: LABEL_KEYS[kind],
-            actions: ['remove']
+            actions: ['remove'],
+            rev: revisionRef.current
           };
           // The message this page is sending: its frame came before its answer.
           const at = list.findIndex(
@@ -483,11 +562,22 @@ function useRunSteering({ chatId }) {
         });
         return;
       }
-      if (settledRef.current.has(id)) return;
+      // A message sent as the next turn's question is done with, unless that
+      // turn does not start: its drop still gives the text back, once.
+      const asNextTurn = nextTurnIdsRef.current.has(id);
+      if (
+        settledRef.current.has(id) &&
+        !(asNextTurn && envelope.type === RUN_EVENTS.STEER_DROPPED)
+      ) {
+        return;
+      }
+      nextTurnIdsRef.current.delete(id);
       settle(id);
       if (envelope.type === RUN_EVENTS.STEER_APPLIED) {
+        const nextTurn = typeof data.nextRunId === 'string';
+        if (nextTurn) nextTurnIdsRef.current.add(id);
         announce(
-          typeof data.nextRunId === 'string'
+          nextTurn
             ? t('chat.steer.announceSentNext', 'Your message was sent as the next message')
             : t('chat.steer.announceRead', 'iHub read your message')
         );
@@ -535,24 +625,37 @@ function useRunSteering({ chatId }) {
       // (the person pressed Stop right after sending), and its item then waits too.
       const anyFor = () => itemsRef.current.some(item => waitsFor(item, runId));
       if (!anyFor()) return;
-      if (reason) endedRef.current.set(runId, reason);
+      // A known reason is never replaced by an ordinary end of the same answer.
+      if (reason || !endedRef.current.has(runId)) endedRef.current.set(runId, reason || null);
       const requested = chatRef.current;
+      const done = () => checkingRef.current.delete(runId);
       const arm = checks => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return done();
+        checkingRef.current.add(runId);
         const timer = setTimeout(() => {
           timersRef.current.delete(timer);
-          if (chatRef.current !== requested || !anyFor()) return;
+          if (chatRef.current !== requested || !anyFor()) return done();
           const sending = itemsRef.current.some(item => waitsFor(item, runId) && item.sending);
           if (sending && checks < MAX_SETTLE_CHECKS) {
             arm(checks + 1);
             return;
           }
-          void refresh(reason ? { ended: { runId, reason } } : {}).then(() => {
-            // Still listed: the server has not settled the answer yet; look again.
-            if (chatRef.current === requested && anyFor() && checks < MAX_SETTLE_CHECKS) {
-              arm(checks + 1);
+          // Not armed while the read is out: a send that finishes now is in
+          // this read or arms a check of its own.
+          done();
+          void refresh({ ended: { runId, reason: endedRef.current.get(runId) ?? reason } }).then(
+            () => {
+              // Still listed: the server has not settled the answer yet; look again.
+              if (
+                chatRef.current === requested &&
+                anyFor() &&
+                checks < MAX_SETTLE_CHECKS &&
+                !checkingRef.current.has(runId)
+              ) {
+                arm(checks + 1);
+              }
             }
-          });
+          );
         }, SETTLE_CHECK_MS);
         timersRef.current.add(timer);
       };
@@ -560,6 +663,28 @@ function useRunSteering({ chatId }) {
     },
     [refresh]
   );
+  checkAfterEndRef.current = checkAfterEnd;
+
+  /**
+   * Give a text back as a notice with "Copy to input": a message whose send was
+   * refused while something new was typed in its place.
+   *
+   * @param {string} text
+   */
+  const giveBack = useCallback(text => {
+    if (!text) return;
+    const id = `not-sent-${uuidv4()}`;
+    setDropped(list => [...list, { id, text, reason: 'not_sent' }]);
+  }, []);
+
+  /**
+   * The revision of the list now: a caller that reads the chat itself passes it
+   * to {@link adopt} as `since`, so its read never takes off what was listed
+   * while it was out.
+   *
+   * @returns {number}
+   */
+  const revision = useCallback(() => revisionRef.current, []);
 
   /** Close the notice of a message that was not delivered. */
   const dismissDropped = useCallback(id => {
@@ -579,6 +704,8 @@ function useRunSteering({ chatId }) {
       onFrame,
       hasWaitingFor,
       checkAfterEnd,
+      giveBack,
+      revision,
       dismissDropped
     }),
     [
@@ -592,6 +719,8 @@ function useRunSteering({ chatId }) {
       onFrame,
       hasWaitingFor,
       checkAfterEnd,
+      giveBack,
+      revision,
       dismissDropped
     ]
   );
