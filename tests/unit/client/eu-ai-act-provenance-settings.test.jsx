@@ -5,26 +5,21 @@
  * Admin → EU AI Act → Provenance settings: defaults and units shown, the same
  * bounds as the server, errors tied to their fields, a consequence dialog for a
  * lowered retention and for the verify access, a save that sends a partial block,
- * and a server error shown on its field. The watermark sections of the block
- * (gateway, thresholds) are forms of their own in the card "Text watermark", each
- * saving only its fields.
+ * and a server error shown on its field. The watermark thresholds of the block
+ * are a form of their own in the card "Text watermark", saving only their fields.
+ * There is no gateway setting: detection follows each model's URL.
  */
 import '@testing-library/jest-dom';
 import { fireEvent, render as renderPlain, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-// The card links to the credentials page, as it does inside the admin area.
+// The forms block navigation with unsaved changes, as they do inside the admin area.
 const render = ui => renderPlain(<MemoryRouter>{ui}</MemoryRouter>);
 
 const mockAdminCall = jest.fn();
 jest.mock('../../../client/src/api/adminApi', () => ({
   __esModule: true,
   makeAdminApiCall: (...a) => mockAdminCall(...a),
-  listCredentials: () =>
-    Promise.resolve([
-      { id: 'ifinder-gateway', type: 'oauth2', name: 'iFinder gateway' },
-      { id: 'basic-x', type: 'basic', name: 'Basic' }
-    ]),
   getAdminApiErrorMessage: err => err?.response?.data?.detail || err?.message || 'error'
 }));
 const t = (key, fallback, options) => {
@@ -118,9 +113,6 @@ describe('provenance settings form helpers', () => {
     expect(buildBody(form, 'thresholds')).toEqual({
       watermark: { alpha: null, minScoredTokens: null, detectorTimeoutMs: null }
     });
-    expect(buildBody(form, 'gateway')).toEqual({
-      watermark: { gatewayUrl: null, gatewayCredentialRef: null }
-    });
     expect(buildBody(form, 'provenance')).not.toHaveProperty('watermark');
     expect(validateForm(form, 'provenance')).toEqual({});
     const records = field => validateForm({ ...form, ...field }, 'provenance');
@@ -138,10 +130,9 @@ describe('provenance settings form helpers', () => {
   });
 
   test('a section only answers for its own fields', () => {
-    const form = { ...toForm({}), alpha: '2', retentionDays: '-1', gatewayUrl: 'ftp://x' };
+    const form = { ...toForm({}), alpha: '2', retentionDays: '-1' };
     expect(validateForm(form, 'provenance')).toEqual({ retentionDays: 'min' });
     expect(validateForm(form, 'thresholds')).toEqual({ alpha: 'max' });
-    expect(validateForm(form, 'gateway')).toEqual({ gatewayUrl: 'url' });
   });
 
   test('consequences: lowering the retention (also from "forever") and changing the access', () => {
@@ -332,47 +323,23 @@ describe('watermark settings forms', () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
-  test('gateway: a save of the gateway only; a bad address stays local', async () => {
-    renderSection('gateway');
-    const field = await screen.findByLabelText(/Detection endpoint/);
-    fireEvent.change(field, { target: { value: 'ftp://gateway' } });
-    fireEvent.click(barSave());
-    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
-    expect(posts()).toHaveLength(0);
-    fireEvent.change(field, {
-      target: { value: 'https://gateway.internal/v1/gateway/detections/text' }
-    });
-    await waitFor(() => expect(barSave()).toBeEnabled());
-    fireEvent.click(barSave());
-    await screen.findByText(/Settings saved/);
-    expect(posts()[0][1].body).toEqual({
-      provenance: {
-        watermark: {
-          gatewayUrl: 'https://gateway.internal/v1/gateway/detections/text',
-          gatewayCredentialRef: null
-        }
-      }
-    });
-  });
-
-  test('a gateway address is checked, saved with its credential, and empty means none', () => {
-    const form = toForm({
+  test('no gateway setting: a stored gateway address is neither shown nor saved back', async () => {
+    const legacy = {
       watermark: {
+        alpha: 0.001,
         gatewayUrl: 'https://gateway.internal/v1/gateway/detections/text',
         gatewayCredentialRef: 'ifinder-gateway'
       }
+    };
+    const form = toForm(legacy);
+    expect(form).not.toHaveProperty('gatewayUrl');
+    expect(form).not.toHaveProperty('gatewayCredentialRef');
+    expect(buildBody(form, 'thresholds')).toEqual({
+      watermark: { alpha: 0.001, minScoredTokens: null, detectorTimeoutMs: null }
     });
-    expect(buildBody(form, 'gateway').watermark).toEqual({
-      gatewayUrl: 'https://gateway.internal/v1/gateway/detections/text',
-      gatewayCredentialRef: 'ifinder-gateway'
-    });
-    expect(validateForm({ ...form, gatewayUrl: 'ftp://gateway' }, 'gateway')).toEqual({
-      gatewayUrl: 'url'
-    });
-    // Without a gateway, a credential means nothing and is not saved.
-    expect(buildBody({ ...form, gatewayUrl: ' ' }, 'gateway').watermark).toEqual({
-      gatewayUrl: null,
-      gatewayCredentialRef: null
-    });
+    renderSection('thresholds');
+    await screen.findByLabelText(/False-positive limit/);
+    expect(screen.queryByLabelText(/Detection endpoint/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Gateway credential/)).not.toBeInTheDocument();
   });
 });

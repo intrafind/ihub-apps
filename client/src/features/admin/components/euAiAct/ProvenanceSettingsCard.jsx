@@ -12,8 +12,7 @@ import {
 } from '../../../../../../shared/provenanceSettings.js';
 import AdminLoadError from '../AdminLoadError';
 import EuAiActCard from './EuAiActCard';
-import { INPUT } from './KeyDialogs';
-import { CredentialRefSelect } from '../OpenApiToolEditor';
+import { INPUT } from './styles';
 import {
   SERVER_FIELD,
   buildBody,
@@ -36,8 +35,7 @@ const FIELD_ORDER = [
   'maxVerifyBytes',
   'alpha',
   'minScoredTokens',
-  'detectorTimeoutMs',
-  'gatewayUrl'
+  'detectorTimeoutMs'
 ];
 // The size field shows MiB; its error key stays `maxVerifyBytes`.
 const INPUT_ID = field => `provenance-${field}`;
@@ -108,15 +106,14 @@ function Group({ title, hideLegend = false, children }) {
  * no restart.
  *
  * - `provenance`: records and checking outputs, in the card "Provenance settings";
- * - `gateway`: the iFinder Model Gateway, among the detectors of "Text watermark";
  * - `thresholds`: how iHub decides on a watermark, in "Text watermark".
  *
  * @param {Object} props
- * @param {'provenance'|'gateway'|'thresholds'} props.section
+ * @param {'provenance'|'thresholds'} props.section
  * @param {boolean} [props.hideLegend] - The surrounding heading already names the group
  * @param {() => void} [props.onSaved] - Called after a save so the status checks refresh
- * @param {boolean} [props.gatewayActive] - An iFinder Model Gateway is set: the thresholds say
- *   which of their fields it ignores
+ * @param {boolean} [props.gatewayActive] - A model's chat goes through an iFinder Model Gateway,
+ *   which then detects: the thresholds say which of their fields it ignores
  */
 export function ProvenanceSettingsForm({
   section,
@@ -187,8 +184,6 @@ export function ProvenanceSettingsForm({
               params
             )
           : t('admin.euAiAct.settings.error.min', 'Enter {{min}} or more.', params);
-      case 'url':
-        return t('admin.euAiAct.settings.error.url', 'Enter an http or https address.');
       case 'max':
         return bounds.exclusive
           ? t(
@@ -571,7 +566,7 @@ export function ProvenanceSettingsForm({
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {t(
                   'admin.euAiAct.settings.detectionIntro',
-                  'How iHub decides whether a text carries the watermark, for models whose key iHub holds and for model images iHub asks itself. Where an iFinder Model Gateway decides, it uses its own thresholds; only the time limit applies there too. Leave a field empty to use its default.'
+                  'How iHub decides whether a text carries the watermark, for the model images it asks itself. Where an iFinder Model Gateway detects (models whose chat goes through it), the gateway uses its own thresholds; only the time limit applies there too. Leave a field empty to use its default.'
                 )}
               </p>
               {gatewayActive && (
@@ -581,7 +576,7 @@ export function ProvenanceSettingsForm({
                 >
                   {t(
                     'admin.euAiAct.settings.detectionGatewayNote',
-                    'An iFinder Model Gateway is set. For models whose key the model image holds, the gateway decides, so the false-positive limit and the shortest text do not apply to them.'
+                    'The chat of at least one model goes through an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.'
                   )}
                 </p>
               )}
@@ -654,54 +649,6 @@ export function ProvenanceSettingsForm({
             </Group>
           )}
 
-          {section === 'gateway' && (
-            <Group
-              title={t('admin.euAiAct.settings.gateway', 'iFinder Model Gateway')}
-              hideLegend={hideLegend}
-            >
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {t(
-                  'admin.euAiAct.settings.gatewayIntro',
-                  "Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself; a model whose chat goes through the gateway's proxy then needs its container's own address as detector URL."
-                )}
-              </p>
-              <Field
-                field="gatewayUrl"
-                label={t('admin.euAiAct.settings.gatewayUrl', 'Detection endpoint')}
-                error={errors.gatewayUrl}
-                help={t(
-                  'admin.euAiAct.settings.gatewayUrlHelp',
-                  "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself (models whose chat goes through the gateway's proxy then need their own detector URL)."
-                )}
-              >
-                <input
-                  {...fieldProps('gatewayUrl')}
-                  type="url"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="https://gateway.internal/v1/gateway/detections/text"
-                  value={form.gatewayUrl}
-                  onChange={e => set({ gatewayUrl: e.target.value }, 'gatewayUrl')}
-                  className={INPUT}
-                />
-              </Field>
-              <CredentialRefSelect
-                id={INPUT_ID('gatewayCredentialRef')}
-                value={form.gatewayCredentialRef || ''}
-                onChange={value =>
-                  set({ gatewayCredentialRef: value || '' }, 'gatewayCredentialRef')
-                }
-                types={['bearer', 'secret', 'oauth2']}
-                label={t('admin.euAiAct.settings.gatewayCredential', 'Gateway credential')}
-                emptyLabel={t('admin.models.marking.credentialNone', 'None (no authentication)')}
-                help={t(
-                  'admin.euAiAct.settings.gatewayCredentialHelp',
-                  "An OAuth2 client whose token iHub fetches (client credentials), or a bearer token. Sent over https only. On the gateway's own address any valid token can use its whole management API, so prefer the Administration API, where the client needs only fa_watermark_detection. A project API key of the gateway does not work here."
-                )}
-              />
-            </Group>
-          )}
-
           <div className="flex flex-wrap items-center gap-3">
             <div ref={messageRef} role="status" aria-live="polite">
               {message && (
@@ -765,7 +712,7 @@ export function ProvenanceSettingsForm({
 
 /**
  * Card 5: the provenance settings: output records and checking outputs. The
- * watermark settings (gateway, thresholds) are in the card "Text watermark".
+ * watermark thresholds are in the card "Text watermark".
  *
  * @param {Object} props
  * @param {() => void} [props.onSaved] - Called after a save so the status checks refresh

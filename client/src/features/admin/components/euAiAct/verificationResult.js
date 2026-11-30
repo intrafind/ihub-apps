@@ -15,14 +15,15 @@
  * @returns {{headline: 'match'|'none'|'inconclusive', rows: Array<Object>, records: Array<Object>, caveats: string[]}}
  */
 /**
- * Who decided on the watermark: the Model Gateway (over all detectors configured
- * there), the model images, or detector services with iHub's keys. The server names
- * it; an answer without `source` is read from its fields.
+ * Who decided on the watermark: the iFinder Model Gateway (over all detectors
+ * configured there) or the model images. iHub holds no key, so there is no third
+ * route. The server names it; an answer without `source` is read from its fields.
+ *
+ * @param {Object} watermark - `watermark` of the answer
+ * @returns {'model'|'gateway'}
  */
 function watermarkSource(watermark) {
-  if (watermark.source) return watermark.source;
-  if (watermark.gateway) return 'gateway';
-  if (watermark.keyId || watermark.keysChecked > 0) return 'ihub';
+  if (watermark.source === 'gateway' || watermark.gateway) return 'gateway';
   return 'model';
 }
 
@@ -54,11 +55,10 @@ export function summarizeVerification(result) {
         state: watermark.status,
         source: watermarkSource(watermark),
         // A model image or a Model Gateway names the key by its file name.
-        keyId: watermark.keyId || watermark.keyLabel || null,
+        keyLabel: watermark.keyLabel || null,
         checksMade: watermark.checksMade ?? null,
         pValue: watermark.pValue ?? null,
         scoredTokens: watermark.scoredTokens ?? null,
-        keysChecked: watermark.keysChecked ?? null,
         technique: watermark.technique || watermark.scheme || null
       });
     } else {

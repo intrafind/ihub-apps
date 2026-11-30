@@ -8,10 +8,13 @@ import Icon from '../../../../shared/components/Icon';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { runWatermarkSelfTest, testWatermarkDetector } from '../../../../api/euAiActAdminApi';
 import CheckStatus from './CheckStatus';
-import { BUTTON_SECONDARY } from './KeyDialogs';
+import { BUTTON_SECONDARY } from './styles';
 import { useEuAiActEnabled } from './EuAiActStateNote';
 
-/** Who answers for a detector row: the Model Gateway, the model image, or a detector service. */
+/**
+ * The detection route of a row, as the server decided it from the model URL: the
+ * iFinder Model Gateway the model's chat goes through, or the model's vLLM image.
+ */
 function detectorApiLabel(t, detector) {
   if (detector.detectorApi === 'gateway') {
     return t(
@@ -19,26 +22,24 @@ function detectorApiLabel(t, detector) {
       'iFinder Model Gateway (all detectors configured there)'
     );
   }
-  if (detector.detectorApi === 'model') {
-    return t('admin.euAiAct.detector.apiModel', 'Model image (holds the keys)');
-  }
-  return t('admin.euAiAct.detector.apiIhub', 'Detector service (keys from iHub)');
+  return t('admin.euAiAct.detector.apiModel', 'Model image (holds the keys)');
 }
 
-/** How a detector row authenticates. */
+/**
+ * What a detector row authenticates with: the model's own API key, which the
+ * server sends only to the model URL's own origin.
+ */
 function credentialLabel(t, detector) {
-  if (detector.detectorApi === 'model') {
+  if (detector.sendsModelKey) {
     return t('admin.euAiAct.detector.credentialModel', "The model's API key");
   }
-  if (detector.credentialRef) {
-    return t('admin.euAiAct.detector.credentialSet', 'Set ({{ref}})', {
-      ref: detector.credentialRef
-    });
-  }
-  return t('admin.euAiAct.detector.credentialNone', 'None');
+  return t(
+    'admin.euAiAct.detector.credentialNotSent',
+    "None: the model's API key goes only to the model URL's own host."
+  );
 }
 
-/** "No watermark found" for keys the model image holds: no iHub key or vLLM option involved. */
+/** "No watermark found", worded for the route that looked for it. */
 function notFoundText(t, detectorApi) {
   if (detectorApi === 'gateway') {
     return t(
@@ -46,31 +47,24 @@ function notFoundText(t, detectorApi) {
       "Failed: the iFinder Model Gateway found no watermark in the sample text. The model image probably runs without a key file, or none of the gateway's detectors knows its key. Check the image's watermark configuration and the gateway's detectors, then run the test again."
     );
   }
-  if (detectorApi === 'model') {
-    return t(
-      'admin.euAiAct.selfTest.notFoundModel',
-      "Failed: the model image's detector found no watermark in the sample text. The image probably runs without a key file, or detects with another key than it generated with. Check the image's watermark configuration and run the test again."
-    );
-  }
   return t(
-    'admin.euAiAct.selfTest.notFound',
-    'Failed: no key of this installation was found in the sample text. vLLM probably runs another key or no --watermark-config. Update vLLM with the current option and run the test again.'
+    'admin.euAiAct.selfTest.notFoundModel',
+    "Failed: the model image's detector found no watermark in the sample text. The image probably runs without a key file, or detects with another key than it generated with. Check the image's watermark configuration and run the test again."
   );
 }
 
-/** Self-test diagnosis (server-side step 4) -> level and sentence. Never over-claims. */
+/**
+ * Self-test diagnosis -> level and sentence. Never over-claims.
+ *
+ * @param {{diagnosis: string, scoredTokens?: number, matchedKeyLabel?: string,
+ *   reason?: string}} result - The answer of `_self-test`
+ * @param {Function} t
+ * @param {'model'|'gateway'} detectorApi - The route of the row
+ * @returns {{level: 'ok'|'warn'|'error', text: string}}
+ */
 function describeSelfTest(result, t, detectorApi) {
   const n = result.scoredTokens ?? 0;
   switch (result.diagnosis) {
-    case 'keys_match':
-      return {
-        level: 'ok',
-        text: t(
-          'admin.euAiAct.selfTest.keysMatch',
-          'Passed: the detector recognised the active key {{keyId}} ({{n}} tokens scored).',
-          { keyId: result.matchedKeyId, n }
-        )
-      };
     case 'watermark_found':
       return {
         level: 'ok',
@@ -78,15 +72,6 @@ function describeSelfTest(result, t, detectorApi) {
           'admin.euAiAct.selfTest.watermarkFound',
           'Passed: the detector found the watermark of the key {{label}} ({{n}} tokens scored).',
           { label: result.matchedKeyLabel || '-', n }
-        )
-      };
-    case 'matches_retired_key':
-      return {
-        level: 'error',
-        text: t(
-          'admin.euAiAct.selfTest.retiredKey',
-          'Failed: the text matches the retired key {{keyId}}. vLLM still runs the old key. Update vLLM with the current option and run the test again.',
-          { keyId: result.matchedKeyId }
         )
       };
     case 'no_watermark_found':
@@ -117,15 +102,38 @@ function describeSelfTest(result, t, detectorApi) {
           { reason: result.reason || '-' }
         )
       };
-    case 'no_keys':
     default:
       return {
         level: 'warn',
         text: t(
-          'admin.euAiAct.selfTest.noKeys',
-          'There is no watermark key yet. Generate one first.'
+          'admin.euAiAct.selfTest.unknown',
+          'The self-test ended without a known result ({{diagnosis}}).',
+          { diagnosis: result.diagnosis || '-' }
         )
       };
+  }
+}
+
+/**
+ * The word for the state of the last self-test (`selfTest.state` of the status).
+ * `stale` means the detection route changed since the test.
+ *
+ * @param {Function} t
+ * @param {'passed'|'failed'|'inconclusive'|'stale'|string} state
+ * @returns {string}
+ */
+function selfTestStateLabel(t, state) {
+  switch (state) {
+    case 'passed':
+      return t('admin.euAiAct.selfTest.state.passed', 'Passed');
+    case 'failed':
+      return t('admin.euAiAct.selfTest.state.failed', 'Failed');
+    case 'inconclusive':
+      return t('admin.euAiAct.selfTest.state.inconclusive', 'Inconclusive');
+    case 'stale':
+      return t('admin.euAiAct.selfTest.state.stale', 'Outdated (detection route changed)');
+    default:
+      return state;
   }
 }
 
@@ -141,7 +149,7 @@ function describeConnection(result, t) {
   if (!result.authenticated) {
     return {
       level: 'error',
-      text: t('admin.euAiAct.test.unauthorized', 'The detector rejected the credential.')
+      text: t('admin.euAiAct.test.unauthorized', "The detector rejected the model's API key.")
     };
   }
   if (!result.contractValid) {
@@ -187,7 +195,7 @@ function DetectorRow({ detector, modelStatus, onChanged }) {
   const lastText =
     !last || last.state === 'never'
       ? t('admin.euAiAct.selfTest.never', 'Not run yet')
-      : t(`admin.euAiAct.selfTest.state.${last.state}`, last.state) +
+      : selfTestStateLabel(t, last.state) +
         (last.at ? ` (${new Date(last.at).toLocaleDateString()})` : '');
 
   return (
@@ -283,9 +291,9 @@ function DetectorRow({ detector, modelStatus, onChanged }) {
 }
 
 /**
- * The per-model detector settings with "Test connection" and "Run self-test".
- * The settings themselves (URL, credential, tokenizer) are edited in the model
- * editor, so a secret keeps one write path.
+ * The per-model detection route with "Test connection" and "Run self-test". The
+ * route follows the model URL; its only setting, an optional detector URL, is
+ * edited in the model editor.
  */
 export default function DetectorRows({ detectors, statusModels, onChanged }) {
   const { t } = useTranslation();
@@ -294,7 +302,7 @@ export default function DetectorRows({ detectors, statusModels, onChanged }) {
       <p className="text-sm text-gray-700 dark:text-gray-300">
         {t(
           'admin.euAiAct.detector.none',
-          'No model is marked "iHub watermark". Set Output marking on a vLLM model to use the watermark.'
+          'No model is marked "vLLM watermark". Set Output marking on a vLLM model to use the watermark.'
         )}
       </p>
     );

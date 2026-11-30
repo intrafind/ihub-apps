@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Text watermark key holder (RAG-1183, review of PR 3978): switching who holds the key clears
- * the detector URL, so the model's API key never goes to the old iHub detector service, and a
- * model whose chat goes through an iFinder Model Gateway's proxy is told that the gateway has no
- * image detection endpoint.
+ * Text watermark detector of a model (RAG-1183): with "vLLM watermark" the vLLM server holds the
+ * key, so the only setting is an optional detector URL. Its placeholder shows the endpoint the
+ * server derives (the Model Gateway's detection endpoint for a gateway proxy URL, the vLLM image's
+ * endpoint otherwise), leaving the vLLM watermark drops the URL, and the removed key-holder and
+ * detector-service fields are gone.
  */
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -119,61 +120,89 @@ beforeEach(() => {
   mockApi.fetchMarketplaceInstallations.mockReset().mockResolvedValue({});
 });
 
-const GATEWAY_HINT = /chat goes through an iFinder Model Gateway/;
-const keyHolder = () => document.getElementById('contentMarking.text.keyHolder');
+const markingBy = () => document.getElementById('contentMarking.text.by');
 const detectorUrl = () => document.getElementById('contentMarking.text.detectorUrl');
+const IHUB = { by: 'ihub', scheme: 'vllm-gumbel' };
 
-describe('text watermark key holder', () => {
-  test('switching to the model image clears the detector URL of the iHub detector', async () => {
-    await loadModel({
-      ...MODEL,
-      contentMarking: {
-        text: {
-          by: 'ihub',
-          scheme: 'vllm-gumbel',
-          detectorUrl: 'https://detector.internal:8443/detect',
-          detectorCredentialRef: 'wm-detector'
-        }
-      }
-    });
-    fireEvent.change(keyHolder(), { target: { value: 'model' } });
+describe('text watermark detector URL', () => {
+  test('with "vLLM watermark" only the optional detector URL is offered', async () => {
+    await loadModel({ ...MODEL, contentMarking: { text: IHUB } });
+    expect(markingBy()).toHaveDisplayValue('vLLM watermark');
+    expect(screen.getByLabelText('Detector URL')).toBe(detectorUrl());
     expect(detectorUrl()).toHaveValue('');
-    fireEvent.click(saveButton());
-    const text = (await savedBody()).contentMarking.text;
-    expect(text).toMatchObject({ by: 'ihub', keyHolder: 'model' });
-    expect(text.detectorUrl).toBeUndefined();
-    expect(text.detectorCredentialRef).toBeUndefined();
+    expect(
+      screen.getByText(/Leave empty to use the detection endpoint next to the model URL/)
+    ).toBeInTheDocument();
+    for (const id of ['keyHolder', 'detectorCredentialRef', 'tokenizer', 'contextWidth']) {
+      expect(document.getElementById(`contentMarking.text.${id}`)).toBeNull();
+    }
+    expect(screen.queryByLabelText('Watermark key')).toBeNull();
   });
 
-  test('a URL typed after the switch is kept', async () => {
-    await loadModel({
-      ...MODEL,
-      contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', keyHolder: 'model' } }
-    });
-    fireEvent.change(detectorUrl(), {
-      target: { value: 'https://vllm.example.com/watermark/v1/detect' }
-    });
-    expect(detectorUrl()).toHaveValue('https://vllm.example.com/watermark/v1/detect');
-  });
-
-  test('a gateway proxy model without its own detector URL gets the gateway hint', async () => {
-    await loadModel({
-      ...MODEL,
-      url: 'https://gateway.example:9614/v1/gateway/proxy/chat/completions',
-      contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', keyHolder: 'model' } }
-    });
-    expect(screen.getByText(GATEWAY_HINT)).toBeInTheDocument();
+  test('a typed detector URL is saved with the marking', async () => {
+    await loadModel({ ...MODEL, contentMarking: { text: IHUB } });
     fireEvent.change(detectorUrl(), {
       target: { value: 'https://gpu-02.internal/watermark/v1/detect' }
     });
-    expect(screen.queryByText(GATEWAY_HINT)).toBeNull();
+    expect(detectorUrl()).toHaveValue('https://gpu-02.internal/watermark/v1/detect');
+    fireEvent.click(saveButton());
+    expect((await savedBody()).contentMarking.text).toEqual({
+      ...IHUB,
+      detectorUrl: 'https://gpu-02.internal/watermark/v1/detect'
+    });
   });
 
-  test('a model served directly gets no gateway hint', async () => {
+  test('an emptied detector URL is dropped, not saved as an empty string', async () => {
     await loadModel({
       ...MODEL,
-      contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', keyHolder: 'model' } }
+      contentMarking: { text: { ...IHUB, detectorUrl: 'https://gpu-02.internal/detect' } }
     });
-    expect(screen.queryByText(GATEWAY_HINT)).toBeNull();
+    fireEvent.change(detectorUrl(), { target: { value: '' } });
+    fireEvent.click(saveButton());
+    expect((await savedBody()).contentMarking.text).toEqual(IHUB);
+  });
+
+  test.each([
+    ['provider', { by: 'provider', scheme: 'vllm-gumbel' }],
+    ['none', { by: 'none' }]
+  ])('leaving the vLLM watermark for "%s" clears the detector URL', async (by, expected) => {
+    await loadModel({
+      ...MODEL,
+      contentMarking: { text: { ...IHUB, detectorUrl: 'https://gpu-02.internal/detect' } }
+    });
+    fireEvent.change(markingBy(), { target: { value: by } });
+    expect(detectorUrl()).toBeNull();
+    fireEvent.click(saveButton());
+    const text = (await savedBody()).contentMarking.text;
+    expect(text).toEqual(expected);
+    expect(text).not.toHaveProperty('detectorUrl');
+  });
+
+  test('the placeholder is the vLLM image endpoint next to a directly served model', async () => {
+    await loadModel({
+      ...MODEL,
+      url: 'https://vllm.example.com/llama/v1/chat/completions',
+      contentMarking: { text: IHUB }
+    });
+    expect(detectorUrl()).toHaveAttribute(
+      'placeholder',
+      'https://vllm.example.com/llama/watermark/v1/detect'
+    );
+  });
+
+  test('the placeholder is the gateway detection endpoint for a Model Gateway proxy URL', async () => {
+    await loadModel({
+      ...MODEL,
+      url: 'https://gateway.example:9614/ai/v1/gateway/proxy/llama/v1/chat/completions',
+      contentMarking: { text: IHUB }
+    });
+    expect(detectorUrl()).toHaveAttribute(
+      'placeholder',
+      'https://gateway.example:9614/ai/v1/gateway/detections/text'
+    );
+    // Gateway models need no extra configuration: no hint asks for a container address.
+    expect(
+      screen.queryByText(/chat goes through an iFinder Model Gateway, which has no/)
+    ).toBeNull();
   });
 });

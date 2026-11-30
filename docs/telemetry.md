@@ -415,8 +415,8 @@ Capacity and dependencies:
   provider answers 429 means saturation
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
-  `idp`, `search`, `web`, `integration`, `watermark` (text watermark detectors, the model image
-  and a Model Gateway; their OAuth2 token requests are `idp`), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
+  or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`)
 - `ihub.outbound.tls.errors` - counter of TLS handshake failures by dependency kind: a private CA
   that rotated, a proxy that intercepts
@@ -487,7 +487,7 @@ iHub product counters & gauges:
 - `ihub.feedback` + `ihub.feedback.rating` - user feedback counter (per rating)
   and 1-5 rating histogram
 - `ihub.watermark.detections` - text watermark detections (**Check an output**), labelled by
-  `ihub.watermark.route` (the route whose verdict decided: `ihub`, `model`, `gateway`, or `none`
+  `ihub.watermark.route` (the route whose verdict decided: `model`, `gateway`, or `none`
   when no route gave one) and `ihub.watermark.status` (`detected`, `not_detected`, `too_short`,
   `unavailable`, `not_configured`), every check of a text that reached detection, also one
   with no detector configured. A rise of `unavailable` with route `none` means every

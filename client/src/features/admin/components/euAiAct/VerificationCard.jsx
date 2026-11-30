@@ -8,7 +8,7 @@ import Icon from '../../../../shared/components/Icon';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { verifyFile, verifyText } from '../../../../api/euAiActAdminApi';
 import EuAiActCard from './EuAiActCard';
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from './KeyDialogs';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, INPUT } from './styles';
 import { summarizeVerification } from './verificationResult';
 import PausedNote from './PausedNote';
 import ProvenanceRecord from './ProvenanceRecord';
@@ -42,16 +42,9 @@ function detectedText(t, source, values) {
       values
     );
   }
-  if (source === 'model') {
-    return t(
-      'admin.euAiAct.verify.wmDetectedModel',
-      'Watermark detected by the model image. Key file: {{keyId}}. p-value {{p}}, {{n}} tokens scored.',
-      values
-    );
-  }
   return t(
-    'admin.euAiAct.verify.wmDetected',
-    'Watermark detected. Technique: iHub text watermark. Key ID: {{keyId}}. p-value {{p}}, {{n}} tokens scored.',
+    'admin.euAiAct.verify.wmDetectedModel',
+    'Watermark detected by the model image. Key file: {{keyId}}. p-value {{p}}, {{n}} tokens scored.',
     values
   );
 }
@@ -64,16 +57,9 @@ function notDetectedText(t, row) {
       'No watermark detected by the detectors of the iFinder Model Gateway. This does not show that the text is not AI-generated: it may be edited, come from another model or have been generated without a watermark.'
     );
   }
-  if (row.source === 'model') {
-    return t(
-      'admin.euAiAct.verify.wmNotDetectedModel',
-      'No watermark detected by the model images. This does not show that the text is not AI-generated: it may be edited, come from another model or have been generated without a watermark.'
-    );
-  }
   return t(
-    'admin.euAiAct.verify.wmNotDetected',
-    'No watermark detected with the {{k}} keys held by this installation. This does not show that the text is not AI-generated: it may be edited, come from another model or have been generated without a watermark.',
-    { k: row.keysChecked ?? '-' }
+    'admin.euAiAct.verify.wmNotDetectedModel',
+    'No watermark detected by the model images. This does not show that the text is not AI-generated: it may be edited, come from another model or have been generated without a watermark.'
   );
 }
 
@@ -106,7 +92,7 @@ function describeRow(row, t) {
     switch (row.state) {
       case 'detected': {
         const values = {
-          keyId: row.keyId || '-',
+          keyId: row.keyLabel || '-',
           p: row.pValue ?? '-',
           n: row.scoredTokens ?? '-'
         };

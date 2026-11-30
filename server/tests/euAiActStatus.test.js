@@ -3,11 +3,13 @@
 
 /**
  * The status of the EU AI Act overview page (#3329): the pure checks (table
- * driven), the status document against a mock detector (up, wrong token, down),
- * the probe cache, no secret anywhere in the answer, auth on the route, and the
- * stored self-test result. The SSL whitelist of the detector call itself is
- * covered by `detectorClient.ssl-whitelist.test.js`; the probe only reuses that
- * call, and a source check below keeps a bare `fetch` out of this feature.
+ * driven), the status document against a mock if-vllm image and a mock Model
+ * Gateway (up, wrong key, down), the probe cache, no secret anywhere in the
+ * answer, auth on the route, and the stored self-test result (outdated once the
+ * detection route changed). iHub holds no watermark key, so there is no key row.
+ * The SSL whitelist of the detector call itself is covered by
+ * `detectorClient.ssl-whitelist.test.js`; the probe only reuses that call, and a
+ * source check below keeps a bare `fetch` out of this feature.
  */
 import { jest, describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import express from 'express';
@@ -37,67 +39,61 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
 
 const { default: configCache } = await import('../configCache.js');
 const { startTestStorage } = await import('./helpers/testStorage.js');
-const { startMockDetector } = await import('./helpers/mockWatermarkDetector.js');
+const { startMockModelDetector } = await import('./helpers/mockModelDetector.js');
+const { startMockModelGateway } = await import('./helpers/mockModelGateway.js');
 const { default: configStore } = await import('../services/config/ConfigStore.js');
-const { getWatermarkKeyStore, resetWatermarkKeyStore } =
-  await import('../services/provenance/watermark/WatermarkKeyStore.js');
-const { setActiveKeyIdSnapshot } =
-  await import('../services/provenance/watermark/activeKeySnapshot.js');
 const { LEVEL, modelChecks, platformChecks, worstLevel } =
   await import('../services/euAiAct/checks.js');
 const { clearProbeCache, probeDetector, probeDetectors, PROBE_TIMEOUT_MS } =
   await import('../services/euAiAct/detectorProbe.js');
-const { recordSelfTest, selfTestSummary, stateOfDiagnosis, readSelfTests } =
+const { recordSelfTest, selfTestSummary, stateOfDiagnosis, readSelfTests, SELF_TESTS_FILE } =
   await import('../services/euAiAct/selfTestStore.js');
+const { buildStatus } = await import('../services/euAiAct/statusService.js');
 const { default: registerRoutes } = await import('../routes/admin/euAiAct.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
-const TOKEN = 'status-token-98765432';
-const KEY_VALUE = '7777777777';
+const MODEL_KEY = 'status-model-key-98765432';
 let storage;
-let mock;
+let image;
+let gateway;
 let app;
 
-const ihubModel = (extra = {}) => ({
+const ihubModel = (extra = {}, overrides = {}) => ({
   id: 'vl',
   enabled: true,
   provider: 'local',
   modelId: 'm',
   name: { en: 'Llama' },
-  contentMarking: {
-    text: {
-      by: 'ihub',
-      scheme: 'vllm-gumbel',
-      detectorUrl: mock?.url || 'http://127.0.0.1:1',
-      detectorCredentialRef: 'wm',
-      ...extra
-    }
-  }
+  url: image?.chatUrl || 'http://127.0.0.1:1/v1/chat/completions',
+  apiKey: MODEL_KEY,
+  contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', ...extra } },
+  ...overrides
 });
+const gatewayModel = (overrides = {}) =>
+  ihubModel({}, { id: 'gw', provider: 'openai', url: gateway.proxyUrl, ...overrides });
 
 beforeAll(async () => {
   storage = await startTestStorage({ prefix: 'ihub-euaiact-' });
-  mock = await startMockDetector({ token: TOKEN });
+  image = await startMockModelDetector({ apiKey: MODEL_KEY });
+  gateway = await startMockModelGateway({ apiKey: MODEL_KEY });
   app = express();
   app.use(express.json());
   registerRoutes(app);
   app.use(errorHandler);
 });
 afterAll(async () => {
-  await mock.close();
+  await image.close();
+  await gateway.close();
   await storage.stop();
   configCache.setCacheEntry('config/platform.json', {});
 });
 beforeEach(async () => {
-  mock.calls.length = 0;
-  mock.setMode('ok');
+  for (const mock of [image, gateway]) {
+    mock.calls.length = 0;
+    mock.setMode('ok');
+  }
   clearProbeCache();
-  resetWatermarkKeyStore();
-  await configStore.writeJson('config/watermark-keys.json', { version: 1, nextSeq: {}, keys: [] });
-  await configStore.writeJson('config/eu-ai-act-self-tests.json', {});
-  configCache.setCacheEntry('config/credentials.json', {
-    credentials: { wm: { id: 'wm', type: 'bearer', token: TOKEN } }
-  });
+  await configStore.writeJson(SELF_TESTS_FILE, {});
   configCache.setCacheEntry('config/platform.json', {});
   configCache.setCacheEntry('config/models.json', [ihubModel()]);
 });
@@ -156,7 +152,6 @@ describe('platform checks', () => {
 
 describe('model checks', () => {
   const context = (extra = {}) => ({
-    activeKeyId: 'wm-2026-1',
     probe: { reachable: true, authenticated: true, contractValid: true, latencyMs: 12 },
     urlPolicy: { ok: true },
     selfTest: { state: 'passed' },
@@ -211,84 +206,111 @@ describe('model checks', () => {
     expect(tts).toEqual([]);
     expect(modelChecks({ id: 's', modelType: 'transcription' }, context())).toEqual([]);
     // Only models marked "ihub" get the watermark chain.
-    expect(find(image, 'model.watermark.key')).toBeUndefined();
+    expect(find(image, 'model.watermark.detector')).toBeUndefined();
+    expect(find(image, 'model.watermark.selftest')).toBeUndefined();
   });
 
-  test('a model whose image holds the key needs no iHub key and has a detector at its URL', () => {
-    const model = {
-      id: 'gemma',
-      provider: 'local',
-      url: 'https://gpu-02.example/v1/chat/completions',
-      contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', keyHolder: 'model' } }
-    };
-    const checks = modelChecks(model, context({ activeKeyId: null }));
-    expect(find(checks, 'model.watermark.key')).toMatchObject({
-      level: 'ok',
-      messageKey: expect.stringMatching(/\.watermark\.keyHeldByModel$/)
-    });
-    expect(level(checks, 'model.watermark.detector')).toBe('ok');
-    expect(find(checks, 'model.watermark.selftest').messageKey).toMatch(
-      /\.watermark\.selfTestPassedModel$/
-    );
-  });
-
-  test('the watermark chain: key, detector and self-test levels', () => {
-    const model = ihubModel();
-    const run = ctx => modelChecks(model, context(ctx));
-    expect(level(run(), 'model.watermark.key')).toBe('ok');
-    expect(level(run({ activeKeyId: null }), 'model.watermark.key')).toBe('error');
-    expect(
-      level(run({ probe: { reachable: false, error: 'network' } }), 'model.watermark.detector')
-    ).toBe('error');
-    expect(
-      level(run({ probe: { reachable: true, authenticated: false } }), 'model.watermark.detector')
-    ).toBe('error');
-    expect(
-      level(
-        run({ probe: { reachable: true, authenticated: true, contractValid: false } }),
-        'model.watermark.detector'
-      )
-    ).toBe('error');
-    expect(
-      level(run({ urlPolicy: { ok: false, reason: 'no http' } }), 'model.watermark.detector')
-    ).toBe('error');
-    // No detector is a hint: the output is still watermarked, and without a
-    // detector there is no self-test to report.
-    const noDetector = modelChecks(ihubModel({ detectorUrl: undefined }), context());
-    expect(level(noDetector, 'model.watermark.detector')).toBe('warn');
-    expect(find(noDetector, 'model.watermark.detector').messageKey).toBe(
-      'admin.euAiAct.checks.watermark.detectorNotSet'
-    );
-    expect(find(noDetector, 'model.watermark.selftest')).toBeUndefined();
-    // A failure the self-test already recorded stays visible.
-    const failedBefore = modelChecks(
-      ihubModel({ detectorUrl: undefined }),
-      context({ selfTest: { state: 'failed' } })
-    );
-    expect(level(failedBefore, 'model.watermark.detector')).toBe('warn');
-    expect(level(failedBefore, 'model.watermark.selftest')).toBe('error');
-    // A URL without a credential is a valid setup; a credential that cannot be read is not.
-    expect(
-      level(
-        modelChecks(ihubModel({ detectorCredentialRef: undefined }), context()),
-        'model.watermark.detector'
-      )
-    ).toBe('ok');
-    expect(
-      find(
-        run({ probe: { reachable: false, error: 'not_configured' } }),
-        'model.watermark.detector'
-      ).messageKey
-    ).toBe('admin.euAiAct.checks.watermark.detectorCredentialMissing');
-    for (const [state, expected] of [
-      ['passed', 'ok'],
-      ['failed', 'error'],
-      ['inconclusive', 'warn'],
-      ['stale', 'warn'],
-      ['never', 'warn']
+  test('the watermark chain has no key row: the vLLM server holds the key', () => {
+    for (const model of [
+      ihubModel(),
+      ihubModel({}, { url: 'https://gw.example/v1/gateway/proxy/openai/v1/chat/completions' })
     ]) {
-      expect(level(run({ selfTest: { state } }), 'model.watermark.selftest')).toBe(expected);
+      const checks = modelChecks(model, context());
+      expect(checks.map(c => c.id)).toEqual([
+        'model.marking.text',
+        'model.watermark.detector',
+        'model.watermark.selftest'
+      ]);
+      expect(find(checks, 'model.watermark.detector')).toMatchObject({
+        level: 'ok',
+        messageKey: 'admin.euAiAct.checks.watermark.detectorOk',
+        params: { latencyMs: 12 },
+        fix: null
+      });
+      expect(find(checks, 'model.watermark.selftest')).toMatchObject({
+        level: 'ok',
+        messageKey: 'admin.euAiAct.checks.watermark.selfTestPassed',
+        message: '{{model}}: the self-test found the watermark.'
+      });
     }
+  });
+
+  test('the detector row: refused, not checked, unreachable, unauthorized, bad contract', () => {
+    const run = ctx => find(modelChecks(ihubModel(), context(ctx)), 'model.watermark.detector');
+    const cases = [
+      [{ urlPolicy: { ok: false, reason: 'no http' } }, 'error', 'detectorUrlRefused'],
+      [{ probe: undefined }, 'warn', 'detectorNotChecked'],
+      [{ probe: { reachable: false, error: 'not_configured' } }, 'warn', 'detectorNotChecked'],
+      [{ probe: { reachable: false, error: 'timeout' } }, 'error', 'detectorUnreachable'],
+      [{ probe: { reachable: true, authenticated: false } }, 'error', 'detectorUnauthorized'],
+      [
+        { probe: { reachable: true, authenticated: true, contractValid: false } },
+        'error',
+        'detectorContract'
+      ]
+    ];
+    for (const [ctx, level, key] of cases) {
+      expect(run(ctx)).toMatchObject({
+        level,
+        messageKey: `admin.euAiAct.checks.watermark.${key}`
+      });
+    }
+    expect(run({ urlPolicy: { ok: false, reason: 'no http' } }).params.reason).toBe('no http');
+    expect(
+      run({ probe: { reachable: false, error: 'timeout', checkedAt: 't' } }).params
+    ).toMatchObject({ reason: 'timeout', checkedAt: 't' });
+    // An unreachable detector without a reason is a network problem.
+    expect(run({ probe: { reachable: false } }).params.reason).toBe('network');
+    expect(run({ probe: { reachable: true, authenticated: false } }).message).toContain(
+      "model's API key"
+    );
+  });
+
+  test('without a detection endpoint: a hint, and only a recorded failure is reported', () => {
+    // The output is still watermarked; without an endpoint there is no self-test to report.
+    const noEndpoint = ihubModel({}, { url: 'not a url' });
+    const checks = modelChecks(noEndpoint, context());
+    expect(find(checks, 'model.watermark.detector')).toMatchObject({
+      level: 'warn',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorNotSet'
+    });
+    expect(find(checks, 'model.watermark.selftest')).toBeUndefined();
+    const failedBefore = modelChecks(noEndpoint, context({ selfTest: { state: 'failed' } }));
+    expect(find(failedBefore, 'model.watermark.detector').level).toBe('warn');
+    expect(find(failedBefore, 'model.watermark.selftest')).toMatchObject({
+      level: 'error',
+      messageKey: 'admin.euAiAct.checks.watermark.selfTestFailed'
+    });
+    // A detectorUrl gives a model without a usable URL an endpoint again.
+    const withUrl = ihubModel(
+      { detectorUrl: 'https://detector.example/watermark/v1/detect' },
+      { url: 'not a url' }
+    );
+    expect(find(modelChecks(withUrl, context()), 'model.watermark.detector').level).toBe('ok');
+  });
+
+  test('self-test states map to levels', () => {
+    const run = ctx => find(modelChecks(ihubModel(), context(ctx)), 'model.watermark.selftest');
+    for (const [state, level, key] of [
+      ['passed', 'ok', 'selfTestPassed'],
+      ['failed', 'error', 'selfTestFailed'],
+      ['inconclusive', 'warn', 'selfTestInconclusive'],
+      ['stale', 'warn', 'selfTestStale'],
+      ['never', 'warn', 'selfTestNever']
+    ]) {
+      expect(run({ selfTest: { state } })).toMatchObject({
+        level,
+        messageKey: `admin.euAiAct.checks.watermark.${key}`
+      });
+    }
+    expect(run({ selfTest: undefined }).messageKey).toBe(
+      'admin.euAiAct.checks.watermark.selfTestNever'
+    );
+    expect(run({ selfTest: { state: 'failed' } }).message).toBe(
+      '{{model}}: the last self-test failed: the watermark was not found in the sample text.'
+    );
+    expect(run({ selfTest: { state: 'stale' } }).message).toContain('detection route changed');
+    expect(run({ selfTest: { state: 'never' } }).fix.href).toBe('/admin/eu-ai-act#text-watermark');
   });
 
   test('every check has a stable id, a messageKey and an english message', () => {
@@ -302,64 +324,95 @@ describe('model checks', () => {
 });
 
 describe('self-test store', () => {
-  test('diagnoses map to states; a key change makes a pass stale, never a failure', async () => {
-    expect(stateOfDiagnosis('keys_match')).toBe('passed');
+  const imageRoute = { api: 'model', url: 'https://gpu-02.example/watermark/v1/detect' };
+  const gatewayRoute = { api: 'gateway', url: 'https://gw.example/v1/gateway/detections/text' };
+
+  test('diagnoses map to states', () => {
+    expect(stateOfDiagnosis('watermark_found')).toBe('passed');
     expect(stateOfDiagnosis('too_short')).toBe('inconclusive');
-    for (const d of [
-      'matches_retired_key',
-      'no_watermark_found',
-      'detector_unreachable',
-      'not_applied',
-      'no_keys'
-    ]) {
+    for (const d of ['no_watermark_found', 'detector_unreachable', 'not_applied']) {
       expect(stateOfDiagnosis(d)).toBe('failed');
     }
-    await recordSelfTest('vl', { diagnosis: 'keys_match' }, { activeKeyId: 'wm-2026-1' });
-    await recordSelfTest('x', { diagnosis: 'no_watermark_found' }, { activeKeyId: 'wm-2026-1' });
-    const stored = await readSelfTests();
-    expect(selfTestSummary(stored.vl, 'wm-2026-1').state).toBe('passed');
-    expect(selfTestSummary(stored.vl, 'wm-2026-2').state).toBe('stale');
-    expect(selfTestSummary(stored.x, 'wm-2026-2').state).toBe('failed');
-    expect(selfTestSummary(undefined, 'wm-2026-2').state).toBe('never');
-    expect(JSON.stringify(stored)).not.toMatch(/key"/);
+    // A diagnosis of iHub's former key store is no pass.
+    expect(stateOfDiagnosis('keys_match')).toBe('failed');
   });
 
-  test('a pass is stale once the key holder changed, in both directions', async () => {
-    await recordSelfTest(
-      'img',
-      { diagnosis: 'watermark_found' },
-      { activeKeyId: null, keyHolder: 'model' }
-    );
-    await recordSelfTest('vl', { diagnosis: 'keys_match' }, { activeKeyId: 'wm-2026-1' });
+  test('a result is stored with its time and route, and holds no key', async () => {
+    const now = new Date('2026-11-30T10:00:00.000Z');
+    await recordSelfTest('vl', { diagnosis: 'watermark_found' }, { now, detector: imageRoute });
+    await recordSelfTest('x', { diagnosis: 'no_watermark_found' }, { now });
     const stored = await readSelfTests();
-    expect(selfTestSummary(stored.img, null, 'model').state).toBe('passed');
-    // Switched to iHub's key: the image's key was tested, not the active one.
-    expect(selfTestSummary(stored.img, 'wm-2026-1', 'ihub').state).toBe('stale');
-    expect(selfTestSummary(stored.vl, null, 'model').state).toBe('stale');
-    // An entry from before the key holder was stored tested iHub's key.
-    const { keyHolder: _omit, ...legacy } = stored.vl;
-    expect(selfTestSummary(legacy, 'wm-2026-1', 'ihub').state).toBe('passed');
+    expect(stored.vl).toEqual({
+      at: '2026-11-30T10:00:00.000Z',
+      diagnosis: 'watermark_found',
+      state: 'passed',
+      detector: imageRoute
+    });
+    expect(stored.x).toEqual({
+      at: '2026-11-30T10:00:00.000Z',
+      diagnosis: 'no_watermark_found',
+      state: 'failed'
+    });
+    expect(JSON.stringify(stored)).not.toMatch(/key"|keyId|keyHolder/);
+  });
+
+  test('a route without a URL is stored as null', async () => {
+    await recordSelfTest('vl', { diagnosis: 'watermark_found' }, { detector: { api: 'model' } });
+    expect((await readSelfTests()).vl.detector).toEqual({ api: 'model', url: null });
+  });
+
+  test('a failed write never fails the test the admin just ran', async () => {
+    const spy = jest.spyOn(configStore, 'updateJson').mockRejectedValue(new Error('disk full'));
+    try {
+      await expect(
+        recordSelfTest('vl', { diagnosis: 'watermark_found' }, { detector: imageRoute })
+      ).resolves.toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('a pass is stale once the detection route or its address changed', async () => {
-    const image = { api: 'model', url: 'https://gpu-02.example/watermark/v1/detect' };
-    const gateway = { api: 'gateway', url: 'https://gw.example/v1/gateway/detections/text' };
-    await recordSelfTest(
-      'img',
-      { diagnosis: 'watermark_found' },
-      { activeKeyId: null, keyHolder: 'model', detector: image }
-    );
+    await recordSelfTest('img', { diagnosis: 'watermark_found' }, { detector: imageRoute });
     const stored = await readSelfTests();
-    expect(selfTestSummary(stored.img, null, 'model', image).state).toBe('passed');
-    // A gateway set after the test: the image was tested, not the gateway.
-    expect(selfTestSummary(stored.img, null, 'model', gateway).state).toBe('stale');
+    expect(selfTestSummary(stored.img, imageRoute)).toEqual({
+      state: 'passed',
+      at: stored.img.at,
+      diagnosis: 'watermark_found'
+    });
+    // The model moved behind a gateway after the test: the image was tested, not the gateway.
+    expect(selfTestSummary(stored.img, gatewayRoute).state).toBe('stale');
+    // Same route, another address.
     expect(
-      selfTestSummary(stored.img, null, 'model', { ...image, url: 'https://gpu-03.example/x' })
-        .state
+      selfTestSummary(stored.img, { ...imageRoute, url: 'https://gpu-03.example/x' }).state
     ).toBe('stale');
-    // An entry without the route cannot tell and is not aged by it.
+    // Gateway tested, then moved to an image route with the same URL text: still another route.
+    expect(selfTestSummary({ ...stored.img, detector: gatewayRoute }, imageRoute).state).toBe(
+      'stale'
+    );
+  });
+
+  test('an inconclusive result ages too; a failure stays a failure', async () => {
+    await recordSelfTest('short', { diagnosis: 'too_short' }, { detector: imageRoute });
+    await recordSelfTest('bad', { diagnosis: 'no_watermark_found' }, { detector: imageRoute });
+    const stored = await readSelfTests();
+    expect(selfTestSummary(stored.short, imageRoute).state).toBe('inconclusive');
+    expect(selfTestSummary(stored.short, gatewayRoute).state).toBe('stale');
+    expect(selfTestSummary(stored.bad, gatewayRoute).state).toBe('failed');
+  });
+
+  test('without a route on either side nothing ages; no entry is never', async () => {
+    await recordSelfTest('img', { diagnosis: 'watermark_found' }, { detector: imageRoute });
+    const stored = await readSelfTests();
     const { detector: _omit, ...legacy } = stored.img;
-    expect(selfTestSummary(legacy, null, 'model', gateway).state).toBe('passed');
+    expect(selfTestSummary(legacy, gatewayRoute).state).toBe('passed');
+    expect(selfTestSummary(stored.img, null).state).toBe('passed');
+    expect(selfTestSummary(stored.img).state).toBe('passed');
+    expect(selfTestSummary(undefined, gatewayRoute)).toEqual({
+      state: 'never',
+      at: null,
+      diagnosis: null
+    });
   });
 });
 
@@ -370,46 +423,104 @@ describe('detector probe', () => {
     const now = () => t;
     await probeDetector(model, { now });
     await probeDetector(model, { now });
-    expect(mock.calls).toHaveLength(1);
+    expect(image.calls).toHaveLength(1);
     t += 6000;
     await probeDetector(model, { now, refresh: true });
-    expect(mock.calls).toHaveLength(2);
+    expect(image.calls).toHaveLength(2);
     t += 1000;
     await probeDetector(model, { now, refresh: true });
-    expect(mock.calls).toHaveLength(2);
+    expect(image.calls).toHaveLength(2);
     t += 31_000;
     await probeDetector(model, { now });
-    expect(mock.calls).toHaveLength(3);
+    expect(image.calls).toHaveLength(3);
   });
 
-  test('models whose tokenizer falls back to different model ids are probed apart', async () => {
-    const tokenizers = [];
-    const call = async args => {
-      tokenizers.push(args.tokenizer);
-      return { latencyMs: 1 };
-    };
-    const a = { ...ihubModel(), id: 'a', modelId: 'org/a' };
-    const b = { ...ihubModel(), id: 'b', modelId: 'org/b' };
-    const shared = { ...ihubModel({ tokenizer: 'org/t' }), id: 'c' };
-    const sharedToo = { ...ihubModel({ tokenizer: 'org/t' }), id: 'd' };
-    await probeDetectors([a, b, shared, sharedToo], { call });
-    expect(tokenizers.sort()).toEqual(['org/a', 'org/b', 'org/t']);
-    // A changed modelId is a different setup, not a cache hit.
-    tokenizers.length = 0;
-    await probeDetector({ ...a, modelId: 'org/a2' }, { call });
-    expect(tokenizers).toEqual(['org/a2']);
-  });
-
-  test('uses the short timeout and a throwaway key', async () => {
-    const seen = [];
-    await probeDetector(ihubModel(), {
-      call: async args => {
-        seen.push(args);
-        return { latencyMs: 1 };
-      }
+  test('pings the image and the gateway with the model key and the short timeout', async () => {
+    const callModel = jest.fn(async () => ({ latencyMs: 1, checks: [] }));
+    const callGateway = jest.fn(async () => ({ latencyMs: 2 }));
+    // The key is the configured model's (looked up by id), as for verify.
+    configCache.setCacheEntry('config/models.json', [ihubModel(), gatewayModel()]);
+    expect(await probeDetector(ihubModel(), { callModel, callGateway })).toMatchObject({
+      reachable: true,
+      authenticated: true,
+      contractValid: true,
+      latencyMs: 1
     });
-    expect(seen[0].timeoutMs).toBe(PROBE_TIMEOUT_MS);
-    expect(seen[0].keys[0].keyId).toBe('probe');
+    expect(await probeDetector(gatewayModel(), { callModel, callGateway })).toMatchObject({
+      reachable: true,
+      latencyMs: 2
+    });
+    expect(callModel).toHaveBeenCalledTimes(1);
+    expect(callGateway).toHaveBeenCalledTimes(1);
+    for (const [args] of [callModel.mock.calls[0], callGateway.mock.calls[0]]) {
+      expect(args.timeoutMs).toBe(PROBE_TIMEOUT_MS);
+      expect(args.apiKey).toBe(MODEL_KEY);
+      // Only a sentence: no key of iHub's former detector contract.
+      expect(Object.keys(args).sort()).toEqual(['apiKey', 'text', 'timeoutMs', 'url']);
+    }
+    expect(callModel.mock.calls[0][0].url).toBe(image.detectUrl);
+    expect(callGateway.mock.calls[0][0].url).toBe(gateway.url);
+  });
+
+  test('models on one detector with one key source are probed once, other keys apart', async () => {
+    const urls = [];
+    const callModel = jest.fn(async args => {
+      urls.push([args.url, args.apiKey]);
+      return { latencyMs: 1, checks: [] };
+    });
+    const callGateway = jest.fn(async args => {
+      urls.push([args.url, args.apiKey]);
+      return { latencyMs: 1 };
+    });
+    const models = [
+      // One image, two own keys: two probes.
+      ihubModel({}, { id: 'a', apiKey: 'own-key-a' }),
+      ihubModel({}, { id: 'b', apiKey: 'own-key-b' }),
+      // One gateway, one provider entry: one probe.
+      gatewayModel({ id: 'g1', apiKey: undefined, providerId: 'gw' }),
+      gatewayModel({ id: 'g2', apiKey: undefined, providerId: 'gw' })
+    ];
+    configCache.setCacheEntry('config/models.json', models);
+    const results = await probeDetectors(models, { callModel, callGateway });
+    expect(callModel).toHaveBeenCalledTimes(2);
+    expect(callGateway).toHaveBeenCalledTimes(1);
+    expect([...results.keys()].sort()).toEqual(['a', 'b', 'g1', 'g2']);
+    expect(results.get('g1')).toBe(results.get('g2'));
+    expect(
+      urls
+        .filter(([url]) => url === image.detectUrl)
+        .map(([, key]) => key)
+        .sort()
+    ).toEqual(['own-key-a', 'own-key-b']);
+  });
+
+  test('a changed route is not a cache hit', async () => {
+    const callModel = jest.fn(async () => ({ latencyMs: 1, checks: [] }));
+    const callGateway = jest.fn(async () => ({ latencyMs: 1 }));
+    await probeDetector(ihubModel(), { callModel, callGateway });
+    // Same model id, now behind the gateway.
+    await probeDetector(ihubModel({}, { url: gateway.proxyUrl }), { callModel, callGateway });
+    expect(callModel).toHaveBeenCalledTimes(1);
+    expect(callGateway).toHaveBeenCalledTimes(1);
+  });
+
+  test('a model without a detection endpoint is "not_configured", never thrown', async () => {
+    const result = await probeDetector(ihubModel({}, { url: 'not a url' }));
+    expect(result).toMatchObject({
+      reachable: false,
+      authenticated: false,
+      contractValid: false,
+      latencyMs: null,
+      error: 'not_configured'
+    });
+    expect(typeof result.checkedAt).toBe('string');
+  });
+
+  test('a detector that does not answer in time is unreachable', async () => {
+    image.setMode('slow');
+    const started = Date.now();
+    expect(await probeDetector(ihubModel())).toMatchObject({ reachable: false, error: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(PROBE_TIMEOUT_MS + 2000);
   });
 
   test('no bare fetch in the feature (the SSL whitelist rule)', () => {
@@ -433,42 +544,87 @@ describe('GET /api/admin/eu-ai-act/status', () => {
     ).toBe(403);
   });
 
-  test('no active key: error row and a problem in the summary', async () => {
+  test('an image model that answers, before any self-test: detector ok, self-test to run', async () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body.summary.level).toBe('error');
-    expect(find(res.body.checks, 'model.watermark.key').level).toBe('error');
+    expect(res.body.summary.level).toBe('warn');
+    expect(find(res.body.checks, 'model.watermark.key')).toBeUndefined();
     expect(find(res.body.checks, 'model.watermark.detector').level).toBe('ok');
-    expect(res.body.models[0]).toMatchObject({ modelId: 'vl', detector: { reachable: true } });
+    expect(find(res.body.checks, 'model.watermark.selftest').messageKey).toBe(
+      'admin.euAiAct.checks.watermark.selfTestNever'
+    );
+    expect(res.body.models[0]).toMatchObject({
+      modelId: 'vl',
+      detector: { configured: true, api: 'model', urlOk: true, reachable: true },
+      selfTest: { state: 'never' }
+    });
+    expect(image.calls).toHaveLength(1);
+    expect(image.calls[0].headers.authorization).toBe(`Bearer ${MODEL_KEY}`);
   });
 
-  test('with a key and a passed self-test the model is green; a dead or rejecting detector is red', async () => {
-    const created = await getWatermarkKeyStore().create({ key: KEY_VALUE }, 'a');
-    await recordSelfTest('vl', { diagnosis: 'keys_match' }, { activeKeyId: created.item.keyId });
+  test('a passed self-test on the current route is green; a dead or rejecting detector is red', async () => {
+    await recordSelfTest(
+      'vl',
+      { diagnosis: 'watermark_found' },
+      { detector: { api: 'model', url: image.detectUrl } }
+    );
     const green = await get('?refresh=true');
     expect(
       green.body.checks
         .filter(c => c.modelId === 'vl' && c.id.startsWith('model.watermark'))
         .map(c => c.level)
-    ).toEqual(['ok', 'ok', 'ok']);
+    ).toEqual(['ok', 'ok']);
+    expect(green.body.summary.level).toBe('ok');
 
-    mock.setMode('401');
-    const rejected = await get('?refresh=true');
-    // within the 5 s refresh floor the cached answer is returned: wait it out by clearing.
+    image.setMode('401');
     clearProbeCache();
-    const rejected2 = await get('?refresh=true');
-    expect(find(rejected2.body.checks, 'model.watermark.detector').level).toBe('error');
+    const rejected = await get('?refresh=true');
     expect(rejected.status).toBe(200);
+    expect(find(rejected.body.checks, 'model.watermark.detector')).toMatchObject({
+      level: 'error',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorUnauthorized'
+    });
 
-    await mock.close();
-    mock = await startMockDetector({ token: TOKEN });
     configCache.setCacheEntry('config/models.json', [
-      ihubModel({ detectorUrl: 'http://127.0.0.1:1' })
+      ihubModel({ detectorUrl: 'http://127.0.0.1:1/watermark/v1/detect' })
     ]);
     clearProbeCache();
     const down = await get('?refresh=true');
-    expect(find(down.body.checks, 'model.watermark.detector').level).toBe('error');
+    expect(find(down.body.checks, 'model.watermark.detector')).toMatchObject({
+      level: 'error',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorUnreachable'
+    });
+    expect(down.body.summary.level).toBe('error');
+  });
+
+  test('a model moved behind a gateway after its self-test shows the test as outdated', async () => {
+    await recordSelfTest(
+      'vl',
+      { diagnosis: 'watermark_found' },
+      { detector: { api: 'model', url: image.detectUrl } }
+    );
+    configCache.setCacheEntry('config/models.json', [ihubModel({}, { url: gateway.proxyUrl })]);
+    const res = await get();
+    expect(res.body.models[0]).toMatchObject({
+      detector: { api: 'gateway', reachable: true },
+      selfTest: { state: 'stale' }
+    });
+    expect(find(res.body.checks, 'model.watermark.selftest').messageKey).toBe(
+      'admin.euAiAct.checks.watermark.selfTestStale'
+    );
+    expect(gateway.calls.map(call => call.url)).toEqual(['/v1/gateway/detections/text']);
+    expect(image.calls).toHaveLength(0);
+  });
+
+  test('a model without a detection endpoint is a hint and is not probed', async () => {
+    configCache.setCacheEntry('config/models.json', [ihubModel({}, { url: 'not a url' })]);
+    const res = await get();
+    expect(find(res.body.checks, 'model.watermark.detector').messageKey).toBe(
+      'admin.euAiAct.checks.watermark.detectorNotSet'
+    );
+    expect(res.body.models[0].detector).toMatchObject({ configured: false, reachable: null });
+    expect(image.calls).toHaveLength(0);
   });
 
   test('a refused URL is reported and never called', async () => {
@@ -476,8 +632,12 @@ describe('GET /api/admin/eu-ai-act/status', () => {
       ihubModel({ detectorUrl: 'http://169.254.169.254/x' })
     ]);
     const res = await get();
-    expect(find(res.body.checks, 'model.watermark.detector').level).toBe('error');
-    expect(mock.calls).toHaveLength(0);
+    expect(find(res.body.checks, 'model.watermark.detector')).toMatchObject({
+      level: 'error',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorUrlRefused'
+    });
+    expect(res.body.models[0].detector.urlOk).toBe(false);
+    expect(image.calls).toHaveLength(0);
   });
 
   test('disabled models are skipped and counted', async () => {
@@ -487,14 +647,38 @@ describe('GET /api/admin/eu-ai-act/status', () => {
     expect(res.body.summary.skippedDisabledModels).toBe(1);
   });
 
-  test('never contains a key value, a token or a credential', async () => {
-    const created = await getWatermarkKeyStore().create({ key: KEY_VALUE }, 'a');
-    setActiveKeyIdSnapshot(created.item.keyId);
+  test("never contains the model's API key or a detector URL secret", async () => {
+    configCache.setCacheEntry('config/models.json', [ihubModel(), gatewayModel()]);
     const res = await get('?refresh=true');
     const text = JSON.stringify(res.body);
-    expect(text).not.toContain(KEY_VALUE);
-    expect(text).not.toContain(TOKEN);
-    expect(text).not.toMatch(/"(key|token|secret)"/);
+    expect(text).not.toContain(MODEL_KEY);
+    expect(text).not.toMatch(/"(key|token|secret|apiKey)"/);
+  });
+
+  test('a probe that gave no answer for a model is "not checked", a warning', async () => {
+    const status = await buildStatus({
+      deps: {
+        platform: {},
+        models: [ihubModel()],
+        probe: async () => new Map(),
+        checkUrl: async () => ({ ok: true }),
+        acknowledgementSummary: async () => ({
+          enabled: true,
+          enforce: true,
+          requiredVersion: 1,
+          acknowledged: 0,
+          pending: 0,
+          total: 0
+        }),
+        selfTests: {},
+        conformity: { enabled: true }
+      }
+    });
+    expect(find(status.checks, 'model.watermark.detector')).toMatchObject({
+      level: 'warn',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorNotChecked'
+    });
+    expect(status.models[0].detector.reachable).toBeNull();
   });
 
   test('acknowledgement counts and provenance settings are part of the answer', async () => {

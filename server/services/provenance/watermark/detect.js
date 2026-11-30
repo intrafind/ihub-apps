@@ -2,28 +2,25 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * "Is this text ours?" for text with no matching record (#3331).
+ * "Is this text ours?" for text with no matching record (#3331, RAG-1183).
  *
- * Runs after the hash lookup. Candidates are the distinct detectors of the
- * `by: "ihub"` models, of three kinds:
+ * Runs after the hash lookup. iHub holds no watermark key: the vLLM server that
+ * marks the text holds it, and detection goes where the model is served. The
+ * candidates are the distinct routes of the `by: "ihub"` models, of two kinds:
  *
- * - `ihub` (`keyHolder: "ihub"`, iHub's key store): every key (active first,
- *   then retired) goes to a detector of iHub's contract. iHub decides from
- *   `p_value` itself, never from the detector's `is_watermarked`, with a
- *   Bonferroni correction over (keys x detectors), and ignores any `key_id` it
- *   did not send.
- * - `model` (`keyHolder: "model"`): the text goes to the detection endpoint
- *   built into each model's if-vllm image, which holds the keys and answers with
- *   an uncorrected p-value per key file and algorithm. iHub decides as an iFinder
- *   Model Gateway does ({@link evaluateChecks}).
- * - `gateway` (`keyHolder: "model"` with `provenance.watermark.gatewayUrl` set):
- *   the text goes once to the installation's Model Gateway, and iHub takes its
- *   verdict ({@link decideFromGateway}).
+ * - `model`: the detection endpoint built into the model's if-vllm image
+ *   (`/watermark/v1/detect` next to its chat API, or the model's `detectorUrl`),
+ *   which answers with an uncorrected p-value per key file and algorithm. iHub
+ *   decides as an iFinder Model Gateway does ({@link evaluateChecks}).
+ * - `gateway`: a model whose chat goes through an iFinder Model Gateway's proxy
+ *   (`…/v1/gateway/proxy/…`, as the gateway provider import writes it) is
+ *   detected by that gateway (`…/v1/gateway/detections/text`), once per text, and
+ *   iHub takes its verdict ({@link decideFromGateway}).
  *
- * With several kinds configured, any detection wins ({@link combineVerdicts});
- * the false-alarm rate is then at most the sum of their alphas. Without a
- * detection, a detector that did not answer makes the result "unavailable"
- * rather than "not detected", as for the gateway's `UNCLEAR`.
+ * Both get the model's own API key, and only on the model URL's origin. With
+ * both kinds configured, any detection wins ({@link combineVerdicts}). Without a
+ * detection, a route that did not answer makes the result "unavailable" rather
+ * than "not detected", as for the gateway's `UNCLEAR`.
  *
  * Wording: a result never says "not watermarked" or "human-written". A negative
  * is "not detected" (evidence of nothing) or "too short to tell".
@@ -35,8 +32,7 @@ import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { resolveModelApiKey } from '../../../utils.js';
 import { recordWatermarkDetection } from '../../../telemetry/metrics.js';
-import { getWatermarkKeyStore } from './WatermarkKeyStore.js';
-import { callDetector, callGatewayDetector, callModelDetector } from './DetectorClient.js';
+import { callGatewayDetector, callModelDetector } from './DetectorClient.js';
 import { watermarkSettings } from './watermarkSettings.js';
 
 const COMPONENT = 'WatermarkDetect';
@@ -52,19 +48,39 @@ export const WATERMARK_STATUS = Object.freeze({
 
 /** Where a model's watermark is detected; see the module comment. */
 export const DETECTOR_API = Object.freeze({
-  IHUB: 'ihub',
   MODEL: 'model',
   GATEWAY: 'gateway'
 });
 
 /** Path of the detection endpoint in iFinder's if-vllm image. */
 export const MODEL_DETECT_PATH = '/watermark/v1/detect';
+/** Path of an iFinder Model Gateway's detection endpoint. */
+export const GATEWAY_DETECT_PATH = '/v1/gateway/detections/text';
 
 /** A path without its trailing slashes (a loop: no backtracking regex). */
 function trimTrailingSlashes(path) {
   let end = path.length;
   while (end > 0 && path[end - 1] === '/') end -= 1;
   return path.slice(0, end);
+}
+
+function parseUrl(value) {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a model URL goes through an iFinder Model Gateway's proxy routes
+ * (`…/v1/gateway/proxy/…`, as the gateway provider import writes them).
+ *
+ * @param {string} [modelUrl]
+ */
+export function isGatewayProxyUrl(modelUrl) {
+  const url = parseUrl(modelUrl);
+  return Boolean(url) && /\/v1\/gateway\//.test(url.pathname);
 }
 
 /**
@@ -76,120 +92,85 @@ function trimTrailingSlashes(path) {
  * @returns {string|null}
  */
 export function modelDetectorUrl(model) {
-  let url;
-  try {
-    url = new URL(model?.url);
-  } catch {
-    return null;
-  }
+  const url = parseUrl(model?.url);
+  if (!url) return null;
   const index = url.pathname.search(/\/v1(\/|$)/);
   const prefix = trimTrailingSlashes(index >= 0 ? url.pathname.slice(0, index) : '');
   return `${url.origin}${prefix}${MODEL_DETECT_PATH}`;
 }
 
 /**
- * Whether a model URL goes through an iFinder Model Gateway's proxy routes
- * (`…/v1/gateway/proxy/…`, as the gateway provider import writes them). The
- * gateway serves no image detection endpoint under them.
+ * The detection endpoint of the iFinder Model Gateway a model's chat goes
+ * through: the gateway of its proxy URL (a path before `/v1/gateway/` kept) plus
+ * {@link GATEWAY_DETECT_PATH}. Null when the model URL is not a gateway proxy URL.
  *
- * @param {string} [modelUrl]
+ * @param {Object} model
+ * @returns {string|null}
  */
-export function isGatewayProxyUrl(modelUrl) {
-  try {
-    return /\/v1\/gateway\//.test(new URL(modelUrl).pathname);
-  } catch {
-    return false;
-  }
+export function gatewayDetectorUrl(model) {
+  const url = parseUrl(model?.url);
+  if (!url || !isGatewayProxyUrl(model.url)) return null;
+  const prefix = trimTrailingSlashes(url.pathname.slice(0, url.pathname.indexOf('/v1/gateway/')));
+  return `${url.origin}${prefix}${GATEWAY_DETECT_PATH}`;
 }
 
 /** Same scheme, host and port. */
 function sameOrigin(a, b) {
-  try {
-    return new URL(a).origin === new URL(b).origin;
-  } catch {
-    return false;
-  }
+  const left = parseUrl(a);
+  const right = parseUrl(b);
+  return Boolean(left && right) && left.origin === right.origin;
 }
 
-/** Why a model whose image holds the key has no detection endpoint. */
-export const DETECTOR_PROBLEM = Object.freeze({
-  // Chat goes through a Model Gateway's proxy and no gateway detection endpoint is set.
-  GATEWAY_PROXY: 'gateway_proxy'
-});
+/**
+ * What the API key a detector gets depends on: a model's own key, or the
+ * provider entry it shares with other models. Detectors are asked once per
+ * route and key source.
+ */
+function keySourceOf(model) {
+  if (model.apiKey) return `model:${model.id}`;
+  return `provider:${model.providerId || model.provider || ''}`;
+}
 
 /**
  * The static detector settings of a model (no network, no keys), or null.
  *
- * With `keyHolder: "model"` and no gateway: `sendModelKey` says whether the
- * model's own API key may go to the detection endpoint, which is only the case
- * on the model URL's own origin (a `detectorUrl` override elsewhere gets no
- * key). A model whose chat goes through a gateway's proxy gets no endpoint
- * (`problem`), since the derived one would be a path the gateway does not serve.
+ * `sendModelKey` says whether the model's own API key may go to the endpoint,
+ * which is only the case on the model URL's own origin: a `detectorUrl` override
+ * elsewhere gets no key.
  *
  * @param {Object} model
- * @param {Object} [settings] - {@link watermarkSettings}
  */
-export function detectorConfigOf(model, settings = watermarkSettings()) {
+export function detectorConfigOf(model) {
   const marking = model?.contentMarking?.text;
   if (marking?.by !== 'ihub') return null;
   const base = {
     modelId: model.id,
-    keyHolder: marking.keyHolder === 'model' ? 'model' : 'ihub',
-    scheme: marking.scheme || 'vllm-gumbel'
+    scheme: marking.scheme || 'vllm-gumbel',
+    keySource: keySourceOf(model)
   };
-  if (base.keyHolder === 'model') {
-    if (settings.gatewayUrl) {
-      return {
-        ...base,
-        api: DETECTOR_API.GATEWAY,
-        detectorUrl: settings.gatewayUrl,
-        credentialRef: settings.gatewayCredentialRef
-      };
-    }
-    if (!marking.detectorUrl && isGatewayProxyUrl(model.url)) {
-      return {
-        ...base,
-        api: DETECTOR_API.MODEL,
-        detectorUrl: null,
-        credentialRef: null,
-        sendModelKey: false,
-        problem: DETECTOR_PROBLEM.GATEWAY_PROXY
-      };
-    }
-    // The image checks the model's own API key; it is read at call time.
-    const detectorUrl = marking.detectorUrl || modelDetectorUrl(model);
-    return {
-      ...base,
-      api: DETECTOR_API.MODEL,
-      detectorUrl,
-      credentialRef: null,
-      sendModelKey: Boolean(detectorUrl) && sameOrigin(detectorUrl, model.url)
-    };
+  const gatewayUrl = marking.detectorUrl ? null : gatewayDetectorUrl(model);
+  if (gatewayUrl) {
+    return { ...base, api: DETECTOR_API.GATEWAY, detectorUrl: gatewayUrl, sendModelKey: true };
   }
+  const detectorUrl = marking.detectorUrl || modelDetectorUrl(model);
   return {
     ...base,
-    api: DETECTOR_API.IHUB,
-    detectorUrl: marking.detectorUrl || null,
-    credentialRef: marking.detectorCredentialRef || null,
-    tokenizer: marking.tokenizer || model.modelId || model.id,
-    algorithm: marking.algorithm || 'gumbel',
-    prf: marking.prf || 'philox',
-    contextWidth: marking.contextWidth ?? 4
+    api: DETECTOR_API.MODEL,
+    detectorUrl,
+    sendModelKey: Boolean(detectorUrl) && sameOrigin(detectorUrl, model.url)
   };
 }
 
 /** Every enabled `by: "ihub"` model's detector settings. */
-export function listDetectorConfigs({ includeDisabled = false, settings } = {}) {
+export function listDetectorConfigs({ includeDisabled = false } = {}) {
   const models = configCache.getModels(includeDisabled)?.data || [];
-  const effective = settings || watermarkSettings();
-  return models.map(model => detectorConfigOf(model, effective)).filter(Boolean);
+  return models.map(model => detectorConfigOf(model)).filter(Boolean);
 }
 
 /**
- * Distinct detectors by what the call depends on: models on one vLLM server share
- * its endpoint, and every model held by the image shares the gateway. A model
- * whose own API key goes along stays apart: two models on one server may have
- * different keys (the image counts identical checks once anyway).
+ * Distinct detectors by what the call depends on: the route, its address and the
+ * key it gets. Models on one image or behind one gateway with the same provider
+ * key are asked once.
  */
 export function distinctDetectors(configs) {
   const seen = new Map();
@@ -198,12 +179,7 @@ export function distinctDetectors(configs) {
     const id = JSON.stringify([
       config.api,
       config.detectorUrl,
-      config.sendModelKey ? config.modelId : null,
-      config.credentialRef,
-      config.tokenizer,
-      config.algorithm,
-      config.prf,
-      config.contextWidth
+      config.sendModelKey ? config.keySource : null
     ]);
     if (!seen.has(id)) seen.set(id, config);
   }
@@ -221,52 +197,6 @@ async function mapLimit(items, limit, fn) {
   });
   await Promise.all(workers);
   return out;
-}
-
-/**
- * Decide from the results of detectors of iHub's contract (pure; exported for
- * the tests).
- *
- * @param {Array<{keys: Array, numScoredTokens: number, results: Array<{keyId: string, pValue: number}>}>} outcomes
- * @param {{alpha: number, minScoredTokens: number}} settings
- */
-export function decide(outcomes, { alpha, minScoredTokens }) {
-  const tests = outcomes.reduce((sum, outcome) => sum + outcome.keys.length, 0);
-  const threshold = alpha / Math.max(1, tests);
-  let best = null;
-  let maxScored = 0;
-  for (const outcome of outcomes) {
-    maxScored = Math.max(maxScored, outcome.numScoredTokens);
-    const sent = new Set(outcome.keys);
-    for (const result of outcome.results) {
-      if (!sent.has(result.keyId)) continue; // a key id we did not send
-      if (!best || result.pValue < best.pValue) {
-        best = { ...result, scoredTokens: outcome.numScoredTokens, detector: outcome.detector };
-      }
-    }
-  }
-  const base = { keysChecked: outcomes[0]?.keys.length ?? 0, detectorsChecked: outcomes.length };
-  if (best && best.pValue < threshold) {
-    // A small p-value is valid at any length, so a short positive stays a positive.
-    return {
-      status: WATERMARK_STATUS.DETECTED,
-      scheme: best.detector.scheme,
-      technique: 'gumbel-max',
-      keyId: best.keyId,
-      pValue: best.pValue,
-      scoredTokens: best.scoredTokens,
-      ...base
-    };
-  }
-  const status =
-    maxScored < minScoredTokens ? WATERMARK_STATUS.TOO_SHORT : WATERMARK_STATUS.NOT_DETECTED;
-  return {
-    status,
-    scheme: outcomes[0]?.detector.scheme,
-    ...(best ? { pValue: best.pValue } : {}),
-    scoredTokens: maxScored,
-    ...base
-  };
 }
 
 /** A stable text of a parameters object, for comparing checks. */
@@ -458,7 +388,6 @@ export function combineVerdicts(verdicts) {
   );
   return {
     ...winner,
-    keysChecked: verdicts.reduce((sum, verdict) => sum + (verdict.keysChecked ?? 0), 0),
     detectorsChecked: verdicts.reduce((sum, verdict) => sum + (verdict.detectorsChecked ?? 0), 0)
   };
 }
@@ -472,59 +401,12 @@ function logUnavailable(api, error) {
   });
 }
 
-/** Detectors of iHub's contract, which need the key values. */
-async function runIhubDetectors(text, detectors, settings) {
-  if (detectors.length === 0) return { verdicts: [], failures: 0 };
-  let keys;
-  try {
-    keys = await getWatermarkKeyStore().getKeysForDetection();
-  } catch (error) {
-    logger.error('Could not read watermark keys for detection', {
-      component: COMPONENT,
-      error: error.message
-    });
-    return { verdicts: [], failures: 1 };
-  }
-  if (keys.length === 0) return { verdicts: [], failures: 0 };
-
-  const outcomes = [];
-  let failures = 0;
-  await mapLimit(detectors, CONCURRENCY, async detector => {
-    try {
-      const answer = await callDetector({
-        url: detector.detectorUrl,
-        credentialRef: detector.credentialRef,
-        text,
-        keys: keys.map(({ keyId, key }) => ({ keyId, key })),
-        tokenizer: detector.tokenizer,
-        algorithm: detector.algorithm,
-        prf: detector.prf,
-        contextWidth: detector.contextWidth,
-        timeoutMs: settings.detectorTimeoutMs
-      });
-      outcomes.push({
-        detector,
-        keys: keys.map(entry => entry.keyId),
-        numScoredTokens: answer.numScoredTokens,
-        results: answer.results
-      });
-    } catch (error) {
-      failures += 1;
-      logUnavailable(DETECTOR_API.IHUB, error);
-    }
-  });
-  return {
-    verdicts: outcomes.length ? [{ ...decide(outcomes, settings), source: DETECTOR_API.IHUB }] : [],
-    failures
-  };
-}
-
 /**
- * The API key an if-vllm image's detection endpoint gets: the model's own, and
- * only on the model URL's origin ({@link detectorConfigOf}). A disabled model
- * counts too: an admin tests and self-tests a model before enabling it.
+ * The API key a detection endpoint gets: the model's own, and only on the model
+ * URL's origin ({@link detectorConfigOf}). A disabled model counts too: an admin
+ * tests and self-tests a model before enabling it.
  *
- * @param {Object} detector - {@link detectorConfigOf} of a `model` detector
+ * @param {Object} detector - {@link detectorConfigOf}
  * @returns {Promise<string|null>}
  */
 export async function modelDetectorApiKey(detector) {
@@ -574,7 +456,26 @@ export async function askModelDetector(detector, text, { timeoutMs, call = callM
   }
 }
 
-/** The detection endpoints of the if-vllm images (keyHolder "model", no gateway). */
+/**
+ * One Model Gateway's verdict on a text.
+ *
+ * @throws {ServiceError} As {@link callGatewayDetector}
+ */
+export async function askGatewayDetector(
+  detector,
+  text,
+  { timeoutMs, call = callGatewayDetector }
+) {
+  const answer = await call({
+    url: detector.detectorUrl,
+    apiKey: await modelDetectorApiKey(detector),
+    text,
+    timeoutMs
+  });
+  return decideFromGateway(answer, { detector });
+}
+
+/** The detection endpoints of the if-vllm images. */
 async function runModelDetectors(text, detectors, settings) {
   if (detectors.length === 0) return { verdicts: [], failures: 0 };
   const outcomes = await mapLimit(detectors, CONCURRENCY, async detector => {
@@ -594,19 +495,16 @@ async function runModelDetectors(text, detectors, settings) {
   };
 }
 
-/** The installation's Model Gateway (keyHolder "model" with a gateway URL). */
+/** The Model Gateways that models' chat goes through. */
 async function runGatewayDetectors(text, detectors, settings) {
   const verdicts = [];
   let failures = 0;
   await mapLimit(detectors, CONCURRENCY, async detector => {
     try {
-      const answer = await callGatewayDetector({
-        url: detector.detectorUrl,
-        credentialRef: detector.credentialRef,
-        text,
+      const verdict = await askGatewayDetector(detector, text, {
         timeoutMs: gatewayTimeoutMs(settings)
       });
-      verdicts.push({ ...decideFromGateway(answer, { detector }), source: DETECTOR_API.GATEWAY });
+      verdicts.push({ ...verdict, source: DETECTOR_API.GATEWAY });
     } catch (error) {
       failures += 1;
       logUnavailable(DETECTOR_API.GATEWAY, error);
@@ -622,33 +520,29 @@ async function runGatewayDetectors(text, detectors, settings) {
  * @param {{modelId?: string}} [options]
  * @returns {Promise<Object>} The additive `watermark` member of the verify response.
  *   Never throws for a detector problem: that is `unavailable`. `source` names the
- *   route of the deciding verdict (`ihub`, `model` or `gateway`), so counts summed
- *   over several routes do not suggest another one.
+ *   route of the deciding verdict (`model` or `gateway`), so counts summed over
+ *   several routes do not suggest another one.
  */
 export async function detectWatermark(text, { modelId } = {}) {
   // EU AI Act master switch off: nothing is sent to a detector (defence for callers
   // other than the gated `_verify` route).
   if (!isEuAiActEnabled()) return { status: WATERMARK_STATUS.NOT_CONFIGURED };
   const settings = watermarkSettings();
-  let configs = listDetectorConfigs({ settings });
+  let configs = listDetectorConfigs();
   if (modelId) configs = configs.filter(config => config.modelId === modelId);
   const detectors = distinctDetectors(configs);
   if (detectors.length === 0) {
     recordWatermarkDetection(null, WATERMARK_STATUS.NOT_CONFIGURED);
     return { status: WATERMARK_STATUS.NOT_CONFIGURED };
   }
-  // A model that has no endpoint because of its configuration (chat through a
-  // gateway proxy) was not checked: like a failed route, it keeps "not detected" open.
-  const unchecked = configs.filter(config => config.problem).length;
 
   const of = api => detectors.filter(detector => detector.api === api);
   const runs = await Promise.all([
-    runIhubDetectors(text, of(DETECTOR_API.IHUB), settings),
     runModelDetectors(text, of(DETECTOR_API.MODEL), settings),
     runGatewayDetectors(text, of(DETECTOR_API.GATEWAY), settings)
   ]);
   const verdicts = runs.flatMap(run => run.verdicts);
-  const failures = runs.reduce((sum, run) => sum + run.failures, 0) + unchecked;
+  const failures = runs.reduce((sum, run) => sum + run.failures, 0);
   if (verdicts.length === 0) {
     const status = failures ? WATERMARK_STATUS.UNAVAILABLE : WATERMARK_STATUS.NOT_CONFIGURED;
     recordWatermarkDetection(null, status);

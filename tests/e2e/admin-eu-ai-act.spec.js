@@ -2,32 +2,32 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
-import { startMockDetector } from '../../server/tests/helpers/mockWatermarkDetector.js';
+import { startMockModelDetector } from '../../server/tests/helpers/mockModelDetector.js';
 
 /**
  * End-to-end: the EU AI Act overview page (#3329).
  *
- * Signs in as the default local admin (`admin` / `password123`). The watermark
- * detector is a tiny mock server started here (no live vLLM): the page must show
- * the detector chain red while no key exists, the detector is down or the token
- * is wrong, and green once everything answers. The self-test needs a model that
- * really applies the watermark, so it is only checked for "runs and reports in
- * words" here; the diagnosis logic has server unit tests.
+ * Signs in as the default local admin (`admin` / `password123`). iHub holds no
+ * watermark key: the vLLM image does, and detects at `/watermark/v1/detect` next
+ * to the model URL. That image is a tiny mock server started here (no live vLLM):
+ * the page must show the detector red while it rejects the model's API key, and
+ * green once it answers. The self-test needs a model that really applies the
+ * watermark, so it is only checked for "runs and reports in words" here; the
+ * diagnosis logic has server unit tests.
  *
- * The keys and models are platform-wide state: never run these side by side.
+ * The models are platform-wide state: never run these side by side.
  */
 
 const ADMIN = { username: 'admin', password: 'password123' };
 const MODEL_ID = 'e2e-eu-ai-act-vllm';
-const CREDENTIAL_ID = 'e2e-eu-ai-act-detector';
-const TOKEN = 'e2e-detector-token-123456';
+const API_KEY = 'e2e-vllm-api-key-123456';
 
 test.describe('Admin EU AI Act page', () => {
   test.describe.configure({ mode: 'serial' });
   let mock;
 
   test.beforeAll(async () => {
-    mock = await startMockDetector({ token: TOKEN });
+    mock = await startMockModelDetector({ apiKey: API_KEY });
   });
   test.afterAll(async () => {
     await mock?.close();
@@ -90,19 +90,11 @@ test.describe('Admin EU AI Act page', () => {
     await expect(page.getByText(/Last checked/)).toBeVisible();
   });
 
-  test('a model marked "iHub" gets key, detector and self-test rows; a rejecting detector is red', async ({
+  test('a model marked "vLLM watermark" gets detector and self-test rows; a rejecting detector is red', async ({
     page
   }) => {
     // A rerun on a server that kept the state of an earlier run.
     await page.request.delete(`/api/admin/models/${MODEL_ID}`);
-    await page.request.delete(`/api/admin/credentials/${CREDENTIAL_ID}`);
-    const credential = await page.request.post('/api/admin/credentials', {
-      data: { id: CREDENTIAL_ID, type: 'bearer', token: TOKEN }
-    });
-    expect(
-      credential.ok(),
-      `create the detector credential: ${credential.status()} ${await credential.text()}`
-    ).toBeTruthy();
     const model = await page.request.post('/api/admin/models', {
       data: {
         id: MODEL_ID,
@@ -110,89 +102,38 @@ test.describe('Admin EU AI Act page', () => {
         description: { en: 'E2E vLLM' },
         provider: 'local',
         modelId: 'e2e-model',
-        url: 'http://127.0.0.1:9/v1/chat/completions',
+        // The image's detection endpoint is derived from this URL and gets this key.
+        url: mock.chatUrl,
+        apiKey: API_KEY,
         tokenLimit: 4096,
         enabled: true,
-        contentMarking: {
-          text: {
-            by: 'ihub',
-            scheme: 'vllm-gumbel',
-            detectorUrl: mock.url,
-            detectorCredentialRef: CREDENTIAL_ID
-          }
-        }
+        contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } }
       }
     });
     expect(model.ok(), `create the model: ${model.status()} ${await model.text()}`).toBeTruthy();
 
-    await page.goto('/admin/eu-ai-act');
-    // The model has a row in the check list. ("No key" being red is a server unit test:
-    // an active key cannot be deleted, so a rerun on a kept server always has one.)
+    await page.goto('/admin/eu-ai-act#text-watermark');
     await expect(
       page.locator('[data-check-id="model.watermark.detector"]').filter({ hasText: 'E2E vLLM' })
     ).toBeVisible();
+    // The detector row shows the derived route; there is nothing to manage about keys.
+    const card = page.locator('#text-watermark');
+    await expect(card.getByText(mock.detectUrl)).toBeVisible();
+    await expect(card.getByText('Model image (holds the keys)')).toBeVisible();
+    await expect(card.getByRole('button', { name: /Generate key|Reveal/ })).toHaveCount(0);
 
-    // Generate a key: the key and the vLLM option are shown once.
-    await page.getByRole('button', { name: 'Generate key' }).first().click();
-    // With a key already active the page asks first (a rerun on a kept server).
-    const confirm = page.getByRole('alertdialog');
-    if (await confirm.isVisible())
-      await confirm.getByRole('button', { name: 'Generate key' }).click();
-    const dialog = page.getByRole('dialog', { name: /New watermark key/ });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('--watermark-config', { exact: false })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Done' }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByText('--watermark-config')).toHaveCount(0);
-
-    // The detector mock answers: key and detector rows are green, the self-test row asks to run it.
+    // The image answers: the detector row is green, the self-test row asks to run it.
     let body = await status(page);
-    expect(check(body, 'model.watermark.key').level).toBe('ok');
     expect(check(body, 'model.watermark.detector').level).toBe('ok');
     expect(check(body, 'model.watermark.selftest').level).toBe('warn');
+    expect(body.models.find(m => m.modelId === MODEL_ID)).not.toHaveProperty('keyHolder');
 
-    // A rejecting detector is red.
+    // A detector that rejects the model's API key is red.
     mock.setMode('401');
     await new Promise(resolve => setTimeout(resolve, 5100)); // the refresh floor per detector
     body = await status(page);
     expect(check(body, 'model.watermark.detector').level).toBe('error');
     mock.setMode('ok');
-  });
-
-  test('rotation: the old key is retired and can be deleted after a confirmation', async ({
-    page
-  }) => {
-    await page.goto('/admin/eu-ai-act#text-watermark');
-    await page.getByRole('button', { name: 'Generate key' }).first().click();
-    // A key is active already: the pre-dialog names what becomes retired.
-    await expect(page.getByText(/becomes retired/)).toBeVisible();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Generate key' }).click();
-    const dialog = page.getByRole('dialog', { name: /New watermark key/ });
-    await dialog.getByRole('button', { name: 'Done' }).click();
-
-    await expect(page.getByText('Retired (detection only)').first()).toBeVisible();
-    await page
-      .getByRole('button', { name: /^Delete key wm-/ })
-      .first()
-      .click();
-    await expect(page.getByText(/can no longer be recognised as watermarked/)).toBeVisible();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete key' }).click();
-    await expect(page.getByRole('status').filter({ hasText: /deleted/ })).toBeVisible();
-  });
-
-  test('reveal shows the key and records it, and the key leaves the page when closed', async ({
-    page
-  }) => {
-    await page.goto('/admin/eu-ai-act#text-watermark');
-    await page
-      .getByRole('button', { name: /^Reveal key wm-/ })
-      .first()
-      .click();
-    const dialog = page.getByRole('dialog', { name: /Watermark key wm-/ });
-    await expect(dialog.locator('pre').first()).toHaveText(/^\d+$/);
-    await expect(page.getByText(/recorded in the audit log/).first()).toBeVisible();
-    await dialog.getByRole('button', { name: 'Done' }).click();
-    await expect(page.locator('pre')).toHaveCount(0);
   });
 
   test('self-test runs and reports in words', async ({ page }) => {
@@ -243,40 +184,6 @@ test.describe('Admin EU AI Act page', () => {
     }
   });
 
-  test('rollback: Make active swaps the keys after a confirmation that names the consequences', async ({
-    page
-  }) => {
-    // Make sure a retired key exists: a new key retires the active one.
-    expect(
-      (await page.request.post('/api/admin/eu-ai-act/watermark-keys', { data: {} })).ok()
-    ).toBeTruthy();
-    await page.goto('/admin/eu-ai-act#text-watermark');
-    const before = await (await page.request.get('/api/admin/eu-ai-act/watermark-keys')).json();
-    const retired = before.items.find(k => k.status === 'retired');
-    const current = before.items.find(k => k.status === 'active');
-    expect(retired, 'an earlier test left a retired key').toBeTruthy();
-
-    await page.getByRole('button', { name: `Make key ${retired.keyId} active` }).click();
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toContainText(`${current.keyId} becomes retired`);
-    await expect(dialog).toContainText('--watermark-config');
-    await expect(dialog).toContainText('mismatch');
-    await expect(dialog).toContainText('outdated');
-    // Nothing happened yet.
-    let now = await (await page.request.get('/api/admin/eu-ai-act/watermark-keys')).json();
-    expect(now.items.find(k => k.keyId === retired.keyId).status).toBe('retired');
-
-    await dialog.getByRole('button', { name: 'Make active' }).click();
-    await expect(page.getByText(`Key ${retired.keyId} is now active`)).toBeVisible();
-    now = await (await page.request.get('/api/admin/eu-ai-act/watermark-keys')).json();
-    expect(now.items.find(k => k.keyId === retired.keyId).status).toBe('active');
-    expect(now.items.find(k => k.keyId === current.keyId).status).toBe('retired');
-    // The key value stays out of the page until it is revealed.
-    expect(await page.content()).not.toContain('"algorithm"');
-    await page.getByRole('button', { name: 'Show key and vLLM option' }).click();
-    await expect(page.getByRole('dialog')).toContainText('"algorithm"');
-  });
-
   test('provenance settings: validation, a consequence note, save and persistence', async ({
     page
   }) => {
@@ -285,7 +192,7 @@ test.describe('Admin EU AI Act page', () => {
     const original = await read();
     try {
       await page.goto('/admin/eu-ai-act#provenance-settings');
-      // The watermark card has forms of its own; this test is about the provenance card.
+      // The watermark card has a form of its own; this test is about the provenance card.
       const card = page.locator('#provenance-settings');
       // The page saves through its bottom bar, not a button per card.
       const barSave = page
@@ -346,12 +253,7 @@ test.describe('Admin EU AI Act page', () => {
     await expect(page.getByText(/not proof|proves nothing/).first()).toBeVisible();
   });
 
-  test('cleanup: remove the e2e model, credential and keys', async ({ page }) => {
+  test('cleanup: remove the e2e model', async ({ page }) => {
     await page.request.delete(`/api/admin/models/${MODEL_ID}`);
-    await page.request.delete(`/api/admin/credentials/${CREDENTIAL_ID}`);
-    const keys = await (await page.request.get('/api/admin/eu-ai-act/watermark-keys')).json();
-    for (const key of keys.items.filter(k => k.status === 'retired')) {
-      await page.request.delete(`/api/admin/eu-ai-act/watermark-keys/${key.keyId}`);
-    }
   });
 });

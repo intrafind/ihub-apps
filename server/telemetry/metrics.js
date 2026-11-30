@@ -1017,7 +1017,7 @@ export function recordToolCall(origin, outcome) {
   }
 }
 
-const WATERMARK_ROUTES = new Set(['ihub', 'model', 'gateway']);
+const WATERMARK_ROUTES = new Set(['model', 'gateway']);
 const WATERMARK_STATUSES = new Set([
   'detected',
   'not_detected',
@@ -1029,7 +1029,7 @@ const WATERMARK_STATUSES = new Set([
 /**
  * Record one text watermark detection: the route whose verdict decided (`none`
  * when no route gave one) and the result. Never the text, a key or a model.
- * @param {'ihub'|'model'|'gateway'|null|undefined} route
+ * @param {'model'|'gateway'|null|undefined} route
  * @param {string} status - a `WATERMARK_STATUS` value
  */
 export function recordWatermarkDetection(route, status) {

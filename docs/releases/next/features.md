@@ -106,25 +106,22 @@ what to do, instead of "Request failed with status code 413" or "Payload Too Lar
 
 ## Text Watermark With iFinder's vLLM Image
 
-iHub now works with iFinder's vLLM image, which holds its watermark keys itself. iHub then needs
-no key of its own: it records the answers as watermarked and recognises the watermark through the
-detection endpoint of the image, or through an iFinder Model Gateway where one runs.
+iHub now works with iFinder's vLLM image, which holds its watermark key itself. iHub holds no key:
+it asks the model to watermark, records the answers as watermarked, and recognises the watermark
+where the model is served.
 
-- In **Admin → Models → Output marking**, choose **Held by the model image** as watermark key. The
-  detection endpoint is found next to the model URL and called with the model's API key.
-- iHub decides from the image's results with the rule of the Model Gateway, but with its own
-  thresholds, which are stricter by default. Through a gateway, the gateway's thresholds apply.
-  **Check an output** names the key file that matched.
-- **Admin → EU AI Act → Text watermark** takes the detection endpoint of an iFinder Model
-  Gateway, above the detectors. With it set, detection goes there instead of to each image; its
-  credential can be a token or an OAuth2 client and is sent over https only. Use the iFinder
-  Administration API's detection route where you can: its client needs only the permission
-  `fa_watermark_detection`.
-- The detector credential of a model can now also be an OAuth2 client (client credentials).
-- The EU AI Act page keeps everything about the text watermark in one card, **Text watermark**
-  (formerly **Watermark keys**): the keys, the detectors with the gateway, and the detection
-  thresholds, which moved there from **Provenance settings**. The card **Verification** is now
-  called **Check an output**.
+- In **Admin → Models → Output marking**, choose **vLLM watermark**. Nothing else is needed: the
+  watermark is detected at the image's endpoint next to the model URL, with the model's API key.
+- A model whose chat goes through an iFinder Model Gateway is detected by that gateway, without a
+  setting of its own. The gateway's thresholds then apply.
+- Without a gateway, iHub decides from the image's results with the rule of the Model Gateway, but
+  with its own thresholds, which are stricter by default. **Check an output** names the key file
+  that matched and the route that decided.
+- An optional **Detector URL** on the model points at another endpoint, such as a standalone
+  detector that also holds retired keys.
+- The EU AI Act page keeps everything about the text watermark in one card, **Text watermark**: the
+  detectors with their self-test, and the detection thresholds, which moved there from
+  **Provenance settings**. The card **Verification** is now called **Check an output**.
 
 ## Web Search: Search Through Your Own SearXNG Instance
 
