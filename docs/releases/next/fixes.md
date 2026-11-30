@@ -165,11 +165,12 @@ resolved and whose groups grant the app.
 - Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
   give them.
 
-## Cancelling an MCP Tool Call Stops It
+## Cancelling an MCP Tool Call Stops the App or Connector Call
 
-When an MCP client cancels a `tools/call`, the integration tool or app it started now stops as
-well, as it does when you press Stop in a chat. Before, it went on running on the server until it
-finished. A workflow started that way still runs to its end.
+When an MCP client cancels a `tools/call`, the app or the MCP or A2A connector tool it started now
+stops as well, as it does when you press Stop in a chat. Before, it went on running on the server
+until it finished. Native connectors, script tools and workflows started that way still run to
+their end.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
