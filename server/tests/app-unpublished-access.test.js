@@ -7,7 +7,7 @@
  * One method decides, `configCache.getAppForRequest(appId, user)`: a content
  * admin (or full admin) gets such an app, so that they can try it in the
  * interactive chat before they publish it. For every other principal, and for
- * every other way of running an app (scheduled task, app as a tool, workflow
+ * every other way of running an app (scheduled task, MCP and A2A, workflow
  * chat, the request builder without `resolvedApp`), an unpublished app is the
  * same as an id that does not exist.
  *
@@ -43,7 +43,6 @@ import RequestBuilder from '../services/chat/RequestBuilder.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { beginTranscriptionTurn } from '../services/chat/transcriptionTurn.js';
-import { getAppAsTools, invokeAppTool } from '../services/chat/appToolsGateway.js';
 import { RunService, appRunSpec } from '../services/run/RunService.js';
 import { HeadlessHost } from '../services/run/hosts/HeadlessHost.js';
 import { requestRunContext } from '../services/run/principalResolver.js';
@@ -79,7 +78,7 @@ const PUBLISHED = 'app-published';
 const UNPUBLISHED = 'app-unpublished';
 /** Not published, and the feature it requires is switched off. */
 const GATED = 'app-unpublished-gated';
-/** Published; lists the unpublished app as a tool. */
+/** Published; the app of the request builder and group checks. */
 const CALLER = 'app-caller';
 const UNKNOWN = 'app-does-not-exist';
 /** The marker of the unpublished app's texts: never in an answer to someone who may not get it. */
@@ -126,7 +125,6 @@ const APPS = [
   // The narrow content admin's groups do not grant this one: the published app
   // for "a route that checks no group permission answers as before".
   app(CALLER, {
-    apps: [UNPUBLISHED, PUBLISHED],
     features: { userProjects: false },
     uploads: { storageMode: 'server_text_only' }
   })
@@ -170,7 +168,6 @@ const FEATURES = {
   projects: true,
   userProjects: true,
   scheduledTasks: true,
-  appAsTool: true,
   integrations: true,
   // `workflows` stays off: the gated app requires it.
   workflows: false
@@ -772,9 +769,10 @@ describe('RequestBuilder.prepareChatRequest', () => {
     // hands an admin app to `getAppForRequest` unchanged: nothing of the
     // request but the path's id and the signed-in user decides.
     assert.equal(route.match(/draft\.requestApp = (.*);/)?.[1], 'appForChat?.app ?? null');
+    // `appMemoKey` is only the key the decision is memoised on (the chat route's request).
     assert.equal(
-      route.match(/const appForChat = (.*);/)?.[1],
-      'await resolveAppForChat(request.appId, draft.user, { req: principal })'
+      route.match(/const appForChat = ([^;]*);/)?.[1].replace(/\s+/g, ' '),
+      'await resolveAppForChat(request.appId, draft.user, { req: draft.appMemoKey ?? principal })'
     );
     const resolver = fsSync.readFileSync(
       path.join(repoRoot, 'server/services/userApps/resolveApp.js'),
@@ -907,43 +905,7 @@ describe('the other ways of running an app treat an unpublished app as unknown',
     assert.deepEqual(await issuesOf(UNPUBLISHED), unknown);
   });
 
-  it('an unpublished app listed under `apps` of a published app is not offered as a tool', async () => {
-    const admin = user('admin');
-    const offered = await getAppAsTools([UNPUBLISHED, PUBLISHED], 'en', { user: admin });
-    assert.deepEqual(
-      offered.map(tool => tool.id),
-      [`app__${PUBLISHED}`]
-    );
-
-    // The same through the prepared request of the published app that lists it.
-    const result = await new RequestBuilder().prepareChatRequest({
-      appId: CALLER,
-      modelId: 'oa',
-      messages: [{ role: 'user', content: 'hello' }],
-      language: 'en',
-      processMessageTemplates: async messages => messages,
-      user: admin,
-      chatId: `chat-${randomUUID()}`
-    });
-    assert.equal(result.success, true, result.error?.message);
-    const toolIds = result.data.tools.map(tool => tool.id);
-    assert.ok(toolIds.includes(`app__${PUBLISHED}`), toolIds.join(','));
-    assert.ok(!toolIds.includes(`app__${UNPUBLISHED}`), toolIds.join(','));
-    assert.ok(!JSON.stringify(result.data).includes(SECRET));
-  });
-
-  it('a call to the tool of an unpublished app is refused, for an admin in a chat too', async () => {
-    for (const name of ['admin', 'contentAdmin', 'user']) {
-      const result = await invokeAppTool({
-        toolId: `app__${UNPUBLISHED}`,
-        args: { message: 'hello' },
-        user: user(name),
-        chatId: `chat-${randomUUID()}`
-      });
-      assert.equal(result.error, true, name);
-      assert.ok(!JSON.stringify(result).includes(SECRET), name);
-    }
-    // And the service the tool would run through, asked directly.
+  it('the service MCP and A2A run apps through refuses an unpublished app, to an admin too', async () => {
     const context = requestRunContext(user('admin'));
     assert.equal(context.ok, true, context.message);
     const direct = await new RunService().run(

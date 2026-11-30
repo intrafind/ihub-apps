@@ -262,22 +262,6 @@ export async function runTool(toolId, params = {}, options = {}) {
     return await runSystemSkillTool(toolId, params);
   }
 
-  // App-as-tool (`app__<appId>`): invoke another iHub app through the shared
-  // gateway. Runs the callee's full chat pipeline in-process (no REST hop);
-  // permission, feature-flag, and nesting guards live in the gateway.
-  if (toolId.startsWith('app__')) {
-    const { invokeAppTool } = await import('../chat/appToolsGateway.js');
-    const { chatId, user, appConfig, language, ...args } = params;
-    return await invokeAppTool({
-      toolId,
-      args,
-      user,
-      chatId,
-      language,
-      callerAppId: appConfig?.id
-    });
-  }
-
   // Check if this is a workflow tool (starts with 'workflow_')
   if (toolId.startsWith(WORKFLOW_TOOL_ID_PREFIX)) {
     const mod = await import('../../tools/workflowRunner.js');

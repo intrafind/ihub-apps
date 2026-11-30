@@ -1,5 +1,15 @@
 # Fixes — Unreleased
 
+## Website Corpus: Starting a Corpus Counts as a Change
+
+Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
+and, to make room, removes the user's corpora past their retention time and the oldest beyond the
+per-user limit. It is now declared a write: where an approval mode asks for writes, users confirm
+the discovery before it runs, and it never runs side by side with other tool calls. An admin who
+wants it unconfirmed can set the action back to read under **Admin → Integrations**. An
+installation with a tool approval setting lists the action as changed until an admin marks it
+reviewed.
+
 ## App Conversation: Typing No Longer Jumps into the Test Chat
 
 When an app opened under **Edit with → Conversation**, the test chat beside it took the keyboard
@@ -140,22 +150,18 @@ back from wherever it was.
 - The notice of a scheduled run that waits for your approval stays until you close it; the other
   notices still close by themselves after 12 seconds.
 
-## An App Call Without Resolved Permissions Is Refused
+## App Calls Over MCP and A2A Are Checked and Audited
 
-An app that calls another app as a tool, an MCP `tools/call` of an app and an A2A task of an app
-run only for a caller whose permissions are resolved and whose groups grant the app. Before, a
-caller that carried no resolved permissions (an internal or hand-built principal rather than a
-signed-in user) could call any app as a tool, including apps no group of it grants.
+An MCP `tools/call` of an app and an A2A task of an app run only for a caller whose permissions are
+resolved and whose groups grant the app.
 
-- Such a call now answers "You do not have permission to access app …" and no model is called.
+- A call that does not pass answers "You do not have permission to access app …" and no model is
+  called.
 - A refused app call is written to the audit log: action `execute`, resource `app`, result
   `failure`. So is a tool call inside such a run, or over MCP, that is outside the tools the run
   offered, or whose installation was disabled or removed after the tools were listed (resource
   `tool`). A grant withdrawn from a group applies from the next MCP session or app run on, not to
   one that is already running.
-- An app called as a tool from a chat now works within the scopes you picked in that chat, where it
-  uses the same integration: it searches only there, and a scope you may not use in the called app
-  refuses the call. Your timezone and your scope choices no longer reach its prompt as text.
 - Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
   give them.
 

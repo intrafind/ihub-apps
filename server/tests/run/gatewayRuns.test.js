@@ -172,7 +172,7 @@ describe('MCP tools/call of an app the client cancels', () => {
   });
 });
 
-describe('a refused app call over MCP and as a tool is audited', () => {
+describe('a refused app call over MCP is audited', () => {
   it('a caller who lost the app between listing and calling', async t => {
     env.script(t, []);
     const since = new Date().toISOString();
@@ -213,6 +213,34 @@ describe('MCP tools/call of an integration', () => {
     assert.equal(seen[0].user, 'u-caller');
     // The request's own signal: a client that cancels the call cancels the tool (#3926).
     assert.ok(seen[0].signal instanceof AbortSignal);
+  });
+
+  it('a tool without parameters gets the call abort signal too, and no request fields as arguments', async t => {
+    env.script(t, []);
+    const seen = [];
+    const original = toolRunner.runTool;
+    toolRunner.runTool = async (toolId, params, options) => {
+      seen.push({ toolId, params, signal: options.signal });
+      return { ok: true };
+    };
+    t.after(() => {
+      toolRunner.runTool = original;
+    });
+    const result = await withMcpClient(caller(['everything'], ALL_SCOPES), async client => {
+      const { tools } = await client.listTools();
+      // `secret` declares no parameters: it is still listed with an object schema.
+      const schema = tools.find(tool => tool.name === 'secret')?.inputSchema;
+      assert.deepEqual([schema?.type, schema?.properties], ['object', {}]);
+      return client.callTool({ name: 'secret', arguments: {} });
+    });
+    assert.equal(result.isError, undefined);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].toolId, 'secret');
+    assert.ok(seen[0].signal instanceof AbortSignal);
+    // The handler got the arguments, not the SDK's request context.
+    for (const key of ['requestId', 'sessionId', 'mcpReq', 'signal']) {
+      assert.equal(key in seen[0].params, false, key);
+    }
   });
 
   it('a tool whose installation was disabled after the listing is refused and audited', async t => {

@@ -8,9 +8,8 @@
  * `execute(call, { toolId, toolDef, args, signal, toolContext })` applies the
  * checks every caller had on its own before (see docs/agent-loop.md, "Tool
  * runner"), builds the tool's parameters from the call's arguments and the
- * trusted context, and dispatches: an `app__<id>` call to the app-as-tool
- * gateway, everything else to `runTool` (`services/tools/runTool.js`), which
- * keeps the checks of the tool kinds themselves (skills, system skills,
+ * trusted context, and dispatches the call to `runTool`
+ * (`services/tools/runTool.js`), which keeps the checks of the tool kinds themselves (skills, system skills,
  * workflows, integrations, scripts).
  *
  * What a call is and how it is labelled is decided by `toolDisplayOf`
@@ -22,7 +21,7 @@
  * every call, whatever was checked when the tools were listed: the tool is one
  * the run was granted, an integration's installation is still enabled and the
  * principal's groups still grant it (and the run may reach it), a people
- * directory is one the principal may use, an app is one the principal may open.
+ * directory is one the principal may use.
  * A refused call never reaches a tool and is written to the audit log.
  *
  * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
@@ -40,13 +39,9 @@ import { RESERVED_TOOL_CONTEXT_KEYS } from '../../utils/toolCallContext.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
-import { canUserAccessResource } from '../../utils/authorization.js';
 import { isRunContext } from './RunContext.js';
 
 const COMPONENT = 'ToolRunner';
-
-/** Prefix of the tool an app becomes when another app may call it. */
-const APP_TOOL_PREFIX = 'app__';
 
 /**
  * Prefix of a workflow's tool (`WORKFLOW_TOOL_ID_PREFIX` of `tools/catalog.js`,
@@ -74,7 +69,7 @@ export const TOOL_REFUSAL_CODES = Object.freeze({
  * Who decides whether a call needs a person's approval.
  *
  * - `seam`: the run's approval seam did, before the call reached the runner
- *   (chat turns and apps run as a tool; the seam is the first of the run).
+ *   (chat turns and apps run without a client; the seam is the first of the run).
  * - `refuse`: nobody can approve here; a call the approval policy gates is
  *   refused with `APPROVAL_REQUIRED_NO_USER` (the MCP gateway).
  * - `caller`: the call is the caller's own act, not a tool a model picked: a
@@ -99,7 +94,6 @@ export class ToolCallRefusedError extends Error {
 const RESERVED = new Set(RESERVED_TOOL_CONTEXT_KEYS);
 
 const isWorkflowTool = toolId => String(toolId).startsWith(WORKFLOW_TOOL_ID_PREFIX);
-const isAppTool = toolId => String(toolId).startsWith(APP_TOOL_PREFIX);
 
 /**
  * The tool definition of a workflow an external caller starts by name (the
@@ -134,8 +128,8 @@ function declaredParameters(toolDef) {
  * Arguments an external caller sent (`argsFrom: 'caller'`) lose every
  * reserved key. A model's arguments keep a reserved key only where the
  * tool's own schema declares that parameter (the `runId` of the evidence
- * tools), the tool is neither a workflow nor an app, whose runners read
- * those keys as context, and the call is not a passthrough call: the
+ * tools), the tool is not a workflow, whose runner reads those keys as
+ * context, and the call is not a passthrough call: the
  * passthrough seam never took a `runId` from the model, whatever the tool
  * declared, and keeps every reserved key for iHub.
  *
@@ -149,7 +143,7 @@ function declaredParameters(toolDef) {
  */
 function ownArguments(args, toolDef, toolId, { argsFrom, passthrough }) {
   const declared =
-    argsFrom === 'model' && !passthrough && !isWorkflowTool(toolId) && !isAppTool(toolId)
+    argsFrom === 'model' && !passthrough && !isWorkflowTool(toolId)
       ? declaredParameters(toolDef)
       : new Set();
   const own = {};
@@ -203,8 +197,9 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
     // The upload, for the workflow's input files.
     if (toolContext.fileData) params._fileData = toolContext.fileData;
     // A workflow links its execution back to the chat only when the chat is
-    // stored (see `tools/workflowRunner.js`).
-    if (typeof toolContext.chatStored === 'boolean') params._chatStored = toolContext.chatStored;
+    // stored (see `tools/workflowRunner.js`). Always set, so an argument can
+    // never claim a stored chat the caller did not vouch for.
+    params._chatStored = toolContext.chatStored === true;
   }
   return params;
 }
@@ -241,12 +236,10 @@ export class ToolRunner {
   /**
    * @param {Object} [options]
    * @param {Function} [options.runTool] - `runTool(toolId, params, options)`; tests inject a stub
-   * @param {Function} [options.invokeAppTool] - the app-as-tool gateway; tests inject a stub
    * @param {Function} [options.getPlatform] - the platform configuration (approval defaults)
    */
-  constructor({ runTool, invokeAppTool, getPlatform } = {}) {
+  constructor({ runTool, getPlatform } = {}) {
     this.runTool = runTool || defaultRunTool;
-    this.invokeAppTool = invokeAppTool || null;
     this.getPlatform = getPlatform || (() => configCache.getPlatform?.() || null);
   }
 
@@ -262,7 +255,7 @@ export class ToolRunner {
    *   without it is refused
    * @param {Object} [request.args] - The call's arguments; repaired from `call` when left out
    * @param {AbortSignal} [request.signal] - The caller's abort signal; reaches integration
-   *   tools and an app run as a tool
+   *   tools
    * @param {Object} request.toolContext - What the caller vouches for:
    * @param {string} request.toolContext.origin - `chat`, `subagent`, `mcp`, `a2a` (logged)
    * @param {'seam'|'refuse'|'caller'} request.toolContext.approval - who decides approval,
@@ -277,7 +270,8 @@ export class ToolRunner {
    * @param {Object} [request.toolContext.integrationScopes]
    * @param {Object} [request.toolContext.turnSkills]
    * @param {string} [request.toolContext.clientTimezone]
-   * @param {boolean} [request.toolContext.chatStored] - for workflow tools
+   * @param {boolean} [request.toolContext.chatStored] - for workflow tools; anything but
+   *   `true` is `false`
    * @param {Array} [request.toolContext.fileData] - the upload, for workflow tools
    * @param {boolean} [request.toolContext.passthrough] - a passthrough call (workflow from chat)
    * @param {{admit: Function}} [request.toolContext.pageReads] - the turn's page-read gate
@@ -359,8 +353,6 @@ export class ToolRunner {
       ...toolDisplayOf(toolDef)
     });
 
-    if (isAppTool(toolId)) return this._invokeApp(toolId, params, signal, run);
-
     const options = {};
     if (signal) options.signal = signal;
     if (typeof context.onMcpAppResult === 'function') {
@@ -388,43 +380,6 @@ export class ToolRunner {
   }
 
   /**
-   * An `app__<id>` call: the app-as-tool gateway runs the other app. Its
-   * permission, feature and nesting guards live there. The caller's abort
-   * signal ends the app's run too.
-   *
-   * The arguments the app gets as its message and variables are the model's
-   * own: iHub's context (the scopes the person picked, the turn's skill log,
-   * the timezone) travels beside them, never as a variable of the app (#3925).
-   *
-   * @private
-   */
-  async _invokeApp(toolId, params, signal, run) {
-    const invoke = this.invokeAppTool || (await import('../chat/appToolsGateway.js')).invokeAppTool;
-    const {
-      chatId,
-      user,
-      appConfig,
-      language,
-      integrationScopes,
-      turnSkills: _turnSkills,
-      clientTimezone,
-      ...args
-    } = params;
-    return invoke({
-      toolId,
-      args,
-      user,
-      chatId,
-      language,
-      callerAppId: appConfig?.id,
-      ...(integrationScopes ? { integrationScopes } : {}),
-      ...(clientTimezone ? { clientTimezone } : {}),
-      ...(run ? { parentContext: run } : {}),
-      ...(signal ? { abortSignal: signal } : {})
-    });
-  }
-
-  /**
    * Whether the call may run in its run: refused with `TOOL_NOT_GRANTED` (and
    * audited) when the tool is outside the run's grant, or when the principal
    * may no longer use what the tool reaches. Loaded on demand: a call of an
@@ -437,10 +392,6 @@ export class ToolRunner {
     let reason = null;
     if (!Array.isArray(run.toolGrant) || !run.toolGrant.includes(toolId)) {
       reason = 'the tool is not granted to this run';
-    } else if (isAppTool(toolId)) {
-      if (!canUserAccessResource(principal, 'apps', toolId.slice(APP_TOOL_PREFIX.length))) {
-        reason = 'the principal may not open this app';
-      }
     } else if (toolDef._integration) {
       reason = await this._integrationRefusal(toolDef, run);
     }

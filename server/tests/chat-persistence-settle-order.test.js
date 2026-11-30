@@ -79,18 +79,22 @@ async function settleOrder({ crash = false, modelError = false } = {}) {
   });
 
   // `materializeAssistantTurn` reaches the repository; recording `releaseRun`
-  // is enough to place the document write against the ledger write.
+  // is enough to place the document write against the ledger write. Each
+  // write stays pending past the current turn of the event loop and is
+  // recorded when it completes, not when it starts: a caller that started a
+  // write without awaiting it would send `run/ended` first.
+  const completes = (entry, value) =>
+    new Promise(resolve => {
+      setImmediate(() => {
+        order.push(entry);
+        resolve(value);
+      });
+    });
   const repository = {
     isAvailable: () => true,
     ensureChat: async () => ({ id: 'chat-settle-order' }),
-    appendMessage: async () => {
-      order.push('answer-appended');
-      return { message: { id: 'm1' } };
-    },
-    releaseRun: async () => {
-      order.push('run-released');
-      return { chat: { id: 'chat-settle-order' } };
-    }
+    appendMessage: () => completes('answer-appended', { message: { id: 'm1' } }),
+    releaseRun: () => completes('run-released', { chat: { id: 'chat-settle-order' } })
   };
 
   // The client's stream: where `run/ended` falls against the writes.
@@ -150,6 +154,8 @@ describe('a finished durable turn stores its answer before it tells the client i
     const order = await settleOrder();
 
     assert.equal(order.filter(entry => entry === 'run-ended-sent').length, 1, order.join(', '));
+    assert.ok(order.includes('answer-appended'), `the answer was appended: ${order.join(', ')}`);
+    assert.ok(order.includes('run-released'), `the chat was released: ${order.join(', ')}`);
     assert.ok(
       order.indexOf('answer-appended') < order.indexOf('run-ended-sent'),
       `a client re-reading the chat on run/ended must find the answer: ${order.join(', ')}`
@@ -161,12 +167,14 @@ describe('a finished durable turn stores its answer before it tells the client i
     const order = await settleOrder({ crash: true });
 
     assert.equal(order.filter(entry => entry === 'run-ended-sent').length, 1, order.join(', '));
+    assert.ok(order.includes('run-released'), `the chat was released: ${order.join(', ')}`);
     assert.ok(order.indexOf('run-released') < order.indexOf('run-ended-sent'), order.join(', '));
   });
 
   it('holds stream/error back with run/ended: the client stops reading at either', async () => {
     const order = await settleOrder({ modelError: true });
 
+    assert.ok(order.includes('run-released'), `the chat was released: ${order.join(', ')}`);
     assert.equal(order.filter(entry => entry === 'stream-error-sent').length, 1, order.join(', '));
     assert.equal(order.filter(entry => entry === 'run-ended-sent').length, 1, order.join(', '));
     assert.ok(order.indexOf('run-released') < order.indexOf('stream-error-sent'), order.join(', '));
@@ -179,6 +187,7 @@ describe('a finished durable turn stores its answer before it tells the client i
   it('and on the crash path, stream/error first, both after the chat is released', async () => {
     const order = await settleOrder({ crash: true });
 
+    assert.ok(order.includes('run-released'), `the chat was released: ${order.join(', ')}`);
     assert.ok(order.indexOf('run-released') < order.indexOf('stream-error-sent'), order.join(', '));
     assert.ok(
       order.indexOf('stream-error-sent') < order.indexOf('run-ended-sent'),

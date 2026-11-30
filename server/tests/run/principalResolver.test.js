@@ -33,9 +33,7 @@ import {
   withoutAdminRights
 } from '../../services/run/principalResolver.js';
 import {
-  MAX_RUN_DEPTH,
   RUN_CONTEXT_ERROR_CODES,
-  childRunContext,
   createRunContext,
   isRunContext,
   withToolGrant
@@ -374,22 +372,5 @@ describe('the run context', () => {
         error => error.code === RUN_CONTEXT_ERROR_CODES.INVALID
       );
     }
-  });
-
-  it('a child runs one level deeper with the parent origin; no deeper than the limit', async () => {
-    const parent = createRunContext({ principal: user(), origin: 'schedule' });
-    const child = childRunContext(parent, { principal: user(), parentRunId: 'chat-1' });
-    assert.deepEqual(
-      [child.depth, child.origin, child.unattended, child.parentRunId],
-      [1, 'schedule', true, 'chat-1']
-    );
-    assert.equal(MAX_RUN_DEPTH, 1);
-    assert.throws(
-      () => childRunContext(child, { principal: user() }),
-      error => error.code === RUN_CONTEXT_ERROR_CODES.INVALID
-    );
-    // Without a parent context (a chat turn): a run of a person, one level deep.
-    const fromChat = childRunContext(null, { principal: user(), parentRunId: 'chat-2' });
-    assert.deepEqual([fromChat.depth, fromChat.origin], [1, 'person']);
   });
 });

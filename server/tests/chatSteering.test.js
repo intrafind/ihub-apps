@@ -22,6 +22,9 @@ import { fixtureInstallation, fixtureTool } from './helpers/integrationToolFixtu
 import { prepareTurn, principalRefOf, runPreparedTurn } from '../services/chat/chatTurnStart.js';
 import { chatPendingView, splitLeftover } from '../services/chat/chatSteering.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
+import { chatApprovalState } from '../services/chat/chatToolApproval.js';
+import configCache from '../configCache.js';
+import { clients } from '../sse.js';
 import { getStreamRun } from '../services/loop/RunStream.js';
 import {
   steerRun,
@@ -47,7 +50,7 @@ const DESK = {
   name: { en: 'Desk' },
   description: { en: 'Answers questions about records' },
   system: { en: 'You answer questions about records.' },
-  integrations: { lookup: {} },
+  integrations: { lookup: {}, file_record: {} },
   preferredModel: MODEL.id,
   enabled: true
 };
@@ -67,7 +70,13 @@ before(async () => {
       groups: {
         users: {
           id: 'users',
-          permissions: { apps: ['desk'], models: ['*'], prompts: [], integrations: ['lookup'] }
+          permissions: {
+            apps: ['desk'],
+            models: ['*'],
+            prompts: [],
+            workflows: ['elsewhere'],
+            integrations: ['lookup', 'file_record']
+          }
         }
       }
     },
@@ -76,10 +85,17 @@ before(async () => {
         description: 'Look up a record',
         parameters: { type: 'object', properties: { key: { type: 'string' } } },
         run: args => ({ found: args.key })
+      }),
+      fixtureTool('file_record', {
+        description: 'File a record',
+        parameters: { type: 'object', properties: { key: { type: 'string' } } },
+        sideEffect: 'write',
+        requiresApproval: true,
+        run: args => ({ filed: args.key })
       })
     ],
     integrations: () => ({
-      installed: [fixtureInstallation('lookup')],
+      installed: [fixtureInstallation('lookup'), fixtureInstallation('file_record')],
       security: { blockPrivateIps: true, allowedHosts: [] }
     })
   });
@@ -827,4 +843,130 @@ test('a message queued behind the next turn’s question is removed under the ru
   );
   assert.equal(userText(model.requests[1]).at(-1), 'Summarise');
   assert.notEqual(nextRun, firstRun);
+});
+
+test('an approved call continues the paused answer with a message it read once, where it read it', async t => {
+  const chatId = crypto.randomUUID();
+  const marked = `${STEER_MARKER} Mid-run instruction from the person running this task: Use EUR`;
+  const model = script(
+    t,
+    [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'R-1' } }]),
+      turn.toolCalls([{ name: 'file_record', args: { key: 'R-1' } }]),
+      turn.text('Filed, in EUR.')
+    ],
+    {
+      onRequest: async () => {
+        if (model.calls === 1) await sendNow(chatId, { id: 'steer-a', message: 'Use EUR' });
+      }
+    }
+  );
+  const paused = await chatTurn(chatId, { overrides: { toolApprovalCapable: true } });
+  assert.equal(paused.status, 'ran');
+  const chat = await getChatRepository().getChat(chatId);
+  const { pending } = chatApprovalState(chat);
+  assert.ok(pending?.interactionId, 'the write waits for an approval');
+
+  const approved = await chatTurn(chatId, {
+    overrides: {
+      toolApprovalCapable: true,
+      messageId: 'msg-2',
+      message: {
+        role: 'user',
+        content: '',
+        messageId: 'msg-2',
+        approvalResponse: { interactionId: pending.interactionId, decision: 'approve' }
+      }
+    }
+  });
+  assert.equal(approved.status, 'ran');
+  // The continuation reads the message once, in the paused step's transcript
+  // (after the lookup's result), not again from the stored history.
+  const users = userText(model.requests[2]);
+  assert.equal(users.filter(text => text === marked).length, 1, JSON.stringify(users));
+  const messages = model.requests[2].body.messages;
+  const at = messages.findIndex(m => m.role === 'user' && m.content === marked);
+  assert.equal(messages[at - 1].role, 'tool', 'read after the result of the step before it');
+});
+
+test('a message read before the step a bounded transcript keeps is read once, from the history', async t => {
+  const chatId = crypto.randomUUID();
+  const marked = `${STEER_MARKER} Mid-run instruction from the person running this task: Use EUR`;
+  const model = script(
+    t,
+    [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'R-1' } }]),
+      turn.toolCalls([{ name: 'file_record', args: { key: 'R-1' } }]),
+      turn.text('Filed, in EUR.')
+    ],
+    {
+      onRequest: async () => {
+        if (model.calls === 1) await sendNow(chatId, { id: 'steer-a', message: 'Use EUR' });
+      }
+    }
+  );
+  await chatTurn(chatId, { overrides: { toolApprovalCapable: true } });
+  const repository = getChatRepository();
+  const { grants, pending } = chatApprovalState(await repository.getChat(chatId));
+  // A transcript too large to keep whole keeps only the call's own step
+  // (`pausedTurnTranscript`): the message read before it is not in it.
+  const callAt = pending.transcript.findLastIndex(m => Array.isArray(m.tool_calls));
+  const bounded = pending.transcript.slice(callAt);
+  assert.ok(!bounded.some(m => m._steerId === 'steer-a'));
+  await repository.updateChat(chatId, {
+    toolApproval: { grants, pending: { ...pending, transcript: bounded } }
+  });
+
+  await chatTurn(chatId, {
+    overrides: {
+      toolApprovalCapable: true,
+      messageId: 'msg-2',
+      message: {
+        role: 'user',
+        content: '',
+        messageId: 'msg-2',
+        approvalResponse: { interactionId: pending.interactionId, decision: 'approve' }
+      }
+    }
+  });
+  const users = userText(model.requests[2]);
+  assert.equal(users.filter(text => text === marked).length, 1, JSON.stringify(users));
+});
+
+test('a next turn whose @workflow mention is refused lets go of the chat and gives the text back', async t => {
+  const chatId = crypto.randomUUID();
+  // Runnable from chat and permitted, but not one of the app's workflows: refused.
+  configCache.setCacheEntry('config/workflows.json', [
+    {
+      id: 'elsewhere',
+      name: { en: 'Elsewhere' },
+      enabled: true,
+      chatIntegration: { enabled: true },
+      nodes: [],
+      edges: []
+    }
+  ]);
+  // A connected chat stream: the refusal is told on it, not as a status.
+  clients.set(chatId, { response: { write: () => true, end() {} }, lastActivity: new Date() });
+  t.after(() => {
+    configCache.setCacheEntry('config/workflows.json', []);
+    clients.delete(chatId);
+  });
+  script(t, [turn.text('Ten years.')], {
+    onRequest: async () => {
+      await sendNow(chatId, { id: 'wf', mode: 'afterwards', message: '@elsewhere summarise' });
+    }
+  });
+  const outcome = await chatTurn(chatId);
+  assert.equal(outcome.status, 'ran');
+  assert.equal(await outcome.nextTurn, null);
+  const chat = await getChatRepository().getChat(chatId);
+  assert.equal(chat.activeRunId, null, 'the claim of the next turn is let go of');
+  assert.equal(chat.status, 'active');
+  assert.deepEqual(
+    steerFrames(chatId)
+      .filter(f => f.type === 'steer/dropped')
+      .map(f => [f.id, f.reason]),
+    [['wf', 'not_started']]
+  );
 });

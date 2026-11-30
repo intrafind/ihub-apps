@@ -8,7 +8,7 @@ type: reference
 
 Every tool-using model turn in the server runs through `AgentLoop`
 (`server/services/loop/AgentLoop.js`): workflow prompt/agent nodes, the
-tool-enabled verifier, chat (`ChatService`), the app-as-tool gateway and the
+tool-enabled verifier, chat (`ChatService`), the app-tool gateway of agent runs and the
 MCP `tools/call` surface. There is no second loop: a loop behaviour is
 implemented once, tested once (`server/tests/loop/agentLoop.test.js`) and every
 caller gets it.
@@ -384,8 +384,8 @@ they were never enforced; profiles that set `maxTokensPerRun` or
 `ChatService` (`server/services/chat/ChatService.js`) is the chat adapter:
 `prepareChatRequest()` resolves app, model, messages and tools through
 `RequestBuilder`; `runTurn()` runs one `kind: 'chat'` segment and projects it
-onto the chat SSE dialect. An app that runs without a client (called as a tool,
-through MCP `tools/call` or by an A2A agent) runs on the [run service](#run-service).
+onto the chat SSE dialect. An app that runs without a client (through MCP
+`tools/call` or by an A2A agent) runs on the [run service](#run-service).
 There is no chat-specific model loop:
 budgets, tool execution, argument repair, compaction and abort handling are the
 loop's.
@@ -395,7 +395,7 @@ Chat policies:
 | Policy                   | Value                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------- |
 | `budgets.maxToolRounds`  | 50 (`CHAT_MAX_TOOL_ROUNDS`); the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
-| `tools.parallel`         | **false**: one call at a time. With the feature `parallelToolCalls` on and a model that does not opt out (`parallelToolCalls: false` in the model file): **true** with `parallelMode: 'readOnly'` and `maxParallel: 4` (`chatToolPolicies`), for a chat turn and for an app that runs as a tool. See [Read-only tool calls side by side](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
+| `tools.parallel`         | **false**: one call at a time. With the feature `parallelToolCalls` on and a model that does not opt out (`parallelToolCalls: false` in the model file): **true** with `parallelMode: 'readOnly'` and `maxParallel: 4` (`chatToolPolicies`), for a chat turn and for an app that a client runs over MCP or A2A. See [Read-only tool calls side by side](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
 | `tools.choice`           | the app's `toolChoice` (default `auto`) |
 | `budgets.maxWallClockMs` | runs without a client only (the [run service](#run-service), default 180 s)           |
 | `timeoutMs`              | hard timeout per model call (the chat route's `DEFAULT_TIMEOUT`)                      |
@@ -434,8 +434,8 @@ POST answers with `{ messageId, model, content, finishReason, usage }`.
 ### Run service
 
 `RunService.run(spec, host)` (`server/services/run/RunService.js`) runs an app
-without a client: an app called as a tool (`appToolsGateway.js`), an app called
-through MCP `tools/call` or by an A2A agent (`mcp/appInvoker.js`). The caller
+without a client: an app called through MCP `tools/call` or by an A2A agent
+(`mcp/appInvoker.js`). The caller
 builds a run spec (`appRunSpec`) with a frozen run context (`RunContext.js`)
 and hands a host (`hosts/HeadlessHost.js`) that receives what the run
 produces.
@@ -452,8 +452,8 @@ produces.
 - **Refusals.** Before the model is called the service refuses a spec without a
   context it built (`RUN_CONTEXT_INVALID`) and an app the principal may not open
   (`APP_NOT_PERMITTED`), and writes each refusal to the audit log. The callers
-  that refuse before they reach the service (the app-as-tool gateway, the MCP
-  and A2A app invoker, the MCP handler) write theirs too
+  that refuse before they reach the service (the MCP and A2A app invoker, the
+  MCP handler) write theirs too
   (`PRINCIPAL_UNRESOLVED`, `APP_NOT_PERMITTED`).
 - **Seams.** `seamProfiles.build({ interactions: 'none', host, bindings })`
   returns the seams in order: `approval` (headless, fallback `deny`),
@@ -469,22 +469,17 @@ produces.
   context's `budget` says otherwise (the MCP gateway: 60 s per model call).
 - **Result.** A `kind: 'subagent'` segment; the host returns
   `{ status, finalMessage, toolCalls, sources, usage, finishReason, model, generatedFiles, images }`.
-- **Nesting.** An app called as a tool runs one level below its caller
-  (`childRunContext`, `depth` 1) and is offered no app tools of its own; the
-  caller's integration scopes apply where the called app uses the same
-  integrations (`assemble/fromApp.js`).
 
 ### Tool runner
 
-Every tool call of a chat turn, of an app that runs as a tool (on the
+Every tool call of a chat turn, of an app MCP or A2A runs (on the
 [run service](#run-service)), of the passthrough seam, of the MCP gateway (`tools/call` of an integration tool and
 of a workflow) and of an inbound A2A task that starts a workflow goes through
 `ToolRunner.execute(call, { toolId, toolDef, args, signal, toolContext })`
 (`server/services/run/ToolRunner.js`). The runner applies the checks below,
 builds the tool's parameters from the call's arguments and the trusted
-`toolContext`, and dispatches: an `app__<id>` call to the app-as-tool gateway,
-everything else to `runTool` (`server/services/tools/runTool.js`), which keeps
-the checks of the tool kinds themselves. `toolContext` says what the caller
+`toolContext`, and dispatches the call to `runTool`
+(`server/services/tools/runTool.js`), which keeps the checks of the tool kinds themselves. `toolContext` says what the caller
 vouches for: `origin` (`chat`, `subagent`, `mcp`, `a2a`), who decides the
 approval (`approval`: `seam`, `refuse` or `caller`), the `principal` the tool
 runs as (a user object today; a service account an admin chooses has the same
@@ -498,22 +493,26 @@ still call `runTool` themselves and get none of these guarantees.
 `server/tests/run/runToolAllowList.json` lists them with their reason and the
 issue that removes them (#3784); `server/tests/run/runToolCallers.test.js`
 fails for any other `runTool(` call outside `server/services/run/`.
+The runner trusts the `approval` its caller states, so
+`server/tests/run/approvalDeciders.test.js` fails for a `toolRunner.execute(`
+call outside `server/services/run/` that states anything but
+`approval: 'refuse'` until `server/tests/run/approvalDeciderAllowList.json`
+lists it with its reason.
 
 | Check (test in `server/tests/run/toolRunner.checks.test.js`) | Before the runner | With the runner |
 | --- | --- | --- |
 | `tool-id-valid`: the tool id is a safe id | `runTool`, so every path | The runner, before any dispatch, on every path |
 | `resolved-tool`: only a tool the caller resolved from what it offers runs | The loop (an unregistered name never reaches `executeTool`), the legacy prompt node (`matchTool`), the MCP SDK registry | Every path: a call without the caller's definition for that id is refused (`TOOL_NOT_RESOLVED`) |
 | `approval-decided`: who decides the approval of a call is stated | Implicit per path | Every caller states `approval`; a call without it is refused (`TOOL_APPROVAL_UNDECIDED`) |
-| `approval-refused-nobody`: a gated tool where nobody can approve is refused (`APPROVAL_REQUIRED_NO_USER`) | The approval seam (headless chat, app as a tool), the MCP gateway | The approval seam for loop callers (unchanged, first seam); the runner for `approval: 'refuse'` (the MCP gateway, same rule and text; `server/tests/mcpToolUserContext.test.js` drives the gateway's `tools/call` with a gated tool) |
-| `page-read-cap`: page reads per turn (`websearch.maxPageReads`) | Chat turn, app as a tool | The runner, opt-in through `toolContext.pageReads`; chat turn and app as a tool pass it |
+| `approval-refused-nobody`: a gated tool where nobody can approve is refused (`APPROVAL_REQUIRED_NO_USER`) | The approval seam (headless chat, an app MCP or A2A runs), the MCP gateway | The approval seam for loop callers (unchanged, first seam); the runner for `approval: 'refuse'` (the MCP gateway, same rule and text; `server/tests/mcpToolUserContext.test.js` drives the gateway's `tools/call` with a gated tool) |
+| `page-read-cap`: page reads per turn (`websearch.maxPageReads`) | Chat turn, an app MCP or A2A runs | The runner, opt-in through `toolContext.pageReads`; chat turn and that app run pass it |
 | `reserved-keys-caller`: an external caller's arguments never carry iHub's context | MCP gateway, A2A | The runner for `argsFrom: 'caller'` (MCP, A2A) |
-| `reserved-keys-model`: a model's arguments never carry iHub's context, except a parameter the tool's own schema declares (not for a workflow, an app or a passthrough call) | Chat and app as a tool overrode `user`, `chatId`, `appConfig`, `integrationScopes`, `turnSkills`; the passthrough seam also dropped `runId`, whatever the tool declared | Chat, app as a tool and passthrough drop every reserved key (`passthrough`, `runId`, `_fileData` and `_chatHistory` too); a passthrough call drops them even where the tool declares them |
+| `reserved-keys-model`: a model's arguments never carry iHub's context, except a parameter the tool's own schema declares (not for a workflow or a passthrough call) | Chat and an app MCP or A2A runs overrode `user`, `chatId`, `appConfig`, `integrationScopes`, `turnSkills`; the passthrough seam also dropped `runId`, whatever the tool declared | Chat, that app run and passthrough drop every reserved key (`passthrough`, `runId`, `_fileData` and `_chatHistory` too); a passthrough call drops them even where the tool declares them |
 | `trusted-context`: the caller's context is set after the arguments | Each path its own set | One builder; each caller passes the set it passed before |
-| `language`: a model may name the language of its call; for an external caller, the language the caller vouches for wins when it sets one | Chat, app as a tool (default); A2A (fixed); the MCP gateway set none, so a client's `language` argument reached the tool | The same, by `argsFrom` and `toolContext.language` (the MCP gateway still sets none) |
+| `language`: a model may name the language of its call; for an external caller, the language the caller vouches for wins when it sets one | Chat, an app MCP or A2A runs (default); A2A (fixed); the MCP gateway set none, so a client's `language` argument reached the tool | The same, by `argsFrom` and `toolContext.language` (the MCP gateway still sets none) |
 | `argument-repair`: raw model arguments are repaired | The loop, the legacy prompt node | The loop; the runner for a caller that hands only the raw call |
-| `app-tool-routing`: an `app__` call goes to the app-as-tool gateway (permission, feature and nesting guards) | `runTool` (chat, without the abort signal), the legacy prompt node (with it) | The runner, with the caller's abort signal: a stopped answer stops the app it called. The model's arguments become the app's message and variables; the scopes, the timezone and the calling run travel beside them, never as an app variable (#3925) |
-| `abort-signal`: the caller's abort signal reaches integration tools | Chat, app as a tool | Every caller that has one; the passthrough seam passes it now |
-| `display`: the display fields come from `toolDisplayOf` | Loop events of chat and app as a tool | The same events; every call through the runner is logged with them, MCP and A2A included |
+| `abort-signal`: the caller's abort signal reaches integration tools | Chat, an app MCP or A2A runs | Every caller that has one; the passthrough seam passes it now |
+| `display`: the display fields come from `toolDisplayOf` | Loop events of chat and of an app MCP or A2A runs | The same events; every call through the runner is logged with them, MCP and A2A included |
 | `tool-exists`, `workflow-access`, `system-skill-permission`, `skill-usable` | `runTool` and the workflow runner, on every path | Unchanged, reached through the runner on every path |
 
 A call of a run on the run service carries its run context
@@ -526,7 +525,7 @@ principal's permissions as they were when the run started: a grant withdrawn
 from a group applies to the next run (or MCP session), while a disabled or
 removed installation is refused on the next call. The rows below are tested in
 `server/tests/run/toolRunner.grant.test.js`. Callers with a run context: an app
-that runs as a tool (and its passthrough calls), the MCP gateway (`tools/call`
+that MCP or A2A runs (and its passthrough calls), the MCP gateway (`tools/call`
 of an integration and of a workflow) and an A2A task that starts a workflow.
 Chat turns and scheduled runs get the same checks when they move onto the run
 service.
@@ -536,7 +535,6 @@ service.
 | `run-context-valid`: the run context is one the run service built | - | A copy or a look-alike is refused (`RUN_CONTEXT_INVALID`) |
 | `tool-grant`: the tool is one the run was granted | The MCP gateway (the tool was registered for the session) | Every call; no grant grants nothing |
 | `integration-grant`: the installation still exists and is enabled, the principal's groups grant it, the run may reach it | The MCP gateway at call time; `runIntegrationTool` | The runner, before the tool and before the approval check; it reads the installation as the tool listing does (`installedIntegrationService.get`), so an always-installed built-in such as `ihub` counts as installed and enabled |
-| `app-grant`: the principal may open the app of an `app__` call | The gateway (`isAppInvocationAllowed`, which let a principal without permissions through) | The runner, and the gateway, which now fails closed |
 | `directory-grant`: a people directory is one the principal may use | The MCP gateway; the directory runner | The runner, on the frozen run principal (fails closed for an unknown directory) |
 
 One check stays with the MCP gateway: the token scope (`mcp:tools:call`,

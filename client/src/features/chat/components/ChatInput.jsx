@@ -872,6 +872,10 @@ function ChatInput({
 
   // Handle key events for the textarea
   const handleKeyDown = e => {
+    // Read-only while a question waits above: no key changes the text (no `/`
+    // picker), and nothing is sent. Escape still collapses an expanded composer.
+    if (steerBlocked && e.key !== 'Escape') return;
+
     if (openSlashPicker(e)) {
       return;
     }
