@@ -59,6 +59,47 @@ function tokenized(fn) {
   return { value, chars: tokenizerStats.chars - before };
 }
 
+/**
+ * Characters `String.prototype.indexOf` searched and `slice` copied while `fn`
+ * ran. `fn` gets `cut`, which wraps a counter so that its own string work is
+ * not measured.
+ */
+function textWork(fn) {
+  const { indexOf, slice } = String.prototype;
+  let scanned = 0;
+  let copied = 0;
+  let paused = false;
+  String.prototype.indexOf = function (needle, from = 0) {
+    const at = indexOf.call(this, needle, from);
+    if (!paused) {
+      const start = Math.max(0, Math.min(Number(from) || 0, this.length));
+      scanned += at === -1 ? this.length - start : at - start + String(needle).length;
+    }
+    return at;
+  };
+  String.prototype.slice = function (...args) {
+    const out = slice.apply(this, args);
+    if (!paused) copied += out.length;
+    return out;
+  };
+  const cut =
+    count =>
+    (...args) => {
+      paused = true;
+      try {
+        return count(...args);
+      } finally {
+        paused = false;
+      }
+    };
+  try {
+    return { value: fn(cut), scanned, copied };
+  } finally {
+    String.prototype.indexOf = indexOf;
+    String.prototype.slice = slice;
+  }
+}
+
 /** A chat of `turns` question/answer pairs, then a new question. */
 function chat(turns, { answerChars = 2_000, system = 'You are helpful.' } = {}) {
   const messages = [{ role: 'system', content: system }];
@@ -457,12 +498,18 @@ describe('stored counts in the prompt', () => {
       estimateTokensWithKnown(text, shuffled, count),
       pieceByPiece(text, shuffled, count)
     );
-    estimateTokensWithKnown(`${text} warm`, parts, count);
-    const started = performance.now();
-    const value = estimateTokensWithKnown(`${text} 1`, parts, count);
-    const ms = performance.now() - started;
-    assert.equal(value, pieceByPiece(`${text} 1`, parts, count));
-    assert.ok(ms < 8, `100 pieces took ${ms.toFixed(2)} ms`);
+    // The work, not the time: characters searched by indexOf and copied by slice
+    // (the tokenizer's own work on the rest is left out).
+    const input = `${text} 1`;
+    const one = textWork(cut => estimateTokensWithKnown(input, parts, cut(count)));
+    const each = textWork(cut => pieceByPiece(input, parts, cut(count)));
+    assert.equal(one.value, each.value);
+    assert.ok(
+      one.scanned <= 2 * input.length && one.copied <= 2 * input.length,
+      `one pass works through the text about once (${one.scanned} searched, ${one.copied} copied, text ${input.length})`
+    );
+    // The guard tells the two apart: the piece-by-piece cut copies the rest once per piece.
+    assert.ok(each.copied > 20 * input.length, `piece by piece copied ${each.copied}`);
   });
 
   it('notes only counts that are finite numbers >= 0', () => {
