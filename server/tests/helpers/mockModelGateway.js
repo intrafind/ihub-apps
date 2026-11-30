@@ -36,6 +36,14 @@ import crypto from 'node:crypto';
  * @param {string} [options.prefix] - A path before `/v1/gateway/` (a reverse proxy prefix)
  * @param {import('node:https').Server} [options.server] - An HTTPS server to serve on instead
  */
+/** Fixed answers of the failure modes: status and body. */
+const CANNED_ANSWERS = {
+  unavailable: { status: 503, body: JSON.stringify({ error: 'no detector answered' }) },
+  badContract: { status: 200, body: JSON.stringify({ verdict: 'DETECTED' }) },
+  badJson: { status: 200, body: 'not json' },
+  oversize: { status: 200, body: JSON.stringify({ detection: null, pad: 'x'.repeat(100_000) }) }
+};
+
 export async function startMockModelGateway({ apiKey, prefix = '', server: tlsServer } = {}) {
   const calls = [];
   const marked = new Map(); // text -> key label
@@ -78,21 +86,10 @@ export async function startMockModelGateway({ apiKey, prefix = '', server: tlsSe
         res.writeHead(401);
         return res.end('{}');
       }
-      if (mode === 'unavailable') {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'no detector answered' }));
-      }
-      if (mode === 'badContract') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ verdict: 'DETECTED' }));
-      }
-      if (mode === 'badJson') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end('not json');
-      }
-      if (mode === 'oversize') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ detection: null, pad: 'x'.repeat(100_000) }));
+      const canned = CANNED_ANSWERS[mode];
+      if (canned) {
+        res.writeHead(canned.status, { 'Content-Type': 'application/json' });
+        return res.end(canned.body);
       }
       const text = body?.text ?? '';
       const words = text.split(/\s+/).filter(Boolean).length;

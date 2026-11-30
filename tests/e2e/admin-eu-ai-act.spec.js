@@ -254,6 +254,8 @@ test.describe('Admin EU AI Act page', () => {
   });
 
   test('cleanup: remove the e2e model', async ({ page }) => {
-    await page.request.delete(`/api/admin/models/${MODEL_ID}`);
+    const res = await page.request.delete(`/api/admin/models/${MODEL_ID}`);
+    // Gone now, or already gone when an earlier step failed before creating it.
+    expect([200, 204, 404]).toContain(res.status());
   });
 });

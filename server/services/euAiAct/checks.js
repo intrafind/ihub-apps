@@ -244,7 +244,18 @@ export function modelChecks(model, { probe, urlPolicy, selfTest, providerDeclare
     }
   }
 
-  if (markingOf(model, 'text').by !== 'ihub') return out;
+  if (markingOf(model, 'text').by === 'ihub') {
+    out.push(...watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }));
+  }
+  return out;
+}
+
+/**
+ * The watermark chain of a model marked by iHub: its detection endpoint and the
+ * last self-test.
+ */
+function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
+  const out = [];
 
   // The watermark chain: detector, self-test. The vLLM server holds the key; iHub
   // proves the chain by finding the mark again. Errors: we must not claim marking

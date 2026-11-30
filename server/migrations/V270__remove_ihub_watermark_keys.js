@@ -45,16 +45,33 @@ export async function precondition(ctx) {
   );
 }
 
-export async function up(ctx) {
+/** The model's text marking without the removed fields, or null when nothing changes. */
+function strippedMarking(text) {
+  if (!text || typeof text !== 'object') return null;
+  const present = REMOVED_MARKING_FIELDS.filter(field => field in text);
+  // A detector URL of iHub's own contract (key held by iHub) is no image endpoint.
+  if (text.by === 'ihub' && text.detectorUrl && text.keyHolder !== 'model') {
+    present.push('detectorUrl');
+  }
+  if (present.length === 0) return null;
+  const next = { ...text };
+  for (const field of present) delete next[field];
+  return next;
+}
+
+async function deleteStoreFiles(ctx) {
   for (const file of ['config/watermark-keys.json', 'config/eu-ai-act-self-tests.json']) {
     if (await ctx.fileExists(file)) {
       await ctx.deleteFile(file);
       ctx.log(`Deleted ${file}`);
     }
   }
+}
 
+async function stripModels(ctx) {
   let updated = 0;
   let skipped = 0;
+  // One file after the other: the migration context writes atomically, not in parallel.
   for (const file of await ctx.listFiles('models', '*.json')) {
     const rel = `models/${file}`;
     let model;
@@ -64,28 +81,28 @@ export async function up(ctx) {
       skipped += 1;
       continue;
     }
-    const text = model?.contentMarking?.text;
-    if (!text || typeof text !== 'object') continue;
-    const present = REMOVED_MARKING_FIELDS.filter(field => field in text);
-    // A detector URL of iHub's own contract (key held by iHub) is no image endpoint.
-    if (text.by === 'ihub' && text.detectorUrl && text.keyHolder !== 'model') {
-      present.push('detectorUrl');
-    }
-    if (present.length === 0) continue;
-    for (const field of present) delete text[field];
+    const text = strippedMarking(model?.contentMarking?.text);
+    if (!text) continue;
+    model.contentMarking.text = text;
     await ctx.writeJson(rel, model);
     updated += 1;
   }
   ctx.log(`Removed iHub detector fields from ${updated} model(s), ${skipped} unreadable skipped`);
+}
 
-  if (await ctx.fileExists('config/platform.json')) {
-    const platform = await ctx.readJson('config/platform.json');
-    const watermark = platform?.provenance?.watermark;
-    if (watermark && ('gatewayUrl' in watermark || 'gatewayCredentialRef' in watermark)) {
-      ctx.removeKey(platform, 'provenance.watermark.gatewayUrl');
-      ctx.removeKey(platform, 'provenance.watermark.gatewayCredentialRef');
-      await ctx.writeJson('config/platform.json', platform);
-      ctx.log('Removed provenance.watermark.gatewayUrl and gatewayCredentialRef');
-    }
-  }
+async function stripPlatform(ctx) {
+  if (!(await ctx.fileExists('config/platform.json'))) return;
+  const platform = await ctx.readJson('config/platform.json');
+  const watermark = platform?.provenance?.watermark;
+  if (!watermark || !('gatewayUrl' in watermark || 'gatewayCredentialRef' in watermark)) return;
+  ctx.removeKey(platform, 'provenance.watermark.gatewayUrl');
+  ctx.removeKey(platform, 'provenance.watermark.gatewayCredentialRef');
+  await ctx.writeJson('config/platform.json', platform);
+  ctx.log('Removed provenance.watermark.gatewayUrl and gatewayCredentialRef');
+}
+
+export async function up(ctx) {
+  await deleteStoreFiles(ctx);
+  await stripModels(ctx);
+  await stripPlatform(ctx);
 }
