@@ -162,7 +162,7 @@ A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWal
 
 ### Scheduled runs at the same time
 
-`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait in the queue. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V271, which moved an admin's values one to one.
+`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait in the queue. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V272, which moved an admin's values one to one.
 
 ### Group overrides
 
