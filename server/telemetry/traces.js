@@ -120,7 +120,8 @@ export function endTurnSpan(span, result) {
   span.setAttributes({ 'ihub.turn.status': status, 'ihub.turn.outcome': outcome });
   if (status === 'aborted') span.abort();
   else if (status === 'error') span.fail({ code: result?.errorInfo?.code || 'TURN_FAILED' });
-  // An app run as another app's tool is part of that turn: its span, not a turn of its own.
+  // A turn whose caller set `metrics: false` (a run without a turn surface) gets its span
+  // but no turn metric; MCP and A2A app runs pass turnSurface 'api' and record a turn.
   if (span.turn && span.turn.metrics !== false) {
     recordTurn({
       seconds: (Date.now() - span.turn.startedAt) / 1000,
