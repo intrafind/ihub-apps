@@ -15,7 +15,7 @@
       "id": "tool-result-truncation",
       "title": "One rule for how a long tool result is cut, on every surface",
       "state": "proposed",
-      "decision": "Proposed: unify to the rule of the chat turn (the result goes to the model whole, and the compaction condenses it later). Today an app call through the gateway or as a tool also caps the results it collects for its caller at a fixed size. The cap of the collected copy stays as an option of the headless host; the model sees the same text on every surface. Moved to chat-on-run-service (it was attributed to run-service-headless): run-service-headless changes none of these goldens; the cap stays in the headless host as it was. The chat turns and the inference API, whose goldens this row names, move onto the run service in chat-on-run-service, which delivers the one rule.",
+      "decision": "Proposed: unify to the rule of the chat turn (the result goes to the model whole, and the compaction condenses it later). Today an app call through the MCP or A2A gateway also caps the results it collects for its caller at a fixed size. The cap of the collected copy stays as an option of the headless host; the model sees the same text on every surface. Moved to chat-on-run-service (it was attributed to run-service-headless): run-service-headless changes none of these goldens; the cap stays in the headless host as it was. The chat turns and the inference API, whose goldens this row names, move onto the run service in chat-on-run-service, which delivers the one rule.",
       "goldens": [
         "chat/compaction.json",
         "chat/compaction-post-stream.json",
@@ -33,7 +33,7 @@
       "id": "headless-approval-policy",
       "title": "One policy for a call that needs approval where nobody can approve",
       "state": "proposed",
-      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (app as a tool, MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled. Moved to chat-on-run-service (it was attributed to run-service-headless): for MCP the golden already records the refusal with APPROVAL_REQUIRED_NO_USER (mcp/approval-refused.json), and run-service-headless keeps it without changing it. The inference API and the scheduled task move onto the run service in chat-on-run-service, which settles the rest of the row.",
+      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled. Moved to chat-on-run-service (it was attributed to run-service-headless): for MCP the golden already records the refusal with APPROVAL_REQUIRED_NO_USER (mcp/approval-refused.json), and run-service-headless keeps it without changing it. The inference API and the scheduled task move onto the run service in chat-on-run-service, which settles the rest of the row.",
       "goldens": ["mcp/approval-refused.json", "scheduled-task/approval-denied-headless.json"],
       "parts": ["approvals", "ledger", "modelRequests", "result", "toolCalls"],
       "pr": "chat-on-run-service",

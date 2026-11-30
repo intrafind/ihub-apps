@@ -4,7 +4,7 @@
 import { jest } from '@jest/globals';
 
 /**
- * Headless app invocations (MCP gateway, A2A, agent app tools) build their own
+ * Headless app invocations (MCP gateway, A2A) build their own
  * messages instead of going through the browser client, which is the only
  * caller that used to attach the app's `prompt` as `promptTemplate`. Without
  * it, `PromptService.processMessageTemplates` skipped templating entirely and
