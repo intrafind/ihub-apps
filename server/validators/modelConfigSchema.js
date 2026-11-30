@@ -90,9 +90,12 @@ const samplingSchema = z
 
 // Image generation configuration schema
 // How a model's output is marked as AI generated (EU AI Act Art. 50(2)).
-// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331): the
-// detector fields say how verify reaches the detector service and must equal
-// the vLLM server's watermark settings.
+// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331): iHub
+// asks vLLM to watermark, and the vLLM server holds the key (iFinder's if-vllm
+// image, or `--watermark-config`). Detection goes to the image's own
+// `/watermark/v1/detect`, which `detectorUrl` can override, or, for a model whose
+// chat goes through an iFinder Model Gateway, to that gateway; both get the
+// model's API key. iHub holds no key.
 const detectorUrlSchema = z
   .string()
   .max(500)
@@ -114,14 +117,7 @@ const markingSchema = z
     scheme: z.string().max(64).optional(),
     keyId: z.string().max(64).optional(),
     statementRef: z.string().max(500).optional(),
-    detectorUrl: detectorUrlSchema.optional(),
-    // Id of a `bearer` entry in credentials.json; the token is never inline.
-    detectorCredentialRef: z.string().max(100).optional(),
-    // Hugging Face id or path the detector loads; defaults to the model's modelId.
-    tokenizer: z.string().max(300).optional(),
-    algorithm: z.enum(['gumbel']).optional(),
-    prf: z.enum(['philox']).optional(),
-    contextWidth: z.number().int().min(1).max(16).optional()
+    detectorUrl: detectorUrlSchema.optional()
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -142,27 +138,17 @@ const markingSchema = z
       if (value.keyId !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'contentMarking: keyId is not used with by "ihub" (the key store decides)',
+          message:
+            'contentMarking: keyId is not used with by "ihub" (the vLLM server holds the key)',
           path: ['keyId']
         });
       }
-    } else {
-      for (const field of [
-        'detectorUrl',
-        'detectorCredentialRef',
-        'tokenizer',
-        'algorithm',
-        'prf',
-        'contextWidth'
-      ]) {
-        if (value[field] !== undefined) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `contentMarking: ${field} is only valid with by "ihub"`,
-            path: [field]
-          });
-        }
-      }
+    } else if (value.detectorUrl !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'contentMarking: detectorUrl is only valid with by "ihub"',
+        path: ['detectorUrl']
+      });
     }
   });
 

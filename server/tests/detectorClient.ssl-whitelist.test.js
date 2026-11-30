@@ -4,15 +4,20 @@
 /**
  * The detector call honours `ssl.ignoreInvalidCertificates` + `ssl.domainWhitelist`
  * (CLAUDE.md, "Outbound Connections and the SSL Whitelist"): a self-signed
- * detector works only when its host is whitelisted. Both calls go through
- * `DetectorClient`, so a bare `fetch` in it would fail this test.
+ * detector works only when its host is whitelisted. Every call goes through
+ * `DetectorClient`, so a bare `fetch` in it would fail this test: the if-vllm
+ * image's endpoint and the iFinder Model Gateway's detection endpoint.
  */
-import { describe, test, expect, beforeAll, afterAll, afterEach } from '@jest/globals';
+import { describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from '@jest/globals';
 import https from 'node:https';
 import configCache from '../configCache.js';
 import { shouldIgnoreSSLForURL } from '../utils/httpConfig.js';
-import { callDetector } from '../services/provenance/watermark/DetectorClient.js';
-import { startMockDetector } from './helpers/mockWatermarkDetector.js';
+import {
+  callGatewayDetector,
+  callModelDetector
+} from '../services/provenance/watermark/DetectorClient.js';
+import { startMockModelDetector } from './helpers/mockModelDetector.js';
+import { startMockModelGateway } from './helpers/mockModelGateway.js';
 import { createSelfSignedCertificate, opensslAvailable } from './helpers/selfSignedCertificate.js';
 
 const setSsl = ssl => configCache.setCacheEntry('config/platform.json', { ssl });
@@ -29,50 +34,75 @@ describe('detector SSL whitelist: decision', () => {
   });
 });
 
-(opensslAvailable ? describe : describe.skip)('detector SSL whitelist: real TLS handshake', () => {
-  let certificate;
-  let mock;
+(opensslAvailable ? describe : describe.skip)(
+  'image and gateway SSL whitelist: real TLS handshake',
+  () => {
+    const MODEL_KEY = 'model-key-tls-123456';
+    let certificate;
+    let image;
+    let gateway;
 
-  beforeAll(async () => {
-    certificate = createSelfSignedCertificate();
-    const server = https.createServer({ key: certificate.key, cert: certificate.cert });
-    mock = await startMockDetector({ token: 'tls-token-1234567', server });
-    configCache.setCacheEntry('config/credentials.json', {
-      credentials: { d: { id: 'd', type: 'bearer', token: 'tls-token-1234567' } }
+    beforeAll(async () => {
+      certificate = createSelfSignedCertificate();
+      const tls = () => https.createServer({ key: certificate.key, cert: certificate.cert });
+      image = await startMockModelDetector({ apiKey: MODEL_KEY, server: tls() });
+      gateway = await startMockModelGateway({ apiKey: MODEL_KEY, server: tls() });
     });
-  });
-  afterAll(async () => {
-    await mock.close();
-    certificate.remove();
-    configCache.setCacheEntry('config/platform.json', {});
-  });
-
-  const call = () =>
-    callDetector({
-      url: mock.url,
-      credentialRef: 'd',
-      text: 'a b c',
-      keys: [{ keyId: 'k', key: 5 }],
-      tokenizer: 't',
-      timeoutMs: 3000
+    afterAll(async () => {
+      await image.close();
+      await gateway.close();
+      certificate.remove();
+      configCache.setCacheEntry('config/platform.json', {});
+    });
+    beforeEach(() => {
+      image.calls.length = 0;
+      gateway.calls.length = 0;
     });
 
-  test('a whitelisted host with a self-signed certificate succeeds', async () => {
-    setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['127.0.0.1'] });
-    const answer = await call();
-    expect(answer.results).toHaveLength(1);
-  });
+    const callImage = () =>
+      callModelDetector({
+        url: image.detectUrl,
+        apiKey: MODEL_KEY,
+        text: 'a b c',
+        timeoutMs: 3000
+      });
+    const callGateway = () =>
+      callGatewayDetector({ url: gateway.url, apiKey: MODEL_KEY, text: 'a b c', timeoutMs: 3000 });
 
-  test('a host that is not whitelisted fails the certificate check', async () => {
-    setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['detector.internal'] });
-    await expect(call()).rejects.toMatchObject({
-      code: 'WATERMARK_DETECTOR_UNREACHABLE',
-      details: { reason: 'network' }
+    test('both mocks really serve https', () => {
+      expect(image.detectUrl).toMatch(/^https:\/\//);
+      expect(gateway.url).toMatch(/^https:\/\//);
     });
-  });
 
-  test('without the switch even a whitelisted host fails', async () => {
-    setSsl({ ignoreInvalidCertificates: false, domainWhitelist: ['127.0.0.1'] });
-    await expect(call()).rejects.toMatchObject({ code: 'WATERMARK_DETECTOR_UNREACHABLE' });
-  });
-});
+    test('whitelisted: the image and the gateway answer', async () => {
+      setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['127.0.0.1'] });
+      expect((await callImage()).checks.length).toBeGreaterThan(0);
+      expect((await callGateway()).verdict).toBe('NOT_DETECTED');
+      expect(image.calls).toHaveLength(1);
+      expect(gateway.calls).toHaveLength(1);
+    });
+
+    test('not whitelisted: the image and the gateway fail the certificate check', async () => {
+      setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['detector.internal'] });
+      for (const call of [callImage, callGateway]) {
+        await expect(call()).rejects.toMatchObject({
+          code: 'WATERMARK_DETECTOR_UNREACHABLE',
+          details: { reason: 'network' }
+        });
+      }
+      // The handshake failed: neither request reached the handler.
+      expect(image.calls).toHaveLength(0);
+      expect(gateway.calls).toHaveLength(0);
+    });
+
+    test('without the switch even a whitelisted host fails', async () => {
+      setSsl({ ignoreInvalidCertificates: false, domainWhitelist: ['127.0.0.1'] });
+      for (const call of [callImage, callGateway]) {
+        await expect(call()).rejects.toMatchObject({
+          code: 'WATERMARK_DETECTOR_UNREACHABLE',
+          details: { reason: 'network' }
+        });
+      }
+    });
+  }
+);

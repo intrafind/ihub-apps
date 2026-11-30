@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * `POST /api/eu-ai-act/provenance/_verify` with the watermark detector (#3331): hash first,
- * then the detector with the active and all retired keys; retired-key detection
- * after rotation; "too short to tell"; the multiplicity correction; a detector
- * that is down never turns the request into a 5xx.
+ * `POST /api/eu-ai-act/provenance/_verify` with watermark detection (#3331,
+ * RAG-1183): hash first, then the model's detection endpoint (its if-vllm image,
+ * or the iFinder Model Gateway its chat goes through) with the model's API key;
+ * "too short to tell"; the multiplicity correction; a detector that is down never
+ * turns the request into a 5xx. iHub sends only the text, never a key.
  */
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import express from 'express';
@@ -15,30 +16,45 @@ process.env.TOKEN_ENCRYPTION_KEY = 'b'.repeat(64);
 
 const { default: configCache } = await import('../configCache.js');
 const { startTestStorage } = await import('./helpers/testStorage.js');
-const { startMockDetector } = await import('./helpers/mockWatermarkDetector.js');
+const { startMockModelDetector } = await import('./helpers/mockModelDetector.js');
+const { startMockModelGateway } = await import('./helpers/mockModelGateway.js');
 const { default: registerProvenanceRoutes } = await import('../routes/provenanceRoutes.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { recordTextOutput } = await import('../services/provenance/turnProvenance.js');
-const { default: configStore } = await import('../services/config/ConfigStore.js');
-const { getWatermarkKeyStore, resetWatermarkKeyStore } =
-  await import('../services/provenance/watermark/WatermarkKeyStore.js');
-const { decide } = await import('../services/provenance/watermark/detect.js');
+const { evaluateChecks } = await import('../services/provenance/watermark/detect.js');
 
-const TOKEN = 'verify-token-123456';
+const MODEL_KEY = 'verify-model-key-123456';
 let counter = 0;
 // A fresh text per use: the record store keeps what an earlier test recorded.
 let LONG;
 let SHORT;
 
 let storage;
-let mock;
+let image;
+let gateway;
 let app;
-let keys;
 
 const verify = body =>
   request(app).post('/api/eu-ai-act/provenance/_verify').set('x-test-user', 'u1').send(body);
 
-function configure({ detectorUrl = mock.url, extra = {}, platform = {} } = {}) {
+const imageModel = (extra = {}) => ({
+  id: 'vl',
+  provider: 'local',
+  modelId: 'm',
+  url: image.chatUrl,
+  apiKey: MODEL_KEY,
+  contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel', ...extra } }
+});
+const gatewayModel = () => ({
+  id: 'gw',
+  provider: 'openai',
+  modelId: 'gemma',
+  url: gateway.proxyUrl,
+  apiKey: MODEL_KEY,
+  contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } }
+});
+
+function configure({ models = [imageModel()], platform = {} } = {}) {
   configCache.setCacheEntry('config/platform.json', {
     provenance: {
       verify: { access: 'public' },
@@ -47,32 +63,13 @@ function configure({ detectorUrl = mock.url, extra = {}, platform = {} } = {}) {
     },
     rateLimit: {}
   });
-  configCache.setCacheEntry('config/models.json', [
-    {
-      id: 'vl',
-      provider: 'local',
-      modelId: 'm',
-      url: 'http://vllm/v1',
-      contentMarking: {
-        text: {
-          by: 'ihub',
-          scheme: 'vllm-gumbel',
-          detectorUrl,
-          detectorCredentialRef: 'wm',
-          tokenizer: 'org/tok',
-          ...extra
-        }
-      }
-    }
-  ]);
+  configCache.setCacheEntry('config/models.json', models);
 }
 
 beforeAll(async () => {
   storage = await startTestStorage({ prefix: 'ihub-wm-verify-' });
-  mock = await startMockDetector({ token: TOKEN });
-  configCache.setCacheEntry('config/credentials.json', {
-    credentials: { wm: { id: 'wm', type: 'bearer', token: TOKEN } }
-  });
+  image = await startMockModelDetector({ apiKey: MODEL_KEY, keys: ['key-2026-11', 'key-2027-03'] });
+  gateway = await startMockModelGateway({ apiKey: MODEL_KEY });
   app = express();
   app.use(express.json({ limit: '2mb' }));
   // The route is public here; a signed-in caller is marked by a header.
@@ -84,129 +81,147 @@ beforeAll(async () => {
   app.use(errorHandler);
 });
 afterAll(async () => {
-  await mock.close();
+  await image.close();
+  await gateway.close();
   await storage.stop();
 });
-beforeEach(async () => {
+beforeEach(() => {
   counter += 1;
   LONG = Array.from({ length: 300 }, (_, i) => `word${i}x${counter}`).join(' ');
   SHORT = `just a few words here ${counter}`;
-  mock.calls.length = 0;
-  mock.setMode('ok');
-  resetWatermarkKeyStore();
-  await configStore.writeJson('config/watermark-keys.json', { version: 1, nextSeq: {}, keys: [] });
+  for (const mock of [image, gateway]) {
+    mock.calls.length = 0;
+    mock.setMode('ok');
+    mock.clearMarks();
+  }
   configure();
-  keys = getWatermarkKeyStore();
 });
 
 describe('verify with the watermark detector', () => {
   test('a hash hit makes zero detector calls', async () => {
-    await keys.create({ key: '1111111111' }, 'a');
     await recordTextOutput({ text: LONG, model: { id: 'vl' }, modelConfig: {} });
     const res = await verify({ text: LONG });
     expect(res.body.found).toBe(true);
     expect(res.body.watermark).toBeUndefined();
-    expect(mock.calls).toHaveLength(0);
+    expect(image.calls).toHaveLength(0);
   });
 
-  test('a miss sends the active and the retired keys and detects the active one', async () => {
-    const first = await keys.create({ key: '1111111111' }, 'a');
-    const second = await keys.create({ key: '2222222222' }, 'a');
-    mock.markText(LONG, second.key);
+  test('a miss asks the image with the model key and names the key file', async () => {
+    image.markText(LONG, 'key-2027-03');
     const res = await verify({ text: LONG });
     expect(res.status).toBe(200);
     expect(res.body.found).toBe(false);
     expect(res.body.watermark).toMatchObject({
       status: 'detected',
-      keyId: second.item.keyId,
+      keyLabel: 'key-2027-03',
       scheme: 'vllm-gumbel',
       technique: 'gumbel-max',
-      keysChecked: 2,
-      detectorsChecked: 1
+      // 1e-9 x 4 checks (two keys, two algorithms each)
+      pValue: 4e-9,
+      checksMade: 4,
+      detectorsChecked: 1,
+      source: 'model'
     });
-    expect(mock.calls[0].body.keys.map(k => k.key_id)).toEqual([
-      second.item.keyId,
-      first.item.keyId
-    ]);
-    expect(mock.calls[0].body.text).toBe(LONG); // as given, not normalised
-    expect(JSON.stringify(res.body)).not.toMatch(/1111111111|2222222222/);
+    expect(res.body.watermark.keyId).toBeUndefined();
+    expect(image.calls).toHaveLength(1);
+    expect(image.calls[0].headers.authorization).toBe(`Bearer ${MODEL_KEY}`);
+    // Only the text, as given (not normalised).
+    expect(image.calls[0].body).toEqual({ text: LONG });
+    expect(JSON.stringify(res.body)).not.toContain(MODEL_KEY);
   });
 
-  test('text made with a retired key is still detected and reports the old key id', async () => {
-    const old = await keys.create({ key: '3333333333' }, 'a');
-    await keys.create({ key: '4444444444' }, 'a'); // rotation
-    mock.markText(LONG, old.key);
+  test('a gateway proxy model is verified at its gateway', async () => {
+    configure({ models: [gatewayModel()] });
+    gateway.markText(LONG, 'key-2026-11');
     const res = await verify({ text: LONG });
-    expect(res.body.watermark).toMatchObject({ status: 'detected', keyId: old.item.keyId });
+    expect(res.status).toBe(200);
+    expect(res.body.watermark).toMatchObject({
+      status: 'detected',
+      keyLabel: 'key-2026-11',
+      source: 'gateway',
+      gateway: { verdict: 'DETECTED', gatewayVersion: '6.9.0' }
+    });
+    expect(gateway.calls.map(call => call.url)).toEqual(['/v1/gateway/detections/text']);
+    expect(gateway.calls[0].headers.authorization).toBe(`Bearer ${MODEL_KEY}`);
+    expect(image.calls).toHaveLength(0);
   });
 
   test('a short negative is "too short to tell"; a long one is "not detected"', async () => {
-    await keys.create({}, 'a');
     expect((await verify({ text: SHORT })).body.watermark.status).toBe('too_short');
     expect((await verify({ text: LONG })).body.watermark.status).toBe('not_detected');
   });
 
   test('a short positive stays detected', async () => {
-    const k = await keys.create({}, 'a');
-    mock.markText(SHORT, k.key);
+    image.markText(SHORT, 'key-2026-11');
     expect((await verify({ text: SHORT })).body.watermark).toMatchObject({ status: 'detected' });
   });
 
-  test('a detector that is down is "unavailable" with HTTP 200', async () => {
-    await keys.create({}, 'a');
-    mock.setMode('500');
+  test.each([['500'], ['401'], ['slow']])(
+    'a detector that answers %s is "unavailable" with HTTP 200',
+    async mode => {
+      image.setMode(mode);
+      const res = await verify({ text: LONG });
+      expect(res.status).toBe(200);
+      expect(res.body.found).toBe(false);
+      expect(res.body.watermark).toEqual({ status: 'unavailable' });
+    }
+  );
+
+  test('a gateway that is down is "unavailable" with HTTP 200', async () => {
+    configure({ models: [gatewayModel()] });
+    gateway.setMode('unavailable');
     const res = await verify({ text: LONG });
     expect(res.status).toBe(200);
-    expect(res.body.found).toBe(false);
     expect(res.body.watermark).toEqual({ status: 'unavailable' });
   });
 
-  test('no keys or no detector is "not_configured"', async () => {
+  test('no model marked by iHub, or no derivable endpoint, is "not_configured"', async () => {
+    configure({ models: [{ ...imageModel(), contentMarking: { text: { by: 'provider' } } }] });
     expect((await verify({ text: LONG })).body.watermark).toEqual({ status: 'not_configured' });
-    await keys.create({}, 'a');
-    configure({ detectorUrl: null });
+    configure({ models: [{ ...imageModel(), url: 'not a url' }] });
     expect((await verify({ text: LONG })).body.watermark).toEqual({ status: 'not_configured' });
-    expect(mock.calls).toHaveLength(0);
+    expect(image.calls).toHaveLength(0);
   });
 
-  test('a key id the detector invents is ignored', async () => {
-    await keys.create({}, 'a');
-    mock.setMode('unknownKey');
-    expect((await verify({ text: LONG })).body.watermark.status).toBe('not_detected');
-  });
-
-  test('an anonymous caller gets the hash lookup only, and no keys leave iHub', async () => {
-    await keys.create({}, 'a');
+  test('an anonymous caller gets the hash lookup only, and nothing reaches a detector', async () => {
+    configure({ models: [imageModel(), gatewayModel()] });
     const res = await request(app).post('/api/eu-ai-act/provenance/_verify').send({ text: LONG });
     expect(res.body).toEqual({ found: false, normalization: 'nfc-trim' });
-    expect(mock.calls).toHaveLength(0);
+    expect(image.calls).toHaveLength(0);
+    expect(gateway.calls).toHaveLength(0);
   });
 
   test('modelId narrows the detectors; a contentHash lookup never runs the detector', async () => {
-    await keys.create({}, 'a');
+    configure({ models: [imageModel(), gatewayModel()] });
     expect((await verify({ text: LONG, modelId: 'other' })).body.watermark.status).toBe(
       'not_configured'
     );
+    expect((await verify({ text: LONG, modelId: 'gw' })).body.watermark.source).toBe('gateway');
+    expect(image.calls).toHaveLength(0);
     const hash = 'a'.repeat(64);
     expect((await verify({ contentHash: hash })).body.watermark).toBeUndefined();
+    expect(gateway.calls).toHaveLength(1);
   });
 });
 
-describe('decide (multiplicity)', () => {
+describe('evaluateChecks (multiplicity)', () => {
   const detector = { scheme: 'vllm-gumbel' };
   const outcome = pValue => ({
     detector,
-    keys: ['wm-1', 'wm-2'],
-    numScoredTokens: 300,
-    results: [
-      { keyId: 'wm-1', pValue },
-      { keyId: 'wm-2', pValue: 0.5 }
+    tokenizer: 't',
+    checks: [
+      { keyLabel: 'k1', algorithm: 'gumbel', parameters: {}, pValue, numScoredTokens: 300 },
+      { keyLabel: 'k2', algorithm: 'gumbel', parameters: {}, pValue: 0.5, numScoredTokens: 300 }
     ]
   });
   const settings = { alpha: 1e-4, minScoredTokens: 200 };
 
-  test('with two keys a p-value between alpha/2 and alpha is not detected', () => {
-    expect(decide([outcome(8e-5)], settings).status).toBe('not_detected');
-    expect(decide([outcome(4e-5)], settings).status).toBe('detected');
+  test('with two checks a p-value between alpha/2 and alpha is not detected', () => {
+    expect(evaluateChecks([outcome(8e-5)], settings).status).toBe('not_detected');
+    expect(evaluateChecks([outcome(4e-5)], settings)).toMatchObject({
+      status: 'detected',
+      keyLabel: 'k1',
+      pValue: 8e-5
+    });
   });
 });

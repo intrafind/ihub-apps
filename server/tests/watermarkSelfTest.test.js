@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The watermark detector test and self-test (#3331): the probe uses a throwaway
- * key, the self-test samples at temperature 1 and diagnoses a key mismatch,
- * and the admin routes expose them. No key or token reaches a log line.
+ * The watermark detector test and self-test (#3331, RAG-1183): iHub holds no
+ * key, so the ping sends a fixed sentence to the model's detection endpoint (its
+ * if-vllm image, or the iFinder Model Gateway its chat goes through) with the
+ * model's API key, and the self-test generates at temperature 1 and asks that
+ * endpoint whether it finds the watermark. The admin routes expose both and
+ * record the route a self-test ran against. No key reaches a log line.
  */
 import { jest, describe, test, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import express from 'express';
@@ -36,217 +39,520 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
 
 const { default: configCache } = await import('../configCache.js');
 const { startTestStorage } = await import('./helpers/testStorage.js');
-const { startMockDetector } = await import('./helpers/mockWatermarkDetector.js');
+const { startMockModelDetector } = await import('./helpers/mockModelDetector.js');
+const { startMockModelGateway } = await import('./helpers/mockModelGateway.js');
 const { default: configStore } = await import('../services/config/ConfigStore.js');
-const { getWatermarkKeyStore, resetWatermarkKeyStore } =
-  await import('../services/provenance/watermark/WatermarkKeyStore.js');
-const { runSelfTest, pingDetector } = await import('../services/provenance/watermark/selfTest.js');
+const { readSelfTests, SELF_TESTS_FILE } = await import('../services/euAiAct/selfTestStore.js');
+const { runSelfTest, pingDetector, SELF_TEST_DIAGNOSIS, SELF_TEST_MAX_TOKENS } =
+  await import('../services/provenance/watermark/selfTest.js');
+const { GATEWAY_MIN_TIMEOUT_MS } = await import('../services/provenance/watermark/detect.js');
 const { default: registerRoutes } = await import('../routes/admin/watermarkDetectors.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
-const { setActiveKeyIdSnapshot } =
-  await import('../services/provenance/watermark/activeKeySnapshot.js');
 
-const TOKEN = 'selftest-token-123456';
+const MODEL_KEY = 'selftest-model-key-123456';
 const ANSWER = Array.from({ length: 300 }, (_, i) => `tok${i}`).join(' ');
+const SHORT = 'a short answer';
+const DETECTOR_TIMEOUT_MS = 2000;
 let storage;
-let mock;
+let image;
+let gateway;
 let model;
+let gatewayModel;
 let app;
+
+const BASE = '/api/admin/eu-ai-act/watermark-detectors';
+const admin = r => r.set('x-role', 'admin');
+
+function setModels(models) {
+  configCache.setCacheEntry('config/models.json', models);
+}
+const defaultModels = () => [
+  model,
+  gatewayModel,
+  { id: 'plain', provider: 'local', url: 'http://vllm/v1' }
+];
+
+/** A Model Gateway answer as `callGatewayDetector` returns it. */
+const gatewayAnswer = (verdict, { reasons = [], result } = {}) => ({
+  verdict,
+  alpha: 0.001,
+  textSha256: 'a'.repeat(64),
+  detectedAt: '2026-11-23T10:00:00Z',
+  gatewayVersion: '6.9.0',
+  latencyMs: 7,
+  schemes: [
+    {
+      scheme: 'vllm',
+      verdict,
+      unclearReasons: reasons,
+      tests: 2,
+      ...(result ? { strongestResult: result } : {})
+    }
+  ]
+});
 
 beforeAll(async () => {
   storage = await startTestStorage({ prefix: 'ihub-wm-self-' });
-  mock = await startMockDetector({ token: TOKEN });
-  configCache.setCacheEntry('config/credentials.json', {
-    credentials: { wm: { id: 'wm', type: 'bearer', token: TOKEN } }
-  });
+  image = await startMockModelDetector({ apiKey: MODEL_KEY });
+  gateway = await startMockModelGateway({ apiKey: MODEL_KEY });
   model = {
     id: 'vl',
     provider: 'local',
     modelId: 'm',
-    url: 'http://vllm/v1',
+    url: image.chatUrl,
+    apiKey: MODEL_KEY,
     sampling: { temperature: 0 },
-    contentMarking: {
-      text: {
-        by: 'ihub',
-        scheme: 'vllm-gumbel',
-        detectorUrl: mock.url,
-        detectorCredentialRef: 'wm'
-      }
-    }
+    contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } }
   };
-  configCache.setCacheEntry('config/models.json', [model, { id: 'plain', provider: 'local' }]);
+  gatewayModel = {
+    id: 'gw',
+    provider: 'openai',
+    modelId: 'gemma',
+    url: gateway.proxyUrl,
+    apiKey: MODEL_KEY,
+    contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } }
+  };
   app = express();
   app.use(express.json());
   registerRoutes(app);
   app.use(errorHandler);
 });
 afterAll(async () => {
-  await mock.close();
+  await image.close();
+  await gateway.close();
   await storage.stop();
 });
 beforeEach(async () => {
-  mock.calls.length = 0;
-  mock.setMode('ok');
+  for (const mock of [image, gateway]) {
+    mock.calls.length = 0;
+    mock.setMode('ok');
+    mock.clearMarks();
+  }
   audits.length = 0;
   lines.length = 0;
-  resetWatermarkKeyStore();
-  await configStore.writeJson('config/watermark-keys.json', { version: 1, nextSeq: {}, keys: [] });
+  configCache.setCacheEntry('config/platform.json', {
+    provenance: { watermark: { detectorTimeoutMs: DETECTOR_TIMEOUT_MS } }
+  });
+  setModels(defaultModels());
+  await configStore.writeJson(SELF_TESTS_FILE, {});
   fake.complete.mockReset();
   fake.complete.mockResolvedValue({
     content: ANSWER,
-    marking: { text: { by: 'ihub', applied: true, keyId: 'wm-2026-2' } }
+    marking: { text: { by: 'ihub', scheme: 'vllm-gumbel', applied: true } }
   });
 });
 
 describe('pingDetector', () => {
-  test('uses a throwaway key, never a stored one', async () => {
-    const store = getWatermarkKeyStore();
-    const real = await store.create({ key: '8888888888' }, 'a');
+  test('a model without an API key sends none, and says so', async () => {
+    const keyless = { ...model, apiKey: undefined };
+    setModels([keyless, gatewayModel]);
+    image.setMode('401');
+    expect(await pingDetector(keyless)).toMatchObject({
+      reachable: true,
+      authenticated: false,
+      keySent: false
+    });
+    expect(image.calls[0].headers.authorization).toBeUndefined();
+  });
+
+  test('sends the fixed sentence only, with the model key, to the image', async () => {
     const result = await pingDetector(model);
     expect(result).toMatchObject({ reachable: true, authenticated: true, contractValid: true });
-    expect(mock.calls[0].body.keys).toHaveLength(1);
-    expect(mock.calls[0].body.keys[0].key).not.toBe(real.key);
-    expect(JSON.stringify(mock.calls[0].body)).not.toContain('8888888888');
+    expect(typeof result.latencyMs).toBe('number');
+    expect(result.error).toBeUndefined();
+    expect(image.calls).toHaveLength(1);
+    expect(image.calls[0].url).toBe('/watermark/v1/detect');
+    expect(image.calls[0].headers.authorization).toBe(`Bearer ${MODEL_KEY}`);
+    expect(Object.keys(image.calls[0].body)).toEqual(['text']);
+  });
+
+  test('a gateway model is pinged at its gateway', async () => {
+    expect(await pingDetector(gatewayModel)).toMatchObject({
+      reachable: true,
+      contractValid: true
+    });
+    expect(gateway.calls.map(call => call.url)).toEqual(['/v1/gateway/detections/text']);
+    expect(gateway.calls[0].headers.authorization).toBe(`Bearer ${MODEL_KEY}`);
+    expect(image.calls).toHaveLength(0);
   });
 
   test('an unauthorised, broken or down detector is a result, not an error', async () => {
-    mock.setMode('401');
-    expect(await pingDetector(model)).toMatchObject({ reachable: true, authenticated: false });
-    mock.setMode('badJson');
-    expect(await pingDetector(model)).toMatchObject({ reachable: true, contractValid: false });
-    mock.setMode('500');
-    expect(await pingDetector(model)).toMatchObject({ reachable: true, contractValid: false });
+    image.setMode('401');
+    expect(await pingDetector(model)).toEqual(
+      expect.objectContaining({
+        reachable: true,
+        authenticated: false,
+        contractValid: false,
+        keySent: true,
+        error: 'unauthorized'
+      })
+    );
+    image.setMode('badContract');
+    expect(await pingDetector(model)).toMatchObject({
+      reachable: true,
+      authenticated: true,
+      contractValid: false,
+      error: 'bad_response'
+    });
+    image.setMode('500');
+    expect(await pingDetector(model)).toMatchObject({
+      reachable: true,
+      authenticated: true,
+      contractValid: false,
+      error: 'http_error'
+    });
+    image.setMode('oversize');
+    expect(await pingDetector(model)).toMatchObject({ reachable: true, error: 'too_large' });
+    image.setMode('slow');
+    expect(await pingDetector(model, { timeoutMs: 200 })).toMatchObject({
+      reachable: false,
+      authenticated: false,
+      contractValid: false,
+      error: 'timeout'
+    });
   });
 
-  test('a model without detector settings is WATERMARK_DETECTOR_NOT_CONFIGURED', async () => {
-    const bare = { ...model, contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } } };
-    await expect(pingDetector(bare)).rejects.toMatchObject({
+  test('a refused detector URL is reported, and nothing is sent', async () => {
+    const refused = {
+      ...model,
+      contentMarking: {
+        text: {
+          by: 'ihub',
+          scheme: 'vllm-gumbel',
+          detectorUrl: 'http://169.254.169.254/watermark/v1/detect'
+        }
+      }
+    };
+    expect(await pingDetector(refused)).toMatchObject({
+      reachable: false,
+      error: 'url_refused'
+    });
+  });
+
+  test('the image gets detectorTimeoutMs, a gateway at least the gateway floor', async () => {
+    const callModel = jest.fn(async () => ({ latencyMs: 3, checks: [] }));
+    const callGateway = jest.fn(async () => gatewayAnswer('NOT_DETECTED'));
+    expect(await pingDetector(model, { callModel, callGateway })).toMatchObject({
+      reachable: true,
+      latencyMs: 3
+    });
+    expect(callModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: image.detectUrl,
+        apiKey: MODEL_KEY,
+        timeoutMs: DETECTOR_TIMEOUT_MS
+      })
+    );
+    await pingDetector(gatewayModel, { callModel, callGateway });
+    expect(callGateway).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: gateway.url,
+        apiKey: MODEL_KEY,
+        timeoutMs: GATEWAY_MIN_TIMEOUT_MS
+      })
+    );
+    expect(callModel).toHaveBeenCalledTimes(1);
+  });
+
+  test('an explicit timeout (the status probe) applies to both routes', async () => {
+    const callModel = jest.fn(async () => ({ latencyMs: 1, checks: [] }));
+    const callGateway = jest.fn(async () => gatewayAnswer('NOT_DETECTED'));
+    await pingDetector(model, { callModel, callGateway, timeoutMs: 3000 });
+    await pingDetector(gatewayModel, { callModel, callGateway, timeoutMs: 3000 });
+    expect(callModel.mock.calls[0][0].timeoutMs).toBe(3000);
+    expect(callGateway.mock.calls[0][0].timeoutMs).toBe(3000);
+  });
+
+  test('a model not marked by iHub, or without a derivable endpoint, is not configured', async () => {
+    const provider = { ...model, contentMarking: { text: { by: 'provider' } } };
+    await expect(pingDetector(provider)).rejects.toMatchObject({
+      code: 'WATERMARK_DETECTOR_NOT_CONFIGURED'
+    });
+    await expect(pingDetector({ ...model, url: 'not a url' })).rejects.toMatchObject({
+      code: 'WATERMARK_DETECTOR_NOT_CONFIGURED'
+    });
+    const callModel = jest.fn(async () => {
+      throw new ServiceError('WATERMARK_DETECTOR_NOT_CONFIGURED', 'No detector URL');
+    });
+    await expect(pingDetector(model, { callModel })).rejects.toMatchObject({
       code: 'WATERMARK_DETECTOR_NOT_CONFIGURED'
     });
   });
 });
 
 describe('runSelfTest', () => {
-  test('samples at temperature 1 whatever the model sets and reports keys_match', async () => {
-    const store = getWatermarkKeyStore();
-    await store.create({ key: '1010101010' }, 'a');
-    const active = await store.create({ key: '2020202020' }, 'a');
-    mock.markText(ANSWER, active.key);
-    const result = await runSelfTest(model, { llmClient: fake });
-    expect(fake.complete.mock.calls[0][0].model.sampling).toEqual({ temperature: 1 });
+  test('samples at temperature 1 whatever the model sets and finds the watermark', async () => {
+    image.markText(ANSWER, 'key-2026-11');
+    const result = await runSelfTest(model, { llmClient: fake, user: { id: 'admin' } });
+    const [call] = fake.complete.mock.calls[0];
+    expect(call.model.sampling).toEqual({ temperature: 1 });
+    expect(call.options).toEqual({ maxTokens: SELF_TEST_MAX_TOKENS });
+    expect(call.retries).toBe(0);
+    expect(call.telemetry).toEqual({
+      kind: 'diagnostic',
+      purpose: 'watermark-self-test',
+      user: { id: 'admin' }
+    });
     expect(model.sampling).toEqual({ temperature: 0 }); // the stored model is untouched
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       ok: true,
-      diagnosis: 'keys_match',
+      diagnosis: SELF_TEST_DIAGNOSIS.WATERMARK_FOUND,
       status: 'detected',
-      matchedKeyId: active.item.keyId
+      matchedKeyLabel: 'key-2026-11',
+      // 1e-9 x 2 checks (gumbel and dual_key_gumbel of the one key)
+      pValue: 2e-9,
+      scoredTokens: 390
     });
+    // The raw answer goes to the detector.
+    expect(image.calls[0].body).toEqual({ text: ANSWER });
   });
 
-  test('matches_retired_key when vLLM still runs the old key', async () => {
-    const store = getWatermarkKeyStore();
-    const old = await store.create({ key: '1010101010' }, 'a');
-    await store.create({ key: '2020202020' }, 'a');
-    mock.markText(ANSWER, old.key);
-    const result = await runSelfTest(model, { llmClient: fake });
-    expect(result).toMatchObject({
-      ok: false,
-      diagnosis: 'matches_retired_key',
-      matchedKeyId: old.item.keyId
-    });
-  });
-
-  test('no_watermark_found, detector_unreachable, no_keys, not_applied', async () => {
-    const store = getWatermarkKeyStore();
-    expect((await runSelfTest(model, { llmClient: fake })).diagnosis).toBe('no_keys');
-    await store.create({}, 'a');
-    expect((await runSelfTest(model, { llmClient: fake })).diagnosis).toBe('no_watermark_found');
-    mock.setMode('500');
-    expect((await runSelfTest(model, { llmClient: fake })).diagnosis).toBe('detector_unreachable');
-    mock.setMode('ok');
-    fake.complete.mockResolvedValue({
-      content: 'x',
-      marking: { text: { by: 'ihub', applied: false, reason: 'no_active_key' } }
-    });
+  test('no_watermark_found, too_short and detector_unreachable at the image', async () => {
     expect(await runSelfTest(model, { llmClient: fake })).toMatchObject({
-      diagnosis: 'not_applied',
-      reason: 'no_active_key'
+      ok: false,
+      diagnosis: 'no_watermark_found',
+      status: 'not_detected'
     });
+    fake.complete.mockResolvedValue({ content: SHORT, marking: { text: { applied: true } } });
+    expect(await runSelfTest(model, { llmClient: fake })).toMatchObject({
+      ok: false,
+      diagnosis: 'too_short',
+      status: 'too_short'
+    });
+    fake.complete.mockResolvedValue({ content: ANSWER, marking: { text: { applied: true } } });
+    for (const mode of ['500', '401', 'empty']) {
+      image.setMode(mode);
+      expect(await runSelfTest(model, { llmClient: fake })).toEqual({
+        ok: false,
+        scoredTokens: 0,
+        status: 'unavailable',
+        diagnosis: 'detector_unreachable'
+      });
+    }
+  });
+
+  test('not_applied when the model did not watermark; the detector is not asked', async () => {
+    fake.complete.mockResolvedValue({
+      content: ANSWER,
+      marking: { text: { by: 'ihub', applied: false, reason: 'greedy' } }
+    });
+    expect(await runSelfTest(model, { llmClient: fake })).toEqual({
+      ok: false,
+      scoredTokens: 0,
+      status: 'not_configured',
+      diagnosis: 'not_applied',
+      reason: 'greedy'
+    });
+    fake.complete.mockResolvedValue({ content: ANSWER });
+    expect((await runSelfTest(model, { llmClient: fake })).diagnosis).toBe('not_applied');
+    expect(image.calls).toHaveLength(0);
+  });
+
+  test('through the gateway: its verdict decides, with the gateway timeout', async () => {
+    const callGateway = jest.fn(async () =>
+      gatewayAnswer('DETECTED', {
+        result: {
+          detector: 'gemma',
+          keyLabel: 'key-2027-03',
+          reportedBy: [{ detector: 'gemma', keyLabel: 'key-2027-03' }],
+          algorithm: 'gumbel',
+          pValue: 3e-9,
+          numScoredTokens: 390
+        }
+      })
+    );
+    expect(await runSelfTest(gatewayModel, { llmClient: fake, callGateway })).toEqual({
+      ok: true,
+      diagnosis: 'watermark_found',
+      status: 'detected',
+      matchedKeyLabel: 'key-2027-03',
+      pValue: 3e-9,
+      scoredTokens: 390
+    });
+    expect(callGateway).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: gateway.url,
+        apiKey: MODEL_KEY,
+        text: ANSWER,
+        timeoutMs: GATEWAY_MIN_TIMEOUT_MS
+      })
+    );
+  });
+
+  test('through the gateway: UNCLEAR and a failed call', async () => {
+    const unclear = reasons => jest.fn(async () => gatewayAnswer('UNCLEAR', { reasons }));
+    expect(
+      (
+        await runSelfTest(gatewayModel, {
+          llmClient: fake,
+          callGateway: unclear(['TOO_FEW_SCORED_TOKENS'])
+        })
+      ).diagnosis
+    ).toBe('too_short');
+    expect(
+      (
+        await runSelfTest(gatewayModel, {
+          llmClient: fake,
+          callGateway: unclear(['DETECTOR_UNAVAILABLE'])
+        })
+      ).diagnosis
+    ).toBe('detector_unreachable');
+    expect(
+      (
+        await runSelfTest(gatewayModel, {
+          llmClient: fake,
+          callGateway: jest.fn(async () => gatewayAnswer('NOT_DETECTED'))
+        })
+      ).diagnosis
+    ).toBe('no_watermark_found');
+    const down = jest.fn(async () => {
+      throw new ServiceError('WATERMARK_DETECTOR_UNREACHABLE', 'down');
+    });
+    expect(await runSelfTest(gatewayModel, { llmClient: fake, callGateway: down })).toMatchObject({
+      ok: false,
+      diagnosis: 'detector_unreachable',
+      status: 'unavailable'
+    });
+    const misconfigured = jest.fn(async () => {
+      throw new ServiceError('WATERMARK_DETECTOR_NOT_CONFIGURED', 'no url');
+    });
+    await expect(
+      runSelfTest(gatewayModel, { llmClient: fake, callGateway: misconfigured })
+    ).rejects.toMatchObject({ code: 'WATERMARK_DETECTOR_NOT_CONFIGURED' });
+  });
+
+  test('through the real gateway mock: watermark_found with the key file', async () => {
+    gateway.markText(ANSWER, 'key-2026-11');
+    expect(await runSelfTest(gatewayModel, { llmClient: fake })).toMatchObject({
+      ok: true,
+      diagnosis: 'watermark_found',
+      matchedKeyLabel: 'key-2026-11'
+    });
+    expect(image.calls).toHaveLength(0);
+  });
+
+  test('a model without a detection endpoint does not generate at all', async () => {
+    await expect(
+      runSelfTest({ ...model, url: 'not a url' }, { llmClient: fake })
+    ).rejects.toMatchObject({ code: 'WATERMARK_DETECTOR_NOT_CONFIGURED' });
+    expect(fake.complete).not.toHaveBeenCalled();
   });
 });
 
 describe('admin routes', () => {
-  const admin = r => r.set('x-role', 'admin');
-
   test('need an admin', async () => {
-    expect((await request(app).get('/api/admin/eu-ai-act/watermark-detectors')).status).toBe(401);
-    expect(
-      (await request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_test')).status
-    ).toBe(401);
-    expect(
-      (await request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_self-test')).status
-    ).toBe(401);
+    expect((await request(app).get(BASE)).status).toBe(401);
+    expect((await request(app).post(`${BASE}/vl/_test`)).status).toBe(401);
+    expect((await request(app).post(`${BASE}/vl/_self-test`)).status).toBe(401);
   });
 
-  test('list shows the static configuration of marked models only, with no network call', async () => {
-    setActiveKeyIdSnapshot('wm-2026-1');
-    const res = await admin(request(app).get('/api/admin/eu-ai-act/watermark-detectors'));
+  test('list shows the static route of every iHub model, with no network call', async () => {
+    setModels([
+      ...defaultModels(),
+      { ...model, id: 'off', enabled: false },
+      { ...model, id: 'nourl', url: 'not a url' },
+      {
+        ...model,
+        id: 'refused',
+        contentMarking: {
+          text: {
+            by: 'ihub',
+            scheme: 'vllm-gumbel',
+            detectorUrl: 'http://169.254.169.254/watermark/v1/detect'
+          }
+        }
+      }
+    ]);
+    const res = await admin(request(app).get(BASE));
     expect(res.status).toBe(200);
     expect(res.body.nextCursor).toBeNull();
-    expect(res.body.items).toHaveLength(1);
-    expect(res.body.items[0]).toMatchObject({
+    const byId = Object.fromEntries(res.body.items.map(item => [item.modelId, item]));
+    expect(Object.keys(byId).sort()).toEqual(['gw', 'nourl', 'off', 'refused', 'vl']);
+    expect(byId.vl).toEqual({
       modelId: 'vl',
-      detectorUrl: mock.url,
-      credentialRef: 'wm',
-      algorithm: 'gumbel',
-      prf: 'philox',
-      contextWidth: 4,
-      hasActiveKey: true,
+      detectorApi: 'model',
+      detectorUrl: image.detectUrl,
+      sendsModelKey: true,
       urlPolicyOk: true
     });
-    expect(mock.calls).toHaveLength(0);
+    expect(byId.gw).toEqual({
+      modelId: 'gw',
+      detectorApi: 'gateway',
+      detectorUrl: gateway.url,
+      sendsModelKey: true,
+      urlPolicyOk: true
+    });
+    expect(byId.nourl).toEqual({
+      modelId: 'nourl',
+      detectorApi: 'model',
+      detectorUrl: null,
+      sendsModelKey: false,
+      urlPolicyOk: false,
+      urlPolicyProblem: 'No detector URL is configured'
+    });
+    expect(byId.refused).toMatchObject({ urlPolicyOk: false, sendsModelKey: false });
+    expect(byId.refused.urlPolicyProblem).toMatch(/link-local|metadata/);
+    expect(image.calls).toHaveLength(0);
+    expect(gateway.calls).toHaveLength(0);
+    // No key and no setting of iHub's former detector contract.
+    expect(JSON.stringify(res.body)).not.toMatch(/apiKey|credentialRef|hasActiveKey|tokenizer/);
+    expect(JSON.stringify(res.body)).not.toContain(MODEL_KEY);
   });
 
-  test('_test answers 200 with the result; an unmarked model is 404; no detector is 409', async () => {
-    const ok = await admin(request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_test'));
+  test('_test answers 200 with the result; an unmarked model is 404; no endpoint is 409', async () => {
+    const ok = await admin(request(app).post(`${BASE}/vl/_test`));
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ reachable: true, authenticated: true, contractValid: true });
-    mock.setMode('500');
-    expect(
-      (await admin(request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_test'))).status
-    ).toBe(200);
-    expect(
-      (await admin(request(app).post('/api/admin/eu-ai-act/watermark-detectors/plain/_test')))
-        .status
-    ).toBe(404);
-    configCache.setCacheEntry('config/models.json', [
-      { ...model, contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } } }
-    ]);
-    const none = await admin(
-      request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_test')
-    );
+    image.setMode('500');
+    const down = await admin(request(app).post(`${BASE}/vl/_test`));
+    expect(down.status).toBe(200);
+    expect(down.body).toMatchObject({ contractValid: false, error: 'http_error' });
+    expect((await admin(request(app).post(`${BASE}/plain/_test`))).status).toBe(404);
+    expect((await admin(request(app).post(`${BASE}/nope/_test`))).status).toBe(404);
+    setModels([{ ...model, url: 'not a url' }]);
+    const none = await admin(request(app).post(`${BASE}/vl/_test`));
     expect(none.status).toBe(409);
     expect(none.body.code).toBe('WATERMARK_DETECTOR_NOT_CONFIGURED');
-    configCache.setCacheEntry('config/models.json', [model, { id: 'plain', provider: 'local' }]);
   });
 
-  test('_self-test is audited as execute, and no key or token reaches a log or the audit entry', async () => {
-    const store = getWatermarkKeyStore();
-    const created = await store.create({ key: '6060606060' }, 'a');
-    mock.markText(ANSWER, created.key);
-    const res = await admin(
-      request(app).post('/api/admin/eu-ai-act/watermark-detectors/vl/_self-test')
-    );
+  test('_self-test is audited as execute, records the route, and logs no key', async () => {
+    image.markText(ANSWER, 'key-2026-11');
+    const res = await admin(request(app).post(`${BASE}/vl/_self-test`));
     expect(res.status).toBe(200);
-    expect(res.body.diagnosis).toBe('keys_match');
+    expect(res.body).toMatchObject({
+      diagnosis: 'watermark_found',
+      matchedKeyLabel: 'key-2026-11'
+    });
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({
       action: 'execute',
       resource: 'watermarkDetector',
-      resourceId: 'vl'
+      resourceId: 'vl',
+      details: { diagnosis: 'watermark_found', matchedKeyLabel: 'key-2026-11' }
     });
-    const everything = JSON.stringify([audits, lines, res.body]);
-    expect(everything).not.toContain('6060606060');
-    expect(everything).not.toContain(TOKEN);
+    const stored = (await readSelfTests()).vl;
+    expect(stored).toMatchObject({
+      diagnosis: 'watermark_found',
+      state: 'passed',
+      detector: { api: 'model', url: image.detectUrl }
+    });
+    const everything = JSON.stringify([audits, lines, res.body, stored]);
+    expect(everything).not.toContain(MODEL_KEY);
+    expect(everything).not.toContain(ANSWER);
+  });
+
+  test('a gateway self-test records the gateway route', async () => {
+    gateway.markText(ANSWER, 'key-2026-11');
+    const res = await admin(request(app).post(`${BASE}/gw/_self-test`));
+    expect(res.body.diagnosis).toBe('watermark_found');
+    expect((await readSelfTests()).gw.detector).toEqual({ api: 'gateway', url: gateway.url });
+  });
+
+  test('_self-test of a model without an endpoint is 409 and records nothing', async () => {
+    setModels([{ ...model, url: 'not a url' }]);
+    const res = await admin(request(app).post(`${BASE}/vl/_self-test`));
+    expect(res.status).toBe(409);
+    expect(await readSelfTests()).toEqual({});
+    expect(audits).toHaveLength(0);
   });
 });

@@ -18,7 +18,6 @@ jest.mock('../../../client/src/api/euAiActAdminApi', () => ({
   enableConformity: (...a) => mockApi.enableConformity(...a),
   verifyText: jest.fn(),
   verifyFile: jest.fn(),
-  fetchWatermarkKeys: jest.fn(async () => ({ items: [] })),
   fetchWatermarkDetectors: jest.fn(async () => ({ items: [] })),
   testWatermarkDetector: jest.fn(),
   runWatermarkSelfTest: jest.fn()
