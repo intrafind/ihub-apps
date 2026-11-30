@@ -268,8 +268,11 @@ function useAppChat({
   const nextTurnRef = useRef(null);
   // The next turn whose stream was just opened: asked about once it is connected.
   const followCheckRef = useRef(null);
+  // The re-attach to the next turn should its start not come on the held stream.
+  const followTimerRef = useRef(null);
   // `rereadStoredChat`, declared below the event handler that needs it.
   const rereadStoredChatRef = useRef(null);
+  useEffect(() => () => clearTimeout(followTimerRef.current), []);
 
   // Refs to keep mutable values between renders without relying on window
   const lastMessageIdRef = useRef(null);
@@ -370,6 +373,8 @@ function useAppChat({
     markRunningRun(null);
     nextTurnRef.current = null;
     followCheckRef.current = null;
+    clearTimeout(followTimerRef.current);
+    followTimerRef.current = null;
     lastMessageIdRef.current = null;
     // The prompt of the chat being left. It used to survive the switch, and
     // `reattachToRun` folds a ledger replay through the *live* `handleEvent` —
@@ -802,7 +807,11 @@ function useAppChat({
       nextTurnRef.current = { ...next, onStream: true };
       // The answer that ended said so; the next one is on its way.
       setProcessing(true);
-      setTimeout(() => reattachNextTurn(runId), TURN_END_HOLD_MS + NEXT_TURN_GRACE_MS);
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = setTimeout(() => {
+        followTimerRef.current = null;
+        reattachNextTurn(runId);
+      }, TURN_END_HOLD_MS + NEXT_TURN_GRACE_MS);
     },
     [reattachNextTurn]
   );
@@ -829,7 +838,11 @@ function useAppChat({
         if (!next.ids.includes(id)) {
           next.ids = [...next.ids, id];
           next.texts = [...next.texts, content];
-          editMessage(next.userMessageId, next.texts.join('\n\n'));
+          const question = next.texts.join('\n\n');
+          editMessage(next.userMessageId, question);
+          // The question its completion is told is the one on screen.
+          if (lastMessageIdRef.current === next.placeholderId)
+            lastUserMessageRef.current = question;
         }
         return;
       }
@@ -855,6 +868,49 @@ function useAppChat({
   );
 
   /**
+   * A message the next turn was to be made of was dropped after all
+   * (`steer/dropped` after its `steer/applied` with `nextRunId`: the turn could
+   * not start, or a newer message took the chat). It leaves the question placed
+   * for that turn; a question left with nothing goes with its answer, and the
+   * turn is no longer followed. A turn whose run this page saw start keeps what
+   * it drew (its failure is shown there).
+   *
+   * @param {string} id - The dropped message
+   */
+  const dropFromNextTurn = useCallback(
+    id => {
+      const next = nextTurnRef.current;
+      if (!next || !next.ids.includes(id)) return;
+      if (getRun(streamStateRef.current, next.runId)) return;
+      const at = next.ids.indexOf(id);
+      next.ids = next.ids.filter((_, index) => index !== at);
+      next.texts = next.texts.filter((_, index) => index !== at);
+      if (next.ids.length > 0) {
+        editMessage(next.userMessageId, next.texts.join('\n\n'));
+        return;
+      }
+      nextTurnRef.current = null;
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = null;
+      if (followCheckRef.current === next.runId) followCheckRef.current = null;
+      runMessageMapRef.current.delete(next.runId);
+      removeMessage(next.userMessageId);
+      removeMessage(next.placeholderId);
+      if (lastMessageIdRef.current === next.placeholderId) lastMessageIdRef.current = null;
+      if (reattachedRunRef.current?.runId === next.runId) {
+        reattachedRunRef.current = null;
+        detachEventSourceRef.current?.();
+      }
+      // Nothing else runs here: the turn that ended handed over to this one.
+      if (!runningRunIdRef.current || runningRunIdRef.current === next.runId) {
+        markRunningRun(null);
+        setProcessing(false);
+      }
+    },
+    [editMessage, removeMessage, markRunningRun]
+  );
+
+  /**
    * Once the stream of a followed next turn is open: a turn that ended before
    * that (the stub of a model can be that fast) sends nothing more on it, so the
    * chat is asked. Not running that turn any more, and nothing of it arrived:
@@ -865,15 +921,19 @@ function useAppChat({
   const verifyFollowedTurn = useCallback(
     async runId => {
       let body = null;
+      // What was listed while the read was out stays (see `useRunSteering.adopt`).
+      const since = steeringRef.current.revision?.() ?? null;
       try {
         body = await fetchChat(chatId);
       } catch {
         return;
       }
       if (currentChatIdRef.current !== chatId || reattachedRunRef.current?.runId !== runId) return;
-      steeringRef.current.adopt(body);
+      steeringRef.current.adopt(body, { since });
+      // The chat read decides: a resumed stream of a turn that ended in the
+      // meantime may carry its start (replayed) and never its end.
       const running = body?.chat?.status === 'running' && body.chat.activeRunId === runId;
-      if (running || getRun(streamStateRef.current, runId)) return;
+      if (running) return;
       detachEventSourceRef.current?.();
       setProcessing(false);
       markRunningRun(null);
@@ -900,10 +960,14 @@ function useAppChat({
       const next = nextTurnRef.current;
       if (type === RUN_EVENTS.RUN_STARTED && !data?.parentRunId) {
         markRunningRun(runId);
-        // The next turn, followed on this stream: the switch is done.
+        // The next turn, followed on this stream: the switch is done. Its start
+        // can come in the same read as the frame that announced it, before the
+        // follow was scheduled: what waits behind it is read here then, and its
+        // end reads the transcript.
         if (next?.runId === runId && next.scheduled) {
-          nextTurnRef.current = { ...next, scheduled: false };
+          nextTurnRef.current = { ...next, scheduled: false, onStream: true };
           setProcessing(true);
+          if (!next.onStream) void steeringRef.current.refresh();
         }
       } else if (type === RUN_EVENTS.RUN_RESUMED && run && topLevel) {
         // A turn continued after a pause keeps its run.
@@ -956,6 +1020,8 @@ function useAppChat({
           steeringRef.current.onFrame(envelope);
           if (type === RUN_EVENTS.STEER_APPLIED && typeof data?.nextRunId === 'string') {
             prepareNextTurn(envelope);
+          } else if (type === RUN_EVENTS.STEER_DROPPED && typeof data?.id === 'string') {
+            dropFromNextTurn(data.id);
           }
         }
         // A frame of a run this page does not show (one queued again in the next
@@ -1139,6 +1205,7 @@ function useAppChat({
       bindRunToMessage,
       sendPendingMessage,
       prepareNextTurn,
+      dropFromNextTurn,
       verifyFollowedTurn,
       trackRunToSendInto,
       reopenToolApproval,
@@ -1206,16 +1273,20 @@ function useAppChat({
   const rereadStoredChat = useCallback(async () => {
     const stillCurrent = () => currentChatIdRef.current === chatId;
     if (!chatId || !stillCurrent()) return;
+    const before = new Set(messagesRef.current.map(message => message.id));
     try {
       const settled = await fetchChat(chatId);
       if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
+      // A turn sent while the read was out may not be in it: replacing would
+      // take it off the screen while its stream goes on. What is drawn stays.
+      if (messagesRef.current.some(message => !before.has(message.id))) return;
       loadServerMessages(settled.messages);
       invalidateChatsCache();
     } catch (err) {
       // The live projection stays on screen; it is very probably right.
       console.warn('Could not re-read the settled chat:', err.message);
     }
-  }, [chatId, loadServerMessages]);
+  }, [chatId, loadServerMessages, messagesRef]);
   rereadStoredChatRef.current = rereadStoredChat;
 
   /**
@@ -1581,6 +1652,12 @@ function useAppChat({
         steeringRef.current.checkAfterEnd(runningRunIdRef.current, { reason: 'run_stopped' });
       }
       markRunningRun(null);
+      // A next turn this page was about to follow is not followed any more: Stop
+      // ends what runs here, and a re-attach to it would draw it running again.
+      nextTurnRef.current = null;
+      followCheckRef.current = null;
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = null;
 
       // Reset the cancellation flag after a short delay to allow cleanup to complete
       setTimeout(() => {
@@ -1950,7 +2027,10 @@ function useAppChat({
 
       // Still the chat this replay was started for? The chat switch itself has
       // already reset the stream state and the busy flag for the new chat.
-      const stillCurrent = () => currentChatIdRef.current === chatId;
+      // A Stop pressed while it waits on the ledger cancels it as well.
+      const stopsAtStart = stopCountRef.current;
+      const stillCurrent = () =>
+        currentChatIdRef.current === chatId && stopCountRef.current === stopsAtStart;
 
       let ended = false;
       let pausedAgain = false;

@@ -57,7 +57,10 @@ jest.mock('../../../client/src/shared/utils/openSseStream', () => {
     ...actual,
     openSseStream: jest.fn((url, { signal, onOpen, onEvent }) => {
       mockOpenCalls.push(url);
-      mockEmitters.push(onEvent);
+      // A browser delivers nothing on a stream once it is aborted.
+      mockEmitters.push((...args) => {
+        if (!signal.aborted) onEvent(...args);
+      });
       mockSignals.push(signal);
       onOpen?.();
       return new Promise(resolve => {
@@ -353,9 +356,18 @@ test('two left-over messages with the same text are both in the next question', 
   try {
     const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
     const { emit } = await startTurn(result);
+    // Both wait when the answer ends: the stream stays open for their frames.
+    sendHumanEvent
+      .mockResolvedValueOnce({ runId: RUN, seq: 4, id: 'twice-1', effect: 'steer_queued' })
+      .mockResolvedValueOnce({ runId: RUN, seq: 5, id: 'twice-2', effect: 'steer_queued' });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Also include Q4');
+      await result.current.steering.send(RUN, 'Also include Q4');
+    });
     await act(async () => {
       emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
     });
+    expect(mockSignals.at(-1).aborted).toBe(false);
     await act(async () => {
       for (const id of ['twice-1', 'twice-2']) {
         emit(
@@ -873,6 +885,307 @@ test('after Stop answer, a chat that still lists the message is asked again unti
     expect(result.current.steering.dropped).toEqual([
       { id: 'steer-w', text: 'Use the 2025 numbers', reason: 'run_stopped' }
     ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+/** Let the awaited steps of the hook run. */
+async function flush(times = 5) {
+  for (let i = 0; i < times; i++) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+test('a next turn that does not start takes its question and answer off again', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(result.current.messages.find(m => m.id === 'later-1')).toBeTruthy();
+    const held = mockSignals.at(-1);
+    await act(async () => {
+      emit(
+        'steer/dropped',
+        frame(RUN, 'steer/dropped', {
+          id: 'later-1',
+          kind: 'send_after',
+          text: 'Then a summary',
+          reason: 'not_started'
+        })
+      );
+    });
+    expect(result.current.messages.some(m => m.id === 'later-1')).toBe(false);
+    expect(result.current.messages.some(m => m.content === 'Then a summary')).toBe(false);
+    expect(result.current.steering.dropped).toEqual([
+      { id: 'later-1', text: 'Then a summary', reason: 'not_started' }
+    ]);
+    expect(held.aborted).toBe(true);
+    expect(result.current.processing).toBe(false);
+    // Nothing is re-attached to once the hold would have ended.
+    const opened = mockOpenCalls.length;
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(mockOpenCalls).toHaveLength(opened);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a next turn whose start comes in the same read is followed to its end', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    sendHumanEvent.mockResolvedValue({ runId: RUN, seq: 4, id: 'later-1', effect: 'steer_queued' });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Then a summary', 'afterwards');
+    });
+    fetchChat.mockClear();
+    await act(async () => {
+      emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
+      emit(
+        'steer/applied',
+        frame(RUN, 'steer/applied', {
+          id: 'later-1',
+          kind: 'send_after',
+          text: 'Then a summary',
+          nextRunId: 'chat-run-2'
+        })
+      );
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+      );
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    // What waits behind it was read.
+    expect(fetchChat).toHaveBeenCalledWith('chat-1');
+    fetchChat.mockClear();
+    await act(async () => {
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    await flush();
+    // Its end read the transcript.
+    expect(fetchChat).toHaveBeenCalledWith('chat-1');
+    expect(result.current.processing).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('Stop before the next turn is followed: it is not re-attached to after the hold', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(mockOpenCalls.some(url => url.includes('resumeRun='))).toBe(false);
+    expect(result.current.processing).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('Stop while the next turn waits on its ledger cancels the re-attach', async () => {
+  jest.useFakeTimers();
+  const { fetchWithAuthRetry } = require('../../../client/src/shared/utils/openSseStream');
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    let answerLedger;
+    fetchWithAuthRetry.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answerLedger = () => resolve({ ok: false, status: 404, json: async () => ({}) });
+        })
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(answerLedger).toBeDefined();
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    await act(async () => {
+      answerLedger();
+    });
+    await flush();
+    expect(mockOpenCalls.some(url => url.includes('resumeRun='))).toBe(false);
+    expect(result.current.processing).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the completion of a next turn made of two messages is told the whole question', async () => {
+  jest.useFakeTimers();
+  try {
+    const onMessageComplete = jest.fn();
+    const { result } = renderHook(() =>
+      useAppChat({ appId: 'app', chatId: 'chat-1', onMessageComplete })
+    );
+    const { emit } = await startTurn(result);
+    sendHumanEvent
+      .mockResolvedValueOnce({ runId: RUN, seq: 4, id: 'part-1', effect: 'steer_queued' })
+      .mockResolvedValueOnce({ runId: RUN, seq: 5, id: 'part-2', effect: 'steer_queued' });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Also include Q4');
+      await result.current.steering.send(RUN, 'In euros');
+    });
+    await act(async () => {
+      emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
+    });
+    onMessageComplete.mockClear();
+    await act(async () => {
+      for (const [id, text] of [
+        ['part-1', 'Also include Q4'],
+        ['part-2', 'In euros']
+      ]) {
+        emit(
+          'steer/applied',
+          frame(RUN, 'steer/applied', { id, kind: 'steer', text, nextRunId: 'chat-run-2' })
+        );
+      }
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'part-1' } })
+      );
+      emit(
+        'step/delta',
+        frame('chat-run-2', 'step/delta', { step: 0, kind: 'text', content: 'Done.' })
+      );
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    expect(onMessageComplete).toHaveBeenCalledWith('Done.', 'Also include Q4\n\nIn euros');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the transcript read after a next turn keeps a turn sent while the read was out', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    let answerRead;
+    fetchChat.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answerRead = resolve;
+        })
+    );
+    await act(async () => {
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+      );
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    expect(answerRead).toBeDefined();
+    // The person sends the next message while the read is out.
+    act(() => {
+      result.current.sendMessage({
+        displayMessage: { content: 'And a chart' },
+        apiMessage: { content: 'And a chart' },
+        params: {}
+      });
+    });
+    await act(async () => {
+      answerRead({
+        chat: { status: 'active' },
+        messages: [
+          { id: 'm1', role: 'user', content: 'Write the report' },
+          { id: 'm2', role: 'assistant', content: 'The report.' }
+        ]
+      });
+    });
+    await flush();
+    expect(result.current.messages.some(m => m.content === 'And a chart')).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a followed next turn that ended before its stream attached settles on the chat read', async () => {
+  jest.useFakeTimers();
+  const { fetchWithAuthRetry } = require('../../../client/src/shared/utils/openSseStream');
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    // Its ledger has its start; the resumed stream will carry nothing more.
+    fetchWithAuthRetry.mockImplementationOnce(async () => ({
+      ok: true,
+      json: async () => ({
+        items: [
+          {
+            v: 2,
+            seq: 1,
+            runId: 'chat-run-2',
+            ts: new Date().toISOString(),
+            type: 'run/started',
+            data: { kind: 'chat' }
+          }
+        ],
+        nextCursor: null
+      })
+    }));
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(mockOpenCalls.at(-1)).toContain('resumeRun=chat-run-2');
+    fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
+    await act(async () => {
+      mockEmitters.at(-1)('stream/connected', frame('chat-1', 'stream/connected', {}));
+    });
+    await flush();
+    expect(mockSignals.at(-1).aborted).toBe(true);
+    expect(result.current.processing).toBe(false);
+    // Once to ask about the turn, once for its transcript.
+    expect(fetchChat).toHaveBeenCalledTimes(2);
   } finally {
     jest.useRealTimers();
   }
