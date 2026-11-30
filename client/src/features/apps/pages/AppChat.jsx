@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  Suspense
+} from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
   getOrCreateChatId,
@@ -1271,10 +1279,13 @@ function AppChat({
   }, [steeringEnabled, runningRunId, steering.maySteer, refreshSteering]);
 
   // The chat on screen, for work that outlives the render it started in. Set
-  // while rendering: a read that resolves between the render of a switch and
-  // its effects already sees the chat switched to.
+  // when React commits the switch, before any effect of it: a render React
+  // discards or has not committed yet (a navigation renders in a transition)
+  // leaves the chat still on screen as the current one.
   const currentChatIdRef = useRef(chatId);
-  currentChatIdRef.current = chatId;
+  useLayoutEffect(() => {
+    currentChatIdRef.current = chatId;
+  }, [chatId]);
 
   // The chat the last hydration attempt was for.
   const chatHydratedRef = useRef(null);
