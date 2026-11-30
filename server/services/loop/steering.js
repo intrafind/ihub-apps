@@ -33,6 +33,10 @@
  * Who sent a message is metadata (`_origin: 'person'`, `_steerId`); the marker
  * the model reads is rendered from it, and the same characters in a tool
  * result, a file or a report are neutralised (`shared/steerMarker.js`). A
+ * steer is a person's event (`run/events/envelope.js`, origin `person`, set
+ * by the human-events route): its message is built where every event's is
+ * (`run/assemble/dataFrame.js`), and a steer of any other origin is never
+ * queued. A
  * workflow answer (`services/workflow/questionPause.js`) carries `_steer` but
  * never `_steerId`, so it is never reported as a message the person sent.
  *
@@ -53,6 +57,8 @@ import { RunStreamEmitter } from './RunStream.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { STEER_MARKER, neutraliseSteerMarker } from '../../../shared/steerMarker.js';
 import logger from '../../utils/logger.js';
+import { personEnvelope } from '../run/events/envelope.js';
+import { personMessage } from '../run/assemble/dataFrame.js';
 
 export { STEER_MARKER };
 
@@ -219,14 +225,18 @@ function isClosed(runId, now) {
  * @param {string} [steer.at]
  * @param {string|null} [steer.chatId]
  * @param {string|null} [steer.originRunId] - see {@link QueuedSteer}
+ * @param {string} [steer.origin] - who wrote it, as the route set it; anything but `person`
+ *   queues nothing (only a person steers)
  * @param {Object} [options]
  * @param {number} [options.now]
  * @returns {boolean} whether the message was queued: false for a blank one, an
- *   id already used for this run, or a run whose answer has ended
+ *   id already used for this run, a run whose answer has ended, or one that a
+ *   person did not send
  */
 export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
   const message = typeof steer.message === 'string' ? steer.message.trim() : '';
   if (typeof runId !== 'string' || !runId || !message) return false;
+  if (steer.origin !== undefined && steer.origin !== 'person') return false;
   if (isClosed(runId, now)) return false;
   sweep(now);
   const live = pruneExpired(runId, now);
@@ -433,15 +443,25 @@ export function dropSteers(runId, entries, reason, { now = Date.now() } = {}) {
   for (const entry of entries) drop(runId, entry, reason, now);
 }
 
-/** The transcript message the loop appends for a steer (explicit trust marker). */
+/**
+ * The transcript message the loop appends for a steer (explicit trust
+ * marker): a person's event, so a `role: 'user'` message
+ * (`run/assemble/dataFrame.js`).
+ */
 export function steerMessage(steer) {
+  const envelope = personEnvelope({
+    type: 'steer',
+    by: typeof steer.by === 'string' && steer.by ? steer.by : null,
+    text: String(steer.message ?? '')
+  });
   return {
-    role: 'user',
-    content: `${STEER_MARKER} Mid-run instruction from the person running this task: ${neutraliseSteerMarker(steer.message)}`,
+    ...personMessage(
+      envelope,
+      `${STEER_MARKER} Mid-run instruction from the person running this task: ${neutraliseSteerMarker(steer.message)}`
+    ),
     // Kept for the readers that tell the person's own question from what the
     // loop or a person added mid-run (toolChoice, findingsDigest).
     _steer: true,
-    _origin: 'person',
     ...(steer.id ? { _steerId: steer.id } : {})
   };
 }
