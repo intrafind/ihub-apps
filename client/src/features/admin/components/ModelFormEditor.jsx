@@ -1889,7 +1889,7 @@ function ModelFormEditor({
                                     >
                                       {t(
                                         'admin.models.hints.markingDetectorUrlGatewayProxy',
-                                        "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
+                                        "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Unless a gateway detection endpoint is set on the EU AI Act page, enter the model container's own address here."
                                       )}
                                     </p>
                                   )}

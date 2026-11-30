@@ -489,7 +489,8 @@ iHub product counters & gauges:
 - `ihub.watermark.detections` - text watermark detections (**Check an output**), labelled by
   `ihub.watermark.route` (the route whose verdict decided: `ihub`, `model`, `gateway`, or `none`
   when no route gave one) and `ihub.watermark.status` (`detected`, `not_detected`, `too_short`,
-  `unavailable`, `not_configured`). A rise of `unavailable` with route `none` means every
+  `unavailable`, `not_configured`), every check of a text that reached detection, also one
+  with no detector configured. A rise of `unavailable` with route `none` means every
   detector failed; the detector calls themselves are `ihub.outbound.request.duration` with kind
   `watermark`. Never the text, a key or a model
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,

@@ -2066,7 +2066,7 @@
         "markingKeyHolderModel": "The vLLM image holds its keys and detects the watermark itself at /watermark/v1/detect, with the API key of this model. iHub needs no key of its own. If an iFinder Model Gateway is set on the EU AI Act page, detection goes there.",
         "markingKeyHolderIhub": "vLLM runs with the active key of iHub's key store; a detector service gets the text and all keys from iHub.",
         "markingDetectorUrlModel": "Optional. Leave empty to use the detection endpoint next to the model URL. The model's API key goes only to the model URL's own host. Ignored while an iFinder Model Gateway is set on the EU AI Act page.",
-        "markingDetectorUrlGatewayProxy": "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
+        "markingDetectorUrlGatewayProxy": "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Unless a gateway detection endpoint is set on the EU AI Act page, enter the model container's own address here."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -9147,9 +9147,9 @@
         "recordUserIdentified": "Identified (user id)",
         "recordUserIdentifiedHelp": "The user id, never the name or email. The records then hold personal data: cover them in your data protection documentation.",
         "gateway": "iFinder Model Gateway",
-        "gatewayIntro": "Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself.",
+        "gatewayIntro": "Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself; a model whose chat goes through the gateway's proxy then needs its container's own address as detector URL.",
         "gatewayUrl": "Detection endpoint",
-        "gatewayUrlHelp": "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself.",
+        "gatewayUrlHelp": "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself (models whose chat goes through the gateway's proxy then need their own detector URL).",
         "gatewayCredential": "Gateway credential",
         "gatewayCredentialHelp": "An OAuth2 client whose token iHub fetches (client credentials), or a bearer token. Sent over https only. On the gateway's own address any valid token can use its whole management API, so prefer the Administration API, where the client needs only fa_watermark_detection. A project API key of the gateway does not work here."
       },

@@ -51,6 +51,7 @@
  * @module services/provenance/watermark/DetectorClient
  */
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { httpFetch } from '../../../utils/httpConfig.js';
 import { readBoundedBody } from '../../../utils/boundedBodyReader.js';
@@ -150,11 +151,13 @@ function notConfigured(message) {
   return new ServiceError('WATERMARK_DETECTOR_NOT_CONFIGURED', message);
 }
 
-const isLoopbackAddress = host => host === 'localhost' || host === '::1' || host.startsWith('127.');
+/** A loopback IP address (never a name: `127.example.com` is not loopback). */
+const isLoopbackIp = address =>
+  (isIP(address) === 4 && address.startsWith('127.')) || (isIP(address) === 6 && address === '::1');
 
 /**
- * Whether a URL is https, or http that stays on the machine: a loopback host, or
- * a name whose checked addresses are all loopback.
+ * Whether a URL is https, or http that stays on the machine: a loopback IP
+ * literal, or a name whose checked addresses are all loopback IPs.
  *
  * @param {string} url
  * @param {string[]} [addresses] - The addresses {@link checkDetectorUrl} accepted
@@ -163,8 +166,8 @@ export function isEncryptedOrLoopback(url, addresses = []) {
   try {
     const { protocol, hostname } = new URL(url);
     if (protocol === 'https:') return true;
-    if (isLoopbackAddress(hostname.replace(/^\[|\]$/g, ''))) return true;
-    return addresses.length > 0 && addresses.every(isLoopbackAddress);
+    if (isLoopbackIp(hostname.replace(/^\[|\]$/g, ''))) return true;
+    return addresses.length > 0 && addresses.every(isLoopbackIp);
   } catch {
     return false;
   }

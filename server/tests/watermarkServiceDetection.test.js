@@ -787,6 +787,31 @@ describe('review fixes (PR 3978)', () => {
     expect(oauthGateway.calls).toHaveLength(0);
   });
 
+  test('a name that only looks like loopback is not loopback', async () => {
+    await expect(
+      callGatewayDetector({
+        url: 'http://127.detector.example:9614/v1/gateway/detections/text',
+        credentialRef: 'gw',
+        text: TEXT,
+        resolve: async () => ['10.0.0.8']
+      })
+    ).rejects.toMatchObject({ details: { reason: 'insecure' } });
+  });
+
+  test('an unchecked gateway proxy model keeps "not detected" open', async () => {
+    const direct = { ...modelHeld(), id: 'direct' };
+    const proxied = { ...modelHeld({ url: GATEWAY_CHAT }), id: 'proxied' };
+    configure();
+    configCache.setCacheEntry('config/models.json', [direct, proxied]);
+    // The image answers for the direct model and finds nothing in an unmarked text.
+    expect(await detectWatermark(UNMARKED)).toMatchObject({
+      status: WATERMARK_STATUS.UNAVAILABLE
+    });
+    // A detection still wins.
+    image.markText(TEXT, 'key-2026-11');
+    expect(await detectWatermark(TEXT)).toMatchObject({ status: WATERMARK_STATUS.DETECTED });
+  });
+
   test('no credential, plain http to a private gateway still works (open gateway)', async () => {
     configure({ watermark: { gatewayUrl: gateway.url } });
     gateway.markText(TEXT, 'key-2026-11');

@@ -662,7 +662,7 @@ export function ProvenanceSettingsForm({
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {t(
                   'admin.euAiAct.settings.gatewayIntro',
-                  'Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself.'
+                  "Only for models whose watermark key the model image holds (iFinder vLLM image). With a gateway set, iHub sends each text there once, and the gateway checks it with all detectors configured in the gateway, including those of models iHub does not use. Which detectors these are is set in the gateway, not here. Without a gateway, iHub asks the image of each such model itself; a model whose chat goes through the gateway's proxy then needs its container's own address as detector URL."
                 )}
               </p>
               <Field
@@ -671,7 +671,7 @@ export function ProvenanceSettingsForm({
                 error={errors.gatewayUrl}
                 help={t(
                   'admin.euAiAct.settings.gatewayUrlHelp',
-                  "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself."
+                  "Recommended: the iFinder Administration API, …/administration-api/v0/model-gateway/detections/text (needs only the permission fa_watermark_detection). Or the gateway's own …/v1/gateway/detections/text. Leave empty to ask each model image itself (models whose chat goes through the gateway's proxy then need their own detector URL)."
                 )}
               >
                 <input

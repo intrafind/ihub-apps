@@ -633,7 +633,13 @@ export async function detectWatermark(text, { modelId } = {}) {
   let configs = listDetectorConfigs({ settings });
   if (modelId) configs = configs.filter(config => config.modelId === modelId);
   const detectors = distinctDetectors(configs);
-  if (detectors.length === 0) return { status: WATERMARK_STATUS.NOT_CONFIGURED };
+  if (detectors.length === 0) {
+    recordWatermarkDetection(null, WATERMARK_STATUS.NOT_CONFIGURED);
+    return { status: WATERMARK_STATUS.NOT_CONFIGURED };
+  }
+  // A model that has no endpoint because of its configuration (chat through a
+  // gateway proxy) was not checked: like a failed route, it keeps "not detected" open.
+  const unchecked = configs.filter(config => config.problem).length;
 
   const of = api => detectors.filter(detector => detector.api === api);
   const runs = await Promise.all([
@@ -642,7 +648,7 @@ export async function detectWatermark(text, { modelId } = {}) {
     runGatewayDetectors(text, of(DETECTOR_API.GATEWAY), settings)
   ]);
   const verdicts = runs.flatMap(run => run.verdicts);
-  const failures = runs.reduce((sum, run) => sum + run.failures, 0);
+  const failures = runs.reduce((sum, run) => sum + run.failures, 0) + unchecked;
   if (verdicts.length === 0) {
     const status = failures ? WATERMARK_STATUS.UNAVAILABLE : WATERMARK_STATUS.NOT_CONFIGURED;
     recordWatermarkDetection(null, status);
