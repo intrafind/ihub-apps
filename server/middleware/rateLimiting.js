@@ -552,10 +552,20 @@ export const RUN_STEER_RATE_LIMIT = Object.freeze({ limit: 30, windowMs: 60 * 10
  * an installation with several servers behind a load balancer counts in each
  * of them, so a caller gets the limit once per server.
  *
+ * The messages route (`POST /api/chats/{chatId}/messages`) mounts one too, for
+ * a message that goes to the running answer when the chat is busy (`onBusy`
+ * `steer` or `queue`). Both count in the same budget: the store is the same.
+ *
  * @param {{limit?: number, windowMs?: number}} [config] - Overrides for tests.
+ * @param {Object} [options]
+ * @param {(req: import('express').Request) => boolean} [options.counts] - Which requests
+ *   count (default: a human event of kind `steer`)
  * @returns {Function} Express rate limiter middleware
  */
-export function createRunSteerLimiter(config = {}) {
+export function createRunSteerLimiter(
+  config = {},
+  { counts = req => req.body?.kind === 'steer' } = {}
+) {
   const settings = { ...RUN_STEER_RATE_LIMIT, ...config };
   return createRateLimiter(
     {
@@ -566,7 +576,7 @@ export function createRunSteerLimiter(config = {}) {
     },
     {},
     'run steer',
-    req => req.body?.kind !== 'steer',
+    req => !counts(req),
     { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
   );
 }

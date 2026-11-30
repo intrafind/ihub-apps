@@ -106,6 +106,11 @@ import { chatMessageSchema } from '../validators/index.js';
 import ChatService from '../services/chat/ChatService.js';
 import { principalRefOf, refusalError } from '../services/chat/chatTurnStart.js';
 import { startChatTurn, stopChatJob } from '../services/chat/chatTurnJob.js';
+import { CHAT_BUSY, chatActiveRun } from '../services/chat/chatRunClaim.js';
+import { sendSteer } from '../services/loop/steerMessage.js';
+import { authorizeRun } from '../services/loop/runAccess.js';
+import { humanEventRequestSchema } from '../services/loop/contracts/interaction.js';
+import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
 import { openChatPostStream } from '../sse.js';
 import { settleChatClarifications, wantsEventStream } from './chat/sessionRoutes.js';
 import config from '../config.js';
@@ -167,6 +172,60 @@ export function messageTurnRequestOf(req) {
       url: req.originalUrl || req.baseUrl || req.url || ''
     }
   };
+}
+
+/** What a message handed to a running answer may carry besides nothing: its text and ids. */
+const STEER_MESSAGE_KEYS = new Set(['role', 'content', 'messageId']);
+
+/** Whether a message is text only, so a running answer can read it. */
+function isTextOnly(body) {
+  const message = body.message;
+  if (typeof message?.content !== 'string' || !message.content.trim()) return false;
+  if (body.replaceFromMessageId !== undefined && body.replaceFromMessageId !== null) return false;
+  return Object.entries(message).every(
+    ([key, value]) => STEER_MESSAGE_KEYS.has(key) || value === undefined || value === null
+  );
+}
+
+/**
+ * Hand the message of a post to a busy chat to its running answer (`onBusy`
+ * `steer` or `queue`): the steer of `POST /api/runs/{runId}/human-events`, to
+ * the run the chat's claim names. Nothing starts and nothing is claimed.
+ *
+ * @param {import('express').Request} req
+ * @param {ServiceError} busy - The `CHAT_BUSY` of the turn start
+ * @param {'steer'|'queue'} onBusy
+ * @returns {Promise<{runId: string, id: string, effect: string}>}
+ * @throws {ServiceError} `busy` itself when the answer cannot take the message;
+ *   `RUN_NOT_ACTIVE` while it waits for an approval; a validation error for a message
+ *   longer than a steer may be
+ */
+async function sendToRunningAnswer(req, busy, onBusy) {
+  const runId = busy.details?.runId;
+  if (typeof runId !== 'string' || !isTextOnly(req.body)) throw busy;
+  const { content, messageId } = req.body.message;
+  const mode = onBusy === 'queue' ? 'afterwards' : 'steer';
+  const parsed = humanEventRequestSchema.safeParse({
+    kind: 'steer',
+    message: content,
+    mode,
+    ...(typeof messageId === 'string' ? { messageId } : {})
+  });
+  if (!parsed.success) throw parsed.error;
+  // The chat's owner is its run's owner; a run without a record yet (a stored
+  // run that waits for its place) has no answer to read the message.
+  const auth = await authorizeRun(runId, req.user, { intent: 'steer' });
+  if (!auth.ok) throw busy;
+  const sent = await sendSteer(runId, {
+    auth,
+    user: req.user,
+    message: parsed.data.message,
+    messageId: parsed.data.messageId,
+    mode
+  });
+  // No answer runs any more that could read it: the chat is still busy.
+  if (!sent.id) throw busy;
+  return { runId, id: sent.id, effect: sent.effect };
 }
 
 /**
@@ -440,6 +499,11 @@ async function setChatAttachedProjects(req, repository, chat) {
  * @returns {void}
  */
 export default function registerChatRoutes(app, deps = {}) {
+  // A message a busy chat hands to its running answer counts as a steer (`onBusy`).
+  const busyMessageLimiter = createRunSteerLimiter(
+    {},
+    { counts: req => req.body?.onBusy === 'steer' || req.body?.onBusy === 'queue' }
+  );
   const turnDeps = {
     chatService: deps.chatService || new ChatService(),
     getLocalizedError: deps.getLocalizedError || getLocalizedError,
@@ -458,8 +522,14 @@ export default function registerChatRoutes(app, deps = {}) {
     // A chat still marked running whose run died with its process is
     // closed out here, so the list does not show it running forever.
     // A paused turn's stored tool transcript stays on the server (#2945).
+    const settled = await settleInterruptedChats(items, { repository, runLog });
+    // The run a chat has and where it stands, from its run claim and its job.
+    const active = await Promise.all(settled.map(chat => chatActiveRun(chat)));
     res.json({
-      items: (await settleInterruptedChats(items, { repository, runLog })).map(publicChatView),
+      items: settled.map((chat, index) => ({
+        ...publicChatView(chat),
+        activeRun: active[index]
+      })),
       nextCursor
     });
   });
@@ -1038,9 +1108,24 @@ export default function registerChatRoutes(app, deps = {}) {
    *       both positions of the switch.
    *
    *       A chat has one run at a time: a message while an answer is still being written, or
-   *       while a stored run waits for its place, answers `409 CHAT_BUSY`. The app chat POST
-   *       (`/apps/{appId}/chat/{chatId}`) keeps its contract instead: it stops the running
-   *       answer and starts its turn.
+   *       while a stored run waits for its place, answers `409 CHAT_BUSY`, unless `onBusy`
+   *       says what to do instead:
+   *
+   *       - `steer`: the message goes into the running answer and is read at its next step
+   *         (as `POST /api/runs/{runId}/human-events` with `kind: 'steer'`). 202 with the
+   *         run and the message's `id`; no run starts.
+   *       - `queue`: the message is held and sent as the next message once the answer has
+   *         ended (`mode: 'afterwards'`). 202 with the run and the message's `id`; it is in
+   *         the chat's `pending[]` until then and can be removed with
+   *         `DELETE /api/runs/{runId}/human-events/{id}`.
+   *       - `supersede`: the running answer is stopped, and this message's turn starts once
+   *         it has ended. Of two messages that supersede at the same moment one starts its
+   *         turn; the other answers `CHAT_BUSY`.
+   *
+   *       Only a message of text goes into a running answer: one with files, pictures or
+   *       other parts answers `CHAT_BUSY` for `steer` and `queue`. The app chat POST
+   *       (`/apps/{appId}/chat/{chatId}`) keeps its contract: it stops the running answer
+   *       and starts its turn.
    *
    *       With `Accept: text/event-stream` a stored run that this server process could not
    *       take at once (no place is free, or another process took it) is answered with the
@@ -1085,6 +1170,12 @@ export default function registerChatRoutes(app, deps = {}) {
    *                     type: string
    *                     description: The sender's IANA time zone (for scheduling tools)
    *                     example: Europe/Berlin
+   *                   onBusy:
+   *                     type: string
+   *                     enum: [steer, queue, supersede]
+   *                     description: >-
+   *                       What to do when the chat has a run; without it a busy chat answers
+   *                       409 `CHAT_BUSY`
    *           example:
    *             appId: chat
    *             message:
@@ -1094,7 +1185,11 @@ export default function registerChatRoutes(app, deps = {}) {
    *       202:
    *         description: >-
    *           The turn was accepted and runs; its frames are told on the chat's stream
-   *           (`GET /api/apps/{appId}/chat/{chatId}`). `Location` is the run.
+   *           (`GET /api/apps/{appId}/chat/{chatId}`). `Location` is the run. A stored run that
+   *           waits for its place is told as `run/queued` there first. With `onBusy` `steer` or
+   *           `queue` on a busy chat: the running answer took the message; `runId` is that
+   *           answer's run, `id` the message's, and `effect` says where it went
+   *           (`steer_queued`, `steer_relayed`).
    *         headers:
    *           Location:
    *             schema:
@@ -1107,6 +1202,12 @@ export default function registerChatRoutes(app, deps = {}) {
    *               properties:
    *                 runId:
    *                   type: string
+   *                 id:
+   *                   type: string
+   *                   description: The message the running answer took (`onBusy` `steer` or `queue`)
+   *                 effect:
+   *                   type: string
+   *                   description: Where it went (`onBusy` `steer` or `queue`)
    *       200:
    *         description: >-
    *           `text/event-stream` (when asked for and the turn runs in this server process):
@@ -1123,13 +1224,18 @@ export default function registerChatRoutes(app, deps = {}) {
    *       409:
    *         description: >-
    *           `CHAT_BUSY`: an answer is still being written in this chat (`details.runId`
-   *           names its run).
+   *           names its run), and `onBusy` was not given, or the answer could not take the
+   *           message (it carries more than text, or no answer is running to read it), or a
+   *           supersede did not get the chat. `RUN_NOT_ACTIVE`: `onBusy` `steer` or `queue`
+   *           while the answer waits for an approval.
    *       428:
    *         description: The AI-use acknowledgement is missing (`AI_ACKNOWLEDGEMENT_REQUIRED`)
    *       429:
    *         description: >-
    *           `RUN_QUEUE_FULL`: the caller has as many runs waiting and running as allowed
-   *           (only when `platform.runs.chatJobs` is on, for a stored run)
+   *           (only when `platform.runs.chatJobs` is on, for a stored run). `RATE_LIMITED`:
+   *           more than 30 messages with `onBusy` `steer` or `queue` in a minute (counted with
+   *           the steer events of `POST /api/runs/{runId}/human-events`)
    *       503:
    *         description: '`CHAT_STORAGE_UNAVAILABLE`: chats cannot be stored right now'
    */
@@ -1137,21 +1243,35 @@ export default function registerChatRoutes(app, deps = {}) {
     buildServerPath('/api/chats/:chatId/messages'),
     appFromBody,
     chatAuthRequired,
+    busyMessageLimiter,
     aiAcknowledgementRequired,
     validate(chatMessageSchema),
     async (req, res) => {
       const { chatId } = req.params;
+      const { onBusy } = req.body;
       const stream = wantsEventStream(req);
       const sink = stream
         ? { open: turn => openChatPostStream({ req, res, ...turn, announceRun: true }) }
         : null;
-      const started = await startChatTurn(messageTurnRequestOf(req), {
-        user: req.user,
-        appMemoKey: req,
-        ...turnDeps,
-        settleClarifications: settleChatClarifications,
-        sink
-      });
+      let started;
+      try {
+        started = await startChatTurn(messageTurnRequestOf(req), {
+          user: req.user,
+          appMemoKey: req,
+          ...turnDeps,
+          settleClarifications: settleChatClarifications,
+          sink,
+          onBusy
+        });
+      } catch (error) {
+        // A busy chat: the running answer takes the message, when that was asked.
+        if (error?.code !== CHAT_BUSY || (onBusy !== 'steer' && onBusy !== 'queue')) throw error;
+        const sent = await sendToRunningAnswer(req, error, onBusy);
+        return res
+          .status(202)
+          .location(buildServerPath(`/api/runs/${encodeURIComponent(sent.runId)}`))
+          .json({ runId: sent.runId, id: sent.id, effect: sent.effect });
+      }
       if (started.refusal) throw refusalError(started.refusal);
       // An `@workflow` mention: the workflow took the message and runs on the chat's stream.
       if (started.answer) return res.json(started.answer);

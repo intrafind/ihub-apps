@@ -45,7 +45,10 @@ import {
 import { isChatToolApproval } from '../services/chat/chatToolApproval.js';
 import { isViewToolApproval } from '../services/mcp/mcpViewToolApproval.js';
 import { redactInteractionForViewer } from '../utils/toolApproval.js';
-import { cancelSteer, newSteerId, steerRun } from '../services/loop/steering.js';
+import { cancelSteer } from '../services/loop/steering.js';
+import { journalNotKept, sendSteer } from '../services/loop/steerMessage.js';
+import { jobRunState, readRunJob, runStateOf } from '../services/run/runState.js';
+import { authorizeChat } from '../services/chat/chatAccess.js';
 import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
@@ -58,7 +61,6 @@ import { userAbortCause } from '../services/chat/abortCause.js';
 import { cancelChatWorkflow } from '../tools/workflowRunner.js';
 import logger from '../utils/logger.js';
 import { getChatEvidenceRepository } from '../services/chat/ChatEvidenceRepository.js';
-import { personEnvelope } from '../services/run/events/envelope.js';
 import {
   readEvidenceContent,
   readEvidenceRecord,
@@ -112,17 +114,6 @@ async function stopRun(runId, meta, cause) {
     kind: meta?.kind || null
   });
   return null;
-}
-
-/**
- * The 404 of a finished run whose journal was deleted after its grace period.
- * @returns {ServiceError}
- */
-function journalNotKept() {
-  return new ServiceError(
-    'JOURNAL_NOT_KEPT',
-    'The events of this run are no longer kept; read its evidence record instead'
-  );
 }
 
 /**
@@ -210,6 +201,36 @@ function auditAdminRunAction(req, action, runId, meta, summary, details = {}, re
   });
 }
 
+/**
+ * The record of a chat turn that is a stored job and has not started yet: it
+ * waits for a place, so the ledger has no run of it. Read by whoever may read
+ * its chat (`authorizeChat`), as its run will be; null for anything else.
+ *
+ * @param {string} runId
+ * @param {Object} user - req.user
+ * @returns {Promise<Object|null>}
+ */
+async function queuedChatRun(runId, user) {
+  const job = await readRunJob(runId);
+  const chatId = job?.head?.recipe?.chatId;
+  if (!job?.head || typeof chatId !== 'string') return null;
+  const access = await authorizeChat(chatId, user, { intent: 'read' });
+  if (!access.ok || !access.chat) return null;
+  return {
+    runId,
+    kind: 'chat',
+    anonymous: false,
+    startedAt: null,
+    refs: {
+      chatId,
+      ...(job.head.recipe.messageId ? { messageId: job.head.recipe.messageId } : {})
+    },
+    identityMode: access.chat.identityMode || null,
+    ...jobRunState(job),
+    seq: 0
+  };
+}
+
 export default function registerRunRoutes(app) {
   const steerLimiter = createRunSteerLimiter();
 
@@ -228,8 +249,25 @@ export default function registerRunRoutes(app) {
   app.get(buildServerPath('/api/runs/:runId'), authRequired, async (req, res) => {
     const { runId } = req.params;
     assertValidId(runId, 'run');
-    const auth = await requireRunAccess(runId, req.user, 'read');
-    res.json({ ...auth.meta, seq: await runLog.lastSeq(runId), persisted: runLog.isEnabled() });
+    const auth = await loadRunAccess(runId, req.user, { intent: 'read' });
+    if (!auth.ok) {
+      // A chat turn that waits for a place has a job and no ledger yet.
+      const queued = auth.status === 404 ? await queuedChatRun(runId, req.user) : null;
+      if (queued) return res.json({ ...queued, persisted: runLog.isEnabled() });
+      throw auth.status === 404
+        ? new ServiceError('NOT_FOUND', 'Run not found')
+        : runForbidden('read');
+    }
+    const state = await runStateOf(runId, {
+      meta: auth.meta,
+      ended: runLog.getRunMeta(runId)?.ended
+    });
+    res.json({
+      ...auth.meta,
+      ...state,
+      seq: await runLog.lastSeq(runId),
+      persisted: runLog.isEnabled()
+    });
   });
 
   app.get(buildServerPath('/api/runs/:runId/events'), authRequired, async (req, res) => {
@@ -611,35 +649,18 @@ export default function registerRunRoutes(app) {
     // Each kind is its own intent: a steer and a rating are the owner's alone,
     // a stop is also an admin's.
     const auth = await requireRunAccess(runId, req.user, kind);
-    // A message is never the answer to an approval. While the run waits for
-    // one, nothing is queued and nothing is written: the approval stays pending
-    // and is answered where it is shown.
-    if (
-      kind === 'steer' &&
-      (await interactionService.listPending({ runId, kind: 'approval' })).length > 0
-    ) {
-      throw new ServiceError(
-        'RUN_NOT_ACTIVE',
-        'This run waits for an approval; answer the approval before sending a message'
-      );
+    // A message into the running answer (`services/loop/steerMessage.js`, the
+    // path a busy chat's message takes too).
+    if (kind === 'steer') {
+      const sent = await sendSteer(runId, { auth, user: req.user, message, messageId, mode });
+      // 200, as the route always answered: the event is recorded either way.
+      return res.json({
+        runId,
+        seq: sent.seq,
+        ...(sent.id ? { id: sent.id } : {}),
+        ...(sent.effect ? { effect: sent.effect } : {})
+      });
     }
-    const chatId = auth.meta?.refs?.chatId || runLog.getRunMeta(runId)?.refs?.chatId || null;
-    // Only a chat turn has a next turn to send a message with afterwards; a
-    // workflow, an agent or an API run would hold it until it expired unseen.
-    if (
-      kind === 'steer' &&
-      mode === 'afterwards' &&
-      !(chatId && (auth.meta?.kind || 'chat') === 'chat')
-    ) {
-      throw new ServiceError(
-        'BAD_REQUEST',
-        "Only a chat answer takes a message to send afterwards; send it with mode 'steer'"
-      );
-    }
-    // A message into the running answer gets its id here, before it is relayed
-    // to the worker that runs the answer: the caller removes it by this id.
-    const steer = kind === 'steer' ? { id: newSteerId(), mode: mode || 'steer' } : null;
-    // The sender as the run's ledger names it; a removal is checked against it.
     const by = await resolveActorId(req.user, {
       mode: auth.meta?.identityMode || runLog.identityMode()
     });
@@ -653,7 +674,6 @@ export default function registerRunRoutes(app) {
         ...(message !== undefined ? { message } : {}),
         ...(messageId !== undefined ? { messageId } : {}),
         ...(rating !== undefined ? { rating } : {}),
-        ...(steer ? { steerId: steer.id, mode: steer.mode } : {}),
         by,
         at
       },
@@ -688,38 +708,8 @@ export default function registerRunRoutes(app) {
         }
       }
     }
-    // A steer reaches the running loop at its next step boundary (queued on
-    // the worker that owns the run, asked there in a cluster); without an
-    // active loop it is recorded only, and the answer has no id.
-    let id = null;
-    if (steer) {
-      // A person's event: this route sets its origin, whatever the body held
-      // (the schema drops an `origin`, `taint` or `unattended` it is sent).
-      const envelope = personEnvelope({
-        type: 'steer',
-        chatId,
-        by: typeof by === 'string' ? by : null,
-        text: message,
-        createdAt: at
-      });
-      const routed = await steerRun(runId, {
-        ...steer,
-        message,
-        by,
-        at,
-        chatId,
-        origin: envelope.origin
-      });
-      effect = routed ? `steer_${routed}` : null;
-      id = routed ? steer.id : null;
-    }
     // 200, as the route always answered: the event is recorded either way.
-    res.json({
-      runId,
-      seq: event?.seq ?? null,
-      ...(id ? { id } : {}),
-      ...(effect ? { effect } : {})
-    });
+    res.json({ runId, seq: event?.seq ?? null, ...(effect ? { effect } : {}) });
   });
 
   /**

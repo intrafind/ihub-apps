@@ -1,0 +1,170 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Where a run stands, in one shape for every run (#3777): the fields
+ * `GET /api/runs/{runId}` adds to the run's record, and the `activeRun` of a
+ * chat in the chat list.
+ *
+ * - `state`: `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`
+ *   (`run/jobs/lease.js`, `JOB_STATES`). A run that is a stored job takes its
+ *   state from the job; any other run (an in-memory chat turn, a workflow, an
+ *   API call) from its ledger.
+ * - `attempt`: how often the job was started (0 while it waits for its first
+ *   start); a run without a job ran once.
+ * - `parentRunId`: the run that started this one, or null.
+ * - `needs[]`: what the job waits for before it can go on; empty for a run
+ *   without a job.
+ * - `endReason`: why the run ended, as a code (`DONE`, `PAUSED`, `ABORTED`,
+ *   `SUPERSEDED`, `INTERRUPTED`, `PRINCIPAL_DELETED`, …), or null while it has
+ *   not ended. The client translates the code; it never infers one.
+ *
+ * Nothing here decides anything: the job store and the chat's run claim
+ * decide, this only reports what they say.
+ *
+ * @module services/run/runState
+ */
+import logger from '../../utils/logger.js';
+import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
+
+const COMPONENT = 'runState';
+
+/** How a ledger status reads as a run state. */
+const LEDGER_STATES = Object.freeze({
+  running: 'running',
+  paused: 'waiting',
+  completed: 'done',
+  aborted: 'cancelled',
+  error: 'failed',
+  budget_exhausted: 'failed'
+});
+
+/** The end code of an ended ledger status (the codes a chat turn's job ends with). */
+const LEDGER_END_REASONS = Object.freeze({
+  paused: 'PAUSED',
+  completed: 'DONE',
+  aborted: 'ABORTED',
+  error: 'RUN_FAILED',
+  budget_exhausted: 'BUDGET_EXHAUSTED'
+});
+
+/** The run state of a ledger status, or null for one this module does not know. */
+export function stateOfLedgerStatus(status) {
+  return LEDGER_STATES[status] ?? null;
+}
+
+/**
+ * The job of a run as the job store reads it, or null (no job, or none can be
+ * read). The store is the run executor's, the one that writes the jobs.
+ *
+ * @param {string} runId
+ * @param {Object} [options]
+ * @param {Object} [options.jobs] - `{ isJobRunId, read }`; default the executor's job store
+ * @returns {Promise<Object|null>}
+ */
+export async function readRunJob(runId, { jobs } = {}) {
+  return readJob(runId, { jobs });
+}
+
+async function readJob(runId, { jobs }) {
+  try {
+    const store = jobs ?? (await defaultJobs());
+    if (!store || !store.isJobRunId(runId)) return null;
+    const job = await store.read(runId);
+    return job && !job.headMissing ? job : null;
+  } catch (error) {
+    logger.warn('The job of a run could not be read', {
+      component: COMPONENT,
+      runId,
+      error: error.code || error.message
+    });
+    return null;
+  }
+}
+
+async function defaultJobs() {
+  const [{ getJobStore, isJobRunId }, { getRunExecutor }] = await Promise.all([
+    import('./jobs/JobStore.js'),
+    import('./jobs/RunExecutor.js')
+  ]);
+  let store;
+  try {
+    store = getRunExecutor()?.store ?? getJobStore();
+  } catch {
+    return null;
+  }
+  return { isJobRunId, read: runId => store.read(runId) };
+}
+
+async function readSummary(runId, { summaries }) {
+  try {
+    return (await (summaries ?? getRunSummaryRepository()).get(runId)) || null;
+  } catch (error) {
+    logger.warn('The summary of a run could not be read', {
+      component: COMPONENT,
+      runId,
+      error: error.message
+    });
+    return null;
+  }
+}
+
+/** The `needs[]` of a job's epoch, as stored (labelled by the server). */
+function needsOf(latest) {
+  return Array.isArray(latest?.needs) ? latest.needs : [];
+}
+
+/**
+ * The state of a run that is a stored job.
+ *
+ * @param {Object} job - `JobStore.read`
+ * @returns {{state: string, attempt: number, parentRunId: string|null, needs: Object[],
+ *   endReason: string|null}}
+ */
+export function jobRunState(job) {
+  const latest = job.latest || null;
+  // A record that does not verify ended the job (`JOB_INTEGRITY`).
+  const state = job.state ?? (job.integrity ? 'failed' : 'queued');
+  let endReason = null;
+  if (latest?.endState?.code) endReason = latest.endState.code;
+  else if (job.integrity) endReason = 'JOB_INTEGRITY';
+  return {
+    state,
+    attempt: Number.isInteger(latest?.attempt) ? latest.attempt : 0,
+    parentRunId: job.head?.parentRunId ?? null,
+    needs: needsOf(latest),
+    endReason
+  };
+}
+
+/**
+ * Where a run stands (see the module description).
+ *
+ * @param {string} runId
+ * @param {Object} [options]
+ * @param {Object} [options.meta] - The run's record as the access check read it
+ * @param {boolean} [options.ended] - Whether the ledger recorded the run's end
+ * @param {Object} [options.jobs] - `{ isJobRunId, read }`; default the job store
+ * @param {Object} [options.summaries] - `{ get }`; default the run summaries
+ * @returns {Promise<{state: string, attempt: number, parentRunId: string|null,
+ *   needs: Object[], endReason: string|null}>}
+ */
+export async function runStateOf(runId, { meta = null, ended, jobs, summaries } = {}) {
+  const job = await readJob(runId, { jobs });
+  if (job) return jobRunState(job);
+  const summary = await readSummary(runId, { summaries });
+  const status = summary?.status;
+  let state = stateOfLedgerStatus(status);
+  // The summary is written behind the ledger: an end the ledger recorded wins.
+  if (ended === true && (state === null || state === 'running')) state = 'done';
+  if (state === null) state = ended === true ? 'done' : 'running';
+  const endReason =
+    state === 'running' ? null : (LEDGER_END_REASONS[status] ?? (ended ? 'DONE' : null));
+  return {
+    state,
+    attempt: 1,
+    parentRunId: summary?.parentRunId ?? meta?.parentRunId ?? null,
+    needs: [],
+    endReason
+  };
+}

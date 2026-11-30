@@ -265,6 +265,30 @@ export class ChatRunClaims {
   }
 
   /**
+   * The run a chat has, and where it stands: `{ runId, state }` for the run of
+   * the highest claim while it has not ended, else null. The state is the
+   * job's (`queued`, `running`, `waiting`); an in-memory job runs from its
+   * claim on, and a stored one whose job is not written yet is `queued`.
+   *
+   * @param {string} chatId
+   * @returns {Promise<{runId: string, state: string}|null>}
+   */
+  async activeRun(chatId) {
+    const { busy, claim } = await this.state(chatId);
+    const runId = claim?.data?.runId;
+    if (!busy || typeof runId !== 'string') return null;
+    if (claim.data.inMemory) return { runId, state: 'running' };
+    let job = null;
+    try {
+      job = await this._job(runId);
+    } catch {
+      job = null;
+    }
+    if (!job || job.headMissing || !job.state) return { runId, state: 'queued' };
+    return { runId, state: job.state };
+  }
+
+  /**
    * Claim the chat for a run.
    *
    * @param {Object} params
@@ -499,6 +523,36 @@ export async function deleteChatRunClaims(chatId) {
       chatId,
       error: error.code || error.message
     });
+  }
+}
+
+/**
+ * The `activeRun` of a chat in the chat list: its run and where it stands,
+ * read from the chat's highest run claim and its job (`ChatRunClaims.activeRun`).
+ * A chat that is not running has none. A running chat that has no claim at all
+ * holds a turn of the app chat POST with `platform.runs.chatJobs` off, which
+ * takes none (the v5.7.2 path): its run is the one the chat names, running.
+ *
+ * @param {Object} chat - A chat document of the list
+ * @param {Object} [options]
+ * @param {ChatRunClaims} [options.claims]
+ * @returns {Promise<{runId: string, state: string}|null>}
+ */
+export async function chatActiveRun(chat, { claims } = {}) {
+  if (!chat?.id || chat.status !== 'running' || !chat.activeRunId) return null;
+  if (!isClaimableChatId(chat.id)) return { runId: chat.activeRunId, state: 'running' };
+  try {
+    const source = claims || getChatRunClaims();
+    const active = await source.activeRun(chat.id);
+    if (active) return active;
+    return (await source.highest(chat.id)) ? null : { runId: chat.activeRunId, state: 'running' };
+  } catch (error) {
+    logger.warn('The run of a chat could not be read', {
+      component: COMPONENT,
+      chatId: chat.id,
+      error: error.code || error.message
+    });
+    return null;
   }
 }
 
