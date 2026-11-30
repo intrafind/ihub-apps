@@ -138,7 +138,11 @@ async function urlDecisions(ctx, models, unreadable) {
     Object.keys(decisions).length > Object.keys(recorded).length ||
     stillUnread.length !== unread.size ||
     stillUnread.some(rel => !unread.has(rel));
-  if (changed) {
+  // Written on a first run even when empty as soon as a model is marked by iHub:
+  // its presence tells a rerun that the models without removed fields are
+  // migrated or newer. An installation without such a model gets no file.
+  const marksText = [...models.values()].some(model => model?.contentMarking?.text?.by === 'ihub');
+  if (changed || (!rerun && marksText)) {
     await ctx.writeJson(DECISIONS_FILE, {
       models: decisions,
       ...(stillUnread.length ? { unreadable: stillUnread.sort() } : {})

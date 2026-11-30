@@ -91,6 +91,9 @@ async function setUp({ files = {}, platform, models = {} } = {}) {
   return dir;
 }
 
+/** The writes besides the decisions file, which every first run writes. */
+const contentWrites = ctx => ctx.writes.filter(rel => rel !== DECISIONS_FILE);
+
 const readJson = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
 const exists = (dir, rel) =>
   fs
@@ -272,7 +275,7 @@ describe('V270 remove iHub watermark keys', () => {
     });
     const ctx = makeCtx(dir);
     await up(ctx);
-    assert.deepEqual(ctx.writes, []);
+    assert.deepEqual(contentWrites(ctx), []);
   });
 
   it('removes gatewayUrl and gatewayCredentialRef from platform.json and keeps the rest', async () => {
@@ -300,7 +303,7 @@ describe('V270 remove iHub watermark keys', () => {
         watermark: { alpha: 0.001, minScoredTokens: 300, detectorTimeoutMs: 20000 }
       }
     });
-    assert.deepEqual(ctx.writes, ['config/platform.json']);
+    assert.deepEqual(contentWrites(ctx), ['config/platform.json']);
   });
 
   it('removes either gateway field alone', async () => {
@@ -315,6 +318,14 @@ describe('V270 remove iHub watermark keys', () => {
     }
   });
 
+  it('writes no decisions file where no model is marked by iHub', async () => {
+    const dir = await setUp({ models: { unmarked: { id: 'unmarked' } } });
+    const ctx = makeCtx(dir);
+    await up(ctx);
+    assert.deepEqual(ctx.writes, []);
+    assert.equal(await exists(dir, DECISIONS_FILE), false);
+  });
+
   it('leaves a platform.json without the gateway setting unwritten', async () => {
     for (const platform of [
       { defaultLanguage: 'en' },
@@ -324,7 +335,7 @@ describe('V270 remove iHub watermark keys', () => {
       const dir = await setUp({ platform });
       const ctx = makeCtx(dir);
       await up(ctx);
-      assert.deepEqual(ctx.writes, []);
+      assert.deepEqual(contentWrites(ctx), []);
       assert.deepEqual(await readJson(dir, 'config/platform.json'), platform);
     }
   });
@@ -453,6 +464,32 @@ describe('V270 remove iHub watermark keys', () => {
       const decisions = await readJson(dir, DECISIONS_FILE);
       assert.equal(decisions.models['models/only.json'], 'drop');
       assert.equal('unreadable' in decisions, false);
+    });
+
+    it('a first run that had nothing to decide still marks a rerun as one', async () => {
+      const dir = await setUp({
+        platform: { provenance: { watermark: { gatewayUrl: 'https://gw/x' } } },
+        models: {
+          clean: {
+            id: 'clean',
+            contentMarking: { text: { by: 'ihub', scheme: 'vllm-gumbel' } }
+          }
+        }
+      });
+      const failing = makeCtx(dir);
+      const write = failing.writeJson;
+      failing.writeJson = async (rel, data) => {
+        if (rel === 'config/platform.json') throw new Error('disk full');
+        return write(rel, data);
+      };
+      await assert.rejects(up(failing), /disk full/);
+      assert.deepEqual(await readJson(dir, DECISIONS_FILE), { models: {} });
+      // An admin adds a current model with an image detector URL before the next start.
+      const current = legacyModel('current', { detectorUrl: IMAGE_URL });
+      for (const field of REMOVED) delete current.contentMarking.text[field];
+      await fs.writeFile(path.join(dir, 'models/current.json'), JSON.stringify(current), 'utf8');
+      await up(makeCtx(dir));
+      assert.equal(await urlOf(dir, 'current'), IMAGE_URL);
     });
 
     it('leaves the detector URL of a model written after the first run alone', async () => {
