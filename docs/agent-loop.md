@@ -478,9 +478,13 @@ Each spec carries a frozen run context (`RunContext.js`):
 (`server/services/run/events/envelope.js`):
 `{ id, chatId, type, origin, by, causedBy, generation, payload, taint, createdAt }`. `origin` is
 one of `person`, `child_report`, `webhook`, `schedule`, `handoff`, `followup` and is set by
-the server code that receives the event, never by a request body or a model: the chat POST and
-`POST /api/runs/{runId}/human-events` are the only places that make an envelope of origin
-`person`, and their request schemas drop an `origin`, `taint` or `unattended` a caller sends. An
+the server code that receives the event, never by a request body or a model. Today a steer is
+the only event built as an envelope of origin `person`: `POST /api/runs/{runId}/human-events`
+makes one to set the steer's origin, and `loop/steering.js` makes one for each queued steer it
+renders. The chat POST builds no envelope: it sets origin `person` on the turn's parameters only,
+and the chat's own message is assembled by the chat (`chat/chatTurnStart.js`) without an
+`_origin` mark. Both routes' request schemas drop an `origin`, `taint` or `unattended` a caller
+sends; `server/tests/architecture/trustRules.test.js` holds where a person envelope is made. An
 event of origin `child_report`, `webhook` or `handoff` always carries `taint: true`, a person's
 never; `generation` is 0 for a person's event and one more than its cause for any other.
 
@@ -489,13 +493,15 @@ What becomes of an event in the transcript is decided in one place,
 
 | Origin | Enters the transcript as |
 | --- | --- |
-| `person` (a chat message, a steer) | a `role: 'user'` message, marked `_origin: 'person'`; a steer adds the steer marker (`loop/steering.js`) |
+| `person` (today: a steer) | a `role: 'user'` message, marked `_origin: 'person'`, with the steer marker (`loop/steering.js`). The chat's own message is a `role: 'user'` message too, built by the chat without this module and without `_origin` |
 | every other origin | the result of the call that brought it in (`role: 'tool'`), in a data frame: fixed text in code before and after, a delimiter that is random per run, the server-set fields (origin, type, event id, taint) as attributes; inside, the steer marker is neutralised and the run's delimiter is removed. Without that call it cannot enter: it never becomes a user message |
 
 So text stored elsewhere — a report, a page, a file — that forges a frame or a steer line stays
 inside the data. Producers of the other origins (sub-agent reports, follow-ups, webhook
-triggers, handoffs) come with their features; a steer of any origin but `person` is never
-queued.
+triggers, handoffs) come with their features. A steer is queued only when its origin is
+`person`: one of any other origin, or one without an origin, is refused, the queue keeps the
+origin when a message moves to the next turn or is relayed to the worker that owns the run, and
+`steerMessage` renders nothing else.
 
 **Assembly order.** For every run, in this order: the spec and the host are checked (a spec
 without a context the service built is refused, `RUN_CONTEXT_INVALID`; an app spec whose
@@ -575,10 +581,14 @@ starts it, and keeps that answer to its end. It is removed one release after it 
 `http(s).request(` / `.get(` or `new WebSocket(` in `server/tools` and
 `server/services/run` (only through the helpers that apply `ssl.domainWhitelist`); no
 `node:vm`, `eval(` or `new Function(` on the server except `dynamicCodeAllowList.json`;
-under `server/services/run/` and `server/services/loop/` a `role: 'user'` message is built
-only in `services/run/assemble/` and `loop/steering.js`, except the loop's own fixed texts in
-`userMessageAllowList.json` (the wrap-up nudges, the findings digest prompt); and
-`markRunTainted(` is called by the tool runner alone (`trustRules.test.js`).
+anywhere on the server a `role: 'user'` message is built only in `services/run/assemble/` and
+`loop/steering.js`, except the files of `userMessageAllowList.json`, each with its reason (the
+provider adapters, the chat's and the inference API's assembly of the caller's own message, the
+scheduled task's instructions, separate model calls with their own prompt, the loop's wrap-up
+nudges); a later producer of a report, a follow-up, a webhook trigger or a handoff that builds
+one by hand fails, wherever its file lives; `personEnvelope(` is called only by the
+human-events route and `loop/steering.js`; and `markRunTainted(` is called by the tool runner
+alone (`trustRules.test.js`).
 
 ### Tool runner
 

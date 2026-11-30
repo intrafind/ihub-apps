@@ -5,8 +5,10 @@
  * How an event enters the transcript of a run (#3785): the one place that
  * decides whether text speaks with the person's voice.
  *
- * - An envelope of origin `person` (a chat message, a steer) becomes a
- *   `role: 'user'` message ({@link personMessage}).
+ * - An envelope of origin `person` becomes a `role: 'user'` message
+ *   ({@link personMessage}). Today that is a steer (`loop/steering.js`); the
+ *   chat's own message does not pass through here yet and carries no
+ *   `_origin`.
  * - Every other origin (a sub-agent's report, a follow-up, a webhook call, a
  *   handoff, a scheduled wake) enters as data: the result of the call that
  *   brought it in, wrapped in a frame ({@link frameData}). The frame's text is
@@ -22,8 +24,8 @@
  * metadata, never read back from text.
  *
  * `server/tests/architecture/trustRules.test.js` allows the construction of a
- * `role: 'user'` message under `server/services/run/` and
- * `server/services/loop/` only in this directory and in `loop/steering.js`.
+ * `role: 'user'` message anywhere on the server only in this directory, in
+ * `loop/steering.js` and in the files its allow-list names with a reason.
  *
  * @module services/run/assemble/dataFrame
  */

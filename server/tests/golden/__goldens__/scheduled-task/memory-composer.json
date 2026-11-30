@@ -759,10 +759,10 @@
         "durationMs": "<ms>",
         "execution": {
           "leaseUntil": "<ts>",
-          "token": "<id:11>"
+          "token": "<id:10>"
         },
         "finishedAt": "<ts>",
-        "id": "<id:12>",
+        "id": "<id:11>",
         "ledgerRunIds": [
           "chat-<id:3>"
         ],
@@ -787,7 +787,7 @@
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
         "status": "succeeded",
-        "taskId": "st-<id:10>",
+        "taskId": "st-<id:12>",
         "taskName": "Release watch",
         "trigger": "manual",
         "usage": {
@@ -805,7 +805,7 @@
       "maxChars": 16000,
       "platformEnabled": true,
       "updatedAt": "<ts>",
-      "updatedBy": "compose:<id:12>",
+      "updatedBy": "compose:<id:11>",
       "version": 1
     },
     "run": {
@@ -815,10 +815,10 @@
       "durationMs": "<ms>",
       "execution": {
         "leaseUntil": "<ts>",
-        "token": "<id:11>"
+        "token": "<id:10>"
       },
       "finishedAt": "<ts>",
-      "id": "<id:12>",
+      "id": "<id:11>",
       "ledgerRunIds": [
         "chat-<id:3>"
       ],
@@ -843,7 +843,7 @@
       "scheduledFor": "<ts>",
       "startedAt": "<ts>",
       "status": "succeeded",
-      "taskId": "st-<id:10>",
+      "taskId": "st-<id:12>",
       "taskName": "Release watch",
       "trigger": "manual",
       "usage": {
@@ -866,14 +866,14 @@
         "maxRuns": 0
       },
       "enabledTools": null,
-      "id": "st-<id:10>",
+      "id": "st-<id:12>",
       "instructions": "Report the state of record A-1. Run {{run_number}}.",
       "integrationScopes": null,
       "lastRun": {
         "chatId": "<id:1>",
         "durationMs": "<ms>",
         "finishedAt": "<ts>",
-        "id": "<id:12>",
+        "id": "<id:11>",
         "reason": null,
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
@@ -888,7 +888,7 @@
       "memorySummary": {
         "chars": 15,
         "updatedAt": "<ts>",
-        "updatedBy": "compose:<id:12>",
+        "updatedBy": "compose:<id:11>",
         "version": 1
       },
       "modelId": null,
@@ -920,7 +920,7 @@
         {
           "chatId": "<id:1>",
           "finishedAt": "<ts>",
-          "id": "<id:12>",
+          "id": "<id:11>",
           "status": "succeeded"
         }
       ],
@@ -947,8 +947,8 @@
       "modelId": "golden-model",
       "origin": {
         "createdVia": "scheduled-task",
-        "runId": "<id:12>",
-        "taskId": "st-<id:10>",
+        "runId": "<id:11>",
+        "taskId": "st-<id:12>",
         "taskName": "Release watch"
       },
       "ownerId": "golden-user",
@@ -1112,7 +1112,7 @@
       "src": "provider",
       "st": "ok",
       "surf": "task",
-      "task": "st-<id:10>",
+      "task": "st-<id:12>",
       "tc": 0,
       "trg": "manual",
       "ts": "<ts>",
@@ -1136,7 +1136,7 @@
       "src": "provider",
       "st": "ok",
       "surf": "task",
-      "task": "st-<id:10>",
+      "task": "st-<id:12>",
       "tc": 0,
       "trg": "manual",
       "ts": "<ts>",

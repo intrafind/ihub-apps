@@ -8,10 +8,16 @@
  *
  * `origin` says who wrote what the event carries. It is server state: the
  * code that receives the event sets it (the route, the scheduler, the
- * delegation), never a request body and never a model. The chat POST and the
- * human-events route are the only places that make an envelope of origin
- * `person` ({@link personEnvelope}); their request schemas drop any `origin`,
- * `taint` or `unattended` a caller sends.
+ * delegation), never a request body and never a model. Today a steer is the
+ * only event built as an envelope of origin `person` ({@link personEnvelope}):
+ * the human-events route makes one to set the steer's origin, and
+ * `loop/steering.js` makes one for each queued steer it renders. The chat
+ * POST builds no envelope: it sets origin `person` on the turn's parameters
+ * only (`turnRequestOf`), and the chat's own message is assembled by the chat
+ * (`chat/chatTurnStart.js`), without `_origin`. Both routes' request schemas
+ * drop any `origin`, `taint` or `unattended` a caller sends.
+ * `server/tests/architecture/trustRules.test.js` holds where a person
+ * envelope is made.
  *
  * What becomes of an envelope in the transcript is decided in one place
  * (`assemble/dataFrame.js`): only `person` becomes a `role: 'user'` message;
@@ -199,11 +205,12 @@ export function createEnvelope(fields = {}) {
 }
 
 /**
- * The envelope of what a person sent: a chat message or a steer. Only the
- * chat POST and the human-events route make one.
+ * The envelope of what a person sent: a chat message or a steer. Made only by
+ * the human-events route and by `loop/steering.js` (a steer); the chat POST
+ * does not make one yet (see the module comment).
  *
  * @param {Object} fields
- * @param {'message'|'steer'} fields.type
+ * @param {string} fields.type - `message` or `steer`; anything else throws
  * @param {string|null} [fields.chatId]
  * @param {string|null} [fields.by]
  * @param {string} [fields.text]

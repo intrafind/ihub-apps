@@ -15,8 +15,12 @@ import { jest } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
 
-const today = new Date().toISOString().slice(0, 10);
-const at = minute => `${today}T00:0${minute}:00.000Z`;
+// A fixed day in the past, asked for as a custom range: the result never
+// depends on the time of day the test runs at (a range of `today` ends now, so
+// records of today's first minutes would lie in the future just after midnight).
+const DAY = '2026-01-15';
+const RANGE = { range: 'custom', from: DAY, to: DAY };
+const at = minute => `${DAY}T00:0${minute}:00.000Z`;
 
 /** A record of a person's chat, of a scheduled run, and one written before the fields existed. */
 const RECORDS = [
@@ -81,7 +85,7 @@ const realEventLog = await import('../services/UsageEventLog.js');
 jest.unstable_mockModule('../services/UsageEventLog.js', () => ({
   ...realEventLog,
   flushQueue: async () => {},
-  readDayEvents: async day => (day === today ? RECORDS : [])
+  readDayEvents: async day => (day === DAY ? RECORDS : [])
 }));
 
 const { default: registerAdminUsageRoutes } = await import('../routes/admin/usage.js');
@@ -106,7 +110,7 @@ describe('the usage export carries where a call came from', () => {
   it('CSV: one column per field, after the columns of before; empty for an old record', async () => {
     const res = await request(app)
       .get('/api/admin/usage/export')
-      .query({ range: 'today', format: 'csv' })
+      .query({ ...RANGE, format: 'csv' })
       .expect(200);
     const { columns, rows } = parseCsv(res.text);
     expect(columns.slice(0, 3)).toEqual(['timestamp', 'type', 'surface']);
@@ -127,7 +131,7 @@ describe('the usage export carries where a call came from', () => {
   it('JSON: the records as stored, with the fields', async () => {
     const res = await request(app)
       .get('/api/admin/usage/export')
-      .query({ range: 'today', format: 'json' })
+      .query({ ...RANGE, format: 'json' })
       .expect(200);
     const body = JSON.parse(res.text);
     expect(body.events.map(e => e.orig)).toEqual(['interactive', 'scheduled', undefined]);
@@ -139,18 +143,18 @@ describe('the request log filters by origin', () => {
   it('lists the calls of one origin, with their fields', async () => {
     const res = await request(app)
       .get('/api/admin/usage/calls')
-      .query({ range: 'today', origin: 'scheduled' })
+      .query({ ...RANGE, origin: 'scheduled' })
       .expect(200);
     expect(res.body.items).toHaveLength(1);
     expect(res.body.items[0]).toMatchObject({ orig: 'scheduled', task: 'st-42', trg: 'manual' });
-    const all = await request(app).get('/api/admin/usage/calls').query({ range: 'today' });
+    const all = await request(app).get('/api/admin/usage/calls').query(RANGE);
     expect(all.body.items).toHaveLength(3);
   });
 
   it('refuses an origin it does not know with BAD_REQUEST', async () => {
     const res = await request(app)
       .get('/api/admin/usage/calls')
-      .query({ range: 'today', origin: 'robot' })
+      .query({ ...RANGE, origin: 'robot' })
       .expect(400);
     expect(res.body.code).toBe('BAD_REQUEST');
     expect(res.body.detail).toContain('Unknown origin: robot');

@@ -40,7 +40,7 @@ const call = (id, over = {}) => ({
 
 const state = {
   rangeParams: { range: '7d' },
-  filters: { user: '', app: '', model: '', surface: '', outcome: '' },
+  filters: { user: '', app: '', model: '', surface: '', outcome: '', origin: '' },
   update: jest.fn()
 };
 
@@ -109,4 +109,47 @@ test('a text filter keeps its input (and focus) when the debounced value is appl
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('shows where a call came from: the Origin column and the drawer rows', async () => {
+  fetchUsageCalls.mockResolvedValueOnce({
+    items: [
+      call('s', { surf: 'task', orig: 'scheduled', task: 'st-42', trg: 'manual' }),
+      call('o', { uid: 'old' })
+    ],
+    nextCursor: null
+  });
+  render(<RequestLog state={state} />);
+  await flush();
+  expect(screen.getByRole('columnheader', { name: 'Origin' })).toBeInTheDocument();
+  const [, scheduledRow, oldRow] = screen.getAllByRole('row');
+  expect(within(scheduledRow).getByText('scheduled')).toBeInTheDocument();
+  // A record written before the origin existed shows a dash.
+  expect(within(oldRow).getAllByText('—').length).toBeGreaterThan(0);
+
+  fireEvent.click(scheduledRow);
+  const drawer = screen.getByTestId('usage-call-drawer');
+  const rowOf = label => within(drawer).getByText(label).parentElement;
+  expect(rowOf('Scheduled task')).toHaveTextContent('st-42');
+  expect(rowOf('Started by')).toHaveTextContent('manual');
+  expect(within(drawer).getAllByText('scheduled').length).toBeGreaterThan(0);
+});
+
+test('filters by origin through the URL state, sends it to the API and clears it', async () => {
+  fetchUsageCalls.mockResolvedValue({ items: [], nextCursor: null });
+  const { rerender } = render(<RequestLog state={state} />);
+  await flush();
+  fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'scheduled' } });
+  expect(state.update).toHaveBeenCalledWith({ f_origin: 'scheduled' });
+
+  const filtered = { ...state, filters: { ...state.filters, origin: 'scheduled' } };
+  rerender(<RequestLog state={filtered} />);
+  await flush();
+  expect(fetchUsageCalls).toHaveBeenLastCalledWith(
+    expect.objectContaining({ range: '7d', origin: 'scheduled' })
+  );
+  expect(screen.getByLabelText('Origin')).toHaveValue('scheduled');
+
+  fireEvent.click(screen.getByText('Clear filters'));
+  expect(state.update).toHaveBeenLastCalledWith(expect.objectContaining({ f_origin: null }));
 });

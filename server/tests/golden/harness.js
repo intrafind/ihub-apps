@@ -128,6 +128,57 @@ export function defineCase(definition) {
  * @returns {Promise<Object>} The environment handed to a case's `script` and `run`. When the set-up
  *   fails, what was already set up is undone before the error is thrown.
  */
+/** The fields of a usage record normalised after every other part ({@link normaliseUsageAndParts}). */
+const LATE_USAGE_FIELDS = Object.freeze(['agt', 'task']);
+
+/** The parts a case returns, in the order they are normalised. */
+const CASE_PARTS = Object.freeze(['result', 'storedMessage', 'evidence', 'httpResponse']);
+
+/**
+ * A usage record split into its fields normalised in order and the run fields
+ * normalised last ({@link LATE_USAGE_FIELDS}).
+ *
+ * @param {*} entry - a usage record
+ * @returns {{early: *, late: Object}}
+ */
+function splitLateUsageFields(entry) {
+  if (!entry || typeof entry !== 'object') return { early: entry, late: {} };
+  const early = { ...entry };
+  const late = {};
+  for (const key of LATE_USAGE_FIELDS) {
+    if (key in early) {
+      late[key] = early[key];
+      delete early[key];
+    }
+  }
+  return { early, late };
+}
+
+/**
+ * The usage records and the parts of a case, normalised. The run fields of a
+ * usage record (`agt`, `task`, #3781) are normalised after the parts: an id
+ * they name first (a scheduled task's) would otherwise renumber the ids of
+ * `result` and `storedMessage`, so a field added to the usage records would
+ * change parts it is not in.
+ *
+ * @param {ReturnType<typeof import('./normalise.js').createNormaliser>} normaliser
+ * @param {Object[]} usageRecords
+ * @param {Object} parts - what the case returned
+ * @returns {Object} `usageRecords` and each part the case returned
+ */
+export function normaliseUsageAndParts(normaliser, usageRecords, parts) {
+  const usage = usageRecords.map(splitLateUsageFields);
+  const out = { usageRecords: normaliser.normalise(usage.map(({ early }) => early)) };
+  for (const key of CASE_PARTS) {
+    if (parts[key] !== undefined) out[key] = normaliser.normalise(parts[key]);
+  }
+  const late = normaliser.normalise(usage.map(({ late: fields }) => fields));
+  out.usageRecords = out.usageRecords.map((entry, i) =>
+    entry && typeof entry === 'object' ? { ...entry, ...late[i] } : entry
+  );
+  return out;
+}
+
 export async function startGoldenEnv(config = {}) {
   const restores = [];
   /** Undo everything that was set up, last first. A second call does nothing. */
@@ -391,10 +442,7 @@ export async function recordCase(goldenCase) {
         .filter(event => INTERACTION_EVENTS.has(event.type))
         .map(event => ({ type: event.type, runId: event.runId, data: event.data }))
     );
-    record.usageRecords = normaliser.normalise(usageRecords);
-    for (const key of ['result', 'storedMessage', 'evidence', 'httpResponse']) {
-      if (parts[key] !== undefined) record[key] = normaliser.normalise(parts[key]);
-    }
+    Object.assign(record, normaliseUsageAndParts(normaliser, usageRecords, parts));
     record.report = {
       note: 'For people. Not compared with the golden.',
       modelRequestBodies: model.requests.map(request =>

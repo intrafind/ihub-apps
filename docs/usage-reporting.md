@@ -66,23 +66,30 @@ The **origin** of a call says what the work was started by, next to the surface 
 | Interactive | A person's request: a chat turn (every round of its tool loop), an app turn of the Inference API (`model: "app:<id>"`), an app that an MCP client or an A2A agent calls for its user |
 | Scheduled task | Every call of a run of a scheduled task: the answer and the notes the run writes afterwards |
 
-Calls that are not part of such a run carry no origin: workflow nodes, the magic prompt, a plain
-model call of the Inference API (`model: "<model id>"`), system work. Records written before the
-origin existed have none either; they are counted and exported as before.
+A workflow carries the origin of the turn that started it: the node calls of a workflow that a chat
+turn runs are Interactive, and those of a workflow that a scheduled task's run starts are under
+Scheduled task, with that task and what started the run. Only a workflow started on its own (from
+the workflow pages or the workflow API, outside a chat turn or a scheduled run) carries no origin.
+Other calls that are not part of such a run carry none either: the magic prompt, a plain model call
+of the Inference API (`model: "<model id>"`), system work. Records written before the origin
+existed have none; they are counted and exported as before.
 
 ### Tracking mode
 
 **Tracking mode** at the top of the page (`features.usageTrackingMode` in `platform.json`) decides
 who a record names. It applies to records written from then on.
 
-| Mode | User | Conversation |
-| --- | --- | --- |
-| `pseudonymous` (default) | The conversation (each conversation counts as a user) | As is |
-| `anonymous` | `usr_…` fingerprint of the user id — one person is one user | `conv_…` fingerprint |
-| `identified` | The user id | As is |
+| Mode | User | Conversation | Scheduled task, agent |
+| --- | --- | --- | --- |
+| `pseudonymous` (default) | The conversation (each conversation counts as a user) | As is | As is |
+| `anonymous` | `usr_…` fingerprint of the user id — one person is one user | `conv_…` fingerprint | `task_…` / `agt_…` fingerprint |
+| `identified` | The user id | As is | As is |
 
-The scheduled task of a record follows the conversation: as is, and a fingerprint in `anonymous`
-mode. Fingerprints are one-way SHA-256 hashes with a server-side pepper (`contents/.usage-pepper`).
+Every run of a scheduled task has its own conversation, so in `pseudonymous` mode the plain task id
+links the runs of one task (and so of its owner) across conversations, and the scheduled task's
+admin page names its owner. Fingerprints are one-way SHA-256 hashes with a server-side pepper
+(`contents/.usage-pepper`); a task or agent fingerprint has its own prefix, so it is never read as a
+user.
 "Active users" and the user breakdown count people in `anonymous` and `identified` mode, and
 conversations in `pseudonymous` mode.
 

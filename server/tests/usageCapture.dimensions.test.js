@@ -10,8 +10,8 @@
  *   out otherwise, and a record without them is what was written before;
  * - the scopes add up: an inner scope wins for what it sets, an outer one
  *   keeps the rest; a run context says interactive, scheduled or sub-agent;
- * - the ids are fingerprints in `anonymous` tracking mode, as the
- *   conversation is;
+ * - the ids are fingerprints in `anonymous` tracking mode, with their own
+ *   prefixes (`agt_…`, `task_…`), never a user's `usr_…`;
  * - on the real run service: a person's app run is `interactive`, and a run
  *   another run started is `sub-agent`, one record per model call under the
  *   parent's user and app (the budget is counted from the same capture,
@@ -32,6 +32,7 @@ import {
   withUsageAttribution
 } from '../services/usage/usageAttribution.js';
 import { resolveRunIds } from '../services/usage/usageRecorder.js';
+import { fingerprint, fingerprintRunId } from '../services/UserFingerprint.js';
 import { RunService, appRunSpec } from '../services/run/RunService.js';
 import { HeadlessHost } from '../services/run/hosts/HeadlessHost.js';
 import { childRunContext, withToolGrant } from '../services/run/RunContext.js';
@@ -130,7 +131,11 @@ describe('the attribution scope', () => {
 });
 
 describe('the ids in the tracking modes', () => {
-  const deps = { fingerprint: async value => `fp(${value})`, fingerprintConversation: null };
+  const deps = {
+    fingerprint: async value => `usr_fp(${value})`,
+    fingerprintConversation: null,
+    fingerprintRunId: async (kind, value) => `${kind}_fp(${value})`
+  };
 
   it('are kept as they are in identified and pseudonymous mode', async () => {
     for (const mode of ['identified', 'pseudonymous']) {
@@ -145,14 +150,27 @@ describe('the ids in the tracking modes', () => {
     assert.deepEqual(
       await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode: 'anonymous' }, deps),
       {
-        agentId: 'fp(agent:a-1)',
-        taskId: 'fp(task:st-1)'
+        agentId: 'agent_fp(a-1)',
+        taskId: 'task_fp(st-1)'
       }
     );
     assert.deepEqual(await resolveRunIds({ mode: 'anonymous' }, deps), {
       agentId: null,
       taskId: null
     });
+  });
+
+  it('have their own prefixes, never read as a user or a conversation', async () => {
+    const ids = await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode: 'anonymous' });
+    assert.match(ids.agentId, /^agt_[0-9a-f]{16}$/);
+    assert.match(ids.taskId, /^task_[0-9a-f]{16}$/);
+    assert.notEqual(
+      (await fingerprintRunId('task', 'u-same')).slice(5),
+      (await fingerprint('u-same')).slice(4),
+      'the same string as a user and as a task gives two fingerprints'
+    );
+    assert.equal(await fingerprintRunId('task', 'st-1'), ids.taskId, 'deterministic');
+    await assert.rejects(fingerprintRunId('user', 'x'), TypeError);
   });
 });
 

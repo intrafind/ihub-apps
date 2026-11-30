@@ -470,5 +470,8 @@ surface it ran on, so the calls of scheduled tasks can be told apart from what p
   the JSON export carries the same fields. Records written before the upgrade export as before,
   with these cells empty.
 - Interactive covers chat turns, app turns of the Inference API and apps that MCP clients or A2A
-  agents call; workflows, the magic prompt and plain model calls of the API carry no origin.
-- In `anonymous` tracking mode the scheduled task is a one-way fingerprint, like the conversation.
+  agents call. A workflow carries the origin of the chat turn or the scheduled run that started
+  it; only a workflow started on its own, the magic prompt and plain model calls of the API carry
+  no origin.
+- In `anonymous` tracking mode the scheduled task is a one-way fingerprint (`task_…`), never read
+  as a user's `usr_…`. In the default `pseudonymous` mode it is kept as it is.

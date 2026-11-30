@@ -169,6 +169,7 @@ describe('transcription turn', () => {
       const stop = observeEmittedEnvelopes(envelope => envelopes.push(envelope));
       try {
         const routed = await steerRun(turn.runId, {
+          origin: 'person',
           id: 'later',
           mode: 'afterwards',
           message: 'Summarise it',
