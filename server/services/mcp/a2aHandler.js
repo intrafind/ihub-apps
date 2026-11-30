@@ -695,6 +695,8 @@ async function runTaskTraced({
         user,
         language,
         runId: `a2a-${task.id}`,
+        // The caller of the run and the origin of its audited refusals.
+        origin: 'a2a',
         ...(inbound?.chatId ? { chatId: inbound.chatId } : {}),
         timeoutMs: A2A_MODEL_TIMEOUT_MS,
         maxWallClockMs: A2A_TASK_WALL_CLOCK_MS,
