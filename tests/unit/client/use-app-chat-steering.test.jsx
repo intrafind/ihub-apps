@@ -1190,3 +1190,112 @@ test('a followed next turn that ended before its stream attached settles on the 
     jest.useRealTimers();
   }
 });
+
+/** Send a message of the person's own, as a new turn. */
+function sendOwnMessage(result, content = 'And a chart') {
+  act(() => {
+    result.current.sendMessage({
+      displayMessage: { content },
+      apiMessage: { content },
+      params: {}
+    });
+  });
+}
+
+test('a message sent before the hold ends cancels the re-attach to the next turn', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    sendOwnMessage(result);
+    const ownStream = mockSignals.at(-1);
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(mockOpenCalls.some(url => url.includes('resumeRun='))).toBe(false);
+    expect(ownStream.aborted).toBe(false);
+    expect(result.current.messages.some(m => m.content === 'And a chart')).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a message sent while the next turn waits on its ledger cancels the re-attach', async () => {
+  jest.useFakeTimers();
+  const { fetchWithAuthRetry } = require('../../../client/src/shared/utils/openSseStream');
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    let answerLedger;
+    fetchWithAuthRetry.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answerLedger = () => resolve({ ok: false, status: 404, json: async () => ({}) });
+        })
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(answerLedger).toBeDefined();
+    sendOwnMessage(result);
+    const ownStream = mockSignals.at(-1);
+    await act(async () => {
+      answerLedger();
+    });
+    await flush();
+    expect(mockOpenCalls.some(url => url.includes('resumeRun='))).toBe(false);
+    expect(ownStream.aborted).toBe(false);
+    expect(result.current.processing).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the read that checks a followed next turn does not detach a turn sent while it was out', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(TURN_END_HOLD_MS + 1000);
+    });
+    await flush();
+    expect(mockOpenCalls.at(-1)).toContain('resumeRun=chat-run-2');
+    let answerRead;
+    fetchChat.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answerRead = resolve;
+        })
+    );
+    await act(async () => {
+      mockEmitters.at(-1)('stream/connected', frame('chat-1', 'stream/connected', {}));
+    });
+    expect(answerRead).toBeDefined();
+    sendOwnMessage(result);
+    const ownStream = mockSignals.at(-1);
+    // The followed turn is over by the time the read comes back.
+    await act(async () => {
+      answerRead({ chat: { status: 'active' }, messages: [] });
+    });
+    await flush();
+    expect(ownStream.aborted).toBe(false);
+    expect(result.current.processing).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
