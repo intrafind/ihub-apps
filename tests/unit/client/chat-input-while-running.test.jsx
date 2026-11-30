@@ -293,6 +293,55 @@ describe('the composer while iHub is working', () => {
     expect(textbox()).toHaveAccessibleDescription('Answer the question above first');
   });
 
+  test('paused for a question (not processing), the field stays focusable and read-only; Send stays off', () => {
+    const running = whileRunning({ blockedReason: 'question', ready: false });
+    render(<Composer initial="My draft" clarificationPending whileRunning={running} />);
+    const field = textbox();
+    expect(field).not.toBeDisabled();
+    expect(field).toHaveAttribute('readonly');
+    expect(field).toHaveAttribute('aria-disabled', 'true');
+    expect(field).toHaveAccessibleDescription('Answer the question above first');
+    field.focus();
+    expect(field).toHaveFocus();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(running.onSteer).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
+  test('with a question above, the draft cannot be cleared', () => {
+    const { rerender } = render(
+      <Composer
+        initial="My draft"
+        isProcessing
+        whileRunning={whileRunning({ blockedReason: 'question' })}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Clear input' })).toBeNull();
+    rerender(<Composer initial="My draft" isProcessing whileRunning={whileRunning()} />);
+    expect(screen.getByRole('button', { name: 'Clear input' })).toBeInTheDocument();
+  });
+
+  test('the send menu closing with the composer disabled puts the focus on Stop', () => {
+    jest.useFakeTimers();
+    try {
+      const running = whileRunning();
+      const { rerender } = render(
+        <Composer initial="Then a summary" isProcessing whileRunning={running} />
+      );
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More ways to send' }), {
+        key: 'ArrowDown'
+      });
+      act(() => jest.runOnlyPendingTimers());
+      expect(screen.getByRole('menuitem', { name: /Send after this answer/ })).toHaveFocus();
+      rerender(<Composer initial="Then a summary" isProcessing disabled whileRunning={running} />);
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(textbox()).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Stop answer' })).toHaveFocus();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('Send waits while the run has not started and while 20 messages wait', () => {
     const { rerender } = render(
       <Composer initial="x" isProcessing whileRunning={whileRunning({ ready: false })} />
