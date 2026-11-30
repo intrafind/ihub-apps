@@ -154,6 +154,8 @@ An answer a person waits for (a chat, or an app called through the [OpenAI-compa
 - the chat says why: it stopped at the time limit for an answer, with the number of minutes;
 - **Continue** under the latest such answer sends a new message (“Continue”) that picks it up; it is a normal message and gets a time limit of its own.
 
+An app called through the API gets what it wrote as an answer cut short (`finish_reason: "length"` on `/chat/completions`, `status: "incomplete"` on `/responses`), marked `ihub_stop_reason: "time_limit"`; see [Models and apps](openai-compatible-api.md#models-and-apps-the-model-field).
+
 A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWallClockMinutes`, whichever is lower (30 minutes by default); it ends as a failed run, as before.
 
 `runs.interactive.maxToolRounds` (50) is how many tool rounds one answer may take; the last one is a final answer without tools.
