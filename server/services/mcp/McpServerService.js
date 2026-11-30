@@ -536,6 +536,19 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
             return toolErrorResult(ACCESS_DENIED_TOOL);
           }
           const run = resolved.context;
+          // A tool the caller may no longer use is refused (and audited) before
+          // anyone is asked to approve it.
+          try {
+            await toolRunner.checkGrant(tool.id, tool, run, 'mcp');
+          } catch (err) {
+            if (
+              err instanceof ToolCallRefusedError &&
+              err.code === TOOL_REFUSAL_CODES.NOT_GRANTED
+            ) {
+              return toolErrorResult(ACCESS_DENIED_TOOL);
+            }
+            throw err;
+          }
           // A gated tool waits for a person's approval, asked through the client.
           // Once the person approved, the runner runs the call as the caller's
           // own act; any other call the policy gates is refused by the runner.
