@@ -566,7 +566,7 @@ export function ProvenanceSettingsForm({
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {t(
                   'admin.euAiAct.settings.detectionIntro',
-                  'How iHub decides whether a text carries the watermark, for the model images it asks itself. Where an iFinder Model Gateway detects (models whose chat goes through it), the gateway uses its own thresholds; only the time limit applies there too. Leave a field empty to use its default.'
+                  'How iHub decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.'
                 )}
               </p>
               {gatewayActive && (
@@ -576,7 +576,7 @@ export function ProvenanceSettingsForm({
                 >
                   {t(
                     'admin.euAiAct.settings.detectionGatewayNote',
-                    'The chat of at least one model goes through an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.'
+                    'At least one model is detected by an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.'
                   )}
                 </p>
               )}

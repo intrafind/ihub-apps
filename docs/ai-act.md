@@ -256,7 +256,8 @@ master switch, these cards:
   image, or the iFinder Model Gateway its chat goes through), test connection and self-test (about 400 tokens).
   The last self-test result is kept per model; when the model's detection route changes, it shows as outdated
   until run again. An optional detector URL is edited in the model editor. *Detection thresholds* holds alpha,
-  the minimum of scored tokens and the detector time limit; they do not apply to models a gateway decides for.
+  the minimum of scored tokens and the detector time limit. Alpha and the minimum do not apply to models detected
+  by a gateway; the time limit does, with at least 40 s for a gateway.
 - **Provenance settings.** The records and checking-outputs settings of the table above as a form, with defaults and units next to each
   field. The save validates on the client and the server with the same bounds and merges into `platform.json`,
   so keys the form does not own are kept. Lowering the retention (records older than the new limit are deleted

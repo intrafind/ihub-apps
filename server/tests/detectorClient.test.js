@@ -447,7 +447,8 @@ describe.each(CONTRACTS)('%s: shared rules', (_name, mockOf, call) => {
       // A success, a refused key, a secret query parameter and a timeout.
       await call();
       await call({ apiKey: 'wrong-key-000000' }).catch(() => {});
-      await call({ url: `${base}?api_key=query-secret-999` }).catch(() => {});
+      // Answered, so the success log line with the (redacted) URL is written too.
+      await expect(call({ url: `${base}?api_key=query-secret-999` })).resolves.toBeDefined();
       mockOf().setMode('slow');
       await call({ timeoutMs: 200 }).catch(() => {});
     } finally {

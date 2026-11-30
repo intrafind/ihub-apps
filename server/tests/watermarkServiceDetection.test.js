@@ -564,6 +564,21 @@ describe('modelDetectorApiKey', () => {
     expect(await modelDetectorApiKey(null)).toBeNull();
   });
 
+  test('no key once the model moved to another origin after the detector list was built', async () => {
+    configure({ models: [imageModel()] });
+    const detector = detectorConfigOf(imageModel());
+    // The admin moves the model to another host while the request waits.
+    configure({ models: [imageModel({ url: 'https://gpu-09.example/v1/chat/completions' })] });
+    expect(await modelDetectorApiKey(detector)).toBeNull();
+  });
+
+  test('two models on one provider without own keys share one key source', () => {
+    const a = detectorConfigOf(gatewayModel({ id: 'a', apiKey: null, providerId: 'ifinder-gw' }));
+    const b = detectorConfigOf(gatewayModel({ id: 'b', apiKey: null, providerId: 'ifinder-gw' }));
+    expect(a.keySource).toBe(b.keySource);
+    expect(a.keySource).toBe('provider:ifinder-gw');
+  });
+
   test('a disabled model still sends its key (test before enabling)', async () => {
     const disabled = { ...imageModel(), enabled: false };
     configure({ models: [disabled] });

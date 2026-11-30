@@ -78,7 +78,7 @@ export async function startMockModelGateway({ apiKey, prefix = '', server: tlsSe
         res.writeHead(307, { Location: redirectTo || '/elsewhere' });
         return res.end();
       }
-      if (req.url !== detectPath) {
+      if (req.url.split('?')[0] !== detectPath) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'Not Found' }));
       }

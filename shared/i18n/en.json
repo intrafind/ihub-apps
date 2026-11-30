@@ -8893,7 +8893,8 @@
         "unauthorized": "The detector rejected the model's API key.",
         "contract": "The detector answered, but not in the expected format.",
         "ok": "The detector answered in {{ms}} ms.",
-        "running": "Testing the connection…"
+        "running": "Testing the connection…",
+        "unauthorizedNoKey": "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
       },
       "detector": {
         "url": "Detector URL",
@@ -8990,7 +8991,11 @@
           "selfTestStale": "{{model}}: the detection route changed since the last self-test. Run it again.",
           "selfTestNever": "{{model}}: the self-test has not been run.",
           "detectorNotSet": "{{model}}: no detector URL. Verify cannot detect the watermark and the self-test cannot run.",
-          "detectorNotChecked": "{{model}}: the detection endpoint could not be checked."
+          "detectorNotChecked": "{{model}}: the detection endpoint could not be checked.",
+          "detectorSlow": "{{model}}: the detector did not answer within the 3 s of this check. Test the connection to wait longer.",
+          "detectorUnauthorizedNoKey": "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host.",
+          "selfTestUnreachable": "{{model}}: the last self-test failed: the detector did not answer.",
+          "selfTestNotApplied": "{{model}}: the last self-test failed: iHub did not request a watermark for the sample text."
         }
       },
       "level": {
@@ -9021,8 +9026,8 @@
         "readC2pa": "Read C2PA marks of images",
         "readC2paHelp": "Reads the provider mark (C2PA manifest) of generated and uploaded images. Default: on.",
         "detection": "Detection thresholds",
-        "detectionIntro": "How iHub decides whether a text carries the watermark, for the model images it asks itself. Where an iFinder Model Gateway detects (models whose chat goes through it), the gateway uses its own thresholds; only the time limit applies there too. Leave a field empty to use its default.",
-        "detectionGatewayNote": "The chat of at least one model goes through an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.",
+        "detectionIntro": "How iHub decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.",
+        "detectionGatewayNote": "At least one model is detected by an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.",
         "alpha": "False-positive limit",
         "alphaHelp": "The chance that a text is wrongly called \"consistent with our watermark\". Smaller is stricter. Between 0 and 1, for example 0.0001.",
         "minTokens": "Shortest text that can be judged",

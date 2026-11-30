@@ -492,7 +492,9 @@ iHub product counters & gauges:
   `unavailable`, `not_configured`), every check of a text that reached detection, also one
   with no detector configured. A rise of `unavailable` with route `none` means every
   detector failed; the detector calls themselves are `ihub.outbound.request.duration` with kind
-  `watermark`. Never the text, a key or a model
+  `watermark`. The route is the one whose verdict was kept: when the image answered "not
+  detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
+  text, a key or a model
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in

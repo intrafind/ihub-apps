@@ -9400,7 +9400,8 @@
         "unauthorized": "Der Detektor hat den API-Schlüssel des Modells abgelehnt.",
         "contract": "Der Detektor hat geantwortet, aber nicht im erwarteten Format.",
         "ok": "Der Detektor hat in {{ms}} ms geantwortet.",
-        "running": "Verbindung wird getestet…"
+        "running": "Verbindung wird getestet…",
+        "unauthorizedNoKey": "Der Detektor verlangt eine Anmeldung, aber iHub sendet den API-Schlüssel des Modells nur an den Host der Modell-URL."
       },
       "detector": {
         "url": "Detektor-URL",
@@ -9497,7 +9498,11 @@
           "selfTestStale": "{{model}}: Der Erkennungsweg hat sich seit dem letzten Selbsttest geändert. Führen Sie ihn erneut aus.",
           "selfTestNever": "{{model}}: Der Selbsttest wurde noch nicht ausgeführt.",
           "detectorNotSet": "{{model}}: keine Detektor-URL. „Prüfen“ kann das Wasserzeichen nicht erkennen und der Selbsttest kann nicht laufen.",
-          "detectorNotChecked": "{{model}}: Der Erkennungsendpunkt konnte nicht geprüft werden."
+          "detectorNotChecked": "{{model}}: Der Erkennungsendpunkt konnte nicht geprüft werden.",
+          "detectorSlow": "{{model}}: Der Detektor hat innerhalb der 3 s dieser Prüfung nicht geantwortet. Testen Sie die Verbindung, um länger zu warten.",
+          "detectorUnauthorizedNoKey": "{{model}}: Der Detektor verlangt eine Anmeldung, aber iHub sendet den API-Schlüssel des Modells nur an den Host der Modell-URL.",
+          "selfTestUnreachable": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen: Der Detektor hat nicht geantwortet.",
+          "selfTestNotApplied": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen: iHub hat für den Beispieltext kein Wasserzeichen angefordert."
         }
       },
       "level": {
@@ -9528,8 +9533,8 @@
         "readC2pa": "C2PA-Kennzeichen von Bildern lesen",
         "readC2paHelp": "Liest das Anbieter-Kennzeichen (C2PA-Manifest) erzeugter und hochgeladener Bilder. Standard: an.",
         "detection": "Schwellen der Erkennung",
-        "detectionIntro": "Wie iHub entscheidet, ob ein Text das Wasserzeichen trägt, für die Modell-Images, die iHub selbst fragt. Wo ein iFinder Model Gateway erkennt (bei Modellen, deren Chat über das Gateway läuft), verwendet das Gateway seine eigenen Schwellen; dort gilt von diesen Feldern nur das Zeitlimit. Ein leeres Feld verwendet den Standardwert.",
-        "detectionGatewayNote": "Der Chat mindestens eines Modells läuft über ein iFinder Model Gateway. Für diese Modelle entscheidet das Gateway; die Fehlalarmgrenze und der kürzeste Text gelten für sie nicht.",
+        "detectionIntro": "Wie iHub entscheidet, ob ein Text das Wasserzeichen trägt, für die Modelle, die an ihrem Image erkannt werden. Für Modelle, die ein iFinder Model Gateway erkennt, gelten dessen eigene Schwellen; nur das Zeitlimit gilt auch dort, mit mindestens 40 s. Lassen Sie ein Feld leer, um den Standardwert zu verwenden.",
+        "detectionGatewayNote": "Mindestens ein Modell wird von einem iFinder Model Gateway erkannt. Für diese Modelle entscheidet das Gateway, daher gelten die Fehlalarmgrenze und der kürzeste Text für sie nicht.",
         "alpha": "Grenze für Fehlalarme",
         "alphaHelp": "Die Wahrscheinlichkeit, dass ein Text fälschlich als \"mit unserem Wasserzeichen vereinbar\" gilt. Kleiner ist strenger. Zwischen 0 und 1, zum Beispiel 0.0001.",
         "minTokens": "Kürzester beurteilbarer Text",

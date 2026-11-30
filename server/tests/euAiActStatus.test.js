@@ -241,7 +241,9 @@ describe('model checks', () => {
       [{ urlPolicy: { ok: false, reason: 'no http' } }, 'error', 'detectorUrlRefused'],
       [{ probe: undefined }, 'warn', 'detectorNotChecked'],
       [{ probe: { reachable: false, error: 'not_configured' } }, 'warn', 'detectorNotChecked'],
-      [{ probe: { reachable: false, error: 'timeout' } }, 'error', 'detectorUnreachable'],
+      [{ probe: { reachable: false, error: 'network' } }, 'error', 'detectorUnreachable'],
+      // The page's probe waits 3 s; a slower detector is not shown as dead.
+      [{ probe: { reachable: false, error: 'timeout' } }, 'warn', 'detectorSlow'],
       [{ probe: { reachable: true, authenticated: false } }, 'error', 'detectorUnauthorized'],
       [
         { probe: { reachable: true, authenticated: true, contractValid: false } },
@@ -257,13 +259,42 @@ describe('model checks', () => {
     }
     expect(run({ urlPolicy: { ok: false, reason: 'no http' } }).params.reason).toBe('no http');
     expect(
-      run({ probe: { reachable: false, error: 'timeout', checkedAt: 't' } }).params
-    ).toMatchObject({ reason: 'timeout', checkedAt: 't' });
+      run({ probe: { reachable: false, error: 'refused', checkedAt: 't' } }).params
+    ).toMatchObject({ reason: 'refused', checkedAt: 't' });
     // An unreachable detector without a reason is a network problem.
     expect(run({ probe: { reachable: false } }).params.reason).toBe('network');
     expect(run({ probe: { reachable: true, authenticated: false } }).message).toContain(
       "model's API key"
     );
+    // A detector on another host gets no key: it cannot have rejected one.
+    const elsewhere = ihubModel({ detectorUrl: 'https://detector.elsewhere.example/detect' });
+    expect(
+      find(
+        modelChecks(elsewhere, context({ probe: { reachable: true, authenticated: false } })),
+        'model.watermark.detector'
+      )
+    ).toMatchObject({
+      level: 'error',
+      messageKey: 'admin.euAiAct.checks.watermark.detectorUnauthorizedNoKey'
+    });
+  });
+
+  test('a failed self-test names what failed', () => {
+    const run = diagnosis =>
+      find(
+        modelChecks(ihubModel(), context({ selfTest: { state: 'failed', diagnosis } })),
+        'model.watermark.selftest'
+      );
+    expect(run('no_watermark_found').messageKey).toBe(
+      'admin.euAiAct.checks.watermark.selfTestFailed'
+    );
+    expect(run('detector_unreachable').messageKey).toBe(
+      'admin.euAiAct.checks.watermark.selfTestUnreachable'
+    );
+    expect(run('not_applied').messageKey).toBe('admin.euAiAct.checks.watermark.selfTestNotApplied');
+    for (const diagnosis of ['no_watermark_found', 'detector_unreachable', 'not_applied']) {
+      expect(run(diagnosis).level).toBe('error');
+    }
   });
 
   test('without a detection endpoint: a hint, and only a recorded failure is reported', () => {
@@ -386,19 +417,25 @@ describe('self-test store', () => {
     expect(
       selfTestSummary(stored.img, { ...imageRoute, url: 'https://gpu-03.example/x' }).state
     ).toBe('stale');
-    // Gateway tested, then moved to an image route with the same URL text: still another route.
-    expect(selfTestSummary({ ...stored.img, detector: gatewayRoute }, imageRoute).state).toBe(
-      'stale'
-    );
+    // Same URL, another route: only the api differs, and that alone makes it stale.
+    expect(
+      selfTestSummary({ ...stored.img, detector: gatewayRoute }, { ...gatewayRoute, api: 'model' })
+        .state
+    ).toBe('stale');
   });
 
-  test('an inconclusive result ages too; a failure stays a failure', async () => {
+  test('every result ages with a route change, a failure too; on its route it stays', async () => {
     await recordSelfTest('short', { diagnosis: 'too_short' }, { detector: imageRoute });
     await recordSelfTest('bad', { diagnosis: 'no_watermark_found' }, { detector: imageRoute });
     const stored = await readSelfTests();
     expect(selfTestSummary(stored.short, imageRoute).state).toBe('inconclusive');
     expect(selfTestSummary(stored.short, gatewayRoute).state).toBe('stale');
-    expect(selfTestSummary(stored.bad, gatewayRoute).state).toBe('failed');
+    expect(selfTestSummary(stored.bad, imageRoute).state).toBe('failed');
+    // A failure on the image says nothing about the gateway; its diagnosis is kept.
+    expect(selfTestSummary(stored.bad, gatewayRoute)).toMatchObject({
+      state: 'stale',
+      diagnosis: 'no_watermark_found'
+    });
   });
 
   test('without a route on either side nothing ages; no entry is never', async () => {

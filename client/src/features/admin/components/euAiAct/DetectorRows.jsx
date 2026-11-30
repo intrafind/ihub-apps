@@ -137,7 +137,7 @@ function selfTestStateLabel(t, state) {
   }
 }
 
-function describeConnection(result, t) {
+function describeConnection(result, t, sendsModelKey = true) {
   if (!result.reachable) {
     return {
       level: 'error',
@@ -149,7 +149,13 @@ function describeConnection(result, t) {
   if (!result.authenticated) {
     return {
       level: 'error',
-      text: t('admin.euAiAct.test.unauthorized', "The detector rejected the model's API key.")
+      // No key goes to a detector on another host than the model: then none was rejected.
+      text: sendsModelKey
+        ? t('admin.euAiAct.test.unauthorized', "The detector rejected the model's API key.")
+        : t(
+            'admin.euAiAct.test.unauthorizedNoKey',
+            "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+          )
     };
   }
   if (!result.contractValid) {
@@ -234,7 +240,11 @@ function DetectorRow({ detector, modelStatus, onChanged }) {
         <button
           type="button"
           disabled={Boolean(busy) || paused}
-          onClick={() => run('test', testWatermarkDetector, describeConnection)}
+          onClick={() =>
+            run('test', testWatermarkDetector, (result, tr) =>
+              describeConnection(result, tr, detector.sendsModelKey !== false)
+            )
+          }
           className={BUTTON_SECONDARY}
         >
           {t('admin.euAiAct.detector.test', 'Test connection')}

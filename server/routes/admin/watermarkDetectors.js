@@ -74,8 +74,10 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *     summary: Test the connection to a model's detector
    *     description: >-
    *       Calls the model's detection endpoint (its if-vllm image, or the Model Gateway its
-   *       chat goes through) with a fixed sentence and the model's API key, so URL, TLS, key
-   *       and response contract are checked. "Not reachable" is a result, not an error.
+   *       chat goes through) with a fixed sentence, so URL, TLS, authentication and response
+   *       contract are checked. The model's API key goes along only when the endpoint is on
+   *       the model URL's origin; a `detectorUrl` elsewhere is called without it. "Not
+   *       reachable" is a result, not an error.
    *     tags: [Admin - Watermark]
    *     responses:
    *       200: { description: "`{ reachable, authenticated, contractValid, latencyMs, error? }`" }

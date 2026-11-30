@@ -79,9 +79,10 @@ export async function readSelfTests() {
 }
 
 /**
- * The state of a model's last test. A passed test is stale after the detection
- * route or its address changed (an entry without `detector` cannot tell and is
- * not aged by it).
+ * The state of a model's last test. A test is stale after the detection route or
+ * its address changed, a failed one too: it says nothing about the new route (an
+ * entry without `detector` cannot tell and is not aged by it). The diagnosis is
+ * kept.
  *
  * @param {Object|undefined} entry
  * @param {{api: string, url: string|null}|null} [detector] - The current route
@@ -92,7 +93,7 @@ export function selfTestSummary(entry, detector = null) {
     Boolean(entry.detector && detector) &&
     (entry.detector.api !== detector.api ||
       (entry.detector.url ?? null) !== (detector.url ?? null));
-  const stale = entry.state !== SELF_TEST_STATE.FAILED && routeChanged;
+  const stale = routeChanged;
   return {
     state: stale ? SELF_TEST_STATE.STALE : entry.state,
     at: entry.at,

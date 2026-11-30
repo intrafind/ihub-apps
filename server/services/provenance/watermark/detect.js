@@ -30,7 +30,7 @@
 import { isEuAiActEnabled } from '../../euAiAct/conformity.js';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { resolveModelApiKey } from '../../../utils.js';
+import { inspectModelApiKey } from '../../../utils.js';
 import { recordWatermarkDetection } from '../../../telemetry/metrics.js';
 import { callGatewayDetector, callModelDetector } from './DetectorClient.js';
 import { watermarkSettings } from './watermarkSettings.js';
@@ -122,13 +122,17 @@ function sameOrigin(a, b) {
 }
 
 /**
- * What the API key a detector gets depends on: a model's own key, or the
- * provider entry it shares with other models. Detectors are asked once per
- * route and key source.
+ * Where the API key a detector gets comes from, as the key resolution picks it:
+ * the model's own key, its provider entry's, or an environment variable (also a
+ * model-specific one). Detectors are asked once per route and key source. No
+ * key value is part of it.
  */
 function keySourceOf(model) {
-  if (model.apiKey) return `model:${model.id}`;
-  return `provider:${model.providerId || model.provider || ''}`;
+  const key = inspectModelApiKey(model, { quiet: true });
+  if (key.source === 'model') return `model:${model.id}`;
+  if (key.source === 'env') return `env:${key.envVar || ''}`;
+  // The provider entry's key, or none at all: the same for every model of the provider.
+  return `provider:${key.providerId || model.providerId || model.provider || ''}`;
 }
 
 /**
@@ -402,16 +406,22 @@ function logUnavailable(api, error) {
 }
 
 /**
- * The API key a detection endpoint gets: the model's own, and only on the model
- * URL's origin ({@link detectorConfigOf}). A disabled model counts too: an admin
- * tests and self-tests a model before enabling it.
+ * The API key a detection endpoint gets: the model's own, and only on the origin
+ * of the model's URL as it is when the request starts ({@link detectorConfigOf}).
+ * A disabled model counts too: an admin tests and self-tests a model before
+ * enabling it.
  *
  * @param {Object} detector - {@link detectorConfigOf}
  * @returns {Promise<string|null>}
  */
 export async function modelDetectorApiKey(detector) {
   if (!detector?.sendModelKey) return null;
-  return (await resolveModelApiKey(detector.modelId, { includeDisabled: true })).apiKey;
+  // Read the model again: its URL may have changed since the detector list was
+  // built, and the key goes only to the origin the model uses now.
+  const models = configCache.getModels(true)?.data || [];
+  const model = models.find(item => item.id === detector.modelId);
+  if (!model || !sameOrigin(detector.detectorUrl, model.url)) return null;
+  return inspectModelApiKey(model, { quiet: true }).apiKey;
 }
 
 /**

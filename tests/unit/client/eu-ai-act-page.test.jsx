@@ -207,6 +207,13 @@ describe('TextWatermarkCard', () => {
     expect(mockApi.fetchWatermarkDetectors).toHaveBeenCalledTimes(2);
   });
 
+  test('a load error of the detectors keeps the thresholds form', async () => {
+    mockApi.fetchWatermarkDetectors.mockRejectedValueOnce(new Error('boom'));
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    expect(await screen.findByText('Could not load the detectors')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Detection thresholds' })).toBeInTheDocument();
+  });
+
   test('each row shows its route: the model image or the Model Gateway its chat goes through', async () => {
     mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE, GATEWAY] });
     renderInRouter(<TextWatermarkCard statusModels={[]} />);
@@ -300,6 +307,23 @@ describe('TextWatermarkCard', () => {
       await screen.findByText("The detector rejected the model's API key.")
     ).toBeInTheDocument();
     expect(mockApi.testWatermarkDetector).toHaveBeenCalledWith('vl');
+  });
+
+  test('test connection: a detector on another host was sent no key, and says so', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({
+      items: [{ ...IMAGE, sendsModelKey: false }]
+    });
+    mockApi.testWatermarkDetector.mockResolvedValue({
+      reachable: true,
+      authenticated: false,
+      contractValid: false,
+      latencyMs: 12
+    });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    expect(await screen.findByText(/only to the model URL's own host/)).toBeInTheDocument();
+    expect(screen.queryByText("The detector rejected the model's API key.")).toBeNull();
   });
 });
 

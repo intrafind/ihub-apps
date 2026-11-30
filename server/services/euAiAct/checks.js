@@ -250,6 +250,22 @@ export function modelChecks(model, { probe, urlPolicy, selfTest, providerDeclare
   return out;
 }
 
+/** The text of a failed self-test, by its recorded diagnosis. */
+const SELF_TEST_FAILURE_TEXTS = {
+  detector_unreachable: [
+    'watermark.selfTestUnreachable',
+    '{{model}}: the last self-test failed: the detector did not answer.'
+  ],
+  not_applied: [
+    'watermark.selfTestNotApplied',
+    '{{model}}: the last self-test failed: iHub did not request a watermark for the sample text.'
+  ],
+  default: [
+    'watermark.selfTestFailed',
+    '{{model}}: the last self-test failed: the watermark was not found in the sample text.'
+  ]
+};
+
 /**
  * The watermark chain of a model marked by iHub: its detection endpoint and the
  * last self-test.
@@ -266,14 +282,13 @@ function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
   const stId = 'model.watermark.selftest';
   const stFix = { href: '/admin/eu-ai-act#text-watermark', labelKey: `${FIX}.runSelfTest` };
   const stBase = { ...base, fix: stFix, params };
-  const selfTestFailed = () =>
-    check(
-      stId,
-      LEVEL.ERROR,
-      'watermark.selfTestFailed',
-      '{{model}}: the last self-test failed: the watermark was not found in the sample text.',
-      stBase
-    );
+  const selfTestFailed = () => {
+    // Name what failed: a detector that did not answer or a mark that was not
+    // requested is no "watermark not found".
+    const [key, text] =
+      SELF_TEST_FAILURE_TEXTS[selfTest?.diagnosis] || SELF_TEST_FAILURE_TEXTS.default;
+    return check(stId, LEVEL.ERROR, key, text, stBase);
+  };
 
   if (!detector.detectorUrl) {
     // The output is still watermarked; only "is this text ours?" cannot detect
@@ -314,6 +329,18 @@ function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
         { ...base, params }
       )
     );
+  } else if (probe.error === 'timeout') {
+    // The page's probe waits 3 s; a gateway that waits for its own detectors may
+    // need longer. Not answering in time is no proof of a dead detector.
+    out.push(
+      check(
+        detectorId,
+        LEVEL.WARN,
+        'watermark.detectorSlow',
+        '{{model}}: the detector did not answer within the 3 s of this check. Test the connection to wait longer.',
+        { ...base, params: { ...params, checkedAt: probe.checkedAt } }
+      )
+    );
   } else if (!probe.reachable) {
     out.push(
       check(
@@ -332,8 +359,15 @@ function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
       check(
         detectorId,
         LEVEL.ERROR,
-        'watermark.detectorUnauthorized',
-        "{{model}}: the detector rejected the model's API key.",
+        ...(detector.sendModelKey
+          ? [
+              'watermark.detectorUnauthorized',
+              "{{model}}: the detector rejected the model's API key."
+            ]
+          : [
+              'watermark.detectorUnauthorizedNoKey',
+              "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+            ]),
         { ...base, params }
       )
     );

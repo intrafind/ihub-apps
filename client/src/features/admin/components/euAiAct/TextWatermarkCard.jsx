@@ -58,43 +58,42 @@ export default function TextWatermarkCard({ statusModels, onChanged }) {
         'The text watermark of vLLM models: the vLLM server holds the key and marks every answer. Here you check that the watermark is found again, and how strict the decision is.'
       )}
     >
-      {error && !detectors ? (
-        <AdminLoadError
-          framed={false}
-          message={error}
-          title={t('admin.euAiAct.textWatermark.loadError', 'Could not load the detectors')}
-          action={{ label: t('common.retry', 'Retry'), onClick: load }}
-        />
-      ) : (
-        <div className="space-y-6">
-          <div>
-            <h3 className={`${SECTION_TITLE} mb-3`}>
-              {t('admin.euAiAct.detector.title', 'Detectors and self-test')}
-            </h3>
-            {!euAiActEnabled && <PausedNote />}
-            {detectors && (
+      <div className="space-y-6">
+        <div>
+          <h3 className={`${SECTION_TITLE} mb-3`}>
+            {t('admin.euAiAct.detector.title', 'Detectors and self-test')}
+          </h3>
+          {!euAiActEnabled && <PausedNote />}
+          {/* A failed detector list must not take the thresholds form (and its edits) with it. */}
+          {error && !detectors ? (
+            <AdminLoadError
+              framed={false}
+              message={error}
+              title={t('admin.euAiAct.textWatermark.loadError', 'Could not load the detectors')}
+              action={{ label: t('common.retry', 'Retry'), onClick: load }}
+            />
+          ) : (
+            detectors && (
               <DetectorRows
                 detectors={detectors}
                 statusModels={statusModels}
                 onChanged={onChanged}
               />
-            )}
-          </div>
-          <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
-            <h3 className={`${SECTION_TITLE} mb-3`}>
-              {t('admin.euAiAct.settings.detection', 'Detection thresholds')}
-            </h3>
-            <ProvenanceSettingsForm
-              section="thresholds"
-              hideLegend
-              onSaved={onChanged}
-              gatewayActive={Boolean(
-                detectors?.some(detector => detector.detectorApi === 'gateway')
-              )}
-            />
-          </div>
+            )
+          )}
         </div>
-      )}
+        <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+          <h3 className={`${SECTION_TITLE} mb-3`}>
+            {t('admin.euAiAct.settings.detection', 'Detection thresholds')}
+          </h3>
+          <ProvenanceSettingsForm
+            section="thresholds"
+            hideLegend
+            onSaved={onChanged}
+            gatewayActive={Boolean(detectors?.some(detector => detector.detectorApi === 'gateway'))}
+          />
+        </div>
+      </div>
     </EuAiActCard>
   );
 }
