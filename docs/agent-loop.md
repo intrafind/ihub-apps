@@ -8,8 +8,8 @@ type: reference
 
 Every tool-using model turn in the server runs through `AgentLoop`
 (`server/services/loop/AgentLoop.js`): workflow prompt/agent nodes, the
-tool-enabled verifier, chat (`ChatService`), the app-tool gateway of agent runs and the
-MCP `tools/call` surface. There is no second loop: a loop behaviour is
+tool-enabled verifier, chat (`ChatService`) and the headless app runs of the
+MCP `tools/call` and A2A surfaces. There is no second loop: a loop behaviour is
 implemented once, tested once (`server/tests/loop/agentLoop.test.js`) and every
 caller gets it.
 
@@ -384,8 +384,8 @@ they were never enforced; profiles that set `maxTokensPerRun` or
 `ChatService` (`server/services/chat/ChatService.js`) is the chat adapter:
 `prepareChatRequest()` resolves app, model, messages and tools through
 `RequestBuilder`; `runTurn()` runs one `kind: 'chat'` segment and projects it
-onto the chat SSE dialect; `invokeAppInternal()` runs an app headlessly for the
-app-tool gateway of agent runs and MCP `tools/call`. There is no chat-specific model loop:
+onto the chat SSE dialect; `invokeAppInternal()` runs an app headlessly for
+MCP `tools/call` and A2A. There is no chat-specific model loop:
 budgets, tool execution, argument repair, compaction and abort handling are the
 loop's.
 
@@ -425,7 +425,7 @@ emits the run frames itself: `run/started`, `run/paused`, `stream/error`
 (payload from `chatErrors.describeChatError()`) and `run/ended`.
 
 **Headless mode.** `runTurn({ streaming: false })` — a POST without an open SSE
-connection — and `invokeAppInternal()` (app-tool gateway of agent runs, MCP `tools/call`)
+connection — and `invokeAppInternal()` (MCP `tools/call`, A2A)
 register the question seam with `headless: true`: tools still execute, but
 nobody can answer a question, so `ask_user` gets a `NO_USER_AVAILABLE` error
 result instead of pausing the segment. The non-SSE POST answers with
