@@ -229,6 +229,8 @@ export async function buildEvidence({
   const errors = [];
   /** Messages the person sent into the running answer, read at a step. */
   const steers = [];
+  /** Where the run continued after a restart: the attempt and why. */
+  const resumes = [];
   let start = null;
   let end = null;
   let messages = [];
@@ -244,6 +246,11 @@ export async function buildEvidence({
         break;
       case RUN_LOG_EVENTS.RUN_END:
         end = event;
+        break;
+      case RUN_LOG_EVENTS.RUN_RESUMED:
+        if (Number.isInteger(data.attempt)) {
+          resumes.push(compact({ attempt: data.attempt, reason: data.reason, at: event.ts }));
+        }
         break;
       case RUN_LOG_EVENTS.REQUEST_HEADER: {
         const previous = calls.length - 1;
@@ -494,6 +501,7 @@ export async function buildEvidence({
     calls: calls.map(({ settings: _settings, ...call }) => call),
     toolCalls: toolCallRecords,
     steers: steers.length > 0 ? steers : undefined,
+    resumes: resumes.length > 0 ? resumes : undefined,
     errors: errors.length > 0 ? errors : undefined,
     knowledge,
     truncated: collector.truncated.size > 0 ? [...collector.truncated.values()] : undefined

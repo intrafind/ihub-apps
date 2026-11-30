@@ -190,7 +190,14 @@ export const runPausedData = z.object({
 export const runResumedData = z.object({
   interactionId: z.string().optional(),
   step: z.number().int().nonnegative().optional(),
-  pausedMs: z.number().int().nonnegative().optional()
+  pausedMs: z.number().int().nonnegative().optional(),
+  /**
+   * A run continued after a restart (`services/run/jobs/resume.js`): the
+   * attempt it continues as and why (`pickup`). What the run streamed of the
+   * step it was in is discarded; the step is made again.
+   */
+  attempt: z.number().int().positive().optional(),
+  reason: z.enum(['pickup']).optional()
 });
 
 /**
