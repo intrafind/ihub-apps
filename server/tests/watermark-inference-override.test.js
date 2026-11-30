@@ -6,11 +6,12 @@
  * caller sends as `watermarking`, `extra_body` or the SDK-flattened top-level
  * form, the request vLLM receives carries `watermarking: true` for a model
  * marked `by: "ihub"` (streamed and not, plain model and app), and the returned
- * provenance object says the mark was applied with the active key id.
+ * provenance object says the mark was applied. The vLLM server holds the key, so
+ * iHub names none.
  *
  * Run: node --test server/tests/watermark-inference-override.test.js
  */
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
@@ -19,7 +20,6 @@ import registerOpenAIProxyRoutes from '../routes/openaiProxy.js';
 import ChatService from '../services/chat/ChatService.js';
 import RequestBuilder from '../services/chat/RequestBuilder.js';
 import { AgentLoop } from '../services/loop/AgentLoop.js';
-import { setActiveKeyIdSnapshot } from '../services/provenance/watermark/activeKeySnapshot.js';
 import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
 
 const MODELS = [
@@ -79,9 +79,7 @@ before(async () => {
 after(async () => {
   const fs = await import('node:fs/promises');
   await fs.rm(ledger.baseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-  setActiveKeyIdSnapshot(null);
 });
-beforeEach(() => setActiveKeyIdSnapshot('wm-2026-1'));
 
 function setup() {
   const requests = [];
@@ -146,12 +144,12 @@ describe('a client cannot switch the text watermark off', () => {
           assert.equal('extra_body' in requests[0].body, false);
           assert.equal('watermark_config' in requests[0].body, false);
           assert.equal('marking' in requests[0].body, false);
-          // The key id is recorded, the key itself never sent.
-          assert.doesNotMatch(JSON.stringify(requests[0].body), /wm-2026-1/);
+          // iHub holds no key: neither a key nor a key id goes to vLLM.
+          assert.doesNotMatch(JSON.stringify(requests[0].body), /key_?id/i);
           if (!stream) {
             assert.deepEqual(
               { ...res.body.provenance.model.watermark },
-              { by: 'ihub', scheme: 'vllm-gumbel', key_id: 'wm-2026-1', applied: true }
+              { by: 'ihub', scheme: 'vllm-gumbel', applied: true }
             );
           }
         });

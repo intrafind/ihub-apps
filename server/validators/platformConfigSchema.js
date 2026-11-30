@@ -946,7 +946,7 @@ export const platformConfigSchema = z
     // notes a task keeps between runs off for the whole installation (the notes
     // are kept, runs do not use them); `memoryMaxChars` caps one task's notes
     // and `maxHistoryReadChars` what one `get_task_run` call returns. How many
-    // runs execute at once is `runs.unattended` (moved there by V271).
+    // runs execute at once is `runs.unattended` (moved there by V272).
     scheduledTasks: z
       .object({
         enabled: z.boolean().prefault(true),

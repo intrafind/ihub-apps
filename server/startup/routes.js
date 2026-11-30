@@ -41,7 +41,6 @@ import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import runLog from '../services/loop/RunLog.js';
 import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
-import { startWatermarkKeySnapshot } from '../services/provenance/watermark/WatermarkKeyStore.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
@@ -139,8 +138,6 @@ const ROUTE_STEPS = [
   // Approvals, rejections and expiries of integration actions, for the
   // action detail's Usage (#2974).
   () => startActionUsageTracking(interactionService),
-  // Every worker: the active watermark key's id for the adapters (#3331). The value is never cached.
-  () => startWatermarkKeySnapshot(),
   // Every worker: deletes the journals of the chat and API runs that ended on
   // it 15 minutes ago (the daily cleanup below catches what a dead worker left).
   () => runLog.startJournalSweep(),
