@@ -675,6 +675,16 @@ async function makeAuthenticatedRequest(url) {
 
 2. **403 Forbidden after the browser sent its credentials** (the browser lands on the login screen with an error message)
    - The domain controller refused the relayed sign-in (wrong credentials, or its LDAP hardening — see [How the Sign-In Is Checked](#how-the-sign-in-is-checked))
+   - The log entry `NTLM Auth: 403 Forbidden from express-ntlm` says why: `ldapResultCode` is the LDAP result, `adErrorCode` the Active Directory error code, and `hint` what it means. The common codes:
+
+     | `adErrorCode` | Meaning |
+     | ------------- | ------- |
+     | `80090346` | LDAP channel binding: the browser bound the sign-in to iHub's HTTPS certificate, which does not match the `ldaps://` connection. See [Kerberos](#kerberos) |
+     | `8009030c` | Logon denied: wrong password, NTLM blocked by policy, or an account that may not use NTLM (for example a member of Protected Users). Event 4625 on the domain controller gives the reason |
+     | `52e` | Wrong user name or password |
+     | `532`, `533`, `701`, `773`, `775` | Password expired, account disabled, account expired, password must be changed, account locked out |
+
+     `ldapResultCode` `8` (`strongerAuthRequired`) means the domain controller requires LDAP signing: use `ldaps://`.
    - Use `ldaps://` for `domainController`
    - Channel binding (`LdapEnforceChannelBinding` `1` or `2`) or NTLM restricted at the domain controller: see [Kerberos](#kerberos) for alternatives
 

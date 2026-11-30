@@ -40,6 +40,7 @@ import { EtagMismatchError } from '../../../storage/errors.js';
 import { getStorage } from '../../../storage/bootstrap.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import logger from '../../../utils/logger.js';
+import { BOOT_ID } from '../../../utils/processRestart.js';
 import { principalTypeOf, PRINCIPAL_TYPES } from '../principalTypes.js';
 import {
   CLAIM_INITIAL_STATES,
@@ -118,7 +119,8 @@ export const RECIPE_FIELDS = Object.freeze([
   'executionId',
   'parent',
   'modelId',
-  'integrationIds'
+  'integrationIds',
+  'agentProfileId'
 ]);
 
 const MAX_LIST = 50;
@@ -153,17 +155,31 @@ function assertWorkerId(workerId) {
 }
 
 /**
+ * The boot part of a worker id: the server start's `BOOT_ID`
+ * (`utils/processRestart.js`, `IHUB_BOOT_ID`), reduced to the characters a
+ * worker id allows. Every start has its own, so a process that comes back
+ * with the pid of an earlier one (a container, workers forked in order) is
+ * another owner, not the holder of what that one left running.
+ */
+function defaultBootPart() {
+  const boot = String(BOOT_ID ?? '')
+    .replace(/[^A-Za-z0-9._-]/g, '')
+    .slice(0, 64);
+  return boot || 'local';
+}
+
+/**
  * The id of a worker process: the boot id of the server start, the worker
  * number and the process id. A restarted worker is another owner.
  *
  * @param {Object} [parts]
- * @param {string} [parts.bootId] - Default `BOOT_ID` of the environment, else `local`
+ * @param {string} [parts.bootId] - Default the server start's `BOOT_ID` (`IHUB_BOOT_ID`)
  * @param {number|string} [parts.workerIndex] - Default `WORKER_INDEX`, else 0
  * @param {number} [parts.pid] - Default this process
  * @returns {string}
  */
 export function workerIdOf({ bootId, workerIndex, pid } = {}) {
-  const boot = String(bootId ?? process.env.BOOT_ID ?? 'local');
+  const boot = String(bootId ?? defaultBootPart());
   const index = Number(workerIndex ?? process.env.WORKER_INDEX ?? 0) || 0;
   return assertWorkerId(`${boot}:${index}:${pid ?? process.pid}`);
 }
@@ -215,7 +231,8 @@ export function recipeOf(recipe) {
     executionId: optional(recipe.executionId, id, 'recipe.executionId'),
     parent: optional(recipe.parent, id, 'recipe.parent'),
     modelId: optional(recipe.modelId, id, 'recipe.modelId'),
-    integrationIds: optional(recipe.integrationIds, idList, 'recipe.integrationIds')
+    integrationIds: optional(recipe.integrationIds, idList, 'recipe.integrationIds'),
+    agentProfileId: optional(recipe.agentProfileId, id, 'recipe.agentProfileId')
   });
 }
 
@@ -429,6 +446,12 @@ export class JobStore {
           capturedAt: spec.capturedAt ?? this._nowIso(),
           recorded: spec.recorded
         });
+    const recipe = recipeOf(spec.recipe);
+    // A service account is an agent's: the claim reads its groups from the
+    // agent profile of today, so the job names the profile.
+    if (principalRef.type === 'service' && !recipe.agentProfileId) {
+      fail('A job that runs as a service account names its agent profile (recipe.agentProfileId)');
+    }
     const ownerId =
       spec.ownerId === undefined ? principalRef.id : principalName(String(spec.ownerId), 'ownerId');
     const head = this.seal.seal(
@@ -438,7 +461,7 @@ export class JobStore {
         runId,
         kind: token(spec.kind, 'kind'),
         origin: token(spec.origin, 'origin'),
-        recipe: recipeOf(spec.recipe),
+        recipe,
         principalRef,
         chatId: optional(spec.chatId, id, 'chatId'),
         parentRunId: optional(spec.parentRunId, id, 'parentRunId'),
