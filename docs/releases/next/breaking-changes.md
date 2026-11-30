@@ -131,7 +131,7 @@ installations.
   the task's `maxRunMinutes`, at most 30 minutes.
 - **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now
   `runs.unattended.maxConcurrent`, and `scheduledTasks.maxConcurrentRunsPerUser` is now
-  `runs.unattended.maxConcurrentPerUser`. Migration V271 copies an admin's values one to one
+  `runs.unattended.maxConcurrentPerUser`. Migration V272 copies an admin's values one to one
   (a value already set under `runs.unattended` wins) and removes the old keys. The two fields
   are gone from **Admin → Scheduled Tasks → Limits**, and
   `PUT /api/admin/scheduled-tasks/settings` answers `400` when a body still names them;
