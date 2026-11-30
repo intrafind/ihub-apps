@@ -145,7 +145,9 @@ async function urlDecisions(ctx, models, unreadable) {
   if (changed || (!rerun && marksText)) {
     await ctx.writeJson(DECISIONS_FILE, {
       models: decisions,
-      ...(stillUnread.length ? { unreadable: stillUnread.sort() } : {})
+      ...(stillUnread.length
+        ? { unreadable: stillUnread.toSorted((a, b) => a.localeCompare(b)) }
+        : {})
     });
   }
   return decisions;
