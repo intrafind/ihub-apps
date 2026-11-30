@@ -448,7 +448,8 @@ A step that fails does not stop the others. The steps still to do are kept in th
 store and run again when the server starts next, also when the server stopped during a cleanup (the
 start waits until the lock of the interrupted cleanup has run out, about 30 seconds). A workflow
 that runs on another server process when the user is deleted is stopped there first; its records
-are removed once it has stopped, or at the next start. Each step can run more than once without
+are removed once it has stopped, or at the next start. An A2A or MCP task that runs on another
+server process is cancelled there, and does not store its result once it ends. Each step can run more than once without
 harm. The outcome is in the audit log as a `cleanup` entry for the user (resource `user`): the
 first run by the admin who deleted the user, a run at a later start by `system`. It is also in
 the server log. A user who exists again under the same id when the server starts (someone who
