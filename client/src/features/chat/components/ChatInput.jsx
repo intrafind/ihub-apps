@@ -257,17 +257,12 @@ function ChatInput({
   // The answer waits for the person (a question or an approval above): the text
   // field stays focusable, but takes no text.
   const steerBlocked = steering && Boolean(whileRunning?.blockedReason);
-  const canSteer =
-    steering &&
-    !steerBlocked &&
-    whileRunning?.ready !== false &&
-    whileRunning?.full !== true &&
-    Boolean(value?.trim());
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   // The menu belongs to a running turn; it closes with it (adjusted while rendering).
   if (sendMenuOpen && !steering) setSendMenuOpen(false);
   const sendMenuId = useId();
   const steerHintId = useId();
+  const steerBlockedId = useId();
   // Why attach, the model selector and voice mode are off while a turn runs with
   // `whileRunning`: on each control as its title and its accessible description.
   const availableAfterId = useId();
@@ -277,6 +272,8 @@ function ChatInput({
   const sendMenuButtonRef = useRef(null);
   const sendAfterItemRef = useRef(null);
   const sendMenuRef = useRef(null);
+  // Whether the focus was in the send menu when it closed for want of its action.
+  const menuFocusRef = useRef(false);
 
   const promptsListEnabled =
     uiConfig?.promptsList?.enabled !== false && app?.features?.promptsList !== false;
@@ -514,6 +511,23 @@ function ChatInput({
   const requiresAlertAcknowledgment =
     selectedModelData?.hint?.level === 'alert' && !modelAlertAcknowledged;
   const isInputDisabled = disabled || clarificationPending || requiresAlertAcknowledgment;
+  // Sending into the running answer is blocked by what blocks any send (the
+  // composer is disabled, a model alert is not acknowledged); Stop stays.
+  const canSteer =
+    steering &&
+    !steerBlocked &&
+    !disabled &&
+    !requiresAlertAcknowledgment &&
+    whileRunning?.ready !== false &&
+    whileRunning?.full !== true &&
+    Boolean(value?.trim());
+  // The send menu closes once its action is no longer available (the queue
+  // filled, the field was emptied), as with the turn (adjusted while rendering).
+  if (sendMenuOpen && steering && !canSteer) {
+    // Still on screen: whether the focus is in it decides where it goes.
+    menuFocusRef.current = Boolean(sendMenuRef.current?.contains(document.activeElement));
+    setSendMenuOpen(false);
+  }
 
   const focusInputAtEnd = useCallback(() => {
     if (actualInputRef.current) {
@@ -748,6 +762,16 @@ function ChatInput({
     setTimeout(() => focusInputAtEnd(), 0);
   };
 
+  // Focus that was in the send menu when it went away (its action became
+  // unavailable) goes back to the text field, never to the page.
+  useEffect(() => {
+    if (sendMenuOpen || !menuFocusRef.current) return;
+    menuFocusRef.current = false;
+    if (!document.activeElement || document.activeElement === document.body) {
+      actualInputRef.current?.focus();
+    }
+  }, [sendMenuOpen, actualInputRef]);
+
   // The send menu: closed by a press outside it, by Escape and by Tab.
   useEffect(() => {
     if (!sendMenuOpen) return undefined;
@@ -777,6 +801,17 @@ function ChatInput({
       e.preventDefault();
       sendAfterItemRef.current?.focus();
     }
+  };
+
+  // A submit of the form itself (an MCP app's `requestSubmit()`, a starter
+  // prompt) sends nothing while an answer runs, as before: only the Send control
+  // and the text field's shortcuts send into the running answer.
+  const handleFormSubmit = e => {
+    if (steering) {
+      e.preventDefault();
+      return;
+    }
+    handleSubmit(e);
   };
 
   const handleSubmit = e => {
@@ -898,6 +933,9 @@ function ChatInput({
       setExpandedByUser(false);
       return;
     }
+
+    // Enter that confirms the text of an input method (IME) is not a send.
+    if (e.key === 'Enter' && (e.nativeEvent?.isComposing || e.keyCode === 229)) return;
 
     // Alt+Enter while a turn runs: send after this answer.
     if (steering && e.altKey && e.key === 'Enter') {
@@ -1044,7 +1082,7 @@ function ChatInput({
 
         <form
           ref={formRef}
-          onSubmit={handleSubmit}
+          onSubmit={handleFormSubmit}
           autoComplete="off"
           // F6 cycles sidebar → chat log → composer → workspace pane.
           data-f6-region="composer"
@@ -1084,7 +1122,13 @@ function ChatInput({
               placeholder={defaultPlaceholder}
               ref={actualInputRef}
               aria-label={t('chat.inputLabel', 'Type your message')}
-              aria-describedby={steering ? `${sendHintId} ${steerHintId}` : sendHintId}
+              aria-describedby={
+                steerBlocked
+                  ? steerBlockedId
+                  : steering
+                    ? `${sendHintId} ${steerHintId}`
+                    : sendHintId
+              }
               // One row, so the content and `--composer-min-lines` decide the
               // height: the browser's default of two would set a floor of its own.
               rows={1}
@@ -1096,6 +1140,11 @@ function ChatInput({
             {steering && (
               <span id={availableAfterId} className="sr-only">
                 {availableAfter}
+              </span>
+            )}
+            {steerBlocked && (
+              <span id={steerBlockedId} className="sr-only">
+                {t('chat.steer.blockedPlaceholder', 'Answer the question above first')}
               </span>
             )}
             {steering && (
