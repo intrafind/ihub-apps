@@ -205,13 +205,43 @@ describe('POST /api/admin/skills/_import', () => {
     assert.match(res.body.detail, /exactly one top-level skill directory/);
   });
 
-  it('answers 400 for an entry whose name climbs out of the archive', async () => {
-    // JSZip drops the `..` when it loads the zip and would report `evil/SKILL.md`.
-    const zip = await zipOf({ '../../evil/SKILL.md': skillMd('evil') });
-    const res = await postZip(zip).expect(400);
-    assert.match(res.body.detail, /path outside the skill directory/);
-    assert.equal(fsSync.existsSync(path.join(skillsDir, 'evil')), false);
-    assert.equal(fsSync.existsSync(path.join(contentsDir, 'evil')), false);
+  describe('refuses an entry whose name climbs out of the archive', () => {
+    // Without parent folder entries: JSZip would turn those into a `/` entry,
+    // which the containment check alone already refuses.
+    async function rawZip(entries) {
+      const zip = new JSZip();
+      for (const [name, content] of entries) {
+        if (content === null) zip.file(name, null, { dir: true, createFolders: false });
+        else zip.file(name, content, { createFolders: false });
+      }
+      return zip.generateAsync({ type: 'nodebuffer' });
+    }
+
+    const cases = {
+      'a file outside': [['../../evil/SKILL.md', skillMd('evil')]],
+      'a file outside, shadowed by a later entry of the cleaned-up name': [
+        ['../../evil/SKILL.md', skillMd('evil')],
+        ['evil/SKILL.md', skillMd('evil')]
+      ],
+      'a folder outside': [
+        ['../evil/', null],
+        ['evil/SKILL.md', skillMd('evil')]
+      ],
+      'an absolute path': [['/evil/SKILL.md', skillMd('evil')]]
+    };
+
+    for (const [label, entries] of Object.entries(cases)) {
+      it(label, async () => {
+        const res = await postZip(await rawZip(entries)).expect(400);
+        assert.match(res.body.detail, /path outside the skill directory/);
+        assert.equal(fsSync.existsSync(path.join(skillsDir, 'evil')), false);
+      });
+    }
+
+    it('while the same zip without the escaping entry imports', async () => {
+      await postZip(await rawZip([['evil/SKILL.md', skillMd('evil')]])).expect(200);
+      await fs.rm(path.join(skillsDir, 'evil'), { recursive: true, force: true });
+    });
   });
 
   it('answers 413 for a small zip that unpacks to more than 50 MB', async () => {

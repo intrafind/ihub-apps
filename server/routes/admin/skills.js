@@ -6,6 +6,7 @@ import { promises as fs, existsSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
 import multer from 'multer';
+import yauzl from 'yauzl';
 import { z } from 'zod';
 import { ZipArchive } from 'archiver';
 import { adminAuth } from '../../middleware/adminAuth.js';
@@ -104,16 +105,55 @@ function isArchiverMetadata(entryPath) {
 }
 
 /**
- * Whether a zip entry's name, as written in the archive, climbs out of the
- * extraction directory. JSZip drops `..` segments when it loads an archive, so
- * the name it reports would pass the containment check; the original is in
- * `unsafeOriginalName`.
- * @param {string} originalName - Entry name as stored in the zip
- * @returns {boolean}
+ * Lists a zip's entries by the names written in the archive, and refuses a
+ * name that climbs out of it (`..`, an absolute path, a drive letter). JSZip
+ * cannot be asked this: it stores entries under cleaned-up names, so
+ * `../../x/SKILL.md` becomes `x/SKILL.md`, a later entry of that name replaces
+ * it, and a folder entry keeps no record of its original name. yauzl checks
+ * every name as it reads the central directory.
+ * @param {Buffer} zipBuffer - Raw zip file contents
+ * @returns {Promise<string[]>} The entry names
  */
-function escapesArchiveRoot(originalName) {
-  const name = originalName.replaceAll('\\', '/');
-  return name.startsWith('/') || /^[a-z]:/i.test(name) || name.split('/').includes('..');
+async function listArchiveEntries(zipBuffer) {
+  let zipfile;
+  try {
+    zipfile = await yauzl.fromBufferPromise(zipBuffer);
+  } catch (error) {
+    throw new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', {
+      cause: error
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const names = [];
+    zipfile.on('entry', entry => {
+      names.push(entry.fileName);
+      if (names.length > MAX_SKILL_ZIP_ENTRIES) {
+        zipfile.close();
+        reject(
+          new ServiceError(
+            'BAD_REQUEST',
+            `Skill zip must not contain more than ${MAX_SKILL_ZIP_ENTRIES} entries`
+          )
+        );
+        return;
+      }
+      zipfile.readEntry();
+    });
+    zipfile.on('end', () => resolve(names));
+    zipfile.on('error', error => {
+      const escapes = /absolute path|invalid relative path/.test(error.message);
+      reject(
+        new ServiceError(
+          'BAD_REQUEST',
+          escapes
+            ? 'Zip contains a path outside the skill directory.'
+            : 'The file is not a valid zip archive.',
+          { cause: error }
+        )
+      );
+    });
+    zipfile.readEntry();
+  });
 }
 
 /**
@@ -171,6 +211,9 @@ function readEntryWithin(zipEntry, budget) {
  * @returns {Promise<void>}
  */
 async function safeExtractZip(zipBuffer, targetDir) {
+  // Checks every name and the entry count before JSZip cleans the names up.
+  await listArchiveEntries(zipBuffer);
+
   let zip;
   try {
     zip = await JSZip.loadAsync(zipBuffer);
@@ -181,19 +224,6 @@ async function safeExtractZip(zipBuffer, targetDir) {
   }
 
   const entries = Object.entries(zip.files);
-  if (entries.length > MAX_SKILL_ZIP_ENTRIES) {
-    throw new ServiceError(
-      'BAD_REQUEST',
-      `Skill zip must not contain more than ${MAX_SKILL_ZIP_ENTRIES} entries`
-    );
-  }
-  // Check every name before writing anything.
-  for (const [, zipEntry] of entries) {
-    if (escapesArchiveRoot(zipEntry.unsafeOriginalName ?? zipEntry.name)) {
-      throw new ServiceError('BAD_REQUEST', 'Zip contains a path outside the skill directory.');
-    }
-  }
-
   let remaining = MAX_SKILL_EXPANDED_SIZE;
   for (const [relativePath, zipEntry] of entries) {
     if (isArchiverMetadata(relativePath.replaceAll('\\', '/'))) continue;
