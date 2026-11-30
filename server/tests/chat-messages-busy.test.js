@@ -34,13 +34,13 @@ const { bootstrapStorage, shutdownStorageBootstrap, getStorage } =
   await import('../storage/bootstrap.js');
 const { default: ChatService } = await import('../services/chat/ChatService.js');
 const { activeRequests } = await import('../sse.js');
-const { RunStreamEmitter, bindStreamRun, unbindStreamRun, observeEmittedEnvelopes } =
+const { RunStreamEmitter, bindStreamRun, unbindStreamRun, observeEmittedEnvelopes, currentRseq } =
   await import('../services/loop/RunStream.js');
 const { default: runLog } = await import('../services/loop/RunLog.js');
 const { pendingSteers } = await import('../services/loop/steering.js');
 const { default: registerSessionRoutes } = await import('../routes/chat/sessionRoutes.js');
 const { default: registerChatRoutes } = await import('../routes/chats.js');
-const { default: registerRunRoutes } = await import('../routes/runs.js');
+const { default: registerRunRoutes, queuedChatRun } = await import('../routes/runs.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { JobStore, RUN_JOBS_NAMESPACE } = await import('../services/run/jobs/JobStore.js');
 const { createJobSeal } = await import('../services/run/jobs/jobSeal.js');
@@ -60,6 +60,8 @@ const permissions = () => ({
 });
 const ADA = { id: 'ada', name: 'Ada', groups: ['users'], permissions: permissions() };
 const BOB = { id: 'bob', name: 'Bob', groups: ['users'], permissions: permissions() };
+const CAROL = { id: 'carol', name: 'Carol', groups: ['users'], permissions: permissions() };
+const STEER_LIMIT = 2;
 
 let baseDir;
 let server;
@@ -68,6 +70,9 @@ let executor;
 let documents;
 let caller;
 let turn;
+let claimStore;
+let limitedServer;
+let limitedPort;
 
 function holdNext() {
   let release;
@@ -110,12 +115,12 @@ async function playTurn(params) {
   }
 }
 
-function request(method, urlPath, body, { accept } = {}) {
+function request(method, urlPath, body, { accept, to = port } = {}) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? '' : JSON.stringify(body);
     const req = http.request(
       {
-        port,
+        port: to,
         method,
         path: urlPath,
         headers: {
@@ -136,13 +141,24 @@ function request(method, urlPath, body, { accept } = {}) {
   });
 }
 
-const send = (chatId, content = 'hi', extra = {}) =>
-  request('POST', `/api/chats/${chatId}/messages`, {
-    appId: 'chat',
-    message: { role: 'user', content, messageId: `msg-${content.length}` },
-    ...extra
+const send = (chatId, content = 'hi', extra = {}, options = {}) =>
+  request(
+    'POST',
+    `/api/chats/${chatId}/messages`,
+    {
+      appId: 'chat',
+      message: { role: 'user', content, messageId: `msg-${content.length}` },
+      ...extra
+    },
+    options
+  );
+/** The app chat POST, which holds the chat without a claim with chat jobs off. */
+const appPost = (chatId, content = 'hi') =>
+  request('POST', `/api/apps/chat/chat/${chatId}`, {
+    messages: [{ role: 'user', content, messageId: 'msg-app' }]
   });
 const json = res => JSON.parse(res.text);
+const byNumber = (left, right) => left - right;
 
 const waitFor = async (probe, what) => {
   const deadline = Date.now() + 5000;
@@ -224,14 +240,13 @@ beforeAll(async () => {
     groundOf: async () => null
   });
   setRunExecutorForTests(executor);
-  setChatRunClaimsForTests(
-    new ChatRunClaims({
-      documents,
-      workerId: executor.workerId,
-      readJob: runId => executor.store.read(runId),
-      groundOf: async () => null
-    })
-  );
+  claimStore = new ChatRunClaims({
+    documents,
+    workerId: executor.workerId,
+    readJob: runId => executor.store.read(runId),
+    groundOf: async () => null
+  });
+  setChatRunClaimsForTests(claimStore);
 
   const app = express();
   app.use(express.json());
@@ -247,6 +262,21 @@ beforeAll(async () => {
   server = http.createServer(app);
   await new Promise(resolve => server.listen(0, resolve));
   port = server.address().port;
+
+  // The same routes with a low limit on messages into running answers.
+  const limited = express();
+  limited.use(express.json());
+  limited.use((req, res, next) => {
+    req.user = caller;
+    next();
+  });
+  const steerRateLimit = { limit: STEER_LIMIT };
+  registerChatRoutes(limited, { ...deps, steerRateLimit });
+  registerRunRoutes(limited, { steerRateLimit });
+  limited.use(errorHandler);
+  limitedServer = http.createServer(limited);
+  await new Promise(resolve => limitedServer.listen(0, resolve));
+  limitedPort = limitedServer.address().port;
 });
 
 afterAll(async () => {
@@ -256,6 +286,7 @@ afterAll(async () => {
   setRunExecutorForTests(null);
   setChatRunClaimsForTests(null);
   await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => limitedServer.close(resolve));
   await shutdownStorageBootstrap();
   await fs.rm(baseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
@@ -358,31 +389,70 @@ describe.each([
 
   test('two supersedes at the same moment leave one new run; the other answers CHAT_BUSY', async () => {
     const { chatId, runId } = await busyChat();
-    // The new turn is held as well, so the second supersede finds it running.
+    // The new turn is held as well, so the loser finds it running.
     const releaseNew = holdNext();
-    const [a, b] = await Promise.all([
-      send(chatId, 'one', { onBusy: 'supersede' }),
-      send(chatId, 'two', { onBusy: 'supersede' })
-    ]);
-    const statuses = [a.status, b.status].sort();
-    // One got the chat; the other found the new run, or lost the claim to it.
-    expect(statuses[0]).toBe(202);
-    const winner = json(a.status === 202 ? a : b).runId;
-    const loser = a.status === 202 ? b : a;
-    if (loser.status === 202) {
-      // The second supersede came after the first had started: it stopped that one in turn.
-      expect(json(loser).runId).not.toBe(winner);
-    } else {
-      expect(loser.status).toBe(409);
-      expect(json(loser).code).toBe('CHAT_BUSY');
+    // Both posts find the original run holding the chat before either goes on.
+    const claim = claimStore.claim;
+    let sawOriginal = 0;
+    let bothSaw;
+    const gate = new Promise(resolve => (bothSaw = resolve));
+    claimStore.claim = async function (params) {
+      const claimed = await claim.call(this, params);
+      if (!claimed.ok && claimed.holder?.runId === runId && sawOriginal < 2) {
+        sawOriginal += 1;
+        if (sawOriginal === 2) bothSaw();
+        await gate;
+      }
+      return claimed;
+    };
+    let a;
+    let b;
+    try {
+      [a, b] = await Promise.all([
+        send(chatId, 'one', { onBusy: 'supersede' }),
+        send(chatId, 'two', { onBusy: 'supersede' })
+      ]);
+    } finally {
+      claimStore.claim = claim;
     }
+    expect(sawOriginal).toBe(2);
+    expect([a.status, b.status].sort(byNumber)).toEqual([202, 409]);
+    const winner = a.status === 202 ? a : b;
+    const loser = a.status === 202 ? b : a;
+    expect(json(loser).code).toBe('CHAT_BUSY');
+    const next = json(winner).runId;
+    // The original run and one new run: the new one was never stopped.
+    await waitFor(() => turn.calls.length === 2, 'the new turn');
+    expect(turn.calls.map(call => call.runId)).toEqual([runId, next]);
+    expect(turn.aborted).toEqual([runId]);
     releaseNew();
     await waitFor(allEnded(chatId), 'the end');
-    expect(turn.aborted[0]).toBe(runId);
-    // Never two turns at once: each started turn but the last was stopped.
-    const started = turn.calls.map(call => call.runId);
-    expect(started.slice(0, -1).every(id => turn.aborted.includes(id))).toBe(true);
-    if (chatJobs) expect((await jobsOf(chatId)).length).toBe(started.length);
+    expect(turn.aborted).toEqual([runId]);
+    expect(turn.calls).toHaveLength(2);
+    if (chatJobs) expect((await jobsOf(chatId)).length).toBe(2);
+  });
+
+  test('a message with documents or other turn settings does not go into the running answer', async () => {
+    const { chatId, runId, release } = await busyChat();
+    for (const extra of [
+      { documentIds: ['d1', 'd2'] },
+      { requestedSkills: ['summarise'] },
+      { modelId: 'gpt-4o' },
+      { replaceFromMessageId: 'msg-1' }
+    ]) {
+      const res = await send(chatId, 'summarise these', { onBusy: 'queue', ...extra });
+      expect(res.status).toBe(409);
+      expect(json(res)).toMatchObject({ code: 'CHAT_BUSY', details: { runId } });
+    }
+    expect(pendingSteers(runId)).toEqual([]);
+    // Nothing is recorded on the run for a message it did not take.
+    const steers = (await runLog.readEvents(runId)).filter(
+      event => event.type === 'human/event' && event.data?.kind === 'steer'
+    );
+    expect(steers).toEqual([]);
+    expect(turn.calls).toHaveLength(1);
+    release();
+    await waitFor(allEnded(chatId), 'the end');
   });
 
   test('a message with files does not go into the running answer', async () => {
@@ -470,6 +540,11 @@ describe('with platform.runs.chatJobs on', () => {
     const { runId } = json(accepted);
     expect(frames.map(frame => [frame.type, frame.runId])).toEqual([['run/queued', runId]]);
     expect(frames[0].data).toMatchObject({ kind: 'chat', refs: { chatId } });
+    // The frame takes no run frame number: the process that starts the job,
+    // this one or another, numbers the run's frames from 1, and a client drops
+    // a number it has seen for the run.
+    expect(frames[0].rseq).toBeUndefined();
+    expect(currentRseq(runId)).toBe(0);
 
     // No ledger run yet: the record comes from the job, for whoever may read the chat.
     const read = await request('GET', `/api/runs/${runId}`);
@@ -515,5 +590,178 @@ describe('with platform.runs.chatJobs on', () => {
     });
     release();
     await waitFor(allEnded(chatId), 'the end');
+  });
+});
+
+describe('a turn of the app chat POST holds the chat without a claim (chatJobs off)', () => {
+  beforeEach(() => setPlatform({ chatJobs: false }));
+
+  /** A chat whose turn the app chat POST started and holds; resolves once it runs. */
+  async function appBusyChat(chatId = newChat()) {
+    const release = holdNext();
+    const posted = appPost(chatId, 'e2e-hang:app');
+    await waitFor(() => turn.calls.length === 1, 'the app chat turn');
+    return { chatId, runId: turn.calls[0].runId, release, posted };
+  }
+
+  // A chat id the claims cannot key runs as before: no run id up front.
+  for (const [label, chatIdOf, namesRun] of [
+    ['a chat id that can be claimed', () => newChat(), true],
+    ['a chat id that cannot be claimed', () => `x__${newChat()}`, false]
+  ]) {
+    test(`${label}: without onBusy 409 names the run; supersede stops it and starts its turn`, async () => {
+      const { chatId, runId, posted } = await appBusyChat(chatIdOf());
+      const busy = await send(chatId, 'again');
+      expect(busy.status).toBe(409);
+      expect(json(busy)).toMatchObject({ code: 'CHAT_BUSY', details: { runId } });
+      expect(turn.aborted).toEqual([]);
+
+      const res = await send(chatId, 'instead', { onBusy: 'supersede' });
+      expect(res.status).toBe(202);
+      await waitFor(() => turn.calls.length === 2, 'the new turn');
+      expect(turn.aborted).toEqual([runId]);
+      expect(turn.calls[1].runId).not.toBe(runId);
+      expect(json(res).runId).toBe(namesRun ? turn.calls[1].runId : null);
+      await posted;
+      await waitFor(() => !activeRequests.has(chatId), 'the end');
+      expect(turn.aborted).toEqual([runId]);
+    });
+  }
+
+  test('two supersedes at the same moment leave one new run; the other answers CHAT_BUSY', async () => {
+    const { chatId, runId, posted } = await appBusyChat();
+    // The new turn is held as well, so a second supersede would find it running.
+    const releaseNew = holdNext();
+    const [a, b] = await Promise.all([
+      send(chatId, 'one', { onBusy: 'supersede' }),
+      send(chatId, 'two', { onBusy: 'supersede' })
+    ]);
+    expect([a.status, b.status].sort(byNumber)).toEqual([202, 409]);
+    const winner = a.status === 202 ? a : b;
+    const loser = a.status === 202 ? b : a;
+    expect(json(loser).code).toBe('CHAT_BUSY');
+    await waitFor(() => turn.calls.length === 2, 'the new turn');
+    expect(turn.calls.map(call => call.runId)).toEqual([runId, json(winner).runId]);
+    expect(turn.aborted).toEqual([runId]);
+    releaseNew();
+    await posted;
+    await waitFor(allEnded(chatId), 'the end');
+    expect(turn.aborted).toEqual([runId]);
+  });
+});
+
+describe('a refusal after the 202 of the JSON post', () => {
+  beforeEach(() => setPlatform({ chatJobs: false }));
+
+  const refusal = { code: 'CHAT_CONTAINER_CHANGED', message: 'The chat moved', status: 409 };
+
+  async function refusedPost(result) {
+    ChatService.prototype.runTurn = async params => {
+      turn.calls.push(params);
+      return { runId: params.runId, status: 'error', content: '', ...result };
+    };
+    const chatId = newChat();
+    const frames = [];
+    const unsubscribe = observeEmittedEnvelopes((envelope, streamId) => {
+      if (streamId === chatId) frames.push(envelope);
+    });
+    try {
+      const res = await send(chatId, 'moved');
+      expect(res.status).toBe(202);
+      await waitFor(allEnded(chatId), 'the end');
+      return { runId: json(res).runId, frames };
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  test("a refusal nothing told yet is told on the chat's stream", async () => {
+    const { runId, frames } = await refusedPost({ refusal, refusalTold: false });
+    const ofRun = frames.filter(frame => frame.runId === runId);
+    expect(ofRun.map(frame => frame.type)).toEqual(['run/started', 'stream/error', 'run/ended']);
+    expect(ofRun[1].data).toMatchObject({ code: 'CHAT_CONTAINER_CHANGED' });
+    expect(ofRun[2].data).toMatchObject({
+      status: 'error',
+      error: { code: 'CHAT_CONTAINER_CHANGED' }
+    });
+  });
+
+  test('a refusal the turn told already is not told twice', async () => {
+    const { frames } = await refusedPost({ refusal, refusalTold: true });
+    expect(frames.filter(frame => frame.type === 'stream/error')).toEqual([]);
+  });
+});
+
+describe('the limit on messages handed to running answers', () => {
+  beforeEach(() => setPlatform({ chatJobs: false }));
+
+  test('counts steer and queue into a busy chat, with the steers of the run, and nothing else', async () => {
+    caller = CAROL;
+    const to = limitedPort;
+    // Messages that start a turn do not count, whatever onBusy says.
+    for (const onBusy of ['queue', 'steer', 'supersede', undefined]) {
+      const chatId = newChat();
+      const res = await send(chatId, 'idle', onBusy ? { onBusy } : {}, { to });
+      expect(res.status).toBe(202);
+      await waitFor(allEnded(chatId), 'the end');
+    }
+    const release = holdNext();
+    const chatId = newChat();
+    const first = await send(chatId, 'e2e-hang:limit', {}, { to });
+    expect(first.status).toBe(202);
+    const { runId } = json(first);
+    await waitFor(() => turn.calls.some(call => call.runId === runId), 'the held turn');
+    // Nor does a message to a busy chat that no answer takes.
+    expect((await send(chatId, 'plain', {}, { to })).status).toBe(409);
+    expect(
+      (await send(chatId, 'with files', { onBusy: 'queue', documentIds: ['d1'] }, { to })).status
+    ).toBe(409);
+
+    // One steer of the run and one queued message use up the budget of two.
+    const steer = await request(
+      'POST',
+      `/api/runs/${runId}/human-events`,
+      { kind: 'steer', message: 'faster' },
+      { to }
+    );
+    expect(steer.status).toBe(200);
+    expect((await send(chatId, 'and then this', { onBusy: 'queue' }, { to })).status).toBe(202);
+    const refused = await send(chatId, 'and this too', { onBusy: 'steer' }, { to });
+    expect(refused.status).toBe(429);
+    expect(json(refused).code).toBe('RATE_LIMITED');
+    expect(pendingSteers(runId)).toHaveLength(2);
+    release();
+    await waitFor(allEnded(chatId), 'the end');
+  });
+});
+
+describe('the record of a queued chat run', () => {
+  const job = {
+    head: { recipe: { chatId: 'chat-1', messageId: 'm-1' } },
+    latest: null,
+    state: 'queued'
+  };
+  const readJob = async () => job;
+
+  test("is the chat owner's and an admin's", async () => {
+    for (const access of [
+      { ok: true, chat: { id: 'chat-1' } },
+      { ok: true, chat: { id: 'chat-1' }, viaAdmin: true }
+    ]) {
+      const record = await queuedChatRun('chat-run-1', ADA, {
+        readJob,
+        authorize: async () => access
+      });
+      expect(record).toMatchObject({
+        runId: 'chat-run-1',
+        state: 'queued',
+        refs: { chatId: 'chat-1' }
+      });
+    }
+  });
+
+  test('is not read by a project member who may read the chat, as its run is not', async () => {
+    const authorize = async () => ({ ok: true, chat: { id: 'chat-1' }, viaProject: true });
+    expect(await queuedChatRun('chat-run-1', BOB, { readJob, authorize })).toBeNull();
   });
 });

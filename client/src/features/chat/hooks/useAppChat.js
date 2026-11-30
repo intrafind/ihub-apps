@@ -1428,7 +1428,7 @@ function useAppChat({
       params,
       messagesRoute: messagesRouteRef.current
     });
-    void startTurn(buildApiUrl(turnRequest.path), turnRequest.body, {
+    startTurn(buildApiUrl(turnRequest.path), turnRequest.body, {
       // The turn is the server's from here (the chat is in the store); a
       // refusal can no longer happen.
       onAccepted: () => {
@@ -1446,8 +1446,9 @@ function useAppChat({
         initEventSource(url);
       },
       onDropped: resumeDroppedTurn,
-      onLost: refuse => void followLostTurn(pending, refuse)
-    });
+      // A turn that cannot be followed is reported as the failure it is.
+      onLost: refuse => followLostTurn(pending, refuse).catch(() => refuse())
+    }).catch(error => handleSendError(sendErrorOf(error)));
   }, [
     initEventSource,
     startTurn,

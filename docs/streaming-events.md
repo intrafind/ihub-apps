@@ -489,7 +489,15 @@ turn has ended, frames on the GET).
   another process runs it) is answered with that `202` JSON even to
   `Accept: text/event-stream`, and the app chat POST answers
   `{ status: 'streaming', chatId }`; the frames come over the GET. A message
-  while an answer is written is `409 CHAT_BUSY` on this route. On the app chat
+  while an answer is written is `409 CHAT_BUSY` on this route unless `onBusy`
+  says otherwise (see
+  [Chat Persistence → What a busy chat does with a message](chat-persistence.md#what-a-busy-chat-does-with-a-message)):
+  with `onBusy` `steer` or `queue` the answer is `202 { runId, id, effect }` as
+  JSON, whatever the `Accept` header, and `supersede` stops the running answer
+  and starts the turn as above. A refusal that comes after a JSON `202` is told
+  on the GET as a failed run (`run/started`, `stream/error`, `run/ended`). The
+  `run/queued` frame of a stored run carries no `rseq`: the process that
+  starts the run, which may be another one, numbers its frames from 1. On the app chat
   POST with `platform.runs.chatJobs` on the newer message stops the older turn
   and starts only after it has ended, so a newer POST never shares the chat
   with an older turn still running; with the switch off (the default) the

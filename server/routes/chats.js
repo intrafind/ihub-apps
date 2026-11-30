@@ -174,16 +174,28 @@ export function messageTurnRequestOf(req) {
   };
 }
 
-/** What a message handed to a running answer may carry besides nothing: its text and ids. */
+/** What a message handed to a running answer may carry: its text and ids. */
 const STEER_MESSAGE_KEYS = new Set(['role', 'content', 'messageId']);
 
-/** Whether a message is text only, so a running answer can read it. */
+/**
+ * What else the body of such a post may carry: the route's own fields and the
+ * sender's locale. Anything else (documents, skills, an MCP app's context,
+ * projects, a model or another turn setting) belongs to a turn of its own,
+ * which a running answer cannot take: dropping it would accept the message
+ * without what came with it.
+ */
+const STEER_BODY_KEYS = new Set(['appId', 'message', 'onBusy', 'clientTimezone', 'language']);
+
+/** Whether a field of a body or a message is unset. */
+const isUnset = value => value === undefined || value === null;
+
+/** Whether a message is text only, with nothing else, so a running answer can read it. */
 function isTextOnly(body) {
   const message = body.message;
   if (typeof message?.content !== 'string' || !message.content.trim()) return false;
-  if (body.replaceFromMessageId !== undefined && body.replaceFromMessageId !== null) return false;
-  return Object.entries(message).every(
-    ([key, value]) => STEER_MESSAGE_KEYS.has(key) || value === undefined || value === null
+  return (
+    Object.entries(body).every(([key, value]) => STEER_BODY_KEYS.has(key) || isUnset(value)) &&
+    Object.entries(message).every(([key, value]) => STEER_MESSAGE_KEYS.has(key) || isUnset(value))
   );
 }
 
@@ -195,12 +207,15 @@ function isTextOnly(body) {
  * @param {import('express').Request} req
  * @param {ServiceError} busy - The `CHAT_BUSY` of the turn start
  * @param {'steer'|'queue'} onBusy
+ * @param {Object} options
+ * @param {() => Promise<void>} options.count - Count the message against the limit on
+ *   messages into running answers; rejects with `RATE_LIMITED` over it
  * @returns {Promise<{runId: string, id: string, effect: string}>}
  * @throws {ServiceError} `busy` itself when the answer cannot take the message;
  *   `RUN_NOT_ACTIVE` while it waits for an approval; a validation error for a message
- *   longer than a steer may be
+ *   longer than a steer may be; `RATE_LIMITED` over the limit
  */
-async function sendToRunningAnswer(req, busy, onBusy) {
+async function sendToRunningAnswer(req, busy, onBusy, { count }) {
   const runId = busy.details?.runId;
   if (typeof runId !== 'string' || !isTextOnly(req.body)) throw busy;
   const { content, messageId } = req.body.message;
@@ -216,12 +231,16 @@ async function sendToRunningAnswer(req, busy, onBusy) {
   // run that waits for its place) has no answer to read the message.
   const auth = await authorizeRun(runId, req.user, { intent: 'steer' });
   if (!auth.ok) throw busy;
+  // Counted as a message into a running answer (429 over the limit).
+  await count();
   const sent = await sendSteer(runId, {
     auth,
     user: req.user,
     message: parsed.data.message,
     messageId: parsed.data.messageId,
-    mode
+    mode,
+    // A message no answer took is refused (`CHAT_BUSY`), so it is not recorded.
+    recordUnrouted: false
   });
   // No answer runs any more that could read it: the chat is still busy.
   if (!sent.id) throw busy;
@@ -496,14 +515,20 @@ async function setChatAttachedProjects(req, repository, chat) {
  * are built with `buildServerPath` so a subpath deployment works unchanged.
  *
  * @param {import('express').Application} app - Express application.
+ * @param {Object} [deps] - Collaborators (tests)
+ * @param {{limit?: number, windowMs?: number}} [deps.steerRateLimit] - The limit on messages
+ *   handed to running answers
  * @returns {void}
  */
 export default function registerChatRoutes(app, deps = {}) {
-  // A message a busy chat hands to its running answer counts as a steer (`onBusy`).
-  const busyMessageLimiter = createRunSteerLimiter(
-    {},
-    { counts: req => req.body?.onBusy === 'steer' || req.body?.onBusy === 'queue' }
-  );
+  // A message a busy chat hands to its running answer counts as a steer
+  // (`onBusy`), in the budget of `POST /api/runs/{runId}/human-events`; a
+  // message that starts a turn, or that no answer may take, does not count.
+  const busyMessageLimiter = createRunSteerLimiter(deps.steerRateLimit, { counts: () => true });
+  const countBusyMessage = (req, res) =>
+    new Promise((resolve, reject) => {
+      busyMessageLimiter(req, res, error => (error ? reject(error) : resolve()));
+    });
   const turnDeps = {
     chatService: deps.chatService || new ChatService(),
     getLocalizedError: deps.getLocalizedError || getLocalizedError,
@@ -512,9 +537,11 @@ export default function registerChatRoutes(app, deps = {}) {
   app.get(buildServerPath('/api/chats'), authenticatedOnly, async (req, res) => {
     const repository = requireRepository({ history: true });
     const ownerId = await resolveOwnerId(req.user);
-    // The chat documents go out exactly as stored. App name, colour and icon
-    // are joined on the client from the apps list it already holds, so this
-    // endpoint stays independent of app configuration.
+    // The chat documents go out as stored, plus `activeRun`: the run a chat
+    // has and where it stands, read from its run claim and its job
+    // (`chatActiveRun`), so it is never a stored field. App name, colour and
+    // icon are joined on the client from the apps list it already holds, so
+    // this endpoint stays independent of app configuration.
     const { items, nextCursor } = await repository.listChats(ownerId, {
       limit: req.query.limit,
       cursor: typeof req.query.cursor === 'string' ? req.query.cursor : null
@@ -1123,7 +1150,9 @@ export default function registerChatRoutes(app, deps = {}) {
    *         turn; the other answers `CHAT_BUSY`.
    *
    *       Only a message of text goes into a running answer: one with files, pictures or
-   *       other parts answers `CHAT_BUSY` for `steer` and `queue`. The app chat POST
+   *       other parts, or a body with more than `appId`, `message`, `onBusy`,
+   *       `clientTimezone` and `language` (documents, skills, projects, a model or another
+   *       turn setting), answers `CHAT_BUSY` for `steer` and `queue`. The app chat POST
    *       (`/apps/{appId}/chat/{chatId}`) keeps its contract: it stops the running answer
    *       and starts its turn.
    *
@@ -1234,8 +1263,10 @@ export default function registerChatRoutes(app, deps = {}) {
    *         description: >-
    *           `RUN_QUEUE_FULL`: the caller has as many runs waiting and running as allowed
    *           (only when `platform.runs.chatJobs` is on, for a stored run). `RATE_LIMITED`:
-   *           more than 30 messages with `onBusy` `steer` or `queue` in a minute (counted with
-   *           the steer events of `POST /api/runs/{runId}/human-events`)
+   *           more than 30 messages in a minute handed to running answers (`onBusy` `steer`
+   *           or `queue` on a busy chat; counted with the steer events of
+   *           `POST /api/runs/{runId}/human-events`). A message that starts a turn does not
+   *           count.
    *       503:
    *         description: '`CHAT_STORAGE_UNAVAILABLE`: chats cannot be stored right now'
    */
@@ -1243,7 +1274,6 @@ export default function registerChatRoutes(app, deps = {}) {
     buildServerPath('/api/chats/:chatId/messages'),
     appFromBody,
     chatAuthRequired,
-    busyMessageLimiter,
     aiAcknowledgementRequired,
     validate(chatMessageSchema),
     async (req, res) => {
@@ -1266,7 +1296,9 @@ export default function registerChatRoutes(app, deps = {}) {
       } catch (error) {
         // A busy chat: the running answer takes the message, when that was asked.
         if (error?.code !== CHAT_BUSY || (onBusy !== 'steer' && onBusy !== 'queue')) throw error;
-        const sent = await sendToRunningAnswer(req, error, onBusy);
+        const sent = await sendToRunningAnswer(req, error, onBusy, {
+          count: () => countBusyMessage(req, res)
+        });
         return res
           .status(202)
           .location(buildServerPath(`/api/runs/${encodeURIComponent(sent.runId)}`))

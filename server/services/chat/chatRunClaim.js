@@ -490,7 +490,8 @@ function busy(holder) {
           seq: holder.seq,
           runId: holder.data.runId,
           inMemory: holder.data.inMemory === true,
-          ownerId: holder.ownerId ?? null
+          ownerId: holder.ownerId ?? null,
+          at: typeof holder.data.at === 'string' ? holder.data.at : null
         }
       : null
   };

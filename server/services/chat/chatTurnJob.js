@@ -361,15 +361,27 @@ async function stopHolder(chatId, holder, runId, { cancelJob, via }) {
 }
 
 /**
+ * Whether a claim was taken after this post was sent: another post that
+ * superseded at the same moment, and got the chat first.
+ */
+function claimedSince(holder, sentAt) {
+  const at = typeof holder?.at === 'string' ? Date.parse(holder.at) : Number.NaN;
+  return Number.isFinite(at) && at > sentAt;
+}
+
+/**
  * Claim the chat, and with `supersede` stop the run it has and wait for its
  * end first (`SUPERSEDE_WAIT_MS`). The holder is stopped again while the wait
- * lasts; a claim another post took meanwhile is never stopped, and the post
- * answers `CHAT_BUSY`.
+ * lasts; a claim another post took meanwhile, or took after this post was sent
+ * (`sentAt`), is never stopped, and the post answers `CHAT_BUSY`.
  */
-async function claimChat(claims, params, { supersede, waitMs, via }) {
+async function claimChat(claims, params, { supersede, waitMs, via, sentAt }) {
   const claimed = await claims.claim(params);
   // A chat somebody else holds (a new chat id they claimed first) is never stopped.
   if (claimed.ok || !supersede || !sameOwner(claimed.holder, params.ownerId)) return claimed;
+  // Two posts that supersede at the same moment: the later one does not stop
+  // the run the earlier one has just started.
+  if (claimedSince(claimed.holder, sentAt)) return claimed;
   const holder = claimed.holder;
   const until = Date.now() + waitMs;
   let stoppedAt = null;
@@ -396,12 +408,20 @@ async function claimChat(claims, params, { supersede, waitMs, via }) {
  * POST with `platform.runs.chatJobs` off, the v5.7.2 path) and wait until it
  * let go of the chat (`supersede` on the messages route).
  *
+ * @param {string} chatId
+ * @param {string|null} runId - The run that replaces it
+ * @param {Object} options
+ * @param {number} options.until
+ * @param {string} options.via
+ * @param {ChatRunClaims} [options.claims] - Given before this post claimed: a claim
+ *   that shows up meanwhile is another post's, whose turn is never stopped
  * @returns {Promise<boolean>} Whether the chat is free before `until`
  */
-async function stopUnclaimedTurn(chatId, runId, { until, via }) {
+async function stopUnclaimedTurn(chatId, runId, { until, via, claims = null }) {
   let stoppedAt = null;
   while (hasActiveChatRequest(chatId)) {
     if (Date.now() >= until) return false;
+    if (claims && stoppedAt !== null && (await claims.state(chatId)).busy) return false;
     if (stoppedAt === null || Date.now() - stoppedAt >= SUPERSEDE_RESTOP_MS) {
       abortChatRequest(chatId, abortCause('superseded', { via, related: { runId } }), {
         before: Date.now()
@@ -409,6 +429,27 @@ async function stopUnclaimedTurn(chatId, runId, { until, via }) {
       stoppedAt = Date.now();
     }
     await sleep(SUPERSEDE_POLL_MS);
+  }
+  return true;
+}
+
+/**
+ * The messages route's supersede of a turn that holds the chat without a claim
+ * (an app chat POST with `platform.runs.chatJobs` off): stop it and wait for
+ * its end before claiming. A chat with a live claim is left to `claimChat`.
+ *
+ * @returns {Promise<boolean>} Whether such a turn was stopped and has ended
+ * @throws {ServiceError} `CHAT_BUSY` when it did not end in time
+ */
+async function supersededUnclaimed(
+  claims,
+  chatId,
+  { supersede, onBusy, platform, runId, until, via }
+) {
+  if (supersede || onBusy !== 'supersede' || chatJobs(platform)) return false;
+  if (!hasActiveChatRequest(chatId) || (await claims.state(chatId)).busy) return false;
+  if (!(await stopUnclaimedTurn(chatId, runId, { until, via, claims }))) {
+    throw busyError(unclaimedHolder(chatId));
   }
   return true;
 }
@@ -444,7 +485,9 @@ async function startUnclaimed(request, ctx, prepareHost) {
  * takes no claim, and a second message supersedes the running one in the
  * process (`ChatHost._register`). So does a chat that cannot be claimed (no
  * storage, an id the claims cannot key); there the new route answers
- * `CHAT_BUSY` from the in-process check.
+ * `CHAT_BUSY` from the in-process check, or with `onBusy: 'supersede'` stops
+ * the turn of this process and starts its own once it ended (nothing can be
+ * claimed there, so two such posts at the same moment are not told apart).
  *
  * @param {import('./chatTurnStart.js').TurnRequest} request
  * @param {Object} ctx
@@ -487,9 +530,10 @@ export async function startChatTurn(request, ctx) {
   // The app chat POST without stored chat jobs: the v5.7.2 path, no claim.
   if (supersede && !chatJobs(platform)) return startUnclaimed(request, runCtx, prepareHost);
   // The messages route's supersede: the old route's stop, wait and claim, through the claim.
+  const sentAt = Date.now();
   const superseding = supersede || onBusy === 'supersede';
   const via = supersede ? 'POST /api/apps/:appId/chat/:chatId' : 'POST /api/chats/:chatId/messages';
-  const until = Date.now() + waitMs;
+  const until = sentAt + waitMs;
   const access = await authorizeChat(chatId, user, { intent: 'write' });
   // Not the caller's chat, or not a chat that can be claimed: the preparation
   // refuses it (or, for an id the claims cannot key, runs as before).
@@ -535,10 +579,24 @@ export async function startChatTurn(request, ctx) {
   }
   const runId = newRunId('chat');
   const claims = getChatRunClaims();
+  // A turn of the app chat POST holds the chat without a claim (chat jobs off).
+  // A supersede stops it and waits for its end before it claims, and then
+  // claims as a plain post: a claim it finds then is another post's that
+  // superseded at the same moment, which it never stops (`CHAT_BUSY`).
+  const claimSupersede =
+    superseding &&
+    !(await supersededUnclaimed(claims, chatId, {
+      supersede,
+      onBusy,
+      platform,
+      runId,
+      until,
+      via
+    }));
   const claimed = await claimChat(
     claims,
     { chatId, runId, ownerId: owner.id, origin: 'person', inMemory: reason !== null },
-    { supersede: superseding, waitMs: Math.max(until - Date.now(), 0), via }
+    { supersede: claimSupersede, waitMs: Math.max(until - Date.now(), 0), via, sentAt }
   );
   if (!claimed.ok) {
     // Held by somebody else: as unknown as any chat that is not the caller's, so a
@@ -726,16 +784,24 @@ async function storeQuestion(turn, runId, snapshot) {
 /**
  * Tell the chat's stream that its turn waits for a place (`run/queued`);
  * `run/started` follows on the same stream when a process starts it.
+ *
+ * The frame takes no run frame number (`rseq`): the process that starts the
+ * job may be another one, which numbers the run's frames from 1, and a client
+ * drops a frame whose number it has already seen for the run.
  */
 function tellQueued(turn, runId) {
   try {
-    new RunStreamEmitter({ streamId: turn.chatId, runId }).emit(SSE_V2_EVENTS.RUN_QUEUED, {
-      kind: 'chat',
-      refs: {
-        chatId: turn.chatId,
-        ...(turn.messageId ? { messageId: String(turn.messageId) } : {})
-      }
-    });
+    new RunStreamEmitter({ streamId: turn.chatId, runId }).emit(
+      SSE_V2_EVENTS.RUN_QUEUED,
+      {
+        kind: 'chat',
+        refs: {
+          chatId: turn.chatId,
+          ...(turn.messageId ? { messageId: String(turn.messageId) } : {})
+        }
+      },
+      { unnumbered: true }
+    );
   } catch (error) {
     logger.warn('The chat was not told that its turn waits', {
       component: COMPONENT,

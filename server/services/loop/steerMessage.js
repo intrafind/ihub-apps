@@ -50,6 +50,10 @@ export function journalNotKept() {
  * @param {string} params.message - What the person wrote
  * @param {string} [params.messageId] - The client's id of the message
  * @param {'steer'|'afterwards'} [params.mode='steer']
+ * @param {boolean} [params.recordUnrouted=true] - Record the message on the run's
+ *   ledger also when no running answer takes it (the human-events route: recorded
+ *   either way). False routes it first and records it only when an answer took it
+ *   (the messages route, which answers `CHAT_BUSY` for a message nothing took)
  * @param {Object} [deps] - Test seams
  * @returns {Promise<{runId: string, seq: number|null, id: string|null, effect: string|null,
  *   chatId: string|null}>} `id` and `effect` only when a running answer took the message
@@ -59,7 +63,7 @@ export function journalNotKept() {
  */
 export async function sendSteer(
   runId,
-  { auth, user, message, messageId, mode = 'steer' },
+  { auth, user, message, messageId, mode = 'steer', recordUnrouted = true },
   { log = runLog, interactions = interactionService, route = steerRun } = {}
 ) {
   // A message is never the answer to an approval. While the run waits for
@@ -89,22 +93,25 @@ export async function sendSteer(
   });
   const at = new Date().toISOString();
   // The run may live on another worker: continue its persisted sequence.
-  const event = await log.appendRecovered(
-    runId,
-    RUN_LOG_EVENTS.HUMAN_EVENT,
-    {
-      kind: 'steer',
-      message,
-      ...(messageId !== undefined ? { messageId } : {}),
-      steerId: steer.id,
-      mode: steer.mode,
-      by,
-      at
-    },
-    { kind: auth.meta?.kind || 'chat' }
-  );
-  // Not written because the run finished and its journal is gone.
-  if (!event && (await log.isJournalDeleted(runId))) throw journalNotKept();
+  const record = async () => {
+    const event = await log.appendRecovered(
+      runId,
+      RUN_LOG_EVENTS.HUMAN_EVENT,
+      {
+        kind: 'steer',
+        message,
+        ...(messageId !== undefined ? { messageId } : {}),
+        steerId: steer.id,
+        mode: steer.mode,
+        by,
+        at
+      },
+      { kind: auth.meta?.kind || 'chat' }
+    );
+    // Not written because the run finished and its journal is gone.
+    if (!event && (await log.isJournalDeleted(runId))) throw journalNotKept();
+    return event;
+  };
   // A person's event: its origin is set here, whatever the request held.
   const envelope = personEnvelope({
     type: 'steer',
@@ -116,14 +123,18 @@ export async function sendSteer(
   // It reaches the running loop at its next step boundary (queued on the
   // worker that owns the run, asked there in a cluster); without an active
   // loop it is recorded only, and there is no id.
-  const routed = await route(runId, {
-    ...steer,
-    message,
-    by,
-    at,
-    chatId,
-    origin: envelope.origin
-  });
+  const send = () => route(runId, { ...steer, message, by, at, chatId, origin: envelope.origin });
+  let event = null;
+  let routed;
+  if (recordUnrouted) {
+    event = await record();
+    routed = await send();
+  } else {
+    // Nothing on the ledger for a message no answer took: the caller is told
+    // it was refused. The loop reads it at its next step boundary, after this.
+    routed = await send();
+    if (routed) event = await record();
+  }
   return {
     runId,
     seq: event?.seq ?? null,

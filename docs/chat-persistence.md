@@ -926,22 +926,31 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 | -------- | ------------ | ------ |
 | (none) | Nothing; the message is not stored | `409 CHAT_BUSY`, `details.runId` |
 | `steer` | The message goes into the running answer and is read at its next step, as a message sent with `POST /api/runs/{runId}/human-events` (`kind: 'steer'`, see [Messages for the running answer](#messages-for-the-running-answer)) | `202 { runId, id, effect }` |
-| `queue` | The message is held and sent as the next message once the answer has ended (`mode: 'afterwards'`); until then it is in the chat's `pending[]` and can be removed with `DELETE /api/runs/{runId}/human-events/{id}` | `202 { runId, id, effect }` |
+| `queue` | The message is held on the run and sent as the next message once the answer has ended (`mode: 'afterwards'`); it can be removed with `DELETE /api/runs/{runId}/human-events/{id}`, and with the preview feature `steering` on it is listed in the chat's `pending[]` (see [Messages for the running answer](#messages-for-the-running-answer)) | `202 { runId, id, effect }` |
 | `supersede` | The running answer is stopped; the message's turn starts once it has ended (up to 15 seconds), as with the app chat POST | as any new turn |
 
 - With `steer` and `queue` no run starts and the chat's run claim is not
   touched: `runId` and `Location` name the run that took the message, `id` is
   the message's id. Only a message of text goes into a running answer: one
-  that carries files, pictures or other parts, or that replaces an earlier
-  message, answers `409 CHAT_BUSY`, and so does a message to a stored run that
-  waits for its place (no answer runs yet to read it). While the answer waits
-  for an approval the answer is `409 RUN_NOT_ACTIVE`. Such messages count
-  towards the 30 messages a minute a person may send into running answers
-  (`429 RATE_LIMITED`).
+  that carries files, pictures or other parts, that replaces an earlier
+  message, or whose body carries more than `appId`, `message`, `onBusy`,
+  `clientTimezone` and `language` (documents, skills, projects, a model or
+  another turn setting, which a running answer cannot take) answers
+  `409 CHAT_BUSY`, and so does a message to a stored run that waits for its
+  place (no answer runs yet to read it). Nothing is recorded on the run for a
+  message it did not take. While the answer waits for an approval the answer
+  is `409 RUN_NOT_ACTIVE`. Each message handed to a running answer counts
+  towards the 30 messages a minute a person may send into running answers,
+  together with the steers of `POST /api/runs/{runId}/human-events`
+  (`429 RATE_LIMITED`); a message that starts a turn, whatever its `onBusy`,
+  does not count.
 - `supersede` goes through the chat's run claim with `platform.runs.chatJobs`
   on and off: of two messages that supersede at the same moment, one starts
-  its turn and the other answers `409 CHAT_BUSY`. A turn of the app chat POST
-  that holds the chat without a claim (switch off) is stopped in the same way.
+  its turn and the other answers `409 CHAT_BUSY` (a run whose claim was taken
+  after a message was sent is never stopped by it). A turn of the app chat
+  POST that holds the chat without a claim (switch off) is stopped in the same
+  way; a chat id that cannot be claimed has no claim to tell two such messages
+  apart.
 - The web client sends every message through this route with
   `onBusy: 'supersede'` when the server offers it (`chats.messagesRoute` in
   `GET /api/configs/platform`, false while `platform.runs.chatOnRunService` is
@@ -954,14 +963,16 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 
 | Field | Meaning |
 | ----- | ------- |
-| `state` | `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`: the stored run's own state, or, for any other run, what its ledger says |
+| `state` | `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`: the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
 | `attempt` | How often the stored run was started (0 while it waits for its first start); 1 for any other run |
 | `parentRunId` | The run that started this one, or `null` |
 | `needs` | What the stored run waits for before it can go on (empty otherwise) |
 | `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, …), or `null` while it has not |
 
 A stored chat run that waits for its place has no ledger yet: it is read
-through its job by whoever may read its chat, with `state: 'queued'`.
+through its job by the chat's owner and an admin, as its run will be, with
+`state: 'queued'`. A project member who may read the chat may not read its
+run.
 
 Each chat of `GET /api/chats` carries `activeRun`: `{ runId, state }` of the
 run the chat has (read from its run claim and the stored run), or `null`. A

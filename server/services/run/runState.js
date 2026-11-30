@@ -8,8 +8,9 @@
  *
  * - `state`: `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`
  *   (`run/jobs/lease.js`, `JOB_STATES`). A run that is a stored job takes its
- *   state from the job; any other run (an in-memory chat turn, a workflow, an
- *   API call) from its ledger.
+ *   state from the job, except a job that ended because its turn paused: that
+ *   run waits, or runs again under its id, as its ledger says; any other run
+ *   (an in-memory chat turn, a workflow, an API call) from its ledger.
  * - `attempt`: how often the job was started (0 while it waits for its first
  *   start); a run without a job ran once.
  * - `parentRunId`: the run that started this one, or null.
@@ -137,6 +138,37 @@ export function jobRunState(job) {
   };
 }
 
+/** The end code of a job whose turn paused for an approval or a question. */
+const PAUSED = 'PAUSED';
+
+/**
+ * The state of a run whose job ended because its turn paused. The job is done,
+ * but the run is not: it waits for its answer, and the turn that answers it
+ * runs in memory under the same run id (`chatTurnJob.reportedRunId`), so only
+ * the ledger knows whether it runs again or has ended since. The same run
+ * reads the same with `platform.runs.chatJobs` off, where it has no job.
+ *
+ * @param {string} runId
+ * @param {Object} fromJob - {@link jobRunState} of the paused job
+ * @param {Object} options
+ * @param {boolean} [options.ended] - Whether the ledger of this process recorded the run's end
+ * @param {Object} [options.summaries]
+ * @returns {Promise<Object>}
+ */
+async function pausedJobState(runId, fromJob, { ended, summaries }) {
+  const status = (await readSummary(runId, { summaries }))?.status;
+  // Continued under its id: open again in the ledger (`RunLog.continueRun`).
+  if (ended === false || (ended !== true && status === 'running')) {
+    return { ...fromJob, state: 'running', needs: [], endReason: null };
+  }
+  const state = stateOfLedgerStatus(status);
+  // Continued, and ended since.
+  if (state !== null && state !== 'running' && state !== 'waiting') {
+    return { ...fromJob, state, needs: [], endReason: LEDGER_END_REASONS[status] };
+  }
+  return { ...fromJob, state: 'waiting', endReason: PAUSED };
+}
+
 /**
  * Where a run stands (see the module description).
  *
@@ -151,7 +183,12 @@ export function jobRunState(job) {
  */
 export async function runStateOf(runId, { meta = null, ended, jobs, summaries } = {}) {
   const job = await readJob(runId, { jobs });
-  if (job) return jobRunState(job);
+  if (job) {
+    const fromJob = jobRunState(job);
+    return fromJob.endReason === PAUSED
+      ? pausedJobState(runId, fromJob, { ended, summaries })
+      : fromJob;
+  }
   const summary = await readSummary(runId, { summaries });
   const status = summary?.status;
   let state = stateOfLedgerStatus(status);

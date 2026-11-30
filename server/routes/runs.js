@@ -203,19 +203,28 @@ function auditAdminRunAction(req, action, runId, meta, summary, details = {}, re
 
 /**
  * The record of a chat turn that is a stored job and has not started yet: it
- * waits for a place, so the ledger has no run of it. Read by whoever may read
- * its chat (`authorizeChat`), as its run will be; null for anything else.
+ * waits for a place, so the ledger has no run of it. Read by the chat's owner
+ * and an admin, as its run will be (`RUN_INTENT_RULES.read`); a project member
+ * who may read the chat may not read its run, now or once it started. Null
+ * for anything else.
  *
  * @param {string} runId
  * @param {Object} user - req.user
+ * @param {Object} [deps] - Test seams
+ * @param {Function} [deps.readJob] - `readRunJob`
+ * @param {Function} [deps.authorize] - `authorizeChat`
  * @returns {Promise<Object|null>}
  */
-async function queuedChatRun(runId, user) {
-  const job = await readRunJob(runId);
+export async function queuedChatRun(
+  runId,
+  user,
+  { readJob = readRunJob, authorize = authorizeChat } = {}
+) {
+  const job = await readJob(runId);
   const chatId = job?.head?.recipe?.chatId;
   if (!job?.head || typeof chatId !== 'string') return null;
-  const access = await authorizeChat(chatId, user, { intent: 'read' });
-  if (!access.ok || !access.chat) return null;
+  const access = await authorize(chatId, user, { intent: 'read' });
+  if (!access.ok || !access.chat || access.viaProject) return null;
   return {
     runId,
     kind: 'chat',
@@ -231,8 +240,14 @@ async function queuedChatRun(runId, user) {
   };
 }
 
-export default function registerRunRoutes(app) {
-  const steerLimiter = createRunSteerLimiter();
+/**
+ * @param {import('express').Application} app
+ * @param {Object} [deps]
+ * @param {{limit?: number, windowMs?: number}} [deps.steerRateLimit] - The limit on
+ *   messages into a running answer (tests)
+ */
+export default function registerRunRoutes(app, deps = {}) {
+  const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
 
   app.get(buildServerPath('/api/runs'), adminAuth, async (req, res) => {
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 1000);

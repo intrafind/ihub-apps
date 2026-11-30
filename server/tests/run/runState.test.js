@@ -129,3 +129,66 @@ describe('runStateOf: a run without a job', () => {
     });
   });
 });
+
+describe('runStateOf: a stored job whose turn paused', () => {
+  const paused = {
+    head: { runId: 'chat-1' },
+    latest: {
+      state: 'done',
+      attempt: 1,
+      needs: [{ reason: 'approval' }],
+      endState: { code: 'PAUSED' }
+    },
+    state: 'done',
+    integrity: null
+  };
+
+  it('waits for its answer, as the same run reads without a job', async () => {
+    const read = await runStateOf('chat-1', {
+      jobs: jobsOf(paused),
+      summaries: summariesOf({ status: 'paused' }),
+      ended: true
+    });
+    assert.deepEqual(read, {
+      state: 'waiting',
+      attempt: 1,
+      parentRunId: null,
+      needs: [{ reason: 'approval' }],
+      endReason: 'PAUSED'
+    });
+    const withoutJob = await runStateOf('chat-1', {
+      jobs: noJobs,
+      summaries: summariesOf({ status: 'paused' }),
+      ended: true
+    });
+    assert.equal(withoutJob.state, read.state);
+    assert.equal(withoutJob.endReason, read.endReason);
+  });
+
+  it('runs again once the answer continues it under its id', async () => {
+    for (const options of [
+      { ended: false, summaries: summariesOf({ status: 'paused' }) },
+      { summaries: summariesOf({ status: 'running' }) }
+    ]) {
+      const read = await runStateOf('chat-1', { jobs: jobsOf(paused), ...options });
+      assert.deepEqual(read, {
+        state: 'running',
+        attempt: 1,
+        parentRunId: null,
+        needs: [],
+        endReason: null
+      });
+    }
+  });
+
+  it('ends as its continuation ended', async () => {
+    const read = await runStateOf('chat-1', {
+      jobs: jobsOf(paused),
+      summaries: summariesOf({ status: 'completed' }),
+      ended: true
+    });
+    assert.equal(read.state, 'done');
+    assert.equal(read.endReason, 'DONE');
+    assert.deepEqual(read.needs, []);
+  });
+});

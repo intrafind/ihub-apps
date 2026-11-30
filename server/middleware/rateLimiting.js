@@ -536,6 +536,37 @@ export function createProvenanceVerifyLimiter(platformConfig = {}) {
  */
 export const RUN_STEER_RATE_LIMIT = Object.freeze({ limit: 30, windowMs: 60 * 1000 });
 
+/** The steer counters of this process, one per limit and window. */
+const runSteerCounters = new Map();
+
+/**
+ * The one counter of the messages into running answers for these settings, so
+ * every route that counts them draws on the same budget.
+ *
+ * @param {{limit: number, windowMs: number}} settings
+ * @returns {Function} Express rate limiter middleware that counts every request
+ */
+function runSteerCounter(settings) {
+  const key = `${settings.limit}:${settings.windowMs}`;
+  let limiter = runSteerCounters.get(key);
+  if (!limiter) {
+    limiter = createRateLimiter(
+      {
+        ...settings,
+        message: 'Too many messages to a running answer. Try again in a minute.',
+        skipSuccessfulRequests: false,
+        skipFailedRequests: false
+      },
+      {},
+      'run steer',
+      undefined,
+      { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
+    );
+    runSteerCounters.set(key, limiter);
+  }
+  return limiter;
+}
+
 /**
  * The limiter of messages sent into a running answer. The run routes mount it
  * themselves, after authentication.
@@ -552,33 +583,24 @@ export const RUN_STEER_RATE_LIMIT = Object.freeze({ limit: 30, windowMs: 60 * 10
  * an installation with several servers behind a load balancer counts in each
  * of them, so a caller gets the limit once per server.
  *
- * The messages route (`POST /api/chats/{chatId}/messages`) mounts one too, for
- * a message that goes to the running answer when the chat is busy (`onBusy`
- * `steer` or `queue`). Both count in the same budget: the store is the same.
+ * The messages route (`POST /api/chats/{chatId}/messages`) counts with one
+ * too, for a message it hands to the running answer of a busy chat (`onBusy`
+ * `steer` or `queue`). Both count in the same budget: limiters of the same
+ * settings are one counter in a process (and one store id across the workers).
  *
  * @param {{limit?: number, windowMs?: number}} [config] - Overrides for tests.
  * @param {Object} [options]
  * @param {(req: import('express').Request) => boolean} [options.counts] - Which requests
  *   count (default: a human event of kind `steer`)
- * @returns {Function} Express rate limiter middleware
+ * @returns {Function} Express middleware: counts the request when `counts` says so,
+ *   and answers 429 `RATE_LIMITED` over the limit
  */
 export function createRunSteerLimiter(
   config = {},
   { counts = req => req.body?.kind === 'steer' } = {}
 ) {
-  const settings = { ...RUN_STEER_RATE_LIMIT, ...config };
-  return createRateLimiter(
-    {
-      ...settings,
-      message: 'Too many messages to a running answer. Try again in a minute.',
-      skipSuccessfulRequests: false,
-      skipFailedRequests: false
-    },
-    {},
-    'run steer',
-    req => !counts(req),
-    { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
-  );
+  const limiter = runSteerCounter({ ...RUN_STEER_RATE_LIMIT, ...config });
+  return (req, res, next) => (counts(req) ? limiter(req, res, next) : next());
 }
 
 /**

@@ -6,8 +6,6 @@ import { handleApiResponse } from '../utils/requestHandler';
 import { shortenedTimeout } from '../utils/devTimeout';
 import { chatTurnRequest } from '../chatTurnRequest';
 
-export { chatTurnRequest };
-
 /**
  * The request settings of the chat POST: nothing of its own, except in a
  * development build, where a test may shorten its timeout by setting
