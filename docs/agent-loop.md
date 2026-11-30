@@ -592,8 +592,9 @@ anywhere on the server a `role: 'user'` message is built only in `services/run/a
 provider adapters, the chat's and the inference API's assembly of the caller's own message, the
 scheduled task's instructions, separate model calls with their own prompt, the loop's wrap-up
 nudges); a later producer of a report, a follow-up, a webhook trigger or a handoff that builds
-one by hand fails, wherever its file lives; `personEnvelope(` is called only by the
-human-events route and `loop/steering.js`; and `markRunTainted(` is called by the tool runner
+one by hand fails, wherever its file lives; `personEnvelope(` is called only by
+`loop/steerMessage.js` (the steer of the human-events route and of a busy chat's message) and
+`loop/steering.js`; and `markRunTainted(` is called by the tool runner
 alone (`trustRules.test.js`).
 
 ### Tool runner

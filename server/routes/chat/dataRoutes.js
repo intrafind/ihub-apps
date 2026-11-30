@@ -33,7 +33,6 @@ import { getSettings as getAcknowledgementSettings } from '../../services/aiAckn
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
 import { artifactSettings } from '../../services/artifacts/artifactPolicy.js';
 import { appGeneratorSettings } from '../../../shared/appGenerator.js';
-import { chatOnRunService } from '../../services/run/RunService.js';
 
 /**
  * The default dictation model as the client sees it: its id, and whether it is
@@ -860,8 +859,10 @@ export default function registerDataRoutes(app) {
         // The web client sends a message through `POST /api/chats/{chatId}/messages`
         // when this says so, and through the app chat POST otherwise (an older
         // server, or the kill switch `platform.runs.chatOnRunService: false`, which
-        // lands on the v5.7.2 path, transport included).
-        messagesRoute: chatOnRunService(platform)
+        // lands on the v5.7.2 path, transport included). The rule of
+        // `chatOnRunService` in services/run/RunService.js, read here without
+        // importing the run service into the config route.
+        messagesRoute: platform?.runs?.chatOnRunService !== false
       },
       // Scheduled tasks: on only when the flag, durable chats and the
       // platform switch agree. Whether this user may create tasks is their

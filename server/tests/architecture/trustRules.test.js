@@ -14,8 +14,9 @@
  *   trigger under `services/agents/`, a follow-up under `tools/`) that builds
  *   a user message by hand fails here, wherever its file lives.
  * - A person's envelope is made only where the person's event is received or
- *   rendered: `personEnvelope(` is called in `routes/runs.js` (the
- *   human-events route) and `services/loop/steering.js`, and
+ *   rendered: `personEnvelope(` is called in `services/loop/steerMessage.js`
+ *   (the steer of the human-events route and of the messages route's
+ *   `onBusy`) and `services/loop/steering.js`, and
  *   `personMessage(` only in `services/run/assemble/` and
  *   `services/loop/steering.js`.
  * - Only the tool runner marks a run tainted: `markRunTainted(` is called in
@@ -94,13 +95,14 @@ test("a role 'user' message is built only where an event enters a run", async ()
   assert.deepEqual(stale, [], 'listed files that no longer build one');
 });
 
-test('a person envelope is made only by the human-events route and the steering', async () => {
+test('a person envelope is made only by the steer of a message and the steering', async () => {
   const found = await scan(SERVER_ROOT, {
     personEnvelope: callsPersonEnvelope,
     personMessage: callsPersonMessage
   });
   assert.deepEqual(Object.fromEntries(found), {
-    'routes/runs.js': ['personEnvelope'],
+    // The human-events route and the messages route (onBusy) send through it.
+    'services/loop/steerMessage.js': ['personEnvelope'],
     'services/loop/steering.js': ['personEnvelope', 'personMessage'],
     'services/run/assemble/dataFrame.js': ['personMessage']
   });
