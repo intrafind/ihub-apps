@@ -100,6 +100,79 @@ If the journal cannot be written (a full or failing disk), the server logs `The 
 not be written before the call` and the call runs as it did before this rule; the events stay
 buffered and the next flush writes them.
 
+## Resume after a restart
+
+A run that executes as a stored run (a scheduled run, and a chat turn with `platform.runs.chatJobs`
+on) and that the ledger records continues after its server process stopped, from its journal. It
+is **resumable** when it was stored while `RunLog.isEnabled()` was true; any other run is ended as
+before.
+
+**When it is picked up.** The next process (after a restart: at its start; with several workers:
+another worker, at its next sweep after the primary reported the exit) picks the run up when all of
+these hold, and otherwise ends it with the reason:
+
+| Check | Otherwise the run ends with |
+| ----- | --------------------------- |
+| it is resumable | `INTERRUPTED` |
+| it was stored by this version of the run record | `RESUME_FORMAT_OUTDATED` |
+| its last sign of life is less than `platform.runs.resumeMaxAgeMinutes` (30) ago; a restored backup is older, so it starts nothing | `RESUME_EXPIRED` |
+| it was picked up fewer than `platform.runs.maxAttempts` (2) times | `PICKUP_LIMIT` |
+
+A pickup passes the checks every start passes: the user's rights and the app are checked again, it
+takes a free place of its pool and counts against the user's limits, like a new run.
+
+**Where it goes on.** The transcript is rebuilt from the journal: the messages of the last model
+call of the run (`request/header`, its first full copy followed by the deltas). A document or a
+picture the journal keeps as a reference to a chat file (see
+[Run ledger messages](#storage-layout)) is read back from the file and checked against the SHA-256 and the length the reference recorded;
+a file that was deleted, or whose text or bytes changed, ends the run (`RESUME_FILE_MISSING`). The
+rebuilt messages must hash to what the journal recorded for that call (`messagesHash`); a
+difference ends the run (`RESUME_TRANSCRIPT_CHANGED`): it never answers from a transcript that is
+not the one the model had. `messagesHash` also covers the `fileData` of a message with stored
+documents, which the journal does not keep; for such a transcript the check is the one of each
+document and picture, and the rest is the journal's copy as it was recorded.
+Then each call of the model's last answer is decided:
+
+| The call | On resume |
+| -------- | --------- |
+| its result is recorded | the result is used; nothing runs |
+| it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
+| started, no result, a trusted read | it runs again |
+| started, no result, an app called as a tool (`app__<appId>`) | it runs again only when every tool of the app is a trusted read; otherwise as below |
+| started, no result, anything else | **never repeated**: the run ends with `UNKNOWN_OUTCOME` and names the call (`needs: [{ kind: 'unknown_outcome', id: <callId> }]` on the stored run) |
+
+A model answer that was streaming when the process stopped is discarded and the model is asked
+again. The journal gets `run/resumed { attempt, reason: 'pickup' }`; the chat's stream gets the same
+frame, and the client drops the text it had shown for the step that is made again: the chat shows
+one answer, with one "Continued after an interruption" marker. The answer's
+[evidence record](chat-evidence.md) lists the resume (`resumes`). A run whose journal ended before
+the process stopped (an answer stored, a pause for an approval or a question) is not continued: its
+end is recorded, and a pause stays pending.
+
+**At a shutdown** (SIGTERM) a worker stops each run it holds and waits for it. A resumable run is
+then **put back**: its record says `released`, its place goes back to the queue with its attempt
+kept, no answer is stored and its journal stays open; the next process picks it up at once. A
+shutdown is not a failed attempt. A run whose stop did not return within the grace is left as it is
+and picked up after the process exited.
+
+**One status table** of a stored run, as `GET /api/runs/{runId}` (`state`, `endReason`) and the chat
+show it:
+
+| Situation | `state` | `endReason` | The chat |
+| --------- | ------- | ----------- | -------- |
+| waits for a place, or put back at a shutdown | `queued` | — | still working |
+| runs, also after a pickup (`attempt` 2 and up) | `running` | — | still working; one resume marker |
+| waits for an approval or a question | `waiting` | `PAUSED` | the card |
+| answered | `done` | `DONE` | the answer |
+| stopped | `cancelled` | `ABORTED`, `CANCELLED`, … | the stopped answer |
+| process stopped; not resumable | `failed` | `INTERRUPTED` | "The server stopped while this answer was being written, and it could not be continued." |
+| process stopped; could not continue | `failed` | `PICKUP_LIMIT`, `RESUME_EXPIRED`, `RESUME_FORMAT_OUTDATED`, `RESUME_TRANSCRIPT_CHANGED`, `RESUME_FILE_MISSING` | the reason, in the user's language |
+| a call that may have changed something has no result | `failed` | `UNKNOWN_OUTCOME` | what was in flight is not known; it was not repeated |
+
+Exactly one part of the server settles a run: a stored run is continued or ended by the run
+executor; the chat's crash recovery (`chatRecovery.js`) only settles runs no stored run continues,
+and the chat retention sweep never deletes a chat while its stored run is not final.
+
 ## Journals of finished runs
 
 The ledger is the **journal of active runs**. Once a chat turn or a `/v1/chat/completions` /
@@ -143,7 +216,7 @@ Run retention now** runs one on demand, joining a walk already in progress).
 | `GET /api/runs/:runId` | the summary; `seq` is `0` |
 | Run access (owner check) | the summary, as before |
 | Evidence record builder | runs right after the answer is stored, inside the grace period |
-| Crash recovery (`chatRecovery.js`) | only for runs that never ended or whose chat still holds them — journals that are kept |
+| Crash recovery (`chatRecovery.js`), resume after a restart (`services/run/jobs/resume.js`) | only for runs that never ended or whose chat still holds them — journals that are kept; a journal is never deleted while its run waits to be picked up |
 | "Has the run ended?" (stop, clarification end, recovery) | answered from the summary |
 | Feedback on an old answer (`POST /api/feedback`) | the ledger event is not written; the feedback itself is stored as before |
 | `POST /api/runs/:runId/human-events` | `404 JOURNAL_NOT_KEPT` |

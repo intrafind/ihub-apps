@@ -300,11 +300,17 @@ once and start in whichever server process has one. What happens to a slot:
   `catchUpWindowHours`; the others are recorded as a single `skipped` run with
   the count (`MISSED`). A task whose schedule fired forty times while the
   server was down produces one catch-up run, not forty.
-- **A run in progress when the server stopped** is marked `failed`
-  (`INTERRUPTED`) and is **not started again**. A server that shuts down
-  stops its runs and records them that way itself; after a crash the next start
-  does it, and when one process of several ended, another one does it within
-  about 30 seconds. A run is only taken for interrupted once its process is
+- **A run in progress when the server stopped** **continues** where it was,
+  from its run ledger ([Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart)):
+  a server that shuts down puts its runs back and the next start continues
+  them; after a crash the next start picks them up, and when one process of
+  several ended, another one does within about 30 seconds. An action that may
+  have changed something and was in flight is **never repeated**: the run then
+  ends as `failed` (`UNKNOWN_OUTCOME`), and the owner checks the target. A run
+  ends as `failed` instead of continuing when the run ledger did not record it
+  (`INTERRUPTED`), when it stopped longer than `platform.runs.resumeMaxAgeMinutes`
+  ago (`RESUME_EXPIRED`), or when it was picked up `platform.runs.maxAttempts`
+  times already (`PICKUP_LIMIT`). A run is only picked up once its process is
   known to have ended: a process that is merely slow (busy, briefly suspended)
   keeps its run, finishes it, and the run is never executed twice.
 - **The upgrade from 5.7.2:** a run the earlier version left waiting to start

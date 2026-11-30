@@ -428,9 +428,10 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
-  process that held the run ended, `recovered` = a claim that stopped before its create, put back
-  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`,
-  `chat`).
+  process that held the run ended, without continuing it, `recovered` = a claim that stopped
+  before its create, put back in the queue by the sweep, `slot_freed` = a slot nobody held,
+  `released` = put back in the queue at a shutdown, `picked_up` = continued after a restart from
+  its journal) and `run.kind` (`scheduled`, `chat`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
