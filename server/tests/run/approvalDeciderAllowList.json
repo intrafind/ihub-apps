@@ -1,0 +1,29 @@
+{
+  "description": "Every call of toolRunner.execute( outside server/services/run/ that does not state approval: 'refuse', with the approval it states and why that caller may state it. 'seam' says an approval seam of the run already decided the call; 'caller' says the call is the caller's own act and skips the approval policy. server/tests/run/approvalDeciders.test.js fails for a call that is not listed and for an entry that no longer matches a call.",
+  "entries": [
+    {
+      "path": "services/chat/chatSeams.js",
+      "approval": "'seam'",
+      "count": 1,
+      "reason": "The passthrough seam (chatPassthroughOptions) runs inside the chat's agent loop, after the approval seam, which is the first seam of the run."
+    },
+    {
+      "path": "services/mcp/McpServerService.js",
+      "approval": "approvedByPerson ? 'caller' : 'refuse'",
+      "count": 1,
+      "reason": "An integration tool of the MCP gateway's tools/call: 'caller' only after the person approved the call through their MCP client (gatewayApproval, elicitation); otherwise the runner refuses a gated tool."
+    },
+    {
+      "path": "services/mcp/McpServerService.js",
+      "approval": "'caller'",
+      "count": 1,
+      "reason": "workflows/run of the MCP gateway: the client starts the workflow by name, as a person does on the workflow page; the workflow's own nodes keep their approval flow."
+    },
+    {
+      "path": "services/mcp/a2aHandler.js",
+      "approval": "'caller'",
+      "count": 1,
+      "reason": "An inbound A2A task of a workflow skill: the agent starts the workflow by name, as a person does on the workflow page; the workflow's own nodes keep their approval flow."
+    }
+  ]
+}

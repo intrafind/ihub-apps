@@ -370,8 +370,8 @@ function AdminAppsPage() {
 
   /**
    * Opens the delete dialog once the server said what names the app (prompts,
-   * apps that call it as a tool or inherit from it, workflows, groups), so the
-   * dialog can list it. A failed check still opens the dialog, which says so.
+   * apps that inherit from it, workflows, groups), so the dialog can list it.
+   * A failed check still opens the dialog, which says so.
    */
   const deleteApp = async app => {
     const dependants = await fetchAppDependants(app.id).catch(() => null);

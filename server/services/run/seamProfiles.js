@@ -13,8 +13,8 @@
  *
  * Who can answer the interactions of a run (`interactions`):
  *
- * - `none`: nobody (an app called as a tool, the MCP gateway, an A2A task, an
- *   app turn of the inference API). A call that needs approval is refused
+ * - `none`: nobody (the MCP gateway, an A2A task, an app turn of the
+ *   inference API). A call that needs approval is refused
  *   (`APPROVAL_REQUIRED_NO_USER`) and never becomes a pending approval, and a
  *   question to the user is refused instead of pausing the run.
  * - `person`: the person in the chat. A question pauses the run; a call that

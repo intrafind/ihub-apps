@@ -14,7 +14,7 @@
  *
  * `PromptService.processMessageTemplates` only interpolates an app's `prompt`
  * when the message carries it as `promptTemplate` — the browser client puts it
- * there. Headless callers (MCP gateway, A2A, app-as-tool) build their messages
+ * there. Headless callers (MCP gateway, A2A, agent app tools) build their messages
  * themselves, so without this the template and every declared variable were
  * silently dropped and the model saw only the raw message.
  */

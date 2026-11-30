@@ -9,8 +9,8 @@
  * it onto SSE v2 frames via `chatChannel` / `chatSeams` (one run per turn,
  * `run/started` … `run/ended`); the turn itself is `ChatHost`
  * (`services/run/hosts/ChatHost.js`), which uses this service as its
- * collaborator. An app that runs without a client (called as
- * a tool, through the MCP gateway or by an A2A agent) runs on the run service
+ * collaborator. An app that runs without a client (through the MCP gateway
+ * or by an A2A agent) runs on the run service
  * (`services/run/RunService.js`), which prepares it here. There is no
  * chat-specific model loop any more: budgets, tool execution, argument
  * repair, compaction and abort handling are the loop's.

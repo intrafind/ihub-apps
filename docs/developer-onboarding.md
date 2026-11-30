@@ -477,7 +477,7 @@ graph TB
 - `../run/hosts/ChatHost.js` - The turn itself: ledger, stored question and answer, frames; hands the
   model part to the run service
 - `../run/RunService.js` - Every run on the agent loop: a chat turn, a scheduled run, an app turn of
-  `/v1`, an app as a tool, MCP, A2A: `run(spec, host)` with a frozen run context (`RunContext.js`)
+  `/v1`, MCP, A2A: `run(spec, host)` with a frozen run context (`RunContext.js`)
   and the seams of `seamProfiles.js` (see [agent-loop.md](agent-loop.md#the-run-service))
 - `../run/ToolRunner.js` - The one way a tool call reaches a tool; re-checks the run's grant
 - `RequestBuilder.js` - Resolves app, model, messages, tools and options (template processing)

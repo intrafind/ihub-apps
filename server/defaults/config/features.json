@@ -2,7 +2,5 @@
   "skills": false,
   "workflows": false,
   "usageTracking": true,
-  "toolsService": false,
-  "agentFactory": false,
-  "appAsTool": false
+  "toolsService": false
 }

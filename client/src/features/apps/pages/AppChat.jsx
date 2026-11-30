@@ -3046,7 +3046,8 @@ function AppChat({
     if (!runId || !text?.trim()) return;
     setInput('');
     const result = await steering.send(runId, text, mode);
-    if (result.delivered) return;
+    // Delivered, or another chat is on screen now: its input is not this text's place.
+    if (result.delivered || result.chatLeft) return;
     setInput(current => current || text);
     showToast({
       id: `steer-not-sent-${Date.now()}`,

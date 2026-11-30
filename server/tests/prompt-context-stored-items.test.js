@@ -23,7 +23,7 @@ import {
   hydrateHistoryForPrompt,
   prepareTurnFiles
 } from '../services/chatFiles/ChatFileService.js';
-import { historyForPrompt } from '../routes/chat/sessionRoutes.js';
+import { historyForPrompt } from '../services/chat/chatTurnStart.js';
 import {
   buildHostItemText,
   parseHostItemText,

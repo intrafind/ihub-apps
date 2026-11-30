@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * An environment for tests of apps that run without a client (an app called as
- * a tool, the MCP gateway, an A2A task) on the real run service: the golden
+ * An environment for tests of apps that run without a client (the MCP gateway,
+ * an A2A task) on the real run service: the golden
  * harness (real storage in a temporary directory, the config cache filled, a
  * scripted model) with a small set of apps, groups and integration tools.
  *
@@ -114,7 +114,7 @@ export const toolRuns = { lookup: [], dangerous: [], secret: [] };
  * `users`, without the integration `secret`).
  *
  * @param {Object} [options]
- * @param {Object} [options.features] - more feature switches (`appAsTool` is on)
+ * @param {Object} [options.features] - more feature switches
  * @param {Object} [options.platform] - more platform settings
  * @param {Object[]} [options.workflows] - workflows (the group `everything` may run all)
  * @param {Object[]} [options.apps] - more apps (the group `everything` may open all)
@@ -128,7 +128,7 @@ export async function startAppRunEnv({
   apps = []
 } = {}) {
   const env = await startGoldenEnv({
-    features: { appAsTool: true, chatPersistence: true, ...features },
+    features: { chatPersistence: true, ...features },
     platform: { chats: { enabled: true }, auth: {}, ...platform },
     workflows,
     models: [MODEL],

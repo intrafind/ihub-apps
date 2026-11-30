@@ -42,7 +42,8 @@ import {
   hasActiveChatRequest,
   markChatDurable
 } from '../sse.js';
-import registerSessionRoutes, { messageAttachments } from '../routes/chat/sessionRoutes.js';
+import registerSessionRoutes from '../routes/chat/sessionRoutes.js';
+import { messageAttachments } from '../services/chat/chatTurnStart.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { workflowSummary } from '../services/workflow/mentionWorkflow.js';
 

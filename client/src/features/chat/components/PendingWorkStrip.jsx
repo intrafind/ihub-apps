@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { COMPOSER_SELECTOR } from '../../../shared/utils/focusPolicy';
+import { COMPOSER_SELECTOR, isShown } from '../../../shared/utils/focusPolicy';
 
 /** Rows shown before the rest fold behind "N pending · Show all". */
 export const PENDING_MAX_ROWS = 2;
@@ -52,14 +52,22 @@ function idsOf(list) {
   return list.map(item => item.id).join('\n');
 }
 
-/** The composer's first control that takes the focus, where a removal of the last item sends it. */
+/** The controls of a composer that take the focus, first one first. */
+const COMPOSER_CONTROLS =
+  'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), [contenteditable="true"], button:not([disabled])';
+
+/**
+ * The first control of the shown composer, where a removal of the last item
+ * sends the focus. A page can hold more than one composer (AppChat renders a
+ * mobile one, hidden on a wide screen, before the desktop one); a hidden one
+ * cannot take the focus.
+ */
 function composerTarget() {
-  const composer = document.querySelector(COMPOSER_SELECTOR);
-  return (
-    composer?.querySelector(
-      'textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), [contenteditable="true"], button:not([disabled])'
-    ) || null
-  );
+  for (const composer of document.querySelectorAll(COMPOSER_SELECTOR)) {
+    const control = composer.querySelector(COMPOSER_CONTROLS);
+    if (control && isShown(control)) return control;
+  }
+  return null;
 }
 
 /**

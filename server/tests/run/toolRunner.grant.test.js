@@ -43,20 +43,14 @@ after(async () => {
 });
 
 let calls;
-let appCalls;
 let runner;
 
 beforeEach(() => {
   calls = [];
-  appCalls = [];
   runner = new ToolRunner({
     runTool: async (toolId, params) => {
       calls.push({ toolId, params });
       return { ok: true };
-    },
-    invokeAppTool: async request => {
-      appCalls.push(request);
-      return { content: 'app answer' };
     }
   });
 });
@@ -188,21 +182,6 @@ describe('the grant re-check of a run (run-service-headless)', () => {
     await execute(scheduling, run);
     assert.equal(calls.length, 2);
     assert.equal(calls[1].toolId, 'list_scheduled_tasks');
-  });
-
-  it('app-grant: an app tool runs only for a principal who may open the app', async () => {
-    const restricted = { id: 'app__restricted' };
-    await assert.rejects(
-      execute(restricted, context(users, { toolGrant: ['app__restricted'] })),
-      refused(TOOL_REFUSAL_CODES.NOT_GRANTED)
-    );
-    assert.equal(appCalls.length, 0);
-    const run = context(users, { toolGrant: ['app__specialist'] });
-    await execute({ id: 'app__specialist' }, run);
-    assert.equal(appCalls.length, 1);
-    // The gateway gets the calling run, to run the app one level below it.
-    assert.equal(appCalls[0].parentContext, run);
-    assert.equal(appCalls[0].user.id, 'u-users');
   });
 
   it('directory-grant: a people directory the principal may not use is refused (fails closed)', async () => {

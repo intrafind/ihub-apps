@@ -10,8 +10,8 @@
  * set itself (`utils/logger.js`), and the span of each model call carries them
  * as attributes (`services/loop/LLMClient.js`), so the lines and spans of one
  * run can be found together without each call site naming them. A run started
- * inside another (an app called as a tool) has a scope of its own and names
- * the outer run as its `parentRunId`.
+ * inside another has a scope of its own and names the outer run as its
+ * `parentRunId`.
  *
  * This module has no dependencies: the logger reads it on every line.
  *

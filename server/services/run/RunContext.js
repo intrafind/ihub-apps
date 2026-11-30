@@ -7,7 +7,7 @@
  * Built once per run by {@link createRunContext} and frozen, all the way down:
  * a seam, a host or a tool that tries to change the principal, its groups or
  * permissions, or the grant of a run throws instead. A change is a new context
- * ({@link withToolGrant}, {@link childRunContext}), never an edit.
+ * ({@link withToolGrant}), never an edit.
  *
  * | Field | Meaning |
  * | --- | --- |
@@ -19,7 +19,7 @@
  * | `schedule` | the scheduled task and its run, for a run with the origin `schedule`: `{ taskId, runId }`; `null` otherwise |
  * | `unattended` | no person can answer: every origin other than `person`, and every principal other than `user` |
  * | `runId` | the run's own id, set by the run service when it starts the run (`withToolGrant`); `null` before |
- * | `parentRunId`, `depth` | the run that started this one (an app called as a tool) and how deep it is nested; 0 for a top-level run |
+ * | `parentRunId`, `depth` | the run or call that started this one (an MCP or A2A caller's id) and how deep it is nested; 0 for a top-level run |
  * | `toolGrant` | the tool ids the run may call; the tool runner refuses any other (`null`: none) |
  * | `integrationGrant` | the installation ids the run may reach, or `null` for what the principal's groups grant |
  * | `approvalRoute` | who answers an approval: `person` (the person in the chat), `owner` (the owner of a scheduled task, later: the run waits), or `deny` where nobody can |
@@ -29,10 +29,8 @@
  * What the principal carries for the code a run reaches (the request builder,
  * the tools) is derived from these fields here and nowhere else: a scheduled
  * run's principal carries `scheduledRun` (`{ taskId, runId }`, from
- * `schedule`), the principal of an app called as a tool carries
- * `isInvokedViaAppAsTool` (from `depth`). A caller never sets them on a
- * principal itself, and a value a principal brings along is replaced by the
- * context's.
+ * `schedule`). A caller never sets it on a principal itself, and a value a
+ * principal brings along is replaced by the context's.
  *
  * @module services/run/RunContext
  */
@@ -45,7 +43,7 @@ export const RUN_ORIGINS = Object.freeze(['person', 'schedule']);
 /** Who answers an approval of the run. */
 export const APPROVAL_ROUTES = Object.freeze(['person', 'owner', 'deny']);
 
-/** How deep a run may be nested: an app called as a tool calls no further app. */
+/** How deep a run may be nested. */
 export const MAX_RUN_DEPTH = 1;
 
 /** Codes of a context that could not be built. */
@@ -156,15 +154,14 @@ function scheduleOf(schedule, origin) {
  * decides, never the ones the principal brought along.
  *
  * @param {Object} principal
- * @param {{schedule: Object|null, depth: number}} fields
+ * @param {{schedule: Object|null}} fields
  * @returns {Object}
  */
-function principalWithRunFlags(principal, { schedule, depth }) {
-  const { scheduledRun: _scheduledRun, isInvokedViaAppAsTool: _invoked, ...rest } = principal;
+function principalWithRunFlags(principal, { schedule }) {
+  const { scheduledRun: _scheduledRun, ...rest } = principal;
   return {
     ...rest,
-    ...(schedule ? { scheduledRun: { taskId: schedule.taskId, runId: schedule.runId } } : {}),
-    ...(depth > 0 ? { isInvokedViaAppAsTool: true } : {})
+    ...(schedule ? { scheduledRun: { taskId: schedule.taskId, runId: schedule.runId } } : {})
   };
 }
 
@@ -243,7 +240,7 @@ export function createRunContext({
     throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, `Unknown approval route: ${route}`);
   }
   const context = frozenCopy({
-    principal: principalWithRunFlags(principal, { schedule: scheduled, depth }),
+    principal: principalWithRunFlags(principal, { schedule: scheduled }),
     principalType: type,
     actor: actor ?? { kind: origin === 'person' ? type : origin, id: String(principal.id ?? '') },
     agentId,
@@ -298,46 +295,6 @@ export function withToolGrant(context, toolIds, { runId } = {}) {
     ...fieldsOf(context),
     toolGrant: toolIds,
     runId: runId ?? context.runId
-  });
-}
-
-/**
- * The context of a run that another run starts (an app called as a tool): the
- * same origin and attendance, one level deeper, under the parent's id, with
- * the principal the child acts as and no tools until the child's are known.
- *
- * Without a parent context (a turn on the agent loop directly, the kill switch
- * `platform.runs.chatOnRunService` off) the parent is a top-level run with this
- * principal: a person's, or — with `schedule` — the scheduled run it belongs to.
- *
- * @param {Object|null} parent - the parent's run context, or null
- * @param {Object} params
- * @param {Object} params.principal - the principal the child acts as
- * @param {string|null} [params.parentRunId] - the parent's run id; left out, the parent's own
- *   `runId`, then its `parentRunId`
- * @param {{taskId: string, runId: string}|null} [params.schedule] - without a parent context:
- *   the scheduled run the child belongs to (origin `schedule`); ignored with one
- * @returns {Readonly<Object>}
- * @throws {RunContextError} past {@link MAX_RUN_DEPTH}, or a principal without permissions
- */
-export function childRunContext(parent, { principal, parentRunId = null, schedule = null }) {
-  if (parent && !isRunContext(parent)) {
-    throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, 'Not a run context');
-  }
-  const scheduled = parent ? (parent.schedule ?? null) : schedule;
-  return createRunContext({
-    principal,
-    principalType: parent?.principalType,
-    origin: parent?.origin ?? (scheduled ? 'schedule' : 'person'),
-    schedule: scheduled,
-    approvalRoute: parent?.approvalRoute,
-    agentId: parent?.agentId ?? null,
-    agentVersion: parent?.agentVersion ?? null,
-    parentRunId: parentRunId ?? parent?.runId ?? parent?.parentRunId ?? null,
-    depth: (parent?.depth ?? 0) + 1,
-    integrationGrant: parent?.integrationGrant ?? null,
-    budget: parent?.budget ?? {},
-    taint: parent?.taint === true
   });
 }
 

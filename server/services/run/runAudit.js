@@ -16,8 +16,8 @@
 import { logAudit } from '../AuditLogService.js';
 
 /**
- * The audit source of a call, by the caller that made it: a person's chat (and
- * an app it called as a tool) is `web`, a scheduled run is `schedule`.
+ * The audit source of a call, by the caller that made it: a person's chat is
+ * `web`, a scheduled run is `schedule`.
  */
 const SOURCE_BY_ORIGIN = Object.freeze({
   mcp: 'mcp',

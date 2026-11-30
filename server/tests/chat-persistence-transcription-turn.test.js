@@ -20,6 +20,8 @@ import {
 } from '../services/chat/transcriptionTurn.js';
 import { INTERRUPTED_RUN_GRACE_MS, isChatRunAlive } from '../services/chat/chatRecovery.js';
 import runLog from '../services/loop/RunLog.js';
+import { observeEmittedEnvelopes } from '../services/loop/RunStream.js';
+import { pendingSteers, steerRun } from '../services/loop/steering.js';
 
 const user = { id: 'alice', permissions: { apps: new Set(['notes']), models: new Set(['*']) } };
 const attachment = { name: 'meeting.mp3', type: 'audio/mpeg', bytes: 1234 };
@@ -157,6 +159,37 @@ describe('transcription turn', () => {
       repository.appendMessage = original;
       assert.equal(stored, false);
       assert.equal(runLog.getRunMeta(turn.runId)?.ended, true);
+    });
+  });
+
+  it('a message sent to the transcription is dropped with a reason when it ends, never left to expire', async () => {
+    await withRepository(async repository => {
+      const { turn } = await begin(repository);
+      const envelopes = [];
+      const stop = observeEmittedEnvelopes(envelope => envelopes.push(envelope));
+      try {
+        const routed = await steerRun(turn.runId, {
+          id: 'later',
+          mode: 'afterwards',
+          message: 'Summarise it',
+          by: 'alice',
+          chatId: turn.chatId
+        });
+        assert.equal(routed, 'queued');
+        await endTranscriptionTurn(turn, { content: 'Hello everyone.' });
+        assert.deepEqual(
+          pendingSteers(turn.runId),
+          [],
+          'nothing waits for a turn that never comes'
+        );
+        const dropped = envelopes.filter(envelope => envelope.type === 'steer/dropped');
+        assert.deepEqual(
+          dropped.map(envelope => [envelope.data.id, envelope.data.reason]),
+          [['later', 'run_ended']]
+        );
+      } finally {
+        stop();
+      }
     });
   });
 

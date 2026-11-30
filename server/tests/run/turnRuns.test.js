@@ -250,7 +250,6 @@ describe('the run context of a turn', () => {
     const brought = { ...user, scheduledRun: { taskId: 'other', runId: 'x' } };
     const person = createRunContext({ principal: brought });
     assert.equal(person.principal.scheduledRun, undefined);
-    assert.equal(person.principal.isInvokedViaAppAsTool, undefined);
     assert.throws(
       () => createRunContext({ principal: user, schedule: { taskId: 't', runId: 'r' } }),
       /origin schedule/

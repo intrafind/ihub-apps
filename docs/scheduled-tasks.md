@@ -10,8 +10,8 @@ adminPage: /admin/scheduled-tasks
 A scheduled task is a saved prompt that runs by itself: every weekday at 08:00,
 once next Tuesday, every two hours, on the last day of the month, or only when
 its owner presses **Run now**. It runs **as its owner**, against one of their
-apps, with that app's tools, integrations, sources, skills, workflows and
-apps-as-tools. Every run becomes its own chat, so the result is read like any
+apps, with that app's tools, integrations, sources, skills and workflows.
+Every run becomes its own chat, so the result is read like any
 other conversation — and continued, if the owner wants to follow up. A task can
 also **remember between runs**: it keeps notes, reads them and its earlier runs
 at the start of a run, and tells you only what is new

@@ -108,7 +108,7 @@ export function chatContextPolicies(model) {
 }
 
 /**
- * How a chat turn (and an app run as a tool) runs the tool calls of one model
+ * How a chat turn (and an app run headlessly: MCP, A2A) runs the tool calls of one model
  * step (`policies.tools`).
  *
  * One call at a time, as always, unless the feature `parallelToolCalls` is on

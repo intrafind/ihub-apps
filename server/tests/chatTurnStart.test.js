@@ -32,6 +32,7 @@ import {
   registerScopeProvider,
   unregisterScopeProvider
 } from '../services/integrations/scopes/index.js';
+import * as sessionRoutes from '../routes/chat/sessionRoutes.js';
 import { turnRequestOf } from '../routes/chat/sessionRoutes.js';
 import { isChatDurable } from '../sse.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -748,6 +749,13 @@ test('the chat route carries every field of its body into the turn request', () 
   // Plain data: no request, no response, no user object, nothing that cannot be copied.
   assert.doesNotThrow(() => structuredClone(request));
   assert.ok(!Object.values(request).includes(user));
+});
+
+test('the helpers of a turn are imported from the turn start only, not again from the chat route', () => {
+  // One path to each function: the route module does not re-export them (CLAUDE.md, "Breaking Changes").
+  for (const name of ['announcedSkills', 'historyForPrompt', 'messageAttachments']) {
+    assert.equal(Object.hasOwn(sessionRoutes, name), false, `${name} is exported by the route`);
+  }
 });
 
 test('the chat route names the new message, counts what was sent before it, and reads three headers', () => {

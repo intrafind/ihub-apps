@@ -10,12 +10,16 @@
  *      overwrite each other), while `_stepLogs[nodeId]` keeps the latest.
  *   B) a tool that is a search or a fetch (by its declared category) has its
  *      result URLs captured as citations; any other tool is ignored.
+ *   C) apps are no longer offered as tools (#4024): an agent profile and a
+ *      node that list apps get no `app__*` tool, the step log lists no app,
+ *      and an `app__*` call is refused as a tool that is not registered.
  *
  * Run directly: `node server/tests/agent-audit-trail.test.js`.
  */
 
 import { VerifierNodeExecutor } from '../services/workflow/executors/VerifierNodeExecutor.js';
 import { PromptNodeExecutor } from '../services/workflow/executors/PromptNodeExecutor.js';
+import configCache from '../configCache.js';
 
 let failures = 0;
 function check(label, cond, details) {
@@ -207,6 +211,63 @@ async function run() {
     );
     const passEntry = passUpdates._stepLogHistory?.verify?.[0];
     check('no failures → undefined (not an empty array)', passEntry?.failures === undefined);
+  }
+
+  console.log('\n🧪 C — apps listed on the profile and the node are not offered as tools\n');
+  {
+    const silent = { debug() {}, info() {}, warn() {}, error() {} };
+    const originalProfiles = configCache.getAgentProfiles;
+    const originalModels = configCache.getModels;
+    configCache.getAgentProfiles = () => ({
+      data: [{ id: 'p1', apps: ['platform'], budgets: {} }]
+    });
+    configCache.getModels = () => ({
+      data: [{ id: 'm1', provider: 'openai', default: true, enabled: true, maxOutputTokens: 1024 }]
+    });
+    const ex = new PromptNodeExecutor({ logger: silent });
+    let offered = null;
+    ex.executeLLMWithTools = async args => {
+      offered = args;
+      throw new Error('the test stops before the model call');
+    };
+    try {
+      await ex.execute(
+        { id: 'agent', type: 'agent', config: { system: 'S', prompt: 'P', apps: ['platform'] } },
+        { data: {} },
+        {
+          user: { id: 'agent:p1', isAgent: true, profileId: 'p1', groups: [] },
+          chatId: 'c1',
+          language: 'en',
+          appConfig: { id: 'wf' }
+        }
+      );
+    } finally {
+      configCache.getAgentProfiles = originalProfiles;
+      configCache.getModels = originalModels;
+    }
+    const toolIds = (offered?.tools || []).map(t => t.id || t.function?.name);
+    check('the node reached the model call', offered !== null);
+    check(
+      'no app__ tool is offered',
+      !toolIds.some(id => String(id).startsWith('app__')),
+      JSON.stringify(toolIds)
+    );
+    check(
+      'the step log lists no app',
+      Array.isArray(offered?.context?._stepLog?.apps) && offered.context._stepLog.apps.length === 0,
+      JSON.stringify(offered?.context?._stepLog?.apps)
+    );
+
+    const refused = await ex.executeToolCall(
+      { id: 'call_1', function: { name: 'app__platform', arguments: '{"message":"hi"}' } },
+      [{ id: 'webSearch', name: 'webSearch' }],
+      { user: { id: 'agent:p1', isAgent: true }, chatId: 'c1', appConfig: { id: 'wf' } }
+    );
+    check(
+      'an app__ call is refused as not registered',
+      JSON.parse(refused.content).reason === 'tool_not_registered',
+      refused.content
+    );
   }
 
   console.log(`\n${failures === 0 ? '✅ all passed' : `❌ ${failures} failed`}`);

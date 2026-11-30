@@ -1,25 +1,6 @@
 {
   "rows": [
     {
-      "id": "fail-open-removal",
-      "title": "An app call by a principal without resolved permissions is refused",
-      "state": "proposed",
-      "decision": "Unify to refusal. Before, isAppInvocationAllowed (appToolsGateway.js) let every caller through that carried no permissions object, so such a caller could call an app no group grants. Now the gateway fails closed, and the run service refuses any run whose context has no principal with resolved permissions (no run context can be built for one) and any app the principal may not open, with an entry in the audit log. In the golden the caller gets the refusal a user who may not open the app gets (\"You do not have permission to access app restricted\"); no run starts, so the record has no ledger, model request, offered tool or usage record any more, and the case title says what it pins now. No option to keep the old behaviour: it is a security weakness.",
-      "goldens": ["app-as-tool/user-without-permissions.json"],
-      "parts": [
-        "ledger",
-        "modelRequests",
-        "offeredToolIds",
-        "result",
-        "title",
-        "toolSchemas",
-        "usageRecords"
-      ],
-      "pr": "run-service-headless",
-      "signedBy": null,
-      "signedOn": null
-    },
-    {
       "id": "unattended-admin-rights",
       "title": "An unattended run of an admin no longer carries admin rights",
       "state": "proposed",
@@ -30,17 +11,6 @@
       "signedBy": null,
       "signedOn": null,
       "notes": "Re-recorded in chat-on-run-service (UPDATE_GOLDENS=1 for scheduled-task/admin-owner only); the parts listed are exactly what changed; the title of the case says what the run now does. Release entry: breaking-changes.md, 'Unattended Runs Never Use Admin Rights'. What else an admin owner loses in a scheduled run is listed there."
-    },
-    {
-      "id": "nested-run-parent",
-      "title": "An app called as a tool from a chat turn names the turn's run as its parent",
-      "state": "proposed",
-      "decision": "Proposed: unify to the parent run of every nested run. Since chat-on-run-service a chat turn runs on the run service with a run id of its own, and the tool runner hands the app-as-tool gateway that run's context. Before, the gateway named the chat id as the parent of the app it called (parentRunId: executionId || chatId), so the nested run's ledger entry, its telemetry scope (ihub.run.parent_id), its audit entries and its headless chat id (agent:<parentRunId>:<hex>, as docs/artifacts.md describes it) pointed at the chat, and every turn of a chat looked like the parent of every app call in it. Now they name the turn's run id (parentContext.runId), as a workflow started from a chat turn already does. In the golden the subagent run's parentRunId and refs.executionId become the chat turn's run id, and the headless chat id derived from it changes in the ledger, the options snapshot and the usage records (cid, uid). The answer, the tool result and the stream are the same. With the kill switch platform.runs.chatOnRunService false the turn has no run context and the chat id stays the parent, as before. No option to keep the old value: it broke the run tree the parent id exists for.",
-      "goldens": ["app-as-tool/ok.json"],
-      "parts": ["ledger", "usageRecords"],
-      "pr": "chat-on-run-service",
-      "signedBy": null,
-      "signedOn": null
     },
     {
       "id": "tool-result-truncation",
@@ -64,12 +34,8 @@
       "id": "headless-approval-policy",
       "title": "One policy for a call that needs approval where nobody can approve",
       "state": "proposed",
-      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (app as a tool, MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled. Moved to chat-on-run-service (it was attributed to run-service-headless): for the app as a tool and MCP the goldens already record the refusal with APPROVAL_REQUIRED_NO_USER (app-as-tool/approval-denied.json, mcp/approval-refused.json), and run-service-headless keeps it without changing them. The inference API and the scheduled task move onto the run service in chat-on-run-service, which settles the rest of the row.",
-      "goldens": [
-        "app-as-tool/approval-denied.json",
-        "mcp/approval-refused.json",
-        "scheduled-task/approval-denied-headless.json"
-      ],
+      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (app as a tool, MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled. Moved to chat-on-run-service (it was attributed to run-service-headless): for MCP the golden already records the refusal with APPROVAL_REQUIRED_NO_USER (mcp/approval-refused.json), and run-service-headless keeps it without changing it. The inference API and the scheduled task move onto the run service in chat-on-run-service, which settles the rest of the row.",
+      "goldens": ["mcp/approval-refused.json", "scheduled-task/approval-denied-headless.json"],
       "parts": ["approvals", "ledger", "modelRequests", "result", "toolCalls"],
       "pr": "chat-on-run-service",
       "signedBy": null,
@@ -81,9 +47,6 @@
       "state": "proposed",
       "decision": "Proposed: unify to the text of the chat turn. Today the chat turn, the app call and the gateway word the same refusal differently (a tool that is not registered, a refused approval, a refused question). The codes stay as they are; only the message text changes. Moved to chat-on-run-service (it was attributed to run-service-headless): run-service-headless leaves every text this row names as it was, and none of these goldens changes. The chat turn moves onto the run service in chat-on-run-service, where the texts of the chat, the app call and the gateway become one.",
       "goldens": [
-        "app-as-tool/depth-1.json",
-        "app-as-tool/approval-denied.json",
-        "app-as-tool/question-refused.json",
         "mcp/approval-refused.json",
         "mcp/error-mapping.json",
         "a2a/error-mapping.json",
@@ -112,8 +75,6 @@
       "state": "proposed",
       "decision": "Proposed: keep as an option per run, with one default. Today the limit of rounds and of wall-clock time differs by surface (a chat turn, an app call with its 3-minute clock, a scheduled run). The run service takes both from the budget of the run; the defaults of today stay, so no golden should change. This row is for the case that one does.",
       "goldens": [
-        "app-as-tool/three-minute-clock.json",
-        "app-as-tool/ok.json",
         "scheduled-task/tool.json",
         "chat/one-tool.json",
         "chat/one-tool-post-stream.json",
@@ -153,7 +114,6 @@
         "completions/non-stream.json",
         "inference-app/completions-non-stream.json",
         "inference-app/responses-non-stream.json",
-        "app-as-tool/ok.json",
         "mcp/ok.json",
         "a2a/message-send.json"
       ],
@@ -192,7 +152,6 @@
         "completions/non-stream.json",
         "inference-app/completions-non-stream.json",
         "inference-app/responses-non-stream.json",
-        "app-as-tool/ok.json",
         "mcp/ok.json",
         "a2a/message-send.json"
       ],
@@ -202,24 +161,21 @@
       "signedOn": null
     },
     {
-      "id": "app-as-tool-display-fields",
-      "title": "The tool row of an app call is titled with the name of the app",
+      "id": "app-as-tool-removed",
+      "title": "Chat apps no longer call other apps as tools, so the app-as-tool goldens are removed",
       "state": "proposed",
-      "decision": "Unify to the title a sub-agent has, decided on the server: the row of app__<id> is titled with the localized name of the app alone (in the golden \"Claims specialist\" instead of \"App: Claims specialist\"), on tool/started and on the ledger's tool/call. The tool definition carries the name for that (appName), so the tool definitions the ledger records gain the field and their hash (toolSchemasHash) changes; what the model is sent does not change (modelRequests and toolSchemas are the same). The activity kind stays tool: the chat has no sub-agent row yet, and the pull request that adds it gives the app call that kind.",
-      "goldens": ["app-as-tool/ok.json"],
-      "parts": ["envelopes", "ledger"],
-      "pr": "run-service-headless",
-      "signedBy": null,
-      "signedOn": null
-    },
-    {
-      "id": "app-as-tool-caller-context",
-      "title": "An app called as a tool works in the scopes the person picked and no longer gets iHub's context as variables",
-      "state": "proposed",
-      "decision": "Proposed: unify to the rule of a chat turn (#3925). Before, the tool runner handed an app__<id> call every key of the call except chatId, user, appConfig and language as arguments, so the integration scopes the person picked in the calling chat, the turn's skill log and the person's timezone became variables of the called app, and a call without a message sent all three to the called app's model as its message (JSON of the arguments); the called app ran without a scope binding. Now the model's arguments alone become the app's message and variables; the scopes and the timezone travel beside them: the called app works in the picked scopes where it uses the same integration (resolveChatScopes; a scope the person may not use in the called app refuses the call, as it refuses a chat turn), and its tools get the timezone. No golden records it: app-as-tool/ok.json calls with a message and without scopes, so its model requests are the same; server/tests/appToolsGateway.test.js pins the new behaviour. No option to keep the old behaviour: it leaked the caller's context into another app's prompt.",
-      "goldens": ["app-as-tool/ok.json"],
-      "parts": ["modelRequests"],
-      "pr": "run-service-headless",
+      "decision": "Proposed, on the decision of Intradmin (2026-11-29): the model can no longer call an app as a tool in a chat (app.apps and the appAsTool feature are removed). The surface these goldens recorded is gone, so they are deleted, and the rows fail-open-removal, app-as-tool-display-fields and app-as-tool-caller-context, which named only these goldens, go with them. MCP and A2A keep calling apps as app__<appId> (goldens mcp/* and a2a/*).",
+      "goldens": [
+        "app-as-tool/approval-denied.json",
+        "app-as-tool/depth-1.json",
+        "app-as-tool/ok.json",
+        "app-as-tool/question-refused.json",
+        "app-as-tool/three-minute-clock.json",
+        "app-as-tool/user-not-permitted.json",
+        "app-as-tool/user-without-permissions.json"
+      ],
+      "parts": ["(deleted)"],
+      "pr": "app-as-tool-removal",
       "signedBy": null,
       "signedOn": null
     },

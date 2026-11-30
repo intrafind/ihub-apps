@@ -29,7 +29,7 @@ import {
   knowledgeSourceSeam
 } from '../services/loop/seams/knowledgeSourceSeam.js';
 import { toolDisplayOf } from '../utils/toolDisplay.js';
-import { announcedSkills } from '../routes/chat/sessionRoutes.js';
+import { announcedSkills } from '../services/chat/chatTurnStart.js';
 import { extractToolOutcome, extractToolSources } from '../services/sources/index.js';
 
 const env = (seq, type, data) => ({

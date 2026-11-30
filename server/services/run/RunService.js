@@ -30,8 +30,8 @@
  * Two kinds of spec:
  *
  * - `app` ({@link appRunSpec}): an app run without a client, assembled here.
- *   Callers: an app called as a tool (`chat/appToolsGateway.js`) and an app
- *   called through the MCP gateway or by an A2A agent (`mcp/appInvoker.js`).
+ *   Callers: an app called through the MCP gateway or by an A2A agent
+ *   (`mcp/appInvoker.js`).
  * - `turn` ({@link turnRunSpec}): a chat turn the caller assembled
  *   (`assemble/fromApp.js`, `assembleTurn`): a person's chat
  *   (`chat/chatTurnStart.js`), a scheduled run
@@ -231,8 +231,6 @@ export function turnLoopSpec(spec, turn) {
  * @param {string} [params.language='en']
  * @param {string} [params.chatId] - the chat the run belongs to; minted when left out
  * @param {AbortSignal} [params.signal]
- * @param {Object<string, string>} [params.integrationScopes] - the caller's scopes (#3050)
- * @param {string} [params.clientTimezone] - the person's timezone, for the scheduling tools
  * @param {'subagent'|'mcp'|'a2a'} [params.caller='subagent'] - who asked, for logs and the audit log
  * @returns {Readonly<Object>} the spec
  */
@@ -245,8 +243,6 @@ export function appRunSpec({
   language = 'en',
   chatId,
   signal,
-  integrationScopes,
-  clientTimezone,
   caller = 'subagent'
 }) {
   return Object.freeze({
@@ -259,8 +255,6 @@ export function appRunSpec({
     language,
     chatId: typeof chatId === 'string' && chatId ? chatId : null,
     signal,
-    integrationScopes,
-    clientTimezone,
     caller
   });
 }
@@ -368,8 +362,8 @@ export class RunService {
 
     // The run's trace span (`invoke_agent {app.id}`, `ihub.turn.kind=subagent`).
     // A run for an MCP client or an A2A agent is that client's turn
-    // (surface `api`, counted in `ihub.turns`); an app called as another
-    // app's tool is part of the calling turn and records no turn of its own.
+    // (surface `api`, counted in `ihub.turns`); a run of any other caller is
+    // part of the caller's turn and records no turn of its own.
     const principal = isRunContext(spec?.context) ? spec.context.principal : null;
     const ownTurn = spec?.caller === 'mcp' || spec?.caller === 'a2a';
     const span = startTurnSpan({
@@ -473,9 +467,7 @@ export class RunService {
       modelId: spec.modelId,
       language,
       principal,
-      chatId,
-      integrationScopes: spec.integrationScopes,
-      signal: spec.signal
+      chatId
     });
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     const {
@@ -490,7 +482,6 @@ export class RunService {
       llmOptions = {},
       userFileData
     } = assembled.data;
-    const integrationScopes = assembled.integrationScopes;
 
     // The run may call what it offers its model, and nothing else.
     const run = withToolGrant(
@@ -526,7 +517,6 @@ export class RunService {
         run,
         platform: configCache.getPlatform?.() || null,
         userFileData,
-        integrationScopes,
         buildLogData,
         logInteraction: svc.logInteraction,
         toolRunner: svc.toolRunner
@@ -581,9 +571,9 @@ export class RunService {
                 chatId,
                 appConfig: app,
                 language,
-                integrationScopes,
+                // A caller over MCP or A2A picks no integration scopes.
+                integrationScopes: {},
                 turnSkills,
-                ...(spec.clientTimezone ? { clientTimezone: spec.clientTimezone } : {}),
                 pageReads
               }
             })
@@ -607,7 +597,7 @@ export class RunService {
       });
       return result.status === 'aborted' ? { ...failed, aborted: true } : failed;
     }
-    // One place for MCP, A2A and the app-as-tool gateway: the provenance of
+    // One place for MCP and A2A: the provenance of
     // the answer this run returns (null for an answer without text).
     const provenance = await recordTextOutput({
       text: result.content || '',
