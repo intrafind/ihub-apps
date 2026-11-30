@@ -416,7 +416,7 @@ describe('ScheduledTaskRunner', () => {
           started.push(job.runId);
           release.push(resolve);
         }),
-      limits: () => ({ maxConcurrentRuns: 2, maxConcurrentRunsPerUser: 1 })
+      limits: () => ({ maxConcurrent: 2, maxConcurrentPerUser: 1 })
     });
     runner.enqueue({ taskId: 'a', runId: 'r1', ownerId: 'u1' });
     runner.enqueue({ taskId: 'b', runId: 'r2', ownerId: 'u1' });

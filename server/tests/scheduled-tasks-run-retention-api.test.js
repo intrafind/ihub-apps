@@ -201,8 +201,6 @@ describe('the admin settings route', () => {
       enabled: true,
       maxTasksPerUser: 10,
       minIntervalMinutes: 15,
-      maxConcurrentRuns: 4,
-      maxConcurrentRunsPerUser: 1,
       staggerMinutes: 5,
       catchUpWindowHours: 24,
       maxConsecutiveFailures: 3,
@@ -234,5 +232,17 @@ describe('the admin settings route', () => {
       url: '/api/admin/scheduled-tasks/settings'
     });
     assert.equal(res.statusCode, 400);
+  });
+
+  it('rejects the concurrency keys that moved to platform.runs.unattended (V271)', async () => {
+    for (const key of ['maxConcurrentRuns', 'maxConcurrentRunsPerUser']) {
+      const res = await call(adminRoutes, 'put', '/settings', {
+        body: { [key]: 2 },
+        user: adminUser,
+        url: '/api/admin/scheduled-tasks/settings'
+      });
+      assert.equal(res.statusCode, 400, key);
+      assert.equal(Object.hasOwn(res.body?.settings || {}, key), false);
+    }
   });
 });
