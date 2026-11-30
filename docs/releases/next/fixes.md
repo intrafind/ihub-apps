@@ -167,9 +167,9 @@ resolved and whose groups grant the app.
 
 ## Cancelling an MCP Tool Call Stops It
 
-When an MCP client cancels a `tools/call`, the integration tool, app or workflow it started now
-stops as well, as it does when you press Stop in a chat. Before, it went on running on the server
-until it finished.
+When an MCP client cancels a `tools/call`, the integration tool or app it started now stops as
+well, as it does when you press Stop in a chat. Before, it went on running on the server until it
+finished. A workflow started that way still runs the step it is on to the end.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 

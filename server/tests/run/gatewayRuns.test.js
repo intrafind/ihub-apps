@@ -37,6 +37,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/client';
 import { buildMcpServer } from '../../services/mcp/McpServerService.js';
 import { dispatchA2A } from '../../services/mcp/a2aHandler.js';
+import { getA2aTaskStore } from '../../services/mcp/a2aTaskStore.js';
 import { invokeApp } from '../../services/mcp/appInvoker.js';
 import { MCP_SCOPES } from '../../services/mcp/scopes.js';
 import { toolRunner } from '../../services/run/ToolRunner.js';
@@ -79,9 +80,20 @@ const caller = (groups, scopes) => ({
 const ALL_SCOPES = [MCP_SCOPES.APPS_INVOKE, MCP_SCOPES.TOOLS_READ, MCP_SCOPES.TOOLS_CALL];
 
 /** Connect an MCP client to the server iHub builds for the caller, run `fn`, close both ends. */
-async function withMcpClient(user, fn) {
+async function withMcpClient(user, fn, { elicitation = false } = {}) {
   const server = await buildMcpServer({ user, platform: env.configCache.getPlatform() });
-  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const client = new Client(
+    { name: 'test-client', version: '1.0.0' },
+    elicitation ? { capabilities: { elicitation: { form: {} } } } : {}
+  );
+  const asked = [];
+  if (elicitation) {
+    client.setRequestHandler('elicitation/create', async request => {
+      asked.push(request.params);
+      return { action: 'accept', content: { approve: true } };
+    });
+  }
+  user.askedForApproval = asked;
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   try {
@@ -109,6 +121,26 @@ async function auditEntries(resource, since) {
 const byId = (a, b) => (a < b ? -1 : Number(a > b));
 
 const textOf = result => result.content.find(part => part.type === 'text')?.text;
+
+/** Keep what `ihub.security.events` counts from here on. */
+function countSecurityEvents() {
+  const events = [];
+  const instrument = name => ({
+    add: (value, labels) => {
+      if (name === 'ihub.security.events') events.push(labels);
+    },
+    record: () => {}
+  });
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: () => ({ addCallback: () => {} })
+    })
+  });
+  return events;
+}
 
 describe('MCP tools/call of an app', () => {
   it('runs the app on the run service as the caller and returns its answer', async t => {
@@ -263,6 +295,40 @@ describe('MCP tools/call of an integration', () => {
     );
   });
 
+  for (const elicitation of [false, true]) {
+    it(`a gated tool whose installation was disabled after the listing is refused before approval (client ${elicitation ? 'can' : 'cannot'} ask)`, async t => {
+      env.script(t, []);
+      t.after(() => mock.restoreAll());
+      const since = new Date().toISOString();
+      const events = countSecurityEvents();
+      const user = caller(['everything'], ALL_SCOPES);
+      const result = await withMcpClient(
+        user,
+        async client => {
+          const { tools } = await client.listTools();
+          assert.ok(tools.some(tool => tool.name === 'dangerous'));
+          disable('dangerous');
+          return client.callTool({ name: 'dangerous', arguments: { key: 'A-1' } });
+        },
+        { elicitation }
+      );
+      assert.equal(result.isError, true);
+      assert.equal(textOf(result), 'access_denied: tool not permitted for this caller');
+      // Nobody was asked to approve a call that may not run.
+      assert.equal(result.resultType, undefined);
+      assert.deepEqual(user.askedForApproval, []);
+      assert.equal(toolRuns.dangerous.length, 0);
+      const audited = await auditEntries('tool', since);
+      assert.equal(audited.length, 1);
+      assert.deepEqual(
+        [audited[0].resourceId, audited[0].source, audited[0].details.code],
+        ['dangerous', 'mcp', 'TOOL_NOT_GRANTED']
+      );
+      // Counted as a security event, with nothing of who or what on the label.
+      assert.deepEqual(events, [{ 'security.event': 'access_refused' }]);
+    });
+  }
+
   it("a tool the caller's groups do not grant is not listed and cannot be called", async t => {
     env.script(t, []);
     const result = await withMcpClient(caller(['no-secret'], ALL_SCOPES), async client => {
@@ -318,6 +384,34 @@ describe('A2A message/send to an app skill', () => {
     assert.equal(entry.details.origin, 'subagent');
     const [start] = eventsOf(RUN_LOG_EVENTS.RUN_START);
     assert.equal(start.data.principal.id, 'u-caller');
+  });
+
+  it('a refused app task is audited as an A2A call', async t => {
+    env.script(t, []);
+    t.after(() => mock.restoreAll());
+    const since = new Date().toISOString();
+    const user = caller(['users'], [MCP_SCOPES.APPS_INVOKE]);
+    // The caller loses the app after the task was accepted, before it runs.
+    const store = getA2aTaskStore();
+    const getContext = store.getContext.bind(store);
+    mock.method(store, 'getContext', (...args) => {
+      user.permissions = { ...user.permissions, apps: new Set() };
+      return getContext(...args);
+    });
+    const callers = [];
+    const run = runService.run.bind(runService);
+    mock.method(runService, 'run', (spec, host) => {
+      callers.push(spec.caller);
+      return run(spec, host);
+    });
+    const response = await send(user, 'Look up A-1.');
+    assert.equal(response.result.status.state, 'failed');
+    assert.deepEqual(callers, ['a2a']);
+    const [entry] = await auditEntries('app', since);
+    assert.deepEqual(
+      [entry.resourceId, entry.source, entry.details.origin, entry.details.code],
+      ['specialist', 'api', 'a2a', RUN_REFUSAL_CODES.APP_NOT_PERMITTED]
+    );
   });
 
   it("the files the app's tools produced come back as file artifacts", async t => {

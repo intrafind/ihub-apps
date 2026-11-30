@@ -8,12 +8,14 @@
  * A refusal is written to the audit log (`AuditLogService.logAudit`, action
  * `execute`, result `failure`) with the principal as the actor, so an admin
  * sees who tried what and why it was refused. Writing it never fails the
- * caller: the audit log swallows its own errors.
+ * caller: the audit log swallows its own errors. Each refusal also counts as
+ * `access_refused` on `ihub.security.events`.
  *
  * @module services/run/runAudit
  */
 
 import { logAudit } from '../AuditLogService.js';
+import { recordSecurityEvent } from '../../telemetry/metrics.js';
 
 /** The audit source of a call, by the caller that made it. */
 const SOURCE_BY_ORIGIN = Object.freeze({ mcp: 'mcp', a2a: 'api' });
@@ -51,6 +53,9 @@ export function auditRefusal({
         authenticated: principal.id !== 'anonymous'
       }
     : { id: 'unknown', username: 'unknown', groups: [], authenticated: false };
+  // Counted on its own: the audit log derives no security event from a failure
+  // other than a login. Who and what stay in the audit entry.
+  recordSecurityEvent('access_refused');
   return logAudit({
     action: 'execute',
     resource,
