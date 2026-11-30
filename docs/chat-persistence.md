@@ -847,7 +847,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 
 | Method & path            | Purpose                                                                    |
 | ------------------------ | -------------------------------------------------------------------------- |
-| `GET /api/chats`         | The caller's kept chats, most recent activity first. `?limit` (default 30, max 100) and `?cursor` |
+| `GET /api/chats`         | The caller's kept chats, most recent activity first, each with `activeRun` (see [Where a run stands](#where-a-run-stands)). `?limit` (default 30, max 100) and `?cursor` |
 | `GET /api/chats/:chatId` | `{ chat, messages, version }` — the transcript, and clears `hasUnseenActivity`. With the feature `steering` on also `pending` and `maySteer`, see [Messages for the running answer](#messages-for-the-running-answer) |
 | `GET /api/chats/:chatId/artifacts` | What this chat's turns produced, newest first, as descriptors |
 | `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one artifact, as its own media type |
@@ -856,7 +856,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 | `DELETE /api/chats/:chatId` | Erase the chat, its transcript and its runs                             |
 | `POST /api/chats/:chatId/messages` | Send one message and start its turn; see [Sending a message](#sending-a-message) |
 
-`GET /api/chats` returns the chat documents exactly as stored. App name, colour
+`GET /api/chats` returns the chat documents as stored, plus `activeRun`. App name, colour
 and icon are joined on the client from the apps list it already holds, so the
 endpoint stays independent of app configuration.
 
@@ -898,6 +898,12 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   (problem+json, `details.runId` names the run); so does a message while an
   answer the app chat POST started without a claim is written. **Stop**
   (`POST /api/apps/:appId/chat/:chatId/stop`) also ends a run that waits.
+- **`onBusy`** in the body says what to do with a message to a chat that has a
+  run, instead of `CHAT_BUSY` (see [What a busy chat does with a
+  message](#what-a-busy-chat-does-with-a-message)). A chat that has no run
+  starts the message's turn, whatever `onBusy` says.
+- A stored run that waits for its place is told on the chat's stream as
+  `run/queued`; `run/started` follows when a server process starts it.
 - The app chat POST keeps its contract instead: a second message replaces the
   running answer. With `platform.runs.chatJobs` off (the default, and always
   with `chatOnRunService: false`) it does so as in v5.7.2: the new turn starts
@@ -913,6 +919,54 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   `429 RUN_QUEUE_FULL` when the caller has as many runs waiting and running as
   `platform.runs.maxQueuedPerUser` allows (see
   [Usage Limits](usage-limits.md#run-limits)).
+
+### What a busy chat does with a message
+
+| `onBusy` | What happens | Answer |
+| -------- | ------------ | ------ |
+| (none) | Nothing; the message is not stored | `409 CHAT_BUSY`, `details.runId` |
+| `steer` | The message goes into the running answer and is read at its next step, as a message sent with `POST /api/runs/{runId}/human-events` (`kind: 'steer'`, see [Messages for the running answer](#messages-for-the-running-answer)) | `202 { runId, id, effect }` |
+| `queue` | The message is held and sent as the next message once the answer has ended (`mode: 'afterwards'`); until then it is in the chat's `pending[]` and can be removed with `DELETE /api/runs/{runId}/human-events/{id}` | `202 { runId, id, effect }` |
+| `supersede` | The running answer is stopped; the message's turn starts once it has ended (up to 15 seconds), as with the app chat POST | as any new turn |
+
+- With `steer` and `queue` no run starts and the chat's run claim is not
+  touched: `runId` and `Location` name the run that took the message, `id` is
+  the message's id. Only a message of text goes into a running answer: one
+  that carries files, pictures or other parts, or that replaces an earlier
+  message, answers `409 CHAT_BUSY`, and so does a message to a stored run that
+  waits for its place (no answer runs yet to read it). While the answer waits
+  for an approval the answer is `409 RUN_NOT_ACTIVE`. Such messages count
+  towards the 30 messages a minute a person may send into running answers
+  (`429 RATE_LIMITED`).
+- `supersede` goes through the chat's run claim with `platform.runs.chatJobs`
+  on and off: of two messages that supersede at the same moment, one starts
+  its turn and the other answers `409 CHAT_BUSY`. A turn of the app chat POST
+  that holds the chat without a claim (switch off) is stopped in the same way.
+- The web client sends every message through this route with
+  `onBusy: 'supersede'` when the server offers it (`chats.messagesRoute` in
+  `GET /api/configs/platform`, false while `platform.runs.chatOnRunService` is
+  false), so it behaves as with the app chat POST. The Office add-in and the
+  browser extension stay on the app chat POST.
+
+### Where a run stands
+
+`GET /api/runs/{runId}` answers, besides the run's record, where it stands:
+
+| Field | Meaning |
+| ----- | ------- |
+| `state` | `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`: the stored run's own state, or, for any other run, what its ledger says |
+| `attempt` | How often the stored run was started (0 while it waits for its first start); 1 for any other run |
+| `parentRunId` | The run that started this one, or `null` |
+| `needs` | What the stored run waits for before it can go on (empty otherwise) |
+| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, …), or `null` while it has not |
+
+A stored chat run that waits for its place has no ledger yet: it is read
+through its job by whoever may read its chat, with `state: 'queued'`.
+
+Each chat of `GET /api/chats` carries `activeRun`: `{ runId, state }` of the
+run the chat has (read from its run claim and the stored run), or `null`. A
+chat that runs a turn of the app chat POST without a claim names that run as
+`running`.
 
 ### How a turn runs
 
