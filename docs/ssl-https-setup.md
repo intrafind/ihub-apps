@@ -147,6 +147,8 @@ The server starts in HTTPS mode automatically as soon as **both** `SSL_KEY` and
 | `SSL_KEY`   | Yes (for HTTPS) | Path to the PEM private key file |
 | `SSL_CERT`  | Yes (for HTTPS) | Path to the PEM certificate file (include the full chain for CA-issued certs) |
 | `SSL_CA`    | No | Path to an optional CA certificate |
+| `SSL_PFX`   | Alternative to `SSL_KEY` + `SSL_CERT` | Path to a PKCS#12 bundle (`.pfx` / `.p12`) containing the private key and certificate chain |
+| `SSL_PFX_PASSPHRASE` | No | Passphrase of the PFX file, if it has one |
 | `PORT`      | No | Listen port (default `3000`; use `443` to serve standard HTTPS) |
 | `HOST`      | No | Bind address (default `0.0.0.0`) |
 | `USE_HTTPS` | Recommended | Set to `true` so authentication cookies get the `Secure` flag (see below) |
@@ -168,6 +170,21 @@ USE_HTTPS=true
 ALLOWED_ORIGINS=https://www.myserver.com
 ```
 
+#### Using a PFX / PKCS#12 file (for example on Windows)
+
+Certificates issued or exported with Windows tools are usually `.pfx` files. iHub
+Apps can use them directly, so no conversion to PEM (and no OpenSSL) is needed:
+
+```bash
+SSL_PFX=C:\certs\ihub.pfx
+SSL_PFX_PASSPHRASE=changeit   # omit if the PFX has no passphrase
+USE_HTTPS=true
+```
+
+`SSL_PFX` is an alternative to `SSL_KEY` + `SSL_CERT`. If both are configured, the
+PEM files are used and a warning is logged. `SSL_CA` still works with a PFX.
+Keep the `.env` file and the PFX readable only by the account that runs iHub.
+
 > [!NOTE]
 > Binding to port `443` requires elevated privileges. Either run behind a proxy,
 > grant the capability with `setcap 'cap_net_bind_service=+ep' $(which node)`,
@@ -175,8 +192,8 @@ ALLOWED_ORIGINS=https://www.myserver.com
 
 ### Behavior and fallback
 
-- HTTPS mode requires **both** `SSL_KEY` and `SSL_CERT`. With only one set, the
-  server starts as plain HTTP.
+- HTTPS mode requires **both** `SSL_KEY` and `SSL_CERT`, or `SSL_PFX`. With only
+  one of `SSL_KEY` / `SSL_CERT` set, the server starts as plain HTTP.
 - If the certificate files cannot be read (wrong path, bad permissions, invalid
   PEM), the server logs an error and **falls back to HTTP** rather than
   crashing. Always confirm the startup logs show HTTPS — see

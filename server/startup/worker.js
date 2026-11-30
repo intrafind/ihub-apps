@@ -321,7 +321,7 @@ async function startBackgroundServices(ownsClusterSingletons) {
 }
 
 /**
- * Create the HTTP (or HTTPS, when `SSL_KEY` and `SSL_CERT` are set) server,
+ * Create the HTTP (or HTTPS, when `SSL_KEY` and `SSL_CERT`, or `SSL_PFX`, are set) server,
  * attach the realtime transcription socket and start listening, or hand
  * connections over from a sticky-routing primary.
  *
@@ -334,15 +334,33 @@ async function createAndListen(app, { stickyRouting }) {
   const HOST = config.HOST;
   // Check for SSL configuration
   let server;
-  if (config.SSL_KEY && config.SSL_CERT) {
+  const hasPemConfig = Boolean(config.SSL_KEY && config.SSL_CERT);
+  const hasPfxConfig = Boolean(config.SSL_PFX);
+  if (hasPemConfig || hasPfxConfig) {
     try {
       // Import synchronous file system operations for SSL cert loading
       const fsSync = await import('node:fs');
 
-      // SSL configuration
+      if (hasPemConfig && hasPfxConfig) {
+        logger.warn({
+          component: 'Server',
+          message:
+            'Both SSL_KEY/SSL_CERT and SSL_PFX are set; using the PEM files and ignoring SSL_PFX'
+        });
+      }
+
+      // SSL configuration: PEM files take precedence over a PKCS#12 (PFX) bundle.
+      // The passphrase is never logged.
       const httpsOptions = {
-        key: fsSync.readFileSync(config.SSL_KEY),
-        cert: fsSync.readFileSync(config.SSL_CERT),
+        ...(hasPemConfig
+          ? {
+              key: fsSync.readFileSync(config.SSL_KEY),
+              cert: fsSync.readFileSync(config.SSL_CERT)
+            }
+          : {
+              pfx: fsSync.readFileSync(config.SSL_PFX),
+              ...(config.SSL_PFX_PASSPHRASE ? { passphrase: config.SSL_PFX_PASSPHRASE } : {})
+            }),
         // Add macOS-specific options for socket reuse
         ...(process.platform === 'darwin' ? serverOptions : {})
       };
@@ -357,7 +375,7 @@ async function createAndListen(app, { stickyRouting }) {
       logger.info({
         component: 'Server',
         message: 'Starting HTTPS server',
-        certPath: config.SSL_CERT
+        certPath: hasPemConfig ? config.SSL_CERT : config.SSL_PFX
       });
     } catch (error) {
       logger.error({
