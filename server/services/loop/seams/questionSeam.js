@@ -12,7 +12,7 @@
  *                  getCount(key, ctx), incrementCount(key, ctx), maxQuestions,
  *                  headless, onRejected(reason, info, ctx, payload) })
  *
- * `headless: true` (no user can answer — agent app tools, MCP, scheduled runs)
+ * `headless: true` (no user can answer — MCP, A2A, scheduled runs)
  * turns every question into a `NO_USER_AVAILABLE` error result instead of
  * pausing a turn nobody resumes.
  *
@@ -56,7 +56,7 @@ export function questionSeam({
         content: JSON.stringify(payload)
       });
       if (headless) {
-        // No user can answer (agent app tools, MCP, scheduled runs): hand the
+        // No user can answer (MCP, A2A, scheduled runs): hand the
         // model an explicit refusal instead of pausing a turn nobody resumes.
         const payload = {
           error: true,

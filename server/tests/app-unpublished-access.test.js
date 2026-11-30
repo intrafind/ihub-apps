@@ -7,8 +7,8 @@
  * One method decides, `configCache.getAppForRequest(appId, user)`: a content
  * admin (or full admin) gets such an app, so that they can try it in the
  * interactive chat before they publish it. For every other principal, and for
- * every other way of running an app (scheduled task, app as a tool, workflow
- * chat, the request builder without `resolvedApp`), an unpublished app is the
+ * every other way of running an app (scheduled task, workflow chat,
+ * the request builder without `resolvedApp`), an unpublished app is the
  * same as an id that does not exist.
  *
  * The tests drive the real routes and services over a populated config cache
@@ -75,7 +75,7 @@ const PUBLISHED = 'app-published';
 const UNPUBLISHED = 'app-unpublished';
 /** Not published, and the feature it requires is switched off. */
 const GATED = 'app-unpublished-gated';
-/** Published; lists the unpublished app as a tool. */
+/** Published; the narrow content admin's groups do not grant it. */
 const CALLER = 'app-caller';
 const UNKNOWN = 'app-does-not-exist';
 /** The marker of the unpublished app's texts: never in an answer to someone who may not get it. */

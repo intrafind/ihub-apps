@@ -8,7 +8,7 @@
  * (`RequestBuilder`); `runTurn` runs the turn through `AgentLoop` and projects
  * it onto SSE v2 frames via `chatChannel` / `chatSeams` (one run per turn,
  * `run/started` … `run/ended`); `invokeAppInternal` runs an app headlessly
- * (agent app tools, MCP) and returns the assembled answer. There is no
+ * (MCP, A2A) and returns the assembled answer. There is no
  * chat-specific model loop any more: budgets, tool execution, argument
  * repair, compaction and abort handling are the loop's.
  *
@@ -217,7 +217,7 @@ const MAX_CHAT_ENTRIES = 5000;
  *
  * `PromptService.processMessageTemplates` only interpolates an app's `prompt`
  * when the message carries it as `promptTemplate` — the browser client puts it
- * there. Headless callers (MCP gateway, A2A, agent app tools) build their messages
+ * there. Headless callers (MCP gateway, A2A) build their messages
  * themselves, so without this the template and every declared variable were
  * silently dropped and the model saw only the raw message.
  */
@@ -1974,7 +1974,7 @@ class ChatService {
     };
   }
 
-  // ── headless app invocation (agent app tools, MCP) ──────────────────────
+  // ── headless app invocation (MCP, A2A) ─────────────────────────────────
 
   /**
    * Run an app as a sub-agent inside its trace span (`invoke_agent {app.id}`,
@@ -1985,8 +1985,7 @@ class ChatService {
    */
   async invokeAppInternal(opts) {
     // MCP and A2A pass `turnSurface: 'api'`: their invocation is the client's
-    // turn. An app an agent calls as a tool passes none: it is part of the
-    // calling turn and records no turn of its own.
+    // turn. A caller that passes none records no turn of its own.
     const turnSurface = opts?.turnSurface;
     const span = startTurnSpan({
       appId: opts?.appId,
@@ -2013,8 +2012,8 @@ class ChatService {
   }
 
   /**
-   * Run an app to completion without a client: an agent's app tools and
-   * the MCP `tools/call` surface. Tools execute server-side; interactive tools
+   * Run an app to completion without a client: the MCP `tools/call` and
+   * A2A surfaces. Tools execute server-side; interactive tools
    * are refused (no user to answer); passthrough output becomes the answer.
    *
    * @param {Object} opts
@@ -2237,7 +2236,7 @@ class ChatService {
           toolCalls: collected.toolCalls
         };
       }
-      // One place for MCP, A2A and agent app tools: the provenance of
+      // One place for MCP and A2A: the provenance of
       // the answer this invocation returns (null for an answer without text).
       const provenance = await recordTextOutput({
         text: result.content || '',

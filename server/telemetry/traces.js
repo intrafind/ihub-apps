@@ -69,7 +69,7 @@ function nameSegment(value, fallback = 'unknown') {
  * @param {string} [turn.userId] - Pseudonymised by `identity.js`
  * @param {string} [turn.trigger] - `user`, `schedule`, `api`, … (closed set)
  * @param {boolean} [turn.streaming]
- * @param {string} [turn.kind] - `turn` (a chat turn) or `subagent` (an app called as a tool)
+ * @param {string} [turn.kind] - `turn` (a chat turn) or `subagent` (an app run headlessly for MCP or A2A)
  * @param {string} [turn.surface] - `chat`, `agent`, `task`, `api`, … (metric label)
  * @param {string} [turn.channel] - `web`, `office`, `mcp`, … (`channel.js`, metric label)
  * @returns {import('./spans.js').SpanHandle}
