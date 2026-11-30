@@ -378,9 +378,64 @@ recorded` by design — but the IP and email columns can both be anonymized.
 | --- | --- |
 | **Access** (Art. 15) | Admin → Usage → Feedback (CSV export); audit log via Admin → Platform → Audit Log; user record at `contents/config/users.json`; the user's AI acknowledgements (version, text hash, time, language) in the storage provider's `ai-acknowledgements` namespace, one document per user; the caller can read their own via `GET /api/eu-ai-act/acknowledgements/me`; admins export them with `GET /api/admin/eu-ai-act/acknowledgements/_export` |
 | **Rectification** (Art. 16) | Edit the user via Admin → Users; OIDC/LDAP/NTLM users are read-only mirrors of the IdP |
-| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes their AI acknowledgements document, API keys, connections, stored integration credentials, scheduled tasks, chats, prompts, skills and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
+| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes everything filed under the user (see [What deleting a user removes](#what-deleting-a-user-removes)): API keys, connections, stored integration credentials, pending approvals and questions, scheduled tasks, workflow runs, chats, run records, prompts, skills, projects, apps and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
 | **Portability** (Art. 20) | Export usage records as CSV or JSON (`GET /api/admin/usage/export?range=…`); user data lives in plain JSON files for direct extraction |
 | **Restrict / object** (Art. 18, 21) | Disable the user (`active: false` in `users.json`); set `usageTrackingMode: "anonymous"` |
+
+## What deleting a user removes
+
+Deleting a user under **Admin → Users** removes the user record at once, which ends every session
+and API key of the user. Everything else filed under the user is removed right after, in the
+background, store by store. First everything that could still act for the user (keys,
+connections, sign-ins, running tasks, pending approvals and questions, running workflows,
+scheduled tasks), then what the user made.
+
+| Store | What goes | When it holds the user |
+| --- | --- | --- |
+| OAuth clients file | The user's personal API keys | Always |
+| OAuth consent and refresh token files | Consents and refresh tokens of the user | Always |
+| `contents/integrations/` | Stored integration and MCP credentials | Always |
+| `integration-connections` | Which integrations the user connected | Always |
+| `integration-oauth-flows` | Sign-ins to an integration the user started and did not finish | Up to 15 minutes |
+| MCP connection pool (memory) | Open MCP connections with the user's token | While open |
+| `a2a-tasks`, `a2a-contexts`, `mcp-tasks` | Tasks the A2A endpoint and the MCP gateway ran for the user (cancelled first), and their A2A conversations | Up to 7 days |
+| `interactions` | The user's pending approvals and questions (cancelled first, which ends a run waiting on one), and settled ones | Until answered and swept |
+| `workflow-state`, `workflow-active` | Workflow runs the user started (a running or paused one is cancelled first) | Until workflow retention |
+| `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
+| `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |
+| `chat-share-recipients` | That a chat of someone else was shared with the user | While shared |
+| `runs` | The record of each run of the user (chat, workflow, task, API), with its journal | Until run retention |
+| `integration-conversations`, `a2a-client-contexts` | Where a conversation with iFinder or a remote agent stands | 1 to 30 days |
+| `website-corpora`, `website-corpus-domains` | The user's Website Corpus crawls, and their requests for websites | 14 days; requests until decided |
+| `run-evidence` | Evidence of the user's runs without a chat | Until retention |
+| `user-prompts`, `user-prompt-versions`, `user-prompt-shares`, `prompt-preferences` | The user's prompts with their versions, favorites and recents; the user is taken off prompts others shared with them | Always |
+| `ai-acknowledgements` | The user's AI-use acknowledgements | Always |
+| `integration-preferences` | What the user's new chats start with | Always |
+| `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others | Always |
+| `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
+| `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
+| `integration-requests` | The user's requests for catalog integrations | Always |
+| `contents/data/quota-usage.json` | The user's usage-limit counters, with their name and groups | Up to 400 days |
+| Short links | Short links the user created | Always |
+
+What stays:
+
+- **Audit log and usage analytics**: the record of what happened, under their own retention. A
+  user who exists again under the same id starts with empty usage-limit counters.
+- **Provenance records**: filed under the hash of an output, not under a user. A record names a
+  user only when `provenance.recordUser` asks for it, and is kept until `provenance.retentionDays`
+  ends ([Provenance Records](provenance.md#who-a-record-names)).
+- **Decisions of admins**: an approved or refused website stays; the deleted user is taken off its
+  requesters. A hidden catalog integration names the admin who hid it.
+- **Shares by other users**: a chat someone shared with the deleted user stays with its owner and
+  is no longer listed for the deleted user.
+
+A step that fails does not stop the others. The steps still to do are kept in the `user-cleanups`
+store and run again when the server starts next, also when the server stopped during a cleanup.
+Each step can run more than once without harm. The outcome is in the audit log (resource `user`)
+and the server log. A user who exists again under the same id when the server starts (someone who
+signed in again through the identity provider) is not cleaned up again: the steps would remove
+what that user made since. The audit log then names the steps that were left.
 
 ## Third-party data flow
 

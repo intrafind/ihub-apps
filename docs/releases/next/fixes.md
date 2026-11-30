@@ -188,3 +188,23 @@ answer, could show the question without its answer until the chat was opened onc
   complete.
 
 No action is needed after the upgrade.
+
+## Deleting a User Removes Pending Approvals and Every Store Filed Under the User
+
+After a user was deleted under **Admin → Users**, their pending approvals and questions stayed in
+the approvals queue, where an approver could still answer one and continue a run as the deleted
+user. Records of their workflow runs, API and task runs, A2A and MCP tasks, unfinished integration
+sign-ins, iFinder and remote-agent conversations, Website Corpus crawls and requests, and
+usage-limit counters with the user's name stayed as well, and a cleanup step that failed was only
+written to the server log.
+
+- Everything that could still act for the user goes first: pending approvals and questions are
+  cancelled (a run waiting on one ends), running or paused workflows and A2A or MCP tasks are
+  cancelled, then removed with the rest of what the user made.
+- Prompts and skills that others shared with the user lose that share; chats others shared with
+  the user are no longer listed for them.
+- A step that fails is kept and runs again when the server starts next, also when the server
+  stopped during a cleanup. The outcome is in the audit log.
+- Kept as before: the audit log, usage analytics, provenance records and admins' decisions on
+  websites. [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
+  every store.
