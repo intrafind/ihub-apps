@@ -3,7 +3,7 @@
 
 /**
  * The cards that sit inside another admin page (the Providers timeouts, the Usage limits
- * settings, the Project settings, the Personal apps settings, the settings of user prompts and
+ * settings, the run limits, the Project settings, the Personal apps settings, the settings of user prompts and
  * user skills) have no Save button of their own: the page's bar saves them.
  *
  * For every card, with the real dirty tracking: no bar before a change, the bar after a change
@@ -18,6 +18,7 @@ import {
   SaveSectionsProvider
 } from '../../../client/src/features/admin/components/SaveSections';
 import LlmTimeoutsCard from '../../../client/src/features/admin/components/LlmTimeoutsCard';
+import RunLimitsCard from '../../../client/src/features/admin/components/RunLimitsCard';
 import AdminUsageReports from '../../../client/src/features/admin/pages/AdminUsageReports';
 import UsageQuotasPanel from '../../../client/src/features/admin/components/UsageQuotasPanel';
 import ProjectSharingSettingsPanel from '../../../client/src/features/admin/components/ProjectSharingSettingsPanel';
@@ -176,6 +177,31 @@ const SKILL_SETTINGS = {
   storageAvailable: true
 };
 
+const RUN_LIMITS = {
+  limits: [
+    {
+      key: 'interactive.maxWallClockMinutes',
+      default: 60,
+      min: 1,
+      max: 120,
+      scope: 'run',
+      groupOverride: true,
+      saved: null,
+      effective: 60
+    },
+    {
+      key: 'unattended.maxConcurrent',
+      default: 4,
+      min: 1,
+      max: 100,
+      scope: 'installation',
+      groupOverride: false,
+      saved: null,
+      effective: 4
+    }
+  ]
+};
+
 const USAGE_SETTINGS = {
   allModels: {},
   resets: { dailyAt: '00:00', weeklyOn: 'monday', weeklyAt: '00:00', monthlyAt: '00:00' },
@@ -222,6 +248,29 @@ const CARDS = [
       '/admin/llm-timeouts',
       { method: 'PUT', body: { connectTimeoutMs: 5, streamIdleTimeoutMs: null } }
     ]
+  },
+  {
+    name: 'RunLimitsCard',
+    render: () => render(withBar(<RunLimitsCard />)),
+    mock: () => makeAdminApiCall.mockResolvedValue({ data: RUN_LIMITS }),
+    ready: () => screen.findByLabelText('Runs at the same time'),
+    field: () => screen.getByLabelText('Runs at the same time'),
+    edit: field => fireEvent.change(field, { target: { value: '7' } }),
+    original: '',
+    changed: '7',
+    // The card words a failure without a response itself.
+    error: 'The run limits could not be saved.',
+    fail: () => makeAdminApiCall.mockRejectedValueOnce(new Error('out of range')),
+    ok: () =>
+      makeAdminApiCall.mockResolvedValueOnce({
+        data: {
+          limits: RUN_LIMITS.limits.map(limit =>
+            limit.key === 'unattended.maxConcurrent' ? { ...limit, saved: 7, effective: 7 } : limit
+          )
+        }
+      }),
+    sentCall: () => makeAdminApiCall.mock.calls.filter(call => call[1]?.method === 'PUT').at(-1),
+    sent: ['/admin/run-limits', { method: 'PUT', body: { unattended: { maxConcurrent: 7 } } }]
   },
   {
     name: 'UsageQuotasPanel (settings)',

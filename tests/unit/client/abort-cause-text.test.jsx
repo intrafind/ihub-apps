@@ -76,3 +76,21 @@ test('a stopped run reads its cause instead of "The run was stopped"', () => {
     'The run was stopped'
   );
 });
+
+test('a stop at the time limit of an answer names the limit', () => {
+  const tl = (key, options) =>
+    key === 'abortCauses.time_limit'
+      ? `Reached the time limit of ${options.limit} minutes for an answer`
+      : t(key, options);
+  const stopped = {
+    kind: 'time_limit',
+    message: 'Reached the time limit for an answer',
+    actor: { type: 'system' },
+    limit: { key: 'runs.interactive.maxWallClockMinutes', value: 60, unit: 'minutes' }
+  };
+  expect(abortCauseText(tl, stopped, { userId: 'u1' })).toBe(
+    'Reached the time limit of 60 minutes for an answer'
+  );
+  // Without this client's wording, the server's sentence.
+  expect(abortCauseText(t, stopped, {})).toBe('Reached the time limit for an answer');
+});

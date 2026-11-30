@@ -625,6 +625,7 @@
         "noAnswer": "Das Modell hat sein Ausgabelimit erreicht, bevor es eine Antwort geschrieben hat. Versuchen Sie es erneut oder bitten Sie um etwas Kleineres.",
         "cutOff": "Die Antwort ist unvollständig: Das Modell hat sein Ausgabelimit erreicht. Bitten Sie es, weiterzuschreiben, oder um eine kürzere Antwort."
       },
+      "timeLimit": "Diese Antwort wurde am Zeitlimit von {{minutes}} Minuten gestoppt. Was sie bis dahin geschrieben hat, bleibt erhalten; bitten Sie in einer neuen Nachricht darum, weiterzumachen.",
       "emptyAnswer": "Das Modell hat keine Antwort geliefert.",
       "inputParameters": "Eingabeparameter",
       "starterPromptsTitle": "Start-Prompts",
@@ -7677,8 +7678,6 @@
       "settings": {
         "maxTasksPerUser": "Aufgaben pro Benutzer",
         "minIntervalMinutes": "Kürzestes Intervall (Minuten)",
-        "maxConcurrentRuns": "Gleichzeitige Läufe",
-        "maxConcurrentRunsPerUser": "Gleichzeitige Läufe pro Benutzer",
         "staggerMinutes": "Startverteilung (Minuten)",
         "catchUpWindowHours": "Nachholfenster (Stunden)",
         "maxConsecutiveFailures": "Pausieren nach Fehlern in Folge",
@@ -7700,7 +7699,30 @@
         "clearConsequence": "Der Eigentümer, {{owner}}, verliert die Notizen, die diese Aufgabe bisher geschrieben hat."
       },
       "memoryEnabledHint": "Aus: Läufe lesen und aktualisieren die Notizen einer Aufgabe nicht (die Notizen bleiben erhalten), und „Nur bei Änderungen“ benachrichtigt nach jedem Lauf.",
-      "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen."
+      "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
+      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden, legen Sie unter Nutzungsberichte → Limits & Kontingente → Grenzen für Läufe fest.",
+      "concurrencyMovedLink": "Grenzen für Läufe öffnen"
+    },
+    "runLimits": {
+      "title": "Grenzen für Läufe",
+      "description": "Wie lange eine Antwort dauern darf und wie viele geplante Läufe gleichzeitig ausgeführt werden. Änderungen gelten ab dem nächsten Lauf; ein Neustart ist nicht nötig. Lassen Sie ein Feld leer, um den Standardwert zu verwenden.",
+      "interactiveTitle": "Antworten, auf die jemand wartet",
+      "interactiveHint": "Eine Antwort in einem Chat oder eine App, die über die API aufgerufen wird. Am Zeitlimit stoppt die Antwort wie mit „Antwort stoppen“ und behält, was sie geschrieben hat.",
+      "unattendedTitle": "Geplante Aufgaben",
+      "unattendedHint": "Läufe, die von selbst starten. Läufe über diesen Grenzen warten in der Warteschlange.",
+      "fields": {
+        "interactiveMaxWallClockMinutes": "Zeitlimit einer Antwort (Minuten)",
+        "interactiveMaxToolRounds": "Tool-Runden pro Antwort",
+        "unattendedMaxConcurrent": "Gleichzeitige Läufe",
+        "unattendedMaxConcurrentPerUser": "Gleichzeitige Läufe pro Benutzer",
+        "unattendedMaxWallClockMinutes": "Längster Lauf (Minuten)"
+      },
+      "range": "{{min}} bis {{max}}, Standard {{default}}",
+      "groupsHint": "Eine Gruppe kann diese Grenzen für ihre Mitglieder senken, außer „Gleichzeitige Läufe“: mit runLimits in der JSON-Ansicht der Gruppe unter Administration → Gruppen.",
+      "docs": "Alle Grenzen für Läufe",
+      "saved": "Grenzen für Läufe gespeichert. Sie gelten ab dem nächsten Lauf.",
+      "loadFailed": "Die Grenzen für Läufe konnten nicht geladen werden.",
+      "saveFailed": "Die Grenzen für Läufe konnten nicht gespeichert werden."
     },
     "overview": {
       "storage": {
@@ -12338,6 +12360,7 @@
     "client_evicted": "Die Verbindung des Browsers ist abgelaufen",
     "api_client_closed": "Der API-Client hat die Verbindung geschlossen",
     "lease_lost": "Der Lauf hat seine Ausführungssperre an einen anderen Worker verloren",
+    "time_limit": "Zeitlimit von {{limit}} Minuten für eine Antwort erreicht",
     "unknown": "Gestoppt (die Ursache wurde nicht erfasst)",
     "byYou": "Sie",
     "byAdmin": "ein Administrator",

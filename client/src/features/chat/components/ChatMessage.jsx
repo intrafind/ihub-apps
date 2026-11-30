@@ -291,6 +291,10 @@ function ChatMessage({
         : message.limitReachedIn === 'reasoning'
           ? 'reasoning'
           : 'noAnswer';
+  // Stopped at the time limit of an answer (`platform.runs.interactive.maxWallClockMinutes`):
+  // the server names the limit with the cause, live (`run/ended.cause`) and stored alike.
+  const timeLimitMinutes =
+    !isUser && message.abortCause?.kind === 'time_limit' ? message.abortCause.limit?.value : null;
   // Retry needs a place that can resend: not a shared, read-only transcript.
   const canRetry = !readOnly && typeof onResend === 'function';
   const skillDraft = useMemo(
@@ -1279,6 +1283,27 @@ function ChatMessage({
             </div>
           </div>
         )}
+
+      {Number.isFinite(timeLimitMinutes) && !message.loading && (
+        <p
+          className="mb-1 flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300"
+          data-testid="answer-time-limit"
+        >
+          <Icon
+            name="clock"
+            size="sm"
+            className="mt-0.5 shrink-0 text-amber-500"
+            aria-hidden="true"
+          />
+          <span>
+            {t('pages.appChat.timeLimit', {
+              minutes: timeLimitMinutes,
+              defaultValue:
+                'This answer stopped at the time limit of {{minutes}} minutes. What it wrote so far is kept; to go on, ask it to continue in a new message.'
+            })}
+          </span>
+        </p>
+      )}
 
       {/* Info about finish reason and retry options */}
       {!isUser && !isError && !message.loading && message.finishReason && (
