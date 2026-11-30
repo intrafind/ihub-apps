@@ -52,8 +52,8 @@ steps such as the shipped law consultation workflows.
   of agent runs) and `/api/admin/agents/{profiles,inboxes,memory/shaper-prompt}` (profiles, their
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`, as every API path no route serves now does (it used to be an HTML page).
-- **Switch:** **Agent Factory** is no longer in **Admin → Features**; a value left in
-  `features.json` does nothing.
+- **Switch:** **Agent Factory** is no longer in **Admin → Features**; the upgrade removes its
+  value from `features.json` (migration V270).
 - **Shipped profiles:** `claude-style-agent` and `claude-style-agent-phased` are no longer
   installed on a new installation.
 - **Runs not finished at the upgrade** (running, waiting to start, or paused at an approval or a
