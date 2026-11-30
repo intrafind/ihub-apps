@@ -152,7 +152,7 @@ export function buildWatermark(
     const used = keyId || marking.keyId;
     if (used) watermark.key_id = used;
     watermark.applied = watermarkApplied === true;
-    // Why a requested mark is not claimed: greedy, structured_output, no_active_key.
+    // Why a requested mark is not claimed: greedy or structured_output.
     if (!watermark.applied && watermarkReason) watermark.reason = watermarkReason;
   } else {
     if (marking.keyId) watermark.key_id = marking.keyId;

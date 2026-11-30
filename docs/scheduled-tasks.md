@@ -72,7 +72,7 @@ How many runs execute at once is a run limit: `platform.json → runs.unattended
 `maxConcurrent` (4, across the installation) and `maxConcurrentPerUser` (1 per
 owner; the rest wait in the queue, and the owner's groups can lower it). It is
 edited under Admin → Usage Reports → Limits & quotas → Run limits; see
-[Run limits](usage-limits.md#run-limits). Migration V271 moved the former
+[Run limits](usage-limits.md#run-limits). Migration V272 moved the former
 `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
 
 | Key                        | Default | Meaning                                                                 |
