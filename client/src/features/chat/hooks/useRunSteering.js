@@ -95,13 +95,19 @@ const MAX_SETTLE_CHECKS = 5;
  * question by its first message (`clientMessageId`), and steers the answer did
  * not read are joined into one question.
  *
+ * While the chat runs a turn, a message it neither lists, nor has as read or as
+ * a question, is not decided yet (`undecided`): the server takes the leftover
+ * and claims the chat for the next turn in one write, and hands the messages on
+ * to that turn only after it. Such a message stays listed until a later read or
+ * its frame says what became of it; `chat.status` alone says nothing about it.
+ *
  * @param {Object} params
  * @param {Array<Object>} params.items - What the strip lists now
  * @param {Array<Object>} params.listed - What `pending[]` lists
  * @param {Object} params.readModel - The body of `GET /api/chats/:chatId`
  * @param {{runId: string, reason: string|null}} params.ended
  * @param {Set<string>} params.settled - Ids already done with
- * @returns {{gone: string[], notDelivered: Array<{id: string, text: string, reason: string|null}>}}
+ * @returns {{gone: string[], undecided: string[], notDelivered: Array<{id: string, text: string, reason: string|null}>}}
  */
 export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
   const listedIds = new Set(listed.map(item => item.id));
@@ -119,32 +125,31 @@ export function goneAfterEnd({ items, listed, readModel, ended, settled }) {
       !settled.has(item.id)
   );
   let delivered = item => read.has(item.id);
+  let undecided = () => false;
   if (!ended.reason) {
-    // A next turn runs: what it was made of is not known yet; nothing is given back.
-    if (readModel?.chat?.status === 'running') delivered = () => true;
-    else {
-      const asQuestion = new Set(
-        messages
-          .filter(
-            message => message?.role === 'user' && typeof message.clientMessageId === 'string'
-          )
-          .map(message => message.clientMessageId)
-      );
-      // A steer that heads a question takes the steers sent after it along, up
-      // to the next message sent with "after this answer".
-      const joined = new Set();
-      let joining = false;
-      for (const item of lost) {
-        if (asQuestion.has(item.id)) joining = item.kind === 'steer';
-        else if (item.kind !== 'steer') joining = false;
-        if (joining) joined.add(item.id);
-      }
-      delivered = item => read.has(item.id) || asQuestion.has(item.id) || joined.has(item.id);
+    const asQuestion = new Set(
+      messages
+        .filter(message => message?.role === 'user' && typeof message.clientMessageId === 'string')
+        .map(message => message.clientMessageId)
+    );
+    // A steer that heads a question takes the steers sent after it along, up
+    // to the next message sent with "after this answer".
+    const joined = new Set();
+    let joining = false;
+    for (const item of lost) {
+      if (asQuestion.has(item.id)) joining = item.kind === 'steer';
+      else if (item.kind !== 'steer') joining = false;
+      if (joining) joined.add(item.id);
     }
+    delivered = item => read.has(item.id) || asQuestion.has(item.id) || joined.has(item.id);
+    // A turn runs that has not shown what it was made of yet.
+    if (readModel?.chat?.status === 'running') undecided = item => !delivered(item);
   }
+  const decided = lost.filter(item => !undecided(item));
   return {
-    gone: lost.map(item => item.id),
-    notDelivered: lost
+    gone: decided.map(item => item.id),
+    undecided: lost.filter(item => undecided(item)).map(item => item.id),
+    notDelivered: decided
       .filter(item => !delivered(item) && item.text)
       .map(item => ({ id: item.id, text: item.text, reason: ended.reason || null }))
   };
@@ -327,15 +332,20 @@ function useRunSteering({ chatId }) {
         .map(item => pendingItemOf(item))
         .filter(item => item && !settledRef.current.has(item.id))
         .map(item => {
-          const waitsIn =
-            activeRunId && activeRunId !== item.runId ? activeRunId : known.get(item.id)?.waitsIn;
-          return waitsIn ? { ...item, waitsIn } : item;
+          const before = known.get(item.id);
+          const waitsIn = activeRunId && activeRunId !== item.runId ? activeRunId : before?.waitsIn;
+          // A row keeps the revision it was listed at; one this read lists first
+          // is a change of its own, so a read that began earlier keeps it.
+          const rev = before ? before.rev : (revisionRef.current += 1);
+          return { ...item, ...(waitsIn ? { waitsIn } : {}), ...(rev ? { rev } : {}) };
         });
       const listedIds = new Set(listed.map(item => item.id));
       const reasons = new Map(endedRef.current);
       if (ended?.runId) reasons.set(ended.runId, ended.reason ?? null);
       const endings = [...reasons].map(([runId, reason]) => ({ runId, reason }));
       const notDelivered = [];
+      // Taken by the next turn, but not handed on to it yet: still listed.
+      const undecided = new Set();
       for (const ending of endings) {
         const result = goneAfterEnd({
           items: itemsRef.current.filter(item => !newer(item)),
@@ -345,6 +355,7 @@ function useRunSteering({ chatId }) {
           settled: settledRef.current
         });
         for (const id of result.gone) settledRef.current.add(id);
+        for (const id of result.undecided) undecided.add(id);
         notDelivered.push(...result.notDelivered);
       }
       if (notDelivered.length > 0) {
@@ -359,7 +370,9 @@ function useRunSteering({ chatId }) {
         ...itemsRef.current.filter(
           item =>
             item.sending ||
-            (newer(item) && !listedIds.has(item.id) && !settledRef.current.has(item.id))
+            ((newer(item) || undecided.has(item.id)) &&
+              !listedIds.has(item.id) &&
+              !settledRef.current.has(item.id))
         )
       ];
       // An ended answer nothing waits for any more needs no further settling.
