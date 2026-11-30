@@ -255,8 +255,9 @@ function ChatInput({
   // A turn runs and this person may send into it (`whileRunning`, #3191).
   const steering = Boolean(whileRunning?.enabled) && isProcessing;
   // The answer waits for the person (a question or an approval above): the text
-  // field stays focusable, but takes no text.
-  const steerBlocked = steering && Boolean(whileRunning?.blockedReason);
+  // field stays focusable, but takes no text. A pause for a question is no
+  // longer processing, so this does not depend on the run going on.
+  const steerBlocked = Boolean(whileRunning?.enabled) && Boolean(whileRunning?.blockedReason);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   // The menu belongs to a running turn; it closes with it (adjusted while rendering).
   if (sendMenuOpen && !steering) setSendMenuOpen(false);
@@ -270,6 +271,7 @@ function ChatInput({
     ? t('chat.steer.availableAfter', 'Available when the answer is finished')
     : null;
   const sendMenuButtonRef = useRef(null);
+  const stopButtonRef = useRef(null);
   const sendAfterItemRef = useRef(null);
   const sendMenuRef = useRef(null);
   // Whether the focus was in the send menu when it closed for want of its action.
@@ -763,12 +765,15 @@ function ChatInput({
   };
 
   // Focus that was in the send menu when it went away (its action became
-  // unavailable) goes back to the text field, never to the page.
+  // unavailable) goes back to the text field, never to the page; to Stop when
+  // the field is disabled and cannot take it.
   useEffect(() => {
     if (sendMenuOpen || !menuFocusRef.current) return;
     menuFocusRef.current = false;
     if (!document.activeElement || document.activeElement === document.body) {
-      actualInputRef.current?.focus();
+      const field = actualInputRef.current;
+      if (field && !field.disabled) field.focus();
+      else stopButtonRef.current?.focus();
     }
   }, [sendMenuOpen, actualInputRef]);
 
@@ -1110,7 +1115,7 @@ function ChatInput({
               // While a turn runs with `whileRunning`, the field stays open; with a
               // question above, read-only and still focusable.
               disabled={
-                (steering
+                (steering || steerBlocked
                   ? disabled || requiresAlertAcknowledgment
                   : isInputDisabled || isProcessing) || audioOnly
               }
@@ -1183,7 +1188,8 @@ function ChatInput({
                 <Icon name={expanded ? 'arrows-pointing-in' : 'arrows-pointing-out'} size="sm" />
               </button>
             )}
-            {value && (
+            {/* Not while the field is read-only: the draft stays as it is. */}
+            {value && !steerBlocked && (
               <button
                 type="button"
                 className={`absolute ${expandable ? 'right-9' : 'right-3'} ${textRowIconTop} text-gray-500 hover:text-gray-600 dark:hover:text-gray-300`}
@@ -1419,6 +1425,7 @@ function ChatInput({
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
+                  ref={stopButtonRef}
                   onClick={handleCancel}
                   aria-label={t('chat.steer.stop', 'Stop answer')}
                   title={t('chat.steer.stop', 'Stop answer')}
