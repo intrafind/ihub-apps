@@ -144,6 +144,36 @@ describe('POST /api/admin/skills/_import', () => {
       assert.match(await fs.readFile(skillFile, 'utf8'), /First version/);
     });
 
+    it('keeps the copy when the installed skill moves across file systems and cannot be removed', async () => {
+      await installVersion('crossfs', 'First version.');
+      const installed = path.join(skillsDir, 'crossfs');
+      const before = new Set(await fs.readdir(contentsDir));
+      const rename = fs.rename;
+      mock.method(fs, 'rename', (...args) =>
+        args[0] === installed
+          ? Promise.reject(Object.assign(new Error('cross-device'), { code: 'EXDEV' }))
+          : rename(...args)
+      );
+      const rm = fs.rm;
+      mock.method(fs, 'rm', (...args) =>
+        args[0] === installed
+          ? Promise.reject(Object.assign(new Error('busy'), { code: 'EBUSY' }))
+          : rm(...args)
+      );
+
+      const zip = await zipOf({ 'crossfs/SKILL.md': skillMd('crossfs', 'Second version.') });
+      await postZip(zip, { overwrite: 'true' }).expect(500);
+      mock.restoreAll();
+
+      const kept = (await fs.readdir(contentsDir)).filter(
+        name => !before.has(name) && name.startsWith('.skill-import-tmp-')
+      );
+      assert.equal(kept.length, 1, 'the temporary directory with the copy is kept');
+      const backup = path.join(contentsDir, kept[0], '.previous', 'SKILL.md');
+      assert.match(await fs.readFile(backup, 'utf8'), /First version/);
+      await fs.rm(path.join(contentsDir, kept[0]), { recursive: true, force: true });
+    });
+
     it('keeps the moved-aside copy when it cannot be put back either', async () => {
       await installVersion('stranded', 'First version.');
       const before = new Set(await fs.readdir(contentsDir));

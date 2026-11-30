@@ -672,7 +672,24 @@ export default function registerAdminSkillsRoutes(app) {
 
         // Move the installed skill aside first, so a failed copy can put it back.
         const previous = exists ? path.join(tempDir, '.previous') : null;
-        if (previous) await moveDirectory(targetPath, previous);
+        if (previous) {
+          try {
+            await moveDirectory(targetPath, previous);
+          } catch (error) {
+            // Across file systems the move is copy-then-remove: if removing
+            // failed partway, the copy is the only complete one. Keep it.
+            if (existsSync(previous)) {
+              keepTempDir = true;
+              logger.error('Could not move the installed skill aside for an import', {
+                component: 'AdminSkills',
+                skillName,
+                backupDir: previous,
+                error
+              });
+            }
+            throw error;
+          }
+        }
         try {
           await moveDirectory(skillDir, targetPath);
         } catch (error) {
