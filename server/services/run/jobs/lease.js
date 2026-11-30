@@ -302,6 +302,8 @@ export function decideClaim(situation, reason, ground) {
  * The attempt an epoch of `reason` carries over the previous epoch. A start
  * counts as the first attempt, a wake and a settle carry the attempt over, a
  * pickup and a takeover raise it, and a recovered epoch leaves it unchanged.
+ * A pickup of a job its holder put back at a shutdown (`released`) keeps the
+ * attempt: the run did not fail, its process was asked to stop.
  *
  * @param {string} reason
  * @param {Object|null} previous - The highest epoch (data), or null
@@ -309,6 +311,7 @@ export function decideClaim(situation, reason, ground) {
  */
 export function nextAttempt(reason, previous) {
   const base = Number.isInteger(previous?.attempt) ? previous.attempt : 0;
+  if (reason === 'pickup' && previous?.state === 'released') return Math.max(base, 1);
   if (reason === 'pickup' || reason === 'takeover') return base + 1;
   if (reason === 'start') return Math.max(base, 1);
   return base;

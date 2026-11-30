@@ -61,6 +61,7 @@ import {
   admitTurnProjects,
   materializeAssistantTurn,
   normalizeAttachments,
+  settleAssistantTurn,
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
 import {
@@ -99,6 +100,9 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
+import { chatFileLookup, planResume } from '../jobs/resume.js';
+import { describeEndState } from '../jobs/claim.js';
+import { matchTool } from '../../loop/toolArgs.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -341,7 +345,18 @@ function turnBudgets(turn) {
  * @returns {{messages: Array, resume: {messages: Array, pendingCalls: Array}|null,
  *   startMessage: Object}}
  */
-function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
+function loopStartOf({ llmMessages, toolApproval, connectResume, stream, resumePlan }) {
+  // Continued after a restart: the transcript the journal holds, with the
+  // calls of the model's last answer (`services/run/jobs/resume.js`).
+  if (resumePlan?.kind === 'continue') {
+    const { messages, pendingCalls } = resumePlan;
+    const answered = messages.at(-1)?.role === 'assistant' && pendingCalls.length > 0;
+    return {
+      messages,
+      resume: { messages, pendingCalls },
+      startMessage: messages[messages.length - (answered ? 2 : 1)]
+    };
+  }
   const resume = toolApproval?.resume || null;
   let messages = llmMessages;
   let pendingCalls = null;
@@ -570,6 +585,13 @@ export class ChatHost {
       return svc._yieldedTurn(turn.chatId, turn.runId);
     }
 
+    // Continued after a restart: where the journal says the run stands. A
+    // run that cannot go on ends here, before anything runs.
+    if (turn.restartResume) {
+      const stopped = await this._planRestart(turn);
+      if (stopped) return stopped;
+    }
+
     this._register(turn);
     await this._continuePausedRun(turn);
     const { stream, bound } = streamOf({ ...turn, persistence: turn.persist });
@@ -589,7 +611,7 @@ export class ChatHost {
       hasUserFileData: !!turn.userFileData
     });
 
-    if (!turn.continued) {
+    if (!turn.continued && !turn.resumeJournaled) {
       await svc._startLedgerRun({
         runId: turn.runId,
         kind: 'chat',
@@ -599,6 +621,9 @@ export class ChatHost {
         language: turn.language,
         trigger: turn.trigger
       });
+      // Picked up after a restart before its journal reached the disk: it runs
+      // from its question, and its journal says it was continued.
+      if (turn.restartResume) svc._appendResumedEvent(turn.runId, turn.restartResume);
     }
 
     // Scheduling tools resolve "tomorrow at nine" against the user's clock, so
@@ -716,7 +741,9 @@ export class ChatHost {
       promptResent = false,
       startsLeftover = false,
       claimed = false,
-      abortSignal = null
+      abortSignal = null,
+      restartResume = null,
+      releaseOnAbort = null
     } = params;
     const headless = params.headless ?? !streaming;
     const canApproveTools = params.canApproveTools ?? !headless;
@@ -777,6 +804,10 @@ export class ChatHost {
       startsLeftover,
       claimed,
       abortSignal,
+      restartResume,
+      releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
+      resumePlan: null,
+      resumeJournaled: false,
       app,
       model,
       llmMessages,
@@ -940,7 +971,8 @@ export class ChatHost {
     recordRunActivity(runId);
     const attachments = normalizeAttachments(persist.attachments);
     // A resume after a connect has no user message: the person sent nothing.
-    if (!persist.silent) {
+    // A run continued after a restart has its question in its journal already.
+    if (!persist.silent && !turn.resumeJournaled) {
       svc._appendUserMessageEvent({
         runId,
         messageId: turn.messageId,
@@ -1031,6 +1063,14 @@ export class ChatHost {
       ...(turn.model?.id ? { model: turn.model.id } : {}),
       refs: turn.refs
     });
+    // Continued after a restart: the client drops what the run streamed of
+    // the step it was in, which is made again (one marker in the chat).
+    if (turn.restartResume) {
+      stream.emit(SSE_V2_EVENTS.RUN_RESUMED, {
+        attempt: turn.restartResume.attempt,
+        reason: turn.restartResume.reason
+      });
+    }
     // Which projects this turn reached, and whether each was loaded in full
     // or left to the knowledge tools (#1036): on the stream for the badge and
     // on the ledger so a re-sync and the stored answer carry it too.
@@ -1092,7 +1132,9 @@ export class ChatHost {
     // context does not describe.
     // A continued transcript's first count holds the tool calls and results of
     // before the pause, which no later turn resends: no next turn starts from it.
-    const continuesTranscript = Boolean(turn.toolApproval?.resume || turn.connectResume);
+    const continuesTranscript = Boolean(
+      turn.toolApproval?.resume || turn.connectResume || turn.resumePlan?.kind === 'continue'
+    );
     const contextTracker = createContextTracker(turn.model, {
       prior: continuesTranscript ? null : turn.priorContext,
       resent: turn.promptResent && !continuesTranscript
@@ -1477,6 +1519,9 @@ export class ChatHost {
   async _closeTurn(turn, result, parts) {
     const svc = this.svc;
     const { persist, chatId, runId, model } = turn;
+    // Stopped for a shutdown, and the job is put back for the next process:
+    // no answer is stored and the run does not end; it continues there.
+    if (turn.controller.signal.aborted && turn.releaseOnAbort?.()) return this._released(turn);
     const held = holdTerminalFrames(turn.stream);
     const prior = turn.toolApproval?.resume?.basis || turn.connectResume?.basis || null;
     const outcome = await this._finishTurn({
@@ -1582,6 +1627,129 @@ export class ChatHost {
     const next = turn.leftover.finish(persist ? 'superseded' : 'run_ended');
     if (next) outcome.leftover = next;
     return outcome;
+  }
+
+  /**
+   * A turn stopped for a shutdown whose job is put back: what it streamed of
+   * the step it was in is dropped by the client when the run continues
+   * (`run/resumed`), its journal stays open, and nothing is stored.
+   *
+   * @private
+   */
+  _released(turn) {
+    discardRunActivity(turn.runId);
+    logger.info('Chat turn put back for the next server process', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId
+    });
+    return {
+      runId: turn.runId,
+      status: 'released',
+      released: true,
+      content: '',
+      finishReason: 'released',
+      knowledgeSources: []
+    };
+  }
+
+  /**
+   * Where a run continued after a restart stands (`services/run/jobs/resume.js`):
+   * the ledger run is taken over here (`run/resumed` with the attempt), and the
+   * transcript and the calls of the model's last answer are read from its
+   * journal. A run whose journal ended, whose transcript cannot be rebuilt
+   * unchanged, or whose last answer has a call that may have changed
+   * something without a result, ends here with the reason; nothing runs.
+   *
+   * @private
+   * @returns {Promise<Object|null>} The turn's result when it ends here
+   */
+  async _planRestart(turn) {
+    const svc = this.svc;
+    const { attempt, reason = 'pickup', fileScopes = [] } = turn.restartResume;
+    const adopted =
+      typeof svc.runLog.resumeAfterRestart === 'function'
+        ? await svc.runLog.resumeAfterRestart(turn.runId, { attempt, reason })
+        : null;
+    // No journal of it: it had not started; it runs from its question.
+    if (!adopted) {
+      turn.resumePlan = { kind: 'fresh' };
+      return null;
+    }
+    if (adopted.ended) return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    turn.resumeJournaled = true;
+    const plan = await planResume({
+      events: adopted.events,
+      files: chatFileLookup({
+        scopes: [{ type: 'chat', id: turn.chatId }, ...fileScopes]
+      }),
+      toolOf: name =>
+        matchTool(name, turn.loopTools) || matchTool(name, turn.toolSearch?.deferred || []),
+      readSpill: ref => svc.runLog.readSpill(turn.runId, ref)
+    });
+    turn.resumePlan = plan;
+    if (plan.kind === 'stop' || plan.kind === 'ended') {
+      return this._resumeStopped(turn, plan, { ledger: true });
+    }
+    return null;
+  }
+
+  /**
+   * A run that cannot continue after a restart: its journal ends with the
+   * reason, and the turn ends as refused with it (the job's host stores the
+   * answer that says so).
+   *
+   * @private
+   */
+  async _resumeStopped(turn, plan, { ledger }) {
+    const code = plan.code || 'INTERRUPTED';
+    const message = describeEndState(code);
+    logger.warn('A run could not continue after a restart', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId,
+      code
+    });
+    if (ledger) {
+      this.svc._endLedgerRun(turn.runId, {
+        status: 'error',
+        finishReason: 'error',
+        error: { code, message },
+        startedAt: turn.startedAt
+      });
+    }
+    // The question was stored by the attempt before: it gets the answer that
+    // says why the run did not go on, and the chat is released.
+    if (turn.persist?.repository && turn.chatId) {
+      try {
+        await settleAssistantTurn({
+          repository: turn.persist.repository,
+          chatId: turn.chatId,
+          runId: turn.runId,
+          // The chat names a plain interruption as every interrupted answer.
+          summary: {
+            status: 'error',
+            content: '',
+            errorInfo: { code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code, message }
+          },
+          clientConnected: hasChatClient(turn.chatId),
+          onlyIfUnanswered: true,
+          runLog: this.svc.runLog
+        });
+      } catch (error) {
+        logger.warn('The answer of a run that could not continue was not stored', {
+          component: COMPONENT,
+          chatId: turn.chatId,
+          runId: turn.runId,
+          error: error.message
+        });
+      }
+    }
+    return refusedTurn(turn.runId, {
+      code,
+      message,
+      ...(Array.isArray(plan.needs) ? { needs: plan.needs } : {})
+    });
   }
 
   /**

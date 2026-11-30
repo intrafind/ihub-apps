@@ -236,6 +236,9 @@ describe('job state and planning', () => {
     assert.equal(nextAttempt('recovered', { attempt: 2 }), 2);
     assert.equal(nextAttempt('recovered', null), 0);
     assert.equal(nextAttempt('pickup', { attempt: 1 }), 2);
+    // Put back at a shutdown: the attempt is kept.
+    assert.equal(nextAttempt('pickup', { attempt: 1, state: 'released' }), 1);
+    assert.equal(nextAttempt('pickup', { attempt: 0, state: 'released' }), 1);
     assert.equal(nextAttempt('takeover', { attempt: 1 }), 2);
   });
 

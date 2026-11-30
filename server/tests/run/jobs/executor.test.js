@@ -85,11 +85,15 @@ function probe() {
   const executed = [];
   const ended = [];
   const paused = [];
+  const resumes = [];
   const gates = new Map();
   const host = {
-    async execute({ head, signal }) {
+    async execute({ head, signal, resume }) {
       executed.push(head.runId);
+      resumes.push([head.runId, resume ?? null]);
       const gate = gates.get(head.runId);
+      // A hold is for one execution: a pickup runs free unless held again.
+      gates.delete(head.runId);
       if (!gate) return { state: 'done', code: 'DONE' };
       return gate.wait(signal);
     },
@@ -100,8 +104,12 @@ function probe() {
       paused.push([head.runId, refusal.code]);
     }
   };
-  /** Hold `runId` open: `release(outcome)` ends it; it ends on abort unless `deaf`. */
-  const hold = (runId, { deaf = false } = {}) => {
+  /**
+   * Hold `runId` open: `release(outcome)` ends it; it ends on abort unless `deaf`.
+   * `puts back`: stopped for a shutdown it answers `{ release: true }`, as a host
+   * of a run that can be resumed does.
+   */
+  const hold = (runId, { deaf = false, putsBack = false } = {}) => {
     let release;
     let started;
     const startedP = new Promise(resolve => (started = resolve));
@@ -111,10 +119,14 @@ function probe() {
         started();
         if (!deaf) {
           signal.addEventListener('abort', () =>
-            release({
-              state: 'failed',
-              code: signal.reason?.code === 'SHUTDOWN' ? 'INTERRUPTED' : 'STOPPED'
-            })
+            release(
+              putsBack && signal.reason?.code === 'SHUTDOWN'
+                ? { release: true }
+                : {
+                    state: 'failed',
+                    code: signal.reason?.code === 'SHUTDOWN' ? 'INTERRUPTED' : 'STOPPED'
+                  }
+            )
           );
         }
         return done;
@@ -125,7 +137,7 @@ function probe() {
       release: outcome => release(outcome || { state: 'done', code: 'DONE' })
     };
   };
-  return { host, executed, ended, paused, hold };
+  return { host, executed, ended, paused, resumes, hold };
 }
 
 const quietBus = () => ({
@@ -176,9 +188,16 @@ function executorOf(
   return executor;
 }
 
-function specOf({ principal = 'ada', origin = 'schedule', model = 'gpt', runId } = {}) {
+function specOf({
+  principal = 'ada',
+  origin = 'schedule',
+  model = 'gpt',
+  runId,
+  resumable = false
+} = {}) {
   sequence += 1;
   return {
+    resumable,
     runId: runId || `x${sequence}-${Date.now().toString(36)}`,
     kind: 'test',
     origin,
@@ -699,6 +718,159 @@ describe('the ground `exited`', () => {
     );
     await observer.sweep();
     await until(async () => (await stateOf(observer, queued.runId)) === 'done', 'the queued run');
+  });
+});
+
+describe('pickup after a restart (resumable runs)', () => {
+  beforeEach(clearRecords);
+
+  /** A worker that held a resumable run and was killed (the run is `running` under A). */
+  async function killedHolder(hosts, { clock } = {}) {
+    const dead = executorOf(A, { hosts, clock });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { deaf: true });
+    await dead.submit(spec);
+    await gate.started;
+    // Killed: what it holds never returns (the probe stays deaf).
+    dead._stopping = true;
+    created.splice(created.indexOf(dead), 1);
+    return spec;
+  }
+
+  it('a killed worker: its run is picked up as attempt 2, continues once and ends as done', async () => {
+    const hosts = probe();
+    const spec = await killedHolder(hosts);
+    const survivor = executorOf(B, {
+      hosts,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    const report = await survivor.sweep();
+    assert.deepEqual(report.pickedUp, [spec.runId]);
+    assert.deepEqual(report.interrupted, []);
+    await until(async () => (await stateOf(survivor, spec.runId)) === 'done', 'the pickup');
+    const job = await survivor.store.read(spec.runId);
+    assert.equal(job.latestEpoch, 2);
+    assert.equal(job.latest.reason, 'pickup');
+    assert.equal(job.latest.attempt, 2);
+    assert.equal(job.latest.workerId, B);
+    assert.deepEqual(hosts.resumes, [
+      [spec.runId, null],
+      [spec.runId, { attempt: 2, reason: 'pickup' }]
+    ]);
+    assert.deepEqual(hosts.ended, [], 'nothing settled it');
+    assert.deepEqual(await slotsOf(survivor), []);
+    assert.deepEqual(await entriesOf(survivor), []);
+  });
+
+  it('a run that keeps killing its worker is picked up at most maxAttempts times, then fails', async () => {
+    platform.runs.maxAttempts = 1;
+    const hosts = probe();
+    const spec = await killedHolder(hosts);
+    // The second worker picks it up and dies on it as well.
+    const second = executorOf(B, {
+      hosts,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    const again = hosts.hold(spec.runId, { deaf: true });
+    await second.sweep();
+    await again.started;
+    second._stopping = true;
+    created.splice(created.indexOf(second), 1);
+    const third = executorOf(`${BOOT}:2:4103`, {
+      hosts,
+      groundOf: async workerId => ([A, B].includes(workerId) ? 'exited' : null)
+    });
+    const report = await third.sweep();
+    assert.deepEqual(report.pickedUp, []);
+    assert.deepEqual(report.interrupted, [spec.runId]);
+    const job = await third.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, 'PICKUP_LIMIT');
+    assert.deepEqual(hosts.ended, [[spec.runId, 'PICKUP_LIMIT']]);
+    assert.equal(hosts.executed.length, 2, 'not started a third time');
+    assert.deepEqual(await slotsOf(third), []);
+  });
+
+  it('a run from a restored backup starts nothing: older than resumeMaxAgeMinutes, it ends', async () => {
+    const clock = createFakeClock();
+    const hosts = probe();
+    const spec = await killedHolder(hosts, { clock });
+    clock.advance(3 * 24 * 60 * 60 * 1000);
+    const restored = executorOf(B, {
+      hosts,
+      clock,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    const report = await restored.sweep();
+    assert.deepEqual(report.pickedUp, []);
+    assert.deepEqual(report.interrupted, [spec.runId]);
+    const job = await restored.store.read(spec.runId);
+    assert.equal(job.latest.endState.code, 'RESUME_EXPIRED');
+    assert.deepEqual(hosts.executed, [spec.runId], 'not started again');
+  });
+
+  it('a run that cannot be resumed is settled as interrupted, as before', async () => {
+    const hosts = probe();
+    const dead = executorOf(A, { hosts });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId, { deaf: true });
+    await dead.submit(spec);
+    await gate.started;
+    dead._stopping = true;
+    created.splice(created.indexOf(dead), 1);
+    const survivor = executorOf(B, {
+      hosts,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    assert.deepEqual((await survivor.sweep()).interrupted, [spec.runId]);
+    assert.equal((await survivor.store.read(spec.runId)).latest.endState.code, 'INTERRUPTED');
+  });
+
+  it('SIGTERM: a resumable run is put back with its attempt; the next worker continues it', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { putsBack: true });
+    await leaving.submit(spec);
+    await gate.started;
+    const { ended, abandoned } = await leaving.shutdown({ graceMs: 1000 });
+    assert.deepEqual(ended, [spec.runId]);
+    assert.deepEqual(abandoned, []);
+    const job = await leaving.store.read(spec.runId);
+    assert.equal(job.state, 'queued', 'released reads as queued');
+    assert.equal(job.latest.state, 'released');
+    assert.equal(job.latest.attempt, 1);
+    assert.deepEqual(await slotsOf(leaving), [], 'its slot is free');
+    assert.deepEqual(
+      (await entriesOf(leaving)).map(entry => entry.state),
+      ['queued']
+    );
+    assert.deepEqual(hosts.ended, [], 'nothing ended it');
+
+    const next = executorOf(B, { hosts });
+    await next.sweep();
+    await until(async () => (await stateOf(next, spec.runId)) === 'done', 'the pickup');
+    const after = await next.store.read(spec.runId);
+    // The release is written into the holder's own epoch; the pickup is the next one.
+    assert.equal(after.latestEpoch, 2);
+    const first = await next.store.documents.get(RUN_CLAIMS_NAMESPACE, epochKey(spec.runId, 1));
+    assert.equal(first.data.state, 'released');
+    assert.equal(after.latest.reason, 'pickup');
+    assert.equal(after.latest.attempt, 1, 'a shutdown is no failed attempt');
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 1, reason: 'pickup' }]);
+  });
+
+  it('SIGTERM: a run that cannot be resumed still ends as it did', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId, { putsBack: true });
+    await leaving.submit(spec);
+    await gate.started;
+    await leaving.shutdown({ graceMs: 1000 });
+    const job = await leaving.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, 'INTERRUPTED');
   });
 });
 

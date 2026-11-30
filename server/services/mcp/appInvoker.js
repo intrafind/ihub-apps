@@ -10,6 +10,7 @@ import { appRunSpec, runService } from '../run/RunService.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { requestRunContext } from '../run/principalResolver.js';
 import { auditRefusal } from '../run/runAudit.js';
+import { killPoint } from '../../utils/killPoint.js';
 
 /**
  * Validate a caller-supplied app id and resolve the app from the config cache.
@@ -145,6 +146,10 @@ export async function invokeApp({
     }),
     new HeadlessHost({ onTextDelta })
   );
+  // The caller (an MCP or A2A client calling `app__<appId>`) waits on this
+  // child run: a fault test ends the process after the child answered and
+  // before the answer reached the caller. Nothing runs the child again.
+  killPoint('parent-waiting-on-child');
 
   if (result.status !== 'ok') {
     const err = new Error(result.error?.message || 'App invocation failed');

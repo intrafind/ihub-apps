@@ -26,6 +26,7 @@
  * @module services/run/jobs/recipes
  */
 import logger from '../../../utils/logger.js';
+import runLog from '../../loop/RunLog.js';
 import { jobRunIdOf } from '../../scheduler/tasks/taskModel.js';
 
 const COMPONENT = 'RunRecipes';
@@ -75,6 +76,8 @@ const RUN_STATE = Object.freeze({
  */
 export function outcomeOfTaskRun(run) {
   if (!run) return { state: 'cancelled', code: 'TASK_DELETED' };
+  // Stopped for a shutdown and put back: the next process continues it.
+  if (run.released === true) return { release: true };
   if (run.status === 'awaiting_approval') {
     return {
       wait: {
@@ -106,12 +109,30 @@ function runStatusOf(state) {
  */
 export function createScheduledTaskHost({ deps = () => ({}) } = {}) {
   return Object.freeze({
-    async execute({ head, signal }) {
+    async execute({ head, signal, resume }) {
       const { executeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
       const run = await executeTaskRun(
         { taskId: head.recipe.taskId, runId: head.recipe.taskRunId },
-        { ...deps(), signal }
+        {
+          ...deps(),
+          signal,
+          // Picked up after a restart: the run continues from its journal.
+          ...(resume ? { resume } : {}),
+          releasable: head.resumable === true
+        }
       );
+      // Still `running`, and not put back: a run in progress that could not be
+      // continued (it ran before resume existed). It ends as interrupted.
+      if (run?.status === 'running' && run.released !== true) {
+        const { closeTaskRun } = await import('../../scheduler/tasks/taskExecution.js');
+        const { describeEndState } = await import('./claim.js');
+        await closeTaskRun(head.recipe.taskId, head.recipe.taskRunId, {
+          status: 'failed',
+          code: 'INTERRUPTED',
+          message: describeEndState('INTERRUPTED')
+        });
+        return { state: 'failed', code: 'INTERRUPTED' };
+      }
       return outcomeOfTaskRun(run);
     },
 
@@ -194,9 +215,11 @@ export function scheduledJobRunId(taskId, runId) {
  * @param {Object} run - The run document
  * @param {Object} [options]
  * @param {number} [options.now] - ms
+ * @param {boolean} [options.resumable] - Whether a restart continues the run; default: when
+ *   the run ledger records it (`RunLog.isEnabled`)
  * @returns {Object} For `RunExecutor.submit`
  */
-export function scheduledRunSpec(task, run, { now = Date.now() } = {}) {
+export function scheduledRunSpec(task, run, { now = Date.now(), resumable } = {}) {
   const owner = task.owner || {};
   const capturedAt = owner.capturedAt || new Date(now).toISOString();
   return {
@@ -224,7 +247,8 @@ export function scheduledRunSpec(task, run, { now = Date.now() } = {}) {
     ownerId: task.ownerId,
     pool: 'unattended',
     model: task.modelId || null,
-    resumable: false
+    // Continued after a restart from what the run ledger recorded.
+    resumable: typeof resumable === 'boolean' ? resumable : runLog.isEnabled() === true
   };
 }
 
