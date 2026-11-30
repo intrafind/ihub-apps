@@ -1,0 +1,17 @@
+{
+  "description": "Every file under server/services/run/ and server/services/loop/ that builds a role 'user' message outside server/services/run/assemble/ and server/services/loop/steering.js, with the reason. Text from a person enters a run through assemble/dataFrame.js (#3785); these files write only the platform's own fixed text. server/tests/architecture/trustRules.test.js fails for a file that is not listed and for a listed file that no longer does it.",
+  "entries": [
+    {
+      "path": "services/loop/nudges.js",
+      "rules": ["role user"],
+      "reason": "The wrap-up nudges are fixed text of the loop itself (budget and step limits), marked _nudge; no outside content and no person's text reaches them.",
+      "removal": null
+    },
+    {
+      "path": "services/loop/findingsDigest.js",
+      "rules": ["role user"],
+      "reason": "The findings digest is a separate model call of the loop with its own fixed prompt; it is not a message of the run's transcript, and the findings it digests enter that prompt as quoted tool results.",
+      "removal": null
+    }
+  ]
+}

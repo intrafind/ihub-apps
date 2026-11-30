@@ -71,7 +71,12 @@ jest.unstable_mockModule('../../storage/bootstrap.js', () => ({
   }
 }));
 const published = [];
+// The rest of the bus as it is in one process: the tool runner resolves whether
+// a tool's result is untrusted input (`utils/toolApproval.js`), and that
+// module's imports reach other exports of the bus.
+const realClusterBus = await import('../../clusterBus.js');
 jest.unstable_mockModule('../../clusterBus.js', () => ({
+  ...realClusterBus,
   publish: jest.fn((type, payload) => {
     published.push({ type, payload });
     return false;
