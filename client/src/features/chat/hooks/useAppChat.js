@@ -1298,8 +1298,10 @@ function useAppChat({
       const settled = await fetchChat(chatId);
       if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
       // A turn sent while the read was out may not be in it: replacing would
-      // take it off the screen while its stream goes on. What is drawn stays.
-      if (messagesRef.current.some(message => !before.has(message.id))) return;
+      // take it off the screen while its stream goes on. A message deleted
+      // meanwhile is still stored: replacing would bring it back. What is drawn stays.
+      const now = messagesRef.current;
+      if (now.length !== before.size || now.some(message => !before.has(message.id))) return;
       loadServerMessages(settled.messages);
       invalidateChatsCache();
     } catch (err) {

@@ -1299,3 +1299,56 @@ test('the read that checks a followed next turn does not detach a turn sent whil
     jest.useRealTimers();
   }
 });
+
+test('the transcript read after a next turn keeps a message deleted while the read was out off the screen', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveNextTurn(result, emit);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    let answerRead;
+    fetchChat.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answerRead = resolve;
+        })
+    );
+    await act(async () => {
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+      );
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    expect(answerRead).toBeDefined();
+    // The person deletes the next turn's question while the read is out.
+    const question = result.current.messages.find(
+      m => m.role === 'user' && m.content === 'Then a summary'
+    );
+    act(() => {
+      result.current.deleteMessage(question.id);
+    });
+    expect(result.current.messages.some(m => m.content === 'Then a summary')).toBe(false);
+    await act(async () => {
+      answerRead({
+        chat: { status: 'active' },
+        messages: [
+          { id: 'm1', role: 'user', content: 'Write the report' },
+          { id: 'm2', role: 'assistant', content: 'The report.' },
+          { id: 'm3', role: 'user', content: 'Then a summary' },
+          { id: 'm4', role: 'assistant', content: 'Summary.' }
+        ]
+      });
+    });
+    await flush();
+    expect(result.current.messages.some(m => m.content === 'Then a summary')).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+});
