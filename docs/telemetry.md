@@ -446,9 +446,10 @@ Security:
   are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
-  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`. Derived from the audit log entries (and the tool approval answer); who and
-  what is in the audit log, never on the metric
+  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
+  (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
+  `bulk_export`, `share_created`. Derived from the audit log entries (and the tool approval
+  answer, and the refusal of a call); who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 

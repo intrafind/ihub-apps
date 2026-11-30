@@ -66,7 +66,8 @@ export function resolveInvokableApp(appId) {
  * @param {(text: string) => void} [params.onTextDelta] - Streamed text fragments
  * @param {Array<Object>} [params.files] - Files the caller brought (see `inboundFiles.js`):
  *   ingested into the invocation's chat, attached to the last user message
- * @param {'mcp'|'a2a'} [params.origin='mcp'] - Where the files came from
+ * @param {'mcp'|'a2a'} [params.origin='mcp'] - The caller: where the files came from, the run's
+ *   caller and the origin of an audited refusal
  * @param {string} [params.chatId] - The chat the caller already stored files under (the message
  *   then carries them as `fileData`); `files` mint and use a chat of their own
  * @returns {Promise<{text: string, result: Object}>} Assistant text ('' when none) and the raw
