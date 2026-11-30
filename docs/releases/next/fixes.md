@@ -195,16 +195,20 @@ After a user was deleted under **Admin → Users**, their pending approvals and 
 the approvals queue, where an approver could still answer one and continue a run as the deleted
 user. Records of their workflow runs, API and task runs, A2A and MCP tasks, unfinished integration
 sign-ins, iFinder and remote-agent conversations, Website Corpus crawls and requests, and
-usage-limit counters with the user's name stayed as well, and a cleanup step that failed was only
-written to the server log.
+usage-limit counters with the user's name stayed as well. Chats others shared with the user, and
+provenance records, still named the user. A cleanup step that failed, or a cleanup cut short by a
+restart, was never run again: the audit log named the failed step, but nothing retried it.
 
 - Everything that could still act for the user goes first: pending approvals and questions are
   cancelled (a run waiting on one ends), running or paused workflows and A2A or MCP tasks are
   cancelled, then removed with the rest of what the user made.
-- Prompts and skills that others shared with the user lose that share; chats others shared with
-  the user are no longer listed for them.
+- Prompts, skills and chats that others shared with the user lose that share; a chat share that
+  named only the deleted user ends.
+- Provenance records no longer name the deleted user (when `provenance.recordUser` names users at
+  all); the records themselves stay until their retention ends.
 - A step that fails is kept and runs again when the server starts next, also when the server
-  stopped during a cleanup. The outcome is in the audit log.
-- Kept as before: the audit log, usage analytics, provenance records and admins' decisions on
-  websites. [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
+  stopped during a cleanup. The outcome is in the audit log as a `cleanup` entry for the user, by
+  `system` when it ran at a start.
+- Kept as before: the audit log, usage analytics and admins' decisions (an approved or refused
+  website, a hidden catalog integration). [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
   every store.

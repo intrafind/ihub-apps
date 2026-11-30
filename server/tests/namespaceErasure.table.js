@@ -21,6 +21,12 @@
  *   installation-wide marker). Exempted with a reason, or a step when it
  *   still names a person in its body.
  *
+ * A row may say what personal data its documents keep on purpose after the
+ * person was deleted (`keeps`, with the reason). The scan test seeds every
+ * namespace it can and fails for any document that still names the deleted
+ * user, except in a row that says so: labelling a namespace `system` does not
+ * hide a person in it.
+ *
  * A pull request that adds a namespace adds its row here, its step, and its
  * row in `docs/pii-data-handling.md`.
  *
@@ -33,7 +39,7 @@ export const FILED_UNDER = Object.freeze(['user', 'system']);
 /**
  * Document namespaces (`RUNTIME_NAMESPACES`).
  *
- * @type {Readonly<Record<string, {filedUnder: string, step?: string, exempt?: string}>>}
+ * @type {Readonly<Record<string, {filedUnder: string, step?: string, exempt?: string, keeps?: string}>>}
  */
 export const RUNTIME_ERASURE_TABLE = Object.freeze({
   chats: { filedUnder: 'user', step: 'chats' },
@@ -56,13 +62,9 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-app-revisions': { filedUnder: 'user', step: 'userApps' },
   // Keyed by chat scope; a chat's artifacts go with the chat.
   artifacts: { filedUnder: 'chats', step: 'chats' },
-  'provenance-records': {
-    filedUnder: 'system',
-    exempt:
-      'Keyed by the hash of an AI output and filed under nobody; holds no text. Its optional ' +
-      '`user` member follows `provenance.recordUser` and is kept with the record until ' +
-      '`provenance.retentionDays` ends (docs/provenance.md, "Who a record names").'
-  },
+  // Keyed by the hash of an AI output and filed under nobody, but a record
+  // names who produced it when `provenance.recordUser` says so.
+  'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'
@@ -100,9 +102,10 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'integration-requests': { filedUnder: 'user', step: 'integrationRequests' },
   'integration-requests-hidden': {
     filedUnder: 'system',
-    exempt:
-      "An admin's decision to hide a catalog entry, filed under `system`; it names the admin " +
-      'who made it, as the audit log does.'
+    exempt: "An admin's decision to hide a catalog entry, filed under `system`.",
+    keeps:
+      'The id and name of the admin who hid the entry, as the audit log keeps who did ' +
+      'what; deleting that admin does not take their name off the decision.'
   },
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
@@ -162,7 +165,13 @@ export function erasureCoverageProblems({ namespaces, table, stepNames, parents 
       problems.push(`${ns}: has a row but is not a declared namespace`);
       continue;
     }
-    const { filedUnder, step, exempt } = row || {};
+    const { filedUnder, step, exempt, keeps } = row || {};
+    if (
+      keeps !== undefined &&
+      (typeof keeps !== 'string' || keeps.trim().length < MIN_EXEMPTION_REASON)
+    ) {
+      problems.push(`${ns}: what it keeps of a deleted user needs its reason`);
+    }
     if (!FILED_UNDER.includes(filedUnder) && !known.has(filedUnder)) {
       problems.push(
         `${ns}: filed under '${filedUnder}', which is neither a person, system nor a namespace`

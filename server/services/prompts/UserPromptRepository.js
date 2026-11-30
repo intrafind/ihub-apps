@@ -451,7 +451,7 @@ export class UserPromptRepository {
    * markers filed under it: what deleting a user does to the prompts other
    * people shared with them. The prompts themselves stay with their owners.
    *
-   * @param {string} targetKey - `user:<id>`.
+   * @param {string|null|undefined} targetKey - `user:<id>`; anything else removes nothing.
    * @param {Object} [options]
    * @param {{id: string, name?: string}} [options.actor] - Who changed it.
    * @returns {Promise<number>} How many prompts lost the share.

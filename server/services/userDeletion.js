@@ -129,6 +129,47 @@ async function forEachSettled(items, fn, what) {
   return done;
 }
 
+/** Why a workflow of a deleted user is cancelled. */
+const USER_DELETED_REASON = 'user_deleted';
+
+/**
+ * How long the cleanup waits for a workflow execution on another worker to
+ * stop after its cancellation was relayed there.
+ */
+const RELAYED_CANCEL_WAIT_MS = 30_000;
+
+/**
+ * Split execution (or run) ids into those that can be removed now and those
+ * another worker still runs: that worker would write their state back after
+ * the delete.
+ *
+ * @param {string[]} ids
+ * @returns {Promise<{due: string[], deferred: string[]}>}
+ */
+async function splitRunningElsewhere(ids) {
+  if (ids.length === 0) return { due: [], deferred: [] };
+  const [{ getWorkflowEngine }, { relayedCancel }] = await Promise.all([
+    import('./workflow/WorkflowEngine.js'),
+    import('./workflow/relayedCancel.js')
+  ]);
+  const engine = getWorkflowEngine();
+  const deferred = ids.filter(id => relayedCancel.isRunningElsewhere(engine, id));
+  return { due: ids.filter(id => !deferred.includes(id)), deferred };
+}
+
+/**
+ * Fail a step that left records for later because another worker still runs
+ * them: the step is then stored as failed and runs again at the next start.
+ *
+ * @param {string[]} deferred
+ * @param {string} what
+ */
+function throwIfDeferred(deferred, what) {
+  if (deferred.length > 0) {
+    throw new Error(`${deferred.length} ${what} left: still running on another worker`);
+  }
+}
+
 /** Delete one user-owned entity of a repository's `listOwned`/`delete` pair. */
 async function deleteOwned(repository, userId) {
   let removed = 0;
@@ -243,27 +284,48 @@ export const USER_CLEANUP_STEPS = [
     name: 'workflowExecutions',
     kind: 'access',
     run: async userId => {
-      const [{ WORKFLOW_STATE_NAMESPACE, isActiveStatus }, { getWorkflowEngine }] =
-        await Promise.all([
-          import('./workflow/WorkflowStateRepository.js'),
-          import('./workflow/WorkflowEngine.js')
-        ]);
+      const [
+        { WORKFLOW_STATE_NAMESPACE, isActiveStatus },
+        { getWorkflowEngine },
+        { relayedCancel }
+      ] = await Promise.all([
+        import('./workflow/WorkflowStateRepository.js'),
+        import('./workflow/WorkflowEngine.js'),
+        import('./workflow/relayedCancel.js')
+      ]);
       const unfinished = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId), {
         where: doc => isActiveStatus(doc.data?.status)
       });
       const engine = getWorkflowEngine();
+      const relayed = [];
       const cancelled = await forEachSettled(
         unfinished,
         async executionId => {
           try {
-            await engine.cancelAnywhere(executionId, 'user_deleted');
+            const outcome = await engine.cancelAnywhere(executionId, USER_DELETED_REASON);
+            if (outcome?.cancelRelayed) relayed.push(executionId);
           } catch (error) {
             if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;
           }
         },
         'workflow cancellations'
       );
-      return { cancelled };
+      // Another worker runs it: it is told to stop, and its state and run
+      // summary are removed below only once it did, or that worker would
+      // write them back afterwards.
+      const stopped = await Promise.all(
+        relayed.map(executionId =>
+          relayedCancel.waitUntilStoppedElsewhere(engine, executionId, {
+            reason: USER_DELETED_REASON,
+            timeoutMs: RELAYED_CANCEL_WAIT_MS
+          })
+        )
+      );
+      const stillRunning = stopped.filter(done => !done).length;
+      if (stillRunning > 0) {
+        throw new Error(`${stillRunning} workflow executions still run on another worker`);
+      }
+      return { cancelled, relayed: relayed.length };
     }
   },
   {
@@ -315,13 +377,16 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
-    // Chats other people shared with the user: the marker that lists the share
-    // for them. The share itself belongs to its chat and its owner.
+    // Chats other people shared with the user: the share stays with its chat
+    // and its owner, but no longer names the user (recipient, name and email,
+    // views), and the marker that listed it for them goes.
     name: 'chatsSharedWithUser',
     kind: 'content',
     run: async userId => {
       const { getChatShareRepository } = await import('./chat/ChatShareRepository.js');
-      return { removed: await getChatShareRepository().forgetRecipient(userId) };
+      return getChatShareRepository().forgetRecipient(userId, {
+        viewerIds: await ownerIdsOf(userId)
+      });
     }
   },
   {
@@ -339,14 +404,19 @@ export const USER_CLEANUP_STEPS = [
       ]);
       const runIds = await keysFiledUnder(RUNS_NAMESPACE, await ownerIdsOf(userId));
       const summaries = getRunSummaryRepository();
+      // A workflow run is its execution (runId === executionId): one another
+      // worker still runs would write its summary back, so it waits for the
+      // next run of this step.
+      const { due, deferred } = await splitRunningElsewhere(runIds);
       const removed = await forEachSettled(
-        runIds,
+        due,
         async runId => {
           await runLog.deleteRun(runId);
           await summaries.remove(runId);
         },
         'run deletions'
       );
+      throwIfDeferred(deferred, 'runs');
       return { removed };
     }
   },
@@ -360,11 +430,13 @@ export const USER_CLEANUP_STEPS = [
         await import('./workflow/WorkflowStateRepository.js');
       const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId));
       const repository = getWorkflowStateRepository();
+      const { due, deferred } = await splitRunningElsewhere(executionIds);
       const removed = await forEachSettled(
-        executionIds,
+        due,
         async executionId => repository.remove(executionId),
         'workflow state deletions'
       );
+      throwIfDeferred(deferred, 'workflow states');
       return { removed };
     }
   },
@@ -417,6 +489,24 @@ export const USER_CLEANUP_STEPS = [
       }
       const domains = await getDomainStore().forgetUser(userId);
       return { removed, requestsRemoved: domains.removed, requestsUpdated: domains.updated };
+    }
+  },
+  {
+    // Provenance records name who produced an output when
+    // `provenance.recordUser` says so (the id, its hash or its keyed hash):
+    // the user is taken off every record that names them. The record itself
+    // names nobody then and stays until its retention ends.
+    name: 'provenanceRecords',
+    kind: 'content',
+    run: async userId => {
+      const [{ getProvenanceStore }, { usersNamedFor }] = await Promise.all([
+        import('./provenance/ProvenanceStore.js'),
+        import('./provenance/provenanceUser.js')
+      ]);
+      const store = getProvenanceStore();
+      if (!store.isAvailable()) return { recordsUpdated: 0 };
+      const { recordsUpdated } = await store.forgetUser(await usersNamedFor(userId));
+      return { recordsUpdated };
     }
   },
   {
@@ -475,8 +565,29 @@ export const USER_CLEANUP_STEPS = [
     name: 'userProjects',
     kind: 'content',
     run: async userId => {
-      const { cleanUpProjectsOfUser } = await import('./projects/projectUserCleanup.js');
-      return cleanUpProjectsOfUser(userId);
+      const [{ cleanUpProjectsOfUser }, { PROJECT_CHATS_NAMESPACE }] = await Promise.all([
+        import('./projects/projectUserCleanup.js'),
+        import('./projects/ProjectRepository.js')
+      ]);
+      const outcome = await cleanUpProjectsOfUser(userId);
+      // The markers that listed the user's chats (gone with the chats step)
+      // in other people's projects: filed under the project, they name the
+      // chat's owner, and a listing of the project would prune them only later.
+      const documents = getStorage()?.documents;
+      if (!documents) return outcome;
+      const ownerIds = new Set(await ownerIdsOf(userId));
+      const markers = [];
+      for await (const doc of walkDocuments(documents, PROJECT_CHATS_NAMESPACE, {
+        includeData: true
+      })) {
+        if (ownerIds.has(doc.data?.ownerId)) markers.push(doc.key);
+      }
+      const chatMarkersRemoved = await forEachSettled(
+        markers,
+        key => documents.delete(PROJECT_CHATS_NAMESPACE, key),
+        'project chat marker deletions'
+      );
+      return { ...outcome, chatMarkersRemoved };
     }
   },
   {
@@ -589,6 +700,13 @@ const CLEANUP_LOCK_OPTIONS = { ttlMs: 30_000, waitMs: 2_000, fence: false };
  * Should it give up, its record is already stored and the next start runs it.
  */
 const START_LOCK_WAIT_MS = 60_000;
+
+/**
+ * How long the retry at boot waits for a user's cleanup lock: longer than a
+ * lease lives, so the lease of a process that died during a cleanup (and was
+ * restarted within seconds) has aged out before the retry gives up.
+ */
+export const BOOT_RETRY_LOCK_WAIT_MS = CLEANUP_LOCK_OPTIONS.ttlMs + 5_000;
 
 /** The document key of a user's cleanup record. */
 function cleanupKey(userId) {
@@ -722,6 +840,26 @@ async function userRecordExists(platform, userId) {
 }
 
 /**
+ * The steps a stored cleanup record says are outstanding. A step renamed by
+ * an upgrade is not known by its old name: every step runs then (they are
+ * idempotent), so its successor runs too.
+ *
+ * @param {Object} record
+ * @param {Array} steps
+ * @returns {Array}
+ */
+function dueSteps(record, steps) {
+  const names = new Set(Array.isArray(record.outstanding) ? record.outstanding : []);
+  const unknown = [...names].filter(name => !steps.some(step => step.name === name));
+  if (unknown.length === 0) return steps.filter(step => names.has(step.name));
+  logger.warn('A stored user cleanup names steps that no longer exist; running every step', {
+    component: COMPONENT,
+    steps: unknown
+  });
+  return steps;
+}
+
+/**
  * Run again what the cleanups of deleted users left: at boot, on the worker
  * that runs the once-per-cluster jobs. Each stored record names the steps that
  * failed, or every step when the process ended before the cleanup finished;
@@ -741,13 +879,16 @@ async function userRecordExists(platform, userId) {
  *   the user exists again (`null`: cannot tell, try at the next start)
  * @param {(userId: string, outcome: Object) => void} [params.onDone] - Called per
  *   user with `{ results, failed }`, or `{ skipped: 'user_exists' }`
+ * @param {number} [params.lockWaitMs] - How long to wait for a user's cleanup
+ *   lock, held by a cleanup still running or by a process that died
  * @returns {Promise<{retried: number, completed: number, failed: number, skipped: number}>}
  */
 export async function retryUserCleanups({
   platform,
   steps = USER_CLEANUP_STEPS,
   userExists = userId => userRecordExists(platform, userId),
-  onDone
+  onDone,
+  lockWaitMs = CLEANUP_LOCK_OPTIONS.waitMs
 } = {}) {
   const summary = { retried: 0, completed: 0, failed: 0, skipped: 0 };
   const documents = getStorage()?.documents;
@@ -782,21 +923,26 @@ export async function retryUserCleanups({
         onDone?.(userId, { skipped: 'user_exists', outstanding: record.outstanding || [] });
         continue;
       }
-      const names = new Set(Array.isArray(record.outstanding) ? record.outstanding : []);
-      const unknown = [...names].filter(name => !steps.some(step => step.name === name));
-      // A step renamed by an upgrade is not known by its old name: every step
-      // runs then (they are idempotent), so its successor runs too.
-      const due = unknown.length > 0 ? steps : steps.filter(step => names.has(step.name));
-      if (unknown.length > 0) {
-        logger.warn('A stored user cleanup names steps that no longer exist; running every step', {
-          component: COMPONENT,
-          steps: unknown
-        });
-      }
-      summary.retried += 1;
-      const outcome = await withCleanupLock(userId, () =>
-        runRecorded({ userId, platform, steps: due, record, trigger: 'retry' })
+      const outcome = await withCleanupLock(
+        userId,
+        async () => {
+          // Read again under the lock: a cleanup that held it may have
+          // finished meanwhile, or left other steps outstanding.
+          const key = cleanupKey(userId);
+          const current = key ? (await documents.get(USER_CLEANUPS_NAMESPACE, key))?.data : record;
+          if (!current) return null;
+          return runRecorded({
+            userId,
+            platform,
+            steps: dueSteps(current, steps),
+            record: current,
+            trigger: 'retry'
+          });
+        },
+        { waitMs: lockWaitMs }
       );
+      if (!outcome) continue;
+      summary.retried += 1;
       if (outcome.failed.length === 0) summary.completed += 1;
       else summary.failed += 1;
       onDone?.(userId, outcome);
@@ -816,8 +962,39 @@ export async function retryUserCleanups({
 }
 
 /**
+ * The audit entry of a cleanup run again at boot: the same action (`cleanup`,
+ * resource `user`) as the entry the delete route writes for the first run, so
+ * both form one trail; the actor `system` and the source `schedule` tell the
+ * retry apart.
+ *
+ * @param {string} userId
+ * @param {{failed?: string[], skipped?: string, outstanding?: string[]}} outcome
+ * @returns {Object} The argument of `logAudit`
+ */
+export function cleanupRetryAuditEntry(userId, outcome) {
+  const failed = outcome.failed || [];
+  let summary = 'Removed what a deleted user owned on a later start';
+  if (outcome.skipped) {
+    summary = `Did not remove what a deleted user left, because the user exists again: ${(outcome.outstanding || []).join(', ')}`;
+  } else if (failed.length > 0) {
+    summary = `Removed what a deleted user owned on a later start, except: ${failed.join(', ')}`;
+  }
+  return {
+    action: 'cleanup',
+    resource: 'user',
+    resourceId: userId,
+    actor: { id: 'system', name: 'user deletion', groups: [], authenticated: false },
+    source: 'schedule',
+    result: outcome.skipped || failed.length > 0 ? 'failure' : 'success',
+    summary
+  };
+}
+
+/**
  * {@link retryUserCleanups} at boot, with the outcome of each user audited the
- * way the delete route audits the first run. Fire and forget: never throws.
+ * way the delete route audits the first run ({@link cleanupRetryAuditEntry}).
+ * It waits out the lock lease of a process that died during a cleanup
+ * ({@link BOOT_RETRY_LOCK_WAIT_MS}). Fire and forget: never throws.
  *
  * @returns {Promise<void>}
  */
@@ -827,25 +1004,10 @@ export async function retryUserCleanupsAtBoot() {
       import('../configCache.js'),
       import('./AuditLogService.js')
     ]);
-    const actor = { id: 'system', name: 'user deletion', groups: [], authenticated: false };
     await retryUserCleanups({
       platform: configCache.getPlatform() || {},
-      onDone: (userId, outcome) => {
-        const failed = outcome.failed || [];
-        logAudit({
-          action: 'delete',
-          resource: 'user',
-          resourceId: userId,
-          actor,
-          source: 'schedule',
-          result: outcome.skipped || failed.length > 0 ? 'failure' : 'success',
-          summary: outcome.skipped
-            ? `Did not remove what a deleted user left, because the user exists again: ${outcome.outstanding.join(', ')}`
-            : failed.length > 0
-              ? `Removed what a deleted user owned on a later start, except: ${failed.join(', ')}`
-              : 'Removed what a deleted user owned on a later start'
-        });
-      }
+      lockWaitMs: BOOT_RETRY_LOCK_WAIT_MS,
+      onDone: (userId, outcome) => logAudit(cleanupRetryAuditEntry(userId, outcome))
     });
   } catch (error) {
     logger.error('The unfinished user cleanups could not be run again', {

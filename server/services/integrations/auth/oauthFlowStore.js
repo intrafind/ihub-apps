@@ -186,7 +186,7 @@ export class OAuthFlowStore {
    * the user was deleted cannot store a token for them. The namespace holds a
    * handful of flows of the last 15 minutes, so it is read whole.
    *
-   * @param {string} userId
+   * @param {string|null|undefined} userId - Anything but a non-empty string removes nothing
    * @returns {Promise<number>} How many were removed
    */
   async forgetUser(userId) {

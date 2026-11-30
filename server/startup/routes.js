@@ -74,6 +74,7 @@ import registerOfficeRoutes from '../routes/office.js';
 import registerNextcloudEmbedPageRoutes from '../routes/nextcloudEmbedPages.js';
 import { getLocalizedError, processMessageTemplates } from '../serverHelpers.js';
 import { buildApiPath } from '../utils/basePath.js';
+import logger from '../utils/logger.js';
 
 /**
  * Everything the worker registers on the Express app, in the order it is
@@ -166,7 +167,12 @@ const ROUTE_STEPS = [
       startWebsiteCorpusRetentionSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or
       // a process that ended during it) runs again. In the background.
-      void retryUserCleanupsAtBoot();
+      retryUserCleanupsAtBoot().catch(error =>
+        logger.error('The unfinished user cleanups could not be run again', {
+          component: 'Routes',
+          error: error.message
+        })
+      );
     }
   },
   app => registerVoiceRoutes(app),

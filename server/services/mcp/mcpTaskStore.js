@@ -291,7 +291,7 @@ export class McpTaskStore {
    * Cancel and delete every task of an owner: what deleting a user does here.
    * A task still running is cancelled first, wherever it runs.
    *
-   * @param {string} ownerId
+   * @param {string|null|undefined} ownerId - Anything but a non-empty string removes nothing
    * @returns {Promise<{cancelled: number, removed: number}>}
    */
   async forgetOwner(ownerId) {

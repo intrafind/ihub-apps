@@ -10,10 +10,13 @@
  *   `namespaceErasure.table.js`: the cleanup step that removes a user's part of
  *   it, or why nothing of a user is in it. A namespace filed under a user
  *   cannot be exempted. A new store without a row fails here.
- * - **Scan.** Every namespace filed under a user is seeded for two users
- *   through its own store, the whole cleanup runs for one of them, and then
- *   every runtime namespace is read: nothing is filed under the deleted user
- *   any more, and the other user's documents are all still there.
+ * - **Scan.** Every namespace that can hold something of a person is seeded
+ *   for two users through its own store (filed under the user, under one of
+ *   their records, or under `system` but naming them), the whole cleanup runs
+ *   for one of them, and then every runtime namespace is read: nothing is
+ *   filed under the deleted user, names them or one of their records any
+ *   more (except what a row `keeps` on purpose), and the other user's
+ *   documents are all still there.
  *
  * Native-ESM jest (`NODE_OPTIONS=--experimental-vm-modules`).
  */
@@ -22,6 +25,7 @@ import { jest } from '@jest/globals';
 import os from 'os';
 import path from 'path';
 import { mkdtempSync } from 'fs';
+import { createHash } from 'crypto';
 
 const state = {
   rootDir: mkdtempSync(path.join(os.tmpdir(), 'ihub-erasure-coverage-')),
@@ -144,6 +148,22 @@ describe('the erasure table', () => {
     ]);
   });
 
+  it('fails for a row that keeps something of a deleted user without saying why', () => {
+    expect(
+      erasureCoverageProblems({
+        namespaces: ['decisions'],
+        table: {
+          decisions: {
+            filedUnder: 'system',
+            exempt: 'Decisions of admins about the catalog.',
+            keeps: 'id'
+          }
+        },
+        stepNames
+      })
+    ).toEqual(['decisions: what it keeps of a deleted user needs its reason']);
+  });
+
   it('fails for a namespace filed under a parent that is exempted instead of removed with it', () => {
     expect(
       erasureCoverageProblems({
@@ -159,18 +179,42 @@ describe('the erasure table', () => {
 });
 
 /**
- * Seeds for every namespace filed under a user: `seed(owner)` stores one of the
- * owner's records through the store that owns the namespace. Every namespace
- * the table files under a user has one; the scan below checks that.
+ * Seeds for every namespace that can hold something of a person: `seed(owner)`
+ * stores one of the owner's records through the store that owns the namespace.
+ * Every row of the table has one, except the few in {@link HOLDS_NO_PERSON};
+ * the scan below checks that.
  */
 const ALICE = 'alice';
 const BOB = 'bob';
 
-const person = id => ({ id, name: id });
+const person = id => ({ id, name: id, email: `${id}@example.com` });
 
 const seeders = {};
 const defineSeed = (namespaces, seed) => {
   for (const ns of [].concat(namespaces)) seeders[ns] = seed;
+};
+
+/**
+ * Exempted namespaces nothing of a person can be seeded into, with the reason.
+ * Every other row has a seeder: an exemption alone does not keep the scan out.
+ */
+const HOLDS_NO_PERSON = {
+  'provenance-meta': 'one document: the installation id',
+  'mcp-oauth-clients': "iHub's own registration at an MCP authorization server",
+  'mcp-tool-catalog': 'the tool list of an MCP server',
+  'runtime-imports': 'import markers of the stores',
+  'user-cleanups':
+    'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)'
+};
+
+/**
+ * Keys of an owner's records that the documents filed under those records
+ * carry (a chat, a workflow execution, a project): a document that names one
+ * belongs to the owner even when it is filed under the record.
+ */
+const parentKeys = {
+  [ALICE]: [`chat-${ALICE}`, `wf-${ALICE}-`],
+  [BOB]: [`chat-${BOB}`, `wf-${BOB}-`]
 };
 
 describe('the scan after a user deletion', () => {
@@ -200,22 +244,59 @@ describe('the scan after a user deletion', () => {
     return all;
   }
 
-  /** Whether a document is filed under, or names, a user. */
-  const belongsTo = (ownerIds, userId) => doc =>
-    ownerIds.includes(doc.ownerId) ||
-    doc.ownerId === `user:${userId}` ||
-    JSON.stringify(doc.data ?? null).includes(`"${userId}"`);
+  /**
+   * Whether a document is filed under, or names, a user (by any of their ids)
+   * or one of their records.
+   */
+  const belongsTo = (ids, userId) => doc => {
+    const body = JSON.stringify(doc.data ?? null);
+    return (
+      ids.includes(doc.ownerId) ||
+      doc.ownerId === `user:${userId}` ||
+      ids.some(id => body.includes(`"${id}"`)) ||
+      parentKeys[userId].some(key => doc.key.includes(key) || body.includes(key))
+    );
+  };
 
   async function seedAll() {
-    // Chats: the chat, its transcript, an artifact, an uploaded file and its evidence.
-    defineSeed(['chats', 'chat-messages', 'chat-files', 'chat-evidence'], async owner => {
+    // Chats: the chat, its transcript, an artifact, an uploaded file and its
+    // evidence, and a share of it with the other user (the share, its frozen
+    // transcript, and the marker that lists it for the other user).
+    const chatParts = [
+      'chats',
+      'chat-messages',
+      'chat-files',
+      'chat-evidence',
+      'artifacts',
+      'chat-shares',
+      'chat-share-messages',
+      'chat-share-recipients'
+    ];
+    defineSeed(chatParts, async owner => {
       const { getChatRepository } = await import('../services/chat/ChatRepository.js');
       const { getChatEvidenceRepository } =
         await import('../services/chat/ChatEvidenceRepository.js');
+      const { getChatShareRepository } = await import('../services/chat/ChatShareRepository.js');
+      const { getArtifactRepository } = await import('../services/artifacts/ArtifactRepository.js');
       const chats = getChatRepository();
       const chatId = `chat-${owner}`;
       await chats.ensureChat({ chatId, ownerId: owner, appId: 'chat' });
       await chats.appendMessage(chatId, { id: `m-${owner}`, role: 'user', content: 'Hello' });
+      const artifact = await getArtifactRepository().put(
+        { type: 'chat', id: chatId },
+        { kind: 'image', mimeType: 'image/png', data: Buffer.from('png').toString('base64') }
+      );
+      expect(artifact).toBeTruthy();
+      const other = owner === ALICE ? BOB : ALICE;
+      await getChatShareRepository().createShare({
+        chatId,
+        ownerId: owner,
+        identityMode: 'default',
+        mode: 'users',
+        recipients: [other],
+        recipientDetails: [person(other)],
+        messages: [{ id: `m-${owner}`, role: 'user', content: 'Hello' }]
+      });
       await documents.put(
         RUNTIME_NAMESPACES.chatFiles,
         `chat__${chatId}__file1`,
@@ -230,17 +311,14 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
-    defineSeed('chat-share-recipients', async owner => {
-      const other = owner === ALICE ? BOB : ALICE;
-      await documents.put(
-        RUNTIME_NAMESPACES.chatShareRecipients,
-        `share-of-${other}__${owner}`,
-        { shareId: `share-of-${other}`, chatId: `chat-${other}`, recipientId: owner },
-        { ownerId: owner }
-      );
-    });
     // Prompts: an own prompt, a preference, and a share of the other user's prompt.
-    defineSeed(['user-prompts', 'prompt-preferences', 'user-prompt-shares'], async owner => {
+    const promptParts = [
+      'user-prompts',
+      'user-prompt-versions',
+      'prompt-preferences',
+      'user-prompt-shares'
+    ];
+    defineSeed(promptParts, async owner => {
       const { getUserPromptRepository } =
         await import('../services/prompts/UserPromptRepository.js');
       const prompts = getUserPromptRepository();
@@ -249,16 +327,15 @@ describe('the scan after a user deletion', () => {
         content: { name: 'Mine', prompt: 'Say hello.' }
       });
       await prompts.setPreferences(owner, { favorites: [mine.id] });
-      const other = owner === ALICE ? BOB : ALICE;
       const theirs = await prompts.create({
-        owner: person(`${other}-sharer`),
+        owner: person(`sharer-for-${owner}`),
         content: { name: 'Shared', prompt: 'Say hi.' }
       });
       await prompts.setShares(theirs.id, [{ type: 'user', id: owner }], {
-        actor: person(`${other}-sharer`)
+        actor: person(`sharer-for-${owner}`)
       });
     });
-    defineSeed(['user-skills', 'user-skill-shares'], async owner => {
+    defineSeed(['user-skills', 'user-skill-versions', 'user-skill-shares'], async owner => {
       const { getUserSkillRepository } = await import('../services/skills/UserSkillRepository.js');
       const skills = getUserSkillRepository();
       await skills.create({
@@ -335,7 +412,7 @@ describe('the scan after a user deletion', () => {
         source: { principalId: owner, chatId: `chat-${owner}` }
       });
     });
-    defineSeed('workflow-state', async owner => {
+    defineSeed(['workflow-state', 'workflow-active'], async owner => {
       const { getWorkflowStateRepository } =
         await import('../services/workflow/WorkflowStateRepository.js');
       await getWorkflowStateRepository().write(
@@ -422,7 +499,7 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
-    defineSeed(['user-projects', 'user-project-shares'], async owner => {
+    defineSeed(['user-projects', 'user-project-shares', 'project-chats'], async owner => {
       const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
       const projects = getProjectRepository();
       const project = await projects.createUser({
@@ -439,6 +516,12 @@ describe('the scan after a user deletion', () => {
         actor: person(colleague)
       });
       expect(project).toBeTruthy();
+      parentKeys[owner].push(project.id);
+      // A chat of the owner in their own project, and one in the colleague's.
+      await projects.addChatMarker(project.id, `chat-${owner}`, { ownerId: owner });
+      await projects.addChatMarker(theirs.id, `chat-${owner}-in-shared-project`, {
+        ownerId: owner
+      });
     });
     defineSeed('integration-connections', async owner => {
       await documents.put(
@@ -486,6 +569,45 @@ describe('the scan after a user deletion', () => {
         reason: 'Docs'
       });
     });
+    defineSeed('integration-oauth-flows', async owner => {
+      const [{ getOAuthFlowStore }, { default: tokenStorageService }] = await Promise.all([
+        import('../services/integrations/auth/oauthFlowStore.js'),
+        import('../services/TokenStorageService.js')
+      ]);
+      await tokenStorageService.initializeEncryptionKey();
+      await getOAuthFlowStore().create({
+        userId: owner,
+        installationId: 'jira-main',
+        stack: 'jira',
+        returnUrl: '/integrations',
+        redirectUri: 'https://ihub.example.com/api/integrations/oauth/callback',
+        codeVerifier: 'v'.repeat(43)
+      });
+    });
+    defineSeed('provenance-records', async owner => {
+      const [{ getProvenanceStore }, { recordedUser }] = await Promise.all([
+        import('../services/provenance/ProvenanceStore.js'),
+        import('../services/provenance/provenanceUser.js')
+      ]);
+      // One record per way a record can name a person.
+      for (const [index, mode] of ['identified', 'pseudonymous', 'anonymous'].entries()) {
+        const value = createHash('sha256').update(`${owner}-${mode}`).digest('hex');
+        await getProvenanceStore().record({
+          spec: 'ihub-provenance/1',
+          ai_generated: true,
+          output_id: `out-${owner}-${index}`,
+          created_at: new Date().toISOString(),
+          content_hash: { alg: 'sha256', normalization: 'nfc-trim', value },
+          user: await recordedUser({ user: { id: owner } }, mode)
+        });
+      }
+    });
+    // An admin's decision names the admin, and is kept on purpose (`keeps`).
+    defineSeed('integration-requests-hidden', async owner => {
+      const { getIntegrationRequestService } =
+        await import('../services/integrations/IntegrationRequestService.js');
+      await getIntegrationRequestService().hide(`definition-hidden-by-${owner}`, person(owner));
+    });
     defineSeed('run-evidence', async owner => {
       const { getChatEvidenceRepository } =
         await import('../services/chat/ChatEvidenceRepository.js');
@@ -507,47 +629,90 @@ describe('the scan after a user deletion', () => {
   it('leaves nothing filed under the deleted user, and all of the other user', async () => {
     await seedAll();
 
-    // Every namespace filed under a user is seeded here.
-    const userFiled = Object.entries(RUNTIME_ERASURE_TABLE)
-      .filter(([, row]) => row.filedUnder === 'user')
-      .map(([ns]) => ns);
-    expect(userFiled.filter(ns => !seeders[ns])).toEqual([]);
-
-    const before = await everything();
-    for (const ns of userFiled) {
-      expect([ns, before[ns].filter(belongsTo([ALICE], ALICE)).length > 0]).toEqual([ns, true]);
-    }
-    const bobsBefore = Object.fromEntries(
-      runtimeNamespaces.map(ns => [ns, before[ns].filter(belongsTo([BOB], BOB)).length])
+    // Every namespace that can hold something of a person is seeded here.
+    const table = Object.entries(RUNTIME_ERASURE_TABLE);
+    expect(table.filter(([ns]) => !seeders[ns] && !HOLDS_NO_PERSON[ns]).map(([ns]) => ns)).toEqual(
+      []
     );
+    // Only exempted rows that keep nothing of a person may go unseeded.
+    expect(
+      Object.keys(HOLDS_NO_PERSON).filter(
+        ns => RUNTIME_ERASURE_TABLE[ns]?.exempt === undefined || RUNTIME_ERASURE_TABLE[ns]?.keeps
+      )
+    ).toEqual([]);
 
     const { resolvePrincipal } = await import('../services/loop/runIdentity.js');
-    const pseudonym = (await resolvePrincipal({ id: ALICE }, { mode: 'pseudonymized' })).id;
+    const { usersNamedFor } = await import('../services/provenance/provenanceUser.js');
+    const aliceIds = [
+      ALICE,
+      (await resolvePrincipal({ id: ALICE }, { mode: 'pseudonymized' })).id,
+      ...(await usersNamedFor(ALICE)).map(user => user.id)
+    ];
+    const bobIds = [BOB, ...(await usersNamedFor(BOB)).map(user => user.id)];
+
+    const before = await everything();
+    for (const ns of Object.keys(seeders)) {
+      expect([ns, before[ns].filter(belongsTo(aliceIds, ALICE)).length > 0]).toEqual([ns, true]);
+    }
+    // The other user's documents that have nothing of the deleted one in them.
+    const bobsOnly = Object.fromEntries(
+      runtimeNamespaces.map(ns => [
+        ns,
+        before[ns]
+          .filter(doc => belongsTo(bobIds, BOB)(doc) && !belongsTo(aliceIds, ALICE)(doc))
+          .map(doc => doc.key)
+      ])
+    );
+
     const outcome = await cleanUpDeletedUser({
       userId: ALICE,
       platform: { oauth: { clientsFile: path.join(state.rootDir, 'oauth-clients.json') } }
     });
     expect(outcome.failed).toEqual([]);
-    expect(outcome.results.workflowExecutions).toEqual({ cancelled: 1 });
+    expect(outcome.results.workflowExecutions).toEqual({ cancelled: 1, relayed: 0 });
     expect(outcome.results.interactions).toEqual({ cancelled: 1, removed: 1 });
 
     const after = await everything();
     const left = {};
     for (const ns of runtimeNamespaces) {
-      const found = after[ns].filter(belongsTo([ALICE, pseudonym], ALICE)).map(doc => doc.key);
+      if (RUNTIME_ERASURE_TABLE[ns]?.keeps) continue;
+      const found = after[ns].filter(belongsTo(aliceIds, ALICE)).map(doc => doc.key);
       if (found.length > 0) left[ns] = found;
     }
     expect(left).toEqual({});
 
-    const bobsAfter = Object.fromEntries(
-      runtimeNamespaces.map(ns => [ns, after[ns].filter(belongsTo([BOB], BOB)).length])
-    );
-    expect(bobsAfter).toEqual(bobsBefore);
+    const missing = {};
+    for (const ns of runtimeNamespaces) {
+      const keys = new Set(after[ns].map(doc => doc.key));
+      const gone = bobsOnly[ns].filter(key => !keys.has(key));
+      if (gone.length > 0) missing[ns] = gone;
+    }
+    expect(missing).toEqual({});
     // The other user's paused workflow still waits, and their approval is still pending.
     const { getWorkflowStateRepository } =
       await import('../services/workflow/WorkflowStateRepository.js');
     expect((await getWorkflowStateRepository().read('wf-bob-paused'))?.status).toBe('paused');
     const { default: interactionService } = await import('../services/loop/InteractionService.js');
     expect(await interactionService.listPending({ principalId: BOB })).toHaveLength(1);
-  });
+    // The other user's share of their chat stays, without the deleted
+    // recipient, and ends, as nobody else was on it.
+    const [bobsShare] = after['chat-shares']
+      .map(doc => doc.data)
+      .filter(share => share.chatId === `chat-${BOB}`);
+    expect(bobsShare).toMatchObject({ recipients: [], recipientDetails: [] });
+    expect(bobsShare.revokedAt).toEqual(expect.any(String));
+    // The other user's provenance records still name them; the deleted
+    // user's records stay, naming nobody.
+    const records = after['provenance-records'].flatMap(doc => doc.data.records);
+    const bobsRecords = records.filter(record => record.output_id.startsWith(`out-${BOB}-`));
+    expect(bobsRecords).toHaveLength(3);
+    expect(new Set(bobsRecords.map(record => record.user?.mode))).toEqual(
+      new Set(['identified', 'pseudonymous', 'anonymous'])
+    );
+    const alicesRecords = records.filter(record => record.output_id.startsWith(`out-${ALICE}-`));
+    expect(alicesRecords).toHaveLength(3);
+    expect(alicesRecords.filter(record => record.user !== undefined)).toEqual([]);
+    // What a row keeps on purpose is still there.
+    expect(after['integration-requests-hidden'].filter(belongsTo(aliceIds, ALICE))).toHaveLength(1);
+  }, 60_000);
 });

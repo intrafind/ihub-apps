@@ -403,15 +403,16 @@ scheduled tasks), then what the user made.
 | `workflow-state`, `workflow-active` | Workflow runs the user started (a running or paused one is cancelled first) | Until workflow retention |
 | `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
 | `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |
-| `chat-share-recipients` | That a chat of someone else was shared with the user | While shared |
+| `chat-share-recipients`, and `chat-shares` of other users | That a chat of someone else was shared with the user; the user is taken off that share (id, name, email, views), and a share that names nobody else any more ends | While shared |
 | `runs` | The record of each run of the user (chat, workflow, task, API), with its journal | Until run retention |
 | `integration-conversations`, `a2a-client-contexts` | Where a conversation with iFinder or a remote agent stands | 1 to 30 days |
 | `website-corpora`, `website-corpus-domains` | The user's Website Corpus crawls, and their requests for websites | 14 days; requests until decided |
+| `provenance-records` | Who produced an output, when `provenance.recordUser` names a user (the id, or its hash): taken off the user's records; the record itself stays and names nobody | Until `provenance.retentionDays` |
 | `run-evidence` | Evidence of the user's runs without a chat | Until retention |
 | `user-prompts`, `user-prompt-versions`, `user-prompt-shares`, `prompt-preferences` | The user's prompts with their versions, favorites and recents; the user is taken off prompts others shared with them | Always |
 | `ai-acknowledgements` | The user's AI-use acknowledgements | Always |
 | `integration-preferences` | What the user's new chats start with | Always |
-| `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others | Always |
+| `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others, and their chats are no longer listed there | Always |
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
 | `integration-requests` | The user's requests for catalog integrations | Always |
@@ -422,18 +423,22 @@ What stays:
 
 - **Audit log and usage analytics**: the record of what happened, under their own retention. A
   user who exists again under the same id starts with empty usage-limit counters.
-- **Provenance records**: filed under the hash of an output, not under a user. A record names a
-  user only when `provenance.recordUser` asks for it, and is kept until `provenance.retentionDays`
-  ends ([Provenance Records](provenance.md#who-a-record-names)).
+- **Provenance records**: filed under the hash of an output, not under a user, and kept until
+  `provenance.retentionDays` ends, without the deleted user's name
+  ([Provenance Records](provenance.md#who-a-record-names)).
 - **Decisions of admins**: an approved or refused website stays; the deleted user is taken off its
   requesters. A hidden catalog integration names the admin who hid it.
-- **Shares by other users**: a chat someone shared with the deleted user stays with its owner and
-  is no longer listed for the deleted user.
+- **Shares by other users**: a chat someone shared with the deleted user stays with its owner, no
+  longer names the deleted user, and is no longer listed for them.
 
 A step that fails does not stop the others. The steps still to do are kept in the `user-cleanups`
-store and run again when the server starts next, also when the server stopped during a cleanup.
-Each step can run more than once without harm. The outcome is in the audit log (resource `user`)
-and the server log. A user who exists again under the same id when the server starts (someone who
+store and run again when the server starts next, also when the server stopped during a cleanup (the
+start waits until the lock of the interrupted cleanup has run out, about 30 seconds). A workflow
+that runs on another server process when the user is deleted is stopped there first; its records
+are removed once it has stopped, or at the next start. Each step can run more than once without
+harm. The outcome is in the audit log as a `cleanup` entry for the user (resource `user`): the
+first run by the admin who deleted the user, a run at a later start by `system`. It is also in
+the server log. A user who exists again under the same id when the server starts (someone who
 signed in again through the identity provider) is not cleaned up again: the steps would remove
 what that user made since. The audit log then names the steps that were left.
 

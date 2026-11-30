@@ -349,7 +349,7 @@ export class DomainStore {
    * approval or refusal stays: it is the admin's decision about the host, not
    * the user's.
    *
-   * @param {string} userId
+   * @param {string|null|undefined} userId - Anything but a non-empty string removes nothing
    * @returns {Promise<{removed: number, updated: number}>}
    */
   async forgetUser(userId) {
