@@ -93,7 +93,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'clusterbus.operation',
   'security.event',
   // runs on the run service (`ihub.runs.active`): a closed set of kinds
-  'run.kind'
+  'run.kind',
+  // cleanups after a deleted user: closed sets
+  'ihub.user_cleanup.outcome',
+  'ihub.user_cleanup.trigger'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -180,6 +183,8 @@ let turnDurationHistogram = null;
 let turnsCounter = null;
 let toolDurationHistogram = null;
 let workflowExecutionsCounter = null;
+let userCleanupsCounter = null;
+let userCleanupDurationHistogram = null;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -1202,6 +1207,12 @@ const TURN_OUTCOME_SET = new Set(TURN_OUTCOMES);
 const WORKFLOW_OUTCOMES = new Set(['completed', 'failed', 'cancelled', 'paused']);
 const NODE_OUTCOMES = new Set(['ok', 'error']);
 
+/** How a cleanup after a deleted user ended, and what started it. */
+export const USER_CLEANUP_OUTCOMES = Object.freeze(['completed', 'failed', 'skipped']);
+export const USER_CLEANUP_TRIGGERS = Object.freeze(['delete', 'retry']);
+const USER_CLEANUP_OUTCOME_SET = new Set(USER_CLEANUP_OUTCOMES);
+const USER_CLEANUP_TRIGGER_SET = new Set(USER_CLEANUP_TRIGGERS);
+
 /** The kinds of outbound dependency. */
 export const DEPENDENCY_KINDS = Object.freeze([
   'llm',
@@ -1278,6 +1289,16 @@ function initializeOperationsInstruments(meter) {
   workflowExecutionsCounter = meter.createCounter('ihub.workflow.executions', {
     description: 'Workflow execution segments by how they ended (paused = waits for a human)',
     unit: '{execution}'
+  });
+  userCleanupsCounter = meter.createCounter('ihub.user_cleanup.runs', {
+    description:
+      'Cleanups after a deleted user by how they ended (failed = a step failed and runs again at the next start)',
+    unit: '{cleanup}'
+  });
+  userCleanupDurationHistogram = meter.createHistogram('ihub.user_cleanup.duration', {
+    description: 'Duration of a cleanup after a deleted user, every step',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1422,6 +1443,28 @@ export function recordWorkflowExecution(outcome, seconds) {
   safely('workflow execution', () => {
     workflowExecutionsCounter.add(1, labels);
     if (Number.isFinite(seconds) && seconds >= 0) workflowDurationHistogram.record(seconds, labels);
+  });
+}
+
+/**
+ * Record a cleanup after a deleted user that ended.
+ *
+ * @param {Object} input
+ * @param {string} input.outcome - `completed`, `failed` (a step failed), `skipped` (the user exists again)
+ * @param {string} input.trigger - `delete` (the delete request) or `retry` (at a start)
+ * @param {number} [input.seconds]
+ */
+export function recordUserCleanup({ outcome, trigger, seconds }) {
+  if (!userCleanupsCounter) return;
+  const labels = {
+    'ihub.user_cleanup.outcome': inSet(outcome, USER_CLEANUP_OUTCOME_SET),
+    'ihub.user_cleanup.trigger': inSet(trigger, USER_CLEANUP_TRIGGER_SET)
+  };
+  safely('user cleanup', () => {
+    userCleanupsCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      userCleanupDurationHistogram.record(seconds, labels);
+    }
   });
 }
 

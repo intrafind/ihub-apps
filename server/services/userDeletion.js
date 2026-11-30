@@ -31,14 +31,30 @@
  * step is one store and is independent of the others: one failing is recorded
  * and the rest still run. Steps are idempotent.
  *
+ * What is outstanding is stored before the first step runs (`user-cleanups`,
+ * one document per user): every step at first, the steps that failed after
+ * the run, nothing once all of them ran. The next start runs what a document
+ * still names ({@link retryUserCleanups}), so a step that failed, or a cleanup
+ * the process did not live to finish, is not forgotten.
+ *
+ * Which store is removed by which step is a reviewed table
+ * (`server/tests/namespaceErasure.table.js`): every runtime namespace names its
+ * step, or the reason it holds nothing of a user, and a test fails for a
+ * namespace that does neither.
+ *
  * @module services/userDeletion
  */
 import { revokeConnectionsForUser } from './oauth/ConnectionService.js';
 import { deletePersonalClientsByOwner } from '../utils/oauthClientManager.js';
 import { tokenStorageIdFor } from './integrations/auth/tokenSecrets.js';
 import tokenStorageService from './TokenStorageService.js';
-import { oauthClientsFile } from '../utils/contentsPath.js';
+import { oauthClientsFile, localUsersFile } from '../utils/contentsPath.js';
+import { getStorage } from '../storage/bootstrap.js';
+import { RUNTIME_NAMESPACES } from '../storage/namespaces.js';
+import { walkDocuments } from '../storage/walk.js';
+import { isValidId } from '../utils/pathSecurity.js';
 import logger from '../utils/logger.js';
+import { recordUserCleanup } from '../telemetry/metrics.js';
 
 const COMPONENT = 'UserDeletion';
 
@@ -54,6 +70,63 @@ async function ownerIdsOf(userId) {
   const { resolvePrincipal } = await import('./loop/runIdentity.js');
   const pseudonym = (await resolvePrincipal({ id: userId }, { mode: 'pseudonymized' })).id;
   return [...new Set([userId, pseudonym])];
+}
+
+/**
+ * The keys of every document filed under one of `ownerIds` in a namespace.
+ * Collected before anything is deleted, so the deletes do not disturb the walk.
+ *
+ * @param {string} ns - Runtime namespace
+ * @param {string[]} ownerIds - Owner ids
+ * @param {Object} [options]
+ * @param {(doc: Object) => boolean} [options.where] - Keep only matching documents
+ *   (the walk then reads the bodies)
+ * @returns {Promise<string[]>}
+ */
+async function keysFiledUnder(ns, ownerIds, { where = null } = {}) {
+  const documents = getStorage()?.documents;
+  if (!documents) return [];
+  const keys = new Set();
+  for (const ownerId of ownerIds) {
+    for await (const doc of walkDocuments(documents, ns, {
+      ownerId,
+      includeData: Boolean(where)
+    })) {
+      if (!where || where(doc)) keys.add(doc.key);
+    }
+  }
+  return [...keys];
+}
+
+/**
+ * Run `fn` for every item, all of them even when some fail, and throw what
+ * failed at the end: a step reports the leftovers as a failure (and is run
+ * again at the next start) instead of stopping at the first one.
+ *
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => Promise<unknown>} fn
+ * @param {string} what - What the items are, for the error message
+ * @returns {Promise<number>} How many succeeded
+ */
+async function forEachSettled(items, fn, what) {
+  const failures = [];
+  let done = 0;
+  for (const item of items) {
+    try {
+      await fn(item);
+      done += 1;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      `${failures.length} of ${items.length} ${what} failed; the first: ${failures[0]?.message}`
+    );
+  }
+  return done;
 }
 
 /** Delete one user-owned entity of a repository's `listOwned`/`delete` pair. */
@@ -120,6 +193,80 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // A sign-in to an integration the user started and has not finished: its
+    // callback would otherwise still store a token for them.
+    name: 'integrationSignIns',
+    kind: 'access',
+    run: async userId => {
+      const { getOAuthFlowStore } = await import('./integrations/auth/oauthFlowStore.js');
+      return { removed: await getOAuthFlowStore().forgetUser(userId) };
+    }
+  },
+  {
+    // Tasks of the A2A endpoint and of the MCP gateway run as their caller:
+    // cancelled wherever they run, then removed with the A2A conversations.
+    name: 'protocolTasks',
+    kind: 'access',
+    run: async userId => {
+      const [{ getA2aTaskStore }, { getMcpTaskStore }] = await Promise.all([
+        import('./mcp/a2aTaskStore.js'),
+        import('./mcp/mcpTaskStore.js')
+      ]);
+      const result = { cancelled: 0, a2aTasks: 0, a2aContexts: 0, mcpTasks: 0 };
+      for (const ownerId of await ownerIdsOf(userId)) {
+        const a2a = await getA2aTaskStore().forgetOwner(ownerId);
+        const mcp = await getMcpTaskStore().forgetOwner(ownerId);
+        result.cancelled += a2a.cancelled + mcp.cancelled;
+        result.a2aTasks += a2a.tasks;
+        result.a2aContexts += a2a.contexts;
+        result.mcpTasks += mcp.removed;
+      }
+      return result;
+    }
+  },
+  {
+    // A pending approval or question can be answered by someone else (an
+    // approver group) and would then continue a run as the deleted user. It is
+    // cancelled, which ends a run waiting on it, and removed with every
+    // settled one: from a parked write on, an approval holds its content.
+    name: 'interactions',
+    kind: 'access',
+    run: async userId => {
+      const { default: interactionService } = await import('./loop/InteractionService.js');
+      return interactionService.forgetPrincipals(await ownerIdsOf(userId));
+    }
+  },
+  {
+    // A workflow the user started that is still running or paused for a
+    // person: cancelled wherever it runs (with the questions it waits on), so
+    // it does not go on acting for them. Its state goes with the content below.
+    name: 'workflowExecutions',
+    kind: 'access',
+    run: async userId => {
+      const [{ WORKFLOW_STATE_NAMESPACE, isActiveStatus }, { getWorkflowEngine }] =
+        await Promise.all([
+          import('./workflow/WorkflowStateRepository.js'),
+          import('./workflow/WorkflowEngine.js')
+        ]);
+      const unfinished = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId), {
+        where: doc => isActiveStatus(doc.data?.status)
+      });
+      const engine = getWorkflowEngine();
+      const cancelled = await forEachSettled(
+        unfinished,
+        async executionId => {
+          try {
+            await engine.cancelAnywhere(executionId, 'user_deleted');
+          } catch (error) {
+            if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;
+          }
+        },
+        'workflow cancellations'
+      );
+      return { cancelled };
+    }
+  },
+  {
     // A task is a standing instruction to act as its owner: it goes before the
     // chats, so a run cannot start a chat after they were deleted.
     name: 'scheduledTasks',
@@ -168,6 +315,111 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // Chats other people shared with the user: the marker that lists the share
+    // for them. The share itself belongs to its chat and its owner.
+    name: 'chatsSharedWithUser',
+    kind: 'content',
+    run: async userId => {
+      const { getChatShareRepository } = await import('./chat/ChatShareRepository.js');
+      return { removed: await getChatShareRepository().forgetRecipient(userId) };
+    }
+  },
+  {
+    // Every run filed under the user that no chat took along: workflow, task,
+    // API and agent runs, and what a failed chat delete left. The ledger
+    // delete removes the journal, the spilled payloads, the summary and the
+    // run's interactions; the summary is removed here as well when the ledger
+    // is switched off and did not.
+    name: 'runs',
+    kind: 'content',
+    run: async userId => {
+      const [{ default: runLog }, { getRunSummaryRepository, RUNS_NAMESPACE }] = await Promise.all([
+        import('./loop/RunLog.js'),
+        import('./runtime/RunSummaryRepository.js')
+      ]);
+      const runIds = await keysFiledUnder(RUNS_NAMESPACE, await ownerIdsOf(userId));
+      const summaries = getRunSummaryRepository();
+      const removed = await forEachSettled(
+        runIds,
+        async runId => {
+          await runLog.deleteRun(runId);
+          await summaries.remove(runId);
+        },
+        'run deletions'
+      );
+      return { removed };
+    }
+  },
+  {
+    // The state of every workflow execution the user started (cancelled
+    // above), with its entry in the index of unfinished executions.
+    name: 'workflowState',
+    kind: 'content',
+    run: async userId => {
+      const { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE } =
+        await import('./workflow/WorkflowStateRepository.js');
+      const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId));
+      const repository = getWorkflowStateRepository();
+      const removed = await forEachSettled(
+        executionIds,
+        async executionId => repository.remove(executionId),
+        'workflow state deletions'
+      );
+      return { removed };
+    }
+  },
+  {
+    // Where a conversation with another system stands: the iFinder thread of a
+    // chat and the context of a remote A2A agent, both filed under the user.
+    name: 'conversationState',
+    kind: 'content',
+    run: async userId => {
+      const [
+        { default: conversations, INTEGRATION_CONVERSATIONS_NAMESPACE },
+        { A2A_CLIENT_CONTEXTS_NAMESPACE }
+      ] = await Promise.all([
+        import('./integrations/ConversationStateManager.js'),
+        import('./a2a/a2aClientContextStore.js')
+      ]);
+      const documents = getStorage()?.documents;
+      if (!documents) return { removed: 0 };
+      const ownerIds = await ownerIdsOf(userId);
+      let removed = 0;
+      for (const chatId of await keysFiledUnder(INTEGRATION_CONVERSATIONS_NAMESPACE, ownerIds)) {
+        // The cached copy too, or the next coalesced write would put it back.
+        conversations.deleteState(chatId);
+        if (await documents.delete(INTEGRATION_CONVERSATIONS_NAMESPACE, chatId)) removed += 1;
+      }
+      for (const key of await keysFiledUnder(A2A_CLIENT_CONTEXTS_NAMESPACE, ownerIds)) {
+        if (await documents.delete(A2A_CLIENT_CONTEXTS_NAMESPACE, key)) removed += 1;
+      }
+      return { removed };
+    }
+  },
+  {
+    // The user's Website Corpus crawls with their pages, and their requests
+    // for websites. An admin's approval of a host stays (see DomainStore).
+    name: 'websiteCorpus',
+    kind: 'content',
+    run: async userId => {
+      const [{ getCorpusStore, CORPUS_NAMESPACE }, { getDomainStore }] = await Promise.all([
+        import('./websiteCorpus/CorpusStore.js'),
+        import('./websiteCorpus/DomainStore.js')
+      ]);
+      const corpora = getCorpusStore();
+      let removed = 0;
+      if (corpora.isAvailable()) {
+        removed = await forEachSettled(
+          await keysFiledUnder(CORPUS_NAMESPACE, [userId]),
+          id => corpora.remove(id),
+          'corpus deletions'
+        );
+      }
+      const domains = await getDomainStore().forgetUser(userId);
+      return { removed, requestsRemoved: domains.removed, requestsUpdated: domains.updated };
+    }
+  },
+  {
     // Evidence records of runs without a chat (`/v1` completions, #3687), and
     // what is left of chat evidence; a chat's evidence goes with the chat above.
     name: 'runEvidence',
@@ -192,7 +444,9 @@ export const USER_CLEANUP_STEPS = [
       const repository = getUserPromptRepository();
       const removed = await deleteOwned(repository, userId);
       await repository.deletePreferences(userId);
-      return { removed };
+      // Prompts other people shared with the user lose that share.
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      return { removed, sharesDropped };
     }
   },
   {
@@ -240,7 +494,11 @@ export const USER_CLEANUP_STEPS = [
     kind: 'content',
     run: async userId => {
       const { getUserSkillRepository } = await import('./skills/UserSkillRepository.js');
-      return { removed: await deleteOwned(getUserSkillRepository(), userId) };
+      const repository = getUserSkillRepository();
+      const removed = await deleteOwned(repository, userId);
+      // Skills other people shared with the user lose that share.
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      return { removed, sharesDropped };
     }
   },
   {
@@ -251,6 +509,16 @@ export const USER_CLEANUP_STEPS = [
       const { getIntegrationRequestService } =
         await import('./integrations/IntegrationRequestService.js');
       return { removed: await getIntegrationRequestService().forgetUser(userId) };
+    }
+  },
+  {
+    // The live counters of the usage limits, with the name and groups shown
+    // beside them under Admin → Usage limits. Analytics keep their own rule.
+    name: 'usageLimitCounters',
+    kind: 'content',
+    run: async userId => {
+      const { getQuotaLedger } = await import('./quota/QuotaLedger.js');
+      return { removed: (await getQuotaLedger().forget(String(userId))) ? 1 : 0 };
     }
   },
   {
@@ -306,8 +574,106 @@ export async function cleanUpDeletedUser({ userId, platform, steps = USER_CLEANU
  */
 const running = new Set();
 
+/** Where the outstanding steps of a cleanup are kept until every one of them ran. */
+export const USER_CLEANUPS_NAMESPACE = RUNTIME_NAMESPACES.userCleanups;
+
+/**
+ * Held while one cleanup of a user runs, so the retry of a starting worker
+ * and a cleanup still running in another do not run the same user at once.
+ * Refreshed while held; a crashed holder's lease ages out after `ttlMs`.
+ */
+const CLEANUP_LOCK_OPTIONS = { ttlMs: 30_000, waitMs: 2_000, fence: false };
+
+/**
+ * How long a new cleanup waits for one of the same id that is still running.
+ * Should it give up, its record is already stored and the next start runs it.
+ */
+const START_LOCK_WAIT_MS = 60_000;
+
+/** The document key of a user's cleanup record. */
+function cleanupKey(userId) {
+  return isValidId(userId) ? userId : null;
+}
+
+/**
+ * Store what is still to do for a user, or remove the record when nothing is.
+ * Never throws: the record is a safety net, and a cleanup must still run when
+ * it cannot be written (the failure is logged).
+ *
+ * @param {string} userId
+ * @param {Object|null} record - `{ deletedAt, outstanding, failed, attempts }`, or null to remove
+ * @returns {Promise<void>}
+ */
+async function storeCleanupRecord(userId, record) {
+  const documents = getStorage()?.documents;
+  const key = cleanupKey(userId);
+  if (!documents || !key) return;
+  try {
+    if (record === null) await documents.delete(USER_CLEANUPS_NAMESPACE, key);
+    else await documents.put(USER_CLEANUPS_NAMESPACE, key, { v: 1, userId, ...record });
+  } catch (error) {
+    logger.error('Could not store what is left of a user cleanup', {
+      component: COMPONENT,
+      error: error.message
+    });
+  }
+}
+
+/**
+ * Run `fn` under the user's cleanup lock, or without it when there is no
+ * lock facet (no storage: then there is no record to keep apart either).
+ */
+async function withCleanupLock(userId, fn, { waitMs = CLEANUP_LOCK_OPTIONS.waitMs } = {}) {
+  const locks = getStorage()?.locks;
+  if (!locks) return fn();
+  return locks.withLock(`user-cleanup:${userId}`, fn, { ...CLEANUP_LOCK_OPTIONS, waitMs });
+}
+
+/**
+ * Run the given steps for a user and keep the record of what is left: the
+ * failed steps, or no record when every step ran.
+ *
+ * @param {Object} params
+ * @param {string} params.userId
+ * @param {Object} params.platform
+ * @param {Array} params.steps
+ * @param {Object} params.record - The record as it stands before this run
+ * @param {'delete'|'retry'} params.trigger - What started it, for the metric
+ * @returns {Promise<{results: Object, failed: string[]}>}
+ */
+async function runRecorded({ userId, platform, steps, record, trigger }) {
+  const started = performance.now();
+  await storeCleanupRecord(userId, {
+    ...record,
+    outstanding: steps.map(step => step.name),
+    failed: record.failed || [],
+    startedAt: new Date().toISOString()
+  });
+  const outcome = await cleanUpDeletedUser({ userId, platform, steps });
+  recordUserCleanup({
+    outcome: outcome.failed.length === 0 ? 'completed' : 'failed',
+    trigger,
+    seconds: (performance.now() - started) / 1000
+  });
+  if (outcome.failed.length === 0) {
+    await storeCleanupRecord(userId, null);
+  } else {
+    await storeCleanupRecord(userId, {
+      deletedAt: record.deletedAt,
+      outstanding: outcome.failed,
+      failed: outcome.failed,
+      attempts: (record.attempts || 0) + 1,
+      lastAttemptAt: new Date().toISOString()
+    });
+  }
+  return outcome;
+}
+
 /**
  * Start the cleanup in the background and return at once.
+ *
+ * What is outstanding is stored first, so a step that fails, or a process
+ * that ends before the last step, is run again at the next start.
  *
  * @param {Object} params - As {@link cleanUpDeletedUser}
  * @param {(outcome: {results: Object, failed: string[]}) => void} [params.onDone] -
@@ -315,7 +681,21 @@ const running = new Set();
  * @returns {Promise<void>} Settles when the cleanup has finished; callers need not await it
  */
 export function startUserCleanup({ onDone, ...params }) {
-  const task = cleanUpDeletedUser(params)
+  const { userId, platform, steps = USER_CLEANUP_STEPS } = params;
+  const record = { deletedAt: new Date().toISOString(), attempts: 0, failed: [] };
+  const task = storeCleanupRecord(userId, {
+    ...record,
+    outstanding: steps.map(step => step.name)
+  })
+    .then(() =>
+      withCleanupLock(
+        userId,
+        () => runRecorded({ userId, platform, steps, record, trigger: 'delete' }),
+        {
+          waitMs: START_LOCK_WAIT_MS
+        }
+      )
+    )
     .then(outcome => onDone?.(outcome))
     .catch(error => {
       logger.error('User cleanup failed', { component: COMPONENT, error });
@@ -323,6 +703,156 @@ export function startUserCleanup({ onDone, ...params }) {
     .finally(() => running.delete(task));
   running.add(task);
   return task;
+}
+
+/**
+ * Whether a user record exists again under the id (a user who signs in again
+ * through an identity provider gets the same id): `true`, `false`, or `null`
+ * when the users file cannot be read.
+ *
+ * @param {Object} platform
+ * @param {string} userId
+ * @returns {Promise<boolean|null>}
+ */
+async function userRecordExists(platform, userId) {
+  const { loadUsersFresh } = await import('../utils/userManager.js');
+  const users = await loadUsersFresh(localUsersFile(platform?.localAuth));
+  if (users?.metadata?.error) return null;
+  return Object.hasOwn(users?.users || {}, userId);
+}
+
+/**
+ * Run again what the cleanups of deleted users left: at boot, on the worker
+ * that runs the once-per-cluster jobs. Each stored record names the steps that
+ * failed, or every step when the process ended before the cleanup finished;
+ * those run again (they are idempotent) and the record goes once all of them
+ * ran.
+ *
+ * A user who exists again under the same id is not cleaned up: the steps act
+ * on the id, and would delete what the returning user made since. Their
+ * record is dropped and the leftovers are logged and audited.
+ *
+ * Never throws.
+ *
+ * @param {Object} params
+ * @param {Object} params.platform - Platform configuration
+ * @param {Array} [params.steps] - The steps; the full set by default
+ * @param {(userId: string) => Promise<boolean|null>} [params.userExists] - Whether
+ *   the user exists again (`null`: cannot tell, try at the next start)
+ * @param {(userId: string, outcome: Object) => void} [params.onDone] - Called per
+ *   user with `{ results, failed }`, or `{ skipped: 'user_exists' }`
+ * @returns {Promise<{retried: number, completed: number, failed: number, skipped: number}>}
+ */
+export async function retryUserCleanups({
+  platform,
+  steps = USER_CLEANUP_STEPS,
+  userExists = userId => userRecordExists(platform, userId),
+  onDone
+} = {}) {
+  const summary = { retried: 0, completed: 0, failed: 0, skipped: 0 };
+  const documents = getStorage()?.documents;
+  if (!documents) return summary;
+  let records;
+  try {
+    records = [];
+    for await (const doc of walkDocuments(documents, USER_CLEANUPS_NAMESPACE)) {
+      records.push(doc);
+    }
+  } catch (error) {
+    logger.error('Could not read the unfinished user cleanups', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return summary;
+  }
+  for (const doc of records) {
+    const record = doc.data || {};
+    const userId = typeof record.userId === 'string' ? record.userId : doc.key;
+    try {
+      const exists = await userExists(userId);
+      if (exists === null) continue;
+      if (exists) {
+        logger.warn('Not cleaning up after a deleted user who exists again', {
+          component: COMPONENT,
+          outstanding: record.outstanding
+        });
+        await storeCleanupRecord(userId, null);
+        summary.skipped += 1;
+        recordUserCleanup({ outcome: 'skipped', trigger: 'retry' });
+        onDone?.(userId, { skipped: 'user_exists', outstanding: record.outstanding || [] });
+        continue;
+      }
+      const names = new Set(Array.isArray(record.outstanding) ? record.outstanding : []);
+      const unknown = [...names].filter(name => !steps.some(step => step.name === name));
+      // A step renamed by an upgrade is not known by its old name: every step
+      // runs then (they are idempotent), so its successor runs too.
+      const due = unknown.length > 0 ? steps : steps.filter(step => names.has(step.name));
+      if (unknown.length > 0) {
+        logger.warn('A stored user cleanup names steps that no longer exist; running every step', {
+          component: COMPONENT,
+          steps: unknown
+        });
+      }
+      summary.retried += 1;
+      const outcome = await withCleanupLock(userId, () =>
+        runRecorded({ userId, platform, steps: due, record, trigger: 'retry' })
+      );
+      if (outcome.failed.length === 0) summary.completed += 1;
+      else summary.failed += 1;
+      onDone?.(userId, outcome);
+    } catch (error) {
+      // Held by a cleanup still running elsewhere, or storage trouble: the
+      // record stays and the next start tries again.
+      logger.warn('A user cleanup could not be run again', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+  }
+  if (summary.retried + summary.skipped > 0) {
+    logger.info('Ran the unfinished user cleanups again', { component: COMPONENT, ...summary });
+  }
+  return summary;
+}
+
+/**
+ * {@link retryUserCleanups} at boot, with the outcome of each user audited the
+ * way the delete route audits the first run. Fire and forget: never throws.
+ *
+ * @returns {Promise<void>}
+ */
+export async function retryUserCleanupsAtBoot() {
+  try {
+    const [{ default: configCache }, { logAudit }] = await Promise.all([
+      import('../configCache.js'),
+      import('./AuditLogService.js')
+    ]);
+    const actor = { id: 'system', name: 'user deletion', groups: [], authenticated: false };
+    await retryUserCleanups({
+      platform: configCache.getPlatform() || {},
+      onDone: (userId, outcome) => {
+        const failed = outcome.failed || [];
+        logAudit({
+          action: 'delete',
+          resource: 'user',
+          resourceId: userId,
+          actor,
+          source: 'schedule',
+          result: outcome.skipped || failed.length > 0 ? 'failure' : 'success',
+          summary: outcome.skipped
+            ? `Did not remove what a deleted user left, because the user exists again: ${outcome.outstanding.join(', ')}`
+            : failed.length > 0
+              ? `Removed what a deleted user owned on a later start, except: ${failed.join(', ')}`
+              : 'Removed what a deleted user owned on a later start'
+        });
+      }
+    });
+  } catch (error) {
+    logger.error('The unfinished user cleanups could not be run again', {
+      component: COMPONENT,
+      error: error.message
+    });
+  }
 }
 
 /**

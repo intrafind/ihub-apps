@@ -19,6 +19,7 @@ import {
   recordSecurityEvent,
   recordToolDuration,
   recordTurn,
+  recordUserCleanup,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -117,6 +118,23 @@ describe('closed label sets', () => {
       { 'ihub.dependency.kind': 'other', 'error.type': 'tls' }
     ]);
     expect(labelsOf('ihub.clusterbus.timeouts')).toEqual([{ 'clusterbus.operation': 'gather' }]);
+  });
+
+  test('a user cleanup is recorded by outcome and trigger only, never by user or step', () => {
+    recordUserCleanup({ outcome: 'completed', trigger: 'delete', seconds: 3 });
+    recordUserCleanup({ outcome: 'failed', trigger: 'retry', seconds: 1 });
+    recordUserCleanup({ outcome: 'skipped', trigger: 'retry' });
+    recordUserCleanup({ outcome: 'alice', trigger: 'chats' });
+    expect(labelsOf('ihub.user_cleanup.runs')).toEqual([
+      { 'ihub.user_cleanup.outcome': 'completed', 'ihub.user_cleanup.trigger': 'delete' },
+      { 'ihub.user_cleanup.outcome': 'failed', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'skipped', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'other', 'ihub.user_cleanup.trigger': 'other' }
+    ]);
+    expect(fake.recorded['ihub.user_cleanup.duration'].map(([value]) => value)).toEqual([3, 1]);
+    for (const labels of labelsOf('ihub.user_cleanup.runs')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
   });
 
   test('every label key any of these instruments uses is in the allow-list', () => {

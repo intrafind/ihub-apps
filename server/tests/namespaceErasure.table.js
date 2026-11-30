@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Which step of the user cleanup removes what a deleted user left in each
+ * storage namespace: the reviewed table behind `namespaceErasureCoverage.test.js`.
+ *
+ * Every runtime and blob namespace of `server/storage/namespaces.js` has a row.
+ * A row says what its documents are filed under (`filedUnder`) and either the
+ * step of `USER_CLEANUP_STEPS` (`server/services/userDeletion.js`) that removes
+ * a user's part of it (`step`), or why nothing of a user is in it (`exempt`).
+ *
+ * `filedUnder` is one of:
+ * - `'user'`: the document owner is a person, by their id, the pseudonym of it
+ *   (`ownerIdsOf`), or a share target that names them (`user:<id>`). Such a
+ *   namespace cannot be exempted: it names a step.
+ * - the name of another namespace: the documents are filed under a record of
+ *   that one (a chat, a prompt, a project) and go with it. The row names the
+ *   step that removes them with their parent.
+ * - `'system'`: filed under no person (`'system'`, a content hash, an
+ *   installation-wide marker). Exempted with a reason, or a step when it
+ *   still names a person in its body.
+ *
+ * A pull request that adds a namespace adds its row here, its step, and its
+ * row in `docs/pii-data-handling.md`.
+ *
+ * @module tests/namespaceErasure.table
+ */
+
+/** What a row may be filed under, besides another namespace. */
+export const FILED_UNDER = Object.freeze(['user', 'system']);
+
+/**
+ * Document namespaces (`RUNTIME_NAMESPACES`).
+ *
+ * @type {Readonly<Record<string, {filedUnder: string, step?: string, exempt?: string}>>}
+ */
+export const RUNTIME_ERASURE_TABLE = Object.freeze({
+  chats: { filedUnder: 'user', step: 'chats' },
+  'chat-messages': { filedUnder: 'user', step: 'chats' },
+  'chat-shares': { filedUnder: 'chats', step: 'chats' },
+  'chat-share-messages': { filedUnder: 'chats', step: 'chats' },
+  // The recipient's markers; the sharer's go with the share in `chats`.
+  'chat-share-recipients': { filedUnder: 'user', step: 'chatsSharedWithUser' },
+  'user-prompts': { filedUnder: 'user', step: 'userPrompts' },
+  'user-prompt-versions': { filedUnder: 'user-prompts', step: 'userPrompts' },
+  'user-prompt-shares': { filedUnder: 'user', step: 'userPrompts' },
+  'prompt-preferences': { filedUnder: 'user', step: 'userPrompts' },
+  'ai-acknowledgements': { filedUnder: 'user', step: 'aiAcknowledgements' },
+  'user-skills': { filedUnder: 'user', step: 'userSkills' },
+  'user-skill-versions': { filedUnder: 'user-skills', step: 'userSkills' },
+  'user-skill-shares': { filedUnder: 'user', step: 'userSkills' },
+  'user-apps': { filedUnder: 'user', step: 'userApps' },
+  'user-app-shares': { filedUnder: 'user', step: 'userApps' },
+  // Filed under the app id, and the kept states of a deleted app under `deleted:<owner>`.
+  'user-app-revisions': { filedUnder: 'user', step: 'userApps' },
+  // Keyed by chat scope; a chat's artifacts go with the chat.
+  artifacts: { filedUnder: 'chats', step: 'chats' },
+  'provenance-records': {
+    filedUnder: 'system',
+    exempt:
+      'Keyed by the hash of an AI output and filed under nobody; holds no text. Its optional ' +
+      '`user` member follows `provenance.recordUser` and is kept with the record until ' +
+      '`provenance.retentionDays` ends (docs/provenance.md, "Who a record names").'
+  },
+  'provenance-meta': {
+    filedUnder: 'system',
+    exempt: 'One document: the installation id.'
+  },
+  runs: { filedUnder: 'user', step: 'runs' },
+  interactions: { filedUnder: 'user', step: 'interactions' },
+  'workflow-state': { filedUnder: 'user', step: 'workflowState' },
+  // Keyed by execution id; removed with the state of the execution.
+  'workflow-active': { filedUnder: 'workflow-state', step: 'workflowState' },
+  'integration-conversations': { filedUnder: 'user', step: 'conversationState' },
+  'a2a-tasks': { filedUnder: 'user', step: 'protocolTasks' },
+  'a2a-contexts': { filedUnder: 'user', step: 'protocolTasks' },
+  'a2a-client-contexts': { filedUnder: 'user', step: 'conversationState' },
+  'mcp-tasks': { filedUnder: 'user', step: 'protocolTasks' },
+  'mcp-oauth-clients': {
+    filedUnder: 'system',
+    exempt: "How iHub registered at an MCP server's authorization server; one per server."
+  },
+  'mcp-tool-catalog': {
+    filedUnder: 'system',
+    exempt: 'The tool list of an MCP server; one per server, no user in it.'
+  },
+  'scheduled-tasks': { filedUnder: 'user', step: 'scheduledTasks' },
+  'scheduled-task-runs': { filedUnder: 'user', step: 'scheduledTasks' },
+  'scheduled-task-memory': { filedUnder: 'user', step: 'scheduledTasks' },
+  'user-projects': { filedUnder: 'user', step: 'userProjects' },
+  'user-project-shares': { filedUnder: 'user', step: 'userProjects' },
+  'project-chats': { filedUnder: 'user-projects', step: 'userProjects' },
+  // Chat files go with their chat, task files with their task.
+  'chat-files': { filedUnder: 'user', step: 'chats' },
+  'integration-connections': { filedUnder: 'user', step: 'integrationConnections' },
+  // Filed under `system`, but a started sign-in names its user and would store a token.
+  'integration-oauth-flows': { filedUnder: 'system', step: 'integrationSignIns' },
+  'integration-preferences': { filedUnder: 'user', step: 'integrationPreferences' },
+  'integration-requests': { filedUnder: 'user', step: 'integrationRequests' },
+  'integration-requests-hidden': {
+    filedUnder: 'system',
+    exempt:
+      "An admin's decision to hide a catalog entry, filed under `system`; it names the admin " +
+      'who made it, as the audit log does.'
+  },
+  'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
+  'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
+  'chat-evidence': { filedUnder: 'user', step: 'chats' },
+  'run-evidence': { filedUnder: 'user', step: 'runEvidence' },
+  'user-cleanups': {
+    filedUnder: 'system',
+    exempt:
+      "The user cleanup's own record of what is left to do: it holds the id of a deleted user " +
+      'until every step ran, and is removed then.'
+  },
+  'runtime-imports': {
+    filedUnder: 'system',
+    exempt: 'One-time import markers of the stores; no user in them.'
+  }
+});
+
+/**
+ * Blob namespaces (`BLOB_NAMESPACES`). Blobs have no owner index: each is
+ * filed under the record it belongs to and goes with it.
+ *
+ * @type {Readonly<Record<string, {filedUnder: string, step?: string, exempt?: string}>>}
+ */
+export const BLOB_ERASURE_TABLE = Object.freeze({
+  'project-files': { filedUnder: 'user-projects', step: 'userProjects' },
+  'chat-files': { filedUnder: 'chat-files', step: 'chats' },
+  'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
+  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
+});
+
+/** Shortest reason an exemption may give: a word or two is not a reason. */
+export const MIN_EXEMPTION_REASON = 20;
+
+/**
+ * The problems of a table against the namespaces and the steps: empty when the
+ * coverage holds.
+ *
+ * @param {Object} input
+ * @param {string[]} input.namespaces - Every namespace the table must cover
+ * @param {Record<string, Object>} input.table - The rows, by namespace
+ * @param {string[]} input.stepNames - Names of `USER_CLEANUP_STEPS`
+ * @param {string[]} [input.parents] - Namespaces a row may be filed under
+ *   (defaults to the table's own)
+ * @returns {string[]}
+ */
+export function erasureCoverageProblems({ namespaces, table, stepNames, parents }) {
+  const problems = [];
+  const steps = new Set(stepNames);
+  const known = new Set(parents || Object.keys(table));
+  for (const ns of namespaces) {
+    if (!Object.hasOwn(table, ns)) {
+      problems.push(`${ns}: in no cleanup step and not exempted`);
+    }
+  }
+  for (const [ns, row] of Object.entries(table)) {
+    if (!namespaces.includes(ns)) {
+      problems.push(`${ns}: has a row but is not a declared namespace`);
+      continue;
+    }
+    const { filedUnder, step, exempt } = row || {};
+    if (!FILED_UNDER.includes(filedUnder) && !known.has(filedUnder)) {
+      problems.push(
+        `${ns}: filed under '${filedUnder}', which is neither a person, system nor a namespace`
+      );
+    }
+    if (step !== undefined && exempt !== undefined) {
+      problems.push(`${ns}: names a step and an exemption; it is one or the other`);
+    }
+    if (exempt !== undefined) {
+      if (filedUnder === 'user') {
+        problems.push(`${ns}: filed under a user, so it cannot be exempted; name its cleanup step`);
+      } else if (filedUnder !== 'system') {
+        problems.push(
+          `${ns}: filed under ${filedUnder}, so it goes with it; name that cleanup step`
+        );
+      }
+      if (typeof exempt !== 'string' || exempt.trim().length < MIN_EXEMPTION_REASON) {
+        problems.push(`${ns}: an exemption needs its reason`);
+      }
+    } else if (typeof step !== 'string' || !step) {
+      problems.push(`${ns}: in no cleanup step and not exempted`);
+    } else if (!steps.has(step)) {
+      problems.push(`${ns}: names the step '${step}', which USER_CLEANUP_STEPS does not have`);
+    }
+  }
+  return problems;
+}

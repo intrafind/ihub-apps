@@ -47,6 +47,7 @@ import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corp
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
+import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
@@ -163,6 +164,9 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // What the cleanup of a deleted user could not finish (a failed step, or
+      // a process that ended during it) runs again. In the background.
+      void retryUserCleanupsAtBoot();
     }
   },
   app => registerVoiceRoutes(app),

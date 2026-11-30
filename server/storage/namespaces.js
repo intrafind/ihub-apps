@@ -368,6 +368,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * by the caller. The content is in `run-evidence-content`.
    */
   runEvidence: 'run-evidence',
+  /**
+   * The cleanups of deleted users that have not finished, one document per
+   * user (keyed by the user id): the steps still to run and the ones that
+   * failed, so the next start runs them again. Removed once every step ran.
+   */
+  userCleanups: 'user-cleanups',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
