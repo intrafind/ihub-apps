@@ -169,7 +169,7 @@ resolved and whose groups grant the app.
 
 When an MCP client cancels a `tools/call`, the integration tool or app it started now stops as
 well, as it does when you press Stop in a chat. Before, it went on running on the server until it
-finished. A workflow started that way still runs the step it is on to the end.
+finished. A workflow started that way still runs to its end.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
