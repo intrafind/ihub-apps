@@ -18,7 +18,7 @@
  *   response.output_text.delta …                                  its text
  *   response.output_text.done / content_part.done / output_item.done
  *   response.output_item.added / .done                            an iHub tool call
- *   response.completed | response.failed
+ *   response.completed | response.incomplete | response.failed
  *
  * The text in `response.output_text.done` and `response.completed` is the
  * final answer — for structured output the validated JSON — and the
@@ -347,6 +347,38 @@ export class ResponseAssembler {
       ...(provenance ? { provenance } : {})
     });
     this._write('response.completed', { response });
+    this._end();
+    return response;
+  }
+
+  /**
+   * The turn was cut short but kept what it wrote (an app turn stopped at
+   * the time limit of an answer): settle that text as an `incomplete`
+   * message and send `response.incomplete`.
+   *
+   * @param {Object} options
+   * @param {string} options.text - What the turn kept.
+   * @param {string} options.reason - `incomplete_details.reason` (an OpenAI reason).
+   * @param {string} [options.stopReason] - iHub's own reason, as `ihub_stop_reason`.
+   * @param {Object|null} [options.usage] - iHub usage.
+   * @returns {Object} The incomplete response object.
+   */
+  incomplete({ text, reason, stopReason, usage, provenance }) {
+    let item = this.current;
+    if (!item && text) {
+      item = this._openMessage();
+      this.textDelta(text);
+    }
+    if (item) this._closeMessage(item, { status: 'incomplete', text: text || item.text });
+    const response = this.response({
+      status: 'incomplete',
+      incomplete_details: { reason },
+      output: this._output(),
+      usage: responsesUsage(usage),
+      ...(stopReason ? { ihub_stop_reason: stopReason } : {}),
+      ...(provenance ? { provenance } : {})
+    });
+    this._write('response.incomplete', { response });
     this._end();
     return response;
   }

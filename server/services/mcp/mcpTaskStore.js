@@ -19,6 +19,12 @@
  * records the outcome, so a cancel that won the race keeps the `cancelled`
  * state.
  *
+ * Deleting a user ({@link McpTaskStore#forgetOwner}) also tells every worker
+ * to drop its copies of that user's tasks, and a worker never writes back a
+ * copy whose document it wrote before and that is gone now: a run that ends
+ * after the delete does not put the task of a deleted user, with its tool
+ * result, in place again.
+ *
  * @module services/mcp/mcpTaskStore
  */
 import { randomUUID } from 'node:crypto';
@@ -50,6 +56,8 @@ const MAX_MEMORY_ENTRIES = 2000;
 const SWEEP_PAGE_SIZE = 200;
 
 const CANCEL_CHANNEL = 'mcp-task:cancel';
+/** Tells every worker to drop its copies of tasks whose owner was deleted. */
+const FORGET_CHANNEL = 'mcp-task:forget';
 
 /**
  * @param {string} status
@@ -97,10 +105,31 @@ export class McpTaskStore {
     /** @type {Map<string, AbortController>} runs on this worker */
     this.runs = new Map();
     this._sweepCursor = null;
-    this._unsubscribe = relayCancel
-      ? subscribe(CANCEL_CHANNEL, payload => {
-          if (typeof payload?.taskId === 'string') this.abortLocal(payload.taskId);
-        })
+    /**
+     * Tasks whose document this worker wrote. When such a document is gone
+     * (the owner was deleted, or retention removed it), this worker's copy is
+     * not written back.
+     * @type {Map<string, true>}
+     */
+    this._stored = new Map();
+    /**
+     * Tasks of deleted owners: never loaded or written again on this worker.
+     * @type {Map<string, true>}
+     */
+    this._forgotten = new Map();
+    const unsubscribers = relayCancel
+      ? [
+          subscribe(CANCEL_CHANNEL, payload => {
+            if (typeof payload?.taskId === 'string') this.abortLocal(payload.taskId);
+          }),
+          subscribe(FORGET_CHANNEL, payload => {
+            const taskIds = Array.isArray(payload?.taskIds) ? payload.taskIds : [];
+            this.forgetLocal(taskIds.filter(id => typeof id === 'string'));
+          })
+        ]
+      : [];
+    this._unsubscribe = unsubscribers.length
+      ? () => unsubscribers.forEach(unsubscribe => unsubscribe())
       : null;
   }
 
@@ -221,11 +250,20 @@ export class McpTaskStore {
 
   async _load(taskId) {
     if (typeof taskId !== 'string' || !taskId) return null;
+    if (this._forgotten.has(taskId)) return null;
     try {
       const doc = await this._docs().get(MCP_TASKS_NAMESPACE, taskId);
       if (doc?.data?.taskId) {
         remember(this.tasks, taskId, doc.data);
         return doc.data;
+      }
+      if (this._stored.has(taskId)) {
+        // Its document was written and is gone: another worker deleted the
+        // task with its owner (or retention removed it). Writing this copy
+        // back would put the task of a deleted user in place again.
+        this.tasks.delete(taskId);
+        this._stored.delete(taskId);
+        return null;
       }
     } catch (error) {
       logger.warn("MCP task read failed; using this worker's copy", {
@@ -238,11 +276,13 @@ export class McpTaskStore {
   }
 
   async _save(record) {
+    if (this._forgotten.has(record.taskId)) return;
     remember(this.tasks, record.taskId, record);
     try {
       await this._docs().put(MCP_TASKS_NAMESPACE, record.taskId, record, {
         ownerId: record.ownerId
       });
+      remember(this._stored, record.taskId, true);
     } catch (error) {
       logger.warn('MCP task write failed; the task is visible on this worker only', {
         component: COMPONENT,
@@ -314,10 +354,31 @@ export class McpTaskStore {
         await this.cancel(taskId, ownerId);
         result.cancelled += 1;
       }
-      this.tasks.delete(taskId);
+    }
+    // Every worker drops its copies before the documents go, so a run that
+    // ends there after the delete does not write its task back.
+    const forgotten = [...taskIds];
+    this.forgetLocal(forgotten);
+    if (forgotten.length > 0) publish(FORGET_CHANNEL, { taskIds: forgotten });
+    for (const taskId of forgotten) {
       if (await documents.delete(MCP_TASKS_NAMESPACE, taskId)) result.removed += 1;
     }
     return result;
+  }
+
+  /**
+   * Drop this worker's copies of tasks of a deleted owner, abort their runs,
+   * and refuse to load or write them again.
+   *
+   * @param {string[]} taskIds
+   */
+  forgetLocal(taskIds) {
+    for (const taskId of taskIds) {
+      this.abortLocal(taskId);
+      this.tasks.delete(taskId);
+      this._stored.delete(taskId);
+      remember(this._forgotten, taskId, true);
+    }
   }
 
   /** Stop listening on the cluster bus (tests). */

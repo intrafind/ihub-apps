@@ -201,7 +201,8 @@ restart, was never run again: the audit log named the failed step, but nothing r
 
 - Everything that could still act for the user goes first: pending approvals and questions are
   cancelled (a run waiting on one ends), running or paused workflows and A2A or MCP tasks are
-  cancelled, then removed with the rest of what the user made.
+  cancelled wherever they run, then removed with the rest of what the user made. A task that ends
+  on another server process afterwards does not store its result again.
 - Prompts, skills and chats that others shared with the user lose that share; a chat share that
   named only the deleted user ends.
 - Provenance records no longer name the deleted user (when `provenance.recordUser` names users at
