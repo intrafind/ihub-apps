@@ -124,7 +124,7 @@ function appNotRegisteredReasons(t) {
   return {
     'feature-flag-off': t(
       'admin.agents.stepDetails.appReason.featureFlagOff',
-      'features.appAsTool is OFF — enable it in features.json (or via Admin → Features) to allow apps as tools'
+      'the app-as-tool feature was off when this step ran'
     ),
     'grounding-swap': t(
       'admin.agents.stepDetails.appReason.groundingSwap',
@@ -136,7 +136,7 @@ function appNotRegisteredReasons(t) {
     ),
     'resolve-failed': t(
       'admin.agents.stepDetails.appReason.resolveFailed',
-      'app could not be resolved (missing config or no permissions)'
+      'app could not be resolved (missing config, no permissions, or the Agent Factory feature is off)'
     )
   };
 }
@@ -301,6 +301,7 @@ function StepDetails({ log }) {
                 <span className="font-mono">{log.groundingSwap.droppedToolIds.join(', ')}</span>
               </p>
             )}
+          {/* Apps are no longer offered as tools; droppedApps only appears in step logs of past runs. */}
           {Array.isArray(log.droppedApps) && log.droppedApps.length > 0 && (
             <p className="text-amber-800 mt-1">
               <span className="text-amber-700">

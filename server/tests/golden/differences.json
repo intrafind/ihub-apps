@@ -1,25 +1,6 @@
 {
   "rows": [
     {
-      "id": "fail-open-removal",
-      "title": "An app call by a principal without resolved permissions is refused",
-      "state": "proposed",
-      "decision": "Proposed: unify to refusal. Today a caller without a permissions object may call any app as a tool (appToolsGateway.js). The run service resolves a grant for every caller and refuses a caller that has none. No option to keep the old behaviour: it is a security weakness.",
-      "goldens": ["app-as-tool/user-without-permissions.json"],
-      "parts": [
-        "ledger",
-        "modelRequests",
-        "offeredToolIds",
-        "result",
-        "title",
-        "toolSchemas",
-        "usageRecords"
-      ],
-      "pr": "run-service-headless",
-      "signedBy": null,
-      "signedOn": null
-    },
-    {
       "id": "unattended-admin-rights",
       "title": "An unattended run of an admin no longer carries admin rights",
       "state": "proposed",
@@ -53,11 +34,7 @@
       "title": "One policy for a call that needs approval where nobody can approve",
       "state": "proposed",
       "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (app as a tool, MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled.",
-      "goldens": [
-        "app-as-tool/approval-denied.json",
-        "mcp/approval-refused.json",
-        "scheduled-task/approval-denied-headless.json"
-      ],
+      "goldens": ["mcp/approval-refused.json", "scheduled-task/approval-denied-headless.json"],
       "parts": ["approvals", "ledger", "modelRequests", "result", "toolCalls"],
       "pr": "run-service-headless",
       "signedBy": null,
@@ -69,9 +46,6 @@
       "state": "proposed",
       "decision": "Proposed: unify to the text of the chat turn. Today the chat turn, the app call and the gateway word the same refusal differently (a tool that is not registered, a refused approval, a refused question). The codes stay as they are; only the message text changes.",
       "goldens": [
-        "app-as-tool/depth-1.json",
-        "app-as-tool/approval-denied.json",
-        "app-as-tool/question-refused.json",
         "mcp/approval-refused.json",
         "mcp/error-mapping.json",
         "a2a/error-mapping.json",
@@ -100,8 +74,6 @@
       "state": "proposed",
       "decision": "Proposed: keep as an option per run, with one default. Today the limit of rounds and of wall-clock time differs by surface (a chat turn, an app call with its 3-minute clock, a scheduled run). The run service takes both from the budget of the run; the defaults of today stay, so no golden should change. This row is for the case that one does.",
       "goldens": [
-        "app-as-tool/three-minute-clock.json",
-        "app-as-tool/ok.json",
         "scheduled-task/tool.json",
         "chat/one-tool.json",
         "chat/one-tool-post-stream.json",
@@ -141,7 +113,6 @@
         "completions/non-stream.json",
         "inference-app/completions-non-stream.json",
         "inference-app/responses-non-stream.json",
-        "app-as-tool/ok.json",
         "mcp/ok.json",
         "a2a/message-send.json"
       ],
@@ -180,7 +151,6 @@
         "completions/non-stream.json",
         "inference-app/completions-non-stream.json",
         "inference-app/responses-non-stream.json",
-        "app-as-tool/ok.json",
         "mcp/ok.json",
         "a2a/message-send.json"
       ],
@@ -190,13 +160,21 @@
       "signedOn": null
     },
     {
-      "id": "app-as-tool-display-fields",
-      "title": "The tool row of an app call has the display fields of a sub-agent",
+      "id": "app-as-tool-removed",
+      "title": "Chat apps no longer call other apps as tools, so the app-as-tool goldens are removed",
       "state": "proposed",
-      "decision": "Proposed: unify to the display fields a sub-agent has. Today the row of app__<id> has the title \"App: <name of the app>\" (in the golden: \"App: Claims specialist\") and the activity kind of an ordinary tool call (tool). It gets the localized name of the app alone as its title and the activity kind of a sub-agent, both decided on the server.",
-      "goldens": ["app-as-tool/ok.json"],
-      "parts": ["envelopes", "ledger"],
-      "pr": "run-service-headless",
+      "decision": "Proposed, on the decision of Intradmin (2026-11-29): the model can no longer call an app as a tool in a chat (app.apps and the appAsTool feature are removed). The surface these goldens recorded is gone, so they are deleted, and the rows fail-open-removal and app-as-tool-display-fields, which named only these goldens, go with them. MCP and A2A keep calling apps as app__<appId> (goldens mcp/* and a2a/*).",
+      "goldens": [
+        "app-as-tool/approval-denied.json",
+        "app-as-tool/depth-1.json",
+        "app-as-tool/ok.json",
+        "app-as-tool/question-refused.json",
+        "app-as-tool/three-minute-clock.json",
+        "app-as-tool/user-not-permitted.json",
+        "app-as-tool/user-without-permissions.json"
+      ],
+      "parts": ["(deleted)"],
+      "pr": "app-as-tool-removal",
       "signedBy": null,
       "signedOn": null
     },

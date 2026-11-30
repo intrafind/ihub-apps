@@ -22,6 +22,7 @@ import configCache from '../../configCache.js';
 import { isUnresolvedUserAppId, resolveAppForChat } from '../userApps/resolveApp.js';
 import logger from '../../utils/logger.js';
 import runLog from '../loop/RunLog.js';
+import { closeSteering, dropSteers, endDropReasonOf } from '../loop/steering.js';
 import { resolvePrincipal } from '../loop/runIdentity.js';
 import { authorizeChat } from './chatAccess.js';
 import { getChatRepository, isPersistableChatId } from './ChatRepository.js';
@@ -215,8 +216,13 @@ export async function endTranscriptionTurn(turn, { content, error = null, aborte
       error: err.message
     });
   } finally {
+    const end = runEndOf(status, error, stored);
+    // A message sent into the transcription has no next turn to be sent with
+    // (nothing like `ChatService` decides a leftover here): it is dropped with
+    // a reason, so the client gives its text back, never left to expire unseen.
+    dropSteers(turn.runId, closeSteering(turn.runId), endDropReasonOf(end.status));
     // After the answer is stored, as for any chat turn (see settleAssistantTurn).
-    runLog.endRun(turn.runId, runEndOf(status, error, stored));
+    runLog.endRun(turn.runId, end);
   }
   return stored;
 }

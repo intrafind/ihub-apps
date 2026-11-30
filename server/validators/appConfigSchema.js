@@ -685,9 +685,6 @@ const baseAppConfigSchema = z.object({
     })
     .strict()
     .optional(),
-  // Other app ids this app may invoke as synthetic `app__<id>` tools
-  // (requires the `appAsTool` platform feature; see appToolsGateway).
-  apps: z.array(z.string()).optional(),
   skills: z.array(z.string()).optional(),
   skillSettings: z
     .object({

@@ -262,17 +262,6 @@ export const featureRegistry = [
     preview: true
   },
   {
-    id: 'appAsTool',
-    name: { en: 'App-as-Tool', de: 'App-als-Tool' },
-    description: {
-      en: 'Allow apps and agents to invoke other iHub apps as synthetic tools (app__<id>) — e.g. a concierge app delegating to specialist apps.',
-      de: 'Apps und Agenten erlauben, andere iHub-Apps als synthetische Tools (app__<id>) aufzurufen — z. B. eine Concierge-App, die an Spezial-Apps delegiert.'
-    },
-    category: 'preview',
-    default: false,
-    preview: true
-  },
-  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {
