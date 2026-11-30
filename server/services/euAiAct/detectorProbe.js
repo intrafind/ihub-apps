@@ -54,7 +54,7 @@ function cacheKey(model, { withModelId = true } = {}) {
  * @param {() => number} [options.now]
  * @param {Function} [options.callModel] - Image detector call, for tests
  * @param {Function} [options.callGateway] - Gateway detector call, for tests
- * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, latencyMs: number|null, error?: string, checkedAt: string}>}
+ * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, keySent: boolean, latencyMs: number|null, error?: string, checkedAt: string}>}
  */
 export async function probeDetector(
   model,
@@ -74,6 +74,7 @@ export async function probeDetector(
       reachable: false,
       authenticated: false,
       contractValid: false,
+      keySent: false,
       latencyMs: null,
       error: error?.code === 'WATERMARK_DETECTOR_NOT_CONFIGURED' ? 'not_configured' : 'network',
       checkedAt: new Date(now()).toISOString()

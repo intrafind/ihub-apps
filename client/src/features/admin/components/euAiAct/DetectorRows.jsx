@@ -137,6 +137,23 @@ function selfTestStateLabel(t, state) {
   }
 }
 
+/** Why the detector refused the test, by whether the call carried the model's API key. */
+function unauthorizedText(t, result, sendsModelKey) {
+  if (result.keySent ?? sendsModelKey) {
+    return t('admin.euAiAct.test.unauthorized', "The detector rejected the model's API key.");
+  }
+  if (sendsModelKey) {
+    return t(
+      'admin.euAiAct.test.unauthorizedNoModelKey',
+      'The detector asks for authentication, but the model has no API key to send.'
+    );
+  }
+  return t(
+    'admin.euAiAct.test.unauthorizedNoKey',
+    "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+  );
+}
+
 function describeConnection(result, t, sendsModelKey = true) {
   if (!result.reachable) {
     return {
@@ -147,16 +164,7 @@ function describeConnection(result, t, sendsModelKey = true) {
     };
   }
   if (!result.authenticated) {
-    return {
-      level: 'error',
-      // No key goes to a detector on another host than the model: then none was rejected.
-      text: sendsModelKey
-        ? t('admin.euAiAct.test.unauthorized', "The detector rejected the model's API key.")
-        : t(
-            'admin.euAiAct.test.unauthorizedNoKey',
-            "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
-          )
-    };
+    return { level: 'error', text: unauthorizedText(t, result, sendsModelKey) };
   }
   if (!result.contractValid) {
     return {

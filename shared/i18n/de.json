@@ -9401,7 +9401,8 @@
         "contract": "Der Detektor hat geantwortet, aber nicht im erwarteten Format.",
         "ok": "Der Detektor hat in {{ms}} ms geantwortet.",
         "running": "Verbindung wird getestet…",
-        "unauthorizedNoKey": "Der Detektor verlangt eine Anmeldung, aber iHub sendet den API-Schlüssel des Modells nur an den Host der Modell-URL."
+        "unauthorizedNoKey": "Der Detektor verlangt eine Anmeldung, aber iHub sendet den API-Schlüssel des Modells nur an den Host der Modell-URL.",
+        "unauthorizedNoModelKey": "Der Detektor verlangt eine Anmeldung, aber das Modell hat keinen API-Schlüssel, den iHub senden könnte."
       },
       "detector": {
         "url": "Detektor-URL",
@@ -9501,6 +9502,7 @@
           "detectorNotChecked": "{{model}}: Der Erkennungsendpunkt konnte nicht geprüft werden.",
           "detectorSlow": "{{model}}: Der Detektor hat innerhalb der 3 s dieser Prüfung nicht geantwortet. Testen Sie die Verbindung, um länger zu warten.",
           "detectorUnauthorizedNoKey": "{{model}}: Der Detektor verlangt eine Anmeldung, aber iHub sendet den API-Schlüssel des Modells nur an den Host der Modell-URL.",
+          "detectorUnauthorizedNoModelKey": "{{model}}: Der Detektor verlangt eine Anmeldung, aber das Modell hat keinen API-Schlüssel, den iHub senden könnte.",
           "selfTestUnreachable": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen: Der Detektor hat nicht geantwortet.",
           "selfTestNotApplied": "{{model}}: Der letzte Selbsttest ist fehlgeschlagen: iHub hat für den Beispieltext kein Wasserzeichen angefordert."
         }

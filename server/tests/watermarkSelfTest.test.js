@@ -143,6 +143,18 @@ beforeEach(async () => {
 });
 
 describe('pingDetector', () => {
+  test('a model without an API key sends none, and says so', async () => {
+    const keyless = { ...model, apiKey: undefined };
+    setModels([keyless, gatewayModel]);
+    image.setMode('401');
+    expect(await pingDetector(keyless)).toMatchObject({
+      reachable: true,
+      authenticated: false,
+      keySent: false
+    });
+    expect(image.calls[0].headers.authorization).toBeUndefined();
+  });
+
   test('sends the fixed sentence only, with the model key, to the image', async () => {
     const result = await pingDetector(model);
     expect(result).toMatchObject({ reachable: true, authenticated: true, contractValid: true });
@@ -171,6 +183,7 @@ describe('pingDetector', () => {
         reachable: true,
         authenticated: false,
         contractValid: false,
+        keySent: true,
         error: 'unauthorized'
       })
     );

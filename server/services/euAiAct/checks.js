@@ -250,6 +250,29 @@ export function modelChecks(model, { probe, urlPolicy, selfTest, providerDeclare
   return out;
 }
 
+/**
+ * Why a detector refused the probe, worded by whether the probe carried the
+ * model's API key: a refusal without one is not a rejected key.
+ */
+function unauthorizedText(probe, detector) {
+  if (probe.keySent) {
+    return [
+      'watermark.detectorUnauthorized',
+      "{{model}}: the detector rejected the model's API key."
+    ];
+  }
+  if (detector.sendModelKey) {
+    return [
+      'watermark.detectorUnauthorizedNoModelKey',
+      '{{model}}: the detector asks for authentication, but the model has no API key to send.'
+    ];
+  }
+  return [
+    'watermark.detectorUnauthorizedNoKey',
+    "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+  ];
+}
+
 /** The text of a failed self-test, by its recorded diagnosis. */
 const SELF_TEST_FAILURE_TEXTS = {
   detector_unreachable: [
@@ -356,20 +379,7 @@ function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
     );
   } else if (!probe.authenticated) {
     out.push(
-      check(
-        detectorId,
-        LEVEL.ERROR,
-        ...(detector.sendModelKey
-          ? [
-              'watermark.detectorUnauthorized',
-              "{{model}}: the detector rejected the model's API key."
-            ]
-          : [
-              'watermark.detectorUnauthorizedNoKey',
-              "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
-            ]),
-        { ...base, params }
-      )
+      check(detectorId, LEVEL.ERROR, ...unauthorizedText(probe, detector), { ...base, params })
     );
   } else if (!probe.contractValid) {
     out.push(

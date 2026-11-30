@@ -65,7 +65,9 @@ function requireDetector(model) {
  * @param {Object} [options]
  * @param {number} [options.timeoutMs] - Overrides the configured wait (the status page's short
  *   probe); without it a gateway gets at least {@link gatewayTimeoutMs}
- * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, latencyMs: number, error?: string}>}
+ * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, keySent: boolean, latencyMs: number, error?: string}>}
+ *   `keySent` says whether the call carried the model's API key: a 401 without one is not a
+ *   rejected key
  * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED
  */
 export async function pingDetector(
@@ -75,11 +77,14 @@ export async function pingDetector(
   const config = requireDetector(model);
   const started = Date.now();
   const settings = watermarkSettings();
+  let keySent = false;
   try {
     const call = config.api === DETECTOR_API.GATEWAY ? callGateway : callModel;
+    const apiKey = await modelDetectorApiKey(config);
+    keySent = Boolean(apiKey);
     const answer = await call({
       url: config.detectorUrl,
-      apiKey: await modelDetectorApiKey(config),
+      apiKey,
       text: PING_TEXT,
       timeoutMs:
         timeoutMs ??
@@ -91,6 +96,7 @@ export async function pingDetector(
       reachable: true,
       authenticated: true,
       contractValid: true,
+      keySent,
       latencyMs: answer.latencyMs ?? Date.now() - started
     };
   } catch (error) {
@@ -100,6 +106,7 @@ export async function pingDetector(
       reachable: false,
       authenticated: false,
       contractValid: false,
+      keySent,
       latencyMs: Date.now() - started,
       error: reason || 'network'
     };

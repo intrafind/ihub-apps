@@ -244,7 +244,17 @@ describe('model checks', () => {
       [{ probe: { reachable: false, error: 'network' } }, 'error', 'detectorUnreachable'],
       // The page's probe waits 3 s; a slower detector is not shown as dead.
       [{ probe: { reachable: false, error: 'timeout' } }, 'warn', 'detectorSlow'],
-      [{ probe: { reachable: true, authenticated: false } }, 'error', 'detectorUnauthorized'],
+      [
+        { probe: { reachable: true, authenticated: false, keySent: true } },
+        'error',
+        'detectorUnauthorized'
+      ],
+      // Same host, but the model has no API key: none was sent, so none was rejected.
+      [
+        { probe: { reachable: true, authenticated: false, keySent: false } },
+        'error',
+        'detectorUnauthorizedNoModelKey'
+      ],
       [
         { probe: { reachable: true, authenticated: true, contractValid: false } },
         'error',
@@ -263,9 +273,9 @@ describe('model checks', () => {
     ).toMatchObject({ reason: 'refused', checkedAt: 't' });
     // An unreachable detector without a reason is a network problem.
     expect(run({ probe: { reachable: false } }).params.reason).toBe('network');
-    expect(run({ probe: { reachable: true, authenticated: false } }).message).toContain(
-      "model's API key"
-    );
+    expect(
+      run({ probe: { reachable: true, authenticated: false, keySent: true } }).message
+    ).toContain("model's API key");
     // A detector on another host gets no key: it cannot have rejected one.
     const elsewhere = ihubModel({ detectorUrl: 'https://detector.elsewhere.example/detect' });
     expect(

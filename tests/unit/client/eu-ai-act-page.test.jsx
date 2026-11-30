@@ -298,6 +298,7 @@ describe('TextWatermarkCard', () => {
       reachable: true,
       authenticated: false,
       contractValid: false,
+      keySent: true,
       latencyMs: 12
     });
     renderInRouter(<TextWatermarkCard statusModels={[]} />);
@@ -323,6 +324,22 @@ describe('TextWatermarkCard', () => {
     await screen.findByText(IMAGE.detectorUrl);
     fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
     expect(await screen.findByText(/only to the model URL's own host/)).toBeInTheDocument();
+    expect(screen.queryByText("The detector rejected the model's API key.")).toBeNull();
+  });
+
+  test('test connection: a model with no API key sent none, and says so', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE] });
+    mockApi.testWatermarkDetector.mockResolvedValue({
+      reachable: true,
+      authenticated: false,
+      contractValid: false,
+      keySent: false,
+      latencyMs: 12
+    });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    expect(await screen.findByText(/the model has no API key to send/)).toBeInTheDocument();
     expect(screen.queryByText("The detector rejected the model's API key.")).toBeNull();
   });
 });

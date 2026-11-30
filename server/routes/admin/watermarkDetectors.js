@@ -80,7 +80,7 @@ export default function registerAdminWatermarkDetectorRoutes(app) {
    *       reachable" is a result, not an error.
    *     tags: [Admin - Watermark]
    *     responses:
-   *       200: { description: "`{ reachable, authenticated, contractValid, latencyMs, error? }`" }
+   *       200: { description: "`{ reachable, authenticated, contractValid, keySent, latencyMs, error? }`" }
    *       404: { description: No such model }
    *       403: { description: The EU AI Act features are switched off (FEATURE_DISABLED) }
    *       409: { description: No detection endpoint can be derived }

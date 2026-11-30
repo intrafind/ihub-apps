@@ -183,6 +183,6 @@ The provider duty of Art. 50(2) is only part of the picture. Operators who run i
 | Method and path | Result |
 | --- | --- |
 | `GET /api/admin/eu-ai-act/watermark-detectors` | `{ items: [{ modelId, detectorApi, detectorUrl, sendsModelKey, urlPolicyOk, urlPolicyProblem? }], nextCursor: null }` |
-| `POST /api/admin/eu-ai-act/watermark-detectors/{modelId}/_test` | `200 { reachable, authenticated, contractValid, latencyMs, error? }` |
+| `POST /api/admin/eu-ai-act/watermark-detectors/{modelId}/_test` | `200 { reachable, authenticated, contractValid, keySent, latencyMs, error? }` |
 | `POST /api/admin/eu-ai-act/watermark-detectors/{modelId}/_self-test` | `200 { ok, diagnosis, status, matchedKeyLabel?, scoredTokens, pValue?, reason? }` |
 | `POST /api/eu-ai-act/provenance/_verify` | adds `watermark: { status, scheme?, technique?, keyLabel?, algorithm?, pValue?, scoredTokens?, checksMade?, detectorsChecked?, source?, gateway? }` for a text with no record |

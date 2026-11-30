@@ -8894,7 +8894,8 @@
         "contract": "The detector answered, but not in the expected format.",
         "ok": "The detector answered in {{ms}} ms.",
         "running": "Testing the connection…",
-        "unauthorizedNoKey": "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+        "unauthorizedNoKey": "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host.",
+        "unauthorizedNoModelKey": "The detector asks for authentication, but the model has no API key to send."
       },
       "detector": {
         "url": "Detector URL",
@@ -8994,6 +8995,7 @@
           "detectorNotChecked": "{{model}}: the detection endpoint could not be checked.",
           "detectorSlow": "{{model}}: the detector did not answer within the 3 s of this check. Test the connection to wait longer.",
           "detectorUnauthorizedNoKey": "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host.",
+          "detectorUnauthorizedNoModelKey": "{{model}}: the detector asks for authentication, but the model has no API key to send.",
           "selfTestUnreachable": "{{model}}: the last self-test failed: the detector did not answer.",
           "selfTestNotApplied": "{{model}}: the last self-test failed: iHub did not request a watermark for the sample text."
         }
