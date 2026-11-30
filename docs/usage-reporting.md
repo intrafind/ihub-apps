@@ -47,12 +47,28 @@ A record holds metadata only:
 | error code | A normalized code such as `TIMEOUT` or `CONTEXT_WINDOW_EXCEEDED`, never a message |
 | latency, time to first token | Milliseconds, from the start of the call |
 | tool calls | Tool calls the model asked for in this call |
+| origin | Where the work came from, see below; empty where it does not apply |
+| scheduled task | The id of the scheduled task the call was made for (fingerprinted in anonymous mode) |
+| started by | For a run of a scheduled task: `schedule` (its schedule), `manual` (**Run now**) or `catch-up` (a run that was missed while the server was down) |
 
 A record never holds prompt or response text. Feedback ratings are recorded the same way, with the
 rating instead of tokens.
 
 Groups are recorded when the call is made. Reports do not follow later group changes: moving a user
 to another group changes the reports from then on.
+
+### Where a call came from
+
+The **origin** of a call says what the work was started by, next to the surface it ran on:
+
+| Origin | What it covers |
+| --- | --- |
+| Interactive | A person's request: a chat turn (every round of its tool loop), an app turn of the Inference API (`model: "app:<id>"`), an app that an MCP client or an A2A agent calls for its user |
+| Scheduled task | Every call of a run of a scheduled task: the answer and the notes the run writes afterwards |
+
+Calls that are not part of such a run carry no origin: workflow nodes, the magic prompt, a plain
+model call of the Inference API (`model: "<model id>"`), system work. Records written before the
+origin existed have none either; they are counted and exported as before.
 
 ### Tracking mode
 
@@ -65,7 +81,8 @@ who a record names. It applies to records written from then on.
 | `anonymous` | `usr_…` fingerprint of the user id — one person is one user | `conv_…` fingerprint |
 | `identified` | The user id | As is |
 
-Fingerprints are one-way SHA-256 hashes with a server-side pepper (`contents/.usage-pepper`).
+The scheduled task of a record follows the conversation: as is, and a fingerprint in `anonymous`
+mode. Fingerprints are one-way SHA-256 hashes with a server-side pepper (`contents/.usage-pepper`).
 "Active users" and the user breakdown count people in `anonymous` and `identified` mode, and
 conversations in `pseudonymous` mode.
 
@@ -104,7 +121,11 @@ Click a column to sort; expand a row for its per-model figures (not on the Model
 
 - **Table CSV** downloads the table, per-model rows included.
 - **Raw events CSV** downloads every record of the range
-  (`GET /api/admin/usage/export?range=…&format=csv`, or `format=json`).
+  (`GET /api/admin/usage/export?range=…&format=csv`, or `format=json`). The CSV has one column
+  per field; the last four are `origin`, `agentId`, `taskId` and `trigger` (`agentId` stays empty
+  for now). A field a record does not have is an empty cell, so records written before these
+  columns existed export as they are. The JSON holds each record as it is stored (`orig`, `agt`,
+  `task`, `trg`).
 
 ### Reliability
 
@@ -115,7 +136,8 @@ from the request to the last token; calls refused by a usage limit are left out 
 ### Requests
 
 The request log: individual model calls of the range, newest first, filtered by user, app, model,
-surface and outcome. Click a call for its details — tokens, cache, latency, tool calls, error code,
+surface, outcome and origin. The table shows each call's origin. Click a call for its details —
+origin, scheduled task and what started its run, tokens, cache, latency, tool calls, error code,
 conversation and request id. There is no prompt or response text to show; for debugging a
 conversation use the interaction log (see [PII data handling](pii-data-handling.md)).
 
@@ -165,7 +187,7 @@ All endpoints require an admin. Range parameters everywhere: `range` = `today`, 
 | `GET /api/admin/usage/summary` | KPIs for the range and the previous period, the series, top models and apps |
 | `GET /api/admin/usage/breakdown?dimension=user\|group\|app\|model\|provider\|surface&sort=&order=` | Rows with per-model sub-rows |
 | `GET /api/admin/usage/reliability` | Error rate series, errors by code and provider, latency per model |
-| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&limit=&cursor=` | One page of call records, newest first, and `nextCursor` |
+| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&origin=&limit=&cursor=` | One page of call records, newest first, and `nextCursor`; `origin` is `interactive`, `sub-agent`, `scheduled`, `trigger` or `follow-up` |
 | `GET /api/admin/usage/export?format=csv\|json` | Every record of the range |
 | `GET /api/admin/usage/feedback/summary` | Feedback ratings in total and per user, app and model |
 | `GET /api/admin/usage/feedback?limit=&cursor=` | Stored feedback entries with comments, newest first |

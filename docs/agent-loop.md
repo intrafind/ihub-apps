@@ -462,6 +462,40 @@ Each spec carries a frozen run context (`RunContext.js`):
 - **Flags of the principal.** What the code of a run reads on its principal is derived from
   the context and never set by a caller: `scheduledRun` (`{ taskId, runId }`) from the
   context's `schedule`. A value a principal brings along is replaced.
+- **Taint.** `ctx.taint` says whether the run read content from outside iHub's control. It
+  is the one field of the context that is not frozen data: a getter over the run's own state,
+  which only the [tool runner](#tool-runner) sets (`markRunTainted`) once a call reached a tool
+  that `resolveUntrustedInput` (`utils/toolApproval.js`) flags: a search, a page, document or
+  file read, a tool whose data flow is external, every tool of a remote MCP server or A2A agent,
+  and a tool or action an admin flagged `untrustedInput`. The run is tainted from the next step
+  on and never clean again; writing `taint` throws like writing any other field. Contexts of the
+  same run (`withToolGrant`) read the same state. A run started from a run
+  (`childRunContext`, one level deeper) starts with the taint the run has then. Nothing acts on
+  the taint yet: the parking hook (`parkingDecision` in `ToolRunner.js`, an external write or a
+  destructive call of a tainted run nobody watches) exists and is off.
+
+**Events and their origin (#3785).** What wakes or feeds a run is an event with an envelope
+(`server/services/run/events/envelope.js`):
+`{ id, chatId, type, origin, by, causedBy, generation, payload, taint, createdAt }`. `origin` is
+one of `person`, `child_report`, `webhook`, `schedule`, `handoff`, `followup` and is set by
+the server code that receives the event, never by a request body or a model: the chat POST and
+`POST /api/runs/{runId}/human-events` are the only places that make an envelope of origin
+`person`, and their request schemas drop an `origin`, `taint` or `unattended` a caller sends. An
+event of origin `child_report`, `webhook` or `handoff` always carries `taint: true`, a person's
+never; `generation` is 0 for a person's event and one more than its cause for any other.
+
+What becomes of an event in the transcript is decided in one place,
+`server/services/run/assemble/dataFrame.js`:
+
+| Origin | Enters the transcript as |
+| --- | --- |
+| `person` (a chat message, a steer) | a `role: 'user'` message, marked `_origin: 'person'`; a steer adds the steer marker (`loop/steering.js`) |
+| every other origin | the result of the call that brought it in (`role: 'tool'`), in a data frame: fixed text in code before and after, a delimiter that is random per run, the server-set fields (origin, type, event id, taint) as attributes; inside, the steer marker is neutralised and the run's delimiter is removed. Without that call it cannot enter: it never becomes a user message |
+
+So text stored elsewhere — a report, a page, a file — that forges a frame or a steer line stays
+inside the data. Producers of the other origins (sub-agent reports, follow-ups, webhook
+triggers, handoffs) come with their features; a steer of any origin but `person` is never
+queued.
 
 **Assembly order.** For every run, in this order: the spec and the host are checked (a spec
 without a context the service built is refused, `RUN_CONTEXT_INVALID`; an app spec whose
@@ -520,6 +554,15 @@ each log line written for it carries `runId`, `parentRunId`, `kind`, `principalI
 carries them as attributes, and the gauge `ihub.runs.active` counts the runs in progress by
 kind and model. See [Telemetry](telemetry.md).
 
+**Usage records.** Every model call of a run is recorded with where its work came from
+(`server/services/usage/usageAttribution.js`, read by `LLMClient` when it writes the call
+record): the run service runs the loop in a scope that says `interactive` for a run of origin
+`person`, `scheduled` for a run of origin `schedule` and `sub-agent` for a run nested in
+another, with the context's agent and scheduled task; the chat host says the same for the
+whole turn in both positions of the kill switch, and the scheduler adds what started the run
+(`schedule`, `manual`, `catch-up`) around the turn and the notes it writes. A scope inside
+another adds to it. See [Usage Reporting](usage-reporting.md#where-a-call-came-from).
+
 **Kill switch.** `platform.runs.chatOnRunService: false` (not in Admin → Features; server
 restart) runs chat turns, scheduled runs and `/v1` app turns on the agent loop directly, with
 the seams they had before, and the callers keep their principals as they were (a scheduled
@@ -531,7 +574,11 @@ starts it, and keeps that answer to its end. It is removed one release after it 
 `runCallersAllowList.json` (the frozen legacy executors, #3784); no bare `fetch(`,
 `http(s).request(` / `.get(` or `new WebSocket(` in `server/tools` and
 `server/services/run` (only through the helpers that apply `ssl.domainWhitelist`); no
-`node:vm`, `eval(` or `new Function(` on the server except `dynamicCodeAllowList.json`.
+`node:vm`, `eval(` or `new Function(` on the server except `dynamicCodeAllowList.json`;
+under `server/services/run/` and `server/services/loop/` a `role: 'user'` message is built
+only in `services/run/assemble/` and `loop/steering.js`, except the loop's own fixed texts in
+`userMessageAllowList.json` (the wrap-up nudges, the findings digest prompt); and
+`markRunTainted(` is called by the tool runner alone (`trustRules.test.js`).
 
 ### Tool runner
 
@@ -602,6 +649,12 @@ of a workflow) and an A2A task that starts a workflow.
 
 One check stays with the MCP gateway: the token scope (`mcp:tools:call`,
 `mcp:workflows:run`).
+
+**Taint.** A call of a run that reached a tool flagged by `resolveUntrustedInput` marks the run
+tainted when the tool returns, and also when it fails (its error can carry the outside content),
+so `ctx.taint` reads true from the next step (`server/tests/run/taint.test.js`). A call the runner
+refused, a page read past the cap and a tool that is not flagged leave the run as it was; a call
+without a run context (raw MCP `tools/call`) has no run to mark.
 
 ### Degenerate runs
 

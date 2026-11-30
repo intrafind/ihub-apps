@@ -457,3 +457,18 @@ answer goes on. The feature is a preview and off by default: turn it on under
 - The Outlook add-in and the browser extension keep one button that stops the answer.
 - A message that waits is held in the memory of the server that writes the answer and is lost if
   that server restarts.
+
+## Usage Reports Show Where a Call Came From
+
+**Admin → Usage Reports** now records for every model call what started its work, next to the
+surface it ran on, so the calls of scheduled tasks can be told apart from what people ask.
+
+- **Requests** shows an **Origin** column (**Interactive** or **Scheduled task**) and filters by
+  it. The details of a call name its scheduled task and what started the run: its schedule,
+  **Run now** or a catch-up after downtime.
+- **Raw events CSV** gains the columns `origin`, `agentId`, `taskId` and `trigger` at the end;
+  the JSON export carries the same fields. Records written before the upgrade export as before,
+  with these cells empty.
+- Interactive covers chat turns, app turns of the Inference API and apps that MCP clients or A2A
+  agents call; workflows, the magic prompt and plain model calls of the API carry no origin.
+- In `anonymous` tracking mode the scheduled task is a one-way fingerprint, like the conversation.
