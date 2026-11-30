@@ -1483,7 +1483,6 @@
       "generatedAt": "string",
       "models": [
         {
-          "activeKeyId": "null",
           "detector": "null",
           "marking": "object",
           "modelId": "string",
@@ -1511,13 +1510,6 @@
     }
   },
   "GET /api/admin/eu-ai-act/watermark-detectors": {
-    "status": 200,
-    "shape": {
-      "items": [],
-      "nextCursor": "null"
-    }
-  },
-  "GET /api/admin/eu-ai-act/watermark-keys": {
     "status": 200,
     "shape": {
       "items": [],

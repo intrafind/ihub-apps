@@ -57,7 +57,6 @@ import registerAdminIntegrationExampleAppsRoutes from './admin/integrationExampl
 import registerAdminPeopleDirectoryEditorRoutes from './admin/peopleDirectoryEditor.js';
 import registerAdminDocumentTemplatesRoutes from './admin/documentTemplates.js';
 import registerAdminCredentialsRoutes from './admin/credentials.js';
-import registerAdminWatermarkKeyRoutes from './admin/watermarkKeys.js';
 import registerAdminWatermarkDetectorRoutes from './admin/watermarkDetectors.js';
 import registerAdminEuAiActRoutes from './admin/euAiAct.js';
 import registerAdminEuAiActConformityRoutes from './admin/euAiActConformity.js';
@@ -134,7 +133,6 @@ export default async function registerAdminRoutes(app) {
   registerAdminPeopleDirectoryEditorRoutes(app);
   registerAdminDocumentTemplatesRoutes(app);
   registerAdminCredentialsRoutes(app);
-  registerAdminWatermarkKeyRoutes(app);
   registerAdminWatermarkDetectorRoutes(app);
   registerAdminEuAiActRoutes(app);
   registerAdminEuAiActConformityRoutes(app);
