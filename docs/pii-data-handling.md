@@ -436,9 +436,12 @@ What stays:
   process submitted while the cleanup ran. A user who comes back under the same id (someone who
   signs in again through the identity provider) works again: only runs created before the deletion
   are refused. A later deletion of the same id moves the time forward.
-- **Slots of the run pools** (`run-pools`): which runs hold a slot of a pool and model, as run ids
-  and claim numbers only, filed under nobody. It names no user, so the cleanup does not touch it.
-  Nothing writes it yet.
+- **Slots of the run pools** (`run-pools`): which runs hold a slot of a pool, as run ids, claim
+  numbers and the model only, filed under nobody. It names no user, so the cleanup does not touch
+  it; a slot of a removed run is freed by the next sweep of the run executor (about 30 seconds).
+- **Boot records** (`contents/data/run-boots/`, files beside the store): one per server start, with
+  the process id, the host name, the identity of the process namespace and times. They name no
+  user; the newest 20 are kept.
 
 A step that fails does not stop the others. The steps still to do are kept in the `user-cleanups`
 store and run again when the server starts next, also when the server stopped during a cleanup (the

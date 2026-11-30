@@ -69,11 +69,16 @@ and editable in Admin → Scheduled Tasks → Settings. Changes apply without a
 restart.
 
 How many runs execute at once is a run limit: `platform.json → runs.unattended`,
-`maxConcurrent` (4, across the installation) and `maxConcurrentPerUser` (1 per
-owner; the rest wait in the queue, and the owner's groups can lower it). It is
-edited under Admin → Usage Reports → Limits & quotas → Run limits; see
-[Run limits](usage-limits.md#run-limits). Migration V271 moved the former
-`scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
+`maxConcurrent` (4, across the installation), `maxConcurrentPerModel` (not set: no
+share per model) and `maxConcurrentPerUser` (1 per owner; the rest wait for a free
+place, and the owner's groups can lower it). `runs.maxQueuedPerUser` (not set: no
+limit) caps the runs one owner has waiting and executing together; a run over it is
+refused (`429 RUN_QUEUE_FULL` for **Run now**, `RUN_QUEUE_FULL` on a slot that came
+due). `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
+seen for that long; see [Owners who stay away](#owners-who-stay-away). They are
+edited under Admin → Usage Reports → Limits & quotas → Run limits or in
+`platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V271 moved
+the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
 
 | Key                        | Default | Meaning                                                                 |
 | -------------------------- | ------- | ----------------------------------------------------------------------- |
@@ -240,7 +245,7 @@ chat.
 
 | Status              | Meaning                                                                 |
 | ------------------- | ----------------------------------------------------------------------- |
-| `queued`            | Claimed and waiting for a free slot in the runner                       |
+| `queued`            | Waiting for a free place among the runs that execute at once            |
 | `running`           | The turn is producing                                                  |
 | `awaiting_approval` | Paused on a tool that needs the owner's approval — see [Approvals](#approvals) |
 | `succeeded`         | The turn finished without an error. Open the chat to see whether it did what you wanted. |
@@ -270,15 +275,20 @@ A run in progress cannot be deleted (`409 RUN_IN_PROGRESS`); cancel it first. Ad
 runs of any task with `DELETE /api/admin/scheduled-tasks/:taskId/runs`.
 
 **Run now** queues a run immediately (`manual`); it is refused while another run
-of the same task is in progress (`409 RUN_IN_PROGRESS`).
+of the same task is in progress (`409 RUN_IN_PROGRESS`), and when the owner has as
+many runs waiting and executing as `runs.maxQueuedPerUser` allows
+(`429 RUN_QUEUE_FULL`; the run leaves no entry in the history).
 
 ### Exactly one run per slot
 
-The scheduler runs on the cluster's scheduler-lock owner — one worker across
-the installation, with failover when it goes away. A slot is claimed with a
-compare-and-set on the task document before its run is created, so a slot
-produces one run even while ownership moves between workers. What happens to a
-slot:
+The scheduler that finds due slots runs in one server process of the
+installation at a time (the scheduler lock), with failover when that process
+goes away. A due slot is planned with a compare-and-set on the task document
+before its run is created. The run of a planned slot has an id made from the
+task and the slot's time, and it executes once: should two processes plan the
+same slot (one stalled while the lock moved on), they write the same run, and
+it starts once. Runs then wait for a free place among the runs that execute at
+once and start in whichever server process has one. What happens to a slot:
 
 - **On time** (found within 10 minutes of its start): it runs (`schedule`).
 - **The previous run is still going:** the slot is recorded as `skipped`
@@ -289,12 +299,33 @@ slot:
   the count (`MISSED`). A task whose schedule fired forty times while the
   server was down produces one catch-up run, not forty.
 - **A run in progress when the server stopped** is marked `failed`
-  (`INTERRUPTED`) when the scheduler comes back. The worker executing a run
-  holds a lease on it and renews it while the run goes on; a run is only taken
-  for interrupted once that lease ran out (about three minutes after its worker
-  stopped). A worker that lost the scheduler lock but is still executing keeps
-  its run, and a worker that finds its run settled elsewhere stops it and
-  stores nothing more.
+  (`INTERRUPTED`) and is **not started again**. A server that shuts down
+  stops its runs and records them that way itself; after a crash the next start
+  does it, and when one process of several ended, another one does it within
+  about 30 seconds. A run is only taken for interrupted once its process is
+  known to have ended: a process that is merely slow (busy, briefly suspended)
+  keeps its run, finishes it, and the run is never executed twice.
+- **The upgrade from 5.7.2:** a run the earlier version left waiting to start
+  or executing is closed as `failed` (`INTERRUPTED`) at the first start; a run
+  waiting for an approval stays waiting, and once approved it continues once.
+
+### Owners who stay away
+
+The groups of an owner who signs in through an identity provider (OIDC, a
+proxy, LDAP, Teams, NTLM) are only known from the owner's own requests. When
+the owner has not been seen for `platform.runs.principalMaxAgeDays` (default
+**30** days; `0` switches this off), the task pauses instead of running on
+groups that old: its status says **Sign in again** (`PRINCIPAL_STALE`), and the
+slot that came due is not run.
+
+Any authenticated request of the owner counts as being seen, at most once an
+hour: with proxy authentication there is no sign-in event, so a request is the
+only sign there is. It takes the groups of that request for all the owner's
+tasks and resumes a task paused this way; the next run is computed from then,
+missed slots are not caught up. A request made with a personal API key does not
+count. Tasks of local accounts never pause this way: their groups are read from
+`users.json` at every run. At the upgrade from 5.7.2 every task gets the time of
+the first start as the time its owner was last seen, so no task pauses then.
 
 ### Runs act as the owner
 
@@ -544,10 +575,13 @@ at `/api/docs`.
 
 ## Operational notes and limits
 
-- **Runs execute on the scheduler owner.** A run requested on any worker is
-  queued in storage and executed by the worker that owns the scheduler; a
-  shared storage provider is what makes that work across machines. The
-  filesystem provider supports cluster workers on one host.
+- **Runs execute in any server process.** A run requested anywhere waits in
+  storage for a free place among the runs that execute at once and starts in
+  whichever process of the installation takes it; the places are counted in
+  storage (`run-admission`, `run-pools`), so the limits hold for the whole
+  installation. The filesystem provider supports several processes on one host,
+  and one server per contents directory (see
+  [Multi-Server Deployment](multi-server-deployment.md)).
 - **Task and run documents** live in the `scheduled-tasks` and
   `scheduled-task-runs` namespaces of the [storage provider](storage.md) —
   `contents/data/scheduled-tasks/` and `contents/data/scheduled-task-runs/` on
@@ -570,9 +604,10 @@ at `/api/docs`.
 | `server/services/scheduler/schedule.js`              | Schedule model, validation, next-slot arithmetic, descriptions |
 | `server/services/scheduler/SchedulerService.js`      | The ticker on the scheduler-lock owner, with pluggable sources |
 | `server/services/scheduler/workflowTriggerSource.js` | Workflow schedule triggers as a source                    |
-| `server/services/scheduler/tasks/taskSource.js`      | Claims due slots, recovery, the daily sweep               |
+| `server/services/scheduler/tasks/taskSource.js`      | Plans due slots, hands runs over, the upgrade from 5.7.2, the daily sweep |
 | `server/services/scheduler/tasks/taskModel.js`       | Pure task/run transitions: slots, outcomes, completion    |
-| `server/services/scheduler/tasks/taskRunner.js`      | The run queue with global and per-owner limits            |
+| `server/services/run/jobs/RunExecutor.js`, `admission.js`, `recipes.js` | Admits, places and executes runs; settles runs of a process that ended |
+| `server/services/run/principalRefresh.js`            | Keeps the owner's groups current from the owner's requests |
 | `server/services/scheduler/tasks/taskExecution.js`   | One run: owner principal, checks, the headless chat turn  |
 | `server/services/scheduler/tasks/taskService.js`     | Everything the routes and tools do to tasks               |
 | `server/services/scheduler/tasks/taskScopes.js`      | The integration scope snapshot: checked on save and per run |

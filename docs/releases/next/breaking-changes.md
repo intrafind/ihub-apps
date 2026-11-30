@@ -150,6 +150,65 @@ configuration management that set `scheduledTasks.maxConcurrentRuns` or
 `maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
 instead.
 
+## Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In
+
+A scheduled task acts with the groups its owner had when iHub last saw the owner. For an owner
+who signs in through an identity provider (OIDC, a proxy, LDAP, Teams, NTLM), nothing refreshes
+those groups while the owner stays away: a person who left the company kept running tasks with the
+rights they had on their last day. Now a task whose owner has not been seen for
+`platform.runs.principalMaxAgeDays` (default **30** days) pauses instead of running, with the
+reason **"Sign in again"** on the task.
+
+- **Resuming:** the owner's next request resumes the task, from the browser or any other signed-in
+  request; with proxy authentication every request counts, since there is no sign-in event. iHub
+  takes the groups of that request and computes the next run from then: slots missed while the
+  task was paused are not caught up. A request with a personal API key does not count.
+- **Not affected:** tasks of local accounts (their groups are read from `users.json` at every
+  run).
+- **At the upgrade** no task pauses: the first start gives every task the time of that start as
+  the time its owner was last seen, so the 30 days count from the upgrade.
+- **Switching it off:** set `platform.runs.principalMaxAgeDays` to `0`.
+
+Scheduled runs now wait for a free place in the unattended pool and run in any server process
+of the installation (see [Scheduled Tasks](../../scheduled-tasks.md)). Two more changes come with
+it:
+
+- A run that was going on when the server stopped ends as failed (**The server stopped while the
+  run was in progress**) and is not started again; this was already so, and now also holds for a
+  task whose slot two server processes planned at the same moment (it runs once).
+- When `platform.runs.maxQueuedPerUser` is set, a run over it is refused: **Run now** answers
+  `429 RUN_QUEUE_FULL`, and a slot that comes due is recorded as not started with that reason.
+  Without the setting nothing changes.
+
+**Before upgrading:** nothing to do. Tell users of an identity provider whose tasks matter that a
+task pauses when they have not used iHub for 30 days, or raise `principalMaxAgeDays`.
+
+## A Second Server on the Same Contents Directory Refuses to Start
+
+iHub supports one server per contents directory (with any number of processes, `WORKERS`). Nothing enforced
+that: a second server started on the same directory, for example a second container on a shared
+volume, ran beside the first and both executed the same scheduled runs. Now every start writes a
+record to `contents/data/run-boots/`, and a start refuses while the server of the previous record
+still runs on the same host:
+
+- **Same host, same process namespace:** the start checks whether the recorded process lives and
+  refuses at once with a message that names the process and the file.
+- **Another host name or another container:** the start cannot see the other process, so it
+  watches the record for 30 seconds; the running server renews it every 10 seconds. A record that
+  moves refuses the start; one that stands still lets it go on with a warning. A server that shut
+  down cleanly marks its record, so this wait happens only after a crash.
+- **Override:** an operator who knows that no other server uses the directory (the system gave the
+  recorded process id to another program, for example) starts once with `IHUB_FORCE_BOOT=1`. The
+  start goes on, logs a warning that names the record, writes an audit entry (action `force_boot`)
+  and marks its own record `forced`. It is not a setting: leave it out of the next start.
+
+Not detected: a whole instance that is frozen for longer than 30 seconds (a paused container, a
+suspended machine) and continues afterwards. Several hosts on one contents directory are not
+supported. See [Multi-Server Deployment](../../multi-server-deployment.md).
+
+**Before upgrading:** if two servers share one contents directory today, stop one of them; the
+second refuses to start after the upgrade.
+
 ## Qwant Is No Longer a Web Search Engine
 
 Qwant blocks requests from most data-centre IP addresses, so it rarely answered. iHub now ships two
