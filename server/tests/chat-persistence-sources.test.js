@@ -116,4 +116,14 @@ describe('what a share carries of the sources', () => {
     });
     assert.equal('citations' in snapshot, false);
   });
+
+  it('never carries the turn snapshot of a stored run (the owner time zone, ids it named)', () => {
+    const snapshot = snapshotMessage({
+      id: 'q',
+      role: 'user',
+      content: 'q',
+      turn: { v: 1, clientTimezone: 'Europe/Berlin', integrationIds: ['jira'], fileIds: ['f'] }
+    });
+    assert.equal('turn' in snapshot, false);
+  });
 });

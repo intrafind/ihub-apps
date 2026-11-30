@@ -81,6 +81,8 @@ async function storedClaims(chatId = CHAT) {
   return page.items.map(item => ({ seq: seqOfKey(chatId, item.key), ...item.data }));
 }
 
+const byName = (a, b) => a.localeCompare(b);
+
 const post = (claims, runId, extra = {}) =>
   claims.claim({ chatId: CHAT, runId, ownerId: 'ada', ...extra });
 
@@ -110,7 +112,7 @@ describe('the claim of a chat', () => {
       ]
     );
     // Ids only: nothing of a message.
-    assert.deepEqual(Object.keys(stored[1]).sort(), [
+    assert.deepEqual(Object.keys(stored[1]).sort(byName), [
       'at',
       'chatId',
       'ended',
@@ -277,6 +279,61 @@ describe('a claim without a job', () => {
     assert.equal(state.busy, true);
     assert.equal(state.claim.data.runId, 'paused');
     assert.equal(state.claim.data.workerId, A);
+  });
+});
+
+describe('a claim its creator let go of', () => {
+  it('has ended when the write of its mark failed: the next post of the process gets its run', async () => {
+    const a = claimsOf(A);
+    assert.equal((await post(a, 'unmarked')).ok, true);
+    // The mark cannot be written (a storage error that is not an Etag mismatch).
+    const put = scratch.documents.put.bind(scratch.documents);
+    scratch.documents.put = async () => {
+      throw new Error('disk full');
+    };
+    try {
+      await assert.rejects(a.end(CHAT, 'unmarked'), /disk full/);
+    } finally {
+      scratch.documents.put = put;
+    }
+    assert.equal((await storedClaims())[0].ended, undefined);
+    // This process let go of it: it has ended, and the reader writes the mark.
+    assert.equal((await a.state(CHAT)).busy, false);
+    assert.equal((await storedClaims())[0].ended.reason, 'settled');
+    assert.equal((await post(a, 'next')).ok, true);
+  });
+
+  it('a claim of this worker that this process never created has ended (an earlier life)', async () => {
+    await scratch.documents.put(
+      CHAT_RUN_CLAIMS_NAMESPACE,
+      claimKey(CHAT, 1),
+      { v: 1, chatId: CHAT, seq: 1, runId: 'lost', workerId: A, origin: 'person', at: 'x' },
+      { etag: null, ownerId: 'ada' }
+    );
+    const a = claimsOf(A);
+    assert.equal((await post(a, 'next')).ok, true);
+  });
+
+  it('a claim this process holds is busy for its own process until it is ended', async () => {
+    const a = claimsOf(A);
+    assert.equal((await post(a, 'held')).ok, true);
+    assert.equal((await post(a, 'second')).code, CHAT_BUSY);
+    assert.equal((await a.state(CHAT)).busy, true);
+  });
+});
+
+describe('retarget', () => {
+  it('names the run a turn continues; a busy answer names it, and ending it ends the claim', async () => {
+    const a = claimsOf(A);
+    const claimed = await post(a, 'drawn', { inMemory: true });
+    assert.equal(await a.retarget(claimed.claim, 'paused-run'), true);
+    assert.equal(claimed.claim.runId, 'paused-run');
+    const busy = await post(claimsOf(B), 'other');
+    assert.equal(busy.holder.runId, 'paused-run');
+    // Still live for its own process under the new id.
+    assert.equal((await a.state(CHAT)).busy, true);
+    assert.equal(await a.end(CHAT, 'paused-run'), true);
+    assert.equal((await a.state(CHAT)).busy, false);
   });
 });
 

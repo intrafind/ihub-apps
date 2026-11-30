@@ -162,7 +162,7 @@ A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWal
 
 `runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V271, which moved an admin's values one to one.
 
-`runs.maxQueuedPerUser` (not set: no limit) caps the runs one user has waiting for a place and executing together: a new run over it is refused with `429 RUN_QUEUE_FULL` (**Run now** on a scheduled task), and a scheduled slot that comes due over it is recorded as not started. `runs.maxWaitingPerUser` (50) caps the runs of one user that wait for an approval; a run that would be one more ends instead of waiting (reason `TOO_MANY_WAITING`).
+`runs.maxQueuedPerUser` (not set: no limit) caps the runs one user has waiting for a place and executing together: a new run over it is refused with `429 RUN_QUEUE_FULL` (**Run now** on a scheduled task), and a scheduled slot that comes due over it is recorded as not started. With `runs.chatJobs` on, the turn of a kept chat is such a run too and counts against it: a message over it is refused with `429 RUN_QUEUE_FULL` (see [Chat Persistence → Sending a message](chat-persistence.md#sending-a-message)). `runs.maxWaitingPerUser` (50) caps the runs of one user that wait for an approval; a run that would be one more ends instead of waiting (reason `TOO_MANY_WAITING`).
 
 `runs.principalMaxAgeDays` (30) pauses the scheduled tasks of an owner who signs in through an identity provider and has not been seen for that many days; their next request resumes them. See [Scheduled Tasks](scheduled-tasks.md#owners-who-stay-away).
 
@@ -219,7 +219,7 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `subAgents.maxOutputChars` | — | 100–1000000 | run | yes | Not enforced yet: characters of one sub-agent's report |
 | `subAgents.background` | `false` | — | installation | no | Not enforced yet: sub-agents may go on after the answer that started them |
 
-`runs.chatOnRunService` is not a limit: it is the internal switch of the run service (see [Agent Loop](agent-loop.md)).
+`runs.chatJobs` and `runs.chatOnRunService` are not limits: `chatJobs` stores the turns of kept chats as runs, and `chatOnRunService` is the internal switch of the run service (see [Platform → Run Limits and Switches](platform.md#run-limits-and-switches)).
 
 Two limits outside the block also bound how much runs at once, per model rather than per run: `platform.requestConcurrency` (25), the calls to one model that run at once across all server processes, and a model's own `concurrency`, which replaces it for that model. See [Platform Configuration](platform.md).
 

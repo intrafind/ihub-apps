@@ -1465,12 +1465,17 @@ are not in the admin and need a server restart:
 | Field              | Type    | Default | Description |
 | ------------------ | ------- | ------- | ----------- |
 | `chatJobs`         | Boolean | `false` | The turn of a kept chat is stored as a run that outlives its request (see [Chat Persistence → How a turn runs](chat-persistence.md#how-a-turn-runs)). Off, every turn runs in the server process that took the request, as before. `POST /api/chats/{chatId}/messages` exists in both positions. To roll back, set it to `false` |
-| `chatOnRunService` | Boolean | `true`  | Internal kill switch of the run service (see [Agent Loop](agent-loop.md)). `false` also turns `chatJobs` off, whatever it says, so the rollback lands on the chat path of v5.7.2 |
+| `chatOnRunService` | Boolean | `true`  | Internal kill switch of the run service (see [Agent Loop](agent-loop.md)). `false` also turns `chatJobs` off, whatever it says, so the app chat POST (`POST /api/apps/{appId}/chat/{chatId}`) lands on the chat path of v5.7.2 |
 
 Rules the server applies at start, and says in its log:
 
 - `chatOnRunService: false` resolves `chatJobs` to `false` and logs that chat turns run on the
   v5.7.2 path; with `chatJobs: true` set as well it warns that the setting has no effect.
+- With `chatJobs` off (and so with `chatOnRunService: false`) the app chat POST takes no chat run
+  claim: a second message stops the running answer and starts at once, as in v5.7.2. Only
+  `POST /api/chats/{chatId}/messages`, which v5.7.2 did not have, claims the chat in both
+  positions and answers `409 CHAT_BUSY` while an answer is written. With `chatJobs` on both routes
+  claim the chat, and the app chat POST waits until the answer it stopped has ended.
 - `chatJobs: true` while the run ledger does not record (no chat storage and the ledger off) gives
   stored runs that are not resumable, with a warning at start.
 - A server whose storage provider cannot create a document exclusively runs no executor; its chat

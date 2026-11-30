@@ -1607,7 +1607,10 @@ async function runModelTurn(run) {
     startsLeftover: Boolean(host.leftover),
     // A next turn made of a leftover runs as the run the chat was claimed for,
     // and yields to a newer turn instead of superseding it.
-    claimed: Boolean(host.runId)
+    claimed: Boolean(host.runId),
+    // The job the turn runs as was stopped: the turn stops, also when that
+    // came before it registered.
+    ...(host.abortSignal ? { abortSignal: host.abortSignal } : {})
   });
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.
@@ -1936,6 +1939,8 @@ async function endTurnClaim(host) {
  *   it already (a next turn made of a leftover); a new one otherwise.
  * @param {string|null} [host.jobRunId] - The run of the job the turn runs as (an in-memory
  *   or a stored job, `chatTurnJob.js`); unlike `runId` it yields to nothing.
+ * @param {AbortSignal|null} [host.abortSignal] - Stops the turn (the job it runs as was
+ *   cancelled); a signal that is aborted already stops it as it registers.
  * @param {() => Promise<void>} [host.endClaim] - Ends the turn's run claim on the chat; called
  *   once the turn is over, before a next turn made of its leftover claims the chat.
  * @param {{settleClarifications: Function}|null} [host.leftover] - Given, the messages the
@@ -1979,13 +1984,14 @@ async function runTurnOnce(
     timeoutMs,
     runId = null,
     jobRunId = null,
-    leftover = null
+    leftover = null,
+    abortSignal = null
   }
 ) {
   const run = {
     turn,
     sink,
-    host: { chatService, getLocalizedError, timeoutMs, runId, jobRunId, leftover },
+    host: { chatService, getLocalizedError, timeoutMs, runId, jobRunId, leftover, abortSignal },
     durable: false,
     stream: null,
     streamRunId: null,

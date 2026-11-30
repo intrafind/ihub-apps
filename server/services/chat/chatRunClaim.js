@@ -30,7 +30,9 @@
  *   writes it only on the ground `exited` for the claim's `workerId` (the
  *   creator's process ended), never for its age. That is safe because only the
  *   creator could have created the head. A creator that is alive and stalled
- *   keeps the chat busy until it continues.
+ *   keeps the chat busy until it continues. The creating process knows which
+ *   of its claims it still holds: one it let go of has ended for every reader
+ *   in it, also when the write of the mark failed (the reader writes it).
  * - **Delete.** A chat's claims are deleted after the chat document (by its
  *   owner, by chat retention, by user deletion). A post reads the chat again
  *   after its create and removes a claim whose chat is gone.
@@ -63,6 +65,20 @@ export const CHAT_BUSY = 'CHAT_BUSY';
 const SEQ_DIGITS = 8;
 
 const SEQ_SUFFIX = new RegExp(`^\\d{${SEQ_DIGITS}}$`);
+
+/**
+ * The claims this process created and has not ended yet, as `<workerId> <runId>`.
+ * A claim without a job head whose creator is this process has ended when it
+ * is not here: the creator let go of it, even when the write of the mark
+ * failed or never came (see {@link ChatRunClaims#hasEnded}).
+ *
+ * @type {Set<string>}
+ */
+const liveClaims = new Set();
+
+function liveKey(workerId, runId) {
+  return `${workerId} ${runId}`;
+}
 
 /** The key of claim `seq` of a chat. */
 export function claimKey(chatId, seq) {
@@ -216,12 +232,20 @@ export class ChatRunClaims {
     if (job && !job.headMissing) {
       const { isFinalState } = await import('../run/jobs/lease.js');
       if (!isFinalState(job.state)) return false;
+      liveClaims.delete(liveKey(await this.workerId(), claim.data.runId));
       await this._markEnded(claim, { reason: 'job-final' });
       return true;
     }
     // No head: only the creator could have created one. Its own process
     // knows; another one acts only on the ground `exited`.
-    if (claim.data.workerId === (await this.workerId())) return false;
+    const workerId = await this.workerId();
+    if (claim.data.workerId === workerId) {
+      if (liveClaims.has(liveKey(workerId, claim.data.runId))) return false;
+      // This process let go of the claim, but its mark was never written (the
+      // write failed, or the turn ended on a path that did not reach it).
+      await this._markEndedQuietly(claim, { reason: 'settled' });
+      return true;
+    }
     const ground = await this._ground(claim.data.workerId);
     if (ground !== 'exited') return false;
     await this._markEnded(claim, { reason: 'exited' });
@@ -271,20 +295,32 @@ export class ChatRunClaims {
       ...(inMemory ? { inMemory: true } : {}),
       at: new Date(this._now()).toISOString()
     };
+    // Live before its create: a reader in this process must never take it for
+    // a claim this process let go of.
+    liveClaims.add(liveKey(workerId, runId));
     try {
       await this.documents.put(CHAT_RUN_CLAIMS_NAMESPACE, key, record, {
         etag: null,
         ...(ownerId ? { ownerId: String(ownerId) } : {})
       });
     } catch (error) {
+      liveClaims.delete(liveKey(workerId, runId));
       if (error instanceof EtagMismatchError) return busy(await this.highest(chatId));
       throw error;
     }
     await this._stall('chatClaim.afterCreate', { chatId, runId, seq });
-    const after = await this.list(chatId);
+    let after;
+    try {
+      after = await this.list(chatId);
+    } catch (error) {
+      liveClaims.delete(liveKey(workerId, runId));
+      await this._delete(key);
+      throw error;
+    }
     const highest = after.length > 0 ? after[after.length - 1] : null;
     if (highest && highest.seq > seq) {
       // A key pruned while this post stood still: a later claim exists.
+      liveClaims.delete(liveKey(workerId, runId));
       await this._delete(key);
       return busy(highest);
     }
@@ -308,10 +344,47 @@ export class ChatRunClaims {
    */
   async end(chatId, runId, { reason = 'settled' } = {}) {
     if (!isClaimableChatId(chatId) || !runId) return false;
+    // Let go of first: should the mark not be written, a reader in this
+    // process still finds the claim ended (and writes the mark).
+    liveClaims.delete(liveKey(await this.workerId(), runId));
     const claims = await this.list(chatId);
     const own = claims.filter(claim => claim.data?.runId === runId);
     for (const claim of own) await this._markEnded(claim, { reason });
     return own.length > 0;
+  }
+
+  /**
+   * Point a claim this process holds at another run id: a turn that continues
+   * a paused run runs as that run, and a busy answer names the run that runs.
+   *
+   * @param {{chatId: string, key: string, runId: string}} claim - From {@link claim}
+   * @param {string} runId
+   * @returns {Promise<boolean>} Whether the claim was changed
+   */
+  async retarget(claim, runId) {
+    if (!claim?.key || !runId || claim.runId === runId) return false;
+    const workerId = await this.workerId();
+    const doc = await this.documents.get(CHAT_RUN_CLAIMS_NAMESPACE, claim.key);
+    if (!doc?.data || doc.data.ended || doc.data.runId !== claim.runId) return false;
+    liveClaims.add(liveKey(workerId, runId));
+    try {
+      await this.documents.put(
+        CHAT_RUN_CLAIMS_NAMESPACE,
+        claim.key,
+        { ...doc.data, runId },
+        {
+          ...(doc.etag ? { etag: doc.etag } : {}),
+          ...(doc.ownerId ? { ownerId: doc.ownerId } : {})
+        }
+      );
+    } catch (error) {
+      liveClaims.delete(liveKey(workerId, runId));
+      if (error instanceof EtagMismatchError) return false;
+      throw error;
+    }
+    liveClaims.delete(liveKey(workerId, claim.runId));
+    claim.runId = runId;
+    return true;
   }
 
   /**
@@ -321,6 +394,7 @@ export class ChatRunClaims {
    * @param {{key: string}} claim
    */
   async release(claim) {
+    if (claim?.runId) liveClaims.delete(liveKey(await this.workerId(), claim.runId));
     if (claim?.key) await this._delete(claim.key);
   }
 
@@ -356,6 +430,18 @@ export class ChatRunClaims {
         // Somebody else wrote the mark (or the claim went): read again.
         if (!(error instanceof EtagMismatchError)) throw error;
       }
+    }
+  }
+
+  async _markEndedQuietly(claim, options) {
+    try {
+      await this._markEnded(claim, options);
+    } catch (error) {
+      logger.warn('The run claim of a chat could not be ended', {
+        component: COMPONENT,
+        chatId: claim.data?.chatId,
+        error: error.code || error.message
+      });
     }
   }
 

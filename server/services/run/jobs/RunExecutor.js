@@ -148,6 +148,9 @@ export class RunExecutor {
    *   a submit at `submit.afterReserve` and a claim at `claim.afterEntry` and `claim.afterSlot`
    * @param {number} [options.sweepMs]
    * @param {number} [options.shutdownGraceMs]
+   * @param {number} [options.submitterGraceMs] - {@link SUBMITTER_GRACE_MS}
+   * @param {{setTimeout: Function, clearTimeout: Function}} [options.timers] - The timer of the
+   *   pump due when a submitter's grace ends; tests fire it themselves
    */
   constructor({
     store,
@@ -164,7 +167,9 @@ export class RunExecutor {
     bus = { publish, subscribe, request },
     pause,
     sweepMs = SWEEP_MS,
-    shutdownGraceMs = SHUTDOWN_GRACE_MS
+    shutdownGraceMs = SHUTDOWN_GRACE_MS,
+    submitterGraceMs = SUBMITTER_GRACE_MS,
+    timers = { setTimeout, clearTimeout }
   } = {}) {
     this.store = store || getJobStore();
     this.admission = admission || getAdmission();
@@ -181,6 +186,8 @@ export class RunExecutor {
     this._pause = typeof pause === 'function' ? pause : null;
     this.sweepMs = sweepMs;
     this.shutdownGraceMs = shutdownGraceMs;
+    this.submitterGraceMs = submitterGraceMs;
+    this._timers = timers;
     /** runId → the claim in flight */
     this._claiming = new Map();
     /** runId → what this process holds */
@@ -196,6 +203,11 @@ export class RunExecutor {
     this._unsubscribe = [];
     this._sweeping = null;
     this._pumping = null;
+    /** Run ids the submitter in this process gave up on: no grace for them here. */
+    this._released = new Set();
+    /** The pump that runs when the grace of a skipped entry ends. */
+    this._graceTimer = null;
+    this._graceDueAt = null;
   }
 
   async _stall(point, info) {
@@ -656,6 +668,23 @@ export class RunExecutor {
   }
 
   /** Claim what is queued, oldest first (after a run ended, and at the sweep). */
+  /** A pump when the grace of a skipped entry ends (one timer, the earliest). */
+  _pumpAt(at) {
+    if (this._stopping) return;
+    if (this._graceTimer && this._graceDueAt !== null && this._graceDueAt <= at) return;
+    if (this._graceTimer) this._timers.clearTimeout(this._graceTimer);
+    this._graceDueAt = at;
+    this._graceTimer = this._timers.setTimeout(
+      () => {
+        this._graceTimer = null;
+        this._graceDueAt = null;
+        if (!this._stopping) void this._pumpSoon();
+      },
+      Math.max(0, at - this.now()) + 1
+    );
+    this._graceTimer.unref?.();
+  }
+
   _pumpSoon() {
     if (this._pumping) return this._pumping;
     this._pumping = new Promise(resolve => {
@@ -697,21 +726,49 @@ export class RunExecutor {
     }
   }
 
+  /**
+   * The submitter in this process could not claim a run a person waits for
+   * (its pool was full): the queue takes it at the next free place here,
+   * without the submitter's grace. Other processes take it once the grace
+   * ended (a pump is due then).
+   *
+   * @param {string} runId
+   */
+  releaseToQueue(runId) {
+    if (typeof runId === 'string' && runId) this._released.add(runId);
+  }
+
   async _pump(snapshot) {
     if (this._stopping) return;
     const { quotas } = snapshot || (await this.admission.snapshot());
     const queued = [];
     const now = this.now();
+    const seen = new Set();
+    let graceEndsAt = null;
     for (const quota of quotas) {
       for (const entry of quota.entries) {
         if (entry.state !== 'queued') continue;
+        seen.add(entry.runId);
         // A run a person waits for is the submitter's for a moment (it pokes
-        // it at once); the queue takes it after that.
-        if (entry.pool === 'interactive' && !entry.claimEpoch && withinGrace(entry, now)) continue;
+        // it at once); the queue takes it after that, or at once when the
+        // submitter here gave it up.
+        const graced =
+          entry.pool === 'interactive' &&
+          !entry.claimEpoch &&
+          !this._released.has(entry.runId) &&
+          withinGrace(entry, now, this.submitterGraceMs);
+        if (graced) {
+          const endsAt = graceEndOf(entry, this.submitterGraceMs);
+          graceEndsAt = graceEndsAt === null ? endsAt : Math.min(graceEndsAt, endsAt);
+          continue;
+        }
         queued.push(entry);
       }
     }
-    queued.sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
+    // Only runs that still wait keep their mark.
+    for (const runId of this._released) if (!seen.has(runId)) this._released.delete(runId);
+    if (graceEndsAt !== null) this._pumpAt(graceEndsAt);
+    queued.sort(byQueuedAt);
     for (const entry of queued) {
       if (this._stopping) return;
       await this.poke(entry.runId);
@@ -1080,6 +1137,8 @@ export class RunExecutor {
     this._stopping = true;
     if (this._timer) clearInterval(this._timer);
     this._timer = null;
+    if (this._graceTimer) this._timers.clearTimeout(this._graceTimer);
+    this._graceTimer = null;
     for (const off of this._unsubscribe.splice(0)) off?.();
     let timer;
     const grace = new Promise(resolve => {
@@ -1130,9 +1189,19 @@ export class RunExecutor {
 }
 
 /** Whether a queued entry is still within the submitter's grace. */
-function withinGrace(entry, now) {
+function withinGrace(entry, now, graceMs) {
   const queuedAt = Date.parse(entry.queuedAt || '');
-  return Number.isFinite(queuedAt) && now - queuedAt < SUBMITTER_GRACE_MS;
+  return Number.isFinite(queuedAt) && now - queuedAt < graceMs;
+}
+
+/** When the submitter's grace of a queued entry ends. */
+function graceEndOf(entry, graceMs) {
+  return Date.parse(entry.queuedAt || '') + graceMs;
+}
+
+/** Oldest queued first (ISO times compare as strings). */
+function byQueuedAt(a, b) {
+  return String(a.queuedAt).localeCompare(String(b.queuedAt));
 }
 
 function queueFull() {

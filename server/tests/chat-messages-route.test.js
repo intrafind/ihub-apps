@@ -15,8 +15,13 @@
  * - a second message while it runs answers 409 `CHAT_BUSY` as problem+json;
  * - `text/event-stream` streams the turn, with the turn's run on the first frame;
  * - the app chat POST keeps its contract: its second message stops the running
- *   turn and runs after it, and its JSON answer comes at the end;
- * - another user's chat is not found, and a guest's turn stores no job.
+ *   turn (switch off: in the process, as in v5.7.2, without a claim; switch on:
+ *   through the claim, then it runs after it), and its JSON answer comes at the end;
+ * - with the switch off the new route sees an app chat POST's turn of this
+ *   process and answers `CHAT_BUSY`;
+ * - another user's chat, and an admin's post into it, are not found; a guest's
+ *   turn stores no job;
+ * - a refused admission answers 429 `RUN_QUEUE_FULL` as problem+json.
  */
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -41,6 +46,8 @@ const { RunExecutor, setRunExecutorForTests } = await import('../services/run/jo
 const { CHAT_RUN_CLAIMS_NAMESPACE, ChatRunClaims, setChatRunClaimsForTests } =
   await import('../services/chat/chatRunClaim.js');
 const { setGuestId } = await import('../services/chat/chatOwner.js');
+const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+const { ServiceError } = await import('../utils/ServiceError.js');
 
 const KEY = '9d'.repeat(32);
 
@@ -52,6 +59,13 @@ const permissions = () => ({
 });
 const ADA = { id: 'ada', name: 'Ada', groups: ['users'], permissions: permissions() };
 const BOB = { id: 'bob', name: 'Bob', groups: ['users'], permissions: permissions() };
+const ROOT = {
+  id: 'root',
+  name: 'Root',
+  groups: ['admins', 'users'],
+  isAdmin: true,
+  permissions: permissions()
+};
 
 let baseDir;
 let server;
@@ -82,6 +96,8 @@ async function playTurn(params) {
   const { chatId, runId } = params;
   const controller = new AbortController();
   controller.startedAt = Date.now();
+  // A newer turn of the chat supersedes the one in flight, as `ChatHost._register` does.
+  activeRequests.get(chatId)?.abort();
   activeRequests.set(chatId, controller);
   const stream = new RunStreamEmitter({ streamId: chatId, runId });
   bindStreamRun(chatId, runId, stream);
@@ -198,6 +214,12 @@ async function claimsOf(chatId) {
     limit: 1000
   });
   return page.items.map(item => item.data);
+}
+
+/** The user messages stored in a chat, by content. */
+async function storedQuestions(chatId) {
+  const { messages } = await getChatRepository().getMessages(chatId);
+  return messages.filter(message => message.role === 'user').map(message => message.content);
 }
 
 let originalPrepare;
@@ -317,6 +339,9 @@ describe.each([
       code: 'CHAT_BUSY',
       details: { runId }
     });
+    // The refused message was not stored (a stored run stores its question
+    // before it runs; the stubbed in-memory turn stores none).
+    expect(await storedQuestions(chatId)).toEqual(chatJobs ? ['e2e-hang:k'] : []);
 
     release();
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
@@ -324,6 +349,8 @@ describe.each([
     const jobs = await jobsOf(chatId);
     if (chatJobs) {
       expect(jobs.map(job => job.key)).toEqual([runId]);
+      // The claim ends with the turn; the job's end is written right after it.
+      await executor.idle();
       expect((await executor.store.read(runId)).state).toBe('done');
     } else {
       expect(jobs).toEqual([]);
@@ -362,24 +389,73 @@ describe.each([
     expect(turn.calls).toHaveLength(2);
     const jobs = await jobsOf(chatId);
     expect(jobs).toHaveLength(chatJobs ? 2 : 0);
+    // Switch off: the v5.7.2 path, which takes no claim.
+    if (!chatJobs) expect(await claimsOf(chatId)).toEqual([]);
   });
 
-  test("another user's chat is not found, and a bad body is refused", async () => {
+  test("another user's chat is not found, nor is an admin's post into it; a bad body is refused", async () => {
     const chatId = newChat();
     const release = holdNext();
     expect((await send(chatId, 'mine')).status).toBe(202);
     await waitFor(() => turn.calls.length === 1, 'the turn');
-    caller = BOB;
-    const foreign = await send(chatId, 'yours');
-    expect(foreign.status).toBe(404);
-    // Nor does the app chat POST of somebody else stop the running turn.
-    expect((await appPost(chatId, 'stop it')).status).toBe(404);
+    // The stubbed turn stores nothing: the chat Ada's turn opened, as a real turn stores it.
+    const owner = (await documents.list(CHAT_RUN_CLAIMS_NAMESPACE, { prefix: `${chatId}__` }))
+      .items[0].ownerId;
+    await getChatRepository().ensureChat({ chatId, ownerId: owner, appId: 'chat' });
+    for (const who of [BOB, ROOT]) {
+      caller = who;
+      const foreign = await send(chatId, 'yours');
+      expect(foreign.status).toBe(404);
+      expect(foreign.headers['content-type']).toMatch(/application\/problem\+json/);
+      // Nor does the app chat POST of somebody else stop the running turn.
+      expect((await appPost(chatId, 'stop it')).status).toBe(404);
+      // An answer to an approval of the chat is refused the same way.
+      const answer = await send(chatId, '', {
+        message: {
+          role: 'user',
+          content: '',
+          messageId: 'msg-a',
+          approvalResponse: { interactionId: 'appr-1', decision: 'approve' }
+        }
+      });
+      expect(answer.status).toBe(404);
+    }
     expect(turn.aborted).toEqual([]);
+    expect(turn.calls).toHaveLength(1);
     caller = ADA;
     const bad = await request('POST', `/api/chats/${newChat()}/messages`, { appId: 'chat' });
     expect(bad.status).toBe(400);
     expect(JSON.parse(bad.text).code).toBe('VALIDATION_FAILED');
     release();
+  });
+
+  test('a refused admission answers 429 RUN_QUEUE_FULL as problem+json; the next post is admitted', async () => {
+    const chatId = newChat();
+    const submit = executor.submit;
+    executor.submit = async () => {
+      throw new ServiceError('RUN_QUEUE_FULL', 'Too many runs', { status: 429 });
+    };
+    let refused;
+    try {
+      refused = await send(chatId, 'queued');
+    } finally {
+      executor.submit = submit;
+    }
+    if (chatJobs) {
+      expect(refused.status).toBe(429);
+      expect(refused.headers['content-type']).toMatch(/application\/problem\+json/);
+      expect(JSON.parse(refused.text)).toMatchObject({ status: 429, code: 'RUN_QUEUE_FULL' });
+      expect(await storedQuestions(chatId)).toEqual([]);
+      // The new chat keeps no claim of the refused post.
+      expect(await claimsOf(chatId)).toEqual([]);
+    } else {
+      // An in-memory turn is never admitted, so it is never refused.
+      expect(refused.status).toBe(202);
+      await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+    }
+    const next = await send(chatId, 'again');
+    expect(next.status).toBe(202);
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 
   test('a guest gets its turn, and no stored job', async () => {
@@ -397,5 +473,61 @@ describe.each([
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
     expect(turn.calls).toHaveLength(1);
     expect(await jobsOf(chatId)).toEqual([]);
+  });
+});
+
+describe('with platform.runs.chatJobs off', () => {
+  beforeEach(() => setPlatform({ chatJobs: false }));
+
+  test("the new route answers CHAT_BUSY while an app chat POST's turn of this process runs", async () => {
+    const chatId = newChat();
+    const release = holdNext();
+    const first = appPost(chatId, 'first');
+    await waitFor(() => turn.calls.length === 1, 'the app chat turn');
+    const busy = await send(chatId, 'second');
+    expect(busy.status).toBe(409);
+    expect(JSON.parse(busy.text).code).toBe('CHAT_BUSY');
+    expect(turn.aborted).toEqual([]);
+    // It keeps no claim either.
+    expect(await claimsOf(chatId)).toEqual([]);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await send(chatId, 'third')).status).toBe(202);
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+});
+
+describe('with platform.runs.chatJobs on', () => {
+  beforeEach(() => setPlatform({ chatJobs: true }));
+
+  test('a queued turn is busy, and Stop ends it (CHAT_BUSY tells the person to stop it)', async () => {
+    const chatId = newChat();
+    // No place is free for the turn: the submitter's claim is refused, the run waits.
+    const poke = executor.poke;
+    executor.poke = async () => ({ ok: false, code: 'POOL_FULL' });
+    let accepted;
+    try {
+      accepted = await send(chatId, 'waits');
+    } finally {
+      executor.poke = poke;
+    }
+    expect(accepted.status).toBe(202);
+    const { runId } = JSON.parse(accepted.text);
+    expect((await executor.store.read(runId)).state).toBe('queued');
+    const busy = await send(chatId, 'again');
+    expect(busy.status).toBe(409);
+    expect(JSON.parse(busy.text).detail).toMatch(/stop it/);
+
+    const stop = await request('POST', `/api/apps/chat/chat/${chatId}/stop`, {});
+    expect(stop.status).toBe(204);
+    expect((await executor.store.read(runId)).state).toBe('cancelled');
+    expect(turn.calls).toHaveLength(0);
+    // The question got the answer that says it was stopped.
+    const { messages } = await getChatRepository().getMessages(chatId);
+    expect(messages.map(message => message.role)).toEqual(['user', 'assistant']);
+    expect(messages[1].error?.code).toBe('CANCELLED');
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+    expect((await send(chatId, 'next')).status).toBe(202);
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 });

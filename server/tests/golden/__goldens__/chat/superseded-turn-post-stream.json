@@ -26,7 +26,7 @@
           "kind": "superseded",
           "message": "Replaced by a newer message in the same chat",
           "origin": {
-            "via": "POST /api/apps/:appId/chat/:chatId",
+            "via": "ChatService.runTurn",
             "worker": "<volatile>"
           },
           "related": {
@@ -387,35 +387,6 @@
               },
               "runId": "chat-<id:2>",
               "type": "run/started"
-            },
-            {
-              "data": {
-                "cause": {
-                  "actor": {
-                    "type": "system"
-                  },
-                  "at": "<ts>",
-                  "kind": "superseded",
-                  "message": "Replaced by a newer message in the same chat",
-                  "origin": {
-                    "via": "POST /api/apps/:appId/chat/:chatId",
-                    "worker": "<volatile>"
-                  },
-                  "related": {
-                    "runId": "chat-<id:3>"
-                  }
-                },
-                "finishReason": "connection_closed",
-                "status": "aborted",
-                "usage": {
-                  "completionTokens": 0,
-                  "promptTokens": 0,
-                  "source": "estimate",
-                  "totalTokens": 0
-                }
-              },
-              "runId": "chat-<id:2>",
-              "type": "run/ended"
             }
           ]
         }
@@ -929,48 +900,6 @@
     },
     {
       "data": {
-        "code": "ABORTED",
-        "message": "The model call was stopped",
-        "providerCode": "ABORTED",
-        "recoverable": false,
-        "status": null,
-        "step": 1
-      },
-      "runId": "chat-<id:2>",
-      "type": "error"
-    },
-    {
-      "data": {
-        "cause": {
-          "actor": {
-            "type": "system"
-          },
-          "at": "<ts>",
-          "kind": "superseded",
-          "message": "Replaced by a newer message in the same chat",
-          "origin": {
-            "via": "POST /api/apps/:appId/chat/:chatId",
-            "worker": "<volatile>"
-          },
-          "related": {
-            "runId": "chat-<id:3>"
-          }
-        },
-        "durationMs": "<ms>",
-        "finishReason": "connection_closed",
-        "status": "aborted",
-        "usage": {
-          "completionTokens": 0,
-          "promptTokens": 0,
-          "source": "estimate",
-          "totalTokens": 0
-        }
-      },
-      "runId": "chat-<id:2>",
-      "type": "run/end"
-    },
-    {
-      "data": {
         "kind": "chat",
         "language": "en",
         "model": "golden-model",
@@ -998,6 +927,48 @@
       },
       "runId": "chat-<id:3>",
       "type": "message/user"
+    },
+    {
+      "data": {
+        "code": "ABORTED",
+        "message": "The model call was stopped",
+        "providerCode": "ABORTED",
+        "recoverable": false,
+        "status": null,
+        "step": 1
+      },
+      "runId": "chat-<id:2>",
+      "type": "error"
+    },
+    {
+      "data": {
+        "cause": {
+          "actor": {
+            "type": "system"
+          },
+          "at": "<ts>",
+          "kind": "superseded",
+          "message": "Replaced by a newer message in the same chat",
+          "origin": {
+            "via": "ChatService.runTurn",
+            "worker": "<volatile>"
+          },
+          "related": {
+            "runId": "chat-<id:3>"
+          }
+        },
+        "durationMs": "<ms>",
+        "finishReason": "connection_closed",
+        "status": "aborted",
+        "usage": {
+          "completionTokens": 0,
+          "promptTokens": 0,
+          "source": "estimate",
+          "totalTokens": 0
+        }
+      },
+      "runId": "chat-<id:2>",
+      "type": "run/end"
     },
     {
       "data": {
@@ -1578,7 +1549,7 @@
             "kind": "superseded",
             "message": "Replaced by a newer message in the same chat",
             "origin": {
-              "via": "POST /api/apps/:appId/chat/:chatId",
+              "via": "ChatService.runTurn",
               "worker": "<volatile>"
             },
             "related": {

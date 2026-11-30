@@ -36,7 +36,11 @@ import { aiAcknowledgementRequired } from '../../middleware/aiAcknowledgementReq
 
 import ChatService from '../../services/chat/ChatService.js';
 import { principalRefOf, refusalError } from '../../services/chat/chatTurnStart.js';
-import { configureChatTurnJobs, startChatTurn } from '../../services/chat/chatTurnJob.js';
+import {
+  configureChatTurnJobs,
+  startChatTurn,
+  stopChatJob
+} from '../../services/chat/chatTurnJob.js';
 import { authorizeChat } from '../../services/chat/chatAccess.js';
 import { emitFailedRun } from '../../services/chat/failedRun.js';
 import validate from '../../validators/validate.js';
@@ -819,7 +823,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *       200:
    *         description: >-
    *           The turn ran. JSON: its answer was streamed over the chat's SSE connection.
-   *           `text/event-stream` (when asked for): the turn's frames.
+   *           `text/event-stream` (when asked for): the turn's frames. With
+   *           `platform.runs.chatJobs` on, a stored run that this server process could not take
+   *           at once (no place is free, or another process took it) is answered with JSON
+   *           `{ status: 'streaming', chatId }` at once, also to `text/event-stream`; its
+   *           frames come over the chat's SSE connection.
    *         content:
    *           text/event-stream:
    *             schema:
@@ -890,9 +898,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *                   type: string
    *       409:
    *         description: >-
-   *           `CHAT_BUSY` — the answer this message stops did not end within 15
-   *           seconds (a chat has one run at a time; a second message stops the
-   *           running one and then starts).
+   *           `CHAT_BUSY` — only when `platform.runs.chatJobs` is on: the answer this
+   *           message stops did not end within 15 seconds, or another message took the
+   *           chat meanwhile (a chat has one run at a time; a second message stops the
+   *           running one and then starts). With the switch off a second message stops
+   *           the running answer and starts at once, as before.
    *       429:
    *         description: >-
    *           `RUN_QUEUE_FULL` — the caller has as many runs waiting and running as
@@ -1027,7 +1037,12 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // stop. It no longer is: a persisted turn keeps running after its client
       // is gone, and that is exactly the turn a user needs to be able to stop.
       // Anything in flight for this chat, anywhere in the cluster, qualifies.
-      if (!hasChatClient(chatId) && !isChatDurable(chatId) && !hasActiveChatRequest(chatId)) {
+      const inFlight =
+        hasChatClient(chatId) || isChatDurable(chatId) || hasActiveChatRequest(chatId);
+      // A stored chat turn that waits for its place (`platform.runs.chatJobs`)
+      // has none of these yet: its run is stopped through the chat's run claim.
+      const jobStopped = inFlight ? false : await stopChatJob(chatId, { code: 'CANCELLED' });
+      if (!inFlight && !jobStopped) {
         throw new ServiceError('NOT_FOUND', 'Chat session not found');
       }
 
@@ -1104,7 +1119,7 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // mark alone, and a mark can outlive the thing it marks by the width of
       // this handler — answering `success: true` there would tell the user a
       // turn was stopped when nothing was found to stop.
-      if (!aborted && !workflowCancelled && !closed) {
+      if (!aborted && !workflowCancelled && !closed && !jobStopped) {
         logger.info('Chat stop found nothing in flight', { component: 'sessionRoutes', chatId });
         throw new ServiceError('NOT_FOUND', 'Chat session not found');
       }

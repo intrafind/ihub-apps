@@ -12,11 +12,13 @@
  *   PATCH  /api/chats/:chatId    { title }       rename a chat
  *   PATCH  /api/chats/:chatId    { temporary: false }  keep a temporary chat
  *   DELETE /api/chats/:chatId                    erase a chat, its transcript and its runs
- *   POST   /api/chats/:chatId/messages           send a message; the turn runs as a job
+ *   POST   /api/chats/:chatId/messages           send a message and start its turn
  *
- * The turns themselves are written by `services/chat/chatMaterializer.js` off
- * the chat request path; nothing here creates or appends to a chat. This
- * router only lists, reads, renames and erases what that path stored.
+ * The turns themselves are written by `services/chat/chatMaterializer.js`.
+ * This router lists, reads, renames and erases what that path stored, and
+ * starts a turn (`POST /api/chats/:chatId/messages`, through
+ * `services/chat/chatTurnJob.js`): that claims the chat, and the turn stores
+ * its question and answer through the materializer, as the app chat POST does.
  *
  * Every chat is stored, but not every chat is kept: a **temporary** chat
  * (incognito, an anonymous visitor's, any chat on an installation without
@@ -1029,15 +1031,20 @@ export default function registerChatRoutes(app, deps = {}) {
    *   post:
    *     summary: Send a message to a chat
    *     description: |
-   *       Sends one new message to a chat and starts its turn (#3777, #2712). The turn runs
-   *       as a job: with `platform.runs.chatJobs` on, the turn of a kept chat is a stored
-   *       job that outlives this request; otherwise (and always for a temporary, guest or
-   *       anonymous chat) it runs in the process that took the request. The route exists
-   *       in both positions of the switch.
+   *       Sends one new message to a chat and starts its turn (#3777, #2712). With
+   *       `platform.runs.chatJobs` on, the turn of a kept chat is a stored run that outlives
+   *       this request; otherwise (and always for a temporary, guest or anonymous chat) it is
+   *       an in-memory run of the server process that took the request. The route exists in
+   *       both positions of the switch.
    *
-   *       A chat has one run at a time: a message while an answer is still being written
-   *       answers `409 CHAT_BUSY`. The app chat POST (`/apps/{appId}/chat/{chatId}`) keeps
-   *       its contract instead: it stops the running answer and then starts its turn.
+   *       A chat has one run at a time: a message while an answer is still being written, or
+   *       while a stored run waits for its place, answers `409 CHAT_BUSY`. The app chat POST
+   *       (`/apps/{appId}/chat/{chatId}`) keeps its contract instead: it stops the running
+   *       answer and starts its turn.
+   *
+   *       With `Accept: text/event-stream` a stored run that this server process could not
+   *       take at once (no place is free, or another process took it) is answered with the
+   *       202 JSON body as well; its frames come over the chat's stream.
    *     tags:
    *       - Chat
    *     security:
@@ -1102,8 +1109,9 @@ export default function registerChatRoutes(app, deps = {}) {
    *                   type: string
    *       200:
    *         description: >-
-   *           `text/event-stream` (when asked for): the turn's frames (see
-   *           docs/streaming-events.md). JSON: the message mentioned a workflow, which took it.
+   *           `text/event-stream` (when asked for and the turn runs in this server process):
+   *           the turn's frames (see docs/streaming-events.md). JSON: the message mentioned a
+   *           workflow, which took it.
    *       400:
    *         description: Invalid body (`VALIDATION_FAILED`) or message (`BAD_REQUEST`)
    *       401:
@@ -1121,6 +1129,7 @@ export default function registerChatRoutes(app, deps = {}) {
    *       429:
    *         description: >-
    *           `RUN_QUEUE_FULL`: the caller has as many runs waiting and running as allowed
+   *           (only when `platform.runs.chatJobs` is on, for a stored run)
    *       503:
    *         description: '`CHAT_STORAGE_UNAVAILABLE`: chats cannot be stored right now'
    */

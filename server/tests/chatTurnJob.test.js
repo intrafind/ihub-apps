@@ -38,6 +38,7 @@ import {
 import {
   CHAT_RUN_CLAIMS_NAMESPACE,
   ChatRunClaims,
+  getChatRunClaims,
   setChatRunClaimsForTests
 } from '../services/chat/chatRunClaim.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
@@ -67,12 +68,22 @@ const MODEL = {
   default: true
 };
 
+/** A second model, chosen by the turn: a rebuild that lost the choice would ask the first. */
+const OTHER_MODEL = {
+  ...MODEL,
+  id: 'golden-model-2',
+  modelId: 'gpt-golden-2',
+  default: false
+};
+
 const DESK = {
   id: 'desk',
   name: { en: 'Desk' },
   description: { en: 'Answers questions about records' },
   system: { en: 'You answer questions about records.', de: 'Sie beantworten Fragen zu Akten.' },
   integrations: { lookup: {} },
+  // The app's prompt template: the browser sends it on the message (`promptTemplate`).
+  prompt: { en: 'About {{topic}}: {{content}}', de: 'Zum Thema {{topic}}: {{content}}' },
   preferredModel: MODEL.id,
   enabled: true
 };
@@ -117,7 +128,7 @@ before(async () => {
   env = await startGoldenEnv({
     features: { chatPersistence: true },
     platform: { chats: { enabled: true }, auth: {}, globalPromptVariables: { context: '' } },
-    models: [MODEL],
+    models: [MODEL, OTHER_MODEL],
     apps: [DESK],
     groups: {
       groups: {
@@ -260,17 +271,18 @@ async function claimsOf(chatId) {
   return page.items;
 }
 
+const byName = (a, b) => a.localeCompare(b);
+
 /**
- * The parts of a model request that say what the model was asked. The id of a
- * stored file differs between two chats and is the only thing normalised.
+ * The whole model request: what the model was asked, with which model, tools,
+ * output format and limits. The id of a stored file differs between two chats
+ * and is the only thing normalised; the tools are compared by name.
  */
 function asked(request) {
-  const { messages, tools, model, ...rest } = request.body;
+  const { tools, ...rest } = request.body;
   return {
-    messages: JSON.parse(JSON.stringify(messages).replace(/file_[0-9a-f]{24}/g, 'file_ID')),
-    tools: (tools || []).map(tool => tool.function?.name ?? tool.name).sort(),
-    model,
-    temperature: rest.temperature ?? null
+    ...JSON.parse(JSON.stringify(rest).replace(/file_[0-9a-f]{24}/g, 'file_ID')),
+    tools: (tools || []).map(tool => tool.function?.name ?? tool.name).sort(byName)
   };
 }
 
@@ -286,13 +298,18 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
     style: 'concise',
     language: 'de',
     clientTimezone: 'Europe/Berlin',
-    toolApprovalCapable: true
+    toolApprovalCapable: true,
+    modelId: OTHER_MODEL.id,
+    outputFormat: 'json'
   };
   const withUpload = () => ({
     role: 'user',
     content: 'What does the agreement say?',
     messageId: 'msg-1',
-    fileData: { ...UPLOAD }
+    fileData: { ...UPLOAD },
+    // As the browser sends it: the app's prompt template and its variables.
+    promptTemplate: DESK.prompt,
+    variables: { topic: 'payments' }
   });
 
   // The first start: the switch off, an in-memory job of this process.
@@ -323,6 +340,10 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
   const sent = JSON.stringify(rebuilt.messages);
   assert.match(sent, /Payment terms are net 30 days/);
   assert.match(sent, /Sie beantworten Fragen zu Akten/);
+  // The app's prompt template around the message, the chosen model and the output format.
+  assert.match(sent, /Zum Thema payments: /);
+  assert.equal(rebuilt.model, OTHER_MODEL.modelId);
+  assert.ok(rebuilt.response_format, 'the output format reached the request');
   assert.equal((await getChatRepository().getChat(request.chatId)).settings.style, 'concise');
 
   // The question is stored once, with the snapshot; the answer follows it.
@@ -335,12 +356,16 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
   assert.equal(messages[0].runId, second.runId);
   assert.deepEqual(messages[0].turn, {
     v: 1,
+    modelId: OTHER_MODEL.id,
     style: 'concise',
+    outputFormat: 'json',
     language: 'de',
     clientTimezone: 'Europe/Berlin',
     toolApprovalCapable: true,
     integrationIds: ['lookup'],
-    fileIds: [messages[0].attachments[0].id]
+    fileIds: [messages[0].attachments[0].id],
+    promptTemplate: 'app',
+    variables: true
   });
   // The job ended, and so did the chat's claim.
   const [job] = await jobsOf(request.chatId);
@@ -350,6 +375,7 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
     appId: 'desk',
     chatId: request.chatId,
     messageId: 'msg-1',
+    modelId: OTHER_MODEL.id,
     integrationIds: ['lookup']
   });
   assert.equal((await executor.store.read(second.runId)).state, 'done');
@@ -369,20 +395,37 @@ test('the turn request of a stored question names the stored files and leaves th
       clientMessageId: 'x1',
       turn: {
         v: 1,
+        modelId: 'golden-model-2',
+        outputFormat: 'json',
         language: 'de',
         fileIds: ['file_1'],
-        integrationIds: ['lookup', 'gone']
+        integrationIds: ['lookup', 'gone'],
+        promptTemplate: 'app'
       }
     },
     chat: { settings: { integrationScopes: { lookup: 'contracts', other: 'x' } } },
-    user
+    user,
+    app: DESK
   });
   assert.equal(request.storedQuestion.id, 'm1');
   assert.deepEqual(request.message.fileIds, ['file_1']);
   assert.deepEqual(request.integrationScopes, { lookup: 'contracts' });
   assert.equal(request.language, 'de');
+  assert.equal(request.modelId, 'golden-model-2');
+  assert.equal(request.outputFormat, 'json');
+  // The template is the app's configuration, read again: never stored on the question.
+  assert.deepEqual(request.message.promptTemplate, DESK.prompt);
   assert.equal(request.style, undefined);
   assert.equal(request.replaceFromMessageId, undefined);
+  // A question without the marker gets no template.
+  const plain = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: { id: 'm2', role: 'user', content: 'Hi', turn: { v: 1 } },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.equal(plain.message.promptTemplate, undefined);
 });
 
 test('no token, key or message text is in the snapshot or in the job record', async t => {
@@ -434,12 +477,12 @@ test('no token, key or message text is in the snapshot or in the job record', as
     }
     // The snapshot carries nothing it is not meant to.
     assert.deepEqual(
-      Object.keys(question.turn).sort(),
+      Object.keys(question.turn).sort(byName),
       Object.keys(turnSnapshotOf({ requestOptions: {}, persistence: {} }))
-        .concat(['integrationIds', 'fileIds', 'style', 'language', 'clientTimezone'])
+        .concat(['integrationIds', 'fileIds', 'style', 'language', 'clientTimezone', 'variables'])
         .filter((key, index, all) => all.indexOf(key) === index)
         .filter(key => key in question.turn)
-        .sort()
+        .sort(byName)
     );
   }
 });
@@ -487,6 +530,23 @@ test('the switch: off, the kill switch, a guest, a temporary chat and a program 
   assert.equal(
     inMemoryReason({ ...base, platform: on, app: { ...DESK, tools: ['workflow_review'] } }),
     'legacyWorkflow'
+  );
+  // The app's own prompt template is stored as a marker; any other template cannot be.
+  assert.equal(
+    inMemoryReason({
+      ...base,
+      platform: on,
+      request: { message: { promptTemplate: DESK.prompt } }
+    }),
+    null
+  );
+  assert.equal(
+    inMemoryReason({
+      ...base,
+      platform: on,
+      request: { message: { promptTemplate: { en: 'Something else: {{content}}' } } }
+    }),
+    'unstorable'
   );
 
   // The kill switch alone: the v5.7.2 path, no job, and the start says so.
@@ -552,10 +612,26 @@ test('a chat with a run is busy; its claim ends with the turn and goes with the 
   const started = await startChatTurn(request, ctx());
   // While the first turn holds the chat a second message is refused.
   await assert.rejects(
-    startChatTurn({ ...request, messageId: 'msg-2' }, ctx()),
+    startChatTurn(
+      {
+        ...request,
+        messageId: 'msg-2',
+        message: { role: 'user', content: 'Refused', messageId: 'msg-2' }
+      },
+      ctx()
+    ),
     error => error instanceof ServiceError && error.code === 'CHAT_BUSY'
   );
   await started.done;
+  // The refused message stored nothing: one question, one answer.
+  const stored = (await getChatRepository().getMessages(request.chatId)).messages;
+  assert.deepEqual(
+    stored.map(message => [message.role, message.content]),
+    [
+      ['user', 'What does the agreement say?'],
+      ['assistant', 'One.']
+    ]
+  );
   const next = await startChatTurn(
     {
       ...request,
@@ -596,7 +672,8 @@ test('a refused admission stores nothing, ends the claim, and the next post is a
   }
   const { messages } = await getChatRepository().getMessages(request.chatId);
   assert.deepEqual(messages, []);
-  assert.ok((await claimsOf(request.chatId))[0].data.ended);
+  // A new chat that stored nothing keeps no claim either: nothing would ever delete it.
+  assert.deepEqual(await claimsOf(request.chatId), []);
   const again = await startChatTurn(request, ctx());
   assert.equal((await again.done).status, 'ran');
 });
@@ -623,3 +700,189 @@ test('the job outcome of a turn outcome', () => {
     code: 'SUPERSEDED'
   });
 });
+
+/** A chat service whose turn holds until released, and does not stop when asked. */
+function deafChatService() {
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  const calls = [];
+  const service = Object.create(env.chatService);
+  service.runTurn = async params => {
+    calls.push(params.runId);
+    await held;
+    return { status: 'success', content: 'Deaf.', finishReason: 'stop' };
+  };
+  return { service, calls, release };
+}
+
+/** The owner id the chat's claims are filed under. */
+async function claimOwnerOf(chatId) {
+  return (await claimsOf(chatId))[0].ownerId;
+}
+
+test('20 posts to one chat at the same moment: one run, one question, 19 CHAT_BUSY', async t => {
+  script(t, [turn.text('Only one.')]);
+  setPlatform({ chatJobs: true });
+  const chatId = crypto.randomUUID();
+  const outcomes = await Promise.allSettled(
+    Array.from({ length: 20 }, (_, i) =>
+      startChatTurn(
+        turnRequest({
+          chatId,
+          messageId: `msg-${i}`,
+          message: { role: 'user', content: `Post ${i}`, messageId: `msg-${i}` }
+        }),
+        ctx()
+      )
+    )
+  );
+  const started = outcomes.filter(outcome => outcome.status === 'fulfilled');
+  assert.equal(started.length, 1);
+  assert.equal(
+    outcomes.filter(outcome => outcome.reason?.code === 'CHAT_BUSY').length,
+    19,
+    'every other post is busy'
+  );
+  await started[0].value.done;
+  const { messages } = await getChatRepository().getMessages(chatId);
+  assert.deepEqual(
+    messages.map(message => message.role),
+    ['user', 'assistant']
+  );
+  assert.equal((await jobsOf(chatId)).length, 1);
+  assert.equal((await claimsOf(chatId)).length, 1);
+});
+
+test('the app chat POST with chat jobs off takes no claim (the v5.7.2 path); the kill switch too', async t => {
+  script(t, [turn.text('Old route.'), turn.text('Kill switch.')]);
+  for (const runs of [{ chatJobs: false }, { chatOnRunService: false, chatJobs: true }]) {
+    setPlatform(runs);
+    const request = turnRequest();
+    const started = await startChatTurn(request, ctx({ supersede: true }));
+    assert.equal(started.stored, false);
+    assert.equal((await started.done).status, 'ran');
+    assert.deepEqual(await claimsOf(request.chatId), [], JSON.stringify(runs));
+    assert.deepEqual(await jobsOf(request.chatId), []);
+  }
+});
+
+test('a refused first post to a new chat leaves no claim behind', async () => {
+  setPlatform({ chatJobs: true });
+  const request = turnRequest({ integrationScopes: { lookup: 'not-yours' } });
+  const started = await startChatTurn(request, ctx());
+  assert.ok(started.refusal, 'the preparation refuses the turn');
+  assert.equal(await getChatRepository().getChat(request.chatId), null);
+  assert.deepEqual(await claimsOf(request.chatId), []);
+});
+
+test('the app chat POST answers CHAT_BUSY when the turn it stops does not end within the wait', async t => {
+  setPlatform({ chatJobs: true });
+  const deaf = deafChatService();
+  const request = turnRequest();
+  const first = await startChatTurn(request, ctx({ chatService: deaf.service }));
+  await waitUntil(() => deaf.calls.length === 1, 'the first turn');
+  const waitedFrom = Date.now();
+  await assert.rejects(
+    startChatTurn(
+      {
+        ...request,
+        messageId: 'msg-2',
+        message: { role: 'user', content: 'Instead', messageId: 'msg-2' }
+      },
+      ctx({ supersede: true, waitMs: 300 })
+    ),
+    error => error.code === 'CHAT_BUSY' && error.details?.runId === first.runId
+  );
+  assert.ok(Date.now() - waitedFrom >= 300, 'it waited for the turn it stopped');
+  deaf.release();
+  await first.done;
+  // One run only, and the refused message stored nothing.
+  assert.deepEqual(deaf.calls, [first.runId]);
+  assert.equal((await jobsOf(request.chatId)).length, 1);
+  const { messages } = await getChatRepository().getMessages(request.chatId);
+  assert.equal(messages.filter(message => message.role === 'user').length, 1);
+  t.after(() => deaf.release());
+});
+
+test('the app chat POST answers CHAT_BUSY when another post took the chat while it waited', async t => {
+  setPlatform({ chatJobs: true });
+  const deaf = deafChatService();
+  const request = turnRequest();
+  const first = await startChatTurn(request, ctx({ chatService: deaf.service }));
+  await waitUntil(() => deaf.calls.length === 1, 'the first turn');
+  const ownerId = await claimOwnerOf(request.chatId);
+  const claims = getChatRunClaims();
+  const state = claims.state;
+  let taken = null;
+  // The first poll that finds the stopped turn ended finds another post's claim first.
+  claims.state = async function (chatId) {
+    const found = await state.call(this, chatId);
+    if (found.busy || taken || chatId !== request.chatId) return found;
+    taken = await claims.claim({ chatId, runId: 'chat-other-post', ownerId, inMemory: true });
+    return state.call(this, chatId);
+  };
+  t.after(async () => {
+    claims.state = state;
+    await claims.end(request.chatId, 'chat-other-post');
+  });
+  const second = startChatTurn(
+    {
+      ...request,
+      messageId: 'msg-2',
+      message: { role: 'user', content: 'Instead', messageId: 'msg-2' }
+    },
+    ctx({ supersede: true, waitMs: 5000 })
+  );
+  await new Promise(resolve => setTimeout(resolve, 100));
+  deaf.release();
+  await first.done;
+  await assert.rejects(second, error => error.code === 'CHAT_BUSY');
+  assert.equal(taken?.ok, true);
+  assert.deepEqual(deaf.calls, [first.runId]);
+});
+
+test('a job stopped before its turn ran asks the model nothing', async t => {
+  script(t, []);
+  setPlatform({ chatJobs: true });
+  const request = turnRequest();
+  const repository = getChatRepository();
+  const getMessages = repository.getMessages;
+  let stoppedRun = null;
+  // The Stop comes while the job looks for its question (before its turn is prepared).
+  repository.getMessages = async function (chatId, ...rest) {
+    if (chatId === request.chatId && !stoppedRun) {
+      const { claim } = await getChatRunClaims().state(chatId);
+      const runId = claim?.data?.runId;
+      if (runId && (await executor.store.read(runId))?.state === 'running') {
+        stoppedRun = runId;
+        await executor.cancel(runId, { by: 'owner' });
+      }
+    }
+    return getMessages.call(this, chatId, ...rest);
+  };
+  t.after(() => {
+    repository.getMessages = getMessages;
+  });
+  const started = await startChatTurn(request, ctx({ lend: false }));
+  await executor.idle();
+  await env.settle();
+  assert.equal(stoppedRun, started.runId);
+  const job = await executor.store.read(started.runId);
+  assert.equal(job.state, 'cancelled');
+  const { messages } = await getMessages.call(repository, request.chatId);
+  assert.deepEqual(
+    messages.map(message => message.role),
+    ['user', 'assistant']
+  );
+  assert.equal(messages[1].error?.code ?? null, 'ABORTED');
+  assert.ok((await claimsOf(request.chatId))[0].data.ended);
+});
+
+async function waitUntil(probe, what) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (await probe()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}

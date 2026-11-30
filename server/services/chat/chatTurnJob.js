@@ -8,7 +8,9 @@
  *    (`chatRunClaim.js`): one run per chat. A chat that has a run answers
  *    `CHAT_BUSY` (409); the old route (`POST /api/apps/{appId}/chat/{chatId}`)
  *    keeps its contract instead: it stops the running turn, waits until its
- *    claim ended, and claims like a post.
+ *    claim ended, and claims like a post. With `platform.runs.chatJobs` off
+ *    (and so with the kill switch) the old route takes no claim at all: the
+ *    v5.7.2 path, where the newer turn supersedes in the process.
  * 2. **Prepare.** `prepareTurn` checks the turn and refuses it as before; a
  *    refusal ends the claim.
  * 3. **Run.** With `platform.runs.chatJobs` off, and always for a temporary,
@@ -40,12 +42,13 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import runLog, { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { isAnonymousUser } from '../loop/runIdentity.js';
-import { abortChatRequest, hasChatClient } from '../../sse.js';
-import { abortCause } from './abortCause.js';
+import { isDeepStrictEqual } from 'node:util';
+import { abortChatRequest, hasActiveChatRequest, hasChatClient } from '../../sse.js';
+import { abortCause, abortReason } from './abortCause.js';
 import { authorizeChat } from './chatAccess.js';
 import { resolveChatOwner } from './chatOwner.js';
 import { resolveChatStorage } from './chatPersistence.js';
-import { getChatRepository } from './ChatRepository.js';
+import { getChatRepository, normalizeChatVariables } from './ChatRepository.js';
 import { settleAssistantTurn, settleUserTurn } from './chatMaterializer.js';
 import { emitFailedRun } from './failedRun.js';
 import { INTERRUPTED_MESSAGE, RUN_INTERRUPTED } from './chatRecovery.js';
@@ -76,6 +79,18 @@ export const TURN_SNAPSHOT_VERSION = 1;
 
 /** How long the old route waits for the turn it stops before it answers `CHAT_BUSY`. */
 export const SUPERSEDE_WAIT_MS = 15_000;
+
+/**
+ * How often the old route stops the turn again while it waits: a turn still
+ * being prepared has nothing to stop yet, and is stopped once it registers.
+ */
+const SUPERSEDE_RESTOP_MS = 200;
+
+/** How often the old route looks whether the turn it stopped has ended. */
+const SUPERSEDE_POLL_MS = 50;
+
+/** The marker of a question that carried the app's own prompt template (`promptTemplate`). */
+export const APP_PROMPT_TEMPLATE = 'app';
 
 /** How long the host of a job waits for its question to be stored by the submitter. */
 const QUESTION_WAIT_MS = 5_000;
@@ -147,10 +162,19 @@ function compact(object) {
  * What the chat stores with the question (its settings, variables, projects)
  * is read from the chat when the turn is rebuilt.
  *
+ * Whether the message carried the app's prompt template is kept as a marker
+ * (`promptTemplate: 'app'`); the template itself is the app's configuration
+ * and is read from the app again when the turn is rebuilt. Whether it carried
+ * variables of its own is kept as `variables: true`; their values are the
+ * chat's, stored with the question.
+ *
  * @param {Object} turn - A prepared turn (`prepareTurn`)
+ * @param {Object} [options]
+ * @param {boolean} [options.appPromptTemplate] - The message carried the app's prompt template
+ * @param {boolean} [options.messageVariables] - The message carried variables
  * @returns {Object}
  */
-export function turnSnapshotOf(turn) {
+export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariables = false } = {}) {
   const options = turn.requestOptions || {};
   const fileIds = idsOf(
     (turn.persistence?.attachments || []).map(entry => entry?.id || entry?.fileId)
@@ -174,7 +198,9 @@ export function turnSnapshotOf(turn) {
       : undefined,
     documentIds: Array.isArray(options.documentIds) ? idsOf(options.documentIds) : undefined,
     voiceMode: options.voiceMode === true ? true : undefined,
-    bypassAppPrompts: options.bypassAppPrompts === true ? true : undefined
+    bypassAppPrompts: options.bypassAppPrompts === true ? true : undefined,
+    promptTemplate: appPromptTemplate ? APP_PROMPT_TEMPLATE : undefined,
+    variables: messageVariables ? true : undefined
   });
 }
 
@@ -189,9 +215,11 @@ export function turnSnapshotOf(turn) {
  * @param {Object} params.chat - The stored chat
  * @param {Object} params.user - The principal the turn runs as
  * @param {Object} [params.client] - What the request said about its connection
+ * @param {Object|null} [params.app] - The app the turn runs: a question that carried the
+ *   app's prompt template carries it again (`app.prompt`)
  * @returns {import('./chatTurnStart.js').TurnRequest}
  */
-export function turnRequestOfStored({ recipe, question, chat, user, client }) {
+export function turnRequestOfStored({ recipe, question, chat, user, client, app = null }) {
   const snapshot = question.turn || {};
   const integrationIds = Array.isArray(snapshot.integrationIds) ? snapshot.integrationIds : [];
   const storedScopes = chat?.settings?.integrationScopes || {};
@@ -209,7 +237,12 @@ export function turnRequestOfStored({ recipe, question, chat, user, client }) {
       role: 'user',
       content: typeof question.content === 'string' ? question.content : '',
       ...(question.clientMessageId ? { messageId: question.clientMessageId } : {}),
-      fileIds: Array.isArray(snapshot.fileIds) ? snapshot.fileIds : []
+      fileIds: Array.isArray(snapshot.fileIds) ? snapshot.fileIds : [],
+      ...(snapshot.promptTemplate === APP_PROMPT_TEMPLATE && app?.prompt
+        ? { promptTemplate: app.prompt }
+        : {}),
+      // The variables it carried are the chat's now, stored with it.
+      ...(snapshot.variables === true && chat?.variables ? { variables: chat.variables } : {})
     },
     storedQuestion: { id: question.id },
     modelId: snapshot.modelId,
@@ -275,8 +308,17 @@ export function inMemoryReason({ request, user, chat, app, platform, temporary }
     return 'unstorable';
   }
   if (request.mcpAppContext && Object.keys(request.mcpAppContext).length > 0) return 'unstorable';
+  // A prompt template is stored only as the marker that it was the app's own.
+  if (message.promptTemplate && app && !isAppPromptTemplate(message.promptTemplate, app)) {
+    return 'unstorable';
+  }
   if (offersLegacyWorkflow(app)) return 'legacyWorkflow';
   return null;
+}
+
+/** Whether a message's prompt template is the app's own (`app.prompt`, as the client sends it). */
+export function isAppPromptTemplate(promptTemplate, app) {
+  return Boolean(promptTemplate) && isDeepStrictEqual(promptTemplate, app?.prompt ?? null);
 }
 
 // ---------------------------------------------------------------------------
@@ -296,17 +338,22 @@ function sameOwner(holder, ownerId) {
   return !holder?.ownerId || String(holder.ownerId) === String(ownerId);
 }
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 /**
  * Stop the run a chat has (the old route's supersede). The cause names the run
- * that replaces it, as a supersede always did.
+ * that replaces it, as a supersede always did. The stored job of the holder is
+ * cancelled once (`cancelJob`); its turn, wherever it is, is stopped through
+ * the chat's request, which a turn still being prepared does not have yet, so
+ * the caller stops it again until it ended.
  */
-async function stopHolder(chatId, holder, runId) {
+async function stopHolder(chatId, holder, runId, { cancelJob }) {
   const cause = abortCause('superseded', {
     via: 'POST /api/apps/:appId/chat/:chatId',
     related: { runId }
   });
   abortChatRequest(chatId, cause, { before: Date.now() });
-  if (holder?.runId && !holder.inMemory) {
+  if (cancelJob && holder?.runId && !holder.inMemory) {
     const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
     await getRunExecutor()
       ?.cancel(holder.runId, { by: 'owner', code: 'SUPERSEDED' })
@@ -316,28 +363,58 @@ async function stopHolder(chatId, holder, runId) {
 
 /**
  * Claim the chat, and with `supersede` stop the run it has and wait for its
- * end first (`SUPERSEDE_WAIT_MS`).
+ * end first (`SUPERSEDE_WAIT_MS`). The holder is stopped again while the wait
+ * lasts; a claim another post took meanwhile is never stopped, and the post
+ * answers `CHAT_BUSY`.
  */
 async function claimChat(claims, params, { supersede, waitMs }) {
-  let claimed = await claims.claim(params);
+  const claimed = await claims.claim(params);
   // A chat somebody else holds (a new chat id they claimed first) is never stopped.
   if (claimed.ok || !supersede || !sameOwner(claimed.holder, params.ownerId)) return claimed;
-  await stopHolder(params.chatId, claimed.holder, params.runId);
+  const holder = claimed.holder;
   const until = Date.now() + waitMs;
+  let stoppedAt = null;
   while (Date.now() < until) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-    const { busy } = await claims.state(params.chatId);
-    if (busy) continue;
-    claimed = await claims.claim(params);
-    // Another post took the seq first: busy, as the plan of the old route says.
-    return claimed;
+    if (stoppedAt === null || Date.now() - stoppedAt >= SUPERSEDE_RESTOP_MS) {
+      await stopHolder(params.chatId, holder, params.runId, { cancelJob: stoppedAt === null });
+      stoppedAt = Date.now();
+    }
+    await sleep(SUPERSEDE_POLL_MS);
+    const { busy, claim } = await claims.state(params.chatId);
+    if (busy && claim?.seq === holder?.seq) continue;
+    // The holder ended: claim like a post. When another post took the chat
+    // first, that is busy, as the old route says.
+    return claims.claim(params);
   }
   return claimed;
+}
+
+/** Whether the chat has a stored document; when that cannot be read, it is taken as stored. */
+async function chatExists(chatId) {
+  try {
+    return Boolean(await getChatRepository().getChat(chatId));
+  } catch {
+    return true;
+  }
+}
+
+/** Prepare a turn that takes no run claim, and run it in memory (`runInMemory`). */
+async function startUnclaimed(request, ctx, prepareHost) {
+  const prepared = await prepareTurn(request, prepareHost);
+  if (prepared.refusal || prepared.answer) return prepared;
+  return runInMemory(prepared.turn, { ...ctx, runId: null, endClaim: null });
 }
 
 /**
  * Start a chat turn: claim the chat, prepare the turn, run it as an in-memory
  * or a stored job.
+ *
+ * The app chat POST (`supersede`) with `platform.runs.chatJobs` off, and so
+ * with the kill switch `chatOnRunService: false`, keeps the v5.7.2 path: it
+ * takes no claim, and a second message supersedes the running one in the
+ * process (`ChatHost._register`). So does a chat that cannot be claimed (no
+ * storage, an id the claims cannot key); there the new route answers
+ * `CHAT_BUSY` from the in-process check.
  *
  * @param {import('./chatTurnStart.js').TurnRequest} request
  * @param {Object} ctx
@@ -370,6 +447,10 @@ export async function startChatTurn(request, ctx) {
   } = ctx;
   const prepareHost = { user, getLocalizedError, settleClarifications, appMemoKey };
   const { chatId } = request;
+  const platform = configCache.getPlatform();
+  const runCtx = { ...ctx, sink };
+  // The app chat POST without stored chat jobs: the v5.7.2 path, no claim.
+  if (supersede && !chatJobs(platform)) return startUnclaimed(request, runCtx, prepareHost);
   const access = await authorizeChat(chatId, user, { intent: 'write' });
   // Not the caller's chat, or not a chat that can be claimed: the preparation
   // refuses it (or, for an id the claims cannot key, runs as before).
@@ -380,11 +461,10 @@ export async function startChatTurn(request, ctx) {
     : null;
   // Without storage nothing can be claimed; the preparation refuses the turn.
   if (!access.ok || !owner || !isClaimableChatId(chatId) || !getChatRepository().isAvailable()) {
-    const prepared = await prepareTurn(request, prepareHost);
-    if (prepared.refusal || prepared.answer) return prepared;
-    return runInMemory(prepared.turn, { ...ctx, sink, runId: null, endClaim: null });
+    // A chat without a claim lives in one process: the in-process check.
+    if (access.ok && !supersede && hasActiveChatRequest(chatId)) throw busyError(null);
+    return startUnclaimed(request, runCtx, prepareHost);
   }
-  const platform = configCache.getPlatform();
   const storage = resolveChatStorage({
     features: configCache.getFeatures(),
     platformConfig: platform,
@@ -400,7 +480,8 @@ export async function startChatTurn(request, ctx) {
       platform,
       temporary: storage.temporary === true
     });
-  // The app is looked up only when nothing else decides already (its legacy tools).
+  // The app is looked up only when nothing else decides already (its legacy tools,
+  // its prompt template).
   let reason = reasonOf(null);
   if (reason === null) {
     const app = await resolveAppForChat(request.appId, user, { req: appMemoKey ?? { user } })
@@ -423,36 +504,76 @@ export async function startChatTurn(request, ctx) {
     }
     throw busyError(claimed.holder);
   }
-  const endClaim = endOnce(() => claims.end(chatId, runId, { reason: 'settled' }));
-  // Deleted while this post claimed it: the claim goes, and so does the post.
-  if (access.chat && !(await getChatRepository().getChat(chatId))) {
-    await claims.release(claimed.claim);
-    throw new ServiceError('NOT_FOUND', 'Chat session not found', { status: 404 });
-  }
-  let prepared;
+  const claim = claimed.claim;
+  // A post to a chat that has no document yet, which ends without storing one
+  // (refused, handed to a workflow), takes its claim away again: nothing else
+  // would ever delete it.
+  const endClaim = endOnce(async () => {
+    if (!access.chat && !(await chatExists(chatId))) {
+      await claims.release(claim);
+      return;
+    }
+    await claims.end(chatId, claim.runId, { reason: 'settled' });
+  });
   try {
-    prepared = await prepareTurn(request, prepareHost);
+    // Deleted while this post claimed it: the claim goes, and so does the post.
+    if (access.chat && !(await getChatRepository().getChat(chatId))) {
+      await claims.release(claim);
+      throw new ServiceError('NOT_FOUND', 'Chat session not found', { status: 404 });
+    }
+    // The new route, with chat jobs off: an app chat POST in this process holds
+    // the chat without a claim.
+    if (!supersede && !chatJobs(platform) && hasActiveChatRequest(chatId)) {
+      await claims.release(claim);
+      throw busyError(null);
+    }
+    const prepared = await prepareTurn(request, prepareHost);
+    if (prepared.refusal || prepared.answer) {
+      await endClaim();
+      return prepared;
+    }
+    // What the preparation found decides as well: a temporary chat is never a stored job.
+    if (reason === null && prepared.turn.persistence?.temporary === true) reason = 'temporary';
+    // A turn that continues a paused run runs as that run: the claim names it.
+    const runAs = reportedRunId(prepared.turn, runId);
+    if (runAs !== runId) await retargetClaim(claims, claim, runAs);
+    const executor = reason === null ? await runExecutor() : null;
+    if (!executor) {
+      if (reason === null) {
+        logger.warn('No run executor in this process; the chat turn runs in memory', {
+          component: COMPONENT,
+          chatId
+        });
+      }
+      return runInMemory(prepared.turn, { ...runCtx, runId, endClaim });
+    }
+    return await runStored(prepared.turn, {
+      ...runCtx,
+      runId,
+      endClaim,
+      executor,
+      owner,
+      appPromptTemplate: Boolean(request.message?.promptTemplate),
+      messageVariables: normalizeChatVariables(request.message?.variables) !== null
+    });
   } catch (error) {
+    // Whatever failed before the turn was handed on lets go of the chat
+    // (`runStored` throws only before its job can run, and ends its job then).
     await endClaim();
     throw error;
   }
-  if (prepared.refusal || prepared.answer) {
-    await endClaim();
-    return prepared;
+}
+
+async function retargetClaim(claims, claim, runId) {
+  try {
+    await claims.retarget(claim, runId);
+  } catch (error) {
+    logger.warn('The run claim of a chat could not name the continued run', {
+      component: COMPONENT,
+      chatId: claim.chatId,
+      error: error.code || error.message
+    });
   }
-  // What the preparation found decides as well: a temporary chat is never a stored job.
-  if (reason === null && prepared.turn.persistence?.temporary === true) reason = 'temporary';
-  const executor = reason === null ? await runExecutor() : null;
-  if (!executor) {
-    if (reason === null) {
-      logger.warn('No run executor in this process; the chat turn runs in memory', {
-        component: COMPONENT,
-        chatId
-      });
-    }
-    return runInMemory(prepared.turn, { ...ctx, sink, runId, endClaim });
-  }
-  return runStored(prepared.turn, { ...ctx, sink, runId, endClaim, executor, owner });
 }
 
 async function runExecutor() {
@@ -558,7 +679,10 @@ async function storeQuestion(turn, runId, snapshot) {
  */
 async function runStored(turn, ctx) {
   const { runId, endClaim, executor, sink } = ctx;
-  const snapshot = turnSnapshotOf(turn);
+  const snapshot = turnSnapshotOf(turn, {
+    appPromptTemplate: ctx.appPromptTemplate === true,
+    messageVariables: ctx.messageVariables === true
+  });
   try {
     await executor.submit(
       {
@@ -621,9 +745,20 @@ async function runStored(turn, ctx) {
   try {
     const claimed = await executor.poke(runId);
     claimedHere = claimed?.ok === true;
+  } catch (error) {
+    // The job is stored and queued: the queue runs it when a place is free.
+    logger.warn('A chat turn could not be claimed by the process that took it', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId,
+      error: error.code || error.message
+    });
   } finally {
     if (!claimedHere) localTurns.delete(runId);
   }
+  // Not claimed here (the pool is full): the queue gives it the next free place,
+  // in this process or another one, without waiting for the submitter's grace.
+  if (!claimedHere) executor.releaseToQueue?.(runId);
   if (ctx.lend === false) return { runId, stored: true, local: false, done: null };
   if (!claimedHere) {
     logger.info('A chat turn was queued; it runs when a place is free', {
@@ -669,6 +804,43 @@ async function answerFailed(chatId, runId, { code, message }) {
       error: error.message
     });
   }
+}
+
+/** The code a job that was stopped before its turn ran ends with. */
+function stoppedCodeOf(reason) {
+  return reason?.code === 'SUPERSEDED' ? 'SUPERSEDED' : 'ABORTED';
+}
+
+/**
+ * A job stopped before its turn ran: nothing runs, the question gets the
+ * stopped answer, and the caller learns it.
+ */
+async function stoppedBeforeRun(chatId, runId, signal, local) {
+  const cause = causeOfAbort(signal.reason, runId);
+  try {
+    await settleAssistantTurn({
+      repository: getChatRepository(),
+      chatId,
+      runId,
+      summary: { status: 'aborted', content: '', abortCause: cause },
+      clientConnected: hasChatClient(chatId),
+      onlyIfUnanswered: true
+    });
+  } catch (error) {
+    logger.warn('The stopped answer of a chat job could not be stored', {
+      component: COMPONENT,
+      chatId,
+      runId,
+      error: error.message
+    });
+  }
+  const code = stoppedCodeOf(signal.reason);
+  local?.resolve({
+    status: 'failed',
+    told: false,
+    error: { code, message: 'The answer was stopped before it started.' }
+  });
+  return { state: 'cancelled', code };
 }
 
 /** The abort cause of an executor's abort (`RunAbort`). */
@@ -721,7 +893,18 @@ export async function executeChatTurnJob({ head, principal, signal }) {
   const user = local?.user ?? principal;
   const getLocalizedError =
     local?.getLocalizedError ?? defaults.getLocalizedError ?? (async key => key);
-  const onAbort = () => abortChatRequest(chatId, causeOfAbort(signal.reason, runId));
+  // The executor's stop (a Stop, a shutdown, a supersede, the chat's deletion)
+  // reaches the turn through this signal, whenever it comes: before the turn
+  // runs nothing is run, and a turn that has not registered yet stops as it
+  // registers (`ChatHost._register`).
+  const stopped = new AbortController();
+  const onAbort = () => {
+    if (!stopped.signal.aborted) {
+      stopped.abort(abortReason(causeOfAbort(signal.reason, runId)));
+    }
+  };
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
   let outcome = null;
   try {
     const repository = getChatRepository();
@@ -732,7 +915,21 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       local?.resolve(outcome);
       return { state: 'failed', code: 'QUESTION_MISSING' };
     }
-    const request = turnRequestOfStored({ recipe, question, chat, user, client: local?.client });
+    const app =
+      question.turn?.promptTemplate === APP_PROMPT_TEMPLATE
+        ? await resolveAppForChat(recipe.appId, user, { req: local?.appMemoKey ?? { user } })
+            .then(found => found?.app ?? null)
+            .catch(() => null)
+        : null;
+    const request = turnRequestOfStored({
+      recipe,
+      question,
+      chat,
+      user,
+      client: local?.client,
+      app
+    });
+    if (stopped.signal.aborted) return await stoppedBeforeRun(chatId, runId, signal, local);
     const prepared = await prepareTurn(request, {
       user,
       getLocalizedError,
@@ -748,8 +945,7 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       if (local) local.reject(refusalError(refusal));
       return { state: 'failed', code: refusal.code || 'RUN_FAILED' };
     }
-    if (signal.aborted) onAbort();
-    else signal.addEventListener('abort', onAbort, { once: true });
+    if (stopped.signal.aborted) return await stoppedBeforeRun(chatId, runId, signal, local);
     outcome = await runPreparedTurn(prepared.turn, {
       sink: local?.sink ?? null,
       chatService: local?.chatService ?? defaults.chatService ?? (await defaultChatService()),
@@ -757,6 +953,7 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       timeoutMs: local?.timeoutMs ?? defaults.timeoutMs,
       jobRunId: runId,
       endClaim,
+      abortSignal: stopped.signal,
       leftover: {
         settleClarifications:
           local?.settleClarifications ?? defaults.settleClarifications ?? (async () => null)
@@ -829,7 +1026,16 @@ export async function stopChatJob(chatId, { code = 'CANCELLED' } = {}) {
     const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
     const executor = getRunExecutor();
     if (!executor) return false;
-    await executor.cancel(claim.data.runId, { by: 'owner', code });
+    const runId = claim.data.runId;
+    const result = await executor.cancel(runId, { by: 'owner', code });
+    // A queued job ended without its host: its question gets the answer that
+    // says so, and the chat's claim ends (a running one does both itself).
+    if (result?.settled) {
+      await chatTurnJobEnded(
+        { runId, recipe: { chatId } },
+        { state: 'cancelled', code, message: 'The answer was stopped before it started.' }
+      );
+    }
     return true;
   } catch (error) {
     logger.warn('The job of a chat could not be stopped', {
