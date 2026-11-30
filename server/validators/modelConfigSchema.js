@@ -90,13 +90,12 @@ const samplingSchema = z
 
 // Image generation configuration schema
 // How a model's output is marked as AI generated (EU AI Act Art. 50(2)).
-// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331).
-// `keyHolder` says who holds the key: `ihub` (default; iHub's key store, the
-// detector fields say how verify reaches a detector of iHub's contract and must
-// equal the vLLM server's watermark settings) or `model` (iFinder's if-vllm image
-// holds its keys and detects at its own `/watermark/v1/detect`, which
-// `detectorUrl` can override; tokenizer and settings are the image's own, the
-// credential is the model's API key).
+// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331): iHub
+// asks vLLM to watermark, and the vLLM server holds the key (iFinder's if-vllm
+// image, or `--watermark-config`). Detection goes to the image's own
+// `/watermark/v1/detect`, which `detectorUrl` can override, or, for a model whose
+// chat goes through an iFinder Model Gateway, to that gateway; both get the
+// model's API key. iHub holds no key.
 const detectorUrlSchema = z
   .string()
   .max(500)
@@ -112,32 +111,13 @@ const detectorUrlSchema = z
     { message: 'detectorUrl must be an http(s) URL' }
   );
 
-/** Who holds a watermark key; see `markingSchema`. */
-export const KEY_HOLDERS = ['ihub', 'model'];
-/** Fields of iHub's detector contract, which the if-vllm image brings itself. */
-const MODEL_HELD_REFUSED_FIELDS = [
-  'detectorCredentialRef',
-  'tokenizer',
-  'algorithm',
-  'prf',
-  'contextWidth'
-];
-
 const markingSchema = z
   .object({
     by: z.enum(['ihub', 'provider', 'none']),
     scheme: z.string().max(64).optional(),
     keyId: z.string().max(64).optional(),
     statementRef: z.string().max(500).optional(),
-    keyHolder: z.enum(KEY_HOLDERS).optional(),
-    detectorUrl: detectorUrlSchema.optional(),
-    // Id of a `bearer` entry in credentials.json; the token is never inline.
-    detectorCredentialRef: z.string().max(100).optional(),
-    // Hugging Face id or path the detector loads; defaults to the model's modelId.
-    tokenizer: z.string().max(300).optional(),
-    algorithm: z.enum(['gumbel']).optional(),
-    prf: z.enum(['philox']).optional(),
-    contextWidth: z.number().int().min(1).max(16).optional()
+    detectorUrl: detectorUrlSchema.optional()
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -158,39 +138,17 @@ const markingSchema = z
       if (value.keyId !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'contentMarking: keyId is not used with by "ihub" (the key store decides)',
+          message:
+            'contentMarking: keyId is not used with by "ihub" (the vLLM server holds the key)',
           path: ['keyId']
         });
       }
-      if (value.keyHolder === 'model') {
-        for (const field of MODEL_HELD_REFUSED_FIELDS) {
-          if (value[field] !== undefined) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: `contentMarking: ${field} is not used with keyHolder "model" (the model image detects with its own settings and the model's API key)`,
-              path: [field]
-            });
-          }
-        }
-      }
-    } else {
-      for (const field of [
-        'keyHolder',
-        'detectorUrl',
-        'detectorCredentialRef',
-        'tokenizer',
-        'algorithm',
-        'prf',
-        'contextWidth'
-      ]) {
-        if (value[field] !== undefined) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `contentMarking: ${field} is only valid with by "ihub"`,
-            path: [field]
-          });
-        }
-      }
+    } else if (value.detectorUrl !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'contentMarking: detectorUrl is only valid with by "ihub"',
+        path: ['detectorUrl']
+      });
     }
   });
 

@@ -3,23 +3,18 @@
 
 /**
  * Admin → EU AI Act (#3329): traffic lights as icon plus word, fix links, the
- * watermark key dialogs (a key is in the DOM only while shown, auto-hides, copy
- * fallback), delete only after confirmation, the acknowledgement counts with
+ * text watermark card (detection routes, self-test, thresholds; iHub holds no
+ * watermark key, so there is nothing to manage), the acknowledgement counts with
  * the shared actions, and verification wording that never over-claims.
  *
  * Only the API modules and the translation hook are stubbed.
  */
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const mockApi = {
-  fetchWatermarkKeys: jest.fn(),
   fetchWatermarkDetectors: jest.fn(),
-  createWatermarkKey: jest.fn(),
-  revealWatermarkKey: jest.fn(),
-  deleteWatermarkKey: jest.fn(),
-  activateWatermarkKey: jest.fn(),
   testWatermarkDetector: jest.fn(),
   runWatermarkSelfTest: jest.fn(),
   verifyText: jest.fn(),
@@ -28,12 +23,7 @@ const mockApi = {
 };
 jest.mock('../../../client/src/api/euAiActAdminApi', () => ({
   __esModule: true,
-  fetchWatermarkKeys: (...a) => mockApi.fetchWatermarkKeys(...a),
   fetchWatermarkDetectors: (...a) => mockApi.fetchWatermarkDetectors(...a),
-  createWatermarkKey: (...a) => mockApi.createWatermarkKey(...a),
-  revealWatermarkKey: (...a) => mockApi.revealWatermarkKey(...a),
-  deleteWatermarkKey: (...a) => mockApi.deleteWatermarkKey(...a),
-  activateWatermarkKey: (...a) => mockApi.activateWatermarkKey(...a),
   testWatermarkDetector: (...a) => mockApi.testWatermarkDetector(...a),
   runWatermarkSelfTest: (...a) => mockApi.runWatermarkSelfTest(...a),
   verifyText: (...a) => mockApi.verifyText(...a),
@@ -44,7 +34,6 @@ const mockAdminCall = jest.fn();
 jest.mock('../../../client/src/api/adminApi', () => ({
   __esModule: true,
   makeAdminApiCall: (...a) => mockAdminCall(...a),
-  listCredentials: () => Promise.resolve([]),
   getAdminApiErrorMessage: err => err?.response?.data?.detail || err?.message || 'error'
 }));
 
@@ -67,13 +56,11 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 
 import CheckStatus from '../../../client/src/features/admin/components/euAiAct/CheckStatus';
 import ConfigCheckCard from '../../../client/src/features/admin/components/euAiAct/ConfigCheckCard';
-import WatermarkKeysCard from '../../../client/src/features/admin/components/euAiAct/WatermarkKeysCard';
+import TextWatermarkCard from '../../../client/src/features/admin/components/euAiAct/TextWatermarkCard';
 import AcknowledgementsCard from '../../../client/src/features/admin/components/euAiAct/AcknowledgementsCard';
 import VerificationCard from '../../../client/src/features/admin/components/euAiAct/VerificationCard';
 import { summarizeVerification } from '../../../client/src/features/admin/components/euAiAct/verificationResult';
 
-const SECRET = '123456789012345';
-const SNIPPET = `--watermark-config '{"algorithm":"gumbel","key":${SECRET}}'`;
 const BANNED = /not watermarked|human-written|authentic|no synthid/i;
 
 const renderInRouter = ui => render(<MemoryRouter>{ui}</MemoryRouter>);
@@ -83,12 +70,6 @@ beforeEach(() => {
   // The settings forms of the watermark card read the platform block.
   mockAdminCall.mockResolvedValue({ data: { provenance: {} } });
   mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [] });
-  mockApi.fetchWatermarkKeys.mockResolvedValue({
-    items: [
-      { keyId: 'wm-2026-2', status: 'active', createdAt: '2026-11-01T00:00:00Z' },
-      { keyId: 'wm-2026-1', status: 'retired', createdAt: '2026-09-01T00:00:00Z' }
-    ]
-  });
 });
 
 describe('CheckStatus', () => {
@@ -110,13 +91,13 @@ describe('ConfigCheckCard', () => {
     checks: [
       { id: 'a', level: 'ok', messageKey: 'k.a', message: 'All fine here.', params: {}, fix: null },
       {
-        id: 'model.watermark.key',
+        id: 'model.watermark.selftest',
         level: 'error',
         modelId: 'vl',
         messageKey: 'k.b',
-        message: 'No active key for {{model}}.',
+        message: '{{model}}: the last self-test failed.',
         params: { model: 'Llama' },
-        fix: { href: '/admin/eu-ai-act#text-watermark', labelKey: 'admin.euAiAct.fix.openKeys' }
+        fix: { href: '/admin/eu-ai-act#text-watermark', labelKey: 'admin.euAiAct.fix.runSelfTest' }
       },
       {
         id: 'model.marking.text',
@@ -135,13 +116,13 @@ describe('ConfigCheckCard', () => {
     renderInRouter(<ConfigCheckCard status={status} onRecheck={jest.fn()} />);
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Failing');
-    expect(rows[0]).toHaveTextContent('No active key for Llama.');
+    expect(rows[0]).toHaveTextContent('Llama: the last self-test failed.');
     expect(rows[2]).toHaveTextContent('OK');
     expect(screen.getByRole('link', { name: /Open: Not marked/ })).toHaveAttribute(
       'href',
       '/admin/models/g'
     );
-    expect(screen.getByRole('link', { name: /Open: No active key/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Open: Llama: the last self-test/ })).toHaveAttribute(
       'href',
       '/admin/eu-ai-act#text-watermark'
     );
@@ -184,250 +165,182 @@ describe('ConfigCheckCard', () => {
   });
 });
 
-describe('WatermarkKeysCard', () => {
-  test('is the "Text watermark" card: keys, detectors with the gateway, thresholds', async () => {
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
+describe('TextWatermarkCard', () => {
+  const IMAGE = {
+    modelId: 'vl',
+    detectorApi: 'model',
+    detectorUrl: 'https://vllm.example/watermark/v1/detect',
+    sendsModelKey: true,
+    urlPolicyOk: true
+  };
+  const GATEWAY = {
+    modelId: 'gw-model',
+    detectorApi: 'gateway',
+    detectorUrl: 'https://gateway.example/v1/gateway/detections/text',
+    sendsModelKey: true,
+    urlPolicyOk: true
+  };
+
+  test('is the "Text watermark" card: detectors and thresholds, no keys and no gateway setting', async () => {
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Text watermark' })).toBeInTheDocument();
-    for (const name of ['Keys', 'Detectors and self-test', 'Detection thresholds']) {
+    for (const name of ['Detectors and self-test', 'Detection thresholds']) {
       expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     }
-    expect(await screen.findByLabelText(/Detection endpoint/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/False-positive limit/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Keys' })).not.toBeInTheDocument();
+    expect(await screen.findByLabelText(/False-positive limit/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Detection endpoint/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Generate key|Reveal/ })).toBeNull();
     // Saving is the page's save bar, not a button per section.
     expect(screen.queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
-    // Without a gateway the thresholds need no note on what the gateway ignores.
-    expect(screen.queryByText(/An iFinder Model Gateway is set/)).not.toBeInTheDocument();
+    // Without a gateway route the thresholds need no note on what the gateway ignores.
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(await screen.findByText(/No model is marked "vLLM watermark"/)).toBeInTheDocument();
   });
 
-  test('with a gateway set, the thresholds say which of their fields it ignores', async () => {
-    mockApi.fetchWatermarkDetectors.mockResolvedValue({
-      items: [
-        {
-          modelId: 'vl',
-          detectorApi: 'gateway',
-          detectorUrl: 'https://gateway.example/v1/gateway/detections/text',
-          urlPolicyOk: true
-        }
-      ]
-    });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
+  test('a load error of the detectors offers Retry', async () => {
+    mockApi.fetchWatermarkDetectors.mockRejectedValueOnce(new Error('boom'));
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    expect(await screen.findByText('Could not load the detectors')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/No model is marked/)).toBeInTheDocument();
+    expect(mockApi.fetchWatermarkDetectors).toHaveBeenCalledTimes(2);
+  });
+
+  test('a load error of the detectors keeps the thresholds form', async () => {
+    mockApi.fetchWatermarkDetectors.mockRejectedValueOnce(new Error('boom'));
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    expect(await screen.findByText('Could not load the detectors')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Detection thresholds' })).toBeInTheDocument();
+  });
+
+  test('each row shows its route: the model image or the Model Gateway its chat goes through', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE, GATEWAY] });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    const imageRow = (await screen.findByRole('heading', { level: 4, name: 'vl' })).closest('li');
+    expect(imageRow).toHaveTextContent('Model image (holds the keys)');
+    expect(imageRow).toHaveTextContent(IMAGE.detectorUrl);
+    expect(imageRow).toHaveTextContent("The model's API key");
+    const gatewayRow = screen.getByRole('heading', { level: 4, name: 'gw-model' }).closest('li');
+    expect(gatewayRow).toHaveTextContent('iFinder Model Gateway');
+    expect(gatewayRow).toHaveTextContent(GATEWAY.detectorUrl);
+    // A gateway route: the thresholds say which of their fields the gateway ignores.
     expect(await screen.findByRole('note')).toHaveTextContent(
       'the false-positive limit and the shortest text do not apply to them'
     );
   });
 
-  test('lists keys without any key value; the active key has no Delete', async () => {
-    const { container } = renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-2');
-    expect(container.textContent).not.toContain(SECRET);
-    expect(screen.getByText('Active')).toBeInTheDocument();
-    expect(screen.getByText('Retired (detection only)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete key wm-2026-2' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete key wm-2026-1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reveal key wm-2026-2' })).toBeInTheDocument();
-  });
-
-  test('generate confirms first when a key is active, shows the key once, drops it on Done', async () => {
-    mockApi.createWatermarkKey.mockResolvedValue({
-      keyId: 'wm-2026-3',
-      status: 'active',
-      key: SECRET,
-      vllmConfigSnippet: SNIPPET
+  test('a detector URL off the model host gets no API key, and the row says so', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({
+      items: [{ ...IMAGE, detectorUrl: 'https://detector.other/detect', sendsModelKey: false }]
     });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Generate key' }));
-    // The confirmation names the key that gets retired; nothing is created yet.
-    expect(screen.getByText(/wm-2026-2 becomes retired/)).toBeInTheDocument();
-    expect(mockApi.createWatermarkKey).not.toHaveBeenCalled();
-    const confirm = screen.getAllByRole('button', { name: 'Generate key' }).pop();
-    fireEvent.click(confirm);
-    const dialog = await screen.findByRole('dialog', { name: /New watermark key wm-2026-3/ });
-    expect(within(dialog).getByText(SECRET)).toBeInTheDocument();
-    expect(within(dialog).getByText(SNIPPET)).toBeInTheDocument();
-    expect(screen.getByText(/wm-2026-3 is now active/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
-    expect(document.body.textContent).not.toContain(SECRET);
-  });
-
-  test('a revealed key hides itself after the time limit and can be revealed again', async () => {
-    jest.useFakeTimers();
-    try {
-      mockApi.revealWatermarkKey.mockResolvedValue({
-        keyId: 'wm-2026-1',
-        key: SECRET,
-        vllmConfigSnippet: SNIPPET
-      });
-      renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-      await act(async () => {
-        await Promise.resolve();
-      });
-      await screen.findByText('wm-2026-1');
-      fireEvent.click(screen.getByRole('button', { name: 'Reveal key wm-2026-1' }));
-      await screen.findByText(SECRET);
-      expect(screen.getByText(/Key shown. This was recorded/)).toBeInTheDocument();
-      act(() => {
-        jest.advanceTimersByTime(60_000);
-      });
-      expect(document.body.textContent).not.toContain(SECRET);
-      expect(screen.getByText('The key is hidden.')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Reveal again' }));
-      await screen.findByText(SECRET);
-      expect(mockApi.revealWatermarkKey).toHaveBeenCalledTimes(2);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  test('copy falls back to selecting the text when the clipboard is not available', async () => {
-    mockApi.revealWatermarkKey.mockResolvedValue({
-      keyId: 'wm-2026-2',
-      key: SECRET,
-      vllmConfigSnippet: SNIPPET
-    });
-    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Reveal key wm-2026-2' }));
-    await screen.findByText(SECRET);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy option' }));
-    await waitFor(() =>
-      expect(screen.getAllByText(/Copy failed. The text is selected/).length).toBeGreaterThan(0)
-    );
-  });
-
-  test('deleting a retired key names it, warns, and calls DELETE only after the confirmation', async () => {
-    mockApi.deleteWatermarkKey.mockResolvedValue();
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete key wm-2026-1' }));
-    expect(screen.getByText('Delete retired key wm-2026-1?')).toBeInTheDocument();
-    expect(screen.getByText(/can no longer be recognised as watermarked/)).toBeInTheDocument();
-    expect(mockApi.deleteWatermarkKey).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete key' }));
-    await waitFor(() => expect(mockApi.deleteWatermarkKey).toHaveBeenCalledWith('wm-2026-1'));
-  });
-
-  test('Make active is offered on retired keys only, states the consequences and calls _activate after the confirmation', async () => {
-    mockApi.activateWatermarkKey.mockResolvedValue({ keyId: 'wm-2026-1', status: 'active' });
-    const onChanged = jest.fn();
-    const { container } = renderInRouter(
-      <WatermarkKeysCard statusModels={[]} onChanged={onChanged} />
-    );
-    await screen.findByText('wm-2026-1');
-    expect(screen.queryByRole('button', { name: 'Make key wm-2026-2 active' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Make key wm-2026-1 active' }));
-    const dialog = screen.getByText('Make key wm-2026-1 active?').closest('[role="alertdialog"]');
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
     expect(
-      within(dialog).getByText(/wm-2026-2 becomes retired and is used for detection only/)
+      await screen.findByText(/None: the model's API key goes only to the model URL's own host/)
     ).toBeInTheDocument();
-    expect(within(dialog).getByText(/--watermark-config of your vLLM server/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/self-test shows a mismatch/)).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/Earlier self-test results become outdated/)
-    ).toBeInTheDocument();
-    expect(mockApi.activateWatermarkKey).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Make active' }));
-    await waitFor(() => expect(mockApi.activateWatermarkKey).toHaveBeenCalledWith('wm-2026-1'));
-    await screen.findByText(/Key wm-2026-1 is now active. wm-2026-2 is retired./);
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    // The key value is not in the page until the admin asks for it.
-    expect(container.textContent).not.toContain(SECRET);
-    expect(mockApi.revealWatermarkKey).not.toHaveBeenCalled();
-    mockApi.revealWatermarkKey.mockResolvedValue({
-      keyId: 'wm-2026-1',
-      key: SECRET,
-      vllmConfigSnippet: SNIPPET
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Show key and vLLM option' }));
-    await screen.findByText(SECRET);
-    expect(mockApi.revealWatermarkKey).toHaveBeenCalledWith('wm-2026-1');
   });
 
-  test('Make active: cancel calls nothing; a 404 says the key is gone and refreshes the list', async () => {
-    mockApi.activateWatermarkKey.mockRejectedValue({ response: { status: 404 }, message: 'x' });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Make key wm-2026-1 active' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(mockApi.activateWatermarkKey).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Make key wm-2026-1 active' }));
-    const calls = mockApi.fetchWatermarkKeys.mock.calls.length;
-    fireEvent.click(
-      within(
-        screen.getByText('Make key wm-2026-1 active?').closest('[role="alertdialog"]')
-      ).getByRole('button', { name: 'Make active' })
+  test('the last self-test is shown; "stale" means the detection route changed', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE] });
+    renderInRouter(
+      <TextWatermarkCard
+        statusModels={[{ modelId: 'vl', selfTest: { state: 'stale', at: '2026-11-01T00:00:00Z' } }]}
+      />
     );
-    await screen.findByText(/Key wm-2026-1 no longer exists. The list was refreshed./);
-    expect(mockApi.fetchWatermarkKeys.mock.calls.length).toBeGreaterThan(calls);
-    expect(screen.queryByText(/Next: update the --watermark-config/)).toBeNull();
-  });
-
-  test('add own key validates digits, then posts and shows the result', async () => {
-    mockApi.createWatermarkKey.mockResolvedValue({
-      keyId: 'wm-2026-3',
-      key: '42',
-      weakKey: true,
-      vllmConfigSnippet: '--watermark-config {}'
-    });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('wm-2026-2');
-    fireEvent.click(screen.getByRole('button', { name: 'Add own key…' }));
-    const input = screen.getByLabelText('Key (whole number)');
-    fireEvent.change(input, { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add key' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('digits only');
-    expect(mockApi.createWatermarkKey).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: '42' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add key' }));
-    await screen.findByRole('dialog', { name: /New watermark key wm-2026-3/ });
-    expect(mockApi.createWatermarkKey).toHaveBeenCalledWith({ key: '42', label: '' });
-    expect(screen.getByText(/short or easy to guess/)).toBeInTheDocument();
+    expect(await screen.findByText(/Outdated \(detection route changed\)/)).toBeInTheDocument();
   });
 
   test('self-test: shows progress, then the diagnosis in words, and tells the page to refresh', async () => {
-    mockApi.fetchWatermarkDetectors.mockResolvedValue({
-      items: [
-        {
-          modelId: 'vl',
-          detectorUrl: 'https://det.example',
-          credentialRef: 'wm',
-          urlPolicyOk: true
-        }
-      ]
-    });
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE] });
     let finish;
     mockApi.runWatermarkSelfTest.mockReturnValue(new Promise(resolve => (finish = resolve)));
     const onChanged = jest.fn();
-    renderInRouter(<WatermarkKeysCard statusModels={[]} onChanged={onChanged} />);
-    await screen.findByText('https://det.example');
+    renderInRouter(<TextWatermarkCard statusModels={[]} onChanged={onChanged} />);
+    await screen.findByText(IMAGE.detectorUrl);
     fireEvent.click(screen.getByRole('button', { name: /Run self-test/ }));
     expect(await screen.findByText(/Generating sample text/)).toBeInTheDocument();
     await act(async () => {
-      finish({ ok: false, diagnosis: 'matches_retired_key', matchedKeyId: 'wm-2026-1' });
+      finish({
+        ok: true,
+        diagnosis: 'watermark_found',
+        matchedKeyLabel: 'spike',
+        scoredTokens: 310
+      });
     });
-    expect(await screen.findByText(/matches the retired key wm-2026-1/)).toBeInTheDocument();
-    expect(screen.getByText('Failing')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/found the watermark of the key spike \(310 tokens scored\)/)
+    ).toBeInTheDocument();
+    expect(screen.getByText('OK')).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalled();
     expect(screen.getByText('Uses about 400 tokens.')).toBeInTheDocument();
   });
 
   test.each([
-    ['ihub', /vLLM probably runs another key or no --watermark-config/],
     ['model', /model image's detector found no watermark/],
     ['gateway', /iFinder Model Gateway found no watermark/]
-  ])('self-test: "no watermark found" names the cause for a %s detector', async (api, text) => {
+  ])('self-test: "no watermark found" names the cause for a %s route', async (api, text) => {
     mockApi.fetchWatermarkDetectors.mockResolvedValue({
-      items: [
-        { modelId: 'vl', detectorApi: api, detectorUrl: 'https://det.example', urlPolicyOk: true }
-      ]
+      items: [{ ...IMAGE, detectorApi: api }]
     });
     mockApi.runWatermarkSelfTest.mockResolvedValue({ ok: false, diagnosis: 'no_watermark_found' });
-    renderInRouter(<WatermarkKeysCard statusModels={[]} />);
-    await screen.findByText('https://det.example');
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
     fireEvent.click(screen.getByRole('button', { name: /Run self-test/ }));
     expect(await screen.findByText(text)).toBeInTheDocument();
-    if (api !== 'ihub') expect(screen.queryByText(/--watermark-config/)).not.toBeInTheDocument();
+    expect(screen.getByText('Failing')).toBeInTheDocument();
+    // iHub holds no key: no advice to update a key in vLLM.
+    expect(screen.queryByText(/--watermark-config|key of this installation/)).toBeNull();
+  });
+
+  test("test connection: a rejected request names the model's API key", async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE] });
+    mockApi.testWatermarkDetector.mockResolvedValue({
+      reachable: true,
+      authenticated: false,
+      contractValid: false,
+      keySent: true,
+      latencyMs: 12
+    });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    expect(
+      await screen.findByText("The detector rejected the model's API key.")
+    ).toBeInTheDocument();
+    expect(mockApi.testWatermarkDetector).toHaveBeenCalledWith('vl');
+  });
+
+  test('test connection: a detector on another host was sent no key, and says so', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({
+      items: [{ ...IMAGE, sendsModelKey: false }]
+    });
+    mockApi.testWatermarkDetector.mockResolvedValue({
+      reachable: true,
+      authenticated: false,
+      contractValid: false,
+      latencyMs: 12
+    });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    expect(await screen.findByText(/only to the model URL's own host/)).toBeInTheDocument();
+    expect(screen.queryByText("The detector rejected the model's API key.")).toBeNull();
+  });
+
+  test('test connection: a model with no API key sent none, and says so', async () => {
+    mockApi.fetchWatermarkDetectors.mockResolvedValue({ items: [IMAGE] });
+    mockApi.testWatermarkDetector.mockResolvedValue({
+      reachable: true,
+      authenticated: false,
+      contractValid: false,
+      keySent: false,
+      latencyMs: 12
+    });
+    renderInRouter(<TextWatermarkCard statusModels={[]} />);
+    await screen.findByText(IMAGE.detectorUrl);
+    fireEvent.click(screen.getByRole('button', { name: /Test connection/ }));
+    expect(await screen.findByText(/the model has no API key to send/)).toBeInTheDocument();
+    expect(screen.queryByText("The detector rejected the model's API key.")).toBeNull();
   });
 });
 
@@ -516,6 +429,20 @@ describe('verification wording', () => {
     ).toBe('match');
   });
 
+  test('the watermark row names the route (model or gateway) and the key file, never an iHub key', () => {
+    const row = result => summarizeVerification(result).rows.find(r => r.id === 'watermark');
+    expect(row({ found: false, watermark: { status: 'not_detected' } }).source).toBe('model');
+    expect(
+      row({ found: false, watermark: { status: 'not_detected', gateway: { verdict: 'X' } } }).source
+    ).toBe('gateway');
+    const detected = row({
+      found: false,
+      watermark: { status: 'detected', source: 'model', keyLabel: 'spike' }
+    });
+    expect(detected).toMatchObject({ source: 'model', keyLabel: 'spike' });
+    expect(detected).not.toHaveProperty('keysChecked');
+  });
+
   test('media: C2PA present, absent, unreadable; SynthID is declared, never detected', () => {
     const base = { found: false, kind: 'image', contentHash: { alg: 'sha256', value: 'x' } };
     expect(
@@ -562,10 +489,10 @@ describe('VerificationCard', () => {
     expect(mockApi.verifyText).toHaveBeenCalledWith('short text');
   });
 
-  test('text: not detected says it is not proof; detected shows key id and technique', async () => {
+  test('text: not detected says it is not proof; detected shows the key file', async () => {
     mockApi.verifyText.mockResolvedValueOnce({
       found: false,
-      watermark: { status: 'not_detected', keysChecked: 3 }
+      watermark: { status: 'not_detected', source: 'model' }
     });
     const { container } = render(<VerificationCard />);
     fireEvent.change(screen.getByLabelText('Text to check'), { target: { value: 'some text' } });
@@ -579,11 +506,17 @@ describe('VerificationCard', () => {
 
     mockApi.verifyText.mockResolvedValueOnce({
       found: false,
-      watermark: { status: 'detected', keyId: 'wm-2026-1', pValue: 1e-9, scoredTokens: 300 }
+      watermark: {
+        status: 'detected',
+        source: 'model',
+        keyLabel: 'spike',
+        pValue: 1e-9,
+        scoredTokens: 300
+      }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     expect(await screen.findByText('Match found: see details.')).toBeInTheDocument();
-    expect(screen.getByText(/Key ID: wm-2026-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Key file: spike/)).toBeInTheDocument();
   });
 
   test('text: a gateway verdict says the gateway checked with all its detectors', async () => {
@@ -645,16 +578,13 @@ describe('VerificationCard', () => {
     ).toBeInTheDocument();
   });
 
-  test('text: the server names the deciding route, also when iHub keys were checked too', async () => {
-    // A mixed installation: the image detected, iHub's keys did not, and the counts
-    // of both routes are summed.
+  test('text: the server names the deciding route; the gateway wins over the field guess', async () => {
     mockApi.verifyText.mockResolvedValueOnce({
       found: false,
       watermark: {
         status: 'detected',
-        source: 'model',
+        source: 'gateway',
         keyLabel: 'spike',
-        keysChecked: 2,
         pValue: 6e-5,
         scoredTokens: 330
       }
@@ -663,7 +593,7 @@ describe('VerificationCard', () => {
     fireEvent.change(screen.getByLabelText('Text to check'), { target: { value: 'some text' } });
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     expect(
-      await screen.findByText(/detected by the model image\. Key file: spike/)
+      await screen.findByText(/detected by the iFinder Model Gateway\. Key file: spike/)
     ).toBeInTheDocument();
   });
 

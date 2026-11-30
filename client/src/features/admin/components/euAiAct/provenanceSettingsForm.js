@@ -13,10 +13,9 @@ import {
  * strings, validation (the bounds are the server's: `shared/provenanceSettings.js`),
  * the body to save and the consequences worth a confirmation.
  *
- * The block is edited in three places, each saving only its own fields (the server
+ * The block is edited in two places, each saving only its own fields (the server
  * merges a partial block into the stored one):
  * - `provenance`: records and checking outputs (card "Provenance settings");
- * - `gateway`: the iFinder Model Gateway (card "Text watermark", detectors);
  * - `thresholds`: how iHub decides on a watermark (card "Text watermark").
  */
 
@@ -30,7 +29,6 @@ export const SECTION_FIELDS = Object.freeze({
     'maxVerifyBytes',
     'readC2pa'
   ],
-  gateway: ['gatewayUrl', 'gatewayCredentialRef'],
   thresholds: ['alpha', 'minScoredTokens', 'detectorTimeoutMs']
 });
 
@@ -44,9 +42,7 @@ export const SERVER_FIELD = {
   'media.readC2pa': 'readC2pa',
   'watermark.alpha': 'alpha',
   'watermark.minScoredTokens': 'minScoredTokens',
-  'watermark.detectorTimeoutMs': 'detectorTimeoutMs',
-  'watermark.gatewayUrl': 'gatewayUrl',
-  'watermark.gatewayCredentialRef': 'gatewayCredentialRef'
+  'watermark.detectorTimeoutMs': 'detectorTimeoutMs'
 };
 
 const text = value => (value === undefined || value === null ? '' : String(value));
@@ -77,8 +73,6 @@ export function toForm(block = {}) {
     alpha: text(block.watermark?.alpha),
     minScoredTokens: text(block.watermark?.minScoredTokens),
     detectorTimeoutMs: text(block.watermark?.detectorTimeoutMs),
-    gatewayUrl: text(block.watermark?.gatewayUrl),
-    gatewayCredentialRef: text(block.watermark?.gatewayCredentialRef),
     // Kept so an untouched size is saved byte-exact.
     originalBytes: bytes,
     originalMib: bytesToMib(bytes)
@@ -114,43 +108,20 @@ export function toValues(form) {
 export function validateForm(form, section) {
   const values = toValues(form);
   const problems = validateProvenanceValues(values);
-  const url = String(form.gatewayUrl || '').trim();
-  if (url && !isHttpUrl(url)) problems.gatewayUrl = 'url';
   const owned = SECTION_FIELDS[section];
   return Object.fromEntries(Object.entries(problems).filter(([field]) => owned.includes(field)));
 }
 
-function isHttpUrl(value) {
-  try {
-    return ['http:', 'https:'].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-}
-
-const optionalText = value => String(value || '').trim() || null;
-
 /**
  * The `provenance` body to save: only what the section owns, as a partial block
  * the server merges into the stored one. `null` on a watermark field means
- * "default" (a tunable) or "none" (the gateway).
+ * "default".
  *
  * @param {Object} form
  * @param {string} section - A key of {@link SECTION_FIELDS}
  */
 export function buildBody(form, section) {
   const v = toValues(form);
-  if (section === 'gateway') {
-    return {
-      watermark: {
-        gatewayUrl: optionalText(form.gatewayUrl),
-        // A credential without a gateway means nothing.
-        gatewayCredentialRef: optionalText(form.gatewayUrl)
-          ? optionalText(form.gatewayCredentialRef)
-          : null
-      }
-    };
-  }
   if (section === 'thresholds') {
     return {
       watermark: {

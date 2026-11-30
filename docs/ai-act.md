@@ -163,8 +163,7 @@ switch is deliberate and attributable: the person, the time and a written reason
   watermark flag to vLLM, image marking and records, `POST /api/eu-ai-act/provenance/_verify` (answers `403
   FEATURE_DISABLED`), the detector test and self-test (same answer) and the configuration check (no probes).
   Runtime paths skip silently; nothing errors for a user or a machine caller.
-- **What stays.** Acknowledgements already given, provenance records already written, watermark keys and their
-  management, all settings and texts (they stay editable but have no effect), the retention sweep, the CSV
+- **What stays.** Acknowledgements already given, provenance records already written, all settings and texts (they stay editable but have no effect), the retention sweep, the CSV
   export of acknowledgements and the history of the switch. While off, the admin actions that delete or reset
   acknowledgements (remove one, remove all, request again) answer `403 FEATURE_DISABLED`.
 - **Switching on again.** Everything resumes with the saved settings. Acknowledgements that are still valid stay
@@ -223,12 +222,13 @@ Details: [Provenance Records](provenance.md).
 
 ## Text watermark (self-hosted vLLM)
 
-For vLLM models iHub can do more than record: it asks vLLM to watermark the text, owns and rotates the secret
-keys, and can recognise a watermarked text again even when no record matches (a lightly edited copy, an expired
-record). Set **Admin → Models → Output marking** to *iHub watermark (vLLM)*, create a key (API
-`POST /api/admin/eu-ai-act/watermark-keys`), start vLLM with the printed `--watermark-config`, and point the model at a
-detector. A greedy request (temperature 0) or structured output cannot be watermarked and is recorded as *not
-applied*. Setup, rotation, the detector contract and the limits: [Text Watermarking](ai-act-text-watermarking.md).
+For vLLM models iHub can do more than record: it asks vLLM to watermark the text and can recognise a watermarked
+text again even when no record matches (a lightly edited copy, an expired record). The vLLM server holds the key
+(iFinder's vLLM image, or `--watermark-config`); iHub holds none. Set **Admin → Models → Output marking** to
+*vLLM watermark*. The watermark is detected where the model is served: at the if-vllm image next to the model URL,
+or at the iFinder Model Gateway the model's chat goes through. A greedy request (temperature 0) or structured
+output cannot be watermarked and is recorded as *not applied*. Setup, detection and the limits:
+[Text Watermarking](ai-act-text-watermarking.md).
 
 ## Admin page
 
@@ -239,11 +239,11 @@ master switch, these cards:
 
 - **Configuration check.** One row per check with a level (OK, Attention, Failing) and a link to where it is fixed.
   The server decides every level (`GET /api/admin/eu-ai-act/status`, admin only, never a key or token). Failing is
-  reserved for the watermark chain of models marked "iHub" (no active key, detector refused, rejected or
-  unreachable, a detector credential that cannot be read, last self-test failed); a model marked "iHub" without
-  a detector URL (the output is still watermarked, but Verify cannot recognise it), a model that is not marked, a provider mark without a statement, the
+  reserved for the watermark chain of models marked "iHub" (detector refused, rejected the model's API key or
+  unreachable, last self-test failed); a model marked "iHub" without a detection endpoint (the output is still
+  watermarked, but Verify cannot recognise it), a model that is not marked, a provider mark without a statement, the
   notice or acknowledgement being off, or records not being stored is Attention. A retention of 0 means "kept
-  without limit" and is OK. Detectors are probed with a throwaway key (3 s timeout, cached 30 s; *Check again*
+  without limit" and is OK. Detectors are probed with a fixed sentence (3 s timeout, cached 30 s; *Check again*
   probes again) through the SSL whitelist and proxy. **Green means "configured as designed", not "legally
   compliant".** Disabled models are not checked.
 - **AI notice** (`#ai-notice`). The first-turn notice (on/off, text per language) and the wording of the
@@ -252,15 +252,12 @@ master switch, these cards:
   current version; see [AI-use acknowledgement](#ai-use-acknowledgement).
 - **Acknowledgements.** Counts for registered users and the same actions as the Users page (shared component),
   including **Request again**.
-- **Text watermark** (`#text-watermark`). Three parts. *Keys* (only for models whose key iHub holds): generate, add, reveal, delete retired keys and **Make active** on a retired key
-  (rollback, for example when vLLM was not updated in time). Making a key active retires the current one,
-  asks you to update vLLM's `--watermark-config` (the printed option can be shown again, which is audited) and
-  until then the self-test shows a mismatch. Per model: test connection and self-test (about 400 tokens). The last
-  self-test result is kept per model; after a key change, when the model switches between iHub's key and the image's, or when its detection route changes (gateway set or removed, detection address changed), it shows as outdated until run again. Detector URL,
-  credential, tokenizer and watermark context are edited in the model editor; all of them are optional. *Detectors and
-  self-test* starts with the iFinder Model Gateway (`provenance.watermark.gatewayUrl`, credential), which decides
-  the route of the detectors listed below it. *Detection thresholds* holds alpha, the minimum of scored tokens and
-  the detector time limit; with a gateway set, it notes that alpha and the minimum do not apply to the models the gateway decides for. Gateway and thresholds are forms of their own, each saving only its fields.
+- **Text watermark** (`#text-watermark`). *Detectors and self-test*: per model the detection route (the model
+  image, or the iFinder Model Gateway its chat goes through), test connection and self-test (about 400 tokens).
+  The last self-test result is kept per model; when the model's detection route changes, it shows as outdated
+  until run again. An optional detector URL is edited in the model editor. *Detection thresholds* holds alpha,
+  the minimum of scored tokens and the detector time limit. Alpha and the minimum do not apply to models detected
+  by a gateway; the time limit does, with at least 40 s for a gateway.
 - **Provenance settings.** The records and checking-outputs settings of the table above as a form, with defaults and units next to each
   field. The save validates on the client and the server with the same bounds and merges into `platform.json`,
   so keys the form does not own are kept. Lowering the retention (records older than the new limit are deleted

@@ -16,13 +16,7 @@ import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { getTranscriptionProvider } from '../transcription/index.js';
 
 // Fields of `contentMarking.text` that stay on the server.
-const PRIVATE_TEXT_MARKING_FIELDS = [
-  'statementRef',
-  'keyHolder',
-  'detectorUrl',
-  'detectorCredentialRef',
-  'tokenizer'
-];
+const PRIVATE_TEXT_MARKING_FIELDS = ['statementRef', 'detectorUrl'];
 
 /**
  * Strip server-side secrets before a model is sent to the browser.
@@ -35,8 +29,7 @@ const PRIVATE_TEXT_MARKING_FIELDS = [
 function sanitizeModelForPublic(model) {
   const clean = { ...model };
   delete clean.apiKey;
-  // The marking statement, the detector address, its credential and the tokenizer
-  // are the operator's own (document names, internal hostnames); the public list
+  // The marking statement and the detector address are the operator's own (document names, internal hostnames); the public list
   // keeps `by` and `scheme` only.
   if (clean.contentMarking?.text) {
     const text = { ...clean.contentMarking.text };
