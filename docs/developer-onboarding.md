@@ -946,7 +946,7 @@ expect(await counter.count(key)).toBe(1);
 
 For content from outside, write it into the counter and let the model read it: `e2e-tool:e2e_counter_read:{"key":"…"}`. A page reader pointed at the test machine does not work: iHub refuses to fetch from a private address. Use these tools, not a fixture of your own.
 
-A spec that needs a run in a given state of the run queue (queued, running, waiting, ended) seeds it with `jobs.seed({ recipe, principal, state })` from `helpers.mjs` (`POST /__seed-job` on the helper's port). The helper writes it through the server's own job store with the server's key: the stored record is sealed, so a hand-made fixture would not verify and the server would end the run.
+A spec that needs a run in a given state of the run queue seeds it with `jobs.seed({ recipe, principal, state })`, where `state` is `queued`, `running`, `waiting`, `done`, `failed` or `cancelled` (`SEED_STATES` in `tests/config/agents-jobs.mjs`), from `helpers.mjs` (`POST /__seed-job` on the helper's port). The helper writes it through the server's own job store with the server's key: the stored record is sealed, so a hand-made fixture would not verify and the server would end the run.
 
 The two tools are all that `NODE_ENV=test` switches on in the suite's server. Only two server files read that value: the module of the test tools, and `server/utils/killPoint.js`, which stays inert because the suite never sets `IHUB_TEST_KILLPOINT`. `server/tests/killPoint-inventory.test.js` fails when a third file starts to.
 

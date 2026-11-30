@@ -19,7 +19,9 @@
  *    deactivated owner is refused.
  * 4. An unattended job of a single-sign-on user whose groups were taken longer
  *    than `principalMaxAgeDays` ago is paused (it waits, with the reason 'sign
- *    in again') instead of running on old groups.
+ *    in again') instead of running on old groups. When the user signs in
+ *    again, the wake hands over the groups taken then (`principalRefresh`);
+ *    the epoch it creates carries them, and the job continues on them.
  * 5. The recipe is re-authorised: the principal owns the chat, and may use the
  *    app, the model and the integrations it names.
  *
@@ -27,7 +29,9 @@
  * run that waited for days does not continue on the rights it had when it
  * started. A refusal ends the job as failed with a code and a text a person
  * can read ({@link END_REASONS}), and nothing runs: no model call follows a
- * refused claim.
+ * refused claim. The deleted-principal record is read again after the epoch
+ * was created, so a deletion that began while the claim was re-authorising
+ * ends the job instead of letting it run.
  *
  * No caller in the product yet; the run executor is the first.
  *
@@ -38,7 +42,7 @@ import { canUserAccessResource } from '../../../utils/authorization.js';
 import logger from '../../../utils/logger.js';
 import { resolvePrincipal } from '../principalResolver.js';
 import { runLimitSettings } from '../limits.js';
-import { getJobStore } from './JobStore.js';
+import { getJobStore, JobGoneError, principalSnapshotOf } from './JobStore.js';
 import { JOB_INTEGRITY, JobIntegrityError } from './jobSeal.js';
 import { deletedSince } from './deletedPrincipals.js';
 
@@ -170,10 +174,11 @@ export async function resolveJobPrincipal(ref, { origin, platform, lookupUser } 
  * @param {Object} params
  * @param {number} params.now - ms
  * @param {number} params.maxAgeDays - 0 switches the rule off
+ * @param {Object} [params.principalRef] - The reference to judge (default the head's)
  * @returns {boolean}
  */
-export function isPrincipalStale(head, { now, maxAgeDays }) {
-  const ref = head?.principalRef;
+export function isPrincipalStale(head, { now, maxAgeDays, principalRef }) {
+  const ref = principalRef ?? head?.principalRef;
   if (head?.origin === 'person') return false;
   if (ref?.type !== 'user' || SELF_RESOLVED_AUTH_MODES.has(ref.authMode)) return false;
   if (!Number.isFinite(maxAgeDays) || maxAgeDays <= 0) return false;
@@ -214,6 +219,39 @@ export async function reauthoriseRecipe(head, principal, access = defaultAccess)
   return null;
 }
 
+/** How far ahead of the clock a sign-in time may be (clock skew between processes). */
+const SNAPSHOT_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * The reference a claim works with: the head's, with the newest groups taken
+ * again at a sign-in (the one this wake brings, or the one an earlier epoch
+ * carries) when they are newer than the head's.
+ *
+ * @param {Object} ref - The head's `principalRef`
+ * @param {Array<Object|undefined>} snapshots - `{ groups, capturedAt }`
+ * @param {number} now - ms
+ * @returns {{ref: Object, snapshot: Object|null}}
+ */
+export function currentPrincipalRef(ref, snapshots, now) {
+  let newest = null;
+  let newestAt = Date.parse(ref.capturedAt);
+  for (const candidate of snapshots) {
+    if (!candidate) continue;
+    const snapshot = principalSnapshotOf(candidate);
+    const at = Date.parse(snapshot.capturedAt);
+    if (at > now + SNAPSHOT_SKEW_MS) continue;
+    if (!Number.isFinite(newestAt) || at > newestAt) {
+      newest = snapshot;
+      newestAt = at;
+    }
+  }
+  if (!newest) return { ref, snapshot: null };
+  return {
+    ref: { ...ref, groups: newest.groups, capturedAt: newest.capturedAt },
+    snapshot: newest
+  };
+}
+
 /** End a refused job as failed; a settle that loses (another worker ended it) is fine. */
 async function endRefused(store, runId, { workerId, ground, code }) {
   const settled = await store.settle(runId, {
@@ -247,6 +285,9 @@ async function endRefused(store, runId, { workerId, ground, code }) {
  * @param {Function} [params.lookupUser] - The user record lookup (tests)
  * @param {Object} [params.access] - See {@link defaultAccess}
  * @param {Object} [params.documents] - For the deleted-principal records
+ * @param {{id: string, groups: string[], capturedAt: string}} [params.principalRefresh] - The
+ *   groups the job's user brought along at a sign-in after the job was paused for old groups;
+ *   the epoch carries them, and later claims use them while they are the newest
  * @returns {Promise<{ok: true, handle: Object, principal: Object, principalType: string,
  *   head: Object} | {ok: false, code: string, message: string, ended?: boolean,
  *   paused?: boolean, retry?: boolean}>} `ended`: the job was settled as failed; `paused`: it
@@ -263,7 +304,8 @@ export async function claimJob(
     now = Date.now,
     lookupUser,
     access = defaultAccess,
-    documents
+    documents,
+    principalRefresh
   } = {}
 ) {
   if (!RUN_CLAIM_REASONS.includes(reason)) {
@@ -275,12 +317,22 @@ export async function claimJob(
   } catch (error) {
     if (!(error instanceof JobIntegrityError)) throw error;
     const ended = await store.failIntegrity(runId, { workerId, record: error.record });
-    return refusal(JOB_INTEGRITY, { ended: ended.ok });
+    return refusal(JOB_INTEGRITY, {
+      ended: ended.ok,
+      ...(ended.stopRequested ? { stopRequested: true } : {})
+    });
   }
   if (!planned.ok) return refusal(planned.code);
   const { plan } = planned;
   const head = plan.head;
-  const ref = head.principalRef;
+  if (principalRefresh && principalRefresh.id !== head.principalRef.id) {
+    throw new TypeError('A principal refresh names another principal than the job');
+  }
+  const { ref, snapshot } = currentPrincipalRef(
+    head.principalRef,
+    [plan.previous?.principal, principalRefresh],
+    now()
+  );
   const platformConfig = platform || configCache.getPlatform?.() || {};
 
   // 2. Deleted after the job was created.
@@ -307,8 +359,16 @@ export async function claimJob(
 
   // 4. Old groups: wait for a sign-in instead of running on them.
   const maxAgeDays = runLimitSettings(platformConfig).principalMaxAgeDays;
-  if (isPrincipalStale(head, { now: now(), maxAgeDays })) {
-    const paused = await store.claim(plan, { state: 'waiting', waitingOn: SIGN_IN_WAIT });
+  if (isPrincipalStale(head, { now: now(), maxAgeDays, principalRef: ref })) {
+    // Already waiting for a sign-in, and none came: nothing new to write.
+    if (plan.previous?.state === 'waiting' && plan.previous.waitingOn?.kind === SIGN_IN_WAIT.kind) {
+      return refusal('PRINCIPAL_STALE', { paused: true });
+    }
+    const paused = await store.claim(plan, {
+      state: 'waiting',
+      waitingOn: SIGN_IN_WAIT,
+      ...(snapshot ? { principal: snapshot } : {})
+    });
     return refusal('PRINCIPAL_STALE', { paused: paused.ok, ...(paused.ok ? {} : { lost: true }) });
   }
 
@@ -320,8 +380,27 @@ export async function claimJob(
     });
   }
 
-  const claimed = await store.claim(plan);
+  const claimed = await store.claim(plan, snapshot ? { principal: snapshot } : {});
   if (!claimed.ok) return refusal(claimed.code);
+
+  // 2 again: a deletion that began while this claim re-authorised. The user
+  // cleanup records the time before it removes the jobs, so a claim that
+  // found the head still there sees the record now.
+  const deletedMeanwhile = await deletedSince([ref.id, plan.ownerId], head.createdAt, {
+    documents
+  });
+  if (deletedMeanwhile.refused) {
+    const code = 'PRINCIPAL_DELETED';
+    let ended = false;
+    try {
+      await store.transition(claimed.handle, 'finish', { state: 'failed', endState: { code } });
+      ended = true;
+    } catch (error) {
+      // The cleanup removed the job already: nothing is left to end.
+      if (!(error instanceof JobGoneError)) throw error;
+    }
+    return refusal(code, { ended });
+  }
   return {
     ok: true,
     handle: claimed.handle,

@@ -68,6 +68,19 @@ export const JOB_RECORD_VERSION = 1;
 /** Version of what a head means for the executor (bumped when a recipe changes meaning). */
 export const JOB_FORMAT_VERSION = 1;
 
+/**
+ * A holder write into a job that is gone (deleted, for example with its
+ * user): nothing is written, and the holder stops.
+ */
+export class JobGoneError extends Error {
+  constructor(runId) {
+    super('The job is gone; its holder stops');
+    this.name = 'JobGoneError';
+    this.code = REFUSALS.HEAD_MISSING;
+    this.runId = runId;
+  }
+}
+
 /** A record the store refuses to write: a field that is not an id, or one it does not know. */
 export class JobRecordError extends TypeError {
   constructor(message) {
@@ -261,6 +274,23 @@ function storedPrincipalRef(ref) {
     { id: ref.id, authMode: ref.authMode, provider: ref.provider, groups: ref.groups },
     { type: ref.type, capturedAt: ref.capturedAt, recorded: ref.recorded }
   );
+}
+
+/**
+ * The groups of a principal as taken again at a later sign-in, which a claim
+ * carries in its epoch: a job whose groups grew old continues on these.
+ *
+ * @param {Object} snapshot - `{ groups, capturedAt }`
+ * @returns {{groups: string[], capturedAt: string}}
+ */
+export function principalSnapshotOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') fail('A principal snapshot is an object');
+  const groups = Array.isArray(snapshot.groups) ? snapshot.groups : fail('A snapshot has groups');
+  if (groups.length > MAX_GROUPS) fail('A principal has too many groups');
+  return {
+    groups: groups.map((group, index) => principalName(String(group), `groups[${index}]`, 200)),
+    capturedAt: isoTime(snapshot.capturedAt, 'principal.capturedAt')
+  };
 }
 
 /** The limits of a run: numbers and flags only, the rest of `limits.resolve` is not kept. */
@@ -574,12 +604,14 @@ export class JobStore {
         ownerId: job.ownerId,
         head: job.head,
         previous: job.latest
-          ? {
+          ? compact({
               epoch: job.latestEpoch,
               state: job.latest.state,
               workerId: job.latest.workerId,
-              attempt: job.latest.attempt
-            }
+              attempt: job.latest.attempt,
+              waitingOn: job.latest.waitingOn ?? undefined,
+              principal: job.latest.principal ?? undefined
+            })
           : null
       }
     };
@@ -601,9 +633,11 @@ export class JobStore {
    * @param {Object} [initial.waitingOn]
    * @param {Object[]} [initial.needs]
    * @param {Object|string} [initial.endState] - For a settle
+   * @param {Object} [initial.principal] - Groups taken again at a sign-in
+   *   ({@link principalSnapshotOf}); default: those of the epoch claimed over
    * @returns {Promise<{ok: true, handle: Object} | {ok: false, code: string}>}
    */
-  async claim(plan, { state, waitingOn, needs, endState } = {}) {
+  async claim(plan, { state, waitingOn, needs, endState, principal } = {}) {
     const { runId, epoch, reason, workerId } = plan || {};
     assertRunId(runId);
     assertWorkerId(workerId);
@@ -613,6 +647,7 @@ export class JobStore {
     if (!allowed.includes(initialState)) fail(`A ${reason} cannot create a ${initialState} epoch`);
     if (isFinalState(initialState) && !endState) fail('A settle needs an end state');
 
+    const snapshot = principal ?? plan.previous?.principal;
     await this._stall('claim.beforeCreate', { runId, epoch, workerId, reason });
     const at = this._nowIso();
     const record = this.seal.seal('epoch', {
@@ -629,6 +664,7 @@ export class JobStore {
       waitingOn: initialState === 'waiting' ? waitingOnOf(waitingOn) : null,
       endState: isFinalState(initialState) ? endStateOf(endState, at) : null,
       needs: needsOf(needs),
+      ...(snapshot ? { principal: principalSnapshotOf(snapshot) } : {}),
       createdAt: at
     });
     const key = epochKey(runId, epoch);
@@ -666,13 +702,18 @@ export class JobStore {
         isFinalState(ended.state) &&
         this._epochValid(runId, plan.previous.epoch, ended)
       ) {
-        await this._write(handle, {
-          ...record,
-          state: ended.state,
-          endState: ended.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() },
-          heartbeatSeq: record.heartbeatSeq + 1,
-          heartbeatAt: this._nowIso()
-        });
+        try {
+          await this._write(handle, {
+            ...record,
+            state: ended.state,
+            endState: ended.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() },
+            heartbeatSeq: record.heartbeatSeq + 1,
+            heartbeatAt: this._nowIso()
+          });
+        } catch (error) {
+          if (error instanceof JobGoneError) return { ok: false, code: REFUSALS.HEAD_MISSING };
+          throw error;
+        }
         return { ok: false, code: REFUSALS.ENDED_MEANWHILE };
       }
     }
@@ -692,7 +733,13 @@ export class JobStore {
     return this.claim(planned.plan, initial);
   }
 
-  /** Write the holder's own epoch document: a plain write, the holder is its only writer. */
+  /**
+   * Write the holder's own epoch document: a plain write, the holder is its
+   * only writer. A job whose head is gone (deleted, also with its user) is not
+   * written again: the head is checked before the write, and after it, since
+   * a delete removes the head before the epochs; a write that lands after the
+   * head went removes itself. Either way the holder gets {@link JobGoneError}.
+   */
   async _write(handle, next) {
     await this._stall('holder.beforeWrite', {
       runId: handle.runId,
@@ -700,10 +747,18 @@ export class JobStore {
       workerId: handle.workerId,
       state: next.state
     });
+    const key = epochKey(handle.runId, handle.epoch);
+    if (!(await this.documents.get(RUN_JOBS_NAMESPACE, handle.runId))) {
+      throw new JobGoneError(handle.runId);
+    }
     const record = this.seal.seal('epoch', next);
-    await this.documents.put(RUN_CLAIMS_NAMESPACE, epochKey(handle.runId, handle.epoch), record, {
+    await this.documents.put(RUN_CLAIMS_NAMESPACE, key, record, {
       ...(handle.ownerId ? { ownerId: handle.ownerId } : {})
     });
+    if (!(await this.documents.get(RUN_JOBS_NAMESPACE, handle.runId))) {
+      await this.documents.delete(RUN_CLAIMS_NAMESPACE, key);
+      throw new JobGoneError(handle.runId);
+    }
     handle.record = record;
     return record;
   }
@@ -734,6 +789,7 @@ export class JobStore {
    * @param {Object} [update]
    * @returns {Promise<Object>} The record as stored
    * @throws {JobRecordError} When the table refuses the write
+   * @throws {JobGoneError} When the job was deleted; the holder stops
    */
   async transition(handle, event, { state, cursor, waitingOn, needs, endState } = {}) {
     if (!handle?.record) fail('A holder write needs the handle of its claim');
@@ -829,13 +885,15 @@ export class JobStore {
 
   /**
    * Whether a stop was requested. A marker that does not verify counts as a
-   * request: stopping is never the harmful direction.
+   * request, and so does a job whose head is gone (deleted, also with its
+   * user): stopping is never the harmful direction.
    *
    * @param {string} runId
    * @returns {Promise<boolean>}
    */
   async isStopRequested(runId) {
     assertRunId(runId);
+    if (!(await this.documents.get(RUN_JOBS_NAMESPACE, runId))) return true;
     const doc = await this.documents.get(RUN_CLAIMS_NAMESPACE, stopKey(runId));
     if (!doc) return false;
     if (doc.data?.runId !== runId || !this.seal.verify('stop', doc.data)) {
@@ -852,11 +910,15 @@ export class JobStore {
    * audited, never retried. The epoch is created over the highest one as
    * stored (whatever it says), filed under the owner the store recorded.
    *
+   * A highest epoch that verifies and runs under another worker is not
+   * settled over (that needs a ground, `lease.js`): its holder is asked to
+   * stop instead and ends the job itself.
+   *
    * @param {string} runId
    * @param {Object} params
    * @param {string} params.workerId
    * @param {string} [params.record] - Which record did not verify
-   * @returns {Promise<{ok: boolean, epoch?: number}>}
+   * @returns {Promise<{ok: boolean, epoch?: number, stopRequested?: boolean}>}
    */
   async failIntegrity(runId, { workerId, record } = {}) {
     assertRunId(runId);
@@ -876,6 +938,15 @@ export class JobStore {
       ) {
         return { ok: true, epoch: top.epoch, already: true };
       }
+      if (
+        top?.record?.state === 'running' &&
+        top.record.workerId !== workerId &&
+        this._epochValid(runId, top.epoch, top.record)
+      ) {
+        await this.requestStop(runId, { by: 'system' });
+        outcome = { ok: false, stopRequested: true };
+        break;
+      }
       const result = await this.claim(
         {
           runId,
@@ -889,9 +960,9 @@ export class JobStore {
       );
       if (result.ok) outcome = { ok: true, epoch: result.handle.epoch };
     }
-    if (outcome.ok) {
+    if (outcome.ok || outcome.stopRequested) {
       try {
-        await this._onIntegrity({ runId, record: record ?? null, epoch: outcome.epoch });
+        await this._onIntegrity({ runId, record: record ?? null, epoch: outcome.epoch ?? null });
       } catch (error) {
         logger.error('Could not report a job that failed its integrity check', {
           component: COMPONENT,
@@ -901,6 +972,41 @@ export class JobStore {
       }
     }
     return outcome;
+  }
+
+  /**
+   * Cancel a job and remove it (a user deletion): a holder that runs it is
+   * asked to stop, a queued or waiting job is settled as cancelled with
+   * `code`, then the job goes ({@link delete}). The holder also stops because
+   * the head is gone ({@link isStopRequested}), and its writes are refused
+   * from then on, so it cannot file a record under the owner again. The stop
+   * and the settle are best effort: a job whose records do not verify is
+   * still removed.
+   *
+   * @param {string} runId
+   * @param {Object} params
+   * @param {string} params.workerId - The worker that settles
+   * @param {string} [params.code='PRINCIPAL_DELETED']
+   * @returns {Promise<{head: boolean, claims: number}>}
+   */
+  async cancelAndDelete(runId, { workerId, code = 'PRINCIPAL_DELETED' } = {}) {
+    assertRunId(runId);
+    try {
+      const job = await this.read(runId);
+      if (job && !job.integrity && !isFinalState(job.state)) {
+        await this.requestStop(runId, { by: 'system' });
+        if (job.state === 'queued' || job.state === 'waiting') {
+          await this.settle(runId, { workerId, state: 'cancelled', endState: { code } });
+        }
+      }
+    } catch (error) {
+      logger.warn('A job was removed without being cancelled first', {
+        component: COMPONENT,
+        runId,
+        error: error.code || error.name
+      });
+    }
+    return this.delete(runId);
   }
 
   /**

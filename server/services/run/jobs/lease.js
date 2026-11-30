@@ -251,7 +251,7 @@ const EPOCH_SUFFIX = new RegExp(`^\\d{${EPOCH_DIGITS}}$`);
  * (the stop marker, another run whose id starts alike).
  *
  * @param {string} runId
- * @param {string} key
+ * @param {*} key - A key as a listing gave it
  * @returns {number|null}
  */
 export function epochOfKey(runId, key) {

@@ -36,6 +36,7 @@ import {
   stopKey
 } from '../../../services/run/jobs/lease.js';
 import { createFakeClock } from '../../helpers/fakeClock.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
 
 /**
  * The expected answer of every claim, written out: situation → reason →
@@ -74,9 +75,15 @@ const EXPECTED_CLAIMS = {
 
 describe('the claim table', () => {
   it('has a cell for every situation and every reason, and nothing else', () => {
-    assert.deepEqual(Object.keys(CLAIM_TABLE).sort(), [...CLAIM_SITUATIONS].sort());
+    assert.deepEqual(
+      Object.keys(CLAIM_TABLE).sort(byCodeUnit),
+      [...CLAIM_SITUATIONS].sort(byCodeUnit)
+    );
     for (const situation of CLAIM_SITUATIONS) {
-      assert.deepEqual(Object.keys(CLAIM_TABLE[situation]).sort(), [...CLAIM_REASONS].sort());
+      assert.deepEqual(
+        Object.keys(CLAIM_TABLE[situation]).sort(byCodeUnit),
+        [...CLAIM_REASONS].sort(byCodeUnit)
+      );
     }
   });
 
@@ -143,9 +150,15 @@ describe('the holder table', () => {
   const LEAVES = { heartbeat: 'running', wait: 'waiting', release: 'released', finish: 'done' };
 
   it('has a cell for every epoch state and every event', () => {
-    assert.deepEqual(Object.keys(HOLDER_TABLE).sort(), [...EPOCH_STATES].sort());
+    assert.deepEqual(
+      Object.keys(HOLDER_TABLE).sort(byCodeUnit),
+      [...EPOCH_STATES].sort(byCodeUnit)
+    );
     for (const state of EPOCH_STATES) {
-      assert.deepEqual(Object.keys(HOLDER_TABLE[state]).sort(), [...HOLDER_EVENTS].sort());
+      assert.deepEqual(
+        Object.keys(HOLDER_TABLE[state]).sort(byCodeUnit),
+        [...HOLDER_EVENTS].sort(byCodeUnit)
+      );
     }
   });
 

@@ -818,6 +818,42 @@ describe('with the storage provider', () => {
         admissionRemoved: 0
       });
     });
+
+    it('stop a run that is held while the user is deleted: its holder writes nothing back under the user', async () => {
+      const [{ JobStore, JobGoneError, RUN_CLAIMS_NAMESPACE }, { createJobSeal }] =
+        await Promise.all([
+          import('../services/run/jobs/JobStore.js'),
+          import('../services/run/jobs/jobSeal.js')
+        ]);
+      const documents = storage.provider.documents;
+      const holder = new JobStore({
+        documents,
+        seal: createJobSeal({ keySource: () => 'aa'.repeat(32) })
+      });
+      await holder.create({
+        runId: 'job-of-hank',
+        kind: 'scheduled',
+        origin: 'schedule',
+        recipe: { source: 'task', taskId: 'task-of-hank' },
+        principal: { id: 'hank', groups: ['users'], authMode: 'local' }
+      });
+      const { handle } = await holder.claimNext('job-of-hank', {
+        reason: 'start',
+        workerId: 'boot:0:1'
+      });
+
+      const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'runJobs');
+      expect((await step.run('hank', {})).removed).toBe(1);
+
+      // The holder learns at its next step, and its heartbeat and finish are refused.
+      expect(await holder.isStopRequested('job-of-hank')).toBe(true);
+      await expect(holder.heartbeat(handle)).rejects.toBeInstanceOf(JobGoneError);
+      await expect(
+        holder.transition(handle, 'finish', { state: 'done', endState: { code: 'DONE' } })
+      ).rejects.toBeInstanceOf(JobGoneError);
+      expect((await documents.list(RUN_CLAIMS_NAMESPACE, { ownerId: 'hank' })).items).toEqual([]);
+      expect(await holder.read('job-of-hank')).toBeNull();
+    });
   });
 
   describe('a step that fails', () => {

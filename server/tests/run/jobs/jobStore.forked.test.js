@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDocuments } from '../../helpers/testStorage.js';
 import { JobStore, RUN_CLAIMS_NAMESPACE } from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
 
 const WORKER = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -106,8 +107,8 @@ describe('two forked workers', () => {
     }
     const [first, second] = await race(runIds);
 
-    const won = [...first.won, ...second.won].sort();
-    assert.deepEqual(won, [...runIds].sort(), 'every job was won exactly once');
+    const won = [...first.won, ...second.won].sort(byCodeUnit);
+    assert.deepEqual(won, [...runIds].sort(byCodeUnit), 'every job was won exactly once');
     assert.equal(new Set(won).size, JOBS);
     assert.equal(lostTotal([first, second]), JOBS);
 

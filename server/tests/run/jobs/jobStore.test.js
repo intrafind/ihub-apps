@@ -19,6 +19,7 @@ import { scratchDocuments } from '../../helpers/testStorage.js';
 import { createFakeClock } from '../../helpers/fakeClock.js';
 import { stalledWriter, DEFAULT_STALL_MS } from '../../helpers/stalledWriter.js';
 import {
+  JobGoneError,
   JobStore,
   JobRecordError,
   RUN_CLAIMS_NAMESPACE,
@@ -30,6 +31,7 @@ import {
   JOB_INTEGRITY
 } from '../../../services/run/jobs/jobSeal.js';
 import { REFUSALS, epochKey, stopKey } from '../../../services/run/jobs/lease.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
 
 const KEY = 'ab'.repeat(32);
 const OTHER_KEY = 'cd'.repeat(32);
@@ -107,7 +109,7 @@ describe('create', () => {
     const doc = await documents.get(RUN_JOBS_NAMESPACE, runId);
     assert.equal(doc.ownerId, 'ada');
     assert.deepEqual(doc.data, head);
-    assert.deepEqual(Object.keys(head).sort(), [
+    assert.deepEqual(Object.keys(head).sort(byCodeUnit), [
       'createdAt',
       'formatVersion',
       'kind',
@@ -438,6 +440,121 @@ describe('claim by create', () => {
   });
 });
 
+describe('a job that goes while it is held', () => {
+  /** A document facet that records the writes and deletes, in order. */
+  function recordingOf(order, { beforePut } = {}) {
+    return new Proxy(documents, {
+      get(target, prop) {
+        if (prop === 'put') {
+          return async (ns, key, data, options) => {
+            if (beforePut) await beforePut(ns, key);
+            order.push(`put ${ns}/${key}${data?.state ? ` ${data.state}` : ''}`);
+            return target.put(ns, key, data, options);
+          };
+        }
+        if (prop === 'delete') {
+          return (ns, key) => {
+            order.push(`delete ${ns}/${key}`);
+            return target.delete(ns, key);
+          };
+        }
+        const value = target[prop];
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+  }
+
+  const filedUnderAda = async runId =>
+    (await documents.list(RUN_CLAIMS_NAMESPACE, { ownerId: 'ada', prefix: `${runId}__` })).items;
+
+  it('a holder that writes after the delete writes nothing back and is told to stop', async () => {
+    const { runId } = await queuedJob();
+    const store = storeOf();
+    const { handle } = await store.claimNext(runId, { reason: 'start', workerId: A });
+    assert.deepEqual(await storeOf().delete(runId), { head: true, claims: 1 });
+    assert.equal(await store.isStopRequested(runId), true, 'a job without its head stops');
+    await assert.rejects(store.heartbeat(handle), JobGoneError);
+    await assert.rejects(
+      store.transition(handle, 'finish', { state: 'done', endState: { code: 'DONE' } }),
+      { code: REFUSALS.HEAD_MISSING }
+    );
+    assert.deepEqual(await filedUnderAda(runId), []);
+    assert.equal(await storeOf().read(runId), null);
+  });
+
+  it('a holder write that lands after the head went removes itself', async () => {
+    const { runId } = await queuedJob();
+    const { handle } = await storeOf().claimNext(runId, { reason: 'start', workerId: A });
+    // The delete runs between the holder's check of the head and its write.
+    const order = [];
+    const racing = new JobStore({
+      documents: recordingOf(order, {
+        beforePut: async ns => {
+          if (ns === RUN_CLAIMS_NAMESPACE) await storeOf().delete(runId);
+        }
+      }),
+      seal,
+      now: () => clock.now()
+    });
+    await assert.rejects(racing.heartbeat(handle), JobGoneError);
+    assert.deepEqual(order, [
+      `put ${RUN_CLAIMS_NAMESPACE}/${epochKey(runId, 1)} running`,
+      `delete ${RUN_CLAIMS_NAMESPACE}/${epochKey(runId, 1)}`
+    ]);
+    assert.deepEqual(await filedUnderAda(runId), []);
+    assert.equal(await storeOf().read(runId), null);
+  });
+
+  it('cancelAndDelete asks a running holder to stop and settles a waiting job before they go', async () => {
+    const running = (await queuedJob()).runId;
+    const holder = storeOf();
+    const { handle } = await holder.claimNext(running, { reason: 'start', workerId: A });
+    const waiting = (await queuedJob()).runId;
+    await storeOf().claimNext(waiting, {
+      reason: 'start',
+      workerId: B,
+      state: 'waiting',
+      waitingOn: { kind: 'interaction' }
+    });
+
+    const order = [];
+    const store = new JobStore({ documents: recordingOf(order), seal, now: () => clock.now() });
+    assert.deepEqual(await store.cancelAndDelete(running, { workerId: C }), {
+      head: true,
+      claims: 2
+    });
+    assert.deepEqual(order, [
+      `put ${RUN_CLAIMS_NAMESPACE}/${stopKey(running)}`,
+      `delete ${RUN_JOBS_NAMESPACE}/${running}`,
+      `delete ${RUN_CLAIMS_NAMESPACE}/${epochKey(running, 1)}`,
+      `delete ${RUN_CLAIMS_NAMESPACE}/${stopKey(running)}`
+    ]);
+    assert.equal(await holder.isStopRequested(running), true);
+    await assert.rejects(holder.heartbeat(handle), JobGoneError);
+    assert.deepEqual(await filedUnderAda(running), []);
+
+    order.length = 0;
+    await store.cancelAndDelete(waiting, { workerId: C });
+    assert.deepEqual(order.slice(0, 2), [
+      `put ${RUN_CLAIMS_NAMESPACE}/${stopKey(waiting)}`,
+      `put ${RUN_CLAIMS_NAMESPACE}/${epochKey(waiting, 2)} cancelled`
+    ]);
+    assert.equal(order[2], `delete ${RUN_JOBS_NAMESPACE}/${waiting}`);
+    assert.deepEqual(await filedUnderAda(waiting), []);
+  });
+
+  it('cancelAndDelete removes a job whose records do not verify', async () => {
+    const { runId } = await queuedJob();
+    const doc = await documents.get(RUN_JOBS_NAMESPACE, runId);
+    await documents.put(RUN_JOBS_NAMESPACE, runId, { ...doc.data, kind: 'edited' });
+    assert.deepEqual(await storeOf().cancelAndDelete(runId, { workerId: C }), {
+      head: true,
+      claims: 0
+    });
+    assert.equal(await storeOf().read(runId), null);
+  });
+});
+
 describe('the seal', () => {
   /** Change the stored head the way an edit of the file would (an unconditional write). */
   async function editHead(runId, edit) {
@@ -478,6 +595,28 @@ describe('the seal', () => {
       });
     });
   }
+
+  it('does not settle over a running holder of another worker: it asks that holder to stop', async () => {
+    const { runId } = await queuedJob();
+    const holder = storeOf();
+    const { handle } = await holder.claimNext(runId, { reason: 'start', workerId: A });
+    await editHead(runId, head => ({ ...head, recipe: { ...head.recipe, chatId: 'chat-of-bob' } }));
+    const integrity = [];
+    const ended = await storeOf({ integrity }).failIntegrity(runId, {
+      workerId: B,
+      record: 'head'
+    });
+    assert.deepEqual(ended, { ok: false, stopRequested: true });
+    assert.deepEqual(integrity, [{ runId, record: 'head', epoch: null }]);
+    assert.equal(await storeOf().highestEpoch(runId), 1, 'no epoch over the holder');
+    assert.equal(await holder.isStopRequested(runId), true);
+    // The holder ends the job itself.
+    await holder.transition(handle, 'finish', {
+      state: 'failed',
+      endState: { code: JOB_INTEGRITY }
+    });
+    assert.equal((await storeOf().read(runId)).latest.endState.code, JOB_INTEGRITY);
+  });
 
   it('refuses an edited epoch (a running job made to look released)', async () => {
     const { runId } = await queuedJob();

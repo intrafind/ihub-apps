@@ -33,7 +33,9 @@ export const auditActions = [
   // admin's answer, or the request closing because it was installed
   // (`integration.requestDecision`).
   'request',
-  'requestDecision'
+  'requestDecision',
+  // A stored record that failed its integrity check (a run job, `runJob`).
+  'verify'
 ];
 
 export const auditResults = ['success', 'failure'];

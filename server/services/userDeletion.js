@@ -331,14 +331,16 @@ export const USER_CLEANUP_STEPS = [
   {
     // A run that waits to start or to continue (a job) acts as the user when
     // it is claimed. The deletion time is recorded first, so a claim anywhere
-    // from now on refuses a job created before it; then every job goes, its
-    // head first (nothing claims a job without one) and then its claims, and
-    // the user's run quota record with them.
+    // from now on refuses a job created before it; then every job is
+    // cancelled (a running one is asked to stop) and goes, its head first
+    // (nothing claims a job without one, and its holder stops and writes
+    // nothing more) and then its claims, and the user's run quota record
+    // with them.
     name: 'runJobs',
     kind: 'access',
     run: async userId => {
       const [
-        { getJobStore, RUN_JOBS_NAMESPACE, RUN_CLAIMS_NAMESPACE },
+        { getJobStore, workerIdOf, RUN_JOBS_NAMESPACE, RUN_CLAIMS_NAMESPACE },
         { recordDeletedPrincipal }
       ] = await Promise.all([
         import('./run/jobs/JobStore.js'),
@@ -350,9 +352,10 @@ export const USER_CLEANUP_STEPS = [
       const deletedAt = new Date().toISOString();
       for (const ownerId of ownerIds) await recordDeletedPrincipal(ownerId, { deletedAt });
       const store = getJobStore();
+      const workerId = workerIdOf();
       const removed = await forEachSettled(
         await keysFiledUnder(RUN_JOBS_NAMESPACE, ownerIds),
-        runId => store.delete(runId),
+        runId => store.cancelAndDelete(runId, { workerId, code: 'PRINCIPAL_DELETED' }),
         'job deletions'
       );
       // Claims left without their head (a delete that stopped half way).

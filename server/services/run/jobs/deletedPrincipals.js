@@ -39,7 +39,7 @@ function documentsOf(documents) {
  * Record that a principal was deleted now (or at `deletedAt`). A later time
  * replaces an earlier one; an earlier one never replaces a later one.
  *
- * @param {string} principalId
+ * @param {string|null|undefined} principalId - Refused unless a non-empty string
  * @param {Object} [options]
  * @param {string|Date} [options.deletedAt] - Default: now
  * @param {Object} [options.documents] - Default: the process-wide document facet
@@ -65,7 +65,7 @@ export async function recordDeletedPrincipal(principalId, { deletedAt, documents
 /**
  * When a principal was deleted, or null.
  *
- * @param {string} principalId
+ * @param {string|null|undefined} principalId - Null for anything but a non-empty string
  * @param {Object} [options]
  * @param {Object} [options.documents]
  * @returns {Promise<string|null>} ISO time

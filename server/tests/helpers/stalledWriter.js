@@ -44,8 +44,7 @@ export const DEFAULT_STALL_MS = 20_000;
  *   release: () => void, passed: Promise<Object>, calls: Array<{point: string, info: Object}>}}
  */
 export function stalledWriter({ at, match = () => true, clock, pauseMs = DEFAULT_STALL_MS }) {
-  if (typeof at !== 'string' || !at)
-    throw new TypeError('stalledWriter needs the point to stall at');
+  if (!at) throw new TypeError('stalledWriter needs the point to stall at');
   let stalled = false;
   let reach;
   let pass;

@@ -18,7 +18,7 @@ const [baseDir, key, workerId] = process.argv.slice(2);
 const documents = new FilesystemDocumentStore({ baseDir });
 const store = new JobStore({ documents, seal: createJobSeal({ keySource: () => key }) });
 
-process.on('message', async ({ runIds, repeat = 1 }) => {
+async function claimAll({ runIds, repeat = 1 }) {
   const attempts = runIds.flatMap(runId => Array.from({ length: repeat }, () => runId));
   const outcomes = await Promise.all(
     attempts.map(runId => store.claimNext(runId, { reason: 'start', workerId }))
@@ -30,5 +30,12 @@ process.on('message', async ({ runIds, repeat = 1 }) => {
     else lost[outcome.code] = (lost[outcome.code] || 0) + 1;
   });
   process.send({ won, lost }, () => process.exit(0));
+}
+
+process.on('message', message => {
+  claimAll(message).catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
 });
 process.send({ ready: true });

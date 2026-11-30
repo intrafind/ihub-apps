@@ -28,6 +28,9 @@ import { recordDeletedPrincipal } from '../../../services/run/jobs/deletedPrinci
 import { REFUSALS } from '../../../services/run/jobs/lease.js';
 import { USER_CLEANUP_STEPS } from '../../../services/userDeletion.js';
 import { getChatRepository } from '../../../services/chat/ChatRepository.js';
+import { queryAuditLog } from '../../../services/AuditLogService.js';
+import { initializeMetrics } from '../../../telemetry/metrics.js';
+import { validateAuditEntry } from '../../../validators/auditEntrySchema.js';
 
 const KEY = '12'.repeat(32);
 const WORKER = 'boot1:0:301';
@@ -87,7 +90,8 @@ async function job({
   origin = 'schedule',
   recipe = {},
   principal = {},
-  capturedAt
+  capturedAt,
+  ownerId
 } = {}) {
   runs += 1;
   const runId = `claim-${runs}`;
@@ -97,7 +101,8 @@ async function job({
     origin,
     recipe: { source: 'task', taskId: 'task-1', appId: 'desk', chatId: 'chat-ada', ...recipe },
     principal: { id: 'ada', groups: ['users'], authMode: 'local', ...principal },
-    capturedAt: capturedAt ?? new Date().toISOString()
+    capturedAt: capturedAt ?? new Date().toISOString(),
+    ...(ownerId ? { ownerId } : {})
   });
   return runId;
 }
@@ -248,6 +253,51 @@ describe('a deleted user', () => {
     await recordDeletedPrincipal('carl', { deletedAt: new Date(Date.now() + 5_000), documents });
     assert.equal((await claim(runId)).code, 'PRINCIPAL_DELETED');
   });
+
+  it('refuses a job when only the owner id it is filed under was deleted, and when only the principal was', async () => {
+    users.dana = { id: 'dana', active: true, internalGroups: ['users'] };
+    users.erik = { id: 'erik', active: true, internalGroups: ['users'] };
+    const byOwner = await job({ principal: { id: 'dana' }, ownerId: 'dana-owner' });
+    await recordDeletedPrincipal('dana-owner', {
+      deletedAt: new Date(Date.now() + 5_000),
+      documents
+    });
+    assert.equal((await claim(byOwner)).code, 'PRINCIPAL_DELETED');
+
+    const byPrincipal = await job({ principal: { id: 'erik' }, ownerId: 'erik-owner' });
+    await recordDeletedPrincipal('erik', { deletedAt: new Date(Date.now() + 5_000), documents });
+    assert.equal((await claim(byPrincipal)).code, 'PRINCIPAL_DELETED');
+  });
+
+  it('ends a job whose user was deleted while the claim re-authorised it', async () => {
+    users.fay = { id: 'fay', active: true, internalGroups: ['users'] };
+    const runId = await job({ principal: { id: 'fay' }, recipe: { chatId: undefined } });
+    // The cleanup records the deletion after this claim read the record and
+    // before it checks the head again.
+    const store = new JobStore({
+      documents,
+      seal: createJobSeal({ keySource: () => KEY }),
+      pause: async point => {
+        if (point === 'claim.afterCreate') {
+          await recordDeletedPrincipal('fay', {
+            deletedAt: new Date(Date.now() + 5_000),
+            documents
+          });
+        }
+      },
+      onIntegrity: event => integrity.push(event)
+    });
+    const refused = await claim(runId, { store });
+    assert.deepEqual(refused, {
+      ok: false,
+      code: 'PRINCIPAL_DELETED',
+      message: END_REASONS.PRINCIPAL_DELETED,
+      ended: true
+    });
+    const stored = await storeOf().read(runId);
+    assert.equal(stored.state, 'failed');
+    assert.equal(stored.latest.endState.code, 'PRINCIPAL_DELETED');
+  });
 });
 
 describe('old groups of a single-sign-on owner', () => {
@@ -268,6 +318,60 @@ describe('old groups of a single-sign-on owner', () => {
     const stored = await storeOf().read(runId);
     assert.equal(stored.state, 'waiting');
     assert.deepEqual(stored.latest.waitingOn, SIGN_IN_WAIT);
+  });
+
+  it('continue once the owner signed in again: the wake brings the new groups, and later wakes keep them', async () => {
+    const runId = await job({
+      principal: { authMode: 'oidc', provider: 'corp' },
+      capturedAt: old()
+    });
+    assert.equal((await claim(runId)).paused, true);
+
+    // A wake before any sign-in changes nothing and writes nothing.
+    assert.deepEqual(await claim(runId, { reason: 'wake' }), {
+      ok: false,
+      code: 'PRINCIPAL_STALE',
+      message: END_REASONS.PRINCIPAL_STALE,
+      paused: true
+    });
+    assert.equal(await storeOf().highestEpoch(runId), 1);
+
+    // Ada signs in; the wake hands over the groups taken then.
+    const signedInAt = new Date().toISOString();
+    await assert.rejects(
+      claim(runId, {
+        reason: 'wake',
+        principalRefresh: { id: 'bob', groups: ['users'], capturedAt: signedInAt }
+      }),
+      TypeError
+    );
+    const woken = await claim(runId, {
+      reason: 'wake',
+      principalRefresh: { id: 'ada', groups: ['users'], capturedAt: signedInAt }
+    });
+    assert.equal(woken.ok, true);
+    assert.equal(woken.handle.epoch, 2);
+    assert.deepEqual(woken.handle.record.principal, { groups: ['users'], capturedAt: signedInAt });
+    assert.ok(woken.principal.permissions.apps.has('desk'));
+
+    // It waits again (an approval); the next wake runs on the groups the epoch carries.
+    await storeOf().transition(woken.handle, 'wait', { waitingOn: { kind: 'interaction' } });
+    const again = await claim(runId, { reason: 'wake' });
+    assert.equal(again.ok, true);
+    assert.equal(again.handle.epoch, 3);
+    assert.equal(again.handle.record.principal.capturedAt, signedInAt);
+  });
+
+  it('do not take a sign-in time from the future', async () => {
+    const runId = await job({
+      principal: { authMode: 'oidc', provider: 'corp' },
+      capturedAt: old()
+    });
+    const future = new Date(Date.now() + DAY).toISOString();
+    const refused = await claim(runId, {
+      principalRefresh: { id: 'ada', groups: ['users'], capturedAt: future }
+    });
+    assert.equal(refused.code, 'PRINCIPAL_STALE');
   });
 
   it('leave a person’s own run, a local account and a switched-off rule alone', () => {
@@ -304,5 +408,35 @@ describe('a record that does not verify', () => {
     assert.equal(integrity.length, 1);
     assert.equal((await claim(runId)).code, REFUSALS.FINAL);
     assert.equal(integrity.length, 1);
+  });
+
+  it('is audited by default and counted as the security event job_integrity, without content', async () => {
+    const events = [];
+    const counter = { add: (value, labels) => events.push([value, labels]), record() {} };
+    initializeMetrics({
+      getMeter: () => ({
+        createHistogram: () => counter,
+        createCounter: name => (name === 'ihub.security.events' ? counter : { add() {} }),
+        createUpDownCounter: () => ({ add() {} }),
+        createObservableGauge: () => ({ addCallback() {} })
+      })
+    });
+    const runId = await job();
+    const doc = await documents.get(RUN_JOBS_NAMESPACE, runId);
+    await documents.put(RUN_JOBS_NAMESPACE, runId, { ...doc.data, kind: 'edited' });
+    // The store as the product builds it: no report of its own.
+    const store = new JobStore({ documents, seal: createJobSeal({ keySource: () => KEY }) });
+    const ended = await store.failIntegrity(runId, { workerId: WORKER, record: 'head' });
+    assert.equal(ended.ok, true);
+
+    assert.deepEqual(events, [[1, { 'security.event': 'job_integrity' }]]);
+    const { entries } = await queryAuditLog({ resource: 'runJob' });
+    const entry = entries.find(candidate => candidate.resourceId === runId);
+    assert.ok(entry, 'an audit entry for the run');
+    assert.equal(entry.action, 'verify');
+    assert.equal(entry.result, 'failure');
+    assert.deepEqual(entry.details, { code: JOB_INTEGRITY, record: 'head', epoch: ended.epoch });
+    assert.equal(JSON.stringify(entry).includes('edited'), false);
+    assert.deepEqual(validateAuditEntry(entry), { success: true });
   });
 });
