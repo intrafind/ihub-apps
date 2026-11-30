@@ -122,6 +122,12 @@ where the model is served.
 - The EU AI Act page keeps everything about the text watermark in one card, **Text watermark**: the
   detectors with their self-test, and the detection thresholds, which moved there from
   **Provenance settings**. The card **Verification** is now called **Check an output**.
+- iHub's own watermark key store and its admin API are removed, together with the key file
+  `config/watermark-keys.json`: `GET /api/admin/eu-ai-act/watermark-keys`,
+  `POST /api/admin/eu-ai-act/watermark-keys`,
+  `POST /api/admin/eu-ai-act/watermark-keys/:keyId/_activate`,
+  `POST /api/admin/eu-ai-act/watermark-keys/:keyId/_reveal` and
+  `DELETE /api/admin/eu-ai-act/watermark-keys/:keyId`. The key is set where vLLM runs.
 
 ## Web Search: Search Through Your Own SearXNG Instance
 
