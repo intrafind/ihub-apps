@@ -525,6 +525,9 @@ function ModelFormEditor({
   // because the schema is strict about their shape.
   const isVllmProvider = data.provider === 'local' || data.provider === 'openai';
   const isModelHeldKey = data.contentMarking?.text?.keyHolder === 'model';
+  // Chat through a Model Gateway's proxy: the gateway serves no image detection endpoint.
+  const showGatewayProxyHint =
+    isModelHeldKey && !data.contentMarking?.text?.detectorUrl && isGatewayProxyUrl(data.url);
   const handleMarkingChange = (key, value) => {
     const current = data.contentMarking?.text || { by: 'none' };
     let text = key === 'by' ? { by: value } : { ...current, [key]: value };
@@ -1841,7 +1844,11 @@ function ModelFormEditor({
                                         ? modelDetectorPlaceholder(data.url)
                                         : 'https://detector.internal:8443/detect'
                                     }
-                                    aria-describedby="contentMarking.text.detectorUrl-help"
+                                    aria-describedby={
+                                      showGatewayProxyHint
+                                        ? 'contentMarking.text.detectorUrl-help contentMarking.text.detectorUrl-gateway'
+                                        : 'contentMarking.text.detectorUrl-help'
+                                    }
                                     className={`${INPUT_CLASS} mt-1`}
                                   />
                                   <p
@@ -1858,19 +1865,17 @@ function ModelFormEditor({
                                           'Optional. Without a detector the output is still watermarked, but Verify cannot recognise it and the self-test cannot run.'
                                         )}
                                   </p>
-                                  {isModelHeldKey &&
-                                    !data.contentMarking?.text?.detectorUrl &&
-                                    isGatewayProxyUrl(data.url) && (
-                                      <p
-                                        role="status"
-                                        className="mt-1 text-xs text-amber-700 dark:text-amber-400"
-                                      >
-                                        {t(
-                                          'admin.models.hints.markingDetectorUrlGatewayProxy',
-                                          "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
-                                        )}
-                                      </p>
-                                    )}
+                                  {showGatewayProxyHint && (
+                                    <p
+                                      id="contentMarking.text.detectorUrl-gateway"
+                                      className="mt-1 text-xs text-amber-700 dark:text-amber-400"
+                                    >
+                                      {t(
+                                        'admin.models.hints.markingDetectorUrlGatewayProxy',
+                                        "This model's chat goes through an iFinder Model Gateway, which has no image detection endpoint. Set the gateway's detection endpoint on the EU AI Act page, or enter the model container's own address here."
+                                      )}
+                                    </p>
+                                  )}
                                 </div>
                                 {!isModelHeldKey && (
                                   <>
