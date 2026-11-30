@@ -170,7 +170,7 @@ reason **"Sign in again"** on the task.
 - **Switching it off:** set `platform.runs.principalMaxAgeDays` to `0`.
 
 Scheduled runs now wait for a free place in the unattended pool and run in any server process
-of the installation (see [Scheduled Tasks](../../scheduled-tasks.md)). Two more changes come with
+of the installation (see [Scheduled Tasks](../../scheduled-tasks.md)). More changes come with
 it:
 
 - A run that was going on when the server stopped ends as failed (**The server stopped while the
