@@ -57,7 +57,10 @@ jest.mock('../../../client/src/shared/utils/openSseStream', () => {
     ...actual,
     openSseStream: jest.fn((url, { signal, onOpen, onEvent }) => {
       mockOpenCalls.push(url);
-      mockEmitters.push(onEvent);
+      // A browser delivers nothing on a stream once it is aborted.
+      mockEmitters.push((...args) => {
+        if (!signal.aborted) onEvent(...args);
+      });
       mockSignals.push(signal);
       onOpen?.();
       return new Promise(resolve => {
@@ -353,9 +356,18 @@ test('two left-over messages with the same text are both in the next question', 
   try {
     const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
     const { emit } = await startTurn(result);
+    // Both wait when the answer ends: the stream stays open for their frames.
+    sendHumanEvent
+      .mockResolvedValueOnce({ runId: RUN, seq: 4, id: 'twice-1', effect: 'steer_queued' })
+      .mockResolvedValueOnce({ runId: RUN, seq: 5, id: 'twice-2', effect: 'steer_queued' });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Also include Q4');
+      await result.current.steering.send(RUN, 'Also include Q4');
+    });
     await act(async () => {
       emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
     });
+    expect(mockSignals.at(-1).aborted).toBe(false);
     await act(async () => {
       for (const id of ['twice-1', 'twice-2']) {
         emit(
@@ -1042,6 +1054,13 @@ test('the completion of a next turn made of two messages is told the whole quest
       useAppChat({ appId: 'app', chatId: 'chat-1', onMessageComplete })
     );
     const { emit } = await startTurn(result);
+    sendHumanEvent
+      .mockResolvedValueOnce({ runId: RUN, seq: 4, id: 'part-1', effect: 'steer_queued' })
+      .mockResolvedValueOnce({ runId: RUN, seq: 5, id: 'part-2', effect: 'steer_queued' });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Also include Q4');
+      await result.current.steering.send(RUN, 'In euros');
+    });
     await act(async () => {
       emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
     });
