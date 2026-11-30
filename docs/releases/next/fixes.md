@@ -213,3 +213,17 @@ restart, was never run again: the audit log named the failed step, but nothing r
 - Kept as before: the audit log, usage analytics and admins' decisions (an approved or refused
   website, a hidden catalog integration). [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
   every store.
+
+## Admin → Skills: Importing a Skill as a Zip Works Again
+
+**Import Skill (.zip)** failed for every file, even a correctly built skill, with
+
+> Failed to import skill: No skill file uploaded
+
+The server never read the uploaded file. Imports now install the skill.
+
+- A zip made with macOS Finder's **Compress** is accepted: its `__MACOSX` folder and `.DS_Store`
+  files are left out.
+- Importing a skill that is already installed asks whether to replace it. **Replace** swaps its
+  files for the ones in the zip; files the zip does not carry are removed.
+- Each import is recorded in the audit log.

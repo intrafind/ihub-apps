@@ -171,22 +171,54 @@ function AdminSkillsPage() {
       return;
     }
 
-    setUploading(true);
-    try {
+    const upload = overwrite => {
       const formData = new FormData();
       formData.append('skill', file);
-      await importSkill(formData);
+      if (overwrite) formData.append('overwrite', 'true');
+      return importSkill(formData);
+    };
+
+    setNotice('');
+    setUploading(true);
+    try {
+      await upload(false);
       await loadSkills();
-      event.target.value = '';
     } catch (err) {
-      if (getAdminApiErrorMessage(err).includes('already exists')) {
-        setError(t('admin.skills.importAlreadyExists', 'A skill with this name already exists'));
+      const conflict = err?.response?.data?.code === 'CONFLICT';
+      if (conflict) {
+        const name = err.response.data.details?.skillName || file.name.replace(/\.zip$/i, '');
+        requestConfirm({
+          title: t('admin.skills.importReplaceTitle', {
+            name,
+            defaultValue: 'Replace skill "{{name}}"?'
+          }),
+          message: t(
+            'admin.skills.importReplaceConsequence',
+            'A skill with this name is already installed. Its files are replaced by the ones in the zip.'
+          ),
+          irreversible: true,
+          danger: true,
+          confirmLabel: t('admin.skills.importReplace', 'Replace'),
+          action: async () => {
+            await upload(true);
+            await loadSkills();
+            setNotice(
+              t('admin.skills.importReplaced', {
+                name,
+                defaultValue: 'Skill "{{name}}" replaced.'
+              })
+            );
+          },
+          focusAfterSuccess: headingRef
+        });
       } else {
         setError(
           `${t('admin.skills.importFailed', 'Failed to import skill')}: ${getAdminApiErrorMessage(err)}`
         );
       }
     } finally {
+      // Reset so the same file can be chosen again.
+      event.target.value = '';
       setUploading(false);
     }
   };
