@@ -19,42 +19,32 @@ const ihub = (extra = {}) => ({
 
 describe('planTextWatermark', () => {
   test('is null unless the model is marked by iHub', () => {
-    expect(planTextWatermark({ provider: 'local' }, {}, {}, 'wm-2026-1')).toBeNull();
+    expect(planTextWatermark({ provider: 'local' }, {}, {})).toBeNull();
     expect(
-      planTextWatermark(
-        { provider: 'local', contentMarking: { text: { by: 'provider' } } },
-        {},
-        {},
-        'wm-2026-1'
-      )
+      planTextWatermark({ provider: 'local', contentMarking: { text: { by: 'provider' } } }, {}, {})
     ).toBeNull();
     expect(
-      planTextWatermark(
-        { provider: 'local', contentMarking: { text: { by: 'none' } } },
-        {},
-        {},
-        'wm-2026-1'
-      )
+      planTextWatermark({ provider: 'local', contentMarking: { text: { by: 'none' } } }, {}, {})
     ).toBeNull();
   });
 
   test('never plans for a hosted provider, even if the file says ihub', () => {
     for (const provider of ['anthropic', 'google', 'mistral', 'bedrock']) {
-      expect(planTextWatermark(ihub({ provider }), {}, {}, 'wm-2026-1')).toBeNull();
+      expect(planTextWatermark(ihub({ provider }), {}, {})).toBeNull();
     }
   });
 
-  test('applied with the active key id for a sampled request; openai pointed at vLLM too', () => {
+  test('applied for a sampled request, naming no key; openai pointed at vLLM too', () => {
     for (const provider of ['local', 'openai']) {
-      expect(planTextWatermark(ihub({ provider }), { temperature: 0.7 }, {}, 'wm-2026-1')).toEqual({
+      // The vLLM server holds the key: the plan cannot name one.
+      expect(planTextWatermark(ihub({ provider }), { temperature: 0.7 }, {})).toEqual({
         by: 'ihub',
         scheme: 'vllm-gumbel',
-        applied: true,
-        keyId: 'wm-2026-1'
+        applied: true
       });
     }
     // An unset temperature is not greedy as far as iHub can see.
-    expect(planTextWatermark(ihub(), {}, {}, 'wm-2026-1').applied).toBe(true);
+    expect(planTextWatermark(ihub(), {}, {}).applied).toBe(true);
   });
 
   test.each([
@@ -63,37 +53,51 @@ describe('planTextWatermark', () => {
     ['topK 1', { topK: 1 }]
   ])('greedy (%s) is not claimed', (_name, sampling) => {
     expect(isGreedy(sampling)).toBe(true);
-    const plan = planTextWatermark(ihub(), sampling, {}, 'wm-2026-1');
+    const plan = planTextWatermark(ihub(), sampling, {});
     expect(plan).toMatchObject({ applied: false, reason: 'greedy' });
     expect(plan.keyId).toBeUndefined();
   });
 
   test('a model that ignores sampling parameters is not claimed greedy', () => {
     // resolveSampling returns {} when supportsTemperature is false
-    expect(
-      planTextWatermark(ihub({ supportsTemperature: false }), {}, {}, 'wm-2026-1').applied
-    ).toBe(true);
+    expect(planTextWatermark(ihub({ supportsTemperature: false }), {}, {}).applied).toBe(true);
   });
 
-  test('structured output and a missing key are not claimed', () => {
-    expect(
-      planTextWatermark(ihub(), {}, { responseSchema: { type: 'object' } }, 'k')
-    ).toMatchObject({
+  test('structured output is not claimed', () => {
+    expect(planTextWatermark(ihub(), {}, { responseSchema: { type: 'object' } })).toMatchObject({
       applied: false,
       reason: 'structured_output'
     });
-    expect(planTextWatermark(ihub(), {}, { responseFormat: 'json' }, 'k')).toMatchObject({
+    expect(planTextWatermark(ihub(), {}, { responseFormat: 'json' })).toMatchObject({
       reason: 'structured_output'
     });
-    expect(planTextWatermark(ihub(), {}, {}, null)).toMatchObject({
-      applied: false,
-      reason: 'no_active_key'
-    });
+  });
+
+  test('without any key setting in iHub a sampled request is applied (no no_active_key)', () => {
+    const plan = planTextWatermark(ihub(), { temperature: 1 }, {});
+    expect(plan.applied).toBe(true);
+    expect(plan).not.toHaveProperty('reason');
+    expect(plan).not.toHaveProperty('keyId');
+  });
+
+  test('the scheme defaults to vllm-gumbel when the file omits it', () => {
+    const plan = planTextWatermark(
+      { provider: 'local', contentMarking: { text: { by: 'ihub' } } },
+      {},
+      {}
+    );
+    expect(plan).toEqual({ by: 'ihub', scheme: 'vllm-gumbel', applied: true });
+  });
+
+  test('greedy wins over structured output as the reason', () => {
+    expect(planTextWatermark(ihub(), { temperature: 0 }, { responseFormat: 'json' })).toMatchObject(
+      { applied: false, reason: 'greedy' }
+    );
   });
 });
 
 describe('combinePlans', () => {
-  const ok = { by: 'ihub', applied: true, keyId: 'k' };
+  const ok = { by: 'ihub', scheme: 'vllm-gumbel', applied: true };
   const bad = { by: 'ihub', applied: false, reason: 'greedy' };
   test('a turn is applied only if every text step was', () => {
     expect(combinePlans([ok, ok])).toBe(ok);
