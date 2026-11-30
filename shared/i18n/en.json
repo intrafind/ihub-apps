@@ -670,6 +670,7 @@
         "superseded": "A newer message replaced the answer.",
         "temporaryChat": "In a temporary chat, iHub does not send a next message on its own.",
         "notStarted": "The next message could not be started.",
+        "notSent": "It could not be sent.",
         "ended": "The answer ended before iHub read it."
       }
     },
