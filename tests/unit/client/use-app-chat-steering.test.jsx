@@ -568,3 +568,312 @@ test('a message that no longer waits when it is removed (404) leaves the list as
     { timeout: 4000 }
   );
 });
+
+/**
+ * Two messages "afterwards": the first is the next turn (chat-run-2), the
+ * second moves into that turn's queue (`steer/queued` under chat-run-2), and the
+ * chat's stream follows that turn.
+ */
+async function leaveTwoAfterwards(result, emit) {
+  sendHumanEvent
+    .mockResolvedValueOnce({ runId: RUN, seq: 4, id: 'later-1', effect: 'steer_queued' })
+    .mockResolvedValueOnce({ runId: RUN, seq: 5, id: 'later-2', effect: 'steer_queued' });
+  await act(async () => {
+    await result.current.steering.send(RUN, 'Then a summary', 'afterwards');
+    await result.current.steering.send(RUN, 'Then a table', 'afterwards');
+  });
+  // The chat as the server lists it once the next turn runs: the moved message
+  // under the run it was sent to.
+  fetchChat.mockResolvedValue({
+    chat: { status: 'running', activeRunId: 'chat-run-2' },
+    messages: [],
+    pending: [
+      { id: 'later-2', runId: RUN, kind: 'send_after', text: 'Then a table', actions: ['remove'] }
+    ],
+    maySteer: true
+  });
+  await act(async () => {
+    emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
+    emit(
+      'steer/applied',
+      frame(RUN, 'steer/applied', {
+        id: 'later-1',
+        kind: 'send_after',
+        text: 'Then a summary',
+        nextRunId: 'chat-run-2'
+      })
+    );
+    emit(
+      'steer/queued',
+      frame('chat-run-2', 'steer/queued', {
+        id: 'later-2',
+        kind: 'send_after',
+        text: 'Then a table'
+      })
+    );
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await act(async () => {
+    emit(
+      'run/started',
+      frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+    );
+  });
+  expect(result.current.runningRunId).toBe('chat-run-2');
+  // Still removed under the run it was sent to.
+  expect(result.current.steering.items).toEqual([
+    expect.objectContaining({ id: 'later-2', runId: RUN, waitsIn: 'chat-run-2' })
+  ]);
+}
+
+test('a message that moved into the next turn holds that turn’s stream open and becomes the turn after it', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveTwoAfterwards(result, emit);
+
+    await act(async () => {
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    // The moved message still waits for its frame: the stream stays open.
+    expect(mockSignals.at(-1).aborted).toBe(false);
+    await act(async () => {
+      emit(
+        'steer/applied',
+        frame('chat-run-2', 'steer/applied', {
+          id: 'later-2',
+          kind: 'send_after',
+          text: 'Then a table',
+          nextRunId: 'chat-run-3'
+        })
+      );
+    });
+    expect(result.current.steering.items).toEqual([]);
+    const [question, next] = result.current.messages.slice(-2);
+    expect(question).toMatchObject({ role: 'user', content: 'Then a table' });
+    expect(next).toMatchObject({ id: 'later-2', role: 'assistant', loading: true });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('Stop during the next turn gives back a message that moved into it', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    const { emit } = await startTurn(result);
+    await leaveTwoAfterwards(result, emit);
+
+    fetchChat.mockReset().mockResolvedValue({
+      chat: { status: 'active' },
+      messages: [],
+      pending: [],
+      maySteer: true
+    });
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(fetchChat).toHaveBeenCalledWith('chat-1');
+    expect(result.current.steering.items).toEqual([]);
+    expect(result.current.steering.dropped).toEqual([
+      { id: 'later-2', text: 'Then a table', reason: 'run_stopped' }
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('Stop while a message is still being sent gives it back once its answer came', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    await startTurn(result);
+    let answer;
+    sendHumanEvent.mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = resolve;
+      })
+    );
+    let sent;
+    act(() => {
+      sent = result.current.steering.send(RUN, 'Use the 2025 numbers, not 2024');
+    });
+    expect(result.current.steering.items).toEqual([
+      expect.objectContaining({ runId: RUN, sending: true })
+    ]);
+    fetchChat.mockResolvedValue({
+      chat: { status: 'active' },
+      messages: [],
+      pending: [],
+      maySteer: true
+    });
+    // Stop before the server answered the message.
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    await act(async () => {
+      answer({ runId: RUN, seq: 4, id: 'steer-late', effect: 'steer_queued' });
+      await sent;
+    });
+    expect(result.current.steering.items).toEqual([
+      expect.objectContaining({ id: 'steer-late', runId: RUN })
+    ]);
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(result.current.steering.items).toEqual([]);
+    expect(result.current.steering.dropped).toEqual([
+      { id: 'steer-late', text: 'Use the 2025 numbers, not 2024', reason: 'run_stopped' }
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('after Stop answer, any read of the chat gives a message back, never only the check after the end', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    await startTurn(result);
+    sendHumanEvent.mockResolvedValueOnce({
+      runId: RUN,
+      seq: 4,
+      id: 'steer-r',
+      effect: 'steer_queued'
+    });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Use the 2025 numbers');
+    });
+    fetchChat.mockResolvedValue({
+      chat: { status: 'active' },
+      messages: [],
+      pending: [],
+      maySteer: true
+    });
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    // Another read comes first (the page reads the chat for its own reasons).
+    await act(async () => {
+      await result.current.steering.refresh();
+    });
+    const notice = [{ id: 'steer-r', text: 'Use the 2025 numbers', reason: 'run_stopped' }];
+    expect(result.current.steering.items).toEqual([]);
+    expect(result.current.steering.dropped).toEqual(notice);
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(result.current.steering.dropped).toEqual(notice);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a message whose answer comes after the person moved to another chat is not listed there', async () => {
+  const { result, rerender } = renderHook(({ chatId }) => useAppChat({ appId: 'app', chatId }), {
+    initialProps: { chatId: 'chat-1' }
+  });
+  await startTurn(result);
+  let answer;
+  sendHumanEvent
+    .mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = resolve;
+      })
+    )
+    .mockReturnValueOnce(Promise.reject(Object.assign(new Error('busy'), { status: 503 })));
+  let sent;
+  act(() => {
+    sent = result.current.steering.send(RUN, 'For the first chat');
+  });
+  let failed;
+  act(() => {
+    failed = result.current.steering.send(RUN, 'Also for the first chat');
+  });
+  rerender({ chatId: 'chat-2' });
+  expect(result.current.steering.items).toEqual([]);
+  let outcome;
+  let failure;
+  await act(async () => {
+    answer({ runId: RUN, seq: 4, id: 'steer-a', effect: 'steer_queued' });
+    outcome = await sent;
+    failure = await failed;
+  });
+  expect(outcome).toEqual({ delivered: true, id: 'steer-a' });
+  // The caller leaves the new chat's input alone.
+  expect(failure).toMatchObject({ delivered: false, chatLeft: true });
+  expect(result.current.steering.items).toEqual([]);
+});
+
+test('after Stop answer, a chat that still lists the message is asked again until the server settled it', async () => {
+  jest.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    await startTurn(result);
+    sendHumanEvent.mockResolvedValueOnce({
+      runId: RUN,
+      seq: 4,
+      id: 'steer-w',
+      effect: 'steer_queued'
+    });
+    await act(async () => {
+      await result.current.steering.send(RUN, 'Use the 2025 numbers');
+    });
+    // The server has not let go of the stopped answer at the first look.
+    fetchChat
+      .mockResolvedValueOnce({
+        chat: { status: 'running', activeRunId: RUN },
+        messages: [],
+        pending: [{ id: 'steer-w', runId: RUN, kind: 'steer', text: 'Use the 2025 numbers' }],
+        maySteer: true
+      })
+      .mockResolvedValue({ chat: { status: 'active' }, messages: [], pending: [], maySteer: true });
+    await act(async () => {
+      result.current.cancelGeneration();
+    });
+    const tick = async () => {
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+      for (let i = 0; i < 3; i++) {
+        await act(async () => {
+          await Promise.resolve();
+        });
+      }
+    };
+    await tick();
+    expect(result.current.steering.items.map(item => item.id)).toEqual(['steer-w']);
+    expect(result.current.steering.dropped).toEqual([]);
+    await tick();
+    expect(result.current.steering.items).toEqual([]);
+    expect(result.current.steering.dropped).toEqual([
+      { id: 'steer-w', text: 'Use the 2025 numbers', reason: 'run_stopped' }
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
