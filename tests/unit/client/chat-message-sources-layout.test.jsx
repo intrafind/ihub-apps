@@ -224,6 +224,15 @@ test('an answer that found nothing has no divider and no entry, only its badge',
   expect(container.querySelector('.border-t')).toBeNull();
 });
 
+test('a one-word answer still leaves room for the whole badge', () => {
+  // The row is a size container (its chip shortens on a narrow pane), and a size
+  // container adds no width to the bubble: without a stand-in intrinsic width the
+  // bubble of "OK" is two letters wide and clips the chip to its icon.
+  renderMessage({ content: 'OK', sources: undefined, answerBasis: [{ kind: 'model' }] });
+  const row = screen.getByTestId('answer-basis-chip').closest('.\\@container');
+  expect(row).toHaveClass('[contain-intrinsic-inline-size:16rem]');
+});
+
 describe('a list of sources the model wrote at the end (#3522)', () => {
   const withList =
     'Langdock is an AI platform [1](https://langdock.com/).\n\n---\n\n**Quellen:**\n' +
