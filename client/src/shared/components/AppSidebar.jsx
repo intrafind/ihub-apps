@@ -333,7 +333,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
 
   // Which apps the Apps section shows, in which order and how many — shared
   // with the start page and configured under UI Customization → Start Page.
-  const { mode, featuredAppIds, sidebarCount } = useMemo(
+  const { mode, featuredAppIds, sidebarCount, sidebarChatsCount } = useMemo(
     () => readAppShortcutConfig(uiConfig),
     [uiConfig]
   );
@@ -402,8 +402,8 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
           c => (c.title || '').toLowerCase().includes(q) || c.appName.toLowerCase().includes(q)
         )
       : decorated;
-    return matched.slice(0, 5);
-  }, [chatsEnabled, chats, appsById, currentLanguage, search]);
+    return matched.slice(0, sidebarChatsCount);
+  }, [chatsEnabled, chats, appsById, currentLanguage, search, sidebarChatsCount]);
 
   // Chats that finished a run while nobody was watching. Counted over the
   // loaded page, which is the newest one — a chat can only become unseen by
@@ -1025,7 +1025,9 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
               // `tabIndex={-1}` so deleting a row has somewhere to put the
               // focus the removed button was holding.
               <div ref={recentsRef} tabIndex={-1} className="px-2 pb-2 outline-hidden">
-                {recentChats.length === 0 && (
+                {/* A count of 0 hides the rows on purpose, so there is no
+                    empty state to explain — the section is the "All chats" link. */}
+                {sidebarChatsCount > 0 && recentChats.length === 0 && (
                   <p className="text-xs text-gray-500 dark:text-gray-400 px-3 py-1">
                     {chatsLoading
                       ? t('sidebar.loadingChats', 'Loading…')
