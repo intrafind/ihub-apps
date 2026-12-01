@@ -1,8 +1,7 @@
 # Product review: iHub content in iFinder search
 
-Reviewer: senior product manager (review panel). Date: 2026-12-01. Basis: `../README.md` (D1-D8),
-the iFinder-tier design, `docs/projects.md`, `docs/chat-persistence.md`, `docs/iFinder-Integration.md`,
-issue #4096 (no comments yet), and the iFinder repository at 6.10.0-SNAPSHOT.
+Reviewer: senior product manager, review panel, 2026-12-01. Basis: `../README.md` (D1-D8), the
+iFinder-tier design, `docs/projects.md`, issue #4096 (no comments yet), iFinder at 6.10.0-SNAPSHOT.
 
 ## 1. Plan
 
@@ -14,19 +13,19 @@ issue #4096 (no comments yet), and the iFinder repository at 6.10.0-SNAPSHOT.
 | iHub project member | "Find a project, a document or my old chat in one place." | 4, later 6 |
 | iHub user adding files | "Do not make a stale copy of a file the company already has." | 1 |
 | iHub operator | "Keep project knowledge fast as projects grow." | 5 |
-| iFinder admin, DPO | "Control what enters the enterprise index, and be sure permissions hold." | Enabler for all |
+| iFinder admin, DPO | "Control what enters the index; permissions must hold." | All |
 
 ### Problem each step solves
 
-| Step | Problem | Visible to users? |
-|---|---|---|
-| 0 Spike | We do not know whether stock iFinder parts carry this. | No |
-| 1 Already in iFinder? | Copies go stale and leak past the source's permissions. | Yes |
-| 2 Apps and projects | Plumbing: outbox, retriever, ACL path. Containers alone give a searcher little. | Barely |
-| 3 Project documents | The real value: shared iHub documents are invisible in enterprise search. | Yes |
-| 4 Ctrl+K | iHub has no global search; apps are only filtered on the client (`SmartSearch.jsx`). | Yes |
-| 5 Knowledge via iFinder | BM25 rebuild cost. This is an engineering problem; no user has reported it yet. | No |
-| 6 Chats | "Where was that answer?" Highest risk, lowest proven demand. | Yes |
+| Step | Problem |
+|---|---|
+| 0 Spike | We do not know whether stock iFinder parts carry this. |
+| 1 Already in iFinder? | Copies go stale and escape the source's permissions. |
+| 2 Apps and projects | Plumbing (outbox, retriever, ACL path). Containers alone give a searcher little. |
+| 3 Project documents | The real value: shared iHub documents are invisible in enterprise search. |
+| 4 Ctrl+K | iHub has no global search; `SmartSearch.jsx` filters apps on the client. |
+| 5 Knowledge via iFinder | BM25 rebuild cost. An engineering problem no user has reported. |
+| 6 Chats | "Where was that answer?" Highest risk, least proven demand. |
 
 ### MVP cut
 
@@ -50,16 +49,15 @@ Targets are hypotheses. We fix them after four weeks of baseline at a design par
 | Is step 1 worth it? | Match rate per upload or pick; share of offers accepted | Match 5 %, accept 30 % | New counter next to `ihub.upload.requests` (`server/telemetry/metrics.js:312`) |
 | Is step 5 worth it? | p95 of `ihub.knowledge.index.build.duration` (`metrics.js:389`) for projects above threshold; feedback rating unchanged | Halved, no drop | Existing metrics |
 
-**Kill criteria.** Step 1 below 2 % match rate after two months: stop investing in `contentHash`.
-Fewer than 2 % of searchers clicking iHub cards after six months: stop before chats.
+**Kill criteria.** Step 1 below 2 % match rate after two months: stop work on `contentHash`. Under 2 %
+of searchers clicking iHub cards after six months: stop before chats.
 
 ### Rollout and packaging
 
 - **Three preview switches are stacked.** iHub user projects are preview, off by default
   (`docs/projects.md:24`). The Indexing API is a preview feature (`IndexingApiPreviewFilter.java`). The
   content extraction job is off by default. So this is a design-partner feature until all three are GA.
-- **Target customers.** Those running both products on the same IdP, with `jwtSubjectField` aligned to
-  the iFinder login, and iFinder 6.10 or later.
+- **Target customers:** both products, one IdP, `jwtSubjectField` aligned, iFinder 6.10 or later.
 - **Licensing.** iFinder already gates features by license (`@LicensedController(propertyName =
   "feature.iassistant")`, `ConversationsController.java:72`). iHub has no license gate. For the MVP I
   propose no new license. Sales must decide before GA.
@@ -74,7 +72,7 @@ Fewer than 2 % of searchers clicking iHub cards after six months: stop before ch
 | Older iHub | 6.10 or later | Nothing pushed. The retriever and cards sit idle. |
 
 iHub must probe the capability, as it does for smart collections (`size=0` probe, cached for 5
-minutes, `docs/projects.md:1218`).
+minutes, `docs/projects.md:1219-1220`).
 
 **Release train.** The retriever, source check and result cards are Java and TypeScript in iFinder. If
 they miss the 6.10 branch cut, the MVP slips one quarter. Land them on `main` first, even before the
@@ -106,16 +104,14 @@ iHub side is done.
 - **S1.4 Uploads.** Only exact matches (`contentHash`, or `url`) are offered. Name plus size is not
   offered in the MVP.
 - **S1.5 Many files.** Given 20 files with 5 matches, then one summary dialog lists the 5.
-- **S1.6 Signals.** Counters for offered, accepted and declined by kind (`picked`, `upload`). No file
-  names or URLs.
+- **S1.6 Signals.** Counters for offered, accepted and declined by kind. No file names or URLs.
 - **S1.7 Not shown** when iFinder is not configured, the user has no JWT subject, or the project is
   iFinder-tier.
 
 ### Acceptance criteria, step 2 (backbone, internal milestone)
 
-- **S2.1 Setup test.** Admin → Integrations → iFinder → Test checks: Indexing API reachable, credential
-  can write, extraction job on, retriever has called the principals endpoint in the last 24 h. Each
-  failure names its fix.
+- **S2.1 Setup test.** Admin → Integrations → iFinder → Test checks the Indexing API, the credential,
+  the extraction job, and a retriever call in the last 24 h. Each failure names its fix.
 - **S2.2 Member finds it.** Given a project shared with group G, when a member of G searches its name in
   iFinder, then an `ihub-project` card appears within 5 minutes and opens `/projects/:id`.
 - **S2.3 Non-member does not.** Given the same project, then a non-member finds nothing, including in
@@ -140,9 +136,8 @@ iHub side is done.
 | 4 | Works council or DPO blocked it: per-item encrypted text became plaintext in OpenSearch. | Medium | High, blocks the whole customer | DPIA questions in the partner kickoff | Ready-made data protection text; per-entity opt-in; chats out of scope. |
 | 5 | Users who never signed in to iHub did not find documents shared with their group. "It does not work." | High while question 1 is open | Medium | Support tickets; retriever answers with no tokens | Decide question 1 before step 2. Show it in the setup test. |
 | 6 | Step 1 went unused: picker URLs differed from crawler URLs; the hash was not reproducible. | Medium | Low to medium | Match rate below 2 % | Measure in the spike on real SharePoint data first. |
-| 7 | The iHub team stalled in the iFinder codebase (D6): reviews, release train, no owner for retriever bugs. | Medium to high | Medium | First iFinder PR open more than 3 weeks | Named Search-team co-owner and a maintenance agreement before step 2. |
+| 7 | The iHub team stalled in the iFinder codebase (D6): reviews, release train, no owner for bugs. | Medium to high | Medium | First iFinder PR open over 3 weeks | Named Search-team co-owner before step 2. |
 | 8 | Step 5 gave worse answers than BM25 chunks. Feedback ratings dropped and it was rolled back. | Medium | Medium | Rating split by provider | Ship behind a threshold, A/B by project, keep local as default. |
-| 9 | Extraction and embedding of iHub content delayed connector crawls. | Low to medium | Medium | Extraction queue age | Own job query and schedule (README section 7). |
 
 ## 3. Questions nobody has asked yet
 
@@ -150,15 +145,14 @@ iHub side is done.
 |---|---|---|---|
 | 1 | Sales, PO | How many customers run both products, on which versions, with user projects on? | Sizes the market and names the design partner. |
 | 2 | PO, data | How many user projects are shared at all? We can count it in storage. | Private projects gain almost nothing from iFinder. |
-| 3 | PO | Should "Linked apps only" admin projects be searchable as raw documents? Today users reach them through apps; only "Everyone signed in" says users can read them (`docs/projects.md:422`). | Indexing could expose text the admin meant for the model only. |
+| 3 | PO | Should "Linked apps only" admin projects be searchable as raw documents? Today users reach them through apps; only "Everyone signed in" says users can read them (`docs/projects.md:422-423`). | Indexing could expose text the admin meant for the model only. |
 | 4 | PO, legal | Does an existing "shared with everyone" mean consent to company-wide search? | Discoverability changes for content that is already shared. |
 | 5 | Search team | Do iFinder admins want iHub hits in the default profile or in a separate tab? Who tunes relevance? | Decides failure 3. |
 | 6 | Sales | Add-on, bundle or free? Does indexed volume change iFinder sizing (disk, embedding GPU)? | Pricing and hardware sizing. |
 | 7 | iFinder PO | When is the 6.10 branch cut? Can the retriever and cards be backported to a 6.9 patch? | Decides whether the MVP lands in Q1 or Q2. |
 | 8 | Search team | Who owns the retriever and cards after launch? | D6 says who builds, not who maintains. |
 | 9 | PO, UX | Does a project show "searchable in iFinder"? Can an owner opt out? | Users must know where their content goes. |
-| 10 | PO | Is "several iHub installations, one iFinder" a real customer case? | Saves complexity if not. |
-| 11 | UX | In step 1, does the user understand that a link follows the source and can become "unavailable for you"? | Prevents surprise when the source changes. |
+| 10 | UX | In step 1, does the user understand that a link follows the source and can become "unavailable for you"? | Prevents surprise when the source changes. |
 
 ## 4. Decisions I took on my own
 
@@ -171,7 +165,7 @@ iHub side is done.
 | Unshare lag ≤ 15 min is a GA gate | One day is not acceptable for revoking access | If customers accept a day, GA comes earlier |
 | No name-plus-size match | False matches cost trust | Add it with confirmation if exact matches are too rare |
 | No new license for the MVP | Design partners only | Sales defines packaging before GA |
-| Target segment: both products, same IdP, iFinder 6.10 or later | Identity alignment is a precondition | Broader segment needs an identity mapping story |
+| Target: both products, same IdP, iFinder 6.10+ | Identity alignment is a precondition | A wider segment needs identity mapping |
 | Metric targets are hypotheses | No baseline exists | Recalibrate after 4 weeks |
 
 ## 5. Disagreements with the concept
@@ -185,5 +179,5 @@ iHub side is done.
   problem.
 - **Concept section 5, default "On" for projects.** I agree for the entity, but the installation switch
   stays off by default, and owners of projects shared with everyone get a notice at enablement.
-- **D2 holds** as architecture, with one condition: a single-user refresh call before GA.
-- **D1, D3, D4, D5, D8:** no disagreement.
+- **D2** holds, on one condition: a single-user refresh call before GA. **D1, D3, D4, D5, D8:** no
+  disagreement.

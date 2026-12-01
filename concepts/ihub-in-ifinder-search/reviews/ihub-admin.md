@@ -1,7 +1,7 @@
 # Review: the iHub administrator (2026-12-01)
 
-Reviewer role: I run iHub on-prem next to iFinder for 5,000 employees. Corporate proxy, private CA,
-Entra ID through OIDC, groups mapped in `groups.json`, a few hundred projects, heavy chat use.
+I run iHub on-prem next to iFinder for 5,000 employees: corporate proxy, private CA, Entra ID,
+`groups.json` mappings, a few hundred projects, heavy chat use.
 
 ## 1. Setup plan
 
@@ -82,7 +82,7 @@ documents, each extracted again. Warn the iFinder team first.
 
 **Rotation.** Three secrets: push credential (iHub stores), access-service and retriever secrets
 (iFinder stores, iHub checks). Rotation without downtime needs iHub to accept two secrets during an
-overlap. 
+overlap.
 
 **Upgrades.** iHub patches weekly, iFinder ships minors quarterly. I need a compatibility matrix
 and a versioned principals contract. An iFinder upgrade that rebuilds or migrates the index re-crawls connectors.
@@ -112,8 +112,8 @@ job query, role, technical user and cards. Undocumented today.
   search for it with an admin JWT, check the principals call, delete it.
 - An **Explain** tool: "user X, item Y": docId, push state, the user's tokens, and the verdict.
 - A per-project switch "Do not index" for owners and admins.
-- `docs/projects-data-protection.md`, `docs/chat-persistence.md` and `docs/network-requirements.md`
-  updated before the feature ships, not after.
+- `projects-data-protection.md`, `chat-persistence.md` and `network-requirements.md` updated
+  before release.
 
 ## 4. Pre-mortem: "12 months later I turned it off"
 
@@ -129,7 +129,7 @@ job query, role, technical user and cards. Undocumented today.
    default.
 4. **The staging clone wrote to production.** We copied production `contents/` to staging. It kept
    the installation id and pushed into the production iFinder, overwriting and deleting documents.
-   Mitigation: bind the installation id to the public URL, and refuse to push when it changed.
+   Mitigation: bind the id to the public URL; refuse to push when it changed.
 5. **Silent failure.** The access-service secret was rotated on one side. For six weeks iHub hits
    had titles but no content. Nobody was alerted, because the failure was in iFinder.
    Mitigation: the canary test on a schedule, and iFinder extraction failures in iHub's status page.
@@ -192,6 +192,5 @@ job query, role, technical user and cards. Undocumented today.
   ledger. It must enumerate `sourceName:ihub-<inst>` in iFinder.
 - **"Off deletes everything" is too blunt.** Pause and Remove are separate actions.
 - **Unsharing lag is a release blocker,** not open question 2.
-- **The push credential belongs in Admin → Credentials,** with the other integration secrets.
 - **Missing: a per-project opt-out,** and the admin-side Test and Explain tools. Without them I
   cannot run this for 5,000 users.
