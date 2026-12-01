@@ -53,7 +53,7 @@ steps such as the shipped law consultation workflows.
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`, as every API path no route serves now does (it used to be an HTML page).
 - **Switch:** **Agent Factory** is no longer in **Admin → Features**; the upgrade removes its
-  value from `features.json` (migration V270).
+  value from `features.json` (migration V272).
 - **Shipped profiles:** `claude-style-agent` and `claude-style-agent-phased` are no longer
   installed on a new installation.
 - **Runs not finished at the upgrade** (running, waiting to start, or paused at an approval or a
@@ -123,12 +123,15 @@ installations.
   answer in an unstored chat had no time limit and one in a stored chat ended after 30 minutes
   as a failed answer. At the limit the answer is now stopped as if **Stop answer** had been
   pressed: what it wrote is kept, the chat says that it stopped at the time limit and names the
-  minutes, and **Continue** under the answer sends a new message that picks it up. The limit is
+  minutes, and **Continue** under the answer sends a new message that picks it up. An app called
+  through the API answers with what it wrote, cut short: `finish_reason: "length"` on
+  `/v1/chat/completions`, `status: "incomplete"` on `/v1/responses`, both marked
+  `ihub_stop_reason: "time_limit"`. The limit is
   `runs.interactive.maxWallClockMinutes` (1 to 120 minutes). Scheduled runs keep their limit:
   the task's `maxRunMinutes`, at most 30 minutes.
 - **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now
   `runs.unattended.maxConcurrent`, and `scheduledTasks.maxConcurrentRunsPerUser` is now
-  `runs.unattended.maxConcurrentPerUser`. Migration V271 copies an admin's values one to one
+  `runs.unattended.maxConcurrentPerUser`. Migration V273 copies an admin's values one to one
   (a value already set under `runs.unattended` wins) and removes the old keys. The two fields
   are gone from **Admin → Scheduled Tasks → Limits**, and
   `PUT /api/admin/scheduled-tasks/settings` answers `400` when a body still names them;

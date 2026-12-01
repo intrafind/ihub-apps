@@ -23,8 +23,11 @@ import {
   JobStore,
   JobRecordError,
   RUN_CLAIMS_NAMESPACE,
-  RUN_JOBS_NAMESPACE
+  RUN_JOBS_NAMESPACE,
+  isWorkerId,
+  workerIdOf
 } from '../../../services/run/jobs/JobStore.js';
+import { BOOT_ID } from '../../../utils/processRestart.js';
 import {
   createJobSeal,
   JobIntegrityError,
@@ -162,6 +165,59 @@ describe('create', () => {
       JobRecordError
     );
     assert.equal(await documents.get(RUN_JOBS_NAMESPACE, 'run-bad'), null);
+  });
+
+  it('refuses a job that runs as a service account without naming its agent profile', async () => {
+    const store = storeOf();
+    const base = {
+      kind: 'agent',
+      origin: 'schedule',
+      principalRef: {
+        type: 'service',
+        id: 'agent:reporter',
+        groups: ['agents'],
+        capturedAt: new Date(clock.now()).toISOString()
+      }
+    };
+    await assert.rejects(
+      store.create({ ...base, runId: 'svc-bare', recipe: { source: 'agent' } }),
+      JobRecordError
+    );
+    const { head } = await store.create({
+      ...base,
+      runId: 'svc-named',
+      recipe: { source: 'agent', agentProfileId: 'reporter' }
+    });
+    assert.equal(head.recipe.agentProfileId, 'reporter');
+  });
+});
+
+describe('the worker id', () => {
+  it('carries the boot id of this server start (IHUB_BOOT_ID) by default', () => {
+    assert.ok(BOOT_ID, 'processRestart sets IHUB_BOOT_ID');
+    assert.equal(BOOT_ID, process.env.IHUB_BOOT_ID);
+    const workerId = workerIdOf({ workerIndex: 0, pid: 4242 });
+    assert.ok(isWorkerId(workerId));
+    assert.equal(workerId, `${BOOT_ID}:0:4242`);
+  });
+
+  it('carries the boot record id (BOOT_ID) when the primary handed it over', () => {
+    const saved = process.env.BOOT_ID;
+    process.env.BOOT_ID = 'a1b2c3d4e5f6';
+    try {
+      // The primary names its workers `${BOOT_ID}:<index>:<pid>` (startup/primary.js)
+      // and the takeover looks the start up by it (processRegister.earlierWorkerState).
+      assert.equal(workerIdOf({ workerIndex: 2, pid: 4242 }), 'a1b2c3d4e5f6:2:4242');
+    } finally {
+      if (saved === undefined) delete process.env.BOOT_ID;
+      else process.env.BOOT_ID = saved;
+    }
+  });
+
+  it('differs for a restarted process that comes back with the same pid', () => {
+    const before = workerIdOf({ bootId: 'start-1', workerIndex: 0, pid: 7 });
+    const after = workerIdOf({ bootId: 'start-2', workerIndex: 0, pid: 7 });
+    assert.notEqual(before, after);
   });
 });
 

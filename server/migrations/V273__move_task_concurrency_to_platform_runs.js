@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V271 — the concurrency of scheduled runs moves to `platform.runs`
+ * Migration V273 — the concurrency of scheduled runs moves to `platform.runs`
  *
  * Every run limit is in one block, `platform.runs` (docs/usage-limits.md).
  * How many scheduled runs execute at once was set in `platform.scheduledTasks`;
@@ -27,7 +27,7 @@
  * no application module is imported (see `server/migrations/README.md`).
  */
 
-export const version = '271';
+export const version = '273';
 export const description = 'move_task_concurrency_to_platform_runs';
 
 const PLATFORM_FILE = 'config/platform.json';

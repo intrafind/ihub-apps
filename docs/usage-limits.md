@@ -154,13 +154,15 @@ An answer a person waits for (a chat, or an app called through the [OpenAI-compa
 - the chat says why: it stopped at the time limit for an answer, with the number of minutes;
 - **Continue** under the latest such answer sends a new message (“Continue”) that picks it up; it is a normal message and gets a time limit of its own.
 
+An app called through the API gets what it wrote as an answer cut short (`finish_reason: "length"` on `/chat/completions`, `status: "incomplete"` on `/responses`), marked `ihub_stop_reason: "time_limit"`; see [Models and apps](openai-compatible-api.md#models-and-apps-the-model-field).
+
 A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWallClockMinutes`, whichever is lower (30 minutes by default); it ends as a failed run, as before.
 
 `runs.interactive.maxToolRounds` (50) is how many tool rounds one answer may take; the last one is a final answer without tools.
 
 ### Scheduled runs at the same time
 
-`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V271, which moved an admin's values one to one.
+`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V273, which moved an admin's values one to one.
 
 `runs.maxQueuedPerUser` (not set: no limit) caps the runs one user has waiting for a place and executing together: a new run over it is refused with `429 RUN_QUEUE_FULL` (**Run now** on a scheduled task), and a scheduled slot that comes due over it is recorded as not started. With `runs.chatJobs` on, the turn of a kept chat is such a run too and counts against it: a message over it is refused with `429 RUN_QUEUE_FULL` (see [Chat Persistence → Sending a message](chat-persistence.md#sending-a-message)). `runs.maxWaitingPerUser` (50) caps the runs of one user that wait for an approval; a run that would be one more ends instead of waiting (reason `TOO_MANY_WAITING`).
 

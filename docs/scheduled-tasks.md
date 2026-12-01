@@ -77,7 +77,7 @@ refused (`429 RUN_QUEUE_FULL` for **Run now**, `RUN_QUEUE_FULL` on a slot that c
 due). `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
 seen for that long; see [Owners who stay away](#owners-who-stay-away). They are
 edited under Admin → Usage Reports → Limits & quotas → Run limits or in
-`platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V271 moved
+`platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V273 moved
 the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
 
 | Key                        | Default | Meaning                                                                 |

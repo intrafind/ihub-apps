@@ -107,27 +107,6 @@ export function defineCase(definition) {
   });
 }
 
-/**
- * Bring up what a recording needs and capture what a run produces.
- *
- * @param {Object} [config]
- * @param {Object} [config.features] - `config/features.json`. The run ledger and usage tracking are on
- *   unless the case turns them off.
- * @param {Object} [config.platform] - `config/platform.json`.
- * @param {Object[]} [config.apps]
- * @param {Object[]} [config.models]
- * @param {Object[]} [config.workflows] - `config/workflows.json`.
- * @param {Object} [config.groups] - `config/groups.json` (`{ groups: {...} }`).
- * @param {Object} [config.users] - The `users` of `config/users.json`.
- * @param {Object} [config.credentials] - The `credentials` of `config/credentials.json`, by id and
- *   decrypted, as the config cache holds them.
- * @param {Object|(() => Object)} [config.integrations] - `config/integrations.json`; a function is called
- *   after the fixture tools are registered.
- * @param {Object[]} [config.tools] - Fixture tools (`fixtureTool` of `helpers/integrationToolFixture.js`).
- * @param {Object} [config.env] - Environment variables for the time of the recording.
- * @returns {Promise<Object>} The environment handed to a case's `script` and `run`. When the set-up
- *   fails, what was already set up is undone before the error is thrown.
- */
 /** The fields of a usage record normalised after every other part ({@link normaliseUsageAndParts}). */
 const LATE_USAGE_FIELDS = Object.freeze(['agt', 'task']);
 
@@ -179,6 +158,27 @@ export function normaliseUsageAndParts(normaliser, usageRecords, parts) {
   return out;
 }
 
+/**
+ * Bring up what a recording needs and capture what a run produces.
+ *
+ * @param {Object} [config]
+ * @param {Object} [config.features] - `config/features.json`. The run ledger and usage tracking are on
+ *   unless the case turns them off.
+ * @param {Object} [config.platform] - `config/platform.json`.
+ * @param {Object[]} [config.apps]
+ * @param {Object[]} [config.models]
+ * @param {Object[]} [config.workflows] - `config/workflows.json`.
+ * @param {Object} [config.groups] - `config/groups.json` (`{ groups: {...} }`).
+ * @param {Object} [config.users] - The `users` of `config/users.json`.
+ * @param {Object} [config.credentials] - The `credentials` of `config/credentials.json`, by id and
+ *   decrypted, as the config cache holds them.
+ * @param {Object|(() => Object)} [config.integrations] - `config/integrations.json`; a function is called
+ *   after the fixture tools are registered.
+ * @param {Object[]} [config.tools] - Fixture tools (`fixtureTool` of `helpers/integrationToolFixture.js`).
+ * @param {Object} [config.env] - Environment variables for the time of the recording.
+ * @returns {Promise<Object>} The environment handed to a case's `script` and `run`. When the set-up
+ *   fails, what was already set up is undone before the error is thrown.
+ */
 export async function startGoldenEnv(config = {}) {
   const restores = [];
   /** Undo everything that was set up, last first. A second call does nothing. */

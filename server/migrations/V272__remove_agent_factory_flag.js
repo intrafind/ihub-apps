@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V270 — remove the `agentFactory` feature flag
+ * Migration V272 — remove the `agentFactory` feature flag
  *
  * The Agent Factory is removed, and with it its switch in Admin → Features.
  * A stored `agentFactory` value did nothing any more, but it stayed in
@@ -20,7 +20,7 @@
  * `server/migrations/README.md`).
  */
 
-export const version = '270';
+export const version = '272';
 export const description = 'remove_agent_factory_flag';
 
 const FEATURES_FILE = 'config/features.json';

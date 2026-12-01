@@ -1166,6 +1166,37 @@ export class RunLog {
   }
 
   /**
+   * Delete several runs as {@link RunLog#deleteRun} does, with the cascade run
+   * once for all of them: a batched hook (the interactions cascade pages its
+   * whole namespace) is called once instead of once per run. Deleting a user
+   * removes all of their runs this way.
+   *
+   * A run whose events could not be deleted is reported in `failed`; the
+   * others are deleted regardless.
+   *
+   * @param {string[]} runIds
+   * @returns {Promise<{deleted: string[], failed: Array<{runId: string, error: Error}>, cascaded: string[]}>}
+   */
+  async deleteRuns(runIds) {
+    const ids = [...new Set(runIds)];
+    ids.forEach(assertRunId);
+    const cascaded = await this._cascadeDeleteMany(ids);
+    const deleted = [];
+    const failed = [];
+    if (!this.isEnabled()) return { deleted, failed, cascaded };
+    for (const runId of ids) {
+      try {
+        const { removed } = await this._store.deleteRun(runId);
+        cascaded.push(...removed);
+        deleted.push(runId);
+      } catch (error) {
+        failed.push({ runId, error });
+      }
+    }
+    return { deleted, failed, cascaded };
+  }
+
+  /**
    * Run the delete cascade for a run: every registered hook (pending
    * interactions, …) and this worker's in-memory entry. Shared by `deleteRun`
    * and the retention sweep so both remove the same things.

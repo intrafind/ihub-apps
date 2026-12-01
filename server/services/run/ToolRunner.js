@@ -407,12 +407,17 @@ export class ToolRunner {
       toolContext: run && !context.principal ? { ...context, principal: run.principal } : context
     });
 
+    // Only the closed-set display fields: a title or an integration label is
+    // free text (an action, MCP or A2A title, an instance name) and stays on
+    // the run events, never on a log line.
+    const { activityKind, activityOrigin } = toolDisplayOf(toolDef);
     logger.info('Tool call', {
       component: COMPONENT,
       toolId,
       origin: context.origin || null,
       userId: context.principal?.id || null,
-      ...toolDisplayOf(toolDef)
+      ...(activityKind ? { activityKind } : {}),
+      ...(activityOrigin ? { activityOrigin } : {})
     });
 
     const options = {};
@@ -481,6 +486,22 @@ export class ToolRunner {
     return directCallNeedsApproval(toolDef, context.platform ?? this.getPlatform(), {
       getInstallation: installedIntegrationById
     });
+  }
+
+  /**
+   * The grant check of a call, before anything else asks about it (the MCP
+   * gateway runs it before it asks a person for approval). Resolves when the
+   * call may run; throws (and audits) like `execute` does when it may not.
+   *
+   * @param {string} toolId
+   * @param {Object} toolDef
+   * @param {Object} run - the run context (`principal`, `toolGrant`, ...)
+   * @param {string} [origin] - the caller
+   * @returns {Promise<void>}
+   * @throws {ToolCallRefusedError} `TOOL_NOT_GRANTED`
+   */
+  checkGrant(toolId, toolDef, run, origin) {
+    return this._checkGrant(toolId, toolDef, run, origin);
   }
 
   /**
