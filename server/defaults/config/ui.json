@@ -266,6 +266,7 @@
     "appsMode": "order",
     "appsCount": 4,
     "sidebarAppsCount": 5,
+    "sidebarChatsCount": 5,
     "featuredAppIds": []
   },
   "promptsList": {

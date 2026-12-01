@@ -361,3 +361,39 @@ describe('which link says it is the current page', () => {
     expect(current.map(el => el.getAttribute('href'))).toEqual(['/apps/acme']);
   });
 });
+
+describe('how many chats the Recents section shows', () => {
+  const sevenChats = Array.from({ length: 7 }, (_, i) => chatDoc(`chat-${i + 1}`, `Chat ${i + 1}`));
+  const rowCount = container => container.querySelectorAll('[aria-label="Delete chat"]').length;
+
+  beforeEach(() => {
+    mockApi.fetchChats.mockResolvedValue({ items: sevenChats, nextCursor: null });
+  });
+  afterEach(() => {
+    mockUiConfig.uiConfig = {};
+  });
+
+  test('five when nothing is configured', async () => {
+    const { container } = await renderSidebar();
+    await screen.findByText('Chat 1');
+    expect(rowCount(container)).toBe(5);
+    expect(screen.queryByText('Chat 6')).toBeNull();
+  });
+
+  test('the number the admin set in startPage.sidebarChatsCount', async () => {
+    mockUiConfig.uiConfig = { startPage: { sidebarChatsCount: 7 } };
+    const { container } = await renderSidebar();
+    await screen.findByText('Chat 7');
+    expect(rowCount(container)).toBe(7);
+  });
+
+  test('0 leaves the "All chats" link and no rows — and no empty-state text', async () => {
+    mockUiConfig.uiConfig = { startPage: { sidebarChatsCount: 0 } };
+    const { container } = await renderSidebar();
+    await screen.findByText('All chats');
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(rowCount(container)).toBe(0);
+    expect(screen.queryByText('No chats match')).toBeNull();
+    expect(screen.queryByText('No chats yet')).toBeNull();
+  });
+});

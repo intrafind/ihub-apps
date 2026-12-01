@@ -3792,6 +3792,7 @@
         "showDefaultApp": "boolean",
         "showUserName": "boolean",
         "sidebarAppsCount": "number",
+        "sidebarChatsCount": "number",
         "subtitle": {
           "de": "string",
           "en": "string"
@@ -5434,6 +5435,7 @@
         "showDefaultApp": "boolean",
         "showUserName": "boolean",
         "sidebarAppsCount": "number",
+        "sidebarChatsCount": "number",
         "subtitle": {
           "de": "string",
           "en": "string"
