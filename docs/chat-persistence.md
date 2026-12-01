@@ -159,7 +159,8 @@ With the feature on, a signed-in user's kept chats show up in three places.
 All three read the same list (`GET /api/chats`), and none of them exist when
 the chat history is off.
 
-- **The sidebar's *Recents* section** — the five most recent chats, above an
+- **The sidebar's *Recents* section** — the most recent chats (five by default; admins set the number
+  with `startPage.sidebarChatsCount`, see [UI configuration](ui.md#start-page-configuration)), above an
   **All chats** link. Collapsed to the icon rail, that same destination sits
   behind a clock icon, so collapsing the sidebar no longer hides the history.
   The number next to *All chats* is how many chats are **loaded**, with a `+`
