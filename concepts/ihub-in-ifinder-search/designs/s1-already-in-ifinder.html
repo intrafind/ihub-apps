@@ -6,7 +6,7 @@
 <title>Already in iFinder dialog</title>
 <!-- Static mockup for concepts/ihub-in-ifinder-search. Standalone: edit this file directly.
      Tailwind v3 play CDN; dark mode is shown with a .dark wrapper (iHub itself uses data-theme="dark"). -->
-<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdn.tailwindcss.com/3.4.16" integrity="sha384-mS5Uq7sE90lgbBDN8xgf34ibEgbZo4gB3tfLY40ZRle+M188BQw8onzNHg6GUZaA" crossorigin="anonymous"></script>
 <script>
 tailwind.config = {
   darkMode: 'class',
@@ -29,6 +29,8 @@ tailwind.config = {
   /* Annotation pins: magenta so they never read as product UI. */
   .pin{position:absolute;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:9999px;background:#c026d3;color:#fff;font:700 11px/1 Inter,Arial,sans-serif;box-shadow:0 0 0 2px #fff,0 1px 3px rgba(0,0,0,.3)}
   .pin-inline{position:static;display:inline-flex;margin-right:8px;flex:none}
+  /* <dialog open> is used for dialogs (non-modal in a static mockup): drop the UA box so Tailwind classes decide. */
+  dialog{position:relative;inset:auto;margin:0;padding:0;border:0;color:inherit;max-width:none;max-height:none}
   mark{background:transparent;color:inherit;font-weight:600}
   .ifs mark{background:hsl(55 100% 85%);font-weight:400}
 </style>
@@ -57,8 +59,8 @@ tailwind.config = {
           </div>
         </div>
         <div class="absolute inset-0 bg-gray-600/50 flex items-start justify-center p-5 pt-8">
-          <div role="dialog" aria-modal="true" aria-labelledby="s1a-title" class="relative bg-white rounded-lg shadow-xl w-full max-w-lg flex flex-col">
-            <span class="pin" style="left:-11px;top:18px">1</span>
+          <dialog open aria-labelledby="s1a-title" class="relative bg-white rounded-lg shadow-xl w-full max-w-lg flex flex-col">
+            <span aria-hidden="true" class="pin" style="left:-11px;top:18px">1</span>
             <div class="flex items-start gap-3 px-6 py-4 border-b border-gray-200">
               <span class="flex-none w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center"><i data-i="magnifying-glass" class="w-5 h-5"></i></span>
               <div class="min-w-0 flex-1">
@@ -70,7 +72,7 @@ tailwind.config = {
             <div class="px-6 py-5 space-y-5">
               <!-- the match -->
               <div class="relative rounded-lg border border-gray-200 p-3 flex gap-3">
-                <span class="pin" style="right:-11px;top:-11px">2</span>
+                <span aria-hidden="true" class="pin" style="right:-11px;top:-11px">2</span>
                 <div class="flex-none w-10 h-12 rounded border border-gray-200 bg-gray-50 flex flex-col items-center justify-center">
                   <i data-i="document-text" class="w-5 h-5 text-gray-500"></i>
                   <span class="text-[0.625rem] font-semibold text-red-700 leading-none mt-0.5">PDF</span>
@@ -91,8 +93,8 @@ tailwind.config = {
                 <legend class="text-sm font-medium text-gray-900 mb-2">How should the project use it?</legend>
                 <div class="space-y-2">
                   <label class="relative flex gap-3 rounded-xl border-2 border-indigo-600 bg-indigo-50/60 p-4 cursor-pointer">
-                    <span class="pin" style="left:-13px;top:14px">3</span>
-                    <span class="mt-0.5 flex-none w-4 h-4 rounded-full border-[5px] border-indigo-600 bg-white"></span>
+                    <span aria-hidden="true" class="pin" style="left:-13px;top:14px">3</span>
+                    <input type="radio" name="s1a-mode" value="link" checked class="mt-0.5 flex-none w-4 h-4 accent-indigo-600">
                     <span class="min-w-0">
                       <span class="flex items-center gap-2 flex-wrap">
                         <span class="text-sm font-semibold text-gray-900">Link the iFinder document</span>
@@ -106,7 +108,7 @@ tailwind.config = {
                     </span>
                   </label>
                   <label class="relative flex gap-3 rounded-xl border border-gray-300 p-4 cursor-pointer hover:bg-gray-50">
-                    <span class="mt-0.5 flex-none w-4 h-4 rounded-full border border-gray-500 bg-white"></span>
+                    <input type="radio" name="s1a-mode" value="copy" class="mt-0.5 flex-none w-4 h-4 accent-indigo-600">
                     <span class="min-w-0">
                       <span class="text-sm font-semibold text-gray-900">Keep a copy in this project</span>
                       <span class="mt-1.5 block space-y-1 text-sm text-gray-600">
@@ -119,8 +121,8 @@ tailwind.config = {
               </fieldset>
 
               <label class="relative flex items-start gap-2 text-sm text-gray-700">
-                <span class="pin" style="left:-36px;top:-2px">4</span>
-                <span class="mt-0.5 flex-none w-4 h-4 rounded border border-gray-500 bg-indigo-600 border-indigo-600 flex items-center justify-center"><i data-i="check" class="w-3 h-3 text-white" data-w="3"></i></span>
+                <span aria-hidden="true" class="pin" style="left:-36px;top:-2px">4</span>
+                <input type="checkbox" checked class="mt-0.5 flex-none w-4 h-4 accent-indigo-600">
                 Do the same for the other 2 files found in iFinder
               </label>
             </div>
@@ -128,7 +130,7 @@ tailwind.config = {
               <button class="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Cancel</button>
               <button class="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">Link document</button>
             </div>
-          </div>
+          </dialog>
         </div>
       </div>
     </section>
@@ -147,7 +149,7 @@ tailwind.config = {
           </div>
         </div>
         <div class="absolute inset-0 bg-gray-600/50 flex items-start justify-center p-5 pt-8">
-          <div role="dialog" aria-modal="true" aria-labelledby="s1b-title" class="relative bg-white rounded-lg shadow-xl w-full max-w-lg flex flex-col">
+          <dialog open aria-labelledby="s1b-title" class="relative bg-white rounded-lg shadow-xl w-full max-w-lg flex flex-col">
             <div class="flex items-start gap-3 px-6 py-4 border-b border-gray-200">
               <span class="flex-none w-9 h-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center"><i data-i="document-duplicate" class="w-5 h-5"></i></span>
               <div class="min-w-0 flex-1">
@@ -159,7 +161,7 @@ tailwind.config = {
             <div class="px-6 py-5 space-y-4">
               <p class="text-sm text-gray-700">iFinder has a document with the same name and size. iHub cannot tell for sure that it is the same file.</p>
 
-              <div class="relative"><span class="pin" style="right:-11px;top:-11px">5</span>
+              <div class="relative"><span aria-hidden="true" class="pin" style="right:-11px;top:-11px">5</span>
               <div class="rounded-lg border border-gray-200 overflow-hidden">
                 <table class="w-full text-sm">
                   <thead class="bg-gray-50 text-xs text-gray-500">
@@ -182,13 +184,13 @@ tailwind.config = {
                 <legend class="text-sm font-medium text-gray-900 mb-2">Is it the same file?</legend>
                 <div class="space-y-2">
                   <label class="relative flex gap-3 rounded-xl border-2 border-indigo-600 bg-indigo-50/60 p-3.5">
-                    <span class="pin" style="left:-13px;top:12px">6</span>
-                    <span class="mt-0.5 flex-none w-4 h-4 rounded-full border-[5px] border-indigo-600 bg-white"></span>
+                    <span aria-hidden="true" class="pin" style="left:-13px;top:12px">6</span>
+                    <input type="radio" name="s1b-mode" value="upload" checked class="mt-0.5 flex-none w-4 h-4 accent-indigo-600">
                     <span><span class="block text-sm font-semibold text-gray-900">No, or not sure: upload my file</span>
                     <span class="block text-sm text-gray-600 mt-0.5">The project gets your version as a copy.</span></span>
                   </label>
                   <label class="flex gap-3 rounded-xl border border-gray-300 p-3.5">
-                    <span class="mt-0.5 flex-none w-4 h-4 rounded-full border border-gray-500 bg-white"></span>
+                    <input type="radio" name="s1b-mode" value="link" class="mt-0.5 flex-none w-4 h-4 accent-indigo-600">
                     <span><span class="block text-sm font-semibold text-gray-900">Yes: link the iFinder document</span>
                     <span class="block text-sm text-gray-600 mt-0.5">The project uses the file share's version. Your file is not uploaded.</span></span>
                   </label>
@@ -199,7 +201,7 @@ tailwind.config = {
               <button class="px-4 py-2 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Cancel</button>
               <button class="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">Upload file</button>
             </div>
-          </div>
+          </dialog>
         </div>
       </div>
     </section>
@@ -209,12 +211,12 @@ tailwind.config = {
   <section class="mt-6 bg-white rounded-xl ring-1 ring-gray-300 p-5">
     <h2 class="text-sm font-semibold text-gray-900 mb-3">Annotations</h2>
     <ol class="grid grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-gray-700">
-      <li class="flex"><span class="pin pin-inline">1</span><span>Modal primitive (<code>Modal.jsx</code>, <code>max-w-lg</code>). Teal icon tile = "iFinder" (same hue as <code>ProjectTierBadge</code> and the smart-collection banner). One file per step, "1 of 3" in the subtitle.</span></li>
-      <li class="flex"><span class="pin pin-inline">2</span><span>The match is shown as evidence: source path, date, size and two badges whose text carries the meaning (<code>Badge</code> success / neutral). "Open in iFinder" lets the user check before deciding.</span></li>
-      <li class="flex"><span class="pin pin-inline">3</span><span>Radio cards (pattern of <code>ShareDialog</code> mode cards, <code>rounded-xl</code>). Selected = 2px indigo-600 border + indigo-50 fill + filled dot (shape, not colour only). Consequences listed with icons; the ACL difference is stated plainly in both cards.</span></li>
-      <li class="flex"><span class="pin pin-inline">4</span><span>Bulk choice for multi-file drops, so a 20-file drop is not 20 dialogs. Only shown when more than one match exists.</span></li>
-      <li class="flex"><span class="pin pin-inline">5</span><span>Ambiguous match: side-by-side comparison. A differing value gets an amber row + warning icon. The amber badge states the weakness ("not verified").</span></li>
-      <li class="flex"><span class="pin pin-inline">6</span><span>Safe default flips: for an unverified match the copy is pre-selected and the primary button says "Upload file". Linking the wrong document would silently replace the user's content.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">1</span><span>Modal primitive (<code>Modal.jsx</code>, <code>max-w-lg</code>). Teal icon tile = "iFinder" (same hue as <code>ProjectTierBadge</code> and the smart-collection banner). One file per step, "1 of 3" in the subtitle.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>The match is shown as evidence: source path, date, size and two badges whose text carries the meaning (<code>Badge</code> success / neutral). "Open in iFinder" lets the user check before deciding.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">3</span><span>Radio cards (pattern of <code>ShareDialog</code> mode cards, <code>rounded-xl</code>). Selected = 2px indigo-600 border + indigo-50 fill + filled dot (shape, not colour only). Consequences listed with icons; the ACL difference is stated plainly in both cards.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Bulk choice for multi-file drops, so a 20-file drop is not 20 dialogs. Only shown when more than one match exists.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">5</span><span>Ambiguous match: side-by-side comparison. A differing value gets an amber row + warning icon. The amber badge states the weakness ("not verified").</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">6</span><span>Safe default flips: for an unverified match the copy is pre-selected and the primary button says "Upload file". Linking the wrong document would silently replace the user's content.</span></li>
     </ol>
   </section>
 </div>

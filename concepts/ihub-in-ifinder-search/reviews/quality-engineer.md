@@ -27,7 +27,9 @@ Test strategy for `../README.md` (D1-D8). A junior should be able to pick up any
 | Load | Chat churn, bulk import, principals endpoint | `tests/load`, per release | `tests/load/profiles` |
 
 **Contracts.** JSON request/response fixtures live in iHub (`tests/contract/search-index/`) and are
-copied into the iFinder module tests, so a changed fixture breaks both sides.
+copied into the iFinder module tests. A copy alone goes stale, so each copied set carries a manifest
+with the iHub release tag and the sha256 of every fixture, and an iFinder CI check fails when the
+manifest no longer matches that tag in iHub. A changed fixture then breaks both sides.
 
 | Interface | Cases that must exist |
 |---|---|

@@ -6,7 +6,7 @@
 <title>iHub global search</title>
 <!-- Static mockup for concepts/ihub-in-ifinder-search. Standalone: edit this file directly.
      Tailwind v3 play CDN; dark mode is shown with a .dark wrapper (iHub itself uses data-theme="dark"). -->
-<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="https://cdn.tailwindcss.com/3.4.16" integrity="sha384-mS5Uq7sE90lgbBDN8xgf34ibEgbZo4gB3tfLY40ZRle+M188BQw8onzNHg6GUZaA" crossorigin="anonymous"></script>
 <script>
 tailwind.config = {
   darkMode: 'class',
@@ -29,6 +29,8 @@ tailwind.config = {
   /* Annotation pins: magenta so they never read as product UI. */
   .pin{position:absolute;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:9999px;background:#c026d3;color:#fff;font:700 11px/1 Inter,Arial,sans-serif;box-shadow:0 0 0 2px #fff,0 1px 3px rgba(0,0,0,.3)}
   .pin-inline{position:static;display:inline-flex;margin-right:8px;flex:none}
+  /* <dialog open> is used for dialogs (non-modal in a static mockup): drop the UA box so Tailwind classes decide. */
+  dialog{position:relative;inset:auto;margin:0;padding:0;border:0;color:inherit;max-width:none;max-height:none}
   mark{background:transparent;color:inherit;font-weight:600}
   .ifs mark{background:hsl(55 100% 85%);font-weight:400}
 </style>
@@ -53,15 +55,15 @@ tailwind.config = {
       </div>
     </div>
     <div class="absolute inset-0 bg-black/50 flex items-start justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-label="Search iHub" class="relative bg-white rounded-lg shadow-lg w-full max-w-2xl mt-12">
-        <span class="pin" style="left:-11px;top:14px">1</span>
+      <dialog open aria-label="Search iHub" class="relative bg-white rounded-lg shadow-lg w-full max-w-2xl mt-12">
+        <span aria-hidden="true" class="pin" style="left:-11px;top:14px">1</span>
         <div class="relative">
           <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><i data-i="magnifying-glass" class="w-5 h-5 text-gray-500"></i></div>
           <input type="text" value="pricing" aria-label="Search iHub" class="w-full pl-12 pr-24 py-3.5 border-0 border-b border-gray-200 rounded-t-lg text-base text-gray-900 focus:outline-none" />
           <div class="absolute inset-y-0 right-0 pr-4 flex items-center gap-2"><span class="text-xs text-gray-500">Esc</span><i data-i="x-mark" class="w-5 h-5 text-gray-500"></i></div>
         </div>
         <div class="relative flex items-center gap-1.5 px-3 py-2 border-b border-gray-100" role="group" aria-label="Show">
-          <span class="pin" style="right:-11px;top:6px">2</span>
+          <span aria-hidden="true" class="pin" style="right:-11px;top:6px">2</span>
           <button aria-pressed="true" class="px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-600 text-white">All</button>
           <button aria-pressed="false" class="px-2.5 py-1 rounded-full text-xs font-medium text-gray-700 hover:bg-gray-100">Apps <span class="text-gray-500">2</span></button>
           <button aria-pressed="false" class="px-2.5 py-1 rounded-full text-xs font-medium text-gray-700 hover:bg-gray-100">Projects <span class="text-gray-500">2</span></button>
@@ -73,7 +75,7 @@ tailwind.config = {
           <div role="group" aria-labelledby="g-apps">
             <div id="g-apps" class="px-4 pt-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-gray-500">Apps</div>
             <div role="option" aria-selected="true" class="relative mx-2 flex items-center gap-3 px-3 py-2 rounded-lg bg-indigo-50 ring-1 ring-indigo-200">
-              <span class="pin" style="left:-21px;top:9px">3</span>
+              <span aria-hidden="true" class="pin" style="left:-21px;top:9px">3</span>
               <span class="flex-none w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center"><i data-i="sparkles" class="w-4 h-4"></i></span>
               <div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900 truncate"><mark>Pricing</mark> Calculator</p><p class="text-xs text-gray-600 truncate">Builds a price offer from list prices and discount rules</p></div>
               <span class="flex-none text-xs text-indigo-700 font-medium inline-flex items-center gap-1">Start chat <kbd class="px-1.5 py-0.5 rounded border border-indigo-200 bg-white text-[0.6875rem]">↵</kbd></span>
@@ -106,7 +108,7 @@ tailwind.config = {
               <span class="flex-none text-xs text-gray-500">PDF · 2 d ago</span>
             </div>
             <div role="option" class="relative mx-2 flex items-start gap-3 px-3 py-2 rounded-lg">
-              <span class="pin" style="left:-21px;top:9px">4</span>
+              <span aria-hidden="true" class="pin" style="left:-21px;top:9px">4</span>
               <span class="flex-none w-8 h-8 rounded-lg border border-dashed border-gray-400 text-gray-500 flex items-center justify-center"><i data-i="clock" class="w-4 h-4"></i></span>
               <div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900 truncate"><mark>Pricing</mark>-Exceptions-Dec.xlsx</p><p class="text-xs text-gray-600 truncate">Found by its name. Its content is not searchable yet.</p><p class="text-xs text-gray-500 truncate mt-0.5 inline-flex items-center gap-1"><i data-i="folder" class="w-3 h-3"></i>Sales Playbook 2027</p></div>
               <span class="flex-none inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700"><i data-i="arrow-path" class="w-3 h-3"></i>Processing</span>
@@ -128,11 +130,11 @@ tailwind.config = {
           </div>
         </div>
         <div class="relative flex items-center justify-between gap-4 px-4 py-2.5 border-t border-gray-200 text-xs text-gray-600 bg-gray-50 rounded-b-lg">
-          <span class="pin" style="right:-11px;top:6px">5</span>
+          <span aria-hidden="true" class="pin" style="right:-11px;top:6px">5</span>
           <span class="flex items-center gap-3"><span><kbd class="px-1 rounded border border-gray-300 bg-white">↑</kbd> <kbd class="px-1 rounded border border-gray-300 bg-white">↓</kbd> move</span><span><kbd class="px-1 rounded border border-gray-300 bg-white">↵</kbd> open</span><span><kbd class="px-1 rounded border border-gray-300 bg-white">Tab</kbd> next group</span></span>
           <a href="#" class="inline-flex items-center gap-1 font-medium text-teal-800 hover:underline"><i data-i="magnifying-glass" class="w-3.5 h-3.5"></i>Search everything in iFinder<i data-i="arrow-top-right-on-square" class="w-3.5 h-3.5"></i></a>
         </div>
-      </div>
+      </dialog>
     </div>
   </div>
 
@@ -148,14 +150,14 @@ tailwind.config = {
       </div>
     </div>
     <div class="absolute inset-0 bg-black/60 flex items-start justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-label="Search iHub" class="relative bg-white dark:bg-gray-800 rounded-lg shadow-lg w-full max-w-2xl mt-12">
+      <dialog open aria-label="Search iHub" class="relative bg-white dark:bg-gray-800 rounded-lg shadow-lg w-full max-w-2xl mt-12">
         <div class="relative">
           <div class="absolute inset-y-0 left-0 pl-4 flex items-center"><i data-i="magnifying-glass" class="w-5 h-5 text-gray-400"></i></div>
           <input type="text" value="pricing" aria-label="Search iHub" class="w-full pl-12 pr-24 py-3.5 border-0 border-b border-gray-700 rounded-t-lg text-base bg-gray-800 text-gray-100 focus:outline-none" />
           <div class="absolute inset-y-0 right-0 pr-4 flex items-center gap-2"><span class="text-xs text-gray-400">Esc</span><i data-i="x-mark" class="w-5 h-5 text-gray-400"></i></div>
         </div>
         <div class="relative mx-3 mt-3 flex items-start gap-2 rounded-lg border border-amber-800 bg-amber-900/20 px-3 py-2.5 text-sm text-amber-200" role="status">
-          <span class="pin" style="left:-25px;top:8px">6</span>
+          <span aria-hidden="true" class="pin" style="left:-25px;top:8px">6</span>
           <i data-i="exclamation-triangle" class="w-4 h-4 flex-none mt-0.5"></i>
           <p class="flex-1">Projects, documents and chats can't be searched right now: iFinder does not answer. Apps are searched as usual.</p>
           <button class="flex-none text-xs font-medium underline underline-offset-2 hover:text-amber-100">Try again</button>
@@ -178,7 +180,7 @@ tailwind.config = {
           <span class="flex items-center gap-3"><span><kbd class="px-1 rounded border border-gray-600 bg-gray-800">↑</kbd> <kbd class="px-1 rounded border border-gray-600 bg-gray-800">↓</kbd> move</span><span><kbd class="px-1 rounded border border-gray-600 bg-gray-800">↵</kbd> open</span></span>
           <span class="text-gray-500">Search everything in iFinder (unavailable)</span>
         </div>
-      </div>
+      </dialog>
     </div>
   </div>
   </div>
@@ -186,12 +188,12 @@ tailwind.config = {
   <section class="mt-6 bg-white rounded-xl ring-1 ring-gray-300 p-5">
     <h2 class="text-sm font-semibold text-gray-900 mb-3">Annotations</h2>
     <ol class="grid grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-gray-700">
-      <li class="flex"><span class="pin pin-inline">1</span><span>Same overlay as today's <code>SearchModal</code> (black/50, <code>rounded-lg</code>, <code>mt-12</code>) but <code>max-w-2xl</code> instead of <code>max-w-xl</code>: rows now carry a snippet and a project. The input loses its own border; the dialog is the box.</span></li>
-      <li class="flex"><span class="pin pin-inline">2</span><span>Filter pills with counts (<code>aria-pressed</code>). Counts tell the user what is hidden below the fold without scrolling. Group order is fixed: Apps, Projects, Documents, My chats.</span></li>
-      <li class="flex"><span class="pin pin-inline">3</span><span>Selected row = indigo-50 fill + indigo-200 ring (as today) plus the action it will run ("Start chat ↵"). Apps keep their own icon and colour; projects, documents and chats use a neutral gray tile so apps stay scannable.</span></li>
-      <li class="flex"><span class="pin pin-inline">4</span><span>Processing: dashed tile + clock, neutral "Processing" badge, and a sentence that says what it means. Never greyed-out text (contrast stays at 4.5:1); the row still opens.</span></li>
-      <li class="flex"><span class="pin pin-inline">5</span><span>Escape hatch to the full iFinder search, teal-800 = "iFinder" hue (7.6:1 on gray-50). Keyboard hints replace a help popover.</span></li>
-      <li class="flex"><span class="pin pin-inline">6</span><span>Degraded state stays inside the list, amber, <code>role="status"</code>: it explains which groups are missing and why, and the local app search keeps working. Dark tokens: amber-900/20 fill, amber-800 border, amber-200 text (≥ 9:1).</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">1</span><span>Same overlay as today's <code>SearchModal</code> (black/50, <code>rounded-lg</code>, <code>mt-12</code>) but <code>max-w-2xl</code> instead of <code>max-w-xl</code>: rows now carry a snippet and a project. The input loses its own border; the dialog is the box.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>Filter pills with counts (<code>aria-pressed</code>). Counts tell the user what is hidden below the fold without scrolling. Group order is fixed: Apps, Projects, Documents, My chats.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">3</span><span>Selected row = indigo-50 fill + indigo-200 ring (as today) plus the action it will run ("Start chat ↵"). Apps keep their own icon and colour; projects, documents and chats use a neutral gray tile so apps stay scannable.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Processing: dashed tile + clock, neutral "Processing" badge, and a sentence that says what it means. Never greyed-out text (contrast stays at 4.5:1); the row still opens.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">5</span><span>Escape hatch to the full iFinder search, teal-800 = "iFinder" hue (7.6:1 on gray-50). Keyboard hints replace a help popover.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">6</span><span>Degraded state stays inside the list, amber, <code>role="status"</code>: it explains which groups are missing and why, and the local app search keeps working. Dark tokens: amber-900/20 fill, amber-800 border, amber-200 text (≥ 9:1).</span></li>
     </ol>
   </section>
 </div>

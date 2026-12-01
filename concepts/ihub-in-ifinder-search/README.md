@@ -3,6 +3,11 @@
 Status: idea, nothing implemented. The decisions taken on 2026-12-01 are in section 3. Tracked in issue
 #4096.
 
+**Reviewed on 2026-12-01** by seven roles (product, UX, UI, engineering, quality, administration,
+security). Their findings, the corrections they forced in this document, and the decisions still open
+are merged in [`plan.md`](plan.md). Read it before this document. The single reviews are in
+[`reviews/`](reviews/), the designs in [`designs/`](designs/).
+
 This document complements `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`.
 That design makes **iFinder the store** for private uploads. This one keeps **iHub as the store** and makes
 iFinder the **index**, so shared projects, chats and apps become searchable.
@@ -38,7 +43,7 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 | Area | Today | Consequence |
 |---|---|---|
 | Storage | User projects, items, chats and messages are documents in the storage provider (`contents/data/<ns>/<key>.json` on the filesystem). Item text is encrypted per item and read with `ItemTextStore.readText` / `readOriginal` (`server/services/projects/ItemTextStore.js:276,344`). | Only iHub can decrypt. iFinder fetches content through an iHub endpoint. |
-| Item kinds | `upload`, `url`, `web-file`, `office365`, `google-drive`, `nextcloud` are **copies** (snapshot text, often the original). `ifinder-document`, `ifinder-query`, `page`, `project-item` are **links** read on use (`docs/projects.md:37-48`). | Mixed setups split cleanly into "iHub holds a copy" and "the content lives elsewhere" (section 5). |
+| Item kinds | `upload`, `url`, `web-file`, `office365`, `google-drive`, `nextcloud` are **copies**: extracted text, sometimes truncated. Only `upload` with `storageMode: original_and_text` also keeps the original (`ProjectIngestService.js:867-876`). `ifinder-document`, `ifinder-query`, `page`, `project-item` are **links** read on use (`docs/projects.md:37-48`). | Mixed setups split cleanly into "iHub holds a copy" and "the content lives elsewhere" (section 5). |
 | Project ACL | Owner, plus members of type `user`, `group` (inherited groups count) or `everyone` ("Global"), with roles `user`/`editor`. There is also a catalog (published). `projectPermissions()` in `server/services/projects/projectAccess.js:278`. | iHub can answer "which projects may this user read" (section 6). |
 | Chat ACL | Owner, plus members of the project the chat lives in (`readsAllChats`), unless the chat is `temporary` or `projectPrivate`. `authorizeChat()` in `server/services/chat/chatAccess.js:93`. Owner ids may be pseudonymized (`runLog.identityMode`). | Indexed chats carry the owner only (decision D4). |
 | App ACL | Group `permissions.apps` lists (or `*`), with inheritance (`server/utils/authorization.js:445`). Personal apps have their own member model (`userAppAccess.js:529`). | iHub can answer "which apps may this user use". |
@@ -54,9 +59,9 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 |---|---|---|
 | Indexing API | `POST/PUT/DELETE /public-api/indexing/api/v0/docs[/{id}]`, plus `_bulk` (internal). A **preview feature, off by default** (`IndexingApiPreviewFilter.java:11`). Requires `fa_index_write`, which writes any field of any document id. `PUT` replaces the whole document. The caller does all change detection. | iHub pushes metadata through it (decision D1). |
 | Asynchronous content | A document pushed with `processing.contentExtraction.status: pending` and `accessInfo.source`, `accessInfo.download.itemType` and `accessInfo.download.itemId` is picked up by the document processor's content extraction job. The job downloads the original through the access service, converts it and writes `content` (`Indexing-API.md:140-170`, `ContentExtractionJobConfiguration.java`). The job is **not enabled by default**. The passage-embedding job then embeds the document like any other. | iFinder pulls the content itself, so no connector is needed. |
-| HTTP download handler | `DownloadHandlerHttp` (`ifinder/access/download-handler-standard`) treats the item id as a URL and fetches it, with Basic or Bearer authentication from a configured credential. | An `ihub` source can use it as is: no Java code for content or previews. |
+| HTTP download handler | `DownloadHandlerHttp` (`ifinder/access/download-handler-standard`) treats the item id as a URL and fetches it, with Basic or Bearer authentication from a configured credential. The credential is added by a network interceptor on a client that follows redirects, so it goes to any host in the item id and to every redirect target (`DownloadHandlerHttp.java:90-99,206`). | An `ihub` source can use it, after a small change: an allowed-host list per source and no redirects (plan.md, B1). |
 | ACL | Flat `aclAllows` / `aclDenies` tokens. Per-source checks are selected by a filter field (`svsearch.permissionsearch.configuration.source-checks.<name>`). Retrievers exist for ldap, azure, nextcloud, and a generic HTTP one, which only knows a URL template with the user id and has no authentication (`ACLRetrieverHttp.java`). Results are cached in the UserInfo index, refreshed in the background, with a default expiry of one day (`ifinder/search/security/README.adoc`). `S-1-1-0` is the public token. | iFinder can ask iHub which tokens a user has (decision D2). |
-| Duplicates | `contentHash`, a locality-sensitive hash of `content` (at most 32 hex characters), on every document. The webapp can filter by it (`ParameterHelper.java:365`). Every document has a `url`. | A duplicate check by `url` works today. A check by content needs the same hash function in iHub (section 5). |
+| Duplicates | `contentHash` is FAST64 over iFinder's own extracted `content`, with every non-graphic character removed. The search service sets it on every write (`IFinderDocumentFactory.java:91-117`). The webapp can filter by it (`ParameterHelper.java:365`). Every document has a `url`. | A duplicate check by `url` works today. A check by content does not: iHub's extractor and iFinder's converter produce different text (section 5). |
 | Schema | Document classes include `project` (`project.id`, `project.name`), `container.entries.*` and `attachment.parent.*`, plus custom `cust.*` fields. Result cards are chosen by `application` / `sourceType`. | No schema change is needed for a first version. |
 | RAG | Ragtime retrieves from the same index, with permission filters. There is **no public passages endpoint**. | iHub retrieval works with whole documents first (section 9). |
 
@@ -94,34 +99,49 @@ search by user ─────────────────────�
 
 - **Outbox.** One record per `docId`, so the latest change wins: ten edits to a project become one push.
   It is written by a `ChangeNotifier` subscriber on the worker that made the write, and stored in the
-  storage provider so every instance shares it.
+  storage provider. Today only the filesystem provider exists (`multiInstance: false`), so the outbox is
+  shared by the cluster workers of one host, not across hosts (`FilesystemStorageProvider.js:660-668`).
 - **Push worker.** It runs on the scheduler lock owner. It sends `PUT /docs/{docId}` (or `DELETE`) with a
   bounded rate and retries with backoff. It records the hash of what it pushed, so an unchanged document
   is never pushed again.
 - **Reconciler.** It compares iHub's content against the recorded hashes on a schedule, pushes what
-  differs and deletes what no longer exists. It repairs events lost in a crash, and an index that was
-  rebuilt in iFinder.
+  differs and deletes what no longer exists. This repairs events lost in a crash. The recorded hashes
+  cannot see a document that is missing or resurrected in iFinder (an index rebuild, a restore, a
+  processor overwrite), so the reconciler also checks iFinder itself: a verify queue `GET`s each
+  recently pushed or deleted document, and every run samples older ones. More than 5 % missing in a
+  sample, or a changed marker document `ihub-<inst>-meta`, starts a full re-push (plan.md, R4).
 - **Content endpoint.** `GET /api/search-index/documents/{docId}/content` returns the kept original, or
   the extracted text, or a rendered transcript for chats. Only the service principal of iFinder's access
-  service reaches it. It answers `404` for a deleted document, so the processor marks it failed instead
-  of retrying.
+  service reaches it. It answers `404` for a deleted document. The processor turns every download error
+  into `failed`, including a `503` while iHub restarts (`FlatteningConverter.java:135-150`), so the
+  verify queue re-pushes `failed` documents a bounded number of times. Projects, apps and chats carry
+  their text inline in `content`, so only project items go through this endpoint.
 - **Principals endpoint.** `GET /api/search-index/principals/{userId}` returns `{ items: [tokens] }`
   (section 6). Only the service principal of the `ihub` retriever reaches it.
 - **Credential to iFinder.** A technical user with `fa_index_write`, used by the push worker only. It is
   a broad right: it can write any document. That is the price of having no connector, so it stays in
-  iHub's encrypted platform secrets and is never used on a user's behalf.
+  iHub's encrypted platform secrets and is never used on a user's behalf. Note: with `authMode:
+  ihubSigned`, iFinder maps the JWT `scope` claim to authorities, so iHub's signing key can already mint
+  `fa_index_write` today (`IFinderRolesJwtGrantedAuthoritiesConverter.java`, plan.md B4).
 - **Kill switch.** An admin setting `searchIndex.enabled`, plus per-entity switches (projects, chats,
   apps). Turning an entity off deletes everything of that kind in iFinder.
-- **Several iHub installations, one iFinder.** Every `docId`, token and `sourceName` carries the
-  installation id (`ihub-<installationId>`).
+- **Several iHub installations, one iFinder.** Every `docId`, token and the field `cust.ihub.inst` carry
+  the installation id. Source checks and job queries filter on `cust.ihub.inst`, not on `sourceName` or
+  `application`: the index pipeline overwrites `sourceName` from `sourceLocations.label[0]` and
+  recomputes `application` as the file-type facet on every write (`SourceNameProcessor.java:20`,
+  `FacetApplicationProcessor.java:49`).
 
 **iFinder side**, which is configuration plus one retriever:
 
 - Enable the Indexing API preview flag (`intrafind.ifinder.activate-preview-feature.indexing-api`).
 - Enable the content extraction job.
 - Configure the `ihub` access source with `DownloadHandlerHttp` and a Bearer credential for iHub.
-- Add the `ihub` retriever and source check (section 6).
-- Add result cards for `application: iHub` (section 8).
+- Add the `ihub` retriever and source check (section 6). Defining a source check replaces iFinder's
+  built-in `allow-public` and `ldap` checks, so the deployment lists them again explicitly
+  (`ifinder/search/security/README.adoc`).
+- Add result cards for `sourceType: ihub-*` (section 8).
+- Restrict the content extraction job to `cust.ihub.entity:item`: the job fetches every document its
+  query selects that has no final status.
 
 **Known limits of the Indexing API path.**
 
@@ -129,7 +149,8 @@ search by user ─────────────────────�
 |---|---|---|
 | `PUT` replaces the whole document | A rename or description change wipes `content` and starts extraction and embedding again. | Acceptable because permission changes no longer touch documents (D2). Renames are rare. A partial update in the API would remove the cost later. |
 | The document processor writes without `primary_term` / `seq_no` | A push during extraction can be undone by the processor's write. A delete during extraction can make the document reappear. The tier concept lists the same gap (its section 7). | The reconciler repairs it on its next run. Optimistic concurrency in the processor fixes it for good. |
-| `DownloadHandlerHttp` fetches whatever URL is in the item id and sends the credential with it | Anyone with `fa_index_write` could point an `ihub` document at another host and receive the iHub credential. | Restrict the credential to iHub's host (a small handler change), or accept it because `fa_index_write` holders can already write any document. |
+| `DownloadHandlerHttp` sends the credential to any URL in the item id, and along every redirect | Anyone with `fa_index_write` can point an `ihub` document at another host and receive the iHub credential. Without stealing anything, they can also push a copy of an iHub item id with `S-1-1-0`, and iFinder fetches and publishes the decrypted original. A `302` from an SSO proxy in front of iHub leaks it too. | **Blocking (plan.md B1).** An allowed-host list per source, no redirects, and item ids that iHub signs and serves only from its push ledger. Accepting the risk is no longer an option: it turns index-write into read-all of iHub. |
+| Field types | Field values must be strings or booleans; a number gets `400`. Keys are flat, such as `"processing.contentExtraction.status"` (`HessianIndexingService.java:96-107`). | The mappers send strings only. |
 | Preview feature | Not covered like a GA API. | Becomes GA before customers depend on it, or the iHub team makes it GA as part of this work. |
 
 ## 5. What gets indexed, per entity and per item kind
@@ -141,7 +162,7 @@ search by user ─────────────────────�
 | Project item, link kinds | Not indexed (see below) | — | — | — |
 | Admin project | As a project | Admin-project token, or Global when published | `/projects/:id` | On |
 | App (admin and personal) | Name, description, category, starter prompts, icon (`accessInfo.thumbnailContent`) | App token | `/apps/:id` | On |
-| Chat | Title, app, project, user and assistant messages. No tool payloads, no attachments' text. | The owner's iFinder principal only (D4) | `/apps/:appId/c/:chatId` | **Off** |
+| Chat | Title, app, project, user and assistant messages. No tool payloads, no attachments' text. | The owner token only (D4, section 6) | `/apps/:appId/c/:chatId` | **Off** |
 
 **Mixed setups, item by item.**
 
@@ -164,8 +185,10 @@ searches iFinder with the user's JWT before it makes a copy:
 
 - **Picked files** (SharePoint, OneDrive, Google Drive, Nextcloud): match by `url`, which the crawler
   sets to the file's web URL. The match is exact.
-- **Uploads:** match by `contentHash`, if iHub can compute the same hash from its extracted text.
-  Otherwise match by file name and size, which needs a confirmation from the user.
+- **Uploads:** not by `contentHash`, because it hashes iFinder's own extracted text, which differs from
+  iHub's. Match by file name and size with a confirmation from the user, or add a hash of the original
+  bytes to the index (an iFinder change). Whether name and size are worth asking about at all is open
+  (plan.md, decision Q6).
 - **Found and readable by the user:** iHub offers to add the iFinder document (an `ifinder-document`
   item) instead of the copy. The link stays current, follows the source's permissions, and is indexed
   only once. The user can still keep a copy, for example to freeze a version.
@@ -184,7 +207,7 @@ checks flat tokens against the searching user's principals. The project token si
 | Project and its items | `ihub-<inst>-prj-<projectId>`. Also the Global token (D3) when the project is shared with everyone or published. |
 | Admin project | `ihub-<inst>-prj-<projectId>`, or the Global token when published. |
 | App | `ihub-<inst>-app-<appId>`. |
-| Chat | The owner's iFinder principal, computed with the rule that signs the iFinder JWT `sub` (`resolveJwtSubject`, `jwtSubjectField`). No retriever is involved. |
+| Chat | An owner token `ihub-<inst>-usr-<hash of the owner id>`, returned by the `ihub` retriever. The user id itself is never a token: under the `ihub` check a chat carrying the owner's login is invisible to the owner (`ACLBasedPermissionCheck.java:142-145`). iHub computes the owner id per `identityMode`, so pseudonymized chats work too (`chatOwner.js:174-181`). |
 
 **The `ihub` retriever.** It answers "which `ihub-*` tokens does this user have" by calling the
 principals endpoint. iHub resolves the user's groups, applies `projectPermissions()` and
@@ -195,13 +218,28 @@ principals endpoint. iHub resolves the user's groups, applies `projectPermission
 - an admin-project token for every admin project the user may read
 - an app token for every app the user may use
 
-The source check uses `acl-based`, filtered on `sourceName: ihub-<inst>`. The generic HTTP retriever is
-not enough, because it cannot authenticate. The `ihub` retriever follows the Nextcloud retriever, which
-does (`ifinder/source-systems/nextcloud/README.md`, "Secure search configuration").
+The source check uses `acl-based`, filtered on `cust.ihub.inst`. The `ihub` retriever is a Java
+`UserInfoRetriever`: it receives the user document filled by the retrievers that ran before it, so it can
+send iHub the groups `ldap` or `azure` already resolved (`UserInfoIndex.java:150-160`). It calls
+`POST /api/search-index/principals/_resolve` with `{ userId, groups }`, so no email lands in a URL or an
+access log. (`ACLRetrieverHttpAuth` could authenticate, but it gets only the user id.)
+
+**Source checks are combined with OR.** A document is visible when any enabled check lets the user
+through. The shipped `ldap` check has no filter, so it also applies to iHub documents, and a document
+carrying `S-1-1-0` passes `allow-public` without the `ihub` check. Tokens must therefore be opaque
+(an HMAC of the project id, not the plain id) so that no directory principal can equal one (plan.md B2).
 
 **Effects.**
 
-- **Sharing and unsharing touch no document.** Only the retriever's answer changes.
+- **Adding or removing members touches no document.** Only the retriever's answer changes.
+- **Sharing with everyone, or publishing, does touch documents.** The Global token sits on the documents,
+  so turning "everyone" on or off re-pushes the project and all its items, and each push starts
+  extraction again. Turning it off must remove the token from the documents: a retriever refresh cannot
+  take it away. (Resolving Global through the retriever as well, with a retriever-issued
+  `ihub-<inst>-everyone` token, would avoid both; plan.md, decision Q2.)
+- **Admins get no compliance tokens.** `projectPermissions()` gives full admins `canView` on every
+  project. The principals endpoint uses its own function without that bypass, with a test that asserts
+  it (plan.md B3).
 - **Offline users.** iFinder asks about users who are not signed in to iHub, and iHub resolves groups
   from the IdP at login only. Two ways out, to be decided (question 1 in section 13):
   - the retriever sends the groups iFinder already resolved for the user, and iHub maps them through
@@ -211,8 +249,14 @@ does (`ifinder/source-systems/nextcloud/README.md`, "Secure search configuration
 - **Lag.** A change takes effect when the UserInfo entry is refreshed: the default expiry is one day,
   refreshed in the background. That is too slow for unsharing. iHub should ask iFinder to refresh the
   affected users when a share is removed (question 2).
-- **iHub down.** The retriever fails, and the UserInfo cache keeps the last answer until its retry. How
-  iFinder treats a user whose entry was never retrieved has to be verified: the check must fail closed.
+- **iHub down.** A user whose entry was never retrieved finds nothing: an exception gives an empty list,
+  then no match (`ACLBasedPermissionCheck.java:117-119`). A known user keeps the last answer, because a
+  failed background refresh keeps the old tokens with no age limit (`UserInfoRetrieverRefresh.java:61-68`).
+  So the `ihub` retriever needs a maximum stale age: an entry older than that after failed refreshes
+  answers with no tokens (proposed: 1 hour, plan.md R2). Until that exists, "up to one day" is not a
+  true bound on unsharing.
+- **Second cache.** Each search node also caches tokens in memory for 15 minutes
+  (`ACLRetrieverUserInfo.java:19`), on top of the UserInfo expiry.
 - **Fail closed everywhere.** A document without any token is not pushed. A principal iHub cannot map
   gives no token.
 
@@ -233,7 +277,7 @@ does (`ifinder/source-systems/nextcloud/README.md`, "Secure search configuration
 | Sharing through project tokens (D2) | A share change pushes nothing and starts no extraction. |
 | Chats debounced | A chat is pushed after `N` minutes without a new message (for example 10), not per message. |
 | Rate-limited push worker | Bulk changes (a project import, a migration) reach iFinder at a steady rate. |
-| Own job query for iHub documents | `sourceName:ihub-*` on its own schedule, so iHub documents do not delay connector crawls and the reverse. Chats can be excluded from embedding. |
+| Own job query for iHub documents | `cust.ihub.inst:<inst> AND cust.ihub.entity:item` on its own schedule, so iHub documents do not delay connector crawls and the reverse. Chats can be excluded from embedding. |
 
 **Cost of D1.** iFinder converts content that iHub already extracted. This doubles the extraction work,
 but gives one converter, previews and passages that match iFinder's other sources.
@@ -264,10 +308,12 @@ on delete, the same gap the tier concept lists (its section 9).
   from CLAUDE.md).
 - **Previews.** The same `ihub` access source that feeds the content extraction serves previews and
   thumbnails. A preview needs no extra work.
-- **Result cards.** Use `application: iHub` with `sourceType` `ihub-project`, `ihub-document`, `ihub-chat`
-  and `ihub-app`. Each gets a card template (`resultCardTemplateFactory.ts`) with an **Open in iHub**
-  action, and **Open beside** for the embedded iHub panel. For apps, **Start chat** passes the query as
-  the first message.
+- **Result cards.** Use `sourceType` `ihub-project`, `ihub-document`, `ihub-chat` and `ihub-app`
+  (`application` is recomputed by the index pipeline and cannot carry "iHub"; `application_hint` survives).
+  Each gets a card template (`resultCardTemplateFactory.ts`) with an **Open in iHub** action. For apps,
+  **Start chat** opens the app with the query **filled in but not sent**: the user confirms before
+  anything reaches a model (`designs/ux-flows.md`, S3). Whether **Open beside** is possible is open,
+  because `AppIHub` switches the whole view rather than opening a side panel (plan.md, decision Q8).
 - **Breadcrumbs.** `sourceLocations` are "iHub", then the project, then the item. They feed the navigation
   tree and facets.
 
@@ -286,7 +332,7 @@ on delete, the same gap the tier concept lists (its section 9).
 Nothing uses passages.
 
 **Global search in iHub.** Cmd/Ctrl+K queries iFinder with the user's JWT and a search profile limited
-to `sourceName:ihub-<inst>`, and merges the results with today's client-side app list. iFinder enforces
+to `cust.ihub.inst:<inst>`, and merges the results with today's client-side app list. iFinder enforces
 the ACLs. Anonymous iHub users keep the local app search.
 
 **Offloading project knowledge (D7).**
@@ -312,8 +358,8 @@ the ACLs. Anonymous iHub users keep the local app search.
   - Owner only (D4).
   - Never `temporary` chats.
   - Never chat shares: those are frozen copies with their own audience, `public` included.
-  - Not available when `identityMode` pseudonymizes owners, because no iFinder principal exists for a
-    pseudonym. The admin switch says why.
+  - Available when `identityMode` pseudonymizes owners too: the retriever computes the same owner id
+    from the signed-in user, so the index never holds a clear identity.
   - Tool payloads and retrieved document text are left out of the transcript.
 - **Credentials.**
   - iHub's `fa_index_write` user can write any document (section 4).
@@ -347,14 +393,16 @@ the ACLs. Anonymous iHub users keep the local app search.
 
 ## 13. Open questions
 
-1. **Offline users' groups.** Can the `ihub` retriever send the groups iFinder already resolved for a
-   user, or does iHub store the groups of each user at login? This decides whether users who never
-   signed in to iHub find documents shared with their group.
-2. **Unsharing lag.** The UserInfo cache expires after one day by default. Does iFinder have a refresh
-   call for single users (the UserInfo service has `refresh`), and may iHub call it when a share is
-   removed?
-3. **`contentHash` in iHub.** Which function computes `contentHash`, and on which text? Without it, the
-   upload check falls back to file name and size.
-4. **The HTTP handler's credential.** Restrict it to iHub's host, or accept the risk (section 4)?
-5. **Indexing API status.** Is the preview feature good enough for a first customer, or does it become
-   GA first?
+The review answered most of the original questions. The answers, and the questions still open, are in
+[`plan.md`](plan.md):
+
+1. **Offline users' groups:** answered. A `UserInfoRetriever` receives the groups `ldap` or `azure`
+   resolved, and forwards them (section 6). `groups.json` mappings must then name those SIDs or Entra
+   object ids.
+2. **Unsharing lag:** partly answered. `UserInfo.refresh` exists only over Hessian on the search service's
+   internal port; there is no REST call. A per-retriever expiry is possible (`UserInfoRetrievers.java:14-16`).
+   Today's worst case is 24 h plus 15 min, and unbounded while iHub is down. See plan.md R2.
+3. **`contentHash`:** answered. FAST64 over iFinder's own text; not usable for uploads (section 5).
+4. **The HTTP handler's credential:** answered. Restrict it; blocking (section 4).
+5. **Indexing API status:** still open. The GA gaps: no partial update, no optimistic concurrency,
+   overwritten `application` and `sourceName`, `400` for numbers.

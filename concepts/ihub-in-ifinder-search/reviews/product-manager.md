@@ -44,7 +44,7 @@ Targets are hypotheses. We fix them after four weeks of baseline at a design par
 |---|---|---|---|
 | Does it work? | Pushed documents with extraction `success` within 15 min | 99 % | Outbox age gauge, extraction status |
 | Are permissions right? | Mismatches in a nightly sample: iHub `projectPermissions()` vs iFinder hits per user | 0 outside the lag window | New audit job |
-| Is unsharing fast enough? | p95 time from member removed to hit gone | 15 min before GA | Same job |
+| Is unsharing fast enough? | p95 time from member removed to hit gone | 15 min before GA | Event level, not the nightly job: iHub records the removal time in its audit log, and a canary probe searches iFinder as the removed test member every minute and records when the hit disappears |
 | Is it used in iFinder? | Weekly iFinder searchers who click an `ihub-*` card | 5 % at 3 months | iFinder UBI events (`ifinder/ubi/`) |
 | Is step 1 worth it? | Match rate per upload or pick; share of offers accepted | Match 5 %, accept 30 % | New counter next to `ihub.upload.requests` (`server/telemetry/metrics.js:312`) |
 | Is step 5 worth it? | p95 of `ihub.knowledge.index.build.duration` (`metrics.js:389`) for projects above threshold; feedback rating unchanged | Halved, no drop | Existing metrics |
