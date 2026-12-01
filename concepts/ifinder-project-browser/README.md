@@ -113,7 +113,19 @@ bypasses the allow-list).
 ```
 
 High-fidelity mockups of every screen, light and dark, desktop and phone:
-**[designs/mockups.html](designs/mockups.html)**.
+**[designs/mockups.html](designs/mockups.html)** (open it in a browser). Light-mode screenshots:
+
+| Screen | |
+| --- | --- |
+| 1. Project page, today and the proposed entry point | ![Project page](designs/screens/s1.png) |
+| 2. Search mode: profile, autocomplete, facets, results, selection | ![Search mode](designs/screens/s2.png) |
+| 3. Browse folders | ![Browse folders](designs/screens/s3.png) |
+| 4. Preview pane | ![Preview](designs/screens/s4.png) |
+| 5. Review and add (and the smart-collection variant) | ![Review and add](designs/screens/s5.png) |
+| 6. Project item list after adding | ![Item list](designs/screens/s6.png) |
+| 7. States: iFinder unavailable, no profiles, limit reached, no results | ![States](designs/screens/s7.png) |
+| 8. Admin settings | ![Admin settings](designs/screens/s8.png) |
+| 9. Phone layout | ![Phone](designs/screens/s9.png) |
 
 ### 3.5 Main flow
 
