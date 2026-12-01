@@ -1,5 +1,25 @@
 # Fixes — Unreleased
 
+## Personal Apps: Copying a Company App No Longer Fails, and the Copy Says What It Leaves Out
+
+**Copy an existing app** offered company apps that a personal app could not hold, and creating the
+copy failed with "The app could not be created" for a value the screen cannot edit, such as more
+than four conversation starters. The limits of a personal app now hold the company apps in use:
+instructions of up to 32,000 characters, 10 conversation starters with messages of up to 2,000
+characters, a greeting subtitle of up to 1,000 characters and input field defaults of up to 2,000
+characters. A draft prepared with AI stays as short as before.
+
+Before a copy or a template becomes an app, the screen now lists what the new app will not have of
+its source: settings only a company app has (such as a fixed answer format, workflows or model
+settings), connected systems or functions the person may not use, switches such as web search or
+files, and the list of models or linked projects. Before, these were left out without a word. A
+preferred model the person cannot use is now left out and named as well; before, creating the
+copy failed with "The app cannot use this".
+
+Changing an app in the builder's conversation now keeps the number of conversation starters and
+input fields the app may have; before, it asked the model for at most four starters, so a change
+to an app with more could lose some.
+
 ## Website Corpus: Starting a Corpus Counts as a Change
 
 Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
