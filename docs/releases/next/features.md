@@ -518,5 +518,7 @@ document it has found instead of searching for the fact inside it again.
 - The **iFinder Search** app now loads the `ifinder-search` skill on every request instead of
   leaving it to the model, which smaller local models never did. Existing installations get this
   setting unless an administrator already set it.
+- The **iFinder Search** app has a single-line input field instead of five rows. Installations
+  that still have the shipped five-row field switch too.
 - Apps have a new option under **Admin → Apps → Skills**: **Load the selected skills on every
   turn** (`skillSettings.autoActivate`). It costs the skill's length in tokens on every request.
