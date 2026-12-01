@@ -475,3 +475,19 @@ surface it ran on, so the calls of scheduled tasks can be told apart from what p
   no origin.
 - In `anonymous` tracking mode the scheduled task is a one-way fingerprint (`task_…`), never read
   as a user's `usr_…`. In the default `pseudonymous` mode it is kept as it is.
+
+## A Run Stopped During a Write Asks Before Anything Is Repeated
+
+When the server stops while an answer or a scheduled run is in the middle of an action that may
+change something (sending a mail, writing a ticket), iHub no longer guesses whether the action took
+effect. It never repeats the action by itself: the run ends as **Needs attention**, and a card under
+the answer, and on the scheduled run's detail, says which action was in flight, where and when, and
+what you can do.
+
+- **Leave as is** comes first: nothing is repeated.
+- **Run again…** asks for confirmation, then repeats the action once in a new answer of the same
+  chat. The action asks for approval again where it needs one, and the evidence record of the new
+  answer links it to the action whose outcome was unknown.
+- Only the person the run belongs to can choose; an admin sees the card without the buttons, and
+  the action's details only with secrets such as passwords and tokens in links removed.
+- See [Background Runs](../../background-runs.md).

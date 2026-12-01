@@ -306,7 +306,10 @@ once and start in whichever server process has one. What happens to a slot:
   them; after a crash the next start picks them up, and when one process of
   several ended, another one does within about 30 seconds. An action that may
   have changed something and was in flight is **never repeated**: the run then
-  ends as `failed` (`UNKNOWN_OUTCOME`), and the owner checks the target. A run
+  ends as `failed` (`UNKNOWN_OUTCOME`), and its detail shows the card of
+  [Background Runs](background-runs.md#a-run-that-stopped-during-a-write): the owner
+  checks the target and chooses **Leave as is** or **Run again…**, which repeats the
+  action once in the run's chat. A run
   ends as `failed` instead of continuing when the run ledger did not record it
   (`INTERRUPTED`), when it stopped longer than `platform.runs.resumeMaxAgeMinutes`
   ago (`RESUME_EXPIRED`), or when it was picked up `platform.runs.maxAttempts`

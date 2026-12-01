@@ -1,0 +1,92 @@
+---
+description: "What happens to an answer or a scheduled run when the server stops while it works, and what a person does when an action may have run."
+audience: admin
+type: how-to
+---
+
+# Background Runs
+
+An answer in a chat and a scheduled run can outlive the server process that started them. This page
+says what continues after a restart, what stops, and what a person sees and does when the server
+stopped in the middle of an action that may have changed something.
+
+The internals (the journal, the dispositions, the status table) are in
+[Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
+
+## What continues after a restart
+
+| Work | After the server stopped while it ran |
+| ---- | ------------------------------------- |
+| A scheduled run | continues where it was ([Scheduled Tasks](scheduled-tasks.md)) |
+| An answer in a chat, with `platform.runs.chatJobs` on | continues where it was; the chat shows one answer with a "Continued at …" marker |
+| An answer in a chat, with `platform.runs.chatJobs` off, and always in a temporary chat, a guest's chat, or with pictures, sound or an item of an add-in | ends as interrupted: the server stopped while this answer was being written |
+| A legacy workflow | does not continue as a run; a workflow that waits for a person still waits |
+
+A run continues only when the run ledger recorded it (`platform.runLog.enabled`, on by default),
+when it stopped less than `platform.runs.resumeMaxAgeMinutes` ago (default 30) and when it was not
+picked up more than `platform.runs.maxAttempts` times (default 2). Otherwise it ends with the
+reason. The keys are set in `platform.json → runs` and listed in
+[Usage Limits](usage-limits.md#all-run-limits).
+
+## A run that stopped during a write
+
+A continued run repeats what can safely be repeated: a model call, and a call that only reads. It
+**never repeats an action that may have changed something** (sending a mail, creating a ticket,
+writing a file) when the server stopped while that action was running: whether it took effect is
+not known. The run ends as **Needs attention** instead.
+
+Under the answer, and on the detail of a scheduled run, a card says:
+
+- the **action** that was in flight, **where** it ran (the integration) and when it **started**;
+- **why** nothing was repeated: whether the action took effect is not known;
+- **what you can do**: check in the target system whether it took effect, and run it again only if
+  it did not;
+- what the action was **called with** (open the details).
+
+The card offers two choices:
+
+- **Leave as is** comes first and has the focus: nothing is repeated, and the run no longer needs
+  attention.
+- **Run again…** asks for confirmation and names the action, its target and when it started. A new
+  answer in the same chat continues where the run stopped and runs the action once more, as a call
+  of its own: it asks for approval again where the app's approval rules ask for one, and the
+  evidence record of the new answer links it to the action whose outcome was unknown
+  ([Chat Evidence Record](chat-evidence.md)).
+
+The choice is made once. You can also ignore the card and write a message; nothing is repeated
+then either.
+
+### Who may choose
+
+Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
+task. An administrator sees the card without the buttons; the action's details are shown to them
+with passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
+refused for anyone else (`403`).
+
+### What is kept
+
+The run's stored record, its summary and the stored answer name the call by ids only (the call,
+its tool and its action), never its arguments. The arguments stay in the run's journal, which is
+kept until the owner chose, at most for `runLog.retentionDays`; after the choice it is deleted like
+the journal of every finished answer.
+
+### API
+
+| Route | Who | What |
+| ----- | --- | ---- |
+| `GET /api/runs/{runId}` | owner or admin | `state: 'needs_attention'` and `attention[]`, the card's fields, worded by the server (`labelKey`, `params`, English `text`) |
+| `POST /api/runs/{runId}/_run-again` `{ callId }` | owner | starts the new run: `202`, `Location: /api/runs/{newRunId}` |
+| `POST /api/runs/{runId}/_leave-as-is` | owner | records the choice: `204` |
+
+Both choices answer `409 RUN_AGAIN_NOT_AVAILABLE` when nothing waits for them (the choice was made,
+or the call id is not the one the run stopped at), or when what the run did can no longer be read
+back unchanged (a file it used was deleted).
+
+## Troubleshooting
+
+| You see | Why | What to do |
+| ------- | --- | ---------- |
+| An answer ends with "The server stopped while this answer was being written, and it could not be continued." | `platform.runs.chatJobs` is off, the chat is temporary or a guest's, or the run ledger is off | Turn the switch on where answers should continue ([Chat Persistence](chat-persistence.md)) |
+| A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is** or **Run again…** |
+| "Run again" answers that nothing can be run again | The choice was made already (in another tab), or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
+| A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |

@@ -34,6 +34,7 @@
 - [Workflows](workflows.md)
 - [Agent Factory (Removed)](agents.md)
 - [Scheduled Tasks](scheduled-tasks.md)
+- [Background Runs](background-runs.md)
 - [Tool Calling](tool-calling.md)
   - [Tool Approval](tool-approval.md)
   - [Ask User Tool](ask-user-tool.md)
