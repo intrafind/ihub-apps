@@ -33,6 +33,9 @@ const REFUSE = "'refuse'";
 /** The value a call states for `approval`, when it states none. */
 export const UNSTATED = '<not stated in the call>';
 
+/** The value of a call whose approval this check cannot read from the code. */
+export const UNVERIFIED = '<not readable from the call>';
+
 async function* jsFiles(dir) {
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
     if (['node_modules', 'tests', 'defaults'].includes(entry.name)) continue;
@@ -62,8 +65,57 @@ function argumentsAt(code, start) {
 }
 
 /**
- * The `approval` each `toolRunner.execute(` call of the code states, as
- * written (`'seam'`, `cond ? 'caller' : 'refuse'`), or {@link UNSTATED}.
+ * The text split at its top-level commas: commas inside brackets, braces,
+ * parentheses or a string do not split it.
+ */
+function topLevelParts(text) {
+  const parts = [];
+  let depth = 0;
+  let quote = null;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+    } else if (c === "'" || c === '"' || c === '`') quote = c;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+/**
+ * The value of the top-level property `name` of an object literal, as
+ * written; `undefined` when the literal does not state it; {@link UNVERIFIED}
+ * when the text is no object literal or a spread could state it.
+ */
+function propertyOf(literal, name) {
+  if (!literal.startsWith('{') || !literal.endsWith('}')) return UNVERIFIED;
+  let value;
+  for (const part of topLevelParts(literal.slice(1, -1))) {
+    if (part.startsWith('...')) return UNVERIFIED;
+    const property = /^([\w$]+|'[^']*'|"[^"]*")\s*(?::\s*([\s\S]*))?$/.exec(part);
+    if (!property) return UNVERIFIED;
+    if (property[1].replace(/^['"]|['"]$/g, '') !== name) continue;
+    value = property[2] === undefined ? property[1] : property[2];
+  }
+  return value === undefined ? undefined : value.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The `approval` each `toolRunner.execute(` call of the code states: the
+ * `approval` of the `toolContext` object of its second argument, as written
+ * (`'seam'`, `cond ? 'caller' : 'refuse'`), {@link UNSTATED} when it states
+ * none, or {@link UNVERIFIED} when the call passes something this check
+ * cannot read (a variable, a spread). Only a literal `'refuse'` there needs no
+ * allow-list entry: an `approval` anywhere else (in `args`, say) is not the
+ * one the runner reads.
  *
  * @param {string} code
  * @returns {string[]}
@@ -71,9 +123,17 @@ function argumentsAt(code, start) {
 export function statedApprovals(code) {
   const stated = [];
   for (const match of code.matchAll(EXECUTE_CALL)) {
-    const args = argumentsAt(code, match.index + match[0].length - 1);
-    const approval = /(?<![\w$])approval\s*:\s*([^,\n}]+)/.exec(args);
-    stated.push(approval ? approval[1].trim() : UNSTATED);
+    const [, request] = topLevelParts(argumentsAt(code, match.index + match[0].length - 1));
+    if (request === undefined) {
+      stated.push(UNSTATED);
+      continue;
+    }
+    const toolContext = propertyOf(request, 'toolContext');
+    const approval =
+      toolContext === undefined || toolContext === UNVERIFIED
+        ? toolContext
+        : propertyOf(toolContext, 'approval');
+    stated.push(approval === undefined ? UNSTATED : approval);
   }
   return stated;
 }
@@ -146,4 +206,47 @@ test('the check reads the approval a call states, and not a comment', () => {
     []
   );
   assert.deepEqual(statedApprovals(codeOf("runner.run({ approval: 'caller' })")), []);
+});
+
+test('the check reads only toolContext.approval of the second argument', () => {
+  // An `approval` in the tool's arguments is not the one the runner reads.
+  assert.deepEqual(
+    statedApprovals(
+      codeOf(
+        "toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: { approval: 'caller' } })"
+      )
+    ),
+    ["'caller'"]
+  );
+  assert.deepEqual(
+    statedApprovals(
+      codeOf("toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: {} })")
+    ),
+    [UNSTATED]
+  );
+  assert.deepEqual(
+    statedApprovals(
+      codeOf("toolRunner.execute({ approval: 'refuse' }, { toolContext: { approval: 'seam' } })")
+    ),
+    ["'seam'"]
+  );
+  // A string holding a comma or a brace does not split the call.
+  assert.deepEqual(
+    statedApprovals(
+      codeOf(
+        "toolRunner.execute(x, { toolId: 'a,}b', toolContext: { origin: '{,', approval: 'seam' } })"
+      )
+    ),
+    ["'seam'"]
+  );
+  // What the check cannot read is unverified, never refused.
+  for (const call of [
+    'toolRunner.execute(x, request)',
+    "toolRunner.execute(x, { toolContext: ctx, args: { approval: 'refuse' } })",
+    "toolRunner.execute(x, { ...base, toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute(x, { toolContext: { ...ctx, approval: 'refuse' } })"
+  ]) {
+    assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
+  }
+  assert.deepEqual(statedApprovals(codeOf('toolRunner.execute(x)')), [UNSTATED]);
 });
