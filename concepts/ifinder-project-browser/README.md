@@ -214,7 +214,7 @@ used" documents; clicking a metadata value adds it as a filter; viewer-side heal
 
 ### Later
 
-The answer-first search app and smart collections as a place to browse (section 11); saved searches that act as a scope (the stored query and filters narrow, the model's question ranks inside
+The answer-first search app and picking from smart collections and other projects (section 11); saved searches that act as a scope (the stored query and filters narrow, the model's question ranks inside
 them; see D-2); "freeze for submission" snapshots (D-6); a public tree facet in iFinder; "Add to iHub
 project" in the searchbar; similar documents in the preview; read-cost work (one call per document,
 iFinder-backed retrieval for large link sets).
@@ -237,7 +237,7 @@ Details and evidence: [02 Engineering](2026-12-01%2002%20Engineering%20(Senior%2
 
 - **Data:** `ifinder-query` refs gain optional `filters` (structured, ≤ 20) and `sort`. Existing items stay
   valid; project items are data, so no config migration for them.
-- **Client:** a shared `client/src/features/ifinder-browser/` folder, not under `projects/`, because the same browser serves the chat, the search app and smart collections (section 11) (`IFinderBrowser`, `IFinderQueryBar`, `IFinderFacetPanel`,
+- **Client:** a shared `client/src/features/ifinder-browser/` folder, not under `projects/`, because the same browser serves the chat and the search app (section 11) (`IFinderBrowser`, `IFinderQueryBar`, `IFinderFacetPanel`,
   `IFinderTree`, `IFinderResultList`, `IFinderSelection`, `IFinderReview`) with hooks `useIFinderSearch`
   (abort per request, sequence guard), `useIFinderProfileConfig`, `useIFinderFacetValues`,
   `useSelection` (sessionStorage per project as a convenience). Reuse `CheckableList`,
@@ -344,10 +344,11 @@ The roles made these decisions on their own. The recommendation is given first.
 | Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | Decided: "Load 20 more", because the API is cursor-based. Focus moves to the first new row, the live region announces "Showing 21–40 of 143", `PageDown` on the last row loads more. The UX document is updated. |
 | Terminology | Brief: "linked document", "live search", "basket", "profile". User: "live" sounds like type-ahead; "scope" means nothing; "profile" only with iFinder's names. | UI says "Search in", "These N documents", "This search, kept up to date", "Keep this search", "In project", "selected"; to be tested (Q9). |
 
-## 11. Beyond projects: one browser, four destinations
+## 11. Beyond projects: the search app, the chat, and a simple picker
 
 **Added 2026-12-01 after the product owner's review.** The browser is tied to projects only by its last step.
-Built as one component with a starting state and a destination, it serves four more places. Mockups:
+Built as one component with a starting state and a destination, it also serves the search app and the chat.
+Smart collections and other projects get a simpler picker instead (11.4). Mockups:
 screens 10–13 in [designs/mockups.html](designs/mockups.html).
 
 | Use | Starts from | Destination | Already there |
@@ -355,14 +356,14 @@ screens 10–13 in [designs/mockups.html](designs/mockups.html).
 | **Enterprise search app** | A question | Answer, then results; "Ask about these N", "Add to project…", "Add to smart collection…" | Chat, answer basis, iFinder tools, the browser |
 | **Add to the chat's context** | The chat input's attach menu | Attach N documents to this chat | Chat attaches one iFinder document by reference (`pendingDocument.js:158-182`, same ref as projects) and opens cloud browsers from the attach menu |
 | **Explore this search** | An iFinder search the model ran | Any of the above | The answer's sources keep the query and profile of each search (`server/services/sources/producers/ifinder.js:133-175`) |
-| **Smart collections as a source** | "Search in" → "My smart collections" | Wherever the browser was opened | `SmartCollectionsService` lists collections and their documents and adds documents |
+| **From a project or smart collection** (a simple picker, not the browser) | "From a project or collection" in the add dialog or the chat's attach menu | A project or this chat | The add dialog's "From another project" tab (`ProjectLinkTab.jsx`) already picks documents from another project; `SmartCollectionsService` lists collections and their documents and adds documents |
 
 | Screen | |
 | --- | --- |
 | 10. Search app: answer, no answer (results first), results with destinations | ![Search app](designs/screens/s10.png) |
 | 11. Attach from iFinder in the chat | ![Chat attach](designs/screens/s11.png) |
 | 12. Explore this search, and the shared chat without it | ![Explore this search](designs/screens/s12.png) |
-| 13. Smart collections in "Search in" | ![Smart collections](designs/screens/s13.png) |
+| 13. From a project or smart collection: a flat pick list with a local filter | ![From a project or collection](designs/screens/s13.png) |
 
 ### 11.1 The enterprise search app: answer first
 
@@ -410,11 +411,25 @@ A search step the model ran ("Searched Verträge (SharePoint) for „SLA Verfüg
 - **Decided by the product owner: never in shared chats.** A shared chat's link would otherwise reveal the
   search terms, and the server does not send `explorable` for a shared view.
 
-### 11.4 Smart collections as a place to browse
+### 11.4 From a project or a smart collection: a simple picker
 
-"Search in" gets a second group, "My smart collections", below the profiles. A collection lists its
-documents with the same facets, preview and selection; the destination stays the one the browser was
-opened for. A collection is read in one profile, so D-8 applies here too.
+**Decided by the product owner:** adding documents from a smart collection or from another project is a
+separate, simpler step, not the search browser. Collections and projects are short and mostly flat: the
+user picks, or types a keyword that filters the list locally. Facets and paging would only get in the way.
+
+- **Build on what exists:** the add dialog already has "From another project"
+  (`client/src/features/projects/components/item-dialog/ProjectLinkTab.jsx`): pick a project from a searchable
+  list, tick its documents, add them as links. Today it leaves smart collections out
+  (`ProjectItemsSection.jsx`, `fetchLinkSources`) and has no filter over the documents.
+- **Extend it:** rename it "From a project or collection"; list "Projects" and "iFinder smart collections" in
+  two groups; over the picked list add a local keyword filter ("6 of 38 match"), "Select all" for what the
+  filter shows, sort by name or date, and the existing "In project" marks.
+- **What gets added:** from a project, links to the original (`project-item`, as today); from a smart
+  collection, linked iFinder documents (`ifinder-document`), read in the collection's profile, so D-8 applies.
+- **Also in the chat:** the chat's attach menu gets "From a project or collection…" with the same picker and
+  the destination "this chat".
+- **The local filter** runs in the browser over titles and file names; it sends nothing to the server and
+  logs nothing.
 
 ### 11.5 What this changes in release 1
 
@@ -433,7 +448,7 @@ opened for. A collection is read in one profile, so D-8 applies here too.
 | --- | --- |
 | v1.1 | Chat attach (11.2) and Explore this search (11.3); the routes are already shared |
 | v1.2 | The answer-first search app (11.1) |
-| v1.2 | Smart collections as a source (11.4) |
+| v1.1 | From a project or smart collection (11.4): a small extension of an existing tab |
 
 ### 11.7 Pre-mortem for the extension
 
@@ -459,7 +474,8 @@ opened for. A collection is read in one profile, so D-8 applies here too.
 
 **Decided by the product owner:** the search app competes with the searchbar (11.1); it starts with the
 question and answers directly, with a switch to results and the results as fallback (11.1); shared chats
-never offer Explore (11.3).
+never offer Explore (11.3); smart collections and other projects get their own simple picker, not the search
+browser (11.4).
 
 **Decided by me, to confirm:** the search app is an app with a search start view, not a new page; answer and
 search run in parallel; the "no answer" fallback reads the server's answer basis; the browser's routes move
