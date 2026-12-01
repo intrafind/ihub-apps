@@ -50,6 +50,36 @@ const PREP = {
  */
 async function settleOrder({ crash = false, modelError = false } = {}) {
   const order = [];
+  // `materializeAssistantTurn` reaches the repository; recording `releaseRun`
+  // is enough to place the document write against the ledger write. Each
+  // write stays pending past the current turn of the event loop and is
+  // recorded when it completes, not when it starts.
+  const completes = (entry, value) =>
+    new Promise(resolve => {
+      setImmediate(() => {
+        order.push(entry);
+        resolve(value);
+      });
+    });
+  const repository = {
+    isAvailable: () => true,
+    ensureChat: async () => ({ id: 'chat-settle-order' }),
+    // The user's message is stored as the turn starts; only the answer counts here.
+    appendMessage: (_chatId, message) =>
+      message?.role === 'assistant'
+        ? completes('answer-appended', { message: { id: 'm1' } })
+        : Promise.resolve({ message: { id: 'u1' } }),
+    releaseRun: () => completes('run-released', { chat: { id: 'chat-settle-order' } })
+  };
+  await driveTurn({ crash, modelError, order, repository });
+  return order;
+}
+
+/**
+ * Run one persisted turn against `repository`, recording the ledger end and
+ * the stream's terminal frames into `order`.
+ */
+async function driveTurn({ crash = false, modelError = false, order, repository }) {
   const service = new ChatService({
     agentLoop: {
       run: async () => {
@@ -77,25 +107,6 @@ async function settleOrder({ crash = false, modelError = false } = {}) {
     logInteraction: () => {},
     telemetry: { recordTurn: () => {}, recordError: () => {}, recordChatCallEnd: () => {} }
   });
-
-  // `materializeAssistantTurn` reaches the repository; recording `releaseRun`
-  // is enough to place the document write against the ledger write. Each
-  // write stays pending past the current turn of the event loop and is
-  // recorded when it completes, not when it starts: a caller that started a
-  // write without awaiting it would send `run/ended` first.
-  const completes = (entry, value) =>
-    new Promise(resolve => {
-      setImmediate(() => {
-        order.push(entry);
-        resolve(value);
-      });
-    });
-  const repository = {
-    isAvailable: () => true,
-    ensureChat: async () => ({ id: 'chat-settle-order' }),
-    appendMessage: () => completes('answer-appended', { message: { id: 'm1' } }),
-    releaseRun: () => completes('run-released', { chat: { id: 'chat-settle-order' } })
-  };
 
   // The client's stream: where `run/ended` falls against the writes.
   const emitter = {
@@ -125,7 +136,20 @@ async function settleOrder({ crash = false, modelError = false } = {}) {
   } finally {
     activeRequests.delete(chatId);
   }
-  return order;
+}
+
+/** A promise with its resolve at hand. */
+function deferred() {
+  let resolve;
+  const promise = new Promise(r => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+/** Let every pending callback, promise job and immediate run. */
+async function settle() {
+  for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
 }
 
 describe('a finished durable turn ends its ledger before it releases its chat', () => {
@@ -192,6 +216,52 @@ describe('a finished durable turn stores its answer before it tells the client i
     assert.ok(
       order.indexOf('stream-error-sent') < order.indexOf('run-ended-sent'),
       order.join(', ')
+    );
+  });
+});
+
+describe('a finished durable turn awaits each write before the next step', () => {
+  it('starts the release only after the append, and sends run/ended only after both', async () => {
+    // Each write stays pending until the test lets it finish, so a write that
+    // was started without being awaited cannot finish early and pass unseen.
+    const order = [];
+    const append = deferred();
+    const release = deferred();
+    const appendStarted = deferred();
+    const releaseStarted = deferred();
+    const repository = {
+      isAvailable: () => true,
+      ensureChat: async () => ({ id: 'chat-settle-order' }),
+      appendMessage: async (_chatId, message) => {
+        // The user's message, stored as the turn starts, is not what this is about.
+        if (message?.role !== 'assistant') return { message: { id: 'u1' } };
+        order.push('append-started');
+        appendStarted.resolve();
+        return append.promise;
+      },
+      releaseRun: () => {
+        order.push('release-started');
+        releaseStarted.resolve();
+        return release.promise;
+      }
+    };
+    const turn = driveTurn({ order, repository });
+
+    await appendStarted.promise;
+    await settle();
+    assert.equal(order.includes('release-started'), false, `append pending: ${order.join(', ')}`);
+    assert.equal(order.includes('run-ended-sent'), false, `append pending: ${order.join(', ')}`);
+
+    append.resolve({ message: { id: 'm1' } });
+    await releaseStarted.promise;
+    await settle();
+    assert.equal(order.includes('run-ended-sent'), false, `release pending: ${order.join(', ')}`);
+
+    release.resolve({ chat: { id: 'chat-settle-order' } });
+    await turn;
+    assert.deepEqual(
+      order.filter(entry => entry !== 'ledger-ended'),
+      ['append-started', 'release-started', 'run-ended-sent']
     );
   });
 });
