@@ -78,7 +78,7 @@ selected hit, and group headers sit inside the first option. S2 fixes both.
 
 9. Does your iFinder have users who are not employees, or anonymous search? Then `S-1-1-0` is wider
    than iHub's "everyone signed in".
-10. Is a preview for a removed member, until iFinder refreshes its permission cache (up to one day today, unbounded while iHub is down), acceptable to your data protection officer?
+10. Is a preview for a removed member, until iFinder refreshes its permission cache (up to one day plus 15 minutes today, unbounded while iHub is down), acceptable to your data protection officer?
 11. What does the duplicate check cost? It runs one iFinder search per uploaded file, also when the
     search index itself is off.
 12. Users with iHub local accounts have no iFinder identity. What should they see in S2?
