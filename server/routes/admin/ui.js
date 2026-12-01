@@ -33,7 +33,7 @@ const VALID_DEFAULT_PAGES = ['start', 'apps', 'page', 'app'];
  */
 const VALID_APP_SHORTCUT_MODES = ['order', 'recent'];
 
-/** Upper bound for `startPage.appsCount` / `startPage.sidebarAppsCount`. */
+/** Upper bound for `startPage.appsCount` / `sidebarAppsCount` / `sidebarChatsCount`. */
 const MAX_APP_SHORTCUTS = 12;
 
 /** Nobody curates more default apps than this; the counts cap the lists anyway. */
@@ -583,7 +583,7 @@ export default function registerAdminUIRoutes(app) {
           );
         }
       }
-      for (const field of ['appsCount', 'sidebarAppsCount']) {
+      for (const field of ['appsCount', 'sidebarAppsCount', 'sidebarChatsCount']) {
         const value = startPage[field];
         // Unset means "use the built-in default", which the client applies.
         if (value === undefined || value === null || value === '') continue;

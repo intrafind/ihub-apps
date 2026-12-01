@@ -150,6 +150,8 @@ On regular pages the top header is replaced by a collapsible left sidebar (284 p
   the feature,
 - the user's apps with favorites first (the star marks an app as favorite; favorites are stored
   per browser and shared with the start page and the apps browser),
+- with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
+  (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
 - the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
   toggle.
 
@@ -489,6 +491,7 @@ Start Page**; existing installations receive the defaults through a configuratio
   "appsMode": "order",
   "appsCount": 4,
   "sidebarAppsCount": 5,
+  "sidebarChatsCount": 5,
   "featuredAppIds": ["chat", "translator"]
 }
 ```
@@ -506,6 +509,7 @@ Start Page**; existing installations receive the defaults through a configuratio
 | `appsMode`         | String  | How apps that are neither favorites nor default apps rank in both app-shortcut lists: `order` (default) or `recent`. See [App shortcuts](#app-shortcuts).               |
 | `appsCount`        | Number  | How many apps the start-page grid shows (0–12, default `4`). `0` hides the grid.                                                                                        |
 | `sidebarAppsCount` | Number  | How many apps the sidebar's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
+| `sidebarChatsCount` | Number | How many chats the sidebar's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
 | `featuredAppIds`   | Array   | Ids of the default apps, shown in this order right after each user's favorites. Empty by default.                                                                       |
 
 ### App shortcuts

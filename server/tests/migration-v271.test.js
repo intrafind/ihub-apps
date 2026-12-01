@@ -4,120 +4,79 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V271 specs — the `agentFactory` flag leaves features.json (and a
- * stale copy in platform.json); every other flag is left as it is.
+ * Migration V271 specs — seeding `startPage.sidebarChatsCount` in ui.json.
+ *
+ * The sidebar's Recents section is now configurable. The migration writes the
+ * five chats installs already show, so upgrading changes nothing on screen —
+ * and it must never overwrite a value an admin has already set.
  */
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+
+import test from 'node:test';
 import assert from 'node:assert/strict';
+import { up, precondition, version } from '../migrations/V271__add_sidebar_chats_count.js';
+import { setDefault } from '../migrations/utils.js';
 
-import {
-  up,
-  precondition,
-  version,
-  description
-} from '../migrations/V271__remove_agent_factory_flag.js';
-
-let baseDir = null;
-
-function makeCtx(dir) {
-  const writes = [];
+function fakeCtx(files) {
+  const logs = [];
   return {
-    writes,
-    fileExists: rel =>
-      fs
-        .stat(path.join(dir, rel))
-        .then(() => true)
-        .catch(() => false),
-    readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
-    writeJson: async (rel, data) => {
-      writes.push(rel);
-      await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
+    files,
+    logs,
+    fileExists: async p => p in files,
+    readJson: async p => JSON.parse(JSON.stringify(files[p])),
+    writeJson: async (p, d) => {
+      files[p] = d;
     },
-    log: () => {},
-    warn: () => {}
+    setDefault,
+    log: m => logs.push(m),
+    warn: m => logs.push(m)
   };
 }
 
-async function setUp({ features, platform }) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
-  await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  if (features) {
-    await fs.writeFile(path.join(dir, 'config/features.json'), JSON.stringify(features), 'utf8');
-  }
-  if (platform) {
-    await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
-  }
-  return dir;
-}
-
-const readJson = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
-
-before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v271-'));
+test('version is 271', () => {
+  assert.equal(version, '271');
 });
 
-after(async () => {
-  await fs.rm(baseDir, { recursive: true, force: true });
+test('precondition is false when ui.json does not exist', async () => {
+  assert.equal(await precondition(fakeCtx({})), false);
+  assert.equal(await precondition(fakeCtx({ 'config/ui.json': {} })), true);
 });
 
-describe('V271 remove the agentFactory feature flag', () => {
-  it('exports its version and description', () => {
-    assert.equal(version, '271');
-    assert.equal(description, 'remove_agent_factory_flag');
-  });
-
-  it('runs only when there is a features or platform file', async () => {
-    const dir = await fs.mkdtemp(path.join(baseDir, 'empty-'));
-    assert.equal(await precondition(makeCtx(dir)), false);
-    assert.equal(await precondition(makeCtx(await setUp({ features: {} }))), true);
-    assert.equal(await precondition(makeCtx(await setUp({ platform: {} }))), true);
-  });
-
-  it('removes the flag from features.json, whatever its value, and keeps the others', async () => {
-    for (const value of [true, false]) {
-      const dir = await setUp({ features: { agentFactory: value, skills: true } });
-      await up(makeCtx(dir));
-      assert.deepEqual(await readJson(dir, 'config/features.json'), { skills: true });
+test('an install without the setting gets the current five, and nothing else changes', async () => {
+  const ctx = fakeCtx({
+    'config/ui.json': {
+      title: { en: 'iHub Apps' },
+      startPage: { defaultPage: 'start', sidebarAppsCount: 3 }
     }
   });
 
-  it('removes a stale copy of the flag from platform.json', async () => {
-    const dir = await setUp({
-      platform: { defaultLanguage: 'en', features: { agentFactory: true, other: 1 } }
-    });
-    await up(makeCtx(dir));
-    assert.deepEqual(await readJson(dir, 'config/platform.json'), {
-      defaultLanguage: 'en',
-      features: { other: 1 }
-    });
-  });
+  await up(ctx);
 
-  it('writes nothing when no file names the flag, and a second run changes nothing', async () => {
-    const dir = await setUp({
-      features: { skills: true },
-      platform: { defaultLanguage: 'en', features: { other: 1 } }
-    });
-    const ctx = makeCtx(dir);
+  assert.deepEqual(ctx.files['config/ui.json'], {
+    title: { en: 'iHub Apps' },
+    startPage: { defaultPage: 'start', sidebarAppsCount: 3, sidebarChatsCount: 5 }
+  });
+});
+
+test('a ui.json without a startPage section gets the field', async () => {
+  const ctx = fakeCtx({ 'config/ui.json': {} });
+
+  await up(ctx);
+
+  assert.deepEqual(ctx.files['config/ui.json'].startPage, { sidebarChatsCount: 5 });
+});
+
+test('a value an admin already configured is preserved, zero included', async () => {
+  for (const configured of [9, 0]) {
+    const ctx = fakeCtx({ 'config/ui.json': { startPage: { sidebarChatsCount: configured } } });
+
     await up(ctx);
-    assert.deepEqual(ctx.writes, []);
 
-    const named = await setUp({ features: { agentFactory: false } });
-    await up(makeCtx(named));
-    const again = makeCtx(named);
-    await up(again);
-    assert.deepEqual(again.writes, []);
-  });
+    assert.equal(ctx.files['config/ui.json'].startPage.sidebarChatsCount, configured);
+  }
+});
 
-  it('the shipped defaults no longer carry the flag', async () => {
-    const defaults = JSON.parse(
-      await fs.readFile(
-        path.join(import.meta.dirname, '..', 'defaults', 'config', 'features.json'),
-        'utf8'
-      )
-    );
-    assert.equal(Object.hasOwn(defaults, 'agentFactory'), false);
-  });
+test('the migration reports what it did', async () => {
+  const ctx = fakeCtx({ 'config/ui.json': {} });
+  await up(ctx);
+  assert.ok(ctx.logs.some(l => l.includes('startPage.sidebarChatsCount')));
 });
