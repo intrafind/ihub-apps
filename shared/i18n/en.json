@@ -12767,7 +12767,7 @@
     },
     "trigger": {
       "schedule": "Scheduled",
-      "manual": "Run now",
+      "manual": "Manual",
       "catchUp": "Catch-up"
     },
     "toast": {
