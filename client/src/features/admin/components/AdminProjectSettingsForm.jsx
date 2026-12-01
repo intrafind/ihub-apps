@@ -68,7 +68,10 @@ export function ProjectDefaultAppField({ value, onChange }) {
       <ProjectAppSelect
         id="project-defaultAppId"
         value={value || ''}
-        noneLabel={t('admin.projects.fields.defaultAppNone', 'No default (first available app)')}
+        noneLabel={t(
+          'admin.projects.fields.defaultAppNone',
+          'No default (the installation default)'
+        )}
         onChange={onChange}
         className={INPUT_CLASS}
       />

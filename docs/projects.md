@@ -918,9 +918,12 @@ A project page shows:
   to every chat in the project. The default app is where new chats of the project start; everyone
   can still pick another app above the chat input. A project without a default app starts in the
   default app an administrator set for project chats (**Admin → Projects → Project settings →
-  Default app for project chats**, `platform.projects.defaultAppId`). If you cannot use the
-  project's default app (it was removed, or it is not shared with you), that one is used, and
-  without it the first app that allows projects.
+  Default app for project chats**, `platform.projects.defaultAppId`) and, when that is empty or
+  you cannot use it, in the default chat app chosen for the start page (**Admin → UI → Start page
+  → Default chat app**, `ui.startPage.defaultAppId`) if that app allows projects. So one setting on
+  the start page covers both; the project settings and each project can still name another. Any of
+  these you cannot use (it was removed, it is not shared with you, or it does not allow projects)
+  is skipped, and without any the first app that allows projects is used.
 - **Members**: the owner, the members, **Share**, **Transfer ownership**, **Leave project** and
   **Delete project**.
 
@@ -1454,7 +1457,7 @@ would go past it.
 | `extraction.memoryMb`       | `1024`, or half the process heap if lower | Heap limit of one extraction thread, 128 to 8192; the thread's heap comes on top of the process's own, so in a memory-limited container (small worker heap) the default is smaller. The cap holds even when the process runs with `--max-old-space-size` (iHub sets it for workers sized to a container memory limit): each process resets that flag for its threads at startup, see [Scaling](scaling.md). The two project search threads use the same cap. A file that needs more fails with `EXTRACTION_FAILED` and the thread is replaced. |
 | `search.threads`            | `2`                 | Worker threads per server process (each cluster worker has its own) that build and search the project indexes — `knowledge_search` and the excerpts of `relevant` and `auto` projects — off the event loop; 0 to 8, `0` searches on the event loop. A project always goes to the same thread, which keeps its index, so a search sends only the question and gets the hits back; the texts go to the thread once per index build. A thread's heap is capped at `extraction.memoryMb`. A thread that dies fails the searches it held and is replaced with an empty cache; when it ran out of memory the searches are retried on the event loop, and a project whose index build exhausted the thread is searched there from then on (until the process restarts, logged as a warning); after three threads in a row fail to start, the process searches on the event loop. Read on every search (a lowered value stops the threads above it once they are idle); platform.json only. Plan memory for these threads per worker, see [Scaling](scaling.md). |
 | `tierPolicy`                | `ihub`              | `ihub`: local projects only. `both` and `ifinder`: users add their iFinder smart collections to their projects from the catalog, and create, rename, configure and delete them (see [The iFinder tier](#the-ifinder-tier-smart-collections)). Local projects stay creatable under every value. |
-| `defaultAppId`              | —                   | The app a chat in a project starts in when the project has no default app of its own (or the user cannot use it). Without it, the first app that allows projects. **Admin → Projects → Project settings**. |
+| `defaultAppId`              | —                   | The app a chat in a project starts in when the project has no default app of its own (or the user cannot use it). Without it (or when the user cannot use it), the start page's default chat app (`ui.startPage.defaultAppId`) if it allows projects, then the first app that allows projects. **Admin → Projects → Project settings**. |
 | `encryption.keyProvider`    | `local-file`        | The key provider for document keys; `local-file` is the only one in this version.                        |
 
 **Extraction threads.** Reading a file (SheetJS, Word, pdfium, …) is CPU work that used to run on the
