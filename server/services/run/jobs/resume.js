@@ -516,7 +516,9 @@ export async function planResume({ events, files, toolOf, readSpill }) {
 /** Why "Run again" cannot start from a run's journal. */
 export const RUN_AGAIN_CODES = Object.freeze({
   /** The journal names no call without a result under this id. */
-  NOT_PENDING: 'RUN_AGAIN_NOT_PENDING'
+  NOT_PENDING: 'RUN_AGAIN_NOT_PENDING',
+  /** The new run does not offer the tool the call names (the app no longer has it). */
+  TOOL_GONE: 'RUN_AGAIN_TOOL_GONE'
 });
 
 /**
@@ -531,12 +533,17 @@ export const RUN_AGAIN_CODES = Object.freeze({
  * may repeat it.
  *
  * The transcript is rebuilt and checked exactly as for a resume: a changed
- * transcript or a file that is gone stops the plan with that code.
+ * transcript or a file that is gone stops the plan with that code. When
+ * `toolOf` is given, the call must name a tool the new run offers: a call
+ * that would only answer "tool not registered" is not run again
+ * (`RUN_AGAIN_TOOL_GONE`), so the owner's choice is taken back instead of
+ * being recorded for a call that never ran. Without `toolOf` (the route's
+ * early check, which does not know the run's tools) this is not checked.
  *
  * @param {Object} params
  * @param {Object[]} params.events - The journal of the run that stopped, oldest first
  * @param {{readText: Function, readImage: Function}} params.files - See {@link chatFileLookup}
- * @param {(name: string) => Object|null} params.toolOf - The tool a call names, as the new run offers it
+ * @param {(name: string) => Object|null} [params.toolOf] - The tool a call names, as the new run offers it
  * @param {(ref: Object) => Promise<string>} [params.readSpill] - A spilled result of the run that stopped
  * @param {string} params.callId - The call whose outcome is unknown
  * @param {string} params.newCallId - The id the call runs under now
@@ -571,6 +578,10 @@ export async function planRunAgain({ events, files, toolOf, readSpill, callId, n
   }
   const judge = typeof toolOf === 'function' ? toolOf : () => null;
   const message = assistantMessageOf(assistant);
+  if (typeof toolOf === 'function') {
+    const repeated = message.tool_calls.find(call => String(call.id) === wanted);
+    if (!judge(repeated.function.name)) return { kind: 'stop', code: RUN_AGAIN_CODES.TOOL_GONE };
+  }
   const pendingCalls = [];
   for (const call of message.tool_calls) {
     const id = String(call.id);

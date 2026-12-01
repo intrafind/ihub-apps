@@ -15,6 +15,12 @@
  * - **Run again…**: a new run in the same chat continues the transcript with
  *   the call again, under a new call id, and the call passes the approval like
  *   any other call (`POST /api/runs/{runId}/_run-again`).
+ * - A message written instead: the model reads the call with a tool result
+ *   that says its outcome is unknown ({@link unknownOutcomeMessages}), and the
+ *   choice is resolved as `continued`.
+ *
+ * Only the owner is offered the actions; anyone else is told that only the
+ * owner can choose (`needsAttention.notOwner`) instead of what to do.
  *
  * What the run needs is stored as ids (the job record, the run's summary, the
  * stored answer); the card reads the rest from the run's journal: the action
@@ -37,8 +43,16 @@ export const NEEDS_ATTENTION_CODES = Object.freeze(['UNKNOWN_OUTCOME']);
 /** The actions a card can offer, in the order they are shown. */
 export const NEEDS_ATTENTION_ACTIONS = Object.freeze(['leaveAsIs', 'runAgain']);
 
-/** How a person can resolve what a run needs. */
-export const ATTENTION_RESOLUTIONS = Object.freeze({ LEFT: 'left', RERUN: 'rerun' });
+/**
+ * How what a run needs was resolved: the owner left it as it is, or ran the
+ * call again (a new run started with it), or wrote a message in the chat
+ * instead, and the model was told that the outcome is unknown.
+ */
+export const ATTENTION_RESOLUTIONS = Object.freeze({
+  LEFT: 'left',
+  RERUN: 'rerun',
+  CONTINUED: 'continued'
+});
 
 const MAX_TEXT = 200;
 const REDACTED = '***REDACTED***';
@@ -141,17 +155,25 @@ function unknownOutcomeCard(need, events, { owner, resolution }) {
   const at = typeof call?.ts === 'string' ? call.ts : null;
   const args = data.args && typeof data.args === 'object' ? data.args : null;
   const reasonText = `The server stopped while "${toolTitle}" was in progress. Whether it took effect is not known, so it was not repeated.`;
-  const expected = target
+  // Somebody who is not the owner (an administrator) sees what happened, but
+  // may not choose: the card says so instead of telling them what to do.
+  const expected = !owner
     ? {
-        labelKey: 'needsAttention.unknownOutcome.expected',
-        params: { target },
-        text: `Check in ${target} whether it took effect. Run it again only if it did not.`
-      }
-    : {
-        labelKey: 'needsAttention.unknownOutcome.expectedNoTarget',
+        labelKey: 'needsAttention.notOwner',
         params: {},
-        text: 'Check whether it took effect. Run it again only if it did not.'
-      };
+        text: 'Only the person this run belongs to can choose what happens next.'
+      }
+    : target
+      ? {
+          labelKey: 'needsAttention.unknownOutcome.expected',
+          params: { target },
+          text: `Check in ${target} whether it took effect. Run it again only if it did not.`
+        }
+      : {
+          labelKey: 'needsAttention.unknownOutcome.expectedNoTarget',
+          params: {},
+          text: 'Check whether it took effect. Run it again only if it did not.'
+        };
   return {
     kind: UNKNOWN_OUTCOME_NEED,
     code: 'UNKNOWN_OUTCOME',
@@ -205,4 +227,113 @@ export function unknownOutcomeNeedOf(attention, callId) {
       need => need?.kind === UNKNOWN_OUTCOME_NEED && String(need.callId) === String(callId)
     ) || null
   );
+}
+
+/** The result the model reads for a call whose outcome is unknown. */
+export const UNKNOWN_OUTCOME_RESULT = Object.freeze({
+  status: 'unknown_outcome',
+  code: 'UNKNOWN_OUTCOME',
+  message:
+    'The server stopped while this call was in progress. Whether it took effect is not known, and it was not repeated. ' +
+    'Do not run it again unless the user has checked that it did not take effect and asks for it.'
+});
+
+/**
+ * The run of a chat's previous answer when that answer stopped at a call
+ * whose outcome is unknown: what a turn that sends a normal message instead
+ * of choosing has to tell the model (#3777). Read from the stored history
+ * (the answer keeps its run id and `error.needs`, ids only).
+ *
+ * @param {Object[]|null|undefined} history - The stored messages before the new one
+ * @returns {{runId: string, needs: Object[]}|null}
+ */
+export function afterAttentionOf(history) {
+  const last = Array.isArray(history)
+    ? history.findLast(entry => entry?.role === 'assistant')
+    : null;
+  if (!last || typeof last.runId !== 'string' || !last.runId) return null;
+  const needs = (Array.isArray(last.error?.needs) ? last.error.needs : []).filter(
+    need => need?.kind === UNKNOWN_OUTCOME_NEED && typeof need.callId === 'string' && need.callId
+  );
+  if (needs.length === 0) return null;
+  return {
+    runId: last.runId,
+    needs: needs.map(need => ({
+      kind: need.kind,
+      callId: need.callId,
+      ...(typeof need.toolId === 'string' ? { toolId: need.toolId } : {})
+    }))
+  };
+}
+
+/**
+ * What the model is told about the calls of a stopped run whose outcome is
+ * unknown, when the person writes a message instead of choosing: the model's
+ * call as the run recorded it (its name and arguments, from the journal) and
+ * a tool result that says the outcome is unknown ({@link UNKNOWN_OUTCOME_RESULT}).
+ *
+ * A call pair needs the tool in the request (several providers refuse a tool
+ * call for a tool they were not given): when the turn does not offer every
+ * call's tool, or the journal no longer names a call, the model gets one
+ * assistant note that says the same in words.
+ *
+ * @param {Object} params
+ * @param {Object[]} [params.events] - The journal of the run that stopped (may be empty)
+ * @param {Object[]|null} [params.needs] - `{ callId, toolId? }` of {@link afterAttentionOf}
+ * @param {(name: string) => Object|null} [params.toolOf] - The tool the turn offers under a name
+ * @returns {Object[]} Messages to put before the person's new message; none for no needs
+ */
+export function unknownOutcomeMessages({ events, needs, toolOf }) {
+  const list = Array.isArray(needs) ? needs : [];
+  if (list.length === 0) return [];
+  const offered = typeof toolOf === 'function' ? toolOf : () => null;
+  const calls = list.map(need => {
+    const recorded = recordedCall(events, String(need.callId));
+    const name = text(recorded?.data?.name) || text(need.toolId) || 'an action';
+    const args =
+      recorded?.data?.args && typeof recorded.data.args === 'object' ? recorded.data.args : {};
+    return { id: String(need.callId), name, args, recorded: Boolean(recorded) };
+  });
+  if (calls.every(call => call.recorded && offered(call.name))) {
+    return [
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: calls.map(call => ({
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.args) }
+        }))
+      },
+      ...calls.map(call => ({
+        role: 'tool',
+        tool_call_id: call.id,
+        name: call.name,
+        content: JSON.stringify(UNKNOWN_OUTCOME_RESULT)
+      }))
+    ];
+  }
+  const names = calls.map(call => `"${call.name}"`).join(', ');
+  return [
+    {
+      role: 'assistant',
+      content: `[I called ${names}. ${UNKNOWN_OUTCOME_RESULT.message}]`
+    }
+  ];
+}
+
+/**
+ * Put `extra` right before the last user message of `messages` (the person's
+ * new message), in place.
+ *
+ * @param {Object[]|null|undefined} messages
+ * @param {Object[]|null|undefined} extra
+ * @returns {Object[]|null|undefined} `messages`
+ */
+export function insertBeforeQuestion(messages, extra) {
+  if (!Array.isArray(messages) || !Array.isArray(extra) || extra.length === 0) return messages;
+  const at = messages.findLastIndex(message => message?.role === 'user');
+  if (at < 0) return messages;
+  messages.splice(at, 0, ...extra);
+  return messages;
 }

@@ -36,6 +36,7 @@ import {
   formatDateTime,
   formatDuration,
   formatRelative,
+  attentionRunIdOf,
   isRunActive,
   reasonText,
   runChatLink
@@ -72,6 +73,8 @@ export default function TaskDetailPage() {
   const [selected, setSelected] = useState([]);
   // What the run-delete dialog is about: `{ runIds }` or `{ all: true }`.
   const [runDeletion, setRunDeletion] = useState(null);
+  // Only the newest run that needs attention may take the focus with its card.
+  const focusedAttentionRunId = runs.find(run => attentionRunIdOf(run))?.id ?? null;
 
   const load = useCallback(async () => {
     try {
@@ -530,15 +533,13 @@ export default function TaskDetailPage() {
                           )}
                           {/* Stopped at a call whose outcome is unknown: the same card
                               as under the answer in the run's chat. */}
-                          {Array.isArray(run.needs) &&
-                            run.needs.length > 0 &&
-                            Array.isArray(run.ledgerRunIds) &&
-                            run.ledgerRunIds.length > 0 && (
-                              <NeedsAttentionCard
-                                runId={run.ledgerRunIds[run.ledgerRunIds.length - 1]}
-                                onRunAgain={load}
-                              />
-                            )}
+                          {attentionRunIdOf(run) && (
+                            <NeedsAttentionCard
+                              runId={attentionRunIdOf(run)}
+                              onRunAgain={load}
+                              takeFocus={run.id === focusedAttentionRunId}
+                            />
+                          )}
                           <div className="flex gap-3">
                             {chatLink && (
                               <Link

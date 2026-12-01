@@ -14383,12 +14383,13 @@
     },
     "resolution": {
       "left": "Um {{time}} so belassen. Nichts wurde wiederholt.",
-      "rerun": "Um {{time}} erneut ausgeführt.",
+      "rerun": "Um {{time}} erneut ausgeführt. Die neue Antwort folgt unten.",
       "leftNoTime": "So belassen. Nichts wurde wiederholt.",
-      "rerunNoTime": "Erneut ausgeführt."
+      "rerunNoTime": "Erneut ausgeführt. Die neue Antwort folgt unten.",
+      "continued": "Um {{time}} wurde stattdessen eine Nachricht geschrieben. Nichts wurde wiederholt.",
+      "continuedNoTime": "Stattdessen wurde eine Nachricht geschrieben. Nichts wurde wiederholt."
     },
     "started": "Die Aktion wird erneut ausgeführt. Die neue Antwort folgt in diesem Chat.",
-    "openChat": "Chat öffnen",
     "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht."
   }
 }

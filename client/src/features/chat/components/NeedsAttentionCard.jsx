@@ -43,7 +43,7 @@ const PRIMARY =
  * One card: what was in flight, why nothing was repeated, what the person can
  * do, and the actions the server offers them.
  */
-function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
+function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeFocus }) {
   const { t } = useTranslation();
   const titleId = useId();
   const reasonId = useId();
@@ -64,10 +64,12 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
   const expected = serverText(t, card.expectedAction);
   const Heading = headingLevel === 4 ? 'h4' : 'h3';
 
-  // The card takes the focus, on "Leave as is", when it first offers a choice
-  // and the person is not typing; otherwise it says that it is there.
+  // A live card (the newest answer, or the newest run on a task's page) takes
+  // the focus, on "Leave as is", when it first offers a choice and the person
+  // is not typing; otherwise it says that it is there. A card further up in a
+  // transcript that was only loaded neither moves the focus nor scrolls.
   useEffect(() => {
-    if (focusedRef.current || actions.length === 0 || !regionRef.current) return;
+    if (!takeFocus || focusedRef.current || actions.length === 0 || !regionRef.current) return;
     if (!isShown(regionRef.current)) return;
     focusedRef.current = true;
     if (firstActionRef.current && mayTakeFocus()) {
@@ -75,7 +77,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
     } else {
       announce(`${t('needsAttention.title', 'Needs attention')}: ${reason}`);
     }
-  }, [actions.length, announce, reason, t]);
+  }, [actions.length, announce, reason, t, takeFocus]);
 
   const leave = useCallback(async () => {
     setBusy(true);
@@ -114,8 +116,9 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
   }, [announce, card.callId, onChanged, onRunAgain, runId, t]);
 
   const onAction = id => {
-    if (id === 'leaveAsIs') void leave();
-    else if (id === 'runAgain') {
+    if (id === 'leaveAsIs') {
+      leave().catch(err => console.warn('Leave as is failed:', err?.message));
+    } else if (id === 'runAgain') {
       setError(null);
       setConfirming(true);
     }
@@ -132,8 +135,25 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
       : t('needsAttention.resolution.leftNoTime', 'Left as is. Nothing was repeated.');
   } else if (resolution?.kind === 'rerun') {
     resolutionText = resolvedAt
-      ? t('needsAttention.resolution.rerun', 'Run again at {{time}}.', { time: resolvedAt })
-      : t('needsAttention.resolution.rerunNoTime', 'Run again.');
+      ? t(
+          'needsAttention.resolution.rerun',
+          'Ran again at {{time}}. The new answer follows below.',
+          {
+            time: resolvedAt
+          }
+        )
+      : t('needsAttention.resolution.rerunNoTime', 'Ran again. The new answer follows below.');
+  } else if (resolution?.kind === 'continued') {
+    resolutionText = resolvedAt
+      ? t(
+          'needsAttention.resolution.continued',
+          'A message was written instead at {{time}}. Nothing was repeated.',
+          { time: resolvedAt }
+        )
+      : t(
+          'needsAttention.resolution.continuedNoTime',
+          'A message was written instead. Nothing was repeated.'
+        );
   }
 
   const confirmMessage = inFlight.target
@@ -256,7 +276,9 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
         denyLabel={t('needsAttention.confirm.deny', 'Cancel')}
         busy={busy}
         error={confirming ? error : null}
-        onConfirm={() => void runAgain()}
+        onConfirm={() => {
+          runAgain().catch(err => console.warn('Run again failed:', err?.message));
+        }}
         onDeny={() => {
           if (!busy) setConfirming(false);
         }}
@@ -275,8 +297,9 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
  * (`GET /api/runs/{runId}`, `attention[]`): the reason, the action that was in
  * flight, its target and time, what the person can do, and the actions it
  * offers, in its order. The card infers nothing from a tool id or a state.
- * "Leave as is" comes first and takes the focus when the card first offers a
- * choice and the person is not typing; "Run again…" always asks in a
+ * "Leave as is" comes first and takes the focus when a live card
+ * (`takeFocus`) first offers a choice and the person is not typing; a card
+ * further up in a transcript never takes it. "Run again…" always asks in a
  * confirmation that names the action, its target and its time. Only the run's
  * owner is offered actions; anyone else sees the card without them.
  *
@@ -287,9 +310,11 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
  * @param {(result: {runId: string, chatId: string}) => void} [props.onRunAgain] - Called once the
  *   new run started
  * @param {3|4} [props.headingLevel=3]
+ * @param {boolean} [props.takeFocus=false] - The card is live (the newest answer of the
+ *   chat, the newest run on a task's page): it may take the focus
  * @returns {JSX.Element|null}
  */
-function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3 }) {
+function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3, takeFocus = false }) {
   const { t } = useTranslation();
   const [cards, setCards] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -306,7 +331,7 @@ function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3 }) {
   }, [runId]);
 
   useEffect(() => {
-    void load();
+    load().catch(() => setFailed(true));
   }, [load]);
 
   if (!runId || failed) return null;
@@ -325,6 +350,7 @@ function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3 }) {
       onChanged={load}
       onRunAgain={onRunAgain}
       headingLevel={headingLevel}
+      takeFocus={takeFocus}
     />
   ));
 }

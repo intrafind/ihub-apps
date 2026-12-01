@@ -990,7 +990,7 @@ function AppChat({
     const onRunStarted = event => {
       const { chatId: startedIn, runId } = event?.detail || {};
       if (!runId || startedIn !== chatId) return;
-      void reattachToRun(runId, {
+      reattachToRun(runId, {
         onSettled: async () => {
           if (shownChatIdRef.current !== startedIn) return;
           try {
@@ -1003,6 +1003,9 @@ function AppChat({
             console.warn('Could not re-read the settled chat:', err.message);
           }
         }
+      }).catch(err => {
+        // The stored transcript is read when the chat is opened again.
+        console.warn('Could not follow the run started in this chat:', err.message);
       });
     };
     window.addEventListener(RUN_STARTED_EVENT, onRunStarted);

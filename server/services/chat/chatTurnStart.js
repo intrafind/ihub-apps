@@ -80,6 +80,7 @@ import { requestRunContext } from '../run/principalResolver.js';
 import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
+import { afterAttentionOf } from '../run/needsAttention.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -968,6 +969,10 @@ async function buildConversation(draft) {
         : [{ role: 'user', content: record.question || '' }];
   } else if (includeHistory) {
     draft.conversation = [...historyForPrompt(dedupedHistory), promptMessage];
+    // The previous answer stopped at a call whose outcome is unknown, and the
+    // person wrote a message instead of choosing: the model is told, before
+    // this message, that the call may have taken effect (`ChatHost`).
+    draft.afterAttention = afterAttentionOf(draft.history);
   } else {
     draft.conversation = [promptMessage];
   }
@@ -1156,6 +1161,8 @@ function preparedTurnOf(draft) {
     commitConnectResume: draft.connectResume.commit || null,
     // "Run again" of a call whose outcome is unknown: `{ runId, callId, fileScopes? }`.
     runAgain: request.runAgain || null,
+    // A message written instead of that choice: `{ runId, needs }` of the answer before.
+    afterAttention: draft.afterAttention || null,
     // A turn that answers a paused one (a clarification, a tool approval)
     // continues that run, so one answer is one run.
     pausedTurn: draft.answeredClarification || draft.approvals.pausedTurn || null,
@@ -1630,6 +1637,8 @@ async function runModelTurn(run) {
     ...(host.restartResume ? { restartResume: host.restartResume } : {}),
     // "Run again": the transcript of the run that stopped, with its call again.
     ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
+    // A message instead of that choice: the model is told the outcome is unknown.
+    ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
     // The job is put back at a shutdown: an abort for it stores no answer.
     ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {})
   });

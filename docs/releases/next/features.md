@@ -488,6 +488,9 @@ what you can do.
 - **Run again…** asks for confirmation, then repeats the action once in a new answer of the same
   chat. The action asks for approval again where it needs one, and the evidence record of the new
   answer links it to the action whose outcome was unknown.
-- Only the person the run belongs to can choose; an admin sees the card without the buttons, and
-  the action's details only with secrets such as passwords and tokens in links removed.
+- Writing a message instead repeats nothing either: the model is told that the action's outcome is
+  unknown, and the card no longer offers **Run again…**.
+- Only the person the run belongs to can choose; an admin sees the card without the buttons, with a
+  line that says so, and the action's details only with secrets such as passwords and tokens in
+  links removed.
 - See [Background Runs](../../background-runs.md).

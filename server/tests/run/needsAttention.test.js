@@ -25,9 +25,14 @@ import { hashPayload } from '../../services/loop/RunLog.js';
 import { journalSweepable } from '../../services/loop/runLedgerStore.js';
 import { normalizeRunSummary } from '../../services/runtime/RunSummaryRepository.js';
 import {
+  ATTENTION_RESOLUTIONS,
   NEEDS_ATTENTION_ACTIONS,
   NEEDS_ATTENTION_CODES,
-  attentionCardsOf
+  UNKNOWN_OUTCOME_RESULT,
+  afterAttentionOf,
+  attentionCardsOf,
+  insertBeforeQuestion,
+  unknownOutcomeMessages
 } from '../../services/run/needsAttention.js';
 import { RESUME_CODES, planResume } from '../../services/run/jobs/resume.js';
 import {
@@ -146,6 +151,10 @@ describe('the card of a call whose outcome is unknown', () => {
     assert.equal(text.includes(PASSWORD), false, 'no password for another viewer');
     assert.equal(text.includes(TOKEN), false, 'no token for another viewer');
     assert.deepEqual(other.actions, []);
+    // ...and is told why: only the owner chooses (not what to do, which they cannot).
+    assert.equal(other.expectedAction.labelKey, 'needsAttention.notOwner');
+    assert.match(other.expectedAction.text, /Only the person this run belongs to/);
+    assert.equal(own.expectedAction.labelKey, 'needsAttention.unknownOutcome.expected');
   });
 
   it('shows the choice once it was made, and offers nothing more', () => {
@@ -196,6 +205,11 @@ describe('the texts of a card', () => {
         ...card.actions.map(action => action.labelKey),
         card.expectedAction.labelKey,
         'needsAttention.unknownOutcome.expectedNoTarget',
+        'needsAttention.notOwner',
+        ...Object.values(ATTENTION_RESOLUTIONS).flatMap(kind => [
+          `needsAttention.resolution.${kind}`,
+          `needsAttention.resolution.${kind}NoTime`
+        ]),
         'needsAttention.title',
         'needsAttention.confirm.title',
         'needsAttention.confirm.confirm',
@@ -252,10 +266,12 @@ describe('what is stored names ids only', () => {
     });
     const claimed = await store.claimNext(runId, { reason: 'start', workerId: 'boot1:0:101' });
     assert.equal(claimed.ok, true);
+    // A caller that hands the job the need with the call's arguments next to
+    // its ids (the ledger's call merged in): the job keeps the ids only.
     await store.transition(claimed.handle, 'finish', {
       state: 'failed',
       endState: { code: plan.code },
-      needs: plan.needs
+      needs: plan.needs.map(need => ({ ...need, args: ARGS, arguments: JSON.stringify(ARGS) }))
     });
     const stored = [];
     for (const namespace of [RUN_JOBS_NAMESPACE, RUN_CLAIMS_NAMESPACE]) {
@@ -264,6 +280,7 @@ describe('what is stored names ids only', () => {
     }
     const text = stored.join('\n');
     assert.match(text, /call_mail/, 'the job names the call');
+    assert.deepEqual((await store.read(runId)).latest.needs, plan.needs, 'ids only');
     assert.equal(text.includes(PASSWORD), false, 'no password argument');
     assert.equal(text.includes(TOKEN), false, 'no token from a URL');
     assert.equal(text.includes('team@example.com'), false, 'no argument at all');
@@ -321,5 +338,89 @@ describe('the journal of a run that waits for its owner', () => {
     assert.equal(journalSweepable(summary(waiting), later), false);
     assert.equal(journalSweepable(summary({ ...waiting, resolution: 'left' }), later), true);
     assert.equal(journalSweepable(summary({ ...waiting, resolution: 'rerun' }), later), true);
+    assert.equal(journalSweepable(summary({ ...waiting, resolution: 'continued' }), later), true);
+  });
+
+  it('a summary keeps the resolution "continued" (a message was written instead)', () => {
+    const kept = normalizeRunSummary({
+      runId: 'run-x',
+      attention: { ...waiting, resolution: 'continued', resolvedAt: '2026-12-01T11:00:00.000Z' }
+    });
+    assert.equal(kept.attention.resolution, 'continued');
+  });
+});
+
+describe('a message written instead of choosing', () => {
+  const stopped = {
+    role: 'assistant',
+    content: '',
+    runId: 'chat-stopped',
+    error: {
+      code: 'UNKNOWN_OUTCOME',
+      needs: [{ kind: 'unknown_outcome', callId: 'call_mail', toolId: 'mail__send' }]
+    }
+  };
+  const question = { role: 'user', content: 'Send the report to the team.' };
+
+  it('finds the stopped answer right before the new message, and nothing otherwise', () => {
+    assert.deepEqual(afterAttentionOf([question, stopped]), {
+      runId: 'chat-stopped',
+      needs: [{ kind: 'unknown_outcome', callId: 'call_mail', toolId: 'mail__send' }]
+    });
+    // A later answer: the stopped one is not the previous answer any more.
+    const later = { role: 'assistant', content: 'Done.', runId: 'chat-later' };
+    assert.equal(afterAttentionOf([question, stopped, question, later]), null);
+    assert.equal(afterAttentionOf([question]), null);
+    assert.equal(afterAttentionOf([question, { ...stopped, runId: undefined }]), null);
+  });
+
+  it('tells the model the call as recorded, with a tool result that says the outcome is unknown', () => {
+    const told = unknownOutcomeMessages({
+      events: stoppedJournal(),
+      needs: [{ callId: 'call_mail', toolId: 'mail__send' }],
+      toolOf: name => (name === 'mail__send' ? MAIL_TOOL : null)
+    });
+    assert.equal(told.length, 2);
+    assert.equal(told[0].role, 'assistant');
+    assert.deepEqual(told[0].tool_calls, [
+      {
+        id: 'call_mail',
+        type: 'function',
+        function: { name: 'mail__send', arguments: JSON.stringify(ARGS) }
+      }
+    ]);
+    assert.equal(told[1].role, 'tool');
+    assert.equal(told[1].tool_call_id, 'call_mail');
+    assert.deepEqual(JSON.parse(told[1].content), UNKNOWN_OUTCOME_RESULT);
+    assert.equal(JSON.parse(told[1].content).status, 'unknown_outcome');
+  });
+
+  it('says it in words when the turn does not offer the tool, or the journal is gone', () => {
+    for (const [events, toolOf] of [
+      [stoppedJournal(), () => null],
+      [[], name => (name === 'mail__send' ? MAIL_TOOL : null)]
+    ]) {
+      const told = unknownOutcomeMessages({
+        events,
+        needs: [{ callId: 'call_mail', toolId: 'mail__send' }],
+        toolOf
+      });
+      assert.equal(told.length, 1);
+      assert.equal(told[0].role, 'assistant');
+      assert.equal(told[0].tool_calls, undefined);
+      assert.match(told[0].content, /"mail__send"/);
+      assert.match(told[0].content, /Whether it took effect is not known/);
+    }
+  });
+
+  it('goes right before the new message', () => {
+    const fresh = { role: 'user', content: 'Did that go out?' };
+    const messages = [{ role: 'system', content: 'You help.' }, question, fresh];
+    const told = [{ role: 'assistant', content: 'x' }];
+    insertBeforeQuestion(messages, told);
+    assert.deepEqual(
+      messages.map(message => message.content),
+      ['You help.', 'Send the report to the team.', 'x', 'Did that go out?']
+    );
   });
 });

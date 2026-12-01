@@ -8,14 +8,15 @@ import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 import NeedsAttentionCard from '../../../client/src/features/chat/components/NeedsAttentionCard';
 import { fetchRun, leaveRunAsIs, runCallAgain } from '../../../client/src/api';
+import { noteAutoFocus, resetFocusPolicy } from '../../../client/src/shared/utils/focusPolicy';
 
 /**
  * The card of a run that stopped at a call whose outcome is unknown (#3777,
  * #3782). It draws what the server sent (`GET /api/runs/{runId}`,
  * `attention[]`) in English and German from the real locale files: the reason,
  * the action, its target and time, what the person can do, and the actions in
- * the server's order. "Leave as is" comes first and takes the focus; "Run
- * again…" asks in a confirmation that names the action and its target before
+ * the server's order. "Leave as is" comes first and takes the focus on a live
+ * card (never on one further up in a transcript); "Run again…" asks in a confirmation that names the action and its target before
  * anything is sent. A viewer the server offers no action sees no button.
  */
 
@@ -125,10 +126,30 @@ describe('NeedsAttentionCard', () => {
     }
   );
 
-  test('the focus starts on "Leave as is"', async () => {
-    render(<NeedsAttentionCard runId="chat-1" />);
+  test('the focus starts on "Leave as is" on a live card', async () => {
+    render(<NeedsAttentionCard runId="chat-1" takeFocus />);
     const leave = await screen.findByTestId('needs-attention-leaveAsIs');
     await waitFor(() => expect(leave).toHaveFocus());
+  });
+
+  test('a card further up in a transcript leaves the focus where it is', async () => {
+    // The chat put the focus in its empty composer when it opened: that is
+    // the page's focus, which a live card may take, but an old one may not.
+    const composer = document.createElement('textarea');
+    document.body.appendChild(composer);
+    composer.focus();
+    noteAutoFocus(composer);
+    try {
+      render(<NeedsAttentionCard runId="chat-1" />);
+      const leave = await screen.findByTestId('needs-attention-leaveAsIs');
+      // Give a late effect the chance to move it.
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(leave).not.toHaveFocus();
+      expect(composer).toHaveFocus();
+    } finally {
+      composer.remove();
+      resetFocusPolicy();
+    }
   });
 
   test('"Run again…" asks first, naming the action and its target, and then starts it', async () => {
@@ -176,11 +197,50 @@ describe('NeedsAttentionCard', () => {
     expect(screen.queryByRole('button', { name: 'Leave as is' })).toBeNull();
   });
 
-  test('a viewer the server offers no action sees the card without buttons', async () => {
-    fetchRun.mockResolvedValue({ attention: [{ ...CARD, actions: [] }] });
+  test.each([
+    ['en', 'Only the person this run belongs to can choose what happens next.'],
+    ['de', 'Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht.']
+  ])(
+    'a viewer the server offers no action sees the card without buttons, and why (%s)',
+    async (lang, why) => {
+      await mockI18n.changeLanguage(lang);
+      // The server words it for somebody who is not the owner (needsAttention.js).
+      fetchRun.mockResolvedValue({
+        attention: [
+          {
+            ...CARD,
+            actions: [],
+            expectedAction: {
+              labelKey: 'needsAttention.notOwner',
+              params: {},
+              text: 'Only the person this run belongs to can choose what happens next.'
+            }
+          }
+        ]
+      });
+      render(<NeedsAttentionCard runId="chat-1" takeFocus />);
+      const card = await screen.findByTestId('needs-attention-card');
+      expect(within(card).queryAllByRole('button')).toHaveLength(0);
+      expect(within(card).getByTestId('needs-attention-expected')).toHaveTextContent(why);
+    }
+  );
+
+  test.each([
+    ['en', 'rerun', 'Ran again at', 'The new answer follows below.'],
+    ['de', 'rerun', 'erneut ausgeführt.', 'Die neue Antwort folgt unten.'],
+    ['en', 'continued', 'A message was written instead at', 'Nothing was repeated.'],
+    ['de', 'continued', 'wurde stattdessen eine Nachricht geschrieben.', 'Nichts wurde wiederholt.']
+  ])('a choice made (%s, %s) is told as what happened', async (lang, kind, first, second) => {
+    await mockI18n.changeLanguage(lang);
+    fetchRun.mockResolvedValue({
+      attention: [{ ...CARD, actions: [], resolution: { kind, at: '2026-12-01T11:00:00.000Z' } }]
+    });
     render(<NeedsAttentionCard runId="chat-1" />);
-    const card = await screen.findByTestId('needs-attention-card');
-    expect(within(card).queryAllByRole('button')).toHaveLength(0);
+    const resolution = await screen.findByTestId('needs-attention-resolution');
+    expect(resolution).toHaveTextContent(first);
+    expect(resolution).toHaveTextContent(second);
+    expect(resolution).not.toHaveTextContent(/MISSING:/);
+    expect(screen.queryByTestId('needs-attention-expected')).toBeNull();
   });
 
   test('a run that needs nothing shows nothing', async () => {

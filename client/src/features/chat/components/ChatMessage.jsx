@@ -1354,7 +1354,7 @@ function ChatMessage({
       {/* The answer stopped at a call whose outcome is unknown: the card the
           server words for it (a shared transcript has no run to ask). */}
       {!isUser && !readOnly && message.runId && hasNeeds(message) && (
-        <NeedsAttentionCard runId={message.runId} />
+        <NeedsAttentionCard runId={message.runId} takeFocus={isLatestAssistantMessage} />
       )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div

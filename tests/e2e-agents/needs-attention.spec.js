@@ -35,6 +35,14 @@ import { TOOLS_APP, USER } from '../config/agents-scenario.mjs';
  * `kill -9` would. The state is not seeded through `POST /__seed-job`: what the
  * card shows is read from the run's journal and the chat, which a job record
  * does not hold.
+ *
+ * Where it runs: the test restarts the server twice and is tagged `@slow`, so
+ * it runs in the full suite (and nightly), never in the pull request gate, and
+ * `agents-spec-map.json` maps no path to it (a row would select nothing in the
+ * gate). What a pull request changes is covered there by the card's unit test
+ * (`tests/unit/client/needs-attention-card.test.jsx`: texts in en and de, the
+ * focus, the confirmation) and the fault test
+ * (`server/tests/faults/unknown-outcome.fault.test.js`).
  */
 test.describe('A write whose outcome is unknown', () => {
   let seeded;

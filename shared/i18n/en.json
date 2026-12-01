@@ -14384,12 +14384,13 @@
     },
     "resolution": {
       "left": "Left as is at {{time}}. Nothing was repeated.",
-      "rerun": "Run again at {{time}}.",
+      "rerun": "Ran again at {{time}}. The new answer follows below.",
       "leftNoTime": "Left as is. Nothing was repeated.",
-      "rerunNoTime": "Run again."
+      "rerunNoTime": "Ran again. The new answer follows below.",
+      "continued": "A message was written instead at {{time}}. Nothing was repeated.",
+      "continuedNoTime": "A message was written instead. Nothing was repeated."
     },
     "started": "Running it again. The new answer follows in this chat.",
-    "openChat": "Open chat",
     "notOwner": "Only the person this run belongs to can choose what happens next."
   }
 }

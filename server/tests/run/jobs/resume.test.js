@@ -60,6 +60,8 @@ import {
 } from '../../../services/run/jobs/resume.js';
 import { JOB_FORMAT_VERSION } from '../../../services/run/jobs/JobStore.js';
 import { makeClient, sseResponse, MODELS } from '../../loop/helpers/llmFixtures.js';
+import { approvalSeam } from '../../../services/loop/seams/approvalSeam.js';
+import { chatApprovalOptions } from '../../../services/chat/chatSeams.js';
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const RUN_ID = 'chat-00000000-0000-4000-8000-0000000000e1';
@@ -182,7 +184,7 @@ async function crash(t, { turns, messages, executeTool, flushBeforeDeath = false
 }
 
 /** The second process: a fresh loop that continues with the plan. */
-async function continueWith(t, plan, { turns, executeTool }) {
+async function continueWith(t, plan, { turns, executeTool, seams = [], tools = TOOLS }) {
   const { runLog } = await ledger(t);
   const { loop, requests } = loopWith(turns, runLog);
   const result = await loop.run({
@@ -190,7 +192,8 @@ async function continueWith(t, plan, { turns, executeTool }) {
     kind: 'chat',
     model: MODELS.openai,
     messages: plan.messages,
-    tools: TOOLS,
+    tools,
+    seams,
     resume: { messages: plan.messages, pendingCalls: plan.pendingCalls },
     executeTool
   });
@@ -400,6 +403,82 @@ test('Run again: the write runs once more under a new call id, with the transcri
   assert.deepEqual(ran, ['rerun_1']);
   const toolMessage = again.requests[0].body.messages.find(message => message.role === 'tool');
   assert.equal(toolMessage.tool_call_id, 'rerun_1');
+});
+
+test('Run again: the call passes the approval again under its new id, and nothing runs before it', async t => {
+  let writes = 0;
+  const { events } = await crash(t, {
+    turns: [toolTurn([['close_ticket', { key: 'ACME-1' }, 'call_w']])],
+    messages: base,
+    executeTool: (_call, _ctx, died) => {
+      writes += 1;
+      died();
+      return never();
+    }
+  });
+  // The app asks before every write now; the stopped call had been approved.
+  const gated = [{ ...WRITE_TOOL, requiresApproval: true }, READ_TOOL];
+  const plan = await planRunAgain({
+    events,
+    files: noFiles,
+    toolOf: name => gated.find(tool => tool.id === name) || null,
+    callId: 'call_w',
+    newCallId: 'rerun_1'
+  });
+  assert.equal(plan.kind, 'continue');
+  const raised = [];
+  const gate = approvalSeam(
+    chatApprovalOptions({
+      chatId: 'chat-1',
+      headless: false,
+      // The approval the stopped run used up: it names the old call.
+      approvedCall: { callId: 'call_w', args: { key: 'ACME-1' } },
+      buildLogData: () => ({}),
+      logInteraction: async () => {},
+      runLog: null,
+      interactionService: {
+        raise: async interaction => {
+          raised.push(interaction);
+          return { ...interaction, status: 'pending' };
+        }
+      }
+    })
+  );
+  const again = await continueWith(t, plan, {
+    turns: [],
+    tools: gated,
+    seams: [gate],
+    executeTool: async () => {
+      writes += 1;
+      return { closed: true };
+    }
+  });
+  assert.equal(again.result.status, 'paused');
+  assert.equal(again.result.finishReason, 'approval');
+  assert.equal(raised.length, 1, 'the person is asked');
+  assert.equal(raised[0].source.toolCallId, 'rerun_1', 'for the call under its new id');
+  assert.equal(writes, 1, 'nothing ran before the approval');
+  assert.equal(again.requests.length, 0, 'the model is not asked either');
+});
+
+test('Run again: refused when the new run does not offer the call’s tool', async () => {
+  const journal = [
+    header({ messages: base, step: 1 }),
+    assistant([['close_ticket', { key: 'A' }, 'c1']]),
+    toolCall('close_ticket', 'c1')
+  ];
+  const plan = toolOfNew =>
+    planRunAgain({
+      events: journal,
+      files: noFiles,
+      toolOf: toolOfNew,
+      callId: 'c1',
+      newCallId: 'rerun_1'
+    });
+  assert.deepEqual(await plan(() => null), { kind: 'stop', code: RUN_AGAIN_CODES.TOOL_GONE });
+  assert.equal((await plan(toolOf)).kind, 'continue');
+  // The route's early check knows no tools: it does not judge them.
+  assert.equal((await plan(undefined)).kind, 'continue');
 });
 
 test('Run again: refused for a call with a result, an unknown id or a changed transcript', async () => {

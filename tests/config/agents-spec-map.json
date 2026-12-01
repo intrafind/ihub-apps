@@ -84,22 +84,6 @@
         "client/src/api/endpoints/apps.js"
       ],
       "specs": ["long-turn.spec.js", "steer.spec.js", "smoke.spec.js"]
-    },
-    {
-      "paths": [
-        "client/src/features/chat/components/NeedsAttentionCard.jsx",
-        "client/src/features/chat/components/ChatMessage.jsx",
-        "client/src/features/chat/hooks/useChatMessages.js",
-        "client/src/api/endpoints/runs.js",
-        "server/services/run/needsAttention.js",
-        "server/services/run/runAgain.js",
-        "server/services/run/jobs/resume.js",
-        "server/services/run/hosts/ChatHost.js",
-        "server/services/chat/chatTurnStart.js",
-        "server/routes/runs.js",
-        "tests/config/test-counter.mjs"
-      ],
-      "specs": ["needs-attention.spec.js"]
     }
   ],
   "overlays": {

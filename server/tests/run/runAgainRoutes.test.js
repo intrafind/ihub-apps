@@ -16,7 +16,10 @@
  * - The choice is made once: a second "Run again" and a "Leave as is"
  *   afterwards answer 409 `RUN_AGAIN_NOT_AVAILABLE`, and the run no longer
  *   needs attention.
- * - A start that is refused takes the choice back.
+ * - A start that is refused takes the choice back, and so does a new run
+ *   that refuses before anything ran (`RUN_AGAIN_NOT_AVAILABLE` on its end);
+ *   a new run that ran keeps it.
+ * - A scheduled run's chat runs it again with the task's files in scope.
  * - A call the run did not stop at, and a body without a call id, are refused.
  */
 import { after, before, describe, it } from 'node:test';
@@ -30,6 +33,7 @@ let h;
 let RUN_LOG_EVENTS;
 let hashPayload;
 let getRunSummaryRepository;
+let runAgainService;
 /** What the routes asked the chat turn starter for, and what it answers. */
 const starts = [];
 let nextStart = null;
@@ -47,6 +51,7 @@ before(async () => {
   ({ RUN_LOG_EVENTS } = await import('../../../shared/runEvents.js'));
   ({ hashPayload } = await import('../../services/loop/RunLog.js'));
   ({ getRunSummaryRepository } = await import('../../services/runtime/RunSummaryRepository.js'));
+  ({ runAgain: runAgainService } = await import('../../services/run/runAgain.js'));
 });
 
 after(async () => {
@@ -122,6 +127,7 @@ describe('a run that stopped at a call whose outcome is unknown', () => {
     assert.equal(admin.status, 200);
     const [seen] = admin.body.attention;
     assert.deepEqual(seen.actions, [], 'an admin is offered nothing');
+    assert.equal(seen.expectedAction.labelKey, 'needsAttention.notOwner', 'and told why');
     assert.equal(JSON.stringify(admin.body).includes(PASSWORD), false, 'nor the password');
   });
 
@@ -197,6 +203,95 @@ describe('a run that stopped at a call whose outcome is unknown', () => {
     assert.equal(summary.attention.resolution, undefined, 'still the owner’s to choose');
     const ok = await runAgain(run, { user: USERS.owner });
     assert.equal(ok.status, 202);
+  });
+
+  it('takes the choice back when the new run refuses before anything ran', async () => {
+    starts.length = 0;
+    const run = await stoppedRun();
+    // What the turn answers when its own check finds the transcript changed or
+    // the tool gone (`ChatHost._planRunAgain`, through `refusedOutcome`).
+    const started = await runAgainService({
+      runId: run.runId,
+      callId: 'call_mail',
+      user: USERS.owner,
+      startTurn: async () => ({
+        runId: 'chat-refused',
+        done: Promise.resolve({
+          status: 'refused',
+          told: true,
+          refusal: {
+            status: 409,
+            code: 'RUN_AGAIN_NOT_AVAILABLE',
+            message: 'The app no longer offers the tool of this action.',
+            details: { reason: 'RUN_AGAIN_TOOL_GONE' }
+          }
+        })
+      }),
+      turnContext: {},
+      request: { principalRef: { type: 'user', id: USERS.owner.id }, language: 'en' },
+      ledger: h.runLog
+    });
+    assert.equal(started.runId, 'chat-refused');
+    assert.equal((await getRunSummaryRepository().get(run.runId)).attention.resolution, 'rerun');
+    await started.done;
+    const { attention } = await getRunSummaryRepository().get(run.runId);
+    assert.equal(attention.resolution, undefined, 'still the owner’s to choose');
+    assert.equal(attention.rerunRunId, undefined);
+    const read = await h.send('get', `/api/runs/${run.runId}`, { user: USERS.owner });
+    assert.equal(read.body.state, 'needs_attention');
+    assert.deepEqual(
+      read.body.attention[0].actions.map(action => action.id),
+      ['leaveAsIs', 'runAgain']
+    );
+    const ok = await runAgain(run, { user: USERS.owner });
+    assert.equal(ok.status, 202);
+  });
+
+  it('keeps the choice when the new run ran, whatever its answer', async () => {
+    starts.length = 0;
+    const run = await stoppedRun();
+    nextStart = async () => ({
+      runId: 'chat-ran',
+      done: Promise.resolve({ status: 'ran', result: { status: 'error' } })
+    });
+    let done;
+    try {
+      const started = await runAgainService({
+        runId: run.runId,
+        callId: 'call_mail',
+        user: USERS.owner,
+        startTurn: async request => nextStart(request),
+        turnContext: {},
+        request: { principalRef: { type: 'user', id: USERS.owner.id }, language: 'en' },
+        ledger: h.runLog
+      });
+      done = started.done;
+    } finally {
+      nextStart = null;
+    }
+    await done;
+    const summary = await getRunSummaryRepository().get(run.runId);
+    assert.equal(summary.attention.resolution, 'rerun');
+  });
+
+  it('runs a scheduled run’s call again with the task’s files in scope', async () => {
+    const run = await stoppedRun();
+    const asked = [];
+    const started = await runAgainService({
+      runId: run.runId,
+      callId: 'call_mail',
+      user: USERS.owner,
+      startTurn: async request => {
+        asked.push(request);
+        return { runId: 'chat-task-rerun', done: Promise.resolve({ status: 'ran' }) };
+      },
+      turnContext: {},
+      request: { principalRef: { type: 'user', id: USERS.owner.id }, language: 'en' },
+      ledger: h.runLog,
+      chats: { getChat: async () => ({ id: run.chatId, origin: { taskId: 'st-weekly' } }) }
+    });
+    await started.done;
+    assert.deepEqual(asked[0].runAgain.fileScopes, [{ type: 'task', id: 'st-weekly' }]);
   });
 
   it('refuses a call it did not stop at, and a body without a call id', async () => {

@@ -16,7 +16,15 @@
  * made once. The record is changed under the summary's lock before the new
  * run starts, so two clicks (two tabs) start one run; the chat's run claim
  * (one run per chat) holds the second off as well. A start that is refused
- * takes the choice back.
+ * takes the choice back, and so does a new run that refuses before anything
+ * ran (what it continues changed, or the app no longer offers the call's
+ * tool: `RUN_AGAIN_NOT_AVAILABLE`). `rerun` therefore records that a new run
+ * started with the call in it; whether the call then ran, failed or paused
+ * for an approval is that run's own story (its answer and its journal).
+ *
+ * A third resolution, `continued`, is not chosen here: the owner wrote a
+ * message instead, and the model was told that the outcome is unknown
+ * (`services/chat/chatTurnStart.js`, `afterAttention`).
  *
  * The callers decide who may choose: the run's owner (`authorizeRun`, intent
  * `rerun`); an admin may not.
@@ -152,7 +160,8 @@ export async function runAgain({
   const plan = await planRunAgain({
     events: await ledger.readEvents(runId),
     files: chatFileLookup({ scopes: [{ type: 'chat', id: chatId }, ...fileScopes] }),
-    toolOf: () => null,
+    // The tools of the new run are known only to the run: it checks that the
+    // call names one of them (`ChatHost._planRunAgain`), and refuses otherwise.
     readSpill: ref => ledger.readSpill(runId, ref),
     callId,
     newCallId: 'check'

@@ -211,7 +211,7 @@ export function normalizeRunSummary(input = {}) {
 
 /** A need's ids, as the job record keeps them; anything else is dropped. */
 const ATTENTION_NEED_FIELDS = ['kind', 'callId', 'toolId', 'action'];
-const ATTENTION_RESOLUTIONS = new Set(['left', 'rerun']);
+const ATTENTION_RESOLUTIONS = new Set(['left', 'rerun', 'continued']);
 
 /**
  * The `attention` of a summary: `{ code, needs[], resolution?, resolvedAt?,

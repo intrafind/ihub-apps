@@ -191,7 +191,7 @@ access, `GET /api/runs/:runId` and the admin run list.
 | ------------------------------------------ | -------------------------------------------------- |
 | `chat` (chat turns, Responses app turns)   | deleted after 15 minutes, once the chat released the run |
 | `inference` (`/v1/chat/completions`, Responses model calls) | deleted after 15 minutes, once the chat (a Responses conversation) released the run |
-| a `chat` run that stopped at a call whose outcome is unknown | kept until its owner chose **Leave as is** or **Run again** (the summary's `attention.resolution`), at most until `retentionDays`; then swept like any chat run. "Run again" continues from this journal |
+| a `chat` run that stopped at a call whose outcome is unknown | kept until its owner chose **Leave as is** or **Run again**, or wrote a message instead (the summary's `attention.resolution`: `left`, `rerun`, `continued`), at most until `retentionDays`; then swept like any chat run. "Run again" continues from this journal, and a message written instead reads the call from it |
 | any kind that ended `paused` (approval, clarification) | kept while paused: the answer continues the same run (see [below](#deployment-assumptions)), which then ends and is deleted 15 minutes later like any chat run; a pause nobody answers keeps its journal until `retentionDays` |
 | `workflow`, `agent`, everything else       | kept until `retentionDays` (their evidence is not recorded yet) |
 

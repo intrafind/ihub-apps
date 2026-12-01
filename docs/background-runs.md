@@ -53,22 +53,30 @@ The card offers two choices:
   evidence record of the new answer links it to the action whose outcome was unknown
   ([Chat Evidence Record](chat-evidence.md)).
 
-The choice is made once. You can also ignore the card and write a message; nothing is repeated
-then either.
+The choice is made once. "Run again" records that a new answer started with the action in it; what
+the action then did is in that answer. When the new answer cannot run the action at all (the app
+no longer offers its tool, or a file the answer used was deleted), nothing runs and the card offers
+the choice again.
+
+You can also write a message instead of choosing. Nothing is repeated then either: the model is
+told that the action was called and that whether it took effect is not known, so it does not
+simply try again, and the card says that a message was written instead and no longer offers
+**Run again…** (the answer has gone on since).
 
 ### Who may choose
 
 Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
-task. An administrator sees the card without the buttons; the action's details are shown to them
-with passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
+task. An administrator sees the card without the buttons and with the line "Only the person this
+run belongs to can choose what happens next."; the action's details are shown to them with
+passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
 refused for anyone else (`403`).
 
 ### What is kept
 
 The run's stored record, its summary and the stored answer name the call by ids only (the call,
 its tool and its action), never its arguments. The arguments stay in the run's journal, which is
-kept until the owner chose, at most for `runLog.retentionDays`; after the choice it is deleted like
-the journal of every finished answer.
+kept until the owner chose (or wrote a message instead), at most for `runLog.retentionDays`; after
+that it is deleted like the journal of every finished answer.
 
 ### API
 
@@ -79,8 +87,14 @@ the journal of every finished answer.
 | `POST /api/runs/{runId}/_leave-as-is` | owner | records the choice: `204` |
 
 Both choices answer `409 RUN_AGAIN_NOT_AVAILABLE` when nothing waits for them (the choice was made,
-or the call id is not the one the run stopped at), or when what the run did can no longer be read
-back unchanged (a file it used was deleted).
+a message was written instead, or the call id is not the one the run stopped at), or when what the
+run did can no longer be read back unchanged (a file it used was deleted). The new answer checks
+once more when it starts, and also needs the app to still offer the action's tool: when it does
+not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
+offered again.
+
+The run's summary records the choice as `attention.resolution`: `left`, `rerun` (with the new run
+as `rerunRunId`) or `continued` (a message was written instead).
 
 ## Troubleshooting
 
@@ -88,5 +102,6 @@ back unchanged (a file it used was deleted).
 | ------- | --- | ---------- |
 | An answer ends with "The server stopped while this answer was being written, and it could not be continued." | `platform.runs.chatJobs` is off, the chat is temporary or a guest's, or the run ledger is off | Turn the switch on where answers should continue ([Chat Persistence](chat-persistence.md)) |
 | A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is** or **Run again…** |
-| "Run again" answers that nothing can be run again | The choice was made already (in another tab), or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
+| "Run again" answers that nothing can be run again | The choice was made already (in another tab), a message was written instead, or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
+| The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
 | A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |

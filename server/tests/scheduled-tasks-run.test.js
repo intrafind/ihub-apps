@@ -22,6 +22,7 @@ import { enhanceUserWithPermissions } from '../utils/authorization.js';
 import interactionService from '../services/loop/InteractionService.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
+import { outcomeOfTaskRun } from '../services/run/jobs/recipes.js';
 import {
   findUserRecord,
   resolveOwnerPrincipal
@@ -310,6 +311,59 @@ describe('task service authorization and limits', () => {
 
 describe('a headless run', () => {
   const ada = () => principal({ id: 'user-ada', name: 'Ada' });
+
+  it('that stopped at a call whose outcome is unknown keeps what it needs, ids only, for its job', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const queued = await tasks.requestRun(user, task.id);
+    const { service } = scriptedChatService([]);
+    const needs = [
+      { kind: 'unknown_outcome', callId: 'call_mail', toolId: 'mail__send', action: 'send' }
+    ];
+    // The turn ends as the chat host ends a run continued after a restart that
+    // stopped at a write (`ChatHost._resumeStopped`).
+    service.runTurn = async () => ({
+      status: 'error',
+      content: '',
+      errorInfo: { code: 'UNKNOWN_OUTCOME', message: 'Whether it took effect is not known.', needs }
+    });
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'failed');
+    assert.equal(run.reason.code, 'UNKNOWN_OUTCOME');
+    assert.deepEqual(run.needs, needs);
+    const stored = await getScheduledTaskRepository().getRun(task.id, queued.id);
+    assert.deepEqual(stored.needs, needs, 'the stored run, which the run list shows');
+    assert.ok(
+      stored.ledgerRunIds?.length > 0,
+      'and the run of its chat, which the card is drawn for'
+    );
+    // The job of the run records the same ids (`RunExecutor` finishes with them).
+    assert.deepEqual(outcomeOfTaskRun(stored), { state: 'failed', code: 'UNKNOWN_OUTCOME', needs });
+    await cleanup(user);
+  });
+
+  it('that failed otherwise needs nothing', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const queued = await tasks.requestRun(user, task.id);
+    const { service } = scriptedChatService([]);
+    service.runTurn = async () => ({
+      status: 'error',
+      content: '',
+      errorInfo: { code: 'RUN_FAILED', message: 'The model failed.' }
+    });
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'failed');
+    assert.equal(run.needs, undefined);
+    assert.equal(outcomeOfTaskRun(run).needs, undefined);
+    await cleanup(user);
+  });
 
   it('runs as the owner and becomes an unread chat of its own', async () => {
     const user = ada();
