@@ -44,7 +44,10 @@ const mockApi = Object.fromEntries(
     'setUserAppMembers',
     'updateUserApp',
     'fetchPromptShareTargets',
-    'updatePromptShares'
+    'updatePromptShares',
+    'fetchProject',
+    'fetchProjectShareTargets',
+    'updateProjectMembers'
   ].map(name => [name, jest.fn()])
 );
 jest.mock('../../../client/src/api', () =>
@@ -61,7 +64,10 @@ jest.mock('../../../client/src/api', () =>
       'setUserAppMembers',
       'updateUserApp',
       'fetchPromptShareTargets',
-      'updatePromptShares'
+      'updatePromptShares',
+      'fetchProject',
+      'fetchProjectShareTargets',
+      'updateProjectMembers'
     ].map(name => [name, (...args) => mockApi[name](...args)])
   )
 );
@@ -130,6 +136,11 @@ const {
   membersToShares,
   sharesToMembers
 } = require('../../../client/src/features/apps/components/user-app/userAppForm');
+const {
+  linkedProjectIdsOfApp,
+  projectMembersWithAppShares,
+  projectShareBlocker
+} = require('../../../client/src/features/apps/components/user-app/userAppProjectSharing');
 
 const SHARE = en.userApps.share;
 const TRANSFER = en.userApps.transfer;
@@ -426,6 +437,178 @@ describe('the share dialog', () => {
     );
     await click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(within(dialog).getByRole('alert')).toHaveTextContent(en.apiErrors.PERMISSION_DENIED);
+  });
+});
+
+describe('the linked projects in the share dialog', () => {
+  const PROJECTS = SHARE.projects;
+  const HANDBOOK = {
+    id: 'prj_handbook',
+    ownership: 'user',
+    name: 'Team handbook',
+    owner: { id: 'anna', name: 'Anna' },
+    members: [{ type: 'user', id: 'carl', name: 'Carl', role: 'editor' }],
+    permissions: { canShare: true }
+  };
+  const FAQ = { id: 'faq', ownership: 'admin', name: { en: 'FAQ' }, permissions: {} };
+  const NOTES = {
+    id: 'prj_notes',
+    ownership: 'user',
+    name: 'Notes of Dana',
+    memberCount: 1,
+    permissions: { canShare: false }
+  };
+  const linking = (...ids) =>
+    userApp({
+      members: MEMBERS,
+      capabilities: ids.map(id => ({ id: `project:${id}`, requested: true, granted: true }))
+    });
+
+  async function renderDialog(app, handlers = {}) {
+    await act(async () => {
+      render(
+        <UserAppShareDialog
+          app={app}
+          name="Job ad writer"
+          onClose={() => {}}
+          onSaved={handlers.onSaved || (() => {})}
+        />
+      );
+    });
+    await waitFor(() => expect(mockApi.fetchUserAppShareTargets).toHaveBeenCalled());
+    await act(async () => {});
+    return screen.getByRole('dialog');
+  }
+
+  beforeEach(() => {
+    const byId = { prj_handbook: HANDBOOK, faq: FAQ, prj_notes: NOTES };
+    mockApi.fetchProject.mockImplementation(id =>
+      byId[id] ? Promise.resolve(byId[id]) : Promise.reject(new Error('404'))
+    );
+    mockApi.fetchProjectShareTargets.mockResolvedValue({
+      allowed: { user: true, group: true, everyone: false },
+      users: [],
+      groups: []
+    });
+    mockApi.updateProjectMembers.mockResolvedValue({});
+  });
+
+  test('an app without linked projects shows no offer and loads no project', async () => {
+    const dialog = await renderDialog(userApp({ members: MEMBERS }));
+    expect(within(dialog).queryByText(PROJECTS.title)).not.toBeInTheDocument();
+    expect(mockApi.fetchProject).not.toHaveBeenCalled();
+  });
+
+  test('offers each project the owner can share, ticked, and says why the others cannot be', async () => {
+    const dialog = await renderDialog(linking('prj_handbook', 'faq', 'prj_notes', 'prj_gone'));
+    const box = within(dialog).getByRole('checkbox', {
+      name: 'Also share "Team handbook" with them'
+    });
+    expect(box).toBeChecked();
+    // Ben and HR are not members of the handbook yet.
+    expect(box).toHaveAccessibleDescription('Adds 2 people or groups from the list above.');
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);
+    expect(
+      within(dialog).getByText('"FAQ" is a company project. Administrators decide who may use it.')
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Only the owner of "Notes of Dana" or someone who may share it can share it.'
+      )
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(PROJECTS.blocked.missing)).toBeInTheDocument();
+    expect(untranslated(dialog)).toEqual([]);
+  });
+
+  test('saving shares the ticked project with the same people first, as "Can use", then the app', async () => {
+    const order = [];
+    mockApi.updateProjectMembers.mockImplementation(async () => order.push('project'));
+    mockApi.setUserAppMembers.mockImplementation(async () => {
+      order.push('app');
+      return userApp({ members: MEMBERS, revision: 8 });
+    });
+    const dialog = await renderDialog(linking('prj_handbook'));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(mockApi.updateProjectMembers).toHaveBeenCalledWith('prj_handbook', [
+      { type: 'user', id: 'carl', role: 'editor' },
+      { type: 'user', id: 'ben', role: 'user' },
+      // "Can edit" on the app is "Can use" on the project.
+      { type: 'group', id: 'hr', role: 'user' }
+    ]);
+    expect(order).toEqual(['project', 'app']);
+  });
+
+  test('an unticked project is left alone', async () => {
+    mockApi.setUserAppMembers.mockResolvedValue(userApp({ members: MEMBERS, revision: 8 }));
+    const dialog = await renderDialog(linking('prj_handbook'));
+    await click(within(dialog).getByRole('checkbox'));
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(mockApi.updateProjectMembers).not.toHaveBeenCalled();
+    expect(mockApi.setUserAppMembers).toHaveBeenCalled();
+  });
+
+  test('a project that cannot be shared stops the save before the app changes', async () => {
+    mockApi.updateProjectMembers.mockRejectedValue(
+      apiFailure(400, { code: 'SHARE_TARGET_NOT_ALLOWED', detail: 'Not allowed' })
+    );
+    const onSaved = jest.fn();
+    const dialog = await renderDialog(linking('prj_handbook'), { onSaved });
+    await click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /^Nothing was saved: "Team handbook" could not be shared\..*Untick it to share only the app\.$/
+    );
+    expect(mockApi.setUserAppMembers).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+describe('the projects of an app, shared along', () => {
+  test('reads the linked project IDs from the capabilities of the view', () => {
+    expect(
+      linkedProjectIdsOfApp({
+        capabilities: [
+          { id: 'upload' },
+          { id: 'project:a' },
+          { id: 'project:b' },
+          { id: 'project:a' }
+        ]
+      })
+    ).toEqual(['a', 'b']);
+    expect(linkedProjectIdsOfApp({})).toEqual([]);
+  });
+
+  test('a project can be shared only by someone who may share a project of a person', () => {
+    const own = { id: 'prj_a', ownership: 'user', members: [], permissions: { canShare: true } };
+    expect(projectShareBlocker(own)).toBeNull();
+    expect(projectShareBlocker(null)).toBe('missing');
+    expect(projectShareBlocker({ ...own, ownership: 'admin' })).toBe('company');
+    expect(projectShareBlocker({ ...own, id: 'ifc_1' })).toBe('collection');
+    expect(projectShareBlocker({ ...own, permissions: { canShare: false } })).toBe('notOwner');
+  });
+
+  test('adds the audiences of the app once, never the owner, and leaves out what projects may not reach', () => {
+    const project = {
+      owner: { id: 'anna' },
+      members: [{ type: 'group', id: 'hr', name: 'HR', role: 'editor' }]
+    };
+    const shares = [
+      { type: 'user', id: 'anna', permission: 'use' },
+      { type: 'group', id: 'hr', permission: 'use' },
+      { type: 'user', id: 'ben', permission: 'edit' },
+      { type: 'everyone', id: null, permission: 'use' }
+    ];
+    expect(projectMembersWithAppShares(project, shares, { everyone: false })).toEqual({
+      members: [
+        { type: 'group', id: 'hr', role: 'editor' },
+        { type: 'user', id: 'ben', role: 'user' }
+      ],
+      added: [{ type: 'user', id: 'ben', role: 'user' }],
+      skipped: [{ type: 'everyone' }]
+    });
+    expect(projectMembersWithAppShares(project, shares, { everyone: true }).added).toEqual([
+      { type: 'user', id: 'ben', role: 'user' },
+      { type: 'everyone', role: 'user' }
+    ]);
   });
 });
 

@@ -55,8 +55,9 @@ export const DEFAULT_USER_APP_SETTINGS = Object.freeze({
     upload: true,
     webSearch: false,
     skills: false,
-    // Whether an app may link projects, the documents it answers from.
-    projects: false,
+    // Whether an app may use projects: link the ones it answers from, and run its chats inside a
+    // project of the person chatting.
+    projects: true,
     integrations: Object.freeze([]),
     // How far web search may be tuned in an app of one person: the most pages the
     // page reader may open for one answer (the platform default is 5).

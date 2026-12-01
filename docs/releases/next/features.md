@@ -16,12 +16,18 @@ administrator allows it.
 - **Web search:** an author can set how many pages the app opens per answer and add research
   guidance. **Admin → Apps → Personal apps → Settings → Most pages an app may open per answer**
   (`userApps.capabilities.webSearchLimits.maxPageReads`, 10 by default) is the limit.
-- **Projects:** an app can answer from up to three projects once an administrator allows it
-  (`userApps.capabilities.projects`, off by default). An app never gives anyone access to a
-  project: a person gets documents only from projects they may use themselves, and so must the
-  owner. A chat of a personal app runs in no project and attaches none, and a linked project's
-  instructions are not added to the prompt. A published app links the projects of the company; a
+- **Projects:** an app can answer from up to three projects (`userApps.capabilities.projects`, on
+  by default). An app never gives anyone access to a project: a person gets documents only from
+  projects they may use themselves, and so must the owner. A linked project's instructions are
+  added to the prompt, as in a company app. A published app links the projects of the company; a
   project of a person stays theirs.
+- **Personal apps in projects:** a personal app is offered on the project page like any other app
+  and can be a project's default app. Its chats run inside the project and take attached
+  projects, for the owner and for everyone the app is shared with, each with the projects they may
+  use.
+- **Sharing an app shares its projects:** the share dialog lists the linked projects and, ticked
+  by default, shares the ones you may share with the same people and groups (**Can use**) before
+  it shares the app. Projects of the company and of other people are named with the reason.
 - **The builder** proposes these settings. Settings that only change how the chat looks and starts
   are part of the change; a model, a list of models, research settings and projects are separate
   unticked items that you tick. It leaves out what the installation does not allow and what you
@@ -34,8 +40,9 @@ administrator allows it.
   "unless the call only reads", a company app that links a project no longer asks before a
   knowledge search; with "always ask" it still does.
 
-**Before upgrading:** nothing to do. Migration V263 adds the two new settings to
-`platform.userApps`; both keep the behavior of today. If you ask for approval of internal tools
+**Before upgrading:** nothing to do. Migrations V263 and V273 add the two new settings to
+`platform.userApps`; personal apps may use projects unless you switch **Projects** off under
+**Admin → Apps → Personal apps → Settings**. If you ask for approval of internal tools
 unless the call only reads and want knowledge searches to ask as before, set that mode to
 "always ask" for the tool.
 

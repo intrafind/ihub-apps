@@ -14503,7 +14503,24 @@
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
       "notAllowed": "You cannot share apps. Ask an administrator.",
-      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one."
+      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one.",
+      "projects": {
+        "title": "Projects of this app",
+        "help": "People get documents from a project only if it is shared with them too. Projects are shared as \"Can use\".",
+        "loading": "Checking the projects of this app…",
+        "alsoShare": "Also share \"{{name}}\" with them",
+        "adds_one": "Adds 1 person or group from the list above.",
+        "adds_other": "Adds {{count}} people or groups from the list above.",
+        "upToDate": "Already shared with everyone above.",
+        "noEveryone": "Projects cannot be shared with everyone signed in on this installation; add people or groups instead.",
+        "failed": "Nothing was saved: \"{{name}}\" could not be shared. {{reason}} Untick it to share only the app.",
+        "blocked": {
+          "missing": "You cannot open one of the projects of this app, so you cannot share it.",
+          "company": "\"{{name}}\" is a company project. Administrators decide who may use it.",
+          "collection": "\"{{name}}\" is an iFinder smart collection. Share it in iFinder.",
+          "notOwner": "Only the owner of \"{{name}}\" or someone who may share it can share it."
+        }
+      }
     },
     "publish": {
       "action": "Publish",

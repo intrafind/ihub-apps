@@ -47,9 +47,9 @@ section for administrators starts at [Switching personal apps on](#switching-per
   knows the groups from the owner's last visit; it takes them over again when the owner next
   opens the apps page, an app or a chat, and stops trusting them after 30 days without such a
   visit. **When someone leaves, deactivate the iHub account.** That takes effect at once.
-- **A personal app gives nobody access to a document collection.** It can link projects when an
-  administrator allows it, but a person gets documents from a project only if they may use that
-  project themselves, and the person chatting cannot attach one in its chat. Without a project it
+- **A personal app gives nobody access to a document collection.** It can link projects, run
+  inside a project and take the projects the person chatting attaches, but a person gets
+  documents from a project only if they may use that project themselves. Without a project it
   works with text that is pasted and with files a user attaches. The page **New app** says so
   before the author types.
 
@@ -223,14 +223,22 @@ project:
   their own right: as owner, member, through a project shared with everyone, or, for an admin
   project, because they may reach it themselves. Someone who is not a member gets nothing from
   it and is not told what it holds. If the owner loses the project, nobody gets it any more.
-- The app brings the projects it links and nothing else. A chat of it does not run inside a
-  project and attaches none, and the instructions of a linked project are not added to the
-  prompt: write how to use the knowledge into the instructions of the app. An app never writes
-  into a project.
-- Sharing the app does not share the project. The editor says so next to the list; share the
-  project with the same people as well.
-- An administrator-run switch, **Projects**, allows linking at all. The projects feature must be
-  on, and a project of a person also needs **user projects**.
+- The instructions of a linked project are added to the prompt, as in a company app. Its owners
+  and editors can change them without a new version of the app, and the people the app is shared
+  with read the app's instructions only. An app never writes into a project.
+- **Chats inside a project.** The app is offered in the app list of a project page like any other
+  app, and the project can make it its default app. A chat started there runs inside the project,
+  with the project's own instructions, and the person chatting can attach further projects. They
+  get only projects they may use themselves; the owner and everyone the app is shared with can do
+  this.
+- **Sharing the app offers to share its projects.** The share dialog lists the linked projects
+  under the people and groups. Each project you may share is ticked: on **Save** it is shared with
+  the same people and groups as **Can use** first, then the app. A project of the company, a
+  smart collection and a project of someone else are named with the reason they cannot be shared
+  from there. If a project cannot be shared, nothing is saved and the dialog says which one;
+  untick it to share only the app.
+- An administrator switch, **Projects**, allows all of this (on by default). The projects feature
+  must be on, and a project of a person also needs **user projects**.
 
 ### Advanced
 
@@ -451,7 +459,7 @@ restart.
       "upload": true,
       "webSearch": false,
       "skills": false,
-      "projects": false,
+      "projects": true,
       "integrations": [],
       "webSearchLimits": { "maxPageReads": 10 }
     },
@@ -475,7 +483,7 @@ restart.
 | `capabilities.upload`            | **Files**                                                                      | `true`      | Personal apps may take files from users.                                                                                                            |
 | `capabilities.webSearch`         | **Web search**                                                                 | `false`     | Personal apps may use web search.                                                                                                                   |
 | `capabilities.skills`            | **Skills**                                                                     | `false`     | Personal apps may use skills.                                                                                                                       |
-| `capabilities.projects`          | **Projects**                                                                   | `false`     | Personal apps may link up to three projects. The projects feature must be on; a project of a person also needs the feature user projects.            |
+| `capabilities.projects`          | **Projects**                                                                   | `true`      | Personal apps may link up to three projects and run their chats inside a project. The projects feature must be on; a project of a person also needs the feature user projects. |
 | `capabilities.webSearchLimits.maxPageReads` | **Most pages an app may open per answer**                           | `10`        | The most pages a personal app may open for one answer, from 1 to 50. An author sets the number in the app, up to this limit.                        |
 | `capabilities.integrations`      | **Connected systems**, **Choose…**                                             | `[]`        | The connected systems personal apps may use, each with the functions you tick. A function you do not tick cannot be used. The system installation `ihub` cannot be allowed. |
 | `blockedOwners`                  | **People whose apps are switched off**                                         | `[]`        | User IDs. The apps of these people stop for everyone, they cannot create new ones, and they cannot change, share or delete the ones they own.     |
@@ -588,9 +596,8 @@ With the feature on, in addition:
 
 ## Not available yet
 
-- Knowledge: no project can be attached in the chat of a personal app, and the owner cannot attach
-  their own project in their own chat. The builder proposes projects of a person, not the admin
-  projects a person reaches through apps; pick those in the editor.
+- Knowledge: the builder proposes projects of a person, not the admin projects a person reaches
+  through apps; pick those in the editor.
 - Scheduled tasks, workflows, agents, the inference API, MCP and A2A do not see personal
   apps.
 - Owners cannot restore an earlier version.

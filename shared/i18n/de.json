@@ -14502,7 +14502,24 @@
       "copyLink": "Link kopieren",
       "linkCopied": "Link kopiert",
       "notAllowed": "Sie können keine Apps teilen. Wenden Sie sich an einen Administrator.",
-      "changed": "Jemand hat die App in der Zwischenzeit geändert. Wenn Sie erneut speichern, ersetzt die Liste hier die gespeicherte."
+      "changed": "Jemand hat die App in der Zwischenzeit geändert. Wenn Sie erneut speichern, ersetzt die Liste hier die gespeicherte.",
+      "projects": {
+        "title": "Projekte dieser App",
+        "help": "Dokumente aus einem Projekt erhalten Personen nur, wenn das Projekt auch mit ihnen geteilt ist. Projekte werden mit „Kann nutzen“ geteilt.",
+        "loading": "Die Projekte dieser App werden geprüft …",
+        "alsoShare": "„{{name}}“ ebenfalls mit ihnen teilen",
+        "adds_one": "Fügt 1 Person oder Gruppe aus der Liste oben hinzu.",
+        "adds_other": "Fügt {{count}} Personen oder Gruppen aus der Liste oben hinzu.",
+        "upToDate": "Bereits mit allen oben geteilt.",
+        "noEveryone": "Projekte können in dieser Installation nicht mit allen angemeldeten Benutzern geteilt werden; fügen Sie stattdessen Personen oder Gruppen hinzu.",
+        "failed": "Nichts wurde gespeichert: „{{name}}“ konnte nicht geteilt werden. {{reason}} Entfernen Sie den Haken, um nur die App zu teilen.",
+        "blocked": {
+          "missing": "Sie können eines der Projekte dieser App nicht öffnen und es daher nicht teilen.",
+          "company": "„{{name}}“ ist ein Unternehmensprojekt. Wer es nutzen darf, entscheiden Administratoren.",
+          "collection": "„{{name}}“ ist eine iFinder Smart Collection. Teilen Sie sie in iFinder.",
+          "notOwner": "Nur der Eigentümer von „{{name}}“ oder wer es teilen darf, kann es teilen."
+        }
+      }
     },
     "publish": {
       "action": "Veröffentlichen",

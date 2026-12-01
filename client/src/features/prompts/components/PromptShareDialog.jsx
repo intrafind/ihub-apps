@@ -42,6 +42,9 @@ function TargetIcon({ type }) {
  *   Saves the share list; defaults to the prompt shares.
  * @param {(error: Error, t: Function) => string} [props.errorMessage] - Turns a
  *   failed call into a message; defaults to the prompt wording.
+ * @param {(shares: Object[]) => import('react').ReactNode} [props.extra] - More of the dialog
+ *   under the help text, given the shares as they are being edited (a personal app offers to
+ *   share its projects there).
  * @param {{title?: string, private?: string, help?: string, canUse?: string, canEdit?: string,
  *   everyone?: string}} [props.labels] - Texts that name the kind of item and its roles; each
  *   defaults to the prompt text.
@@ -53,7 +56,8 @@ function PromptShareDialog({
   fetchTargets = fetchPromptShareTargets,
   saveShares = updatePromptShares,
   errorMessage = promptErrorMessage,
-  labels = {}
+  labels = {},
+  extra
 }) {
   const { t } = useTranslation();
   const [shares, setShares] = useState(() => (prompt.shares || []).map(share => ({ ...share })));
@@ -295,6 +299,7 @@ function PromptShareDialog({
                 '“Can use” lets people insert, copy and duplicate the prompt. “Can edit” also lets them change it and share it further.'
               )}
           </p>
+          {extra?.(shares)}
         </div>
 
         {error && (
