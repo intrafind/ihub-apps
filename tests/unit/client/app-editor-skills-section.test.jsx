@@ -67,7 +67,9 @@ describe('SkillsConfigSection', () => {
         onSkillsChange={jest.fn()}
       />
     );
-    const checkbox = screen.getByRole('checkbox', { name: 'Load the selected skills on every turn' });
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Load the selected skills on every turn'
+    });
     expect(checkbox).not.toBeChecked();
     fireEvent.click(checkbox);
     expect(onAutoActivateChange).toHaveBeenCalledWith(true);

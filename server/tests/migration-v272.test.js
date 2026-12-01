@@ -12,7 +12,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { up, precondition, version } from '../migrations/V272__ifinder_search_autoactivate_skill.js';
+import {
+  up,
+  precondition,
+  version
+} from '../migrations/V272__ifinder_search_autoactivate_skill.js';
 
 const APP_FILE = 'apps/ifinder-search.json';
 
