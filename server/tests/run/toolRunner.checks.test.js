@@ -471,7 +471,7 @@ describe('tool runner checks (S10)', () => {
     assert.deepEqual(calls[1].options, {});
   });
 
-  it('display: every call is logged with the display fields toolDisplayOf decides', async () => {
+  it('display: a call is logged with the closed-set display fields, never its title', async () => {
     const logger = (await import('../../utils/logger.js')).default;
     const seen = [];
     const original = logger.info;
@@ -490,15 +490,19 @@ describe('tool runner checks (S10)', () => {
         args: {},
         toolContext: { origin: 'mcp', approval: 'caller', argsFrom: 'caller', principal: USER }
       });
-      const { toolDisplayOf } = await import('../../utils/toolDisplay.js');
+      const { toolDisplayOf, startedDisplayOf } = await import('../../utils/toolDisplay.js');
       assert.equal(seen.length, 1);
       assert.equal(seen[0].origin, 'mcp');
       assert.equal(seen[0].userId, 'alice');
       const display = toolDisplayOf(integrationTool);
-      for (const key of ['title', 'integration', 'activityKind', 'activityOrigin']) {
+      for (const key of ['activityKind', 'activityOrigin']) {
         assert.deepEqual(seen[0][key], display[key], key);
       }
-      assert.equal(seen[0].title, 'Search issues');
+      // The title (and the integration label) are free text: on the run events, not in logs.
+      assert.equal(startedDisplayOf(integrationTool).title, 'Search issues');
+      assert.equal('title' in seen[0], false);
+      assert.equal('integration' in seen[0], false);
+      assert.equal(JSON.stringify(seen[0]).includes('Search issues'), false);
     } finally {
       logger.info = original;
     }
