@@ -1562,7 +1562,6 @@ export class RunExecutor {
   }
 }
 
-/** Whether a queued entry is still within the submitter's grace. */
 /**
  * When the current wait of a queued entry began (ms), or null: `waitSince`
  * (set when it was woken or put back), else `queuedAt` (its submit).
@@ -1575,6 +1574,7 @@ export function waitStartOf(entry) {
   return null;
 }
 
+/** Whether a queued entry is still within the submitter's grace. */
 function withinGrace(entry, now, graceMs) {
   const queuedAt = Date.parse(entry.queuedAt || '');
   return Number.isFinite(queuedAt) && now - queuedAt < graceMs;
