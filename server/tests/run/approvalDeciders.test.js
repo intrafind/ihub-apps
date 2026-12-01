@@ -93,19 +93,24 @@ function topLevelParts(text) {
 /**
  * The value of the top-level property `name` of an object literal, as
  * written; `undefined` when the literal does not state it; {@link UNVERIFIED}
- * when the text is no object literal or a spread could state it.
+ * when the text is no object literal or a spread could state it. As in
+ * JavaScript, a later entry overrides an earlier one: a spread (or a part this
+ * check cannot read, such as a computed key) before the last `name` leaves
+ * that value standing, one after it could override it.
  */
 function propertyOf(literal, name) {
   if (!literal.startsWith('{') || !literal.endsWith('}')) return UNVERIFIED;
   let value;
   for (const part of topLevelParts(literal.slice(1, -1))) {
-    if (part.startsWith('...')) return UNVERIFIED;
     const property = /^([\w$]+|'[^']*'|"[^"]*")\s*(?::\s*([\s\S]*))?$/.exec(part);
-    if (!property) return UNVERIFIED;
+    if (!property) {
+      value = UNVERIFIED;
+      continue;
+    }
     if (property[1].replace(/^['"]|['"]$/g, '') !== name) continue;
-    value = property[2] === undefined ? property[1] : property[2];
+    value = (property[2] === undefined ? property[1] : property[2]).replace(/\s+/g, ' ').trim();
   }
-  return value === undefined ? undefined : value.replace(/\s+/g, ' ').trim();
+  return value;
 }
 
 /**
@@ -239,12 +244,25 @@ test('the check reads only toolContext.approval of the second argument', () => {
     ),
     ["'seam'"]
   );
-  // What the check cannot read is unverified, never refused.
+  // As in JavaScript, a key overrides a spread before it, and the last of two keys wins.
+  for (const call of [
+    "toolRunner.execute(x, { ...base, toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute(x, { toolContext: { ...ctx, approval: 'refuse' } })",
+    "toolRunner.execute(x, { toolContext: { approval: 'caller', approval: 'refuse' } })",
+    "toolRunner.execute(x, { toolContext: ctx, toolContext: { approval: 'refuse' } })"
+  ]) {
+    assert.deepEqual(statedApprovals(codeOf(call)), [REFUSE], call);
+  }
+  // What the check cannot read is unverified, never refused: a spread after
+  // the key could override it.
   for (const call of [
     'toolRunner.execute(x, request)',
     "toolRunner.execute(x, { toolContext: ctx, args: { approval: 'refuse' } })",
-    "toolRunner.execute(x, { ...base, toolContext: { approval: 'refuse' } })",
-    "toolRunner.execute(x, { toolContext: { ...ctx, approval: 'refuse' } })"
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse', ...ctx } })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, ...rest })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, toolContext: ctx })",
+    'toolRunner.execute(x, { toolContext: { ...ctx } })',
+    'toolRunner.execute(x, { ...rest })'
   ]) {
     assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
   }
