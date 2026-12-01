@@ -138,22 +138,41 @@ function useLinkedProjects(app) {
     if (wanted.length === 0) return undefined;
     let live = true;
     const names = namesRef.current;
-    Promise.all([
-      Promise.all(wanted.map(id => fetchProject(id).catch(() => null))),
-      fetchProjectShareTargets('').catch(() => null)
-    ]).then(([projects, targets]) => {
-      if (!live) return;
-      const entries = wanted.map((id, index) => {
-        const project = projects[index];
-        const name =
-          getLocalizedContent(project?.name, i18n.language) ||
-          getLocalizedContent(names.get(`project:${id}`), i18n.language) ||
-          id;
-        return { id, name, project, blocker: projectShareBlocker(project) };
-      });
-      setState({ loading: false, entries, allowed: targets?.allowed || {} });
-      setSelected(new Set(entries.filter(entry => !entry.blocker).map(entry => entry.id)));
-    });
+    const nameOf = (id, project) =>
+      getLocalizedContent(project?.name, i18n.language) ||
+      getLocalizedContent(names.get(`project:${id}`), i18n.language) ||
+      id;
+    const load = async () => {
+      try {
+        const [projects, targets] = await Promise.all([
+          Promise.all(wanted.map(id => fetchProject(id).catch(() => null))),
+          fetchProjectShareTargets('').catch(() => null)
+        ]);
+        if (!live) return;
+        const entries = wanted.map((id, index) => {
+          const project = projects[index];
+          return { id, name: nameOf(id, project), project, blocker: projectShareBlocker(project) };
+        });
+        setState({ loading: false, entries, allowed: targets?.allowed || {} });
+        setSelected(new Set(entries.filter(entry => !entry.blocker).map(entry => entry.id)));
+      } catch {
+        // Nothing could be read: every project is offered as one that cannot be shared from here,
+        // so a save shares the app only.
+        if (!live) return;
+        setState({
+          loading: false,
+          entries: wanted.map(id => ({
+            id,
+            name: nameOf(id, null),
+            project: null,
+            blocker: 'missing'
+          })),
+          allowed: {}
+        });
+        setSelected(new Set());
+      }
+    };
+    void load();
     return () => {
       live = false;
     };
