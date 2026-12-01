@@ -6813,7 +6813,7 @@
         "targetMissing": "Noch nichts ausgewählt — „/“ öffnet weiterhin die Startseite, bis Sie ein Ziel wählen.",
         "notHomeNotice": "Die Startseite ist derzeit nicht das Ziel von „/“, bleibt aber unter /start erreichbar — dorthin führt die Schaltfläche „Neuer Chat“ in der Seitenleiste, die folgenden Einstellungen gelten also weiterhin.",
         "defaultApp": "Standard-Chat-App",
-        "defaultAppHelp": "Die App, deren Chat-Eingabe auf der Startseite angezeigt wird. Ohne Auswahl wird die erste zugängliche App verwendet. Auch Projekt-Chats starten in dieser App, sofern das Projekt oder die Projekteinstellungen keine andere festlegen.",
+        "defaultAppHelp": "Die App, deren Chat-Eingabe auf der Startseite angezeigt wird. Ohne Auswahl wird die erste zugängliche App verwendet. Auch Projekt-Chats starten in dieser App, wenn sie Projekte erlaubt und der Benutzer sie verwenden darf, sofern das Projekt oder die Projekteinstellungen keine andere festlegen.",
         "firstAvailable": "Erste verfügbare App (automatisch)",
         "showDefaultApp": "Standard-Chat-App anzeigen",
         "showDefaultAppHelp": "Wenn deaktiviert, zeigt die Startseite die Begrüßung und Apps, aber keine Chat-Eingabe.",
@@ -8600,8 +8600,8 @@
       },
       "defaultApp": {
         "label": "Standard-App für Projekt-Chats",
-        "none": "Wie auf der Startseite",
-        "help": "Ein Chat in einem Projekt startet in der Standard-App des Projekts; hat das Projekt keine, startet er in dieser App. Bleibt das Feld leer, startet er in der Standard-Chat-App der Startseite."
+        "none": "Standard-Chat-App der Startseite",
+        "help": "Ein Chat in einem Projekt startet in der Standard-App des Projekts; hat das Projekt keine oder darf der Benutzer sie nicht verwenden, startet er in dieser App. Bleibt das Feld leer, startet er in der für die Startseite gewählten Standard-Chat-App, sofern sie Projekte erlaubt, sonst in der ersten App, die Projekte erlaubt."
       },
       "settings": {
         "title": "Projekteinstellungen"

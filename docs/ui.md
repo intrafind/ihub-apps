@@ -543,8 +543,9 @@ Two related settings live elsewhere:
   chat input would change app every time the user opened a different one.
 - **Project chats use it too.** A chat in a project starts in the project's own default app, else
   in **Admin → Projects → Project settings → Default app for project chats**
-  (`platform.projects.defaultAppId`), else in this `defaultAppId`. Set it here once and the start
-  page and every project without a default of its own start in the same app. Only an explicitly
+  (`platform.projects.defaultAppId`), else in this `defaultAppId`, if the app allows projects and
+  the user may use it. Set it here once, leave the project-chat default empty, and the start page
+  and every project without a default of its own start in the same app. Only an explicitly
   set `defaultAppId` carries over; the automatic ranking does not. It applies even when
   `showDefaultApp` is `false`.
 

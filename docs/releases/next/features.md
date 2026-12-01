@@ -524,15 +524,18 @@ document it has found instead of searching for the fact inside it again.
 ## Projects: Chats Start in the Start Page's Default App
 
 The default chat app of the start page (**Admin → UI → Start page → Default chat app**) is now also
-the default app of project chats. Set it once, and the start page and every project without a
-default app of its own start in the same app.
+the default app of project chats. Set it once, leave **Default app for project chats** empty, and
+the start page and every project without a default app of its own start in the same app, as long
+as that app allows projects.
 
 - A chat in a project starts in the project's own default app, else in **Admin → Projects →
   Project settings → Default app for project chats**, else in the start page's default chat app,
-  else in the first app that allows projects. Both project settings still override the start page.
+  else in the first app that allows projects. An app the user cannot use, or one that does not
+  allow projects, is skipped. Both project settings still override the start page.
 - The start page's **Default chat app** can be chosen even when the start page hides the chat
   input.
 
 **Before upgrading:** nothing to do. On an installation that set a default chat app for the start
 page but none for project chats, new project chats now start in that app instead of the first app
-in the list. To keep the old behavior, choose an app under **Default app for project chats**.
+in the list. Choosing an app under **Default app for project chats** keeps project chats off the
+start page's app for everyone who may use the chosen one.
