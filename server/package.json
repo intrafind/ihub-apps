@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
-    "@contentauth/c2pa-wasm": "0.15.1",
+    "@contentauth/c2pa-wasm": "0.15.2",
     "@hyzyla/pdfium": "^3.0.0",
     "@kenjiuno/decompressrtf": "^0.1.4",
     "@kenjiuno/msgreader": "^1.29.0",
@@ -55,7 +55,7 @@
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
-    "croner": "^11.0.0",
+    "croner": "^11.0.1",
     "dejavu-fonts-ttf": "^2.37.3",
     "docx": "^9.16.0",
     "dotenv": "^18.0.10",
