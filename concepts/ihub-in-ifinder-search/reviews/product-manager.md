@@ -33,8 +33,8 @@ The smallest thing that proves value: **documents of shared user projects (copy 
 iFinder search for project members only, with preview, and open in iHub.** That is steps 0, 2 and 3
 as one release, without apps. Step 2 alone is an internal milestone, not a release.
 
-Step 1 runs in parallel. It needs no indexing and works with today's iFinder, so it can ship first and
-teach us how often users duplicate iFinder content.
+Step 1 runs in parallel. It needs no indexing and works with today's iFinder, so it ships first and
+tells us how often users duplicate iFinder content.
 
 ### Success metrics
 
@@ -69,14 +69,12 @@ of searchers clicking iHub cards after six months: stop before chats.
 | With step 1 | 6.8 or later | Duplicate check by `url`. By content only if the hash question is solved. |
 | With steps 2-3 | 6.9 or earlier | Nothing new. The admin test says "iFinder too old". |
 | With steps 2-3 | 6.10 or later with the `ihub` retriever and cards | Projects and documents in iFinder. |
-| Older iHub | 6.10 or later | Nothing pushed. The retriever and cards sit idle. |
 
 iHub must probe the capability, as it does for smart collections (`size=0` probe, cached for 5
 minutes, `docs/projects.md:1219-1220`).
 
-**Release train.** The retriever, source check and result cards are Java and TypeScript in iFinder. If
-they miss the 6.10 branch cut, the MVP slips one quarter. Land them on `main` first, even before the
-iHub side is done.
+**Release train.** If the retriever, source check and cards miss the 6.10 branch cut, the MVP slips a
+quarter. Land them on iFinder `main` first.
 
 ### Backlog (MoSCoW)
 
@@ -103,7 +101,7 @@ iHub side is done.
   with no error shown.
 - **S1.4 Uploads.** Only exact matches (`contentHash`, or `url`) are offered. Name plus size is not
   offered in the MVP.
-- **S1.5 Many files.** Given 20 files with 5 matches, then one summary dialog lists the 5.
+- **S1.5 Many files.** 20 files with 5 matches give one dialog listing the 5.
 - **S1.6 Signals.** Counters for offered, accepted and declined by kind. No file names or URLs.
 - **S1.7 Not shown** when iFinder is not configured, the user has no JWT subject, or the project is
   iFinder-tier.
@@ -132,7 +130,7 @@ iHub side is done.
 |---|---|---|---|---|---|
 | 1 | A removed member found a confidential project for a day (UserInfo cache, one day expiry). The customer escalated and switched it off. | Medium | High | Unshare lag p95 in the audit job | Single-user refresh before GA (open question 2). Audit job from day one. |
 | 2 | No customer could turn it on: user projects preview, Indexing API preview, extraction job off, iFinder 6.10 required. The design partner was on 6.9. | High | High | No design partner on 6.10 by spike end | Pick the partner now. Plan GA of all three previews. |
-| 3 | Projects shared with "everyone" flooded enterprise search with drafts and duplicates. The iFinder admins removed `ihub` from the default profile. | Medium | Medium | Share of iHub hits with no click; admin complaints | Own facet or tab; per-project opt-out; notice to owners of global projects at enablement. |
+| 3 | Projects shared with "everyone" flooded enterprise search with drafts. Admins removed `ihub` from the default profile. | Medium | Medium | iHub hits rarely clicked; admin complaints | Own facet or tab; per-project opt-out; notice to owners of global projects. |
 | 4 | Works council or DPO blocked it: per-item encrypted text became plaintext in OpenSearch. | Medium | High, blocks the whole customer | DPIA questions in the partner kickoff | Ready-made data protection text; per-entity opt-in; chats out of scope. |
 | 5 | Users who never signed in to iHub did not find documents shared with their group. "It does not work." | High while question 1 is open | Medium | Support tickets; retriever answers with no tokens | Decide question 1 before step 2. Show it in the setup test. |
 | 6 | Step 1 went unused: picker URLs differed from crawler URLs; the hash was not reproducible. | Medium | Low to medium | Match rate below 2 % | Measure in the spike on real SharePoint data first. |
