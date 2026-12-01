@@ -90,6 +90,8 @@ export const RUN_LOG_EVENTS = Object.freeze({
   RUN_END: 'run/end',
   RUN_PAUSED: 'run/paused',
   RUN_RESUMED: 'run/resumed',
+  /** A run started by "Run again": the call it repeats, and that call's new id. */
+  RUN_RERUN: 'run/rerun',
   SEGMENT_START: 'segment/start',
   REQUEST_HEADER: 'request/header',
   REQUEST_RETRY: 'request/retry',

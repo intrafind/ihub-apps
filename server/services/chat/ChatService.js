@@ -279,6 +279,7 @@ class ChatService {
       limitReachedIn: limitReached,
       cause,
       provenance,
+      attention,
       startedAt
     }
   ) {
@@ -295,6 +296,8 @@ class ChatService {
         ...(provenance ? { provenance } : {}),
         // Why an aborted turn was stopped (`services/chat/abortCause.js`).
         ...(cause ? { cause } : {}),
+        // What the run needs from its owner (a call whose outcome is unknown).
+        ...(attention ? { attention } : {}),
         ...ledgerError(error),
         durationMs: Date.now() - startedAt
       });

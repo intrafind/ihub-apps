@@ -231,6 +231,8 @@ export async function buildEvidence({
   const steers = [];
   /** Where the run continued after a restart: the attempt and why. */
   const resumes = [];
+  /** Calls this run ran again ("Run again"): the new call and the call it repeats. */
+  const reruns = [];
   let start = null;
   let end = null;
   let messages = [];
@@ -250,6 +252,18 @@ export async function buildEvidence({
       case RUN_LOG_EVENTS.RUN_RESUMED:
         if (Number.isInteger(data.attempt)) {
           resumes.push(compact({ attempt: data.attempt, reason: data.reason, at: event.ts }));
+        }
+        break;
+      case RUN_LOG_EVENTS.RUN_RERUN:
+        if (data.callId && data.of?.runId && data.of?.callId) {
+          reruns.push(
+            compact({
+              callId: data.callId,
+              toolId: data.toolId,
+              of: { runId: data.of.runId, callId: data.of.callId },
+              at: event.ts
+            })
+          );
         }
         break;
       case RUN_LOG_EVENTS.REQUEST_HEADER: {
@@ -502,6 +516,7 @@ export async function buildEvidence({
     toolCalls: toolCallRecords,
     steers: steers.length > 0 ? steers : undefined,
     resumes: resumes.length > 0 ? resumes : undefined,
+    reruns: reruns.length > 0 ? reruns : undefined,
     errors: errors.length > 0 ? errors : undefined,
     knowledge,
     truncated: collector.truncated.size > 0 ? [...collector.truncated.values()] : undefined

@@ -354,6 +354,38 @@
                 "required": ["kind", "message", "at", "actor", "origin"],
                 "additionalProperties": false
               },
+              "attention": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "needs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "callId": {
+                          "type": "string"
+                        },
+                        "toolId": {
+                          "type": "string"
+                        },
+                        "action": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kind"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["code", "needs"],
+                "additionalProperties": false
+              },
               "error": {
                 "type": "object",
                 "properties": {
@@ -474,6 +506,57 @@
                 "enum": ["pickup"]
               }
             },
+            "additionalProperties": false
+          }
+        },
+        "required": ["seq", "ts", "runId", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "run/rerun"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string"
+              },
+              "toolId": {
+                "type": "string"
+              },
+              "of": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "callId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["runId", "callId"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["callId", "of"],
             "additionalProperties": false
           }
         },
@@ -7321,6 +7404,7 @@
     "run/end",
     "run/paused",
     "run/resumed",
+    "run/rerun",
     "segment/start",
     "request/header",
     "request/retry",

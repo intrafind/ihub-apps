@@ -18,6 +18,11 @@
  * | write not started yet | the call runs | the tool runs once |
  * | a tool named `app__…` started, no result | judged by the tool the run offered, not by its name | |
  *
+ * "Run again" (`planRunAgain`): the write runs once more under a new call id
+ * with the transcript it had; refused for a call that has a result, an id the
+ * journal does not name, a changed transcript, and a second write of the same
+ * answer that has no result either.
+ *
  * Plus: documents and pictures kept as references come back from the files
  * (a stub, and a real chat file repository with the files of a turn) and the
  * hash recorded for them (`contentHash`) holds; a deleted or changed file ends
@@ -44,10 +49,12 @@ import { ChatFileRepository } from '../../../services/chatFiles/ChatFileReposito
 import { prepareTurnFiles } from '../../../services/chatFiles/ChatFileService.js';
 import {
   RESUME_CODES,
+  RUN_AGAIN_CODES,
   chatFileLookup,
   pickupAttemptOf,
   pickupVerdict,
   planResume,
+  planRunAgain,
   readJournal,
   rehydrateMessages
 } from '../../../services/run/jobs/resume.js';
@@ -336,9 +343,126 @@ test('a write started without a result is never repeated: the run stops and name
   const plan = await planResume({ events, files: noFiles, toolOf });
   assert.equal(plan.kind, 'stop');
   assert.equal(plan.code, RESUME_CODES.UNKNOWN_OUTCOME);
-  assert.deepEqual(plan.needs, [{ kind: 'unknown_outcome', id: 'call_w' }]);
-  assert.deepEqual(plan.call, { callId: 'call_w', toolId: 'close_ticket' });
+  // Ids only: the job record and the summary never hold the arguments.
+  assert.deepEqual(plan.needs, [
+    { kind: 'unknown_outcome', callId: 'call_w', toolId: 'close_ticket', action: 'close_ticket' }
+  ]);
+  assert.deepEqual(plan.call, {
+    callId: 'call_w',
+    toolId: 'close_ticket',
+    action: 'close_ticket'
+  });
   assert.equal(writes, 1);
+});
+
+// ── Run again ───────────────────────────────────────────────────────────────
+
+test('Run again: the write runs once more under a new call id, with the transcript it had', async t => {
+  let writes = 0;
+  const { events, requests } = await crash(t, {
+    turns: [toolTurn([['close_ticket', { key: 'ACME-1' }, 'call_w']])],
+    messages: base,
+    executeTool: (_call, _ctx, died) => {
+      writes += 1;
+      died();
+      return never();
+    }
+  });
+  const plan = await planRunAgain({
+    events,
+    files: noFiles,
+    toolOf,
+    callId: 'call_w',
+    newCallId: 'rerun_1'
+  });
+  assert.equal(plan.kind, 'continue');
+  assert.deepEqual(plan.call, { callId: 'call_w', newCallId: 'rerun_1', toolId: 'close_ticket' });
+  assert.deepEqual(
+    plan.pendingCalls.map(pending => [pending.call.id, pending.disposition]),
+    [['rerun_1', 'run']]
+  );
+  // The model's answer names the call under its new id: the result is matched to it.
+  assert.equal(plan.messages.at(-1).tool_calls[0].id, 'rerun_1');
+  assert.deepEqual(plan.messages.slice(0, -1), base, 'the transcript the model had');
+  assert.equal(requests.length, 1);
+
+  const ran = [];
+  const again = await continueWith(t, plan, {
+    turns: [textTurn('Closed.')],
+    executeTool: async call => {
+      writes += 1;
+      ran.push(call.id);
+      return { closed: true };
+    }
+  });
+  assert.equal(again.result.content, 'Closed.');
+  assert.equal(writes, 2, 'once before the crash, once more on the choice');
+  assert.deepEqual(ran, ['rerun_1']);
+  const toolMessage = again.requests[0].body.messages.find(message => message.role === 'tool');
+  assert.equal(toolMessage.tool_call_id, 'rerun_1');
+});
+
+test('Run again: refused for a call with a result, an unknown id or a changed transcript', async () => {
+  const withResult = [
+    header({ messages: base, step: 1 }),
+    assistant([['close_ticket', { key: 'A' }, 'c1']]),
+    toolCall('close_ticket', 'c1'),
+    toolResult('close_ticket', 'c1', { closed: true })
+  ];
+  const plan = args => planRunAgain({ files: noFiles, toolOf, newCallId: 'rerun_1', ...args });
+  assert.deepEqual(await plan({ events: withResult, callId: 'c1' }), {
+    kind: 'stop',
+    code: RUN_AGAIN_CODES.NOT_PENDING
+  });
+  const inFlight = withResult.slice(0, 3);
+  assert.equal((await plan({ events: inFlight, callId: 'c9' })).code, RUN_AGAIN_CODES.NOT_PENDING);
+  const changed = [
+    header({ messages: base, step: 1, messagesHash: 'f'.repeat(64) }),
+    ...inFlight.slice(1)
+  ];
+  assert.equal(
+    (await plan({ events: changed, callId: 'c1' })).code,
+    RESUME_CODES.TRANSCRIPT_CHANGED
+  );
+});
+
+test('Run again: a second write without a result in the same answer is not repeated with it', async () => {
+  const journal = [
+    header({ messages: base, step: 1 }),
+    assistant([
+      ['lookup_ticket', { key: 'A' }, 'c0'],
+      ['close_ticket', { key: 'A' }, 'c1'],
+      ['close_ticket', { key: 'B' }, 'c2']
+    ]),
+    toolCall('lookup_ticket', 'c0'),
+    toolResult('lookup_ticket', 'c0', { status: 'open' }),
+    toolCall('close_ticket', 'c1'),
+    toolCall('close_ticket', 'c2')
+  ];
+  const stopped = await planRunAgain({
+    events: journal,
+    files: noFiles,
+    toolOf,
+    callId: 'c1',
+    newCallId: 'rerun_1'
+  });
+  assert.equal(stopped.code, RESUME_CODES.UNKNOWN_OUTCOME);
+  // Without the second write: the read keeps its result, the chosen call runs.
+  const one = await planRunAgain({
+    events: journal.slice(0, -1),
+    files: noFiles,
+    toolOf,
+    callId: 'c1',
+    newCallId: 'rerun_1'
+  });
+  assert.deepEqual(
+    one.pendingCalls.map(pending => [pending.call.id, pending.disposition]),
+    [
+      ['c0', 'result'],
+      ['rerun_1', 'run'],
+      ['c2', 'run']
+    ]
+  );
 });
 
 test('a write that had not started runs; the read before it that ran keeps its result', async () => {
@@ -382,7 +506,7 @@ test('a tool named app__… is judged by the tool the run offered, never by its 
   });
   assert.equal(write.kind, 'stop');
   assert.equal(write.code, RESUME_CODES.UNKNOWN_OUTCOME);
-  assert.deepEqual(write.call, { callId: 'c1', toolId: 'app__notify' });
+  assert.deepEqual(write.call, { callId: 'c1', toolId: 'app__notify', action: 'app__notify' });
   const read = await planResume({
     events: started('app__search'),
     files: noFiles,

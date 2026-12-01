@@ -77,7 +77,8 @@ export const RUN_SUMMARY_FIELDS = Object.freeze([
   'models',
   'triggeredBy',
   'archived',
-  'journalDeletedAt'
+  'journalDeletedAt',
+  'attention'
 ]);
 
 /**
@@ -201,7 +202,46 @@ export function normalizeRunSummary(input = {}) {
     archived: input.archived === true,
     // When the run's journal (event stream and spills) was deleted after the
     // grace period; the summary outlives it (`RunLog.sweepJournals`).
-    journalDeletedAt: str(input.journalDeletedAt)
+    journalDeletedAt: str(input.journalDeletedAt),
+    // What the run needs from its owner since it ended (a call whose outcome is
+    // unknown), and what the owner chose (`services/run/needsAttention.js`).
+    attention: attentionOf(input.attention)
+  };
+}
+
+/** A need's ids, as the job record keeps them; anything else is dropped. */
+const ATTENTION_NEED_FIELDS = ['kind', 'callId', 'toolId', 'action'];
+const ATTENTION_RESOLUTIONS = new Set(['left', 'rerun']);
+
+/**
+ * The `attention` of a summary: `{ code, needs[], resolution?, resolvedAt?,
+ * rerunRunId? }`, ids and codes only, or null.
+ *
+ * @param {unknown} input
+ * @returns {Object|null}
+ */
+function attentionOf(input) {
+  if (!obj(input) || !str(input.code) || !Array.isArray(input.needs)) return null;
+  const needs = input.needs
+    .filter(obj)
+    .slice(0, 20)
+    .map(need =>
+      Object.fromEntries(
+        ATTENTION_NEED_FIELDS.filter(field => str(need[field])).map(field => [
+          field,
+          String(need[field]).slice(0, 200)
+        ])
+      )
+    )
+    .filter(need => need.kind);
+  if (needs.length === 0) return null;
+  return {
+    code: String(input.code).slice(0, 64),
+    needs,
+    ...(ATTENTION_RESOLUTIONS.has(input.resolution)
+      ? { resolution: input.resolution, resolvedAt: str(input.resolvedAt) }
+      : {}),
+    ...(str(input.rerunRunId) ? { rerunRunId: str(input.rerunRunId) } : {})
   };
 }
 
@@ -612,6 +652,33 @@ export class RunSummaryRepository {
       this._forgetOwnerRuns(record.ownerId);
       if (existing.ownerId !== record.ownerId) this._forgetOwnerRuns(existing.ownerId);
       return toSummary(doc);
+    });
+  }
+
+  /**
+   * Change what a run needs from its owner (`attention`), under the run's
+   * lock: `change` gets the stored attention (or null) and answers the new
+   * one, or `undefined` to leave the summary as it is. The lock keeps two
+   * honest writers in line (a double click, two tabs); it is not a claim by
+   * create, and the callers rest on nothing more (`routes/runs.js`).
+   *
+   * @param {string} runId - Run id.
+   * @param {(attention: Object|null) => Object|null|undefined} change
+   * @returns {Promise<{changed: boolean, attention: Object|null}|null>} null when there is no summary
+   */
+  async changeAttention(runId, change) {
+    if (!this._usable(runId, 'changeAttention')) return null;
+    return this._withRunLock(runId, async () => {
+      const existing = toSummary(await this.documents.get(RUNS_NAMESPACE, runId));
+      if (!existing) return null;
+      const next = change(existing.attention ?? null);
+      if (next === undefined) return { changed: false, attention: existing.attention ?? null };
+      const record = normalizeRunSummary(applyPatch(existing, { attention: next }));
+      await this.documents.put(RUNS_NAMESPACE, runId, record, {
+        ownerId: record.anonymous ? null : record.ownerId
+      });
+      this._forgetOwnerRuns(record.ownerId);
+      return { changed: true, attention: record.attention };
     });
   }
 

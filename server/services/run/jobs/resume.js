@@ -33,7 +33,7 @@
  *    | its result is recorded | the result is used, nothing runs |
  *    | it never started (no `tool/call`) | it runs |
  *    | started, no result, trusted read-only | it runs again |
- *    | started, no result, anything else | the run stops: the outcome is unknown (`UNKNOWN_OUTCOME`), and nothing is repeated |
+ *    | started, no result, anything else | the run stops: the outcome is unknown (`UNKNOWN_OUTCOME`), and nothing is repeated; it needs its owner (`needs: [{ kind: 'unknown_outcome', callId, toolId, action }]`, ids only) |
  *
  *    Each call is judged by the tool the run offered under its name, whatever
  *    the name looks like: an `app__<id>` tool of an integration is judged by
@@ -48,6 +48,11 @@
  * A run whose journal ended already (`run/end`, a pause among them) is not
  * continued: the job only records its end.
  *
+ * 3. **Run again** ({@link planRunAgain}): the owner of a run that stopped at a
+ *    call whose outcome is unknown may repeat it (`services/run/runAgain.js`).
+ *    A new run continues the same rebuilt transcript with that call under a
+ *    new id.
+ *
  * @module services/run/jobs/resume
  */
 import crypto from 'node:crypto';
@@ -61,6 +66,9 @@ import { repairToolArguments } from '../../loop/toolArgs.js';
 import { hashPayload } from '../../loop/RunLog.js';
 import { JOB_FORMAT_VERSION } from './JobStore.js';
 import { releasedByHolder } from './lease.js';
+
+/** The kind of the need a run records when a call's outcome is unknown. */
+export const UNKNOWN_OUTCOME_NEED = 'unknown_outcome';
 
 /** The end codes of a run that could not be continued after a restart. */
 export const RESUME_CODES = Object.freeze({
@@ -386,12 +394,38 @@ async function dispositionsOf(calls, journal, { toolOf, readSpill }) {
       pendingCalls.push({ call, disposition: 'run' });
       continue;
     }
+    const toolId = String(started.toolId || name);
     return {
       pendingCalls,
-      unknown: { callId: String(id), toolId: String(started.toolId || name) }
+      unknown: { callId: String(id), toolId, action: actionOf(toolOf(name), toolId) }
     };
   }
   return { pendingCalls, unknown: null };
+}
+
+/**
+ * The action a call ran, as an id: the action of an integration
+ * (`_integration.action`), or the tool's id. Never its arguments.
+ *
+ * @param {Object|null} tool - The tool the run offered under the call's name
+ * @param {string} toolId
+ * @returns {string}
+ */
+function actionOf(tool, toolId) {
+  const action = tool?._integration?.action;
+  return typeof action === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,199}$/.test(action)
+    ? action
+    : toolId;
+}
+
+/** The need a run that stopped at `unknown` records: ids only, never arguments. */
+export function unknownOutcomeNeed(unknown) {
+  return {
+    kind: UNKNOWN_OUTCOME_NEED,
+    callId: unknown.callId,
+    toolId: unknown.toolId,
+    action: unknown.action
+  };
 }
 
 /**
@@ -472,11 +506,104 @@ export async function planResume({ events, files, toolOf, readSpill }) {
     return {
       kind: 'stop',
       code: RESUME_CODES.UNKNOWN_OUTCOME,
-      needs: [{ kind: 'unknown_outcome', id: unknown.callId }],
+      needs: [unknownOutcomeNeed(unknown)],
       call: unknown
     };
   }
   return { kind: 'continue', messages: [...messages, message], pendingCalls };
+}
+
+/** Why "Run again" cannot start from a run's journal. */
+export const RUN_AGAIN_CODES = Object.freeze({
+  /** The journal names no call without a result under this id. */
+  NOT_PENDING: 'RUN_AGAIN_NOT_PENDING'
+});
+
+/**
+ * Where "Run again" starts: a new run continues the transcript of a run that
+ * stopped at a call whose outcome is unknown, with that call again. The call
+ * gets a new id (`newCallId`), so it is a call of its own: it passes the
+ * approval like any call, and the journal of the new run names both ids.
+ * Every other call of the same model answer keeps its disposition
+ * ({@link planResume}): a recorded result is used, a call that never started
+ * runs, a trusted read runs again, and a second call that may have changed
+ * something and has no result stops the plan, because only its own choice
+ * may repeat it.
+ *
+ * The transcript is rebuilt and checked exactly as for a resume: a changed
+ * transcript or a file that is gone stops the plan with that code.
+ *
+ * @param {Object} params
+ * @param {Object[]} params.events - The journal of the run that stopped, oldest first
+ * @param {{readText: Function, readImage: Function}} params.files - See {@link chatFileLookup}
+ * @param {(name: string) => Object|null} params.toolOf - The tool a call names, as the new run offers it
+ * @param {(ref: Object) => Promise<string>} [params.readSpill] - A spilled result of the run that stopped
+ * @param {string} params.callId - The call whose outcome is unknown
+ * @param {string} params.newCallId - The id the call runs under now
+ * @returns {Promise<Object>} `{ kind: 'continue', messages, pendingCalls, call }` (`call`:
+ *   `{ callId, newCallId, toolId }`), or `{ kind: 'stop', code }`
+ */
+export async function planRunAgain({ events, files, toolOf, readSpill, callId, newCallId }) {
+  const journal = readJournal(events);
+  const wanted = String(callId ?? '');
+  const assistant = journal.assistant;
+  const started = journal.calls.get(wanted);
+  if (
+    !wanted ||
+    !started ||
+    journal.results.has(wanted) ||
+    !Array.isArray(assistant?.toolCalls) ||
+    !assistant.toolCalls.some(call => String(call.id) === wanted)
+  ) {
+    return { kind: 'stop', code: RUN_AGAIN_CODES.NOT_PENDING };
+  }
+  if (!journal.messages) return { kind: 'stop', code: RESUME_CODES.TRANSCRIPT_CHANGED };
+  let rebuilt;
+  try {
+    rebuilt = await rehydrateMessages(journal.messages, files);
+  } catch (error) {
+    if (error instanceof ResumeStop) return { kind: 'stop', code: error.code };
+    throw error;
+  }
+  if (!transcriptVerified(rebuilt.messages, journal)) {
+    const code = rebuilt.missing > 0 ? RESUME_CODES.FILE_MISSING : RESUME_CODES.TRANSCRIPT_CHANGED;
+    return { kind: 'stop', code };
+  }
+  const judge = typeof toolOf === 'function' ? toolOf : () => null;
+  const message = assistantMessageOf(assistant);
+  const pendingCalls = [];
+  for (const call of message.tool_calls) {
+    const id = String(call.id);
+    if (id === wanted) {
+      call.id = String(newCallId);
+      pendingCalls.push({ call, disposition: 'run' });
+      continue;
+    }
+    const result = journal.results.get(id);
+    if (result) {
+      pendingCalls.push({
+        call,
+        disposition: 'result',
+        result: await recordedResult(result, readSpill)
+      });
+      continue;
+    }
+    if (!journal.calls.has(id) || isTrustedReadOnly(judge(call.function.name))) {
+      pendingCalls.push({ call, disposition: 'run' });
+      continue;
+    }
+    return { kind: 'stop', code: RESUME_CODES.UNKNOWN_OUTCOME };
+  }
+  return {
+    kind: 'continue',
+    messages: [...rebuilt.messages, message],
+    pendingCalls,
+    call: {
+      callId: wanted,
+      newCallId: String(newCallId),
+      toolId: String(started.toolId || started.name || '')
+    }
+  };
 }
 
 export default planResume;

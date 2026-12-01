@@ -236,8 +236,30 @@ function failedError(info) {
     // `storedMessage`: the sentence without the raw failure text (see chatErrors.js).
     message: String(info.storedMessage || info.message || info),
     ...(typeof failure?.failureCause === 'string' ? { failureCause: failure.failureCause } : {}),
-    ...(Number.isInteger(failure?.upstreamStatus) ? { upstreamStatus: failure.upstreamStatus } : {})
+    ...(Number.isInteger(failure?.upstreamStatus)
+      ? { upstreamStatus: failure.upstreamStatus }
+      : {}),
+    // What the run needs from its owner (a call whose outcome is unknown): ids only.
+    ...(needsOfError(info.needs) ? { needs: needsOfError(info.needs) } : {})
   };
+}
+
+/** The ids of what a stopped run needs, as an answer keeps them; null for none. */
+const NEED_FIELDS = ['kind', 'callId', 'toolId', 'action'];
+function needsOfError(needs) {
+  if (!Array.isArray(needs)) return null;
+  const kept = needs
+    .filter(need => need && typeof need === 'object' && typeof need.kind === 'string')
+    .slice(0, 20)
+    .map(need =>
+      Object.fromEntries(
+        NEED_FIELDS.filter(field => typeof need[field] === 'string' && need[field]).map(field => [
+          field,
+          need[field].slice(0, 200)
+        ])
+      )
+    );
+  return kept.length > 0 ? kept : null;
 }
 
 /**
