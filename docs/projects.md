@@ -570,10 +570,12 @@ An app that answers from a fixed knowledge set turns personal projects off:
 A [personal app](personal-apps.md#what-the-app-may-use) can link up to three projects too, when an
 administrator allows it. It is not an admin app, so it never makes a project reachable for anyone:
 a person gets documents from a linked project only if they may use that project in their own right,
-and so must the owner of the app. A chat of a personal app runs inside no project and attaches
-none, the instructions of a linked project are not added to its prompt, and the app never writes
-into a project. The `features.userProjects` switch above does not stop it from using a user
-project its owner linked; the installation-wide feature flag does.
+and so must the owner of the app. The instructions of a linked project are not added to its
+prompt, and the app never writes into a project. A chat of a personal app can also run inside a
+project and take attached projects, like any other app, with the projects the person chatting may
+use. Sharing a personal app offers to share its linked projects with the same people. The
+`features.userProjects` switch above does not stop it from using a user project its owner linked;
+the installation-wide feature flag does.
 
 The project page offers only apps that allow personal projects when you start a chat. The
 installation-wide feature flags `projects` and `userProjects` still have to be on; the app

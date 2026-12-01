@@ -366,36 +366,58 @@ describe('what a chat of the app reaches', () => {
   });
 });
 
-describe('what a chat of a personal app does not reach', () => {
+describe('what a chat of a personal app reaches', () => {
   const personalApp = extra => ({
     id: APP_ID,
-    features: { projects: true, userProjects: false },
+    features: { projects: true, userProjects: true },
     projects: [sharedProject.id],
     ...extra
   });
 
-  it('runs in no container project and attaches none', async () => {
+  it('runs inside the project of its runner and takes the ones they attach, if they may use them', async () => {
+    // Ben chats in Anna's shared handbook and attaches her private notes, which he may not use.
     const scope = await resolveProjectScope({
       appConfig: personalApp({
+        projects: [],
         _projectId: sharedProject.id,
-        _attachedProjectIds: [sharedProject.id, privateProject.id]
+        _attachedProjectIds: [privateProject.id]
       }),
       user: BEN
     });
     assert.deepEqual(
-      scope.map(entry => [entry.project.id, entry.origin]),
-      [[sharedProject.id, 'app']]
+      scope.map(entry => [entry.project.id, entry.origin, entry.instructions]),
+      // The chat's own project brings its instructions, as in every app.
+      [[sharedProject.id, 'container', true]]
     );
-    // Container and attachments alone bring nothing to a personal app.
-    const only = await resolveProjectScope({
+    // Anna may use both.
+    const mine = await resolveProjectScope({
+      appConfig: personalApp({
+        projects: [],
+        _projectId: privateProject.id,
+        _attachedProjectIds: [sharedProject.id]
+      }),
+      user: ANNA
+    });
+    assert.deepEqual(
+      mine.map(entry => [entry.project.id, entry.origin]),
+      [
+        [privateProject.id, 'container'],
+        [sharedProject.id, 'attached']
+      ]
+    );
+  });
+
+  it('reaches no container or attachment while the ceiling keeps projects off', async () => {
+    const scope = await resolveProjectScope({
       appConfig: {
         id: APP_ID,
-        features: { projects: true, userProjects: false },
-        _projectId: sharedProject.id
+        features: { projects: false, userProjects: false },
+        _projectId: sharedProject.id,
+        _attachedProjectIds: [sharedProject.id]
       },
       user: BEN
     });
-    assert.deepEqual(only, []);
+    assert.deepEqual(scope, []);
   });
 
   it('never carries the instructions of a linked project into the prompt', async () => {
@@ -412,7 +434,7 @@ describe('what a chat of a personal app does not reach', () => {
     assert.equal(scope[0].write, false);
   });
 
-  it('is the rule of personal apps only: a company app keeps instructions and container', async () => {
+  it('is the rule of personal apps only: a company app keeps the instructions of its projects', async () => {
     const company = {
       id: 'chat',
       projects: [sharedProject.id],
