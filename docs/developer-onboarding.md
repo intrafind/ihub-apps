@@ -122,7 +122,7 @@ graph TB
 
 ### Prerequisites
 
-- **Node.js 24+**: Download from [nodejs.org](https://nodejs.org)
+- **Node.js 24.15+**: Download from [nodejs.org](https://nodejs.org)
 - **Git**: Version control
 - **Code Editor**: VS Code recommended with these extensions:
   - ES7+ React/Redux/React-Native snippets
