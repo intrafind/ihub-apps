@@ -5921,6 +5921,8 @@
         "appsCount": "Apps on the start page",
         "sidebarAppsCount": "Apps in the sidebar",
         "appsCountHelp": "Between 0 and {{max}} each. Set 0 to hide a list.",
+        "sidebarChatsCount": "Recent chats in the sidebar",
+        "sidebarChatsCountHelp": "Between 0 and {{max}}. With 0 the Recents section shows only the \"All chats\" link. Applies when chat history is switched on.",
         "featuredApps": "Default apps",
         "featuredAppsEmpty": "No default apps yet — both lists follow the order above.",
         "featuredAppsHelp": "Shown in this order, right after each user’s favorites. Users who cannot access an app never see it. Drag a row or use the arrows to reorder.",

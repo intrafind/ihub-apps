@@ -244,9 +244,12 @@ function ChatMessage({
   const showSourcesBlock = !isUser && finished && (hasList || hasResults);
   const showFooterRow = !isUser && finished && (hasResults || showAnswerBasis);
   // `@container`: the basis chip drops its nouns when the row is narrow (the Office taskpane).
-  const footerRowClass = hasList
-    ? '@container mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5'
-    : '@container flex flex-wrap items-center gap-x-2 gap-y-1.5';
+  // A size container adds no width to the bubble around it, so a one-word answer ("OK")
+  // would squeeze the chip down to its icon; the intrinsic width stands in for the row's
+  // content, and the bubble's max-width still caps it on a narrow pane.
+  const footerRowBase =
+    '@container [contain-intrinsic-inline-size:16rem] flex flex-wrap items-center gap-x-2 gap-y-1.5';
+  const footerRowClass = hasList ? `${footerRowBase} mt-2` : footerRowBase;
   const citations = useMemo(
     () =>
       citationView?.cited.length

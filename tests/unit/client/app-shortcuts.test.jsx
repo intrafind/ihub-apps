@@ -2,6 +2,7 @@ import {
   APP_SHORTCUT_MODES,
   DEFAULT_APP_SHORTCUT_MODE,
   DEFAULT_SIDEBAR_APPS_COUNT,
+  DEFAULT_SIDEBAR_CHATS_COUNT,
   DEFAULT_START_PAGE_APPS_COUNT,
   MAX_APP_SHORTCUTS,
   rankAppShortcuts,
@@ -24,7 +25,8 @@ describe('readAppShortcutConfig', () => {
         mode: DEFAULT_APP_SHORTCUT_MODE,
         featuredAppIds: [],
         startPageCount: DEFAULT_START_PAGE_APPS_COUNT,
-        sidebarCount: DEFAULT_SIDEBAR_APPS_COUNT
+        sidebarCount: DEFAULT_SIDEBAR_APPS_COUNT,
+        sidebarChatsCount: DEFAULT_SIDEBAR_CHATS_COUNT
       });
     }
   });
@@ -36,6 +38,7 @@ describe('readAppShortcutConfig', () => {
           appsMode: 'recent',
           appsCount: 6,
           sidebarAppsCount: 3,
+          sidebarChatsCount: 8,
           featuredAppIds: ['chat', 'translate']
         })
       )
@@ -43,7 +46,8 @@ describe('readAppShortcutConfig', () => {
       mode: 'recent',
       featuredAppIds: ['chat', 'translate'],
       startPageCount: 6,
-      sidebarCount: 3
+      sidebarCount: 3,
+      sidebarChatsCount: 8
     });
   });
 
@@ -76,6 +80,17 @@ describe('readAppShortcutConfig', () => {
     expect(config.startPageCount).toBe(DEFAULT_START_PAGE_APPS_COUNT);
     expect(config.sidebarCount).toBe(DEFAULT_SIDEBAR_APPS_COUNT);
     expect(config.featuredAppIds).toEqual([]);
+  });
+
+  test('the recent-chats count follows the same rules as the app counts', () => {
+    expect(readAppShortcutConfig(ui({ sidebarChatsCount: 0 })).sidebarChatsCount).toBe(0);
+    expect(readAppShortcutConfig(ui({ sidebarChatsCount: 999 })).sidebarChatsCount).toBe(
+      MAX_APP_SHORTCUTS
+    );
+    expect(readAppShortcutConfig(ui({ sidebarChatsCount: -1 })).sidebarChatsCount).toBe(0);
+    expect(readAppShortcutConfig(ui({ sidebarChatsCount: 'many' })).sidebarChatsCount).toBe(
+      DEFAULT_SIDEBAR_CHATS_COUNT
+    );
   });
 
   test('the accepted modes are the two the admin UI offers', () => {
