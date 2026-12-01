@@ -22,10 +22,10 @@ if (process.argv[2] === 'supports') process.exit(0);
 
 const escapeHtml = value =>
   String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 
 /**
  * A top-level scalar of the front-matter block: `key: value`, `key: "value"` or `key: 'value'`.
@@ -39,7 +39,7 @@ function frontMatterString(block, key) {
   if (!block) return '';
   const line = block
     .split(/\r?\n/)
-    .find(candidate => new RegExp(`^["']?${key}["']?[ \\t]*:`).test(candidate));
+    .find(candidate => new RegExp(String.raw`^["']?${key}["']?[ \t]*:`).test(candidate));
   if (!line) return '';
   const raw = line.slice(line.indexOf(':') + 1).trim();
   if (raw.startsWith('"')) {
@@ -49,9 +49,10 @@ function frontMatterString(block, key) {
       return '';
     }
   }
-  if (raw.startsWith("'")) return raw.slice(1, raw.lastIndexOf("'")).replace(/''/g, "'");
+  if (raw.startsWith("'")) return raw.slice(1, raw.lastIndexOf("'")).replaceAll("''", "'");
   // A plain scalar ends before a ` #` comment.
-  return raw.replace(/\s+#.*$/, '').trim();
+  const comment = raw.search(/\s#/);
+  return (comment === -1 ? raw : raw.slice(0, comment)).trim();
 }
 
 const FENCE_RE = /^\s*(```|~~~)/;
