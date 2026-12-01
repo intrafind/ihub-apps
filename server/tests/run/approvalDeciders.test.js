@@ -10,12 +10,26 @@
  * `approvalDeciderAllowList.json`, with the approval it states and the
  * reason. A new caller fails here until it is listed; an entry that no
  * longer matches a call fails too.
+ *
+ * The check reads each file's syntax tree (acorn), so a comment, a string, a
+ * regular expression or a template literal can neither hide a call nor fake
+ * one; a file that does not parse fails the check with its name. A use of
+ * `execute` on `toolRunner` (or on any `….toolRunner`) that is not plainly
+ * called, and a call whose `toolContext.approval` a spread, a computed key, a
+ * getter or a value other than an object literal could set, is unverified,
+ * never refused.
+ *
+ * Known limitation, not handled: an alias of the runner or of its method
+ * (`const r = this.toolRunner; r.execute(…)`, `const { execute } = toolRunner`)
+ * is not seen. Call the runner as `toolRunner.execute(…)`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'acorn';
 import { byCodeUnit } from '../golden/byCodeUnit.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -23,9 +37,6 @@ const serverRoot = path.resolve(here, '../..');
 const allowList = JSON.parse(
   await fs.readFile(path.join(here, 'approvalDeciderAllowList.json'), 'utf8')
 );
-
-/** A call of the runner's `execute(`: `toolRunner.execute(`, `this.toolRunner.execute(`. */
-const EXECUTE_CALL = /(?<![\w$])toolRunner\s*\.\s*execute\s*\(/g;
 
 /** The decider no allow-list entry is needed for. */
 const REFUSE = "'refuse'";
@@ -45,219 +56,144 @@ async function* jsFiles(dir) {
   }
 }
 
-/** Whether a `/` at `i` starts a regular expression rather than a division. */
-function regexAt(text, i) {
-  const before = text.slice(Math.max(0, i - 12), i);
-  if (i <= 12 && /^\s*$/.test(before)) return true;
-  return /(?:[(,=:[!&|?{};+\-*%<>~^]|(?<![\w$])(?:return|typeof|case|do|else|in|of|void|yield|await|throw|delete|new))\s*$/.test(
-    before
+/** Whether the key of a member or property is `name`: `.name` or `['name']`. */
+function keyIs(node, key, computed, name) {
+  if (!computed) return key.type === 'Identifier' && key.name === name;
+  return key.type === 'Literal' && key.value === name;
+}
+
+/** Whether the node is the runner: `toolRunner`, `this.toolRunner`, `deps.toolRunner`. */
+function isRunner(node) {
+  if (node.type === 'Identifier') return node.name === 'toolRunner';
+  return (
+    node.type === 'MemberExpression' && keyIs(node, node.property, node.computed, 'toolRunner')
   );
 }
 
 /**
- * The string, template literal, regular expression or comment that starts at
- * `i`, or `null` when none does: its `kind`, the index just past its `end`
- * (`-1` when it does not end in the text) and, for a template literal, whether
- * it holds a `${…}` `substitution`.
+ * Whether the member expression may name the runner's `execute`: `true` for
+ * `.execute` or `['execute']`, `'unverified'` for a computed key that is no
+ * literal (it could be `execute`), `false` for any other member.
  */
-function literalAt(text, i) {
-  const c = text[i];
-  const next = text[i + 1];
-  if (c === '/' && next === '/') {
-    const end = text.indexOf('\n', i);
-    return { kind: 'comment', end: end === -1 ? text.length : end };
-  }
-  if (c === '/' && next === '*') {
-    const end = text.indexOf('*/', i + 2);
-    return { kind: 'comment', end: end === -1 ? -1 : end + 2 };
-  }
-  if (c === "'" || c === '"') {
-    for (let j = i + 1; j < text.length && text[j] !== '\n'; j++) {
-      if (text[j] === '\\') j++;
-      else if (text[j] === c) return { kind: 'string', end: j + 1 };
+function executeMember(node) {
+  if (node.type !== 'MemberExpression' || !isRunner(node.object)) return false;
+  if (keyIs(node, node.property, node.computed, 'execute')) return true;
+  return node.computed && node.property.type !== 'Literal' ? 'unverified' : false;
+}
+
+/** Every node of the tree, each with its parent, in source order. */
+function* nodesOf(node, parent = null) {
+  yield { node, parent };
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'loc') continue;
+    const children = Array.isArray(value) ? value : [value];
+    for (const child of children) {
+      if (child && typeof child.type === 'string') yield* nodesOf(child, node);
     }
-    return { kind: 'string', end: -1 };
   }
-  if (c === '`') {
-    let substitution = false;
-    for (let j = i + 1; j < text.length; j++) {
-      if (text[j] === '\\') j++;
-      else if (text[j] === '`') return { kind: 'string', end: j + 1, substitution };
-      else if (text[j] === '$' && text[j + 1] === '{') {
-        substitution = true;
-        j = closingAt(text, j + 1);
-        if (j === -1) break;
-      }
-    }
-    return { kind: 'string', end: -1, substitution: true };
-  }
-  if (c === '/' && regexAt(text, i)) {
-    let inClass = false;
-    for (let j = i + 1; j < text.length && text[j] !== '\n'; j++) {
-      if (text[j] === '\\') j++;
-      else if (text[j] === '[') inClass = true;
-      else if (text[j] === ']') inClass = false;
-      else if (text[j] === '/' && !inClass) return { kind: 'regex', end: j + 1 };
-    }
-    return { kind: 'regex', end: -1 };
-  }
-  return null;
 }
 
 /**
- * The index of the bracket that closes the one at `open`, past strings,
- * template literals, regular expressions and comments; `-1` when it does not
- * close in the text.
+ * The value of the property `name` of an object literal: the last property
+ * that sets it wins, as in JavaScript. A spread, a computed key, or a method,
+ * getter or setter named `name` could set it, so it makes the value
+ * {@link UNVERIFIED} until a later plain `name: …` sets it again. `undefined`
+ * when nothing sets it.
  */
-function closingAt(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const literal = literalAt(text, i);
-    if (literal) {
-      if (literal.end === -1) return -1;
-      i = literal.end - 1;
-    } else if ('([{'.includes(text[i])) depth++;
-    else if (')]}'.includes(text[i]) && --depth === 0) return i;
-  }
-  return -1;
-}
-
-/**
- * The source without its comments, so a doc comment never counts; a comment
- * marker inside a string is no comment. Each comment leaves its line breaks.
- */
-function codeOf(source) {
-  let code = '';
-  let from = 0;
-  for (let i = 0; i < source.length; i++) {
-    const literal = literalAt(source, i);
-    if (!literal) continue;
-    if (literal.kind === 'comment') {
-      const end = literal.end === -1 ? source.length : literal.end;
-      code += source.slice(from, i) + source.slice(i, end).replace(/[^\n]/g, '');
-      from = end;
-    }
-    if (literal.end === -1) break;
-    i = literal.end - 1;
-  }
-  return code + source.slice(from);
-}
-
-/**
- * The text between the opening parenthesis at `start` and its match, or
- * `null` when the call does not end in the text.
- */
-function argumentsAt(code, start) {
-  const close = closingAt(code, start);
-  return close === -1 ? null : code.slice(start + 1, close);
-}
-
-/** Whether a template literal in the text substitutes a value (`${…}`). */
-function substitutes(text) {
-  for (let i = 0; i < text.length; i++) {
-    const literal = literalAt(text, i);
-    if (!literal) continue;
-    if (literal.substitution || literal.end === -1) return true;
-    i = literal.end - 1;
-  }
-  return false;
-}
-
-/**
- * The text split at its top-level commas: commas inside brackets, braces,
- * parentheses, a string or a comment do not split it.
- */
-function topLevelParts(text) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    const literal = literalAt(text, i);
-    if (literal) {
-      if (literal.end === -1) break;
-      i = literal.end - 1;
-    } else if ('([{'.includes(c)) depth++;
-    else if (')]}'.includes(c)) depth--;
-    else if (c === ',' && depth === 0) {
-      parts.push(text.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(text.slice(start).trim());
-  return parts.filter(Boolean);
-}
-
-/**
- * The value of the top-level property `name` of an object literal, as
- * written; `undefined` when the literal does not state it; {@link UNVERIFIED}
- * when the text is no object literal or a spread could state it. As in
- * JavaScript, a later entry overrides an earlier one: a spread (or a part this
- * check cannot read, such as a computed key) before the last `name` leaves
- * that value standing, one after it could override it.
- */
-function propertyOf(literal, name) {
-  if (!literal.startsWith('{') || closingAt(literal, 0) !== literal.length - 1) return UNVERIFIED;
+function propertyOf(object, name) {
   let value;
-  for (const part of topLevelParts(literal.slice(1, -1))) {
-    const property = /^([\w$]+|'[^']*'|"[^"]*")\s*(?::\s*([\s\S]*))?$/.exec(part);
-    if (!property) {
-      value = UNVERIFIED;
-      continue;
-    }
-    if (property[1].replace(/^['"]|['"]$/g, '') !== name) continue;
-    value = (property[2] === undefined ? property[1] : property[2]).replace(/\s+/g, ' ').trim();
+  for (const property of object.properties) {
+    if (property.type === 'SpreadElement' || property.computed) value = UNVERIFIED;
+    else if (!keyIs(property, property.key, false, name) && property.key.value !== name) continue;
+    else if (property.kind !== 'init' || property.method) value = UNVERIFIED;
+    else value = property.value;
   }
   return value;
 }
 
+/** The approval as the allow-list writes it. */
+function approvalText(node, code) {
+  if (node.type === 'Literal' && typeof node.value === 'string') return `'${node.value}'`;
+  return code.slice(node.start, node.end).replace(/\s+/g, ' ').trim();
+}
+
+/** The approval one plainly called `execute(` states. */
+function approvalOfCall(call, code) {
+  if (call.arguments.length < 2) return UNSTATED;
+  const [, request] = call.arguments;
+  if (call.arguments.slice(0, 2).some(arg => arg.type === 'SpreadElement')) return UNVERIFIED;
+  if (request.type !== 'ObjectExpression') return UNVERIFIED;
+  const toolContext = propertyOf(request, 'toolContext');
+  if (toolContext === undefined) return UNSTATED;
+  if (toolContext === UNVERIFIED || toolContext.type !== 'ObjectExpression') return UNVERIFIED;
+  const approval = propertyOf(toolContext, 'approval');
+  if (approval === undefined) return UNSTATED;
+  if (approval === UNVERIFIED) return UNVERIFIED;
+  return approvalText(approval, code);
+}
+
 /**
- * The `approval` each `toolRunner.execute(` call of the code states: the
+ * The `approval` each use of the runner's `execute` in the code states: the
  * `approval` of the `toolContext` object of its second argument, as written
  * (`'seam'`, `cond ? 'caller' : 'refuse'`), {@link UNSTATED} when it states
- * none, or {@link UNVERIFIED} when the call passes something this check
- * cannot read (a variable, a spread, a call that does not end, an approval
- * built by a template substitution). Only a literal `'refuse'` there needs no
- * allow-list entry: an `approval` anywhere else (in `args`, say) is not the
- * one the runner reads.
+ * none, or {@link UNVERIFIED} when the check cannot read it (a variable, a
+ * spread, a computed key, an optional or indirect call, a reference that is
+ * not called). Only a literal `'refuse'` there needs no allow-list entry: an
+ * `approval` anywhere else (in `args`, say) is not the one the runner reads.
+ * Throws a `SyntaxError` when the code does not parse.
  *
  * @param {string} code
  * @returns {string[]}
  */
 export function statedApprovals(code) {
+  const tree = parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
   const stated = [];
-  for (const match of code.matchAll(EXECUTE_CALL)) {
-    const args = argumentsAt(code, match.index + match[0].length - 1);
-    if (args === null) {
-      stated.push(UNVERIFIED);
-      continue;
-    }
-    const [, request] = topLevelParts(args);
-    if (request === undefined) {
-      stated.push(UNSTATED);
-      continue;
-    }
-    const toolContext = propertyOf(request, 'toolContext');
-    const approval =
-      toolContext === undefined || toolContext === UNVERIFIED
-        ? toolContext
-        : propertyOf(toolContext, 'approval');
-    if (approval === undefined) stated.push(UNSTATED);
-    else stated.push(substitutes(approval) ? UNVERIFIED : approval);
+  for (const { node, parent } of nodesOf(tree)) {
+    const member = executeMember(node);
+    if (!member) continue;
+    const called =
+      member === true &&
+      !node.optional &&
+      parent?.type === 'CallExpression' &&
+      parent.callee === node &&
+      !parent.optional;
+    stated.push({ at: node.start, approval: called ? approvalOfCall(parent, code) : UNVERIFIED });
   }
-  return stated;
+  return stated.sort((a, b) => a.at - b.at).map(s => s.approval);
 }
 
-async function approvalDeciders() {
+/**
+ * The approvals stated under `root`, outside `services/run/`, that are not
+ * `'refuse'`, counted per file and approval. Throws naming every file that
+ * does not parse.
+ *
+ * @param {string} [root]
+ * @returns {Promise<Map<string, number>>}
+ */
+export async function approvalDeciders(root = serverRoot) {
   const found = new Map();
-  for await (const file of jsFiles(serverRoot)) {
-    const rel = path.relative(serverRoot, file).split(path.sep).join('/');
+  const unparsed = [];
+  for await (const file of jsFiles(root)) {
+    const rel = path.relative(root, file).split(path.sep).join('/');
     if (rel.startsWith('services/run/')) continue;
-    for (const approval of statedApprovals(codeOf(await fs.readFile(file, 'utf8')))) {
+    let approvals;
+    try {
+      approvals = statedApprovals(await fs.readFile(file, 'utf8'));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      unparsed.push(`${rel}: ${error.message}`);
+      continue;
+    }
+    for (const approval of approvals) {
       if (approval === REFUSE) continue;
       const key = `${rel} ${approval}`;
       found.set(key, (found.get(key) || 0) + 1);
     }
+  }
+  if (unparsed.length > 0) {
+    throw new Error(
+      `files the approval check cannot parse:\n${unparsed.sort(byCodeUnit).join('\n')}`
+    );
   }
   return found;
 }
@@ -296,56 +232,72 @@ test('no toolRunner.execute( call outside server/services/run/ skips approval un
   assert.deepEqual(stale, [], 'listed calls that no longer exist');
 });
 
+test('a file that does not parse fails the check with its name', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'approval-deciders-'));
+  try {
+    await fs.mkdir(path.join(root, 'services/chat'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'services/chat/ok.js'),
+      "toolRunner.execute(x, { toolContext: { approval: 'seam' } });\n"
+    );
+    await fs.writeFile(path.join(root, 'services/chat/broken.js'), 'toolRunner.execute(x, {\n');
+    await assert.rejects(approvalDeciders(root), /services\/chat\/broken\.js/);
+    await fs.rm(path.join(root, 'services/chat/broken.js'));
+    assert.deepEqual([...(await approvalDeciders(root))], [["services/chat/ok.js 'seam'", 1]]);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('the check reads the approval a call states, and not a comment', () => {
   const call = approval =>
     `await toolRunner.execute(null, { toolId, toolDef, toolContext: { origin: 'job', ${approval} principal } });`;
-  assert.deepEqual(statedApprovals(codeOf(call("approval: 'caller',"))), ["'caller'"]);
-  assert.deepEqual(statedApprovals(codeOf(call("approval: 'seam',"))), ["'seam'"]);
-  assert.deepEqual(statedApprovals(codeOf(call("approval: 'refuse',"))), [REFUSE]);
-  assert.deepEqual(statedApprovals(codeOf(call(''))), [UNSTATED]);
+  assert.deepEqual(statedApprovals(call("approval: 'caller',")), ["'caller'"]);
+  assert.deepEqual(statedApprovals(call("approval: 'seam',")), ["'seam'"]);
+  assert.deepEqual(statedApprovals(call("approval: 'refuse',")), [REFUSE]);
+  assert.deepEqual(statedApprovals(call('approval: "refuse",')), [REFUSE]);
+  assert.deepEqual(statedApprovals(call('')), [UNSTATED]);
   assert.deepEqual(
     statedApprovals(
-      codeOf(
-        "this.toolRunner.execute(call, {\n  toolContext: {\n    approval: ok ? 'caller' : 'refuse',\n  }\n})"
-      )
+      "this.toolRunner.execute(call, {\n  toolContext: {\n    approval: ok ? 'caller' : 'refuse',\n  }\n})"
     ),
     ["ok ? 'caller' : 'refuse'"]
   );
   assert.deepEqual(
-    statedApprovals(codeOf('// toolRunner.execute(null, { approval: "caller" })')),
-    []
+    statedApprovals("deps.toolRunner.execute(x, { toolContext: { approval: 'seam' } })"),
+    ["'seam'"]
   );
-  assert.deepEqual(statedApprovals(codeOf("runner.run({ approval: 'caller' })")), []);
+  assert.deepEqual(statedApprovals('// toolRunner.execute(null, { approval: "caller" })'), []);
+  assert.deepEqual(statedApprovals("const s = 'toolRunner.execute(x, {})';"), []);
+  assert.deepEqual(statedApprovals("runner.run({ approval: 'caller' })"), []);
+  assert.deepEqual(statedApprovals('myToolRunner.execute(x, { toolContext: {} })'), []);
+  // Other members of the runner run no tool.
+  assert.deepEqual(statedApprovals('toolRunner.checkGrant(x, { toolContext: {} })'), []);
+  assert.deepEqual(statedApprovals("this.toolRunner['checkGrant'](x)"), []);
 });
 
 test('the check reads only toolContext.approval of the second argument', () => {
   // An `approval` in the tool's arguments is not the one the runner reads.
   assert.deepEqual(
     statedApprovals(
-      codeOf(
-        "toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: { approval: 'caller' } })"
-      )
+      "toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: { approval: 'caller' } })"
     ),
     ["'caller'"]
   );
   assert.deepEqual(
-    statedApprovals(
-      codeOf("toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: {} })")
-    ),
+    statedApprovals("toolRunner.execute(x, { args: { approval: 'refuse' }, toolContext: {} })"),
     [UNSTATED]
   );
   assert.deepEqual(
     statedApprovals(
-      codeOf("toolRunner.execute({ approval: 'refuse' }, { toolContext: { approval: 'seam' } })")
+      "toolRunner.execute({ approval: 'refuse' }, { toolContext: { approval: 'seam' } })"
     ),
     ["'seam'"]
   );
-  // A string holding a comma or a brace does not split the call.
+  // A string holding a comma or a brace changes nothing.
   assert.deepEqual(
     statedApprovals(
-      codeOf(
-        "toolRunner.execute(x, { toolId: 'a,}b', toolContext: { origin: '{,', approval: 'seam' } })"
-      )
+      "toolRunner.execute(x, { toolId: 'a,}b', toolContext: { origin: '{,', approval: 'seam' } })"
     ),
     ["'seam'"]
   );
@@ -354,43 +306,119 @@ test('the check reads only toolContext.approval of the second argument', () => {
     "toolRunner.execute(x, { ...base, toolContext: { approval: 'refuse' } })",
     "toolRunner.execute(x, { toolContext: { ...ctx, approval: 'refuse' } })",
     "toolRunner.execute(x, { toolContext: { approval: 'caller', approval: 'refuse' } })",
-    "toolRunner.execute(x, { toolContext: ctx, toolContext: { approval: 'refuse' } })"
+    "toolRunner.execute(x, { toolContext: { [k]: 'caller', approval: 'refuse' } })",
+    "toolRunner.execute(x, { toolContext: ctx, toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute(x, { 'toolContext': { 'approval': 'refuse' } })"
   ]) {
-    assert.deepEqual(statedApprovals(codeOf(call)), [REFUSE], call);
+    assert.deepEqual(statedApprovals(call), [REFUSE], call);
   }
-  // What the check cannot read is unverified, never refused: a spread after
-  // the key could override it.
+  assert.deepEqual(
+    statedApprovals(
+      "toolRunner.execute(x, { toolContext: { approval: 'refuse', approval: 'caller' } })"
+    ),
+    ["'caller'"]
+  );
+  // What the check cannot read is unverified, never refused: a spread, a
+  // computed key or an accessor after the key could override it.
   for (const call of [
     'toolRunner.execute(x, request)',
     "toolRunner.execute(x, { toolContext: ctx, args: { approval: 'refuse' } })",
     "toolRunner.execute(x, { toolContext: { approval: 'refuse', ...ctx } })",
     "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, ...rest })",
     "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, toolContext: ctx })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, [key]: ctx })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, ['toolContext']: ctx })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse', [key]: 'caller' } })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, get toolContext() { return c; } })",
+    "toolRunner.execute(x, { toolContext() { return { approval: 'refuse' }; } })",
+    "toolRunner.execute(x, { toolContext: { get approval() { return 'refuse'; } } })",
     'toolRunner.execute(x, { toolContext: { ...ctx } })',
-    'toolRunner.execute(x, { ...rest })'
+    'toolRunner.execute(x, { ...rest })',
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' } || ctx })",
+    "toolRunner.execute(...[x, { toolContext: { approval: 'caller' } }], { toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute(x, ...[{ toolContext: { approval: 'refuse' } }])",
+    "toolRunner.execute(...args, { toolContext: { approval: 'refuse' } })"
   ]) {
-    assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
+    assert.deepEqual(statedApprovals(call), [UNVERIFIED], call);
   }
-  assert.deepEqual(statedApprovals(codeOf('toolRunner.execute(x)')), [UNSTATED]);
+  assert.deepEqual(statedApprovals('toolRunner.execute(x)'), [UNSTATED]);
+  assert.deepEqual(statedApprovals('toolRunner.execute(x, {})'), [UNSTATED]);
+  // An approval that is no string literal is read as written: never 'refuse'.
+  assert.deepEqual(
+    statedApprovals('toolRunner.execute(x, { toolContext: { approval: `${a}` } })'),
+    ['`${a}`']
+  );
+  assert.deepEqual(statedApprovals('toolRunner.execute(x, { toolContext: { approval } })'), [
+    'approval'
+  ]);
 });
 
-test('the check finds the end of a call past strings and comments', () => {
+test('a use of execute that is not plainly called is unverified', () => {
+  for (const call of [
+    "toolRunner.execute?.(x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner?.execute(x, { toolContext: { approval: 'refuse' } })",
+    "this.toolRunner?.execute(x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner[name](x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner[`execute`](x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute.call(toolRunner, x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner.execute.apply(toolRunner, [x, { toolContext: { approval: 'refuse' } }])",
+    'const run = toolRunner.execute.bind(toolRunner);',
+    'const run = toolRunner.execute;',
+    'calls.map(toolRunner.execute);',
+    "(0, toolRunner.execute)(x, { toolContext: { approval: 'refuse' } })",
+    'toolRunner.execute`x`',
+    "new toolRunner.execute(x, { toolContext: { approval: 'refuse' } })"
+  ]) {
+    assert.deepEqual(statedApprovals(call), [UNVERIFIED], call);
+  }
+  // A computed 'execute' is the same member as `.execute`.
+  assert.deepEqual(
+    statedApprovals("toolRunner['execute'](x, { toolContext: { approval: 'caller' } })"),
+    ["'caller'"]
+  );
+  assert.deepEqual(
+    statedApprovals("this['toolRunner'].execute(x, { toolContext: { approval: 'seam' } })"),
+    ["'seam'"]
+  );
+  // A comment between the runner and its member does not hide the call.
+  assert.deepEqual(
+    statedApprovals("toolRunner/* c */.execute(x, { toolContext: { approval: 'caller' } })"),
+    ["'caller'"]
+  );
+  assert.deepEqual(
+    statedApprovals("toolRunner // c\n  .execute(x, { toolContext: { approval: 'caller' } })"),
+    ["'caller'"]
+  );
+});
+
+test('strings, comments, regular expressions and divisions neither end nor hide a call', () => {
   // A parenthesis or brace in a string does not end the call: the spread after
   // the explicit toolContext could override it, so the call is unverified.
   assert.deepEqual(
     statedApprovals(
-      codeOf(
-        "toolRunner.execute(call, { toolId, toolDef, args, toolContext: { approval: 'refuse' }, note: '})', ...{ toolContext: { approval: 'caller' } } })"
-      )
+      "toolRunner.execute(call, { toolId, toolDef, args, toolContext: { approval: 'refuse' }, note: '})', ...{ toolContext: { approval: 'caller' } } })"
     ),
     [UNVERIFIED]
   );
-  for (const note of ['"})"', '`})`', "'\\')'"]) {
+  for (const note of ['"})"', '`})`', "'\\')'", '/\\}\\)/', '`${"})"}`']) {
     const call = `toolRunner.execute(x, { toolContext: { approval: 'refuse' }, note: ${note}, ...rest })`;
-    assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
+    assert.deepEqual(statedApprovals(call), [UNVERIFIED], call);
   }
-  // A string or comment holding a parenthesis in a harmless place still reads the value.
+  // A division is no regular expression, a regular expression no comment.
   for (const call of [
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: {}/1, ...{ toolContext: { approval: 'caller' } }, j: 1/1 })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: a++ /1, ...{ toolContext: { approval: 'caller' } }, j: 1/1 })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: (a)/1, ...{ toolContext: { approval: 'caller' } }, j: 1/1 })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: a.in / 2, ...{ toolContext: { approval: 'caller' } }, j: 1 / 1 })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: /\\/*/, /* , */ ...rest })",
+    "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: /[/]/, ...rest })"
+  ]) {
+    assert.deepEqual(statedApprovals(call), [UNVERIFIED], call);
+  }
+  for (const code of [
+    "toolRunner.execute(x, { k: a.in / 2 / b, toolContext: { approval: 'caller' } })",
+    "if (a) {}\n/\\/*/.test(s);\ntoolRunner.execute(x, { toolContext: { approval: 'caller' } });\n// */",
+    "if (a) /\\/*/.test(s);\ntoolRunner.execute(x, { toolContext: { approval: 'caller' } });\n// */",
     "toolRunner.execute(x, { toolId: '(', toolContext: { origin: ')', approval: 'caller' } })",
     "toolRunner.execute(x, { toolId: `)`, toolContext: { approval: 'caller' } })",
     "toolRunner.execute(x, { toolId: `a-${f(')')}`, toolContext: { approval: 'caller' } })",
@@ -398,22 +426,33 @@ test('the check finds the end of a call past strings and comments', () => {
     "toolRunner.execute(x, { /* ) */ toolContext: { approval: 'caller' } // )\n })",
     "toolRunner.execute(x, { url: 'http://a', toolContext: { approval: 'caller' } })"
   ]) {
-    assert.deepEqual(statedApprovals(codeOf(call)), ["'caller'"], call);
+    assert.deepEqual(statedApprovals(code), ["'caller'"], code);
   }
-  // A call that does not end in the code is unverified, never refused.
-  for (const call of [
+  // A regular expression that looks like a comment opener hides no spread:
+  // the spread after it is read.
+  assert.deepEqual(
+    statedApprovals(
+      "toolRunner.execute(x, { toolContext: { approval: 'refuse' }, k: /\\/*/ // */\n, ...{ toolContext: { approval: 'caller' } } })"
+    ),
+    [UNVERIFIED]
+  );
+  // A call inside a comment or a string is no call; a commented-out spread is no spread.
+  assert.deepEqual(
+    statedApprovals(
+      "toolRunner.execute(x, { toolContext: { approval: 'refuse' } /* , ...rest */ })"
+    ),
+    [REFUSE]
+  );
+  assert.deepEqual(
+    statedApprovals("const t = `${'toolRunner.execute(x, {})'}`; /* toolRunner.execute(y) */"),
+    []
+  );
+  // Code that does not parse is no answer.
+  for (const code of [
     "toolRunner.execute(x, { toolContext: { approval: 'refuse' } }",
     "toolRunner.execute(x, { toolContext: { approval: 'refuse' } }, ')",
     "toolRunner.execute(x, { toolContext: { approval: 'refuse' } }, `${a})`"
   ]) {
-    assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
-  }
-  // A toolContext that is no single object literal, or an approval built by a
-  // template substitution, is unverified.
-  for (const call of [
-    "toolRunner.execute(x, { toolContext: { approval: 'refuse' } || ctx })",
-    'toolRunner.execute(x, { toolContext: { approval: `${a}` } })'
-  ]) {
-    assert.deepEqual(statedApprovals(codeOf(call)), [UNVERIFIED], call);
+    assert.throws(() => statedApprovals(code), SyntaxError, code);
   }
 });
