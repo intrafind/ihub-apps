@@ -9,8 +9,10 @@
  * and another process claimed the next epoch. Nothing tells the old holder.
  * When it continues, every chokepoint it reaches asks the store whether its
  * epoch is still the highest one ({@link assertHolder}); when it is not, the
- * holder aborts with the cause `lease_lost` and writes nothing more outside
- * its own epoch document.
+ * holder aborts with the cause `lease_lost` and writes nothing more into the
+ * job's records (its own epoch stays `running`; the higher one supersedes
+ * it). Its journal records after the takeover are late
+ * ({@link dropLateRecords}), and its end leaves the run's summary alone.
  *
  * The chokepoints (`assertHolder` "at"):
  *
@@ -22,7 +24,13 @@
  * | `settleUserTurn` | the chat lock section that stores the question (`chatMaterializer.js`) |
  * | `materializeAssistantTurn` | the chat lock section that stores the answer, before the answer claim |
  * | `transition` | a job transition of the holder that gives back or moves its place (`RunExecutor`) |
+ * | `runEnd` | before the run's end is written to the ledger (`ChatHost`): a stale holder leaves the run's summary alone |
  * | `heartbeat` | every heartbeat (a holder that continues learns it at once) |
+ *
+ * The check fails closed: when the listing cannot be read (a storage error),
+ * it is read again a few times; when it still cannot be read, the check throws
+ * {@link HolderUnknownError} and the holder starts nothing. Only the
+ * `heartbeat` passes then: it starts nothing itself.
  *
  * The order at a tool is fixed: the call is flushed to the ledger with its
  * epoch, then `assertHolder`, then the tool runs. What the check cannot
@@ -46,6 +54,7 @@
  * @module services/run/jobs/fencing
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import logger from '../../../utils/logger.js';
 import { recordRunJobEvent } from '../../../telemetry/metrics.js';
@@ -60,8 +69,15 @@ export const FENCE_POINTS = Object.freeze([
   'settleUserTurn',
   'materializeAssistantTurn',
   'transition',
+  'runEnd',
   'heartbeat'
 ]);
+
+/** How often a check reads the listing before it gives up (a storage failure). */
+export const HOLD_READ_ATTEMPTS = 3;
+
+/** The pause before the first read again; it doubles with every read. */
+export const HOLD_READ_RETRY_MS = 100;
 
 /** The code a holder that was taken over aborts with (`RunAbort`, `abortCause('lease_lost')`). */
 export const LEASE_LOST = 'LEASE_LOST';
@@ -79,6 +95,28 @@ export class LeaseLostError extends Error {
     this.epoch = epoch;
     this.highest = highest;
     this.point = point ?? null;
+  }
+}
+
+/** The code of a {@link HolderUnknownError}. */
+export const HOLDER_UNKNOWN = 'HOLDER_UNKNOWN';
+
+/**
+ * Whether this process still holds a run could not be read (the listing of
+ * `run-claims` failed, also after reading it again). Not a lease loss: the
+ * holder may still hold the run, so it is not told that another process
+ * continues it; it only starts nothing on an unknown hold (the error fails
+ * the step it was thrown at).
+ */
+export class HolderUnknownError extends Error {
+  constructor({ runId, epoch, point, cause }) {
+    super('Whether this server process still holds the run could not be read');
+    this.name = 'HolderUnknownError';
+    this.code = HOLDER_UNKNOWN;
+    this.runId = runId;
+    this.epoch = epoch;
+    this.point = point ?? null;
+    this.cause = cause;
   }
 }
 
@@ -119,8 +157,18 @@ export class Hold {
    * @param {(error: LeaseLostError) => void} [params.onLost] - Told once when a check fails
    * @param {(point: string, info: Object) => (void|Promise<void>)} [params.pause] - Tests stall
    *   a holder at `<point>.afterAssert` and at `answer.beforeClaim` / `answer.beforeWrite`
+   * @param {number} [params.retryMs] - The pause before a failed listing is read again
    */
-  constructor({ runId, epoch, store, kind = null, ownerId = null, onLost, pause }) {
+  constructor({
+    runId,
+    epoch,
+    store,
+    kind = null,
+    ownerId = null,
+    onLost,
+    pause,
+    retryMs = HOLD_READ_RETRY_MS
+  }) {
     this.runId = runId;
     this.epoch = epoch;
     this.store = store;
@@ -128,6 +176,7 @@ export class Hold {
     this.ownerId = ownerId;
     this._onLost = typeof onLost === 'function' ? onLost : null;
     this._pause = typeof pause === 'function' ? pause : null;
+    this._retryMs = Number.isFinite(retryMs) && retryMs >= 0 ? retryMs : HOLD_READ_RETRY_MS;
     /** The error of the first failed check; every later check throws it. */
     this.lost = null;
     /** Set once the run returned: nothing of it runs any more, checks pass. */
@@ -145,30 +194,52 @@ export class Hold {
 
   /**
    * Check that this holder still holds its job (see the table of the module).
-   * A storage failure of the listing is logged and passes: the takeover needs
-   * the same storage, and a run is not failed for a read that failed.
+   *
+   * Fails closed: a listing that cannot be read is read again
+   * ({@link HOLD_READ_ATTEMPTS} times in all); one that still fails throws
+   * {@link HolderUnknownError}, except at the `heartbeat`, which starts
+   * nothing and passes with a warning.
    *
    * @param {string} point - One of {@link FENCE_POINTS}
    * @returns {Promise<void>}
-   * @throws {LeaseLostError}
+   * @throws {LeaseLostError} When a higher epoch exists
+   * @throws {HolderUnknownError} When the listing could not be read
    */
   async check(point) {
     if (this.lost) throw this.lost;
     if (this.ended) return;
-    try {
-      await assertHolder(this.store, this.runId, this.epoch, { point });
-    } catch (error) {
-      if (!isLeaseLost(error)) {
-        logger.warn('Whether this process still holds a run could not be read; it goes on', {
-          component: COMPONENT,
-          runId: this.runId,
-          point,
-          error: error.code || error.message
-        });
-        return;
+    let failure = null;
+    for (let attempt = 1; attempt <= HOLD_READ_ATTEMPTS; attempt += 1) {
+      try {
+        await assertHolder(this.store, this.runId, this.epoch, { point });
+        failure = null;
+        break;
+      } catch (error) {
+        if (isLeaseLost(error)) {
+          this._lose(error);
+          throw error;
+        }
+        failure = error;
+        if (point === 'heartbeat' || attempt === HOLD_READ_ATTEMPTS) break;
+        await delay(this._retryMs * 2 ** (attempt - 1));
       }
-      this._lose(error);
-      throw error;
+    }
+    if (failure) {
+      logger.warn('Whether this process still holds a run could not be read', {
+        component: COMPONENT,
+        runId: this.runId,
+        point,
+        error: failure.code || failure.message,
+        // The heartbeat starts nothing and goes on; every other point stops.
+        stops: point !== 'heartbeat'
+      });
+      if (point === 'heartbeat') return;
+      throw new HolderUnknownError({
+        runId: this.runId,
+        epoch: this.epoch,
+        point,
+        cause: failure
+      });
     }
     this.lastPassed = point;
     await this.stall(`${point}.afterAssert`);
@@ -244,8 +315,10 @@ export function currentEpoch() {
  * its epoch, written right after the highest sequence number it read. A
  * record of a lower epoch at or after that position was written after the
  * takeover by the old holder, which no longer holds the run: resume ignores
- * it (and the evidence lists it as late). A record without an epoch (written
- * outside a job) is kept.
+ * it (and the evidence lists it as late). A holder that found no journal on
+ * disk (the old holder had flushed nothing yet) starts the run afresh: its
+ * `run/start` with its epoch marks the position the same way. A record
+ * without an epoch (written outside a job) is kept.
  *
  * @param {Object[]} events - The journal, by ascending `seq`
  * @returns {{events: Object[], late: Object[]}}
@@ -253,7 +326,11 @@ export function currentEpoch() {
 export function dropLateRecords(events) {
   const list = Array.isArray(events) ? events : [];
   const markers = list
-    .filter(event => event?.type === RUN_LOG_EVENTS.RUN_RESUMED && Number.isInteger(event.epoch))
+    .filter(
+      event =>
+        (event?.type === RUN_LOG_EVENTS.RUN_RESUMED || event?.type === RUN_LOG_EVENTS.RUN_START) &&
+        Number.isInteger(event.epoch)
+    )
     .map(event => ({ epoch: event.epoch, seq: event.seq }));
   if (markers.length === 0) return { events: list, late: [] };
   const kept = [];

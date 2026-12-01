@@ -439,7 +439,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
 - `ihub.run_job.queued.duration` - how long a run waited in the queue before a process claimed it
-  (from its admission, or from its wake after an approval), by `run.kind`
+  (from its admission, from its wake after an approval, or from when it was put back at a shutdown
+  or by the sweep; its earlier run time is not counted), by `run.kind`
 - `ihub.run_job.stuck` - gauge: running runs of other processes whose sign of life stood still for
   `takeoverMs` at the last sweep of this process (they are taken over); above 0 for longer than a
   sweep means takeovers fail

@@ -58,6 +58,9 @@ import { JOB_INTEGRITY, JobIntegrityError, getJobSeal } from './jobSeal.js';
 
 const COMPONENT = 'JobStore';
 
+/** The abort code of a holder that was taken over (`fencing.js`): never the end of a run. */
+const LEASE_LOST_CODE = 'LEASE_LOST';
+
 /** Where job heads live. */
 export const RUN_JOBS_NAMESPACE = RUNTIME_NAMESPACES.runJobs;
 
@@ -739,23 +742,19 @@ export class JobStore {
     }
     // A higher epoch: somebody claimed after this one; the reader takes theirs.
     if ((await this.highestEpoch(runId)) > epoch) return { ok: false, code: REFUSALS.SUPERSEDED };
-    // The epoch claimed over ended in between (its holder was only stalled).
+    // The epoch claimed over ended, or started to wait, in between (its
+    // holder was only stalled, and wrote before it learnt of this claim).
     if (plan.previous && !isFinalState(plan.previous.state)) {
       const before = await this.documents.get(
         RUN_CLAIMS_NAMESPACE,
         epochKey(runId, plan.previous.epoch)
       );
-      const ended = before?.data;
-      if (
-        ended &&
-        isFinalState(ended.state) &&
-        this._epochValid(runId, plan.previous.epoch, ended)
-      ) {
+      const meanwhile = this._meanwhile(runId, plan.previous, before?.data);
+      if (meanwhile) {
         try {
           await this._write(handle, {
             ...record,
-            state: ended.state,
-            endState: ended.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() },
+            ...meanwhile.copy,
             heartbeatSeq: record.heartbeatSeq + 1,
             heartbeatAt: this._nowIso()
           });
@@ -763,10 +762,46 @@ export class JobStore {
           if (error instanceof JobGoneError) return { ok: false, code: REFUSALS.HEAD_MISSING };
           throw error;
         }
-        return { ok: false, code: REFUSALS.ENDED_MEANWHILE };
+        return { ok: false, code: meanwhile.code };
       }
     }
     return { ok: true, handle };
+  }
+
+  /**
+   * What a claim copies from the epoch it was planned over when that epoch
+   * changed after the plan: its end (`ENDED_MEANWHILE`), or, for an epoch
+   * that was running, its wait (`WAITING_MEANWHILE`). Null when nothing is to
+   * be copied. An end with the code `LEASE_LOST` is not an end of the run (a
+   * holder that was taken over never writes one; an older one may have) and
+   * is not copied.
+   *
+   * @private
+   */
+  _meanwhile(runId, previous, doc) {
+    if (!doc || !this._epochValid(runId, previous.epoch, doc)) return null;
+    if (isFinalState(doc.state)) {
+      if (doc.endState?.code === LEASE_LOST_CODE) return null;
+      return {
+        code: REFUSALS.ENDED_MEANWHILE,
+        copy: {
+          state: doc.state,
+          endState: doc.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() }
+        }
+      };
+    }
+    if (previous.state === 'running' && doc.state === 'waiting') {
+      return {
+        code: REFUSALS.WAITING_MEANWHILE,
+        copy: {
+          state: 'waiting',
+          waitingOn: doc.waitingOn ?? null,
+          needs: doc.needs ?? null,
+          endState: null
+        }
+      };
+    }
+    return null;
   }
 
   /**

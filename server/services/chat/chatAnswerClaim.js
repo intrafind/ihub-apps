@@ -11,7 +11,10 @@
  * the chat lock (an advisory lock a stalled writer can outlive):
  *
  * 1. The holder flushes the run's journal, so the answer is on disk with the
- *    holder's epoch.
+ *    holder's epoch: the `run/end` of a completed run carries the answer as
+ *    the chat stores it (`answer`: every step's text with its citation
+ *    markers, the sources and the structured output; {@link answerRecordOf}),
+ *    beside its basis and provenance (`ChatHost`).
  * 2. It passes `assertHolder` (`materializeAssistantTurn`). A holder that was
  *    taken over stops here and writes nothing.
  * 3. It creates the answer claim `<runId>__answer` create-only, naming the
@@ -19,6 +22,10 @@
  *    Losing the create means the answer is decided; the loser reads the claim.
  * 4. The chat gets the content of the claimed record, under a message id
  *    derived from the run id, and only when the run has no answer stored yet.
+ *    A writer that did not produce the answer stores the text, sources,
+ *    structured output, basis and provenance of the record; pictures the
+ *    model generated, and the activity, are stored only by the holder that
+ *    recorded them.
  *
  * So every writer of a run's answer writes the same content: the creator, a
  * later holder that completes the materialisation after a restart or a
@@ -35,8 +42,10 @@
  */
 import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { insertSupportMarkers } from '../../../shared/sources/index.js';
+import { boundStoredSources } from './chatSources.js';
 import { currentHold, isLeaseLost } from '../run/jobs/fencing.js';
-import { finalAnswerRecord } from '../run/jobs/resume.js';
+import { answerOfRecord, finalAnswerRecord } from '../run/jobs/resume.js';
 import defaultRunLog from '../loop/RunLog.js';
 
 const COMPONENT = 'chatAnswerClaim';
@@ -46,29 +55,74 @@ export function answerMessageIdOf(runId) {
   return `${runId}-answer`;
 }
 
-/** The content of the ledger record an answer claim names, or null. */
-async function claimedContent(runLog, runId, claim) {
+/**
+ * The answer of the ledger record an answer claim names, or null: its
+ * `run/end` with the answer the chat stores, or (a journal written before the
+ * end carried it) its last model answer with the sources of its end.
+ */
+async function claimedAnswer(runLog, runId, claim) {
   if (!Number.isInteger(claim?.recordSeq)) return null;
   const events = await runLog.readEvents(runId, { afterSeq: claim.recordSeq - 1 });
-  const record = events.find(
-    event =>
-      event.seq === claim.recordSeq &&
-      event.type === RUN_LOG_EVENTS.MESSAGE_ASSISTANT &&
-      (Number.isInteger(event.epoch) ? event.epoch : null) === (claim.recordEpoch ?? null)
+  const epochOf = event => (Number.isInteger(event?.epoch) ? event.epoch : null);
+  const at = events.findIndex(
+    event => event.seq === claim.recordSeq && epochOf(event) === (claim.recordEpoch ?? null)
   );
-  if (!record) return null;
+  if (at === -1) return null;
+  const record = events[at];
+  const end = events
+    .slice(at + 1)
+    .find(event => event.type === RUN_LOG_EVENTS.RUN_END && epochOf(event) === epochOf(record));
+  return answerOfRecord(record, end || null);
+}
+
+/**
+ * What the `run/end` of a completed job run carries as its answer (`answer`),
+ * from the turn's summary: the text as the chat stores it (the citation
+ * markers of the sources' supports placed, as `chatMaterializer` places
+ * them), the stored sources and the structured output. A writer that stores
+ * the answer from this record stores the same message as the holder that
+ * produced it.
+ *
+ * @param {Object} summary - The turn's summary (`ChatHost._finishTurn`)
+ * @returns {{content: string, sources?: Object, output?: *}}
+ */
+export function answerRecordOf(summary) {
+  const text = typeof summary?.content === 'string' ? summary.content : '';
+  const sources = boundStoredSources(summary?.sources);
+  const content =
+    sources && Array.isArray(summary?.sources?.supports)
+      ? insertSupportMarkers(text, summary.sources.supports)
+      : text;
+  const structured = summary?.structuredOutput;
   return {
-    content: typeof record.data?.content === 'string' ? record.data.content : '',
-    finishReason: record.data?.finishReason ?? null
+    content,
+    ...(sources ? { sources } : {}),
+    ...(structured?.valid === true && structured.value !== undefined
+      ? { output: structured.value }
+      : {})
   };
 }
 
-/** The answer the chat gets from a claimed record. */
-function summaryOfRecord(record, summary) {
+/**
+ * The answer the chat gets from a claimed record (`answerOfRecord`): its
+ * text, sources and provenance, as the holder that wrote it stored them.
+ *
+ * @param {Object} record - From `answerOfRecord` / `finalAnswerRecord`
+ * @param {Object} [summary] - What the caller would store (its resume marker is kept)
+ * @returns {Object}
+ */
+export function summaryOfAnswer(record, summary) {
   return {
     status: 'completed',
     content: record.content,
     finishReason: record.finishReason || 'stop',
+    knowledgeSources: Array.isArray(record.knowledgeSources) ? record.knowledgeSources : [],
+    ...(Array.isArray(record.answerBasis) ? { answerBasis: record.answerBasis } : {}),
+    ...(record.provenance ? { provenance: record.provenance } : {}),
+    ...(record.sources ? { sources: record.sources } : {}),
+    ...(record.output === undefined
+      ? {}
+      : { structuredOutput: { valid: true, value: record.output } }),
     ...(summary?.resumedAfterRestart ? { resumedAfterRestart: summary.resumedAfterRestart } : {})
   };
 }
@@ -140,7 +194,7 @@ export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
   let named = null;
   if (claim && ledger) {
     try {
-      named = await claimedContent(runLog, runId, claim);
+      named = await claimedAnswer(runLog, runId, claim);
     } catch (error) {
       logger.warn('The claimed answer of a run could not be read', {
         component: COMPONENT,
@@ -149,7 +203,7 @@ export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
       });
     }
   }
-  if (named) return { write: true, summary: summaryOfRecord(named, summary), claimed: true };
+  if (named) return { write: true, summary: summaryOfAnswer(named, summary), claimed: true };
   // The claim names no record that can be read: its creator stores its own.
   if (!result.won) return { write: false };
   return { write: true, summary, claimed: true };

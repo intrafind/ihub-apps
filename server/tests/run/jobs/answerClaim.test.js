@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../../../storage/providers/filesystem/index.js';
 import { ChatRepository } from '../../../services/chat/ChatRepository.js';
 import { settleAssistantTurn, settleUserTurn } from '../../../services/chat/chatMaterializer.js';
-import { answerMessageIdOf } from '../../../services/chat/chatAnswerClaim.js';
+import { answerMessageIdOf, answerRecordOf } from '../../../services/chat/chatAnswerClaim.js';
 import { JobStore } from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
 import { Hold, runWithHold } from '../../../services/run/jobs/fencing.js';
@@ -283,6 +283,94 @@ describe('the answer claim', () => {
       assert.equal(after.length, 1);
       assert.equal(after[0].content, ANSWER);
       assert.deepEqual(after, before);
+    });
+  });
+
+  it('a multi-step answer (text, a tool, text) is stored the same whoever writes it: the end record carries it', async () => {
+    const FULL = 'Let me look that up.Here is X [1]';
+    const multiStep = runId => {
+      const at = new Date().toISOString();
+      const record = (seq, type, data) => ({ seq, ts: at, runId, type, data, epoch: 1 });
+      return [
+        record(1, RUN_LOG_EVENTS.RUN_START, {}),
+        record(2, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, {
+          step: 0,
+          content: 'Let me look that up.',
+          toolCalls: [{ id: 'c1', name: 'search', arguments: '{}' }],
+          finishReason: 'tool_calls'
+        }),
+        record(3, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, {
+          step: 1,
+          content: 'Here is X [1]',
+          toolCalls: [],
+          finishReason: 'stop'
+        }),
+        // The end carries the answer as the chat stores it (`ChatHost`).
+        record(4, RUN_LOG_EVENTS.RUN_END, {
+          status: 'completed',
+          finishReason: 'stop',
+          knowledgeSources: ['src-1'],
+          answerBasis: summary.answerBasis,
+          answer: answerRecordOf(summary)
+        })
+      ];
+    };
+    const summary = {
+      status: 'completed',
+      content: FULL,
+      finishReason: 'stop',
+      knowledgeSources: ['src-1'],
+      sources: { items: [], queries: ['what is x'] },
+      answerBasis: [{ kind: 'web' }],
+      structuredOutput: { valid: true, value: { x: 1 } }
+    };
+    const comparable = message => ({
+      content: message.content,
+      sources: message.sources ?? null,
+      output: message.output ?? null,
+      answerBasis: message.answerBasis ?? null,
+      finishReason: message.finishReason
+    });
+    // The holder that produced the answer stores it itself.
+    let own;
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      await answer(holdOf(store, runId, 1), {
+        repository,
+        chatId,
+        runId,
+        runLog: ledgerOf(multiStep(runId)),
+        summary
+      });
+      [own] = await assistantMessagesOf(repository, chatId);
+      assert.equal((await store.readAnswerClaim(runId)).recordSeq, 4, 'the end record is named');
+      assert.deepEqual(own.sources, { items: [], queries: ['what is x'] });
+      assert.deepEqual(own.output, { x: 1 });
+    });
+    // It won the claim and stood still; the new holder stores the answer first.
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      const runLog = ledgerOf(multiStep(runId));
+      const stall = stalledWriter({ at: 'answer.beforeWrite' });
+      const old = holdOf(store, runId, 1, stall.pause);
+      const late = answer(old, { repository, chatId, runId, runLog, summary });
+      await stall.reached;
+      await takeOver(store, runId);
+      await answer(holdOf(store, runId, 2), {
+        repository,
+        chatId,
+        runId,
+        runLog,
+        summary: { status: 'error', content: '', errorInfo: { code: 'RUN_INTERRUPTED' } }
+      });
+      const [stored] = await assistantMessagesOf(repository, chatId);
+      assert.equal(stored.content, FULL, "every step's text, not only the last");
+      assert.deepEqual(comparable(stored), comparable(own));
+      stall.release();
+      assert.equal((await late).skipped, true);
+      const after = await assistantMessagesOf(repository, chatId);
+      assert.equal(after.length, 1);
+      assert.deepEqual(comparable(after[0]), comparable(own));
     });
   });
 

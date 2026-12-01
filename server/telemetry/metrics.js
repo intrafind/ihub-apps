@@ -1401,7 +1401,7 @@ function initializeOperationsInstruments(meter) {
   });
   runJobQueuedHistogram = meter.createHistogram('ihub.run_job.queued.duration', {
     description:
-      'How long a run waited in the queue before a process claimed it (from its admission or its wake)',
+      'How long a run waited in the queue before a process claimed it (from its admission, its wake, or when it was put back)',
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });

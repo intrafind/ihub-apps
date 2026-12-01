@@ -8,8 +8,13 @@
  *
  * - The order at a tool that may change something: the call is on disk with
  *   its epoch, then the holder is checked, then the tool runs.
- * - Stall before the flush: the holder was taken over meanwhile; it flushes,
- *   fails the check and runs nothing (the counter stays 0).
+ * - Stall before the flush (the model returned a write call, the pause comes
+ *   before the ledger write): the new holder, another process, asks the model
+ *   again and runs its call; the old holder flushes, fails the check and
+ *   aborts; the counter is 1, and the old holder's late records are left out
+ *   of the journal a further resume reads.
+ * - Takeover between the flush and the check: the holder runs nothing (the
+ *   counter stays 0); the new holder finds the call without a result.
  * - Stall between the check and the tool (longer than the takeover): the
  *   tool runs once, late (the counter is 1). The journal the new holder
  *   resumes from holds the call without a result, and the old holder's late
@@ -58,12 +63,16 @@ const nextRunId = () => {
   return `chat-00000000-0000-4000-8000-${String(runs).padStart(12, '0')}`;
 };
 
-async function ledger(t) {
-  const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fenced-loop-'));
-  t.after(() => fs.rm(baseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+async function ledger(t, { baseDir: given } = {}) {
+  const baseDir = given || (await fs.mkdtemp(path.join(os.tmpdir(), 'fenced-loop-')));
+  if (!given) {
+    t.after(() => fs.rm(baseDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+  }
   const logs = new FilesystemAppendLog({ baseDir, flushIntervalMs: 60_000 });
   t.after(() => logs.stop());
-  const runLog = new RunLog({ forceEnabled: true, store: new RunLedgerStore({ logs }) });
+  // A process-wide lock is enough here: the two holders of a case never take it at once.
+  const locks = { withLock: async (_name, fn) => fn() };
+  const runLog = new RunLog({ forceEnabled: true, store: new RunLedgerStore({ logs, locks }) });
   t.after(() => runLog.stop());
   const onDisk = async runId => {
     try {
@@ -77,7 +86,7 @@ async function ledger(t) {
       throw error;
     }
   };
-  return { runLog, onDisk };
+  return { runLog, onDisk, baseDir };
 }
 
 function textTurn(content) {
@@ -183,7 +192,7 @@ test('a write tool: the call is on disk with its epoch, then the holder is check
   );
 });
 
-test('stall before the flush: taken over meanwhile, the holder flushes, fails the check and runs nothing; the new holder stops at the unknown outcome', async t => {
+test('takeover between the flush and the check: the holder fails the check and runs nothing; the new holder stops at the unknown outcome', async t => {
   const { runLog, onDisk } = await ledger(t);
   const runId = nextRunId();
   const store = storeOf(1);
@@ -214,6 +223,100 @@ test('stall before the flush: taken over meanwhile, the holder flushes, fails th
   // The new holder resumes from the journal the old one flushed: the call has
   // no result and may have changed something, so it is not run.
   assert.ok(callWithoutResult(await onDisk(runId)));
+});
+
+test('stall before the flush: the new holder asks the model again and runs its call; the old holder flushes, fails the check and aborts; counter 1', async t => {
+  // Two processes on one journal: the old holder (A) and the new one (B).
+  const a = await ledger(t);
+  const b = await ledger(t, { baseDir: a.baseDir });
+  const runId = nextRunId();
+  const store = storeOf(1);
+  const writes = [];
+  const holdA = new Hold({ runId, epoch: 1, store });
+  const holdB = new Hold({ runId, epoch: 2, store });
+  // A started the run, and its start is on disk.
+  await runWithHold(holdA, () =>
+    a.runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    })
+  );
+  await a.runLog.flushRun(runId);
+  // A stands still before it writes the call the model returned.
+  let releaseA;
+  let reachedA;
+  const stalled = new Promise(resolve => (reachedA = resolve));
+  const flushA = a.runLog.flushRun.bind(a.runLog);
+  a.runLog.flushRun = async id => {
+    if (releaseA === undefined) {
+      const gate = new Promise(resolve => (releaseA = resolve));
+      reachedA();
+      await gate;
+    }
+    return flushA(id);
+  };
+  const loopA = loopWith([toolTurn({ key: 'k' }), textTurn('never')], { runLog: a.runLog });
+  const runningA = runWithHold(holdA, () =>
+    loopA.loop.run({
+      runId,
+      kind: 'chat',
+      model: MODELS.openai,
+      messages: baseMessages,
+      tools: [WRITE_TOOL],
+      executeTool: async () => {
+        writes.push(1);
+        return { written: true };
+      }
+    })
+  );
+  await stalled;
+  assert.equal(
+    ofType(await a.onDisk(runId), RUN_LOG_EVENTS.TOOL_CALL).length,
+    0,
+    'the call is not on disk yet'
+  );
+  // B takes the run over: it continues from what is on disk, asks the model
+  // again and runs the call.
+  store.state.highest = 2;
+  const adopted = await runWithHold(holdB, () =>
+    b.runLog.resumeAfterRestart(runId, { attempt: 2, reason: 'takeover' })
+  );
+  assert.ok(adopted, 'B continues the journal');
+  const loopB = loopWith([toolTurn({ key: 'k' }), textTurn('Done.')], { runLog: b.runLog });
+  const resultB = await runWithHold(holdB, () =>
+    loopB.loop.run({
+      runId,
+      kind: 'chat',
+      model: MODELS.openai,
+      messages: baseMessages,
+      tools: [WRITE_TOOL],
+      executeTool: async () => {
+        writes.push(2);
+        return { written: true };
+      }
+    })
+  );
+  assert.equal(resultB.status, 'completed');
+  assert.deepEqual(writes, [2], 'the new holder ran its call');
+  // A continues: it flushes its call, fails the check and runs nothing.
+  releaseA();
+  const resultA = await runningA;
+  assert.equal(resultA.status, 'aborted');
+  assert.ok(holdA.lost, 'A knows it was taken over');
+  assert.deepEqual(writes, [2], 'the counter is 1');
+  assert.equal(loopA.requests.length, 1, 'A asked the model nothing further');
+  // A's call is on disk, late: a further resume leaves it out and finds B's
+  // call with its result.
+  await b.runLog.flushRun(runId);
+  const all = await a.onDisk(runId);
+  const lateCall = all.find(event => event.type === RUN_LOG_EVENTS.TOOL_CALL && event.epoch === 1);
+  assert.ok(lateCall, 'the old holder flushed its call');
+  const { events: kept, late } = dropLateRecords([...all].sort((x, y) => x.seq - y.seq));
+  assert.ok(late.includes(lateCall), 'the late call is left out');
+  assert.equal(ofType(kept, RUN_LOG_EVENTS.TOOL_CALL).filter(event => event.epoch === 1).length, 0);
+  assert.equal(callWithoutResult(kept), false, "B's call has its result");
+  assert.equal(ofType(kept, RUN_LOG_EVENTS.TOOL_RESULT).length, 1);
 });
 
 test('stall between the check and the tool, past the takeover: the tool runs once, late; the new holder stops at the unknown outcome; counter 1', async t => {
@@ -315,4 +418,46 @@ test('taken over between two model calls: no second request is sent', async t =>
   assert.equal(result.status, 'aborted');
   assert.equal(requests.length, 1, 'the second model call was never sent');
   assert.equal(hold.staleCall, true, 'a model call was out since the last check that passed');
+});
+
+test('the end of a holder that was taken over stays in the journal as a late record and leaves the run summary alone', async t => {
+  const { runLog, onDisk } = await ledger(t);
+  const summaries = [];
+  const hooks = [];
+  runLog._store.recordRunEnd = summary => summaries.push(summary);
+  t.after(runLog.onRunEnd(info => hooks.push(info)));
+  const store = storeOf(1);
+  // The new holder's end: it sets the summary (here, needs attention).
+  const kept = nextRunId();
+  await runWithHold(new Hold({ runId: kept, epoch: 1, store }), async () => {
+    runLog.append(kept, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, { step: 0, content: 'x' });
+    runLog.endRun(kept, {
+      status: 'completed',
+      attention: { code: 'UNKNOWN_OUTCOME', needs: [{ kind: 'call', callId: 'call_1' }] }
+    });
+  });
+  assert.deepEqual(
+    summaries.map(summary => [summary.runId, summary.attention?.code]),
+    [[kept, 'UNKNOWN_OUTCOME']]
+  );
+  assert.equal(hooks.length, 1);
+  // The old holder of another run learns at a check that it was taken over;
+  // its end ('aborted', no attention) is journalled but changes no summary.
+  const runId = nextRunId();
+  const old = new Hold({ runId, epoch: 1, store });
+  await runWithHold(old, async () => {
+    runLog.append(runId, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, { step: 0, content: 'x' });
+    store.state.highest = 2;
+    await assert.rejects(old.check('model'));
+    runLog.endRun(runId, { status: 'aborted', finishReason: 'aborted' });
+  });
+  assert.equal(summaries.length, 1, 'the summary was not touched');
+  assert.equal(hooks.length, 1, 'no run-end hook ran');
+  await runLog.flushRun(runId);
+  const ends = ofType(await onDisk(runId), RUN_LOG_EVENTS.RUN_END);
+  assert.deepEqual(
+    ends.map(event => [event.epoch, event.data.status]),
+    [[1, 'aborted']],
+    'journalled with its epoch'
+  );
 });

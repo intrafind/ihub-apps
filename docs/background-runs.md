@@ -30,18 +30,25 @@ reason. The keys are set in `platform.json → runs` and listed in
 
 ## A server process that stops responding
 
-With several processes on one host (`WORKERS` greater than 1) an answer or a scheduled run is
-also continued when the process that runs it **stops responding without ending**: it was stopped by
-the system, swapped out, or blocked in a long computation. Every running run shows a sign of life
-every `platform.runs.heartbeatMs` (default 45 seconds). When another process of the same server
-has seen no sign of life for `platform.runs.takeoverMs` (default 3 minutes, measured on its own
-clock), it continues the run from where its journal says it stands, as after a restart. A run that
-cannot be continued ends as interrupted instead.
+With several processes on one host (`WORKERS` greater than 1) a scheduled run, or an answer in a
+chat with `platform.runs.chatJobs` on (see the table above), is also continued when the process that
+runs it **stops responding without ending**: it was stopped by the system, swapped out, or blocked
+in a long computation. With `chatJobs` off (the default) an answer stays with its process: it goes
+on when the process responds again, and ends as interrupted when the process ends. Every running
+run shows a sign of life every `platform.runs.heartbeatMs` (default 45 seconds). When another
+process of the same server has seen no sign of life for `platform.runs.takeoverMs` (default 3
+minutes, measured on its own clock; never less than three signs of life, a lower setting is raised
+and logged), it continues the run from where its journal says it stands, as after a restart. A run
+that cannot be continued (see the conditions above: `resumeMaxAgeMinutes`, `maxAttempts`) ends as
+failed with the reason. A takeover counts as an attempt.
 
 The process that stopped responding may come back. It then stops at its next step: it starts no
 further model call, runs no further action and stores no answer, and the run that it was writing
 ends for it with "Another server process continued the answer because this one stopped
 responding". The chat keeps one answer, the one of the process that continued.
+
+When a process cannot read whether the run is still its own (the storage fails), it does not go on
+either: the step fails, and nothing further is started on an unknown hold.
 
 What this cannot exclude: a process that stopped responding in the very moment between its last
 check and an action finishes that action when it comes back. The action then runs once, late; the
@@ -50,7 +57,7 @@ repeating it. A model call can likewise be sent twice; that costs tokens and cha
 
 `GET /api/runs/{runId}` reports a running run whose process missed two signs of life with
 `stalled: true`, and a run whose stop was requested and that has not ended yet with
-`cancelRequested: true`. A stop reaches the process that runs the answer on any process of the
+`cancelRequested: true` (see [Where a run stands](chat-persistence.md#where-a-run-stands)). A stop reaches the process that runs the answer on any process of the
 server.
 
 ## A run that stopped during a write

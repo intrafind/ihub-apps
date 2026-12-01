@@ -280,6 +280,7 @@ class ChatService {
       cause,
       provenance,
       attention,
+      answer,
       startedAt
     }
   ) {
@@ -298,6 +299,8 @@ class ChatService {
         ...(cause ? { cause } : {}),
         // What the run needs from its owner (a call whose outcome is unknown).
         ...(attention ? { attention } : {}),
+        // The answer of a completed job run (`chatAnswerClaim.js`).
+        ...(typeof answer?.content === 'string' ? { answer } : {}),
         ...ledgerError(error),
         durationMs: Date.now() - startedAt
       });

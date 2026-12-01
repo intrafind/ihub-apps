@@ -396,6 +396,18 @@
                 "required": ["code", "needs"],
                 "additionalProperties": false
               },
+              "answer": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "sources": {},
+                  "output": {}
+                },
+                "required": ["content"],
+                "additionalProperties": false
+              },
               "error": {
                 "type": "object",
                 "properties": {

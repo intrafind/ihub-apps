@@ -226,14 +226,57 @@ export function readJournal(events) {
 }
 
 /**
- * The answer of a run whose journal ended with a completed run: the last
- * model answer (`message/assistant`) before its `run/end`, as `{ seq, epoch,
- * content, finishReason }`, or null when the journal did not end, or ended
- * otherwise. Late records of a holder that was taken over are left out. This
- * is the record an answer claim names (`JobStore.claimAnswer`).
+ * The answer a journal record holds, as `{ seq, epoch, content, finishReason,
+ * knowledgeSources?, answerBasis?, provenance?, sources?, output? }`: the
+ * `run/end` of a completed run that carries its `answer` (every step's text,
+ * the sources and the structured output as the chat stores them, with the
+ * basis and provenance of the end), or, in a journal written before
+ * the end carried it, the last model answer (`message/assistant`) with the
+ * sources of the `run/end` after it. Null for any other record.
+ *
+ * @param {Object} record - The record an answer claim names
+ * @param {Object|null} [end] - The `run/end` of the run (for a `message/assistant`)
+ * @returns {Object|null}
+ */
+export function answerOfRecord(record, end = null) {
+  if (!record || !Number.isInteger(record.seq)) return null;
+  let content;
+  let endData;
+  let stored = {};
+  if (record.type === RUN_LOG_EVENTS.RUN_END) {
+    if (typeof record.data?.answer?.content !== 'string') return null;
+    content = record.data.answer.content;
+    endData = record.data;
+    stored = record.data.answer;
+  } else if (record.type === RUN_LOG_EVENTS.MESSAGE_ASSISTANT) {
+    content = typeof record.data?.content === 'string' ? record.data.content : '';
+    endData = end?.type === RUN_LOG_EVENTS.RUN_END ? end.data || {} : {};
+  } else {
+    return null;
+  }
+  return {
+    seq: record.seq,
+    epoch: Number.isInteger(record.epoch) ? record.epoch : null,
+    content,
+    finishReason: endData.finishReason ?? record.data?.finishReason ?? null,
+    ...(Array.isArray(endData.knowledgeSources)
+      ? { knowledgeSources: endData.knowledgeSources }
+      : {}),
+    ...(Array.isArray(endData.answerBasis) ? { answerBasis: endData.answerBasis } : {}),
+    ...(endData.provenance ? { provenance: endData.provenance } : {}),
+    ...(stored.sources ? { sources: stored.sources } : {}),
+    ...(stored.output === undefined ? {} : { output: stored.output })
+  };
+}
+
+/**
+ * The answer of a run whose journal ended with a completed run, or null when
+ * the journal did not end, or ended otherwise (see {@link answerOfRecord}).
+ * Late records of a holder that was taken over are left out. This is the
+ * record an answer claim names (`JobStore.claimAnswer`).
  *
  * @param {Object[]} events - The journal, oldest first
- * @returns {{seq: number, epoch: number|null, content: string, finishReason: string|null}|null}
+ * @returns {Object|null}
  */
 export function finalAnswerRecord(events) {
   const list = dropLateRecords(events).events;
@@ -245,16 +288,13 @@ export function finalAnswerRecord(events) {
     }
   }
   if (end === -1 || list[end].data?.status !== 'completed') return null;
+  const own = answerOfRecord(list[end]);
+  if (own) return own;
   for (let index = end - 1; index >= 0; index -= 1) {
     const event = list[index];
     if (LIFECYCLE.has(event?.type)) return null;
     if (event?.type !== RUN_LOG_EVENTS.MESSAGE_ASSISTANT) continue;
-    return {
-      seq: event.seq,
-      epoch: Number.isInteger(event.epoch) ? event.epoch : null,
-      content: typeof event.data?.content === 'string' ? event.data.content : '',
-      finishReason: event.data?.finishReason ?? null
-    };
+    return answerOfRecord(event, list[end]);
   }
   return null;
 }

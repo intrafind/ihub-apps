@@ -47,7 +47,7 @@ import {
 } from '../../clusterBus.js';
 import { RunLedgerStore, JOURNAL_SWEPT_KINDS, journalSweepable } from './runLedgerStore.js';
 import { isValidId } from '../../utils/pathSecurity.js';
-import { currentEpoch, dropLateRecords } from '../run/jobs/fencing.js';
+import { currentEpoch, currentHold, dropLateRecords } from '../run/jobs/fencing.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RETENTION_DAYS = 90;
@@ -834,6 +834,11 @@ export class RunLog {
       ...(Number.isInteger(epoch) ? { epoch } : {})
     };
     if (type === RUN_LOG_EVENTS.RUN_END) entry.ended = true;
+    // The end of a holder that was taken over (`fencing.js`): it stays in the
+    // journal as a late record, which resume and the evidence leave out, but
+    // it does not touch the run's summary or tell the run-end hooks. The run
+    // is the new holder's; its end (an answer, `needs attention`) stands.
+    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && Boolean(currentHold()?.lost);
 
     for (const fn of entry.listeners) {
       try {
@@ -849,7 +854,7 @@ export class RunLog {
         logger.warn('RunLog global listener threw', { component: 'RunLog', error: err.message });
       }
     }
-    if (type === RUN_LOG_EVENTS.RUN_END) {
+    if (type === RUN_LOG_EVENTS.RUN_END && !lateEnd) {
       for (const fn of this._runEndHooks) {
         try {
           fn({ runId, kind: entry.kind, status: parsed.status, refs: entry.refs || {} });
@@ -864,7 +869,7 @@ export class RunLog {
       // accepts the event before it does any I/O, so this stays synchronous
       // and the queue order still matches the sequence order.
       this._store.appendEvent(runId, event);
-      if (type === RUN_LOG_EVENTS.RUN_END) {
+      if (type === RUN_LOG_EVENTS.RUN_END && !lateEnd) {
         this._store.recordRunEnd({
           runId,
           kind: entry.kind,
@@ -909,7 +914,8 @@ export class RunLog {
       limitReachedIn,
       cause,
       provenance,
-      attention
+      attention,
+      answer
     } = {}
   ) {
     return this.append(runId, RUN_LOG_EVENTS.RUN_END, {
@@ -926,7 +932,10 @@ export class RunLog {
       ...(cause ? { cause } : {}),
       // What the run needs from its owner: a call whose outcome is unknown
       // (`services/run/needsAttention.js`). Ids only.
-      ...(attention ? { attention } : {})
+      ...(attention ? { attention } : {}),
+      // The answer as the chat stores it, of a run that runs as a job: the
+      // record an answer claim names (`services/chat/chatAnswerClaim.js`).
+      ...(typeof answer?.content === 'string' ? { answer } : {})
     });
   }
 

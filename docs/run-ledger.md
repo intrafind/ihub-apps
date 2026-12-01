@@ -184,10 +184,15 @@ by another process of the server after `platform.runs.takeoverMs`
 stored run writes names its `epoch` (which claim of the run wrote it), and the first record of the
 process that continues it is `run/resumed` with `reason: "takeover"` and its own epoch. The old
 process may come back and write on before it stops at its next step; its records carry the lower
-epoch and come after that `run/resumed`, and resume leaves them out (they are late). Which answer
+epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
+found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
+the same way. The late end of the old process stays in the journal but does not change the run's
+summary (`GET /api/runs/{runId}`), which keeps the end of the process that continued. Which answer
 the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
-journal record that is the answer, and every process that stores the answer of the run stores that
-record's text, once, under the message id `<runId>-answer`.
+journal record that is the answer, the `run/end` of the completed run, which carries the answer as
+the chat stores it (`answer`: the text with its citation markers, the stored sources and the
+structured output). Every process that stores the answer of the run stores that record, once, under
+the message id `<runId>-answer`.
 
 ## Journals of finished runs
 

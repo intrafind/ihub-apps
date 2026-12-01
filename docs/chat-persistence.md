@@ -969,6 +969,8 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 | `parentRunId` | The run that started this one, or `null` |
 | `needs` | What the stored run waits for before it can go on (empty otherwise) |
 | `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, `UNKNOWN_OUTCOME`, …), or `null` while it has not |
+| `stalled` | Present (`true`) only for a running stored run whose process missed two signs of life (`2 × platform.runs.heartbeatMs`); another process continues it after `takeoverMs` ([Background Runs](background-runs.md#a-server-process-that-stops-responding)) |
+| `cancelRequested` | Present (`true`) only when a stop was requested for a stored run that has not ended yet |
 | `attention` | Only for a run that stopped at a call whose outcome is unknown: one card per call, worded by the server (`code`, `labelKey`, `params`, `text`, `inFlight { toolTitle, target, at, args }`, `expectedAction`, `actions[]`, `resolution`). `args` as recorded for the owner, redacted for anyone else; `actions` for the owner only ([Background Runs](background-runs.md)) |
 
 A stored chat run that waits for its place has no ledger yet: it is read

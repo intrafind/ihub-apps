@@ -720,14 +720,15 @@ describe('the ground `exited`', () => {
     await until(async () => (await stateOf(observer, queued.runId)) === 'done', 'the queued run', [
       observer
     ]);
-    // The holder continues: its end lands in its own epoch, and it gives back nothing.
+    // The holder continues: it writes nothing, not even into its own epoch
+    // (the higher one supersedes it), and gives back nothing.
     gate.release();
     await until(async () => holder.describe().held.length === 0, 'the holder to return');
     const after = await observer.store.read(spec.runId);
     assert.equal(after.latestEpoch, 2);
     assert.equal(after.state, 'failed', 'the job ends as the settle says');
     const own = await documents.get(RUN_CLAIMS_NAMESPACE, epochKey(spec.runId, 1));
-    assert.equal(own.data.endState.code, 'LEASE_LOST');
+    assert.deepEqual([own.data.state, own.data.endState], ['running', null]);
     assert.deepEqual(
       hosts.executed.filter(id => id === spec.runId),
       [spec.runId],

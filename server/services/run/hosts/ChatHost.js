@@ -65,6 +65,8 @@ import {
   settleAssistantTurn,
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
+import { answerRecordOf, summaryOfAnswer } from '../../chat/chatAnswerClaim.js';
+import { currentHold } from '../jobs/fencing.js';
 import {
   chatTurnSeam,
   chatToolSeam,
@@ -1652,9 +1654,21 @@ export class ChatHost {
     // The reverse window — a released document while the ledger has not
     // ended — costs nothing: a document that is not `running` is never
     // reattached to in the first place.
+    //
+    // A turn that runs as a job checks its hold first (`run/jobs/fencing.js`):
+    // a holder that was taken over still ends its journal (a late record) but
+    // leaves the run's summary to the new holder (`RunLog.append`). Its end
+    // carries the answer as the chat stores it: the record an answer claim
+    // names, so every writer of the answer stores the same content
+    // (`chatAnswerClaim.js`).
+    const hold = currentHold();
+    if (hold) await hold.check('runEnd').catch(() => {});
     svc._endLedgerRun(runId, {
       status: outcome.status,
       finishReason: outcome.finishReason,
+      ...(hold && outcome.status === 'completed' && typeof outcome.content === 'string'
+        ? { answer: answerRecordOf(outcome) }
+        : {}),
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,
       error: outcome.errorInfo || outcome.error || undefined,
@@ -1981,11 +1995,8 @@ export class ChatHost {
       chatId: turn.chatId,
       runId: turn.runId
     });
-    const summary = {
-      status: 'completed',
-      content: record.content,
-      finishReason: record.finishReason || 'stop'
-    };
+    // Its text, sources and provenance, as the holder that wrote it stored them.
+    const summary = summaryOfAnswer(record);
     if (turn.persist?.repository && turn.chatId) {
       await settleAssistantTurn({
         repository: turn.persist.repository,
@@ -1997,7 +2008,7 @@ export class ChatHost {
         runLog: this.svc.runLog
       });
     }
-    return { runId: turn.runId, ...summary, knowledgeSources: [] };
+    return { runId: turn.runId, ...summary };
   }
 
   /**

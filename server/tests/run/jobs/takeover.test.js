@@ -31,7 +31,9 @@ import { Admission, AdmissionStore } from '../../../services/run/jobs/admission.
 import { RunExecutor } from '../../../services/run/jobs/RunExecutor.js';
 import { epochKey } from '../../../services/run/jobs/lease.js';
 import {
+  HOLD_READ_ATTEMPTS,
   Hold,
+  HolderUnknownError,
   LeaseLostError,
   assertHolder,
   checkHold,
@@ -46,6 +48,8 @@ import { BUS_STOP } from '../../../services/run/jobs/processRegister.js';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { stalledWriter } from '../../helpers/stalledWriter.js';
 import { FAKE_CLOCK_START, createFakeClock } from '../../helpers/fakeClock.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
+import { initializeMetrics, runsStuckForTests } from '../../../telemetry/metrics.js';
 
 const KEY = '78'.repeat(32);
 const BOOT = 'boott';
@@ -55,6 +59,11 @@ const C = `${BOOT}:2:6103`;
 const TAKEOVER_MS = 180_000;
 const PAST_TAKEOVER = TAKEOVER_MS + 60_000;
 const PRINCIPALS = Array.from({ length: 20 }, (_, index) => `u${index}`);
+
+/** The run job events the executors record (`ihub.run_job.events`), by event. */
+const events = [];
+const eventCount = name => events.filter(event => event === name).length;
+const byNumber = (a, b) => a - b;
 
 let env;
 let documents;
@@ -73,6 +82,21 @@ before(async () => {
     }
   });
   documents = env.storage.provider.documents;
+  // A meter that keeps the run job events, so a case counts the metric itself.
+  const instrument = name => ({
+    add: (value, labels) => {
+      if (name === 'ihub.run_job.events') events.push(labels['ihub.run_job.event']);
+    },
+    record: () => {}
+  });
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: () => ({ addCallback: () => {} })
+    })
+  });
 });
 
 after(async () => {
@@ -90,6 +114,7 @@ beforeEach(async () => {
   users = Object.fromEntries(
     ['ada', ...PRINCIPALS].map(id => [id, { id, active: true, internalGroups: ['users'] }])
   );
+  events.length = 0;
   for (const namespace of ['run-admission', 'run-pools']) {
     const page = await documents.list(namespace, { limit: 1000 });
     for (const item of page.items) await documents.delete(namespace, item.key);
@@ -240,7 +265,9 @@ describe('takeover of a holder that stands still', () => {
 
     const report = await silentFor(observer, clock);
     assert.deepEqual(report.takenOver, [spec.runId]);
+    assert.equal(runsStuckForTests(), 1, 'the sweep counted the silent run');
     await until(() => hosts.executions.length === 2, 'B to start');
+    assert.equal(eventCount('taken_over'), 1, 'taken_over counts the takeover');
     const job = await observer.store.read(spec.runId);
     assert.equal(job.latestEpoch, 2);
     assert.equal(job.latest.reason, 'takeover');
@@ -267,7 +294,11 @@ describe('takeover of a holder that stands still', () => {
     );
     assert.ok(hosts.holds[0].lost instanceof LeaseLostError);
     assert.equal(hosts.holds[0].staleCall, false, 'no call was out');
-    assert.equal((await ownEpoch(spec.runId, 1)).endState.code, 'LEASE_LOST');
+    assert.equal(eventCount('lease_lost'), 1);
+    assert.equal(eventCount('stale_call'), 0);
+    // A wrote nothing, not even into its own epoch: the higher one supersedes it.
+    const own = await ownEpoch(spec.runId, 1);
+    assert.deepEqual([own.state, own.endState], ['running', null]);
     assert.equal((await slotsOf(observer)).length, 1, 'A gave back nothing');
 
     releaseB();
@@ -279,12 +310,17 @@ describe('takeover of a holder that stands still', () => {
       hosts.calls.map(call => call.epoch),
       [2, 2]
     );
-    await observer.sweep();
+    // B gave back its place (its end is written before its slot is freed);
+    // a sweep then gives the slot to the queued run.
     await until(
-      async () => (await observer.store.read(other.runId)).state === 'done',
-      'the queued run to take the slot'
+      async () => (await slotsOf(observer)).every(slot => slot.runId !== spec.runId),
+      'B to give back its slot'
     );
+    await observer.sweep();
+    await observer.idle();
+    assert.equal((await observer.store.read(other.runId)).state, 'done', 'the queued run ran');
     assert.equal((await observer.store.read(spec.runId)).latestEpoch, 2, 'ended once, as B');
+    assert.equal(runsStuckForTests(), 0, 'no run is silent any more');
   });
 
   it('a stall between the check and the model call: both calls are out, the old holder does nothing further, one stale call', async () => {
@@ -311,11 +347,12 @@ describe('takeover of a holder that stands still', () => {
       'B to end the job'
     );
     // A's one call was in flight beside B's; A's next check failed.
-    assert.deepEqual(hosts.calls.map(call => call.epoch).sort(), [1, 2, 2]);
-    assert.equal(hosts.holds.filter(hold => hold.staleCall).length, 1, 'stale_call counts 1');
+    assert.deepEqual(hosts.calls.map(call => call.epoch).sort(byNumber), [1, 2, 2]);
+    assert.equal(hosts.holds.filter(hold => hold.staleCall).length, 1);
+    assert.equal(eventCount('stale_call'), 1, 'run.takeover.stale_call counts 1');
     const job = await observer.store.read(spec.runId);
     assert.deepEqual([job.state, job.latestEpoch], ['done', 2]);
-    assert.equal((await ownEpoch(spec.runId, 1)).endState.code, 'LEASE_LOST');
+    assert.equal((await ownEpoch(spec.runId, 1)).state, 'running', 'A wrote nothing');
   });
 
   it('two takeovers in a row, each earlier holder stalled after its check: two stale calls, the pool names the third epoch only', async () => {
@@ -349,7 +386,8 @@ describe('takeover of a holder that stands still', () => {
       async () => (await third.store.read(spec.runId)).state === 'done',
       'C to end the job'
     );
-    assert.equal(hosts.holds.filter(hold => hold.staleCall).length, 2, 'stale_call counts 2');
+    assert.equal(hosts.holds.filter(hold => hold.staleCall).length, 2);
+    assert.equal(eventCount('stale_call'), 2, 'run.takeover.stale_call counts 2');
     const byEpoch = epoch => hosts.calls.filter(call => call.epoch === epoch).length;
     assert.deepEqual([byEpoch(1), byEpoch(2), byEpoch(3)], [1, 1, 2]);
     const job = await third.store.read(spec.runId);
@@ -374,6 +412,180 @@ describe('takeover of a holder that stands still', () => {
     release();
     await until(async () => (await holder.store.read(spec.runId)).state === 'done', 'A to end');
     assert.equal((await holder.store.read(spec.runId)).latestEpoch, 1);
+  });
+});
+
+describe('a holder that writes while it is taken over', () => {
+  it("its end lands between the taker's create and its read of the epoch it claimed over: the takeover stands", async () => {
+    const clock = createFakeClock();
+    const hosts = workHost();
+    const holder = executorOf(A, { hosts, clock });
+    const observer = executorOf(B, { hosts, clock });
+    // B stands still right after it created epoch 2, before it reads epoch 1.
+    const stall = stalledWriter({ at: 'claim.afterCreate', match: info => info.epoch === 2 });
+    observer.store._pause = stall.pause;
+    const spec = specOf();
+    const releaseA = hosts.gate(spec.runId, 1);
+    await holder.submit(spec);
+    await until(() => hosts.executions.length === 1, 'A to start');
+    await silentFor(observer, clock);
+    await stall.reached;
+    // A continues: it fails its check against epoch 2 and ends without effect.
+    releaseA();
+    await until(() => holder.describe().held.length === 0, 'A to return');
+    assert.ok(hosts.holds[0].lost instanceof LeaseLostError);
+    const own = await ownEpoch(spec.runId, 1);
+    assert.deepEqual([own.state, own.endState], ['running', null], 'nothing final in epoch 1');
+    // B reads epoch 1 now: still running, so its claim stands and it runs the job.
+    stall.release();
+    await until(
+      async () => (await observer.store.read(spec.runId)).state === 'done',
+      'B to end the job'
+    );
+    const job = await observer.store.read(spec.runId);
+    assert.deepEqual([job.latestEpoch, job.latest.workerId], [2, B]);
+    assert.deepEqual(
+      hosts.calls.map(call => call.epoch),
+      [2, 2],
+      'only B worked'
+    );
+    await observer.idle();
+    assert.deepEqual(await slotsOf(observer), []);
+  });
+
+  it("its wait lands between the takeover's plan and its create: the new epoch copies the wait and runs nothing", async () => {
+    const clock = createFakeClock();
+    const hosts = workHost();
+    const waits = [];
+    const work = hosts.host.execute;
+    hosts.host.execute = async args => {
+      const outcome = await work(args);
+      if (args.handle.epoch !== 1) return outcome;
+      waits.push(args.head.runId);
+      return { wait: { kind: 'approval', id: 'int-1' } };
+    };
+    const holder = executorOf(A, { hosts, clock });
+    const observer = executorOf(B, { hosts, clock });
+    // B moved the entry and the slot to epoch 2 and stands still before it creates it.
+    const stall = stalledWriter({ at: 'claim.beforeCreate', match: info => info.epoch === 2 });
+    observer.store._pause = stall.pause;
+    const spec = specOf();
+    const releaseA = hosts.gate(spec.runId, 1);
+    await holder.submit(spec);
+    await until(() => hosts.executions.length === 1, 'A to start');
+    await silentFor(observer, clock);
+    await stall.reached;
+    const moved = (await observer.admission.quotaOf('ada')).entries.find(
+      item => item.runId === spec.runId
+    );
+    assert.deepEqual([moved.state, moved.claimEpoch], ['running', 2]);
+    // A goes on, passes its checks (epoch 2 does not exist yet) and writes its wait.
+    releaseA();
+    await until(() => holder.describe().held.length === 0, 'A to return');
+    assert.deepEqual(waits, [spec.runId]);
+    assert.equal((await ownEpoch(spec.runId, 1)).state, 'waiting');
+    const untouched = (await observer.admission.quotaOf('ada')).entries.find(
+      item => item.runId === spec.runId
+    );
+    assert.deepEqual(
+      [untouched.state, untouched.claimEpoch],
+      ['running', 2],
+      'A leaves the entry the takeover moved to B'
+    );
+    // B creates epoch 2, finds epoch 1 waiting, and copies the wait.
+    stall.release();
+    await until(
+      async () => (await observer.store.read(spec.runId)).latestEpoch === 2,
+      'B to create its epoch'
+    );
+    await observer.idle();
+    const job = await observer.store.read(spec.runId);
+    assert.equal(job.state, 'waiting');
+    assert.deepEqual(job.latest.waitingOn, { kind: 'approval', id: 'int-1' });
+    assert.equal(hosts.executions.length, 1, 'B ran nothing');
+    const entry = (await observer.admission.quotaOf('ada')).entries.find(
+      item => item.runId === spec.runId
+    );
+    assert.equal(entry.state, 'waiting');
+    assert.deepEqual(await slotsOf(observer), [], 'a waiting run holds no slot');
+  });
+});
+
+describe('a stale holder whose listing cannot be read', () => {
+  it('starts no model call and runs no tool: the check fails closed', async () => {
+    const clock = createFakeClock();
+    const tools = [];
+    const hosts = workHost();
+    // The work of this case: a write tool after a model call, as the loop orders them.
+    hosts.host.execute = async ({ head, handle }) => {
+      hosts.executions.push({ runId: head.runId, epoch: handle.epoch });
+      hosts.holds.push(currentHold());
+      const gate = gates.get(`${head.runId}#${handle.epoch}`);
+      if (gate) await gate;
+      await checkHold('model');
+      hosts.calls.push({ runId: head.runId, epoch: handle.epoch });
+      await checkHold('tool');
+      tools.push(handle.epoch);
+      return { state: 'done', code: 'DONE' };
+    };
+    const gates = new Map();
+    const holder = executorOf(A, { hosts, clock });
+    const observer = executorOf(B, { hosts, clock });
+    const spec = specOf();
+    let releaseA;
+    gates.set(`${spec.runId}#1`, new Promise(resolve => (releaseA = resolve)));
+    await holder.submit(spec);
+    await until(() => hosts.executions.length === 1, 'A to start');
+    await silentFor(observer, clock);
+    await until(
+      async () => (await observer.store.read(spec.runId)).state === 'done',
+      'B to end the job'
+    );
+    // A comes back while its listing of the run's claims fails.
+    hosts.holds[0]._retryMs = 0;
+    holder.store.highestEpoch = async () => {
+      throw Object.assign(new Error('EMFILE'), { code: 'EMFILE' });
+    };
+    releaseA();
+    await until(() => holder.describe().held.length === 0, 'A to return');
+    assert.deepEqual(
+      hosts.calls.map(call => call.epoch),
+      [2],
+      'A made no model call'
+    );
+    assert.deepEqual(tools, [2], 'A ran no tool');
+    const job = await observer.store.read(spec.runId);
+    assert.deepEqual([job.state, job.latestEpoch], ['done', 2]);
+    assert.equal((await ownEpoch(spec.runId, 1)).state, 'running', 'A wrote nothing');
+    assert.equal(eventCount('lease_lost'), 0, 'an unknown hold is not counted as lost');
+  });
+});
+
+describe('the takeover time', () => {
+  it('is never less than three heartbeats: a slow heartbeat is not taken for a stopped one', async () => {
+    // Valid one by one, and a takeover of every healthy run together.
+    platform.runs.heartbeatMs = 300_000;
+    platform.runs.takeoverMs = 180_000;
+    const clock = createFakeClock();
+    const hosts = workHost();
+    const holder = executorOf(A, { hosts, clock });
+    const observer = executorOf(B, { hosts, clock });
+    assert.equal(observer._takeoverMs(), 900_000);
+    const spec = specOf();
+    const release = hosts.gate(spec.runId, 1);
+    await holder.submit(spec);
+    await until(() => hosts.executions.length === 1, 'A to start');
+    await observer.sweep();
+    // Past the configured takeover time, before the next heartbeat is even due.
+    clock.advance(240_000);
+    assert.deepEqual((await observer.sweep()).takenOver, []);
+    // Three heartbeats without a sign of life.
+    clock.advance(900_000 - 240_000);
+    assert.deepEqual((await observer.sweep()).takenOver, [spec.runId]);
+    await until(() => hosts.executions.length === 2, 'B to start');
+    release();
+    await until(() => holder.describe().held.length === 0, 'A to return');
+    await observer.idle();
   });
 });
 
@@ -446,12 +658,13 @@ describe('two workers', () => {
       assert.deepEqual((await observer.sweep()).takenOver, []);
       advance(1_000);
       assert.deepEqual(
-        (await observer.sweep()).takenOver.sort(),
-        specs.map(spec => spec.runId).sort()
+        (await observer.sweep()).takenOver.sort(byCodeUnit),
+        specs.map(spec => spec.runId).sort(byCodeUnit)
       );
       await until(() => hosts.executions.length === 6, 'B to continue all');
       for (const release of releases) release();
       await until(() => holder.describe().held.length === 0, 'A to return');
+      await observer.idle();
       for (const spec of specs) {
         const job = await observer.store.read(spec.runId);
         assert.deepEqual([job.state, job.latestEpoch], ['done', 2]);
@@ -500,21 +713,55 @@ describe('fencing helpers', () => {
     });
   });
 
-  it('a hold that failed once keeps failing; a read that failed passes; an ended hold passes', async () => {
+  it('a hold that failed once keeps failing; an unreadable listing stops every point but the heartbeat; an ended hold passes', async () => {
     let highest = 1;
-    let failRead = false;
+    let failReads = 0;
+    let reads = 0;
     const store = {
       highestEpoch: async () => {
-        if (failRead) throw Object.assign(new Error('EIO'), { code: 'EIO' });
+        reads += 1;
+        if (failReads > 0) {
+          failReads -= 1;
+          throw Object.assign(new Error('EIO'), { code: 'EIO' });
+        }
         return highest;
       }
     };
     const lost = [];
-    const hold = new Hold({ runId: 'r', epoch: 1, store, onLost: error => lost.push(error) });
+    const hold = new Hold({
+      runId: 'r',
+      epoch: 1,
+      store,
+      retryMs: 0,
+      onLost: error => lost.push(error)
+    });
     await hold.check('model');
-    failRead = true;
+    // A read that fails once is read again, and passes.
+    failReads = 1;
+    reads = 0;
     await hold.check('model');
-    failRead = false;
+    assert.equal(reads, 2, 'read again');
+    // A listing that cannot be read at all: the point stops (fails closed).
+    for (const point of ['model', 'step', 'tool', 'materializeAssistantTurn', 'transition']) {
+      failReads = HOLD_READ_ATTEMPTS;
+      reads = 0;
+      await assert.rejects(hold.check(point), error => {
+        assert.ok(error instanceof HolderUnknownError, point);
+        assert.equal(isLeaseLost(error), false, 'not told that another process continues');
+        assert.equal(error.point, point);
+        return true;
+      });
+      assert.equal(reads, HOLD_READ_ATTEMPTS, `${point}: read ${HOLD_READ_ATTEMPTS} times`);
+    }
+    // The heartbeat starts nothing: it passes after one failed read.
+    failReads = HOLD_READ_ATTEMPTS;
+    reads = 0;
+    await hold.check('heartbeat');
+    assert.equal(reads, 1);
+    failReads = 0;
+    // An unknown hold is not a lost one: the next check that reads passes.
+    assert.equal(hold.lost, null);
+    await hold.check('model');
     highest = 2;
     await assert.rejects(hold.check('tool'), LeaseLostError);
     highest = 1;
@@ -568,5 +815,20 @@ describe('fencing helpers', () => {
     assert.equal(readJournal(events).ended, null);
     // Without a takeover nothing is dropped.
     assert.equal(dropLateRecords(events.slice(0, 2)).events.length, 2);
+    // A new holder that found nothing on disk starts afresh: its run/start
+    // marks the position, and the old holder's records flushed later are late.
+    const fresh = [
+      event(1, RUN_LOG_EVENTS.RUN_START, 2),
+      event(1, RUN_LOG_EVENTS.RUN_START, 1),
+      event(2, RUN_LOG_EVENTS.TOOL_CALL, 1, { callId: 'late' }),
+      event(2, RUN_LOG_EVENTS.TOOL_CALL, 2, { callId: 'own' })
+    ];
+    assert.deepEqual(
+      dropLateRecords(fresh).late.map(e => [e.seq, e.epoch]),
+      [
+        [1, 1],
+        [2, 1]
+      ]
+    );
   });
 });

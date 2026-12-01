@@ -188,6 +188,19 @@ export const runEndData = z.object({
   cause: abortCauseSchema.optional(),
   /** What the run needs from its owner: a call whose outcome is unknown. */
   attention: attentionData.optional(),
+  /**
+   * The answer of a completed run that runs as a job, as the chat stores it:
+   * every step's text (with its citation markers), the stored sources and the
+   * structured output. The record an answer claim names
+   * (`services/chat/chatAnswerClaim.js`).
+   */
+  answer: z
+    .object({
+      content: z.string(),
+      sources: z.unknown().optional(),
+      output: z.unknown().optional()
+    })
+    .optional(),
   error: z
     .object({
       code: z.string(),

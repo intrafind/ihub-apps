@@ -116,6 +116,12 @@ export const REFUSALS = Object.freeze({
   SUPERSEDED: 'JOB_SUPERSEDED',
   /** The epoch the claim was planned over became final in between. */
   ENDED_MEANWHILE: 'JOB_ENDED_MEANWHILE',
+  /**
+   * The running epoch a takeover was planned over started to wait in between
+   * (its holder was only stalled, and wrote its wait before it learnt of the
+   * takeover): the new epoch copies the wait and runs nothing.
+   */
+  WAITING_MEANWHILE: 'JOB_WAITING_MEANWHILE',
   /** There is no job under this id. */
   NOT_FOUND: 'JOB_NOT_FOUND'
 });

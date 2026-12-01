@@ -10,7 +10,8 @@
  * - **The quota record** of a principal (`run-admission`, filed under the
  *   principal): the runs it has reserved, queued, running and waiting, one
  *   entry per run `{ runId, state, kind, origin, model, pool, parentRunId?,
- *   claimEpoch?, claimBy?, queuedAt, sightings }`. Queued plus running is
+ *   claimEpoch?, claimBy?, queuedAt, waitSince?, sightings }` (`waitSince`: when a
+ *   woken or put-back run began to wait again). Queued plus running is
  *   limited by `maxQueuedPerUser` (over it: `RUN_QUEUE_FULL`), running runs of
  *   one pool by the pool's per-user cap, waiting runs by `maxWaitingPerUser`.
  *   A waiting run holds no slot.
@@ -530,8 +531,16 @@ export class Admission {
             ...record,
             entries: record.entries.map(item =>
               item.runId === runId
-                ? // Claimed before: the submitter's grace is over for it.
-                  { ...rest, state: 'queued', sightings: 0, requeued: true }
+                ? // Claimed before: the submitter's grace is over for it. It
+                  // keeps its place in the order (`queuedAt`); its wait for a
+                  // place starts now (`waitSince`, the queue-time metric).
+                  {
+                    ...rest,
+                    state: 'queued',
+                    sightings: 0,
+                    requeued: true,
+                    waitSince: new Date(this._now()).toISOString()
+                  }
                 : item
             )
           },
@@ -546,16 +555,32 @@ export class Admission {
   /**
    * A run starts to wait: its entry becomes `waiting` (it holds no slot any
    * more), refused when the principal has `maxWaiting` waiting runs already.
+   * With `epoch` (a holder that ends its own claim), an entry that runs under
+   * another epoch is left alone: a takeover moved it to its own epoch, and the
+   * new holder decides (`moved`).
    *
-   * @returns {Promise<{ok: boolean, code?: string}>}
+   * @param {string} principalId
+   * @param {string} runId
+   * @param {Object} [options]
+   * @param {number} [options.maxWaiting]
+   * @param {number} [options.epoch] - Only while the entry runs under this epoch
+   * @returns {Promise<{ok: boolean, code?: string, moved?: boolean}>}
    */
-  async toWaiting(principalId, runId, { maxWaiting = Infinity } = {}) {
+  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch } = {}) {
     const done = await this._quota(
       principalId,
       record => {
         const entry = record.entries.find(item => item.runId === runId);
         if (!entry) return { result: { ok: false, code: CLAIM_REFUSALS.NOT_ADMITTED } };
         if (entry.state === 'waiting') return { result: { ok: true } };
+        if (
+          Number.isInteger(epoch) &&
+          entry.state === 'running' &&
+          Number.isInteger(entry.claimEpoch) &&
+          entry.claimEpoch !== epoch
+        ) {
+          return { result: { ok: false, code: CLAIM_REFUSALS.BUSY, moved: true } };
+        }
         const waiting = record.entries.filter(item => item.state === 'waiting').length;
         if (waiting >= capOf(maxWaiting)) return { result: { ok: false, code: RUN_QUEUE_FULL } };
         const { claimEpoch: _epoch, claimBy: _by, ...rest } = entry;
@@ -598,6 +623,7 @@ export class Admission {
                     ...item,
                     state: 'queued',
                     queuedAt: new Date(this._now()).toISOString(),
+                    waitSince: new Date(this._now()).toISOString(),
                     sightings: 0
                   }
                 : item
