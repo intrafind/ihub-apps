@@ -307,7 +307,12 @@ An action (`_bulk`) is not needed: a batch create on the collection is a create.
 4. One audit entry ("Linked 37 iFinder documents to project …").
 
 `ifinder-query` gains `filters` (the structured form above, ≤ 20) and `sort`; `IFinderHandler`
-compiles them like the picker. Old refs without them stay valid, so no migration is needed: project
+compiles them like the picker. **The read path checks the stored profile for the reader** with the same
+`validateScope` the picker and the chat tools use (`resolveToolSearchProfile`): a profile the reader
+may not use is never sent to iFinder (which would silently search the reader's default profile
+instead). The item is reported to that reader as "search profile not available to you", and the
+model gets a count, not the query. The same check applies to `ifinder-document` items. Old refs
+without the new fields stay valid, so no migration is needed: project
 items are data, not config files. **Note:** `refSchema` is `.strict()`, so an older server rejects a
 new ref after a downgrade. Acceptable for a forward-only product, but say so in the release notes.
 `documentId` max goes to 1024.
@@ -360,7 +365,8 @@ hooks/
   model's `unavailable` list; give a count instead; (b) on project page load, one batch probe
   (`_id:(…)` filter, `return_fields=id`) as the viewer marks items `access:'denied'`, and
   `serializeItem` redacts their name and description for that viewer ("A document you cannot open").
-  Owners keep seeing names. (c) The sharing dialog says that members see only the iFinder documents
+  The rule is about access, not ownership: an owner or adder who has lost access to a document gets
+  the redacted form too; nobody sees a name the probe denied them. (c) The sharing dialog says that members see only the iFinder documents
   they may open.
 - Smart-collection option: iFinder handles viewers itself; iHub adds nothing.
 
@@ -423,7 +429,9 @@ hooks/
 | 10 | **Shared-project ACL**: viewer probe + name redaction; no forbidden names to the model | M | member without rights sees redacted name; model context has a count, not names; owner unchanged |
 | 11 | **Read cost** (optional, after metrics): single call per document read (drop `getMetadata`), larger/partitioned source cache, or iFinder-backed retrieval for large link sets | L | load test with 150 links × 3 users; calls per turn metric |
 
-Slices 1-6 are the minimum release; 7-10 follow; 11 only if slice 3's metrics show the read cost.
+The release is slices 1-10, as in the README. The title-redaction slice (10 here, 9 in the README's numbering) gates it: the browser and the
+bulk add stay off until redaction ships, because bulk add multiplies the titles a shared project can
+expose. 11 only if slice 3's metrics show the read cost.
 `docs/releases/next/` entries with 6 and 7.
 
 ---

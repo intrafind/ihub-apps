@@ -262,9 +262,11 @@ Rules:
   "not" state.
 
 ### 4.4 Result list
-- 20 results per page by default (10 today), with a page size selector (20, 50) and numbered pages
-  plus Previous and Next. No infinite scroll: page numbers keep the position across preview and back,
-  and give screen-reader users a sense of where they are.
+- 20 results at a time (10 today), with a **"Load 20 more"** button below the list. No infinite
+  scroll. *Changed after the merge:* the first draft had numbered pages; the API is cursor-based, so
+  "Load more" was chosen. Its accessibility conditions: focus moves to the first new row, the live
+  region announces "Showing 21–40 of 143", the position is kept across preview and back, and the
+  list stops at 1,000 results with "Narrow your search to see more".
 - Each row has:
   - a checkbox;
   - a file-type icon (with a text equivalent);
@@ -313,7 +315,7 @@ Rules:
 | Context | Keys |
 |---|---|
 | Whole overlay | `Tab` / `Shift+Tab` move between regions: kind tabs → scope bar → query → filters → result header → list (**one tab stop**) → pagination → preview → footer. `Esc` closes the topmost layer: suggestions → preview → review sheet → overlay, asking "Discard 12 selected documents?" when the basket is not empty (`Modal` `isDirty`). |
-| Result list (`role="listbox"`, `aria-multiselectable="true"`, roving `tabindex`) | `↑` / `↓` move · `Home` / `End` jump to the first or last row · `Space` ticks or unticks · `Shift+↑/↓` extend the selection · `Ctrl/Cmd+A` selects the page (and announces it) · `Enter` opens the preview · `PageDown` / `PageUp` go to the next or previous page, with focus on its first row. |
+| Result list (`role="listbox"`, `aria-multiselectable="true"`, roving `tabindex`) | `↑` / `↓` move · `Home` / `End` jump to the first or last row · `Space` ticks or unticks · `Shift+↑/↓` extend the selection · `Ctrl/Cmd+A` selects the page (and announces it) · `Enter` opens the preview · `PageDown` / `PageUp` move focus by one visible screen of rows; on the last row, `PageDown` loads 20 more and moves focus to the first new row. |
 | Fast path | `Ctrl/Cmd+Enter` anywhere in the overlay with 1–3 documents selected and no warnings (room, duplicates, access) adds them right away, without the review sheet. With warnings it opens the review sheet. A visible "Add now" link in the footer does the same, so the shortcut is not the only way. |
 | Facets | Native checkboxes in `fieldset`s, Tab between them, Space ticks. |
 | Folder tree | ARIA tree pattern: `→` expands, `←` collapses or goes to the parent, `Enter` selects the folder. |
@@ -688,7 +690,7 @@ Research I would run before building:
 | D9 | **Close on success with a persistent Undo banner; stay open on partial failure** | The common case returns to the project fast; failures stay where they can be fixed; no timeout (2.2.1) | High |
 | D10 | **A nudge toward a saved search above 20 selected documents**, never blocking | Counters F1 without paternalism; 20 is a guess until Q2 is answered | High (a config value) |
 | D11 | **No drag and drop** | WCAG 2.5.7; checkboxes do the job | High |
-| D12 | **20 results per page, numbered paging, no infinite scroll** | Stable positions for preview and back; screen-reader orientation | High |
+| D12 | **20 results at a time with "Load 20 more", no infinite scroll** (changed after the merge from numbered pages, to match the cursor API) | Focus on the first new row and a count announcement keep orientation; the footer stays reachable | High |
 | D13 | **Labels:** "Search in", "These N documents", "This search, kept up to date", "Keep this search", "In project" (de: "Suchen in", "Diese N Dokumente", "Diese Suche, immer aktuell", "Suche behalten", "Im Projekt") | Plain words with consequences over system nouns; to be validated (Q9) | High (i18n strings) |
 | D14 | **The basket is restored from `sessionStorage`** as a convenience | Protects 30-document selections from a stray close; the page works without it | High |
 | D15 | **Chat "Add to project" (E5) is a fast follow, not MVP** | The highest-value extra, but it needs a project picker surface; the MVP fixes the core complaint first | High: a sequencing choice |

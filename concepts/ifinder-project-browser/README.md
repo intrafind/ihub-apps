@@ -30,8 +30,9 @@ project. The iFinder tab of the "Add item" dialog
 of about 10 hits showing title, MIME type and URL. One document per dialog: the dialog closes after each
 add. There is no snippet, author, date, folder, paging, sort, filter, preview, "already in project" mark
 or browsing. The profile select is hidden when there is only one profile. The "iFinder search" tab saves
-a query blind, without a count, a sample or filters, and reads only the top 10 hits
-(`server/sources/IFinderHandler.js:51-52`). The bid manager counted **200–280 clicks and 40 dialog round
+a query blind, without a count, a sample or filters, and reads the top 10 hits by default
+(`server/sources/IFinderHandler.js:51-52`; a stored `maxResults` up to 100 can raise that, but the
+dialog never sets it). The bid manager counted **200–280 clicks and 40 dialog round
 trips for 40 documents**; colleagues work around it by downloading and re-uploading, which drops iFinder's
 access rights. The same dialog already has a better browser for websites (`SiteCrawlPanel`) and for cloud
 drives (`CloudFileBrowserShell`) than for IntraFind's own search.
@@ -189,7 +190,9 @@ Under the browser, the MVP also needs:
   iFinder tier already uses: one write, dedupe, partial quota reported per document.
 - **Rights in shared projects (gate for general availability):** a member who cannot open a linked
   document sees "1 document you cannot open", not its title; the model gets a count, not names; the
-  review and share dialogs say that each member sees only what iFinder allows them.
+  review and share dialogs say that each member sees only what iFinder allows them. A stored search profile the reader may not use is
+  never sent to iFinder (it would silently search their default); the item says "search profile not
+  available to you" instead.
 - **Reading length:** documents linked through the browser are read further than 10,000 characters, up to
   an admin-set limit (decision D-3).
 
@@ -320,5 +323,5 @@ disagreed. The recommendation is given first.
 | New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | A minimal block with a migration; the rest after the pilot (D-9); flag or not is D-1. |
 | Autocomplete | UX: designed in. PM: not MVP. Admin: only without logging. | v1.1, after the logging fix. |
 | Container | UX: full-screen overlay. UI: the add dialog widened to 1152 px. | Widened dialog, collapsing header, tested on 1366 × 768 (section 3.3). |
-| Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | "Load 20 more" in the mockups because the API is cursor-based; focus moves to the first new row and the live region announces "21–40 of 143". Revisit in the usability test. |
+| Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | Decided: "Load 20 more", because the API is cursor-based. Focus moves to the first new row, the live region announces "Showing 21–40 of 143", `PageDown` on the last row loads more. The UX document is updated. |
 | Terminology | Brief: "linked document", "live search", "basket", "profile". User: "live" sounds like type-ahead; "scope" means nothing; "profile" only with iFinder's names. | UI says "Search in", "These N documents", "This search, kept up to date", "Keep this search", "In project", "selected"; to be tested (Q9). |

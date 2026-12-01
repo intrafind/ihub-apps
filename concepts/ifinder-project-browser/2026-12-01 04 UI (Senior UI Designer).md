@@ -85,7 +85,7 @@ review list, where there is no snippet. Hit targets: 32px icon buttons on deskto
 | Cloud browser breadcrumb pattern | reused | Browse breadcrumb |
 | AnswerSources drawer width and headings | reused | preview pane |
 | `ProfileScopeSelect` (dropdown joined to search) | new | listbox with filter, default first, descriptions, "browsable" |
-| `SearchAutocomplete` | new | suggestions, document hits, recents; combobox pattern |
+| `SearchAutocomplete` | new (v1.1) | query completions and recent searches, never documents (UX D8: Enter always searches); combobox pattern |
 | `FacetRail` / `FacetGroup` | new | checkbox and radio groups, counts, "show n more", value filter |
 | `ActiveFilterChips` | new | removable chips + "Clear all" |
 | `ResultRow` | new | type tile, title, badges, path, snippet with `<mark>`, meta, checkbox |
@@ -136,7 +136,6 @@ Measured on the token pairs in the mockups:
 - How many profiles does a typical user have (2, 10, 40)? That decides dropdown vs. chips and whether we need categories. Admin / PM with customer data.
 - Does the iFinder API return per-document ACL information (groups) that we may show, and may we show who *cannot* see a document? iFinder team / security.
 - Which profiles actually define a hierarchical facet, and is the facet value a full path or one level? iFinder team (searchbar `facetConfig.hierarchical`).
-- Does `_while-you-type` return documents fast enough (< 150ms) for the autocomplete "Documents" section? Engineer.
 - Is the preview text (matches with page numbers) available from the search response, or does it need a second call per document? Engineer.
 - What is the real per-add limit (50?) and does the project item limit count a kept search as one item? PM / engineer.
 - Should profile names and facet labels be localised (de/en) by iFinder or by iHub? Admin / iFinder team.

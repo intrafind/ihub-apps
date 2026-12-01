@@ -107,9 +107,11 @@ Privacy rules for all of the above (from `docs/observability-guidelines.md` and 
   `count_bucket`, `truncated`.
 - Never a label or span attribute for: the query, filter values, facet values, profile id (they
   are customer-defined, so not a closed set), document id, title, project id or user.
-- Abandonment is computed on the server. The browser sends an opaque per-session token with each
-  search and add. The server keeps it in memory for 30 minutes and emits one `outcome` per
-  session. The token never leaves the process and is never a label.
+- Abandonment needs no session state on the server, because a clustered iHub sends a search and
+  the later add of one browser session to different workers. Two counters do the job: browser
+  sessions opened (counted when the first search of a dialog runs) and browser sessions that ended
+  in an add or a saved search (counted on that request, which carries a flag set by the client).
+  M4 is one minus their ratio, over a day. Neither counter has a session or user label.
 - M1 is a study, not telemetry. No client-side analytics are added.
 
 ## 4. Scope and phasing
@@ -260,8 +262,9 @@ the dialog states how many documents the assistant reads per question.
 **S12. A full document is read, not its first pages.**
 Given I added a 60-page contract through the browser,
 When the project is used in a chat and the contract is needed,
-Then the assistant can search and cite text from its last pages, and the item card states how
-much of it is readable if it is still cut.
+Then, when the contract fits within the admin-set reading length, the assistant can search and cite
+text from its last pages; when it does not, the item card states how much of it is readable
+("first 180 of 240 pages"), and the chat says so when that document is used.
 
 **S13. Rights are stated where they matter.**
 Given I add iFinder documents to a project I share,
