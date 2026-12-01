@@ -178,6 +178,17 @@ Exactly one part of the server settles a run: a stored run is continued or ended
 executor; the chat's crash recovery (`chatRecovery.js`) only settles runs no stored run continues,
 and the chat retention sweep never deletes a chat while its stored run is not final.
 
+**Takeover and late records.** A run whose process stopped responding without ending is continued
+by another process of the server after `platform.runs.takeoverMs`
+([Background Runs](background-runs.md#a-server-process-that-stops-responding)). Every record a
+stored run writes names its `epoch` (which claim of the run wrote it), and the first record of the
+process that continues it is `run/resumed` with `reason: "takeover"` and its own epoch. The old
+process may come back and write on before it stops at its next step; its records carry the lower
+epoch and come after that `run/resumed`, and resume leaves them out (they are late). Which answer
+the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
+journal record that is the answer, and every process that stores the answer of the run stores that
+record's text, once, under the message id `<runId>-answer`.
+
 ## Journals of finished runs
 
 The ledger is the **journal of active runs**. Once a chat turn or a `/v1/chat/completions` /

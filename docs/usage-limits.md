@@ -208,7 +208,7 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `maxWaitingPerUser` | `50` | 0–1000 | user | yes | Runs of one user that wait for an approval; a run over it ends instead of waiting |
 | `maxAttempts` | `2` | 1–10 | run | no | How often one run is picked up again after its server process stopped while it ran; one more ends it as failed (`PICKUP_LIMIT`). A run put back at a shutdown does not count |
 | `heartbeatMs` | `45000` | 5000–600000 | installation | no | Milliseconds between two signs of life of a running run |
-| `takeoverMs` | `180000` | 30000–3600000 | installation | no | Milliseconds without a sign of life after which a run is reported in the server log (it is not taken over by another process yet) |
+| `takeoverMs` | `180000` | 30000–3600000 | installation | no | Milliseconds without a sign of life, seen by another process of the server on its own clock, after which that process continues the run ([Background Runs](background-runs.md#a-server-process-that-stops-responding)). Keep it at least ten times the longest pause a healthy process can have |
 | `resumeMaxAgeMinutes` | `30` | 0–1440 | run | no | How long after its last sign of life an interrupted run may still continue after a restart; an older one ends (`RESUME_EXPIRED`), so a restored backup starts nothing. `0`: no run continues |
 | `principalMaxAgeDays` | `30` | 0–365 | user | no | Days without a request of an owner of an identity provider after which their scheduled tasks pause; `0` switches it off |
 | `maxGenerations` | `3` | 1–10 | chat | no | Not enforced yet: how many runs in a row a chat may start by itself |

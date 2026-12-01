@@ -28,6 +28,31 @@ picked up more than `platform.runs.maxAttempts` times (default 2). Otherwise it 
 reason. The keys are set in `platform.json → runs` and listed in
 [Usage Limits](usage-limits.md#all-run-limits).
 
+## A server process that stops responding
+
+With several processes on one host (`WORKERS` greater than 1) an answer or a scheduled run is
+also continued when the process that runs it **stops responding without ending**: it was stopped by
+the system, swapped out, or blocked in a long computation. Every running run shows a sign of life
+every `platform.runs.heartbeatMs` (default 45 seconds). When another process of the same server
+has seen no sign of life for `platform.runs.takeoverMs` (default 3 minutes, measured on its own
+clock), it continues the run from where its journal says it stands, as after a restart. A run that
+cannot be continued ends as interrupted instead.
+
+The process that stopped responding may come back. It then stops at its next step: it starts no
+further model call, runs no further action and stores no answer, and the run that it was writing
+ends for it with "Another server process continued the answer because this one stopped
+responding". The chat keeps one answer, the one of the process that continued.
+
+What this cannot exclude: a process that stopped responding in the very moment between its last
+check and an action finishes that action when it comes back. The action then runs once, late; the
+process that continued finds it without a result and asks you (the card below) instead of
+repeating it. A model call can likewise be sent twice; that costs tokens and changes nothing.
+
+`GET /api/runs/{runId}` reports a running run whose process missed two signs of life with
+`stalled: true`, and a run whose stop was requested and that has not ended yet with
+`cancelRequested: true`. A stop reaches the process that runs the answer on any process of the
+server.
+
 ## A run that stopped during a write
 
 A continued run repeats what can safely be repeated: a model call, and a call that only reads. It
@@ -104,4 +129,5 @@ as `rerunRunId`) or `continued` (a message was written instead).
 | A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is** or **Run again…** |
 | "Run again" answers that nothing can be run again | The choice was made already (in another tab), a message was written instead, or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
 | The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
+| An answer ends with "Another server process continued the answer because this one stopped responding" | That process showed no sign of life for `takeoverMs`; another one continued the run | Nothing: the answer of the process that continued is the one the chat keeps. If it happens without a reason, look for long pauses of the server process (memory, CPU limits) |
 | A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |
