@@ -1012,6 +1012,66 @@ export default function registerProjectRoutes(app) {
 
   // --- members --------------------------------------------------------------
 
+  /**
+   * The members of a request body, resolved the way every share is: known active users, existing
+   * groups, never the owner, only the audiences the settings and the caller allow.
+   */
+  const resolveMembers = (req, deps, requested) => {
+    // `resolveShares` wants `permission`; members carry `role`. Same
+    // resolution (known active users, existing groups, never the owner),
+    // then the role is put back.
+    const resolved = resolveShares(
+      requested.map(member => ({
+        ...member,
+        permission: member.role === 'editor' ? 'edit' : 'use'
+      })),
+      {
+        prompt: {
+          ownerId: req.project.owner?.id,
+          shares: (req.project.members || []).map(m => ({
+            ...m,
+            permission: m.role === 'editor' ? 'edit' : 'use'
+          }))
+        },
+        allowed: allowedTargetsFor(deps.settings, req.user),
+        users: usersDb(),
+        groups: req.projectContext.config.groups || {},
+        noun: 'projects'
+      }
+    );
+    if (!resolved.ok) {
+      // `resolveShares` may name the refusal (`SHARE_TARGET_NOT_ALLOWED` for an audience the
+      // caller may not share with); it is the code of the response, the rest stays in `details`.
+      const { code = 'SHARE_TARGET_INVALID', ...details } = resolved.details || {};
+      throw new ServiceError(code, resolved.error, {
+        status: resolved.status,
+        details: Object.keys(details).length ? details : undefined
+      });
+    }
+    return resolved.shares.map(({ permission, ...share }) => ({
+      ...share,
+      role: permission === 'edit' ? 'editor' : 'user'
+    }));
+  };
+
+  /** The audit entry of a member change, when something changed. */
+  const auditMembers = (req, result) => {
+    const changed = result.changed || [];
+    if (!result.added.length && !result.removed.length && !changed.length) return;
+    const everyone = result.project.members.some(member => member.type === 'everyone');
+    logAudit({
+      req,
+      action: 'share',
+      resource: 'projectShare',
+      resourceId: result.project.id,
+      summary:
+        `Changed members of project "${result.project.name}": ` +
+        `${result.added.length} added, ${result.removed.length} removed, ` +
+        `${changed.length} role${changed.length === 1 ? '' : 's'} changed` +
+        `${everyone ? ' (shared with everyone)' : ''}`
+    });
+  };
+
   app.put(
     route('/:projectId/members'),
     ...gate,
@@ -1025,61 +1085,81 @@ export default function registerProjectRoutes(app) {
         });
       }
       const body = parseBody(membersUpdateSchema, req);
-      // `resolveShares` wants `permission`; members carry `role`. Same
-      // resolution (known active users, existing groups, never the owner),
-      // then the role is put back.
-      const resolved = resolveShares(
-        body.members.map(member => ({
-          ...member,
-          permission: member.role === 'editor' ? 'edit' : 'use'
-        })),
-        {
-          prompt: {
-            ownerId: req.project.owner?.id,
-            shares: (req.project.members || []).map(m => ({
-              ...m,
-              permission: m.role === 'editor' ? 'edit' : 'use'
-            }))
-          },
-          allowed: allowedTargetsFor(deps.settings, req.user),
-          users: usersDb(),
-          groups: req.projectContext.config.groups || {},
-          noun: 'projects'
-        }
-      );
-      if (!resolved.ok) {
-        // `resolveShares` may name the refusal (`SHARE_TARGET_NOT_ALLOWED` for an audience the
-        // caller may not share with); it is the code of the response, the rest stays in `details`.
-        const { code = 'SHARE_TARGET_INVALID', ...details } = resolved.details || {};
-        throw new ServiceError(code, resolved.error, {
-          status: resolved.status,
-          details: Object.keys(details).length ? details : undefined
-        });
-      }
-      const members = resolved.shares.map(({ permission, ...share }) => ({
-        ...share,
-        role: permission === 'edit' ? 'editor' : 'user'
-      }));
+      const members = resolveMembers(req, deps, body.members);
       const result = await deps.service.setMembers(req.project.id, members, {
         user: req.user,
         authorize: req.projectContext.authorize('share')
       });
       if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
-      const changed = result.changed || [];
-      if (result.added.length || result.removed.length || changed.length) {
-        const everyone = result.project.members.some(member => member.type === 'everyone');
-        logAudit({
-          req,
-          action: 'share',
-          resource: 'projectShare',
-          resourceId: result.project.id,
-          summary:
-            `Changed members of project "${result.project.name}": ` +
-            `${result.added.length} added, ${result.removed.length} removed, ` +
-            `${changed.length} role${changed.length === 1 ? '' : 's'} changed` +
-            `${everyone ? ' (shared with everyone)' : ''}`
+      auditMembers(req, result);
+      res.json(serializeFor(result.project, req.user, req.projectContext));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/projects/{projectId}/members/_add:
+   *   post:
+   *     summary: Add members to a user project
+   *     description: >-
+   *       Adds people, groups or everyone signed in to the members of a user project, to the list
+   *       stored at the moment of the write: a member it already has keeps their role, and a change
+   *       someone made since the caller read the project stays. The share dialog of a personal app
+   *       uses it to share the app's linked projects with the app's audiences. Needs the sharing
+   *       permission of the project.
+   *     tags:
+   *       - Projects
+   *     parameters:
+   *       - in: path
+   *         name: projectId
+   *         required: true
+   *         schema: { type: string }
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [members]
+   *             properties:
+   *               members:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   properties:
+   *                     type: { type: string, enum: [user, group, everyone] }
+   *                     id: { type: string }
+   *                     role: { type: string, enum: [user, editor] }
+   *     responses:
+   *       200:
+   *         description: The project with its member list
+   *       400:
+   *         description: An unknown user or group, or more members than a project may have (`SHARE_TARGET_INVALID`, `BAD_REQUEST`)
+   *       403:
+   *         description: An admin project, an audience the settings do not allow, or no sharing permission (`PERMISSION_DENIED`, `SHARE_TARGET_NOT_ALLOWED`)
+   *       404:
+   *         description: No such project (`NOT_FOUND`)
+   */
+  app.post(
+    route('/:projectId/members/_add'),
+    ...gate,
+    authenticatedOnly,
+    projectAccessRequired('share'),
+    async (req, res) => {
+      const deps = requireUserProjects(req, { manage: true });
+      if (!isUserProjectId(req.project.id)) {
+        throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
+          status: 403
         });
       }
+      const body = parseBody(membersUpdateSchema, req);
+      const added = resolveMembers(req, deps, body.members);
+      const result = await deps.service.addMembers(req.project.id, added, {
+        user: req.user,
+        authorize: req.projectContext.authorize('share')
+      });
+      if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
+      auditMembers(req, result);
       res.json(serializeFor(result.project, req.user, req.projectContext));
     }
   );

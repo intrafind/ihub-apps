@@ -651,11 +651,16 @@ describe('the limit of pages a personal app may open (webSearchLimits)', () => {
 });
 
 describe('the switch for linked projects', () => {
-  it('is on by default, and reads only a boolean', () => {
+  it('is on by default, and a value that is not a boolean never switches it on', () => {
     assert.equal(userAppSettings({}).capabilities.projects, true);
-    for (const value of ['yes', 1, null, undefined, {}]) {
+    assert.equal(
+      userAppSettings({ userApps: { capabilities: {} } }).capabilities.projects,
+      true,
+      'missing'
+    );
+    for (const value of ['yes', 'no', 1, 0, null, {}]) {
       const read = userAppSettings({ userApps: { capabilities: { projects: value } } });
-      assert.equal(read.capabilities.projects, true, String(value));
+      assert.equal(read.capabilities.projects, false, String(value));
     }
     assert.equal(
       userAppSettings({ userApps: { capabilities: { projects: false } } }).capabilities.projects,

@@ -42,9 +42,12 @@ function TargetIcon({ type }) {
  *   Saves the share list; defaults to the prompt shares.
  * @param {(error: Error, t: Function) => string} [props.errorMessage] - Turns a
  *   failed call into a message; defaults to the prompt wording.
- * @param {(shares: Object[]) => import('react').ReactNode} [props.extra] - More of the dialog
- *   under the help text, given the shares as they are being edited (a personal app offers to
- *   share its projects there).
+ * @param {import('react').ComponentType<{shares: Object[]}>} [props.Extra] - More of the dialog
+ *   under the help text, rendered with the shares as they are being edited and `extraProps` (a
+ *   personal app offers to share its projects there).
+ * @param {Object} [props.extraProps] - The other props of `Extra`.
+ * @param {boolean} [props.saveBlocked] - Holds **Save** back, for example while `Extra` loads
+ *   what a save needs.
  * @param {{title?: string, private?: string, help?: string, canUse?: string, canEdit?: string,
  *   everyone?: string}} [props.labels] - Texts that name the kind of item and its roles; each
  *   defaults to the prompt text.
@@ -57,7 +60,9 @@ function PromptShareDialog({
   saveShares = updatePromptShares,
   errorMessage = promptErrorMessage,
   labels = {},
-  extra
+  Extra,
+  extraProps,
+  saveBlocked = false
 }) {
   const { t } = useTranslation();
   const [shares, setShares] = useState(() => (prompt.shares || []).map(share => ({ ...share })));
@@ -299,7 +304,7 @@ function PromptShareDialog({
                 '“Can use” lets people insert, copy and duplicate the prompt. “Can edit” also lets them change it and share it further.'
               )}
           </p>
-          {extra?.(shares)}
+          {Extra && <Extra {...extraProps} shares={shares} />}
         </div>
 
         {error && (
@@ -320,7 +325,7 @@ function PromptShareDialog({
         <button
           type="button"
           onClick={save}
-          disabled={saving}
+          disabled={saving || saveBlocked}
           className="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {saving ? t('prompts.editor.saving', 'Saving…') : t('common.save', 'Save')}

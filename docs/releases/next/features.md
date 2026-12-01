@@ -4,7 +4,8 @@
 
 Authors of a personal app can now set more of what an administrator sets in an app, and the
 conversation builder can propose it. Everything that adds cost or access is switched off until an
-administrator allows it.
+administrator allows it, except projects: they are on, and an app never gives anyone access to a
+project.
 
 - **Advanced** (a new, closed group of the editor) sets the greeting of the empty chat, a single
   line or a tall input field, plain or formatted answers, a start form, the input panel and
