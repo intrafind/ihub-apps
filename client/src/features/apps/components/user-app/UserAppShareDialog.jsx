@@ -4,11 +4,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  addProjectMembers,
   fetchProject,
   fetchProjectShareTargets,
   fetchUserAppShareTargets,
-  setUserAppMembers,
-  updateProjectMembers
+  setUserAppMembers
 } from '../../../../api';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { buildPath } from '../../../../utils/runtimeBasePath';
@@ -17,7 +17,7 @@ import { userAppErrorCode, userAppErrorMessage } from './userAppErrors';
 import { membersToShares, sharesToMembers } from './userAppForm';
 import {
   linkedProjectIdsOfApp,
-  projectMembersWithAppShares,
+  projectMembersToAdd,
   projectShareBlocker
 } from './userAppProjectSharing';
 
@@ -63,19 +63,21 @@ const loadTargets = async query => {
  * current revision.
  *
  * The ticked linked projects are shared first, with the same people and
- * groups as "Can use": nobody gets the app without its documents. A project
- * that cannot be shared stops the save before the app changes, and says which
- * one; the projects shared before it stay shared, and saving again skips the
- * people they already have.
+ * groups as "Can use": nobody gets the app without its documents. Each one is
+ * added to the members stored at that moment (`POST …/members/_add`), so a
+ * change someone made since the dialog read the project stays. They are shared
+ * one after the other: a project that cannot be shared stops the save before
+ * the app changes and says which one; the projects shared before it stay
+ * shared, and saving again skips the people they already have.
  */
 const saveMembersOf =
   (app, onConflict, { projects = [], allowed = {}, projectError } = {}) =>
   async (appId, shares) => {
     for (const project of projects) {
-      const { members, added } = projectMembersWithAppShares(project, shares, allowed);
+      const { added } = projectMembersToAdd(project, shares, allowed);
       if (added.length === 0) continue;
       try {
-        await updateProjectMembers(project.id, members);
+        await addProjectMembers(project.id, added);
       } catch (error) {
         throw projectError(project, error);
       }
@@ -124,7 +126,8 @@ function useLinkedProjects(app) {
   const { i18n } = useTranslation();
   const ids = linkedProjectIdsOfApp(app);
   const key = ids.join(',');
-  const [state, setState] = useState({ loading: ids.length > 0, entries: [], allowed: {} });
+  // `key` names the projects the state was loaded for.
+  const [state, setState] = useState({ key: '', entries: [], allowed: {} });
   const [selected, setSelected] = useState(() => new Set());
   // The names the app's view gives its projects, for a project the caller cannot open; they only
   // label the entries, so a new list of them does not load the projects again.
@@ -149,18 +152,21 @@ function useLinkedProjects(app) {
           fetchProjectShareTargets('').catch(() => null)
         ]);
         if (!live) return;
+        // Without the audiences projects may reach, nothing is shared: the lookup failing does
+        // not mean every audience is allowed.
         const entries = wanted.map((id, index) => {
           const project = projects[index];
-          return { id, name: nameOf(id, project), project, blocker: projectShareBlocker(project) };
+          const blocker = targets?.allowed ? projectShareBlocker(project) : 'unavailable';
+          return { id, name: nameOf(id, project), project, blocker };
         });
-        setState({ loading: false, entries, allowed: targets?.allowed || {} });
+        setState({ key: wanted.join(','), entries, allowed: targets?.allowed || {} });
         setSelected(new Set(entries.filter(entry => !entry.blocker).map(entry => entry.id)));
       } catch {
         // Nothing could be read: every project is offered as one that cannot be shared from here,
         // so a save shares the app only.
         if (!live) return;
         setState({
-          loading: false,
+          key: wanted.join(','),
           entries: wanted.map(id => ({
             id,
             name: nameOf(id, null),
@@ -187,7 +193,12 @@ function useLinkedProjects(app) {
     });
   }, []);
 
-  return { ...state, selected, toggle };
+  // An app that links no project (any more, say after a reload on a conflict) offers nothing and
+  // shares nothing; one whose projects changed waits for them. What an earlier load left behind
+  // never counts.
+  if (!key) return { loading: false, entries: [], allowed: {}, selected: new Set(), toggle };
+  if (state.key !== key) return { loading: true, entries: [], allowed: {}, selected, toggle };
+  return { loading: false, entries: state.entries, allowed: state.allowed, selected, toggle };
 }
 
 /**
@@ -225,11 +236,7 @@ function LinkedProjectsOffer({ linked, shares }) {
                 </li>
               );
             }
-            const { added, skipped } = projectMembersWithAppShares(
-              entry.project,
-              shares,
-              linked.allowed
-            );
+            const { added, skipped } = projectMembersToAdd(entry.project, shares, linked.allowed);
             const inputId = `share-project-${entry.id}`;
             return (
               <li key={entry.id} className="flex items-start gap-2">
@@ -333,7 +340,10 @@ function UserAppShareDialog({ app, name, onClose, onSaved, onConflict }) {
           new ProjectShareError(projectNames.get(project.id) || project.id, error)
       })}
       errorMessage={shareErrorMessage}
-      extra={shares => <LinkedProjectsOffer linked={linked} shares={shares} />}
+      Extra={LinkedProjectsOffer}
+      extraProps={{ linked }}
+      // Until the linked projects are read, a save would share the app without them.
+      saveBlocked={linked.loading}
       labels={{
         title: t('userApps.share.title', { name }),
         private: t('userApps.share.private'),
