@@ -1072,28 +1072,34 @@ export default function registerProjectRoutes(app) {
     });
   };
 
+  /**
+   * The handler of a member change: the body is resolved like every share, `write` stores it
+   * (replace or add), and a change gets an audit entry. Admin projects have no members.
+   */
+  const memberChange = write => async (req, res) => {
+    const deps = requireUserProjects(req, { manage: true });
+    if (!isUserProjectId(req.project.id)) {
+      throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
+        status: 403
+      });
+    }
+    const body = parseBody(membersUpdateSchema, req);
+    const members = resolveMembers(req, deps, body.members);
+    const result = await write(deps.service, req.project.id, members, {
+      user: req.user,
+      authorize: req.projectContext.authorize('share')
+    });
+    if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
+    auditMembers(req, result);
+    res.json(serializeFor(result.project, req.user, req.projectContext));
+  };
+
   app.put(
     route('/:projectId/members'),
     ...gate,
     authenticatedOnly,
     projectAccessRequired('share'),
-    async (req, res) => {
-      const deps = requireUserProjects(req, { manage: true });
-      if (!isUserProjectId(req.project.id)) {
-        throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
-          status: 403
-        });
-      }
-      const body = parseBody(membersUpdateSchema, req);
-      const members = resolveMembers(req, deps, body.members);
-      const result = await deps.service.setMembers(req.project.id, members, {
-        user: req.user,
-        authorize: req.projectContext.authorize('share')
-      });
-      if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
-      auditMembers(req, result);
-      res.json(serializeFor(result.project, req.user, req.projectContext));
-    }
+    memberChange((service, ...args) => service.setMembers(...args))
   );
 
   /**
@@ -1145,23 +1151,7 @@ export default function registerProjectRoutes(app) {
     ...gate,
     authenticatedOnly,
     projectAccessRequired('share'),
-    async (req, res) => {
-      const deps = requireUserProjects(req, { manage: true });
-      if (!isUserProjectId(req.project.id)) {
-        throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
-          status: 403
-        });
-      }
-      const body = parseBody(membersUpdateSchema, req);
-      const added = resolveMembers(req, deps, body.members);
-      const result = await deps.service.addMembers(req.project.id, added, {
-        user: req.user,
-        authorize: req.projectContext.authorize('share')
-      });
-      if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
-      auditMembers(req, result);
-      res.json(serializeFor(result.project, req.user, req.projectContext));
-    }
+    memberChange((service, ...args) => service.addMembers(...args))
   );
 
   app.post(
