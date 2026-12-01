@@ -510,8 +510,8 @@ five.
 Asked for "the supplier list", the iFinder search app used to search for that word, find only
 audit findings and tickets that mention the list, and report that it did not exist — while the
 list was filed as `L02-Lieferanten-Bewertung.xlsx`. The model now searches the word stem in the
-title and file name, prefers the current version over archive copies, and looks for a fact inside
-a known document by combining it with the title.
+title and file name, keeps in mind that archive folders hold older versions, and reads a
+document it has found instead of searching for the fact inside it again.
 
 - The `ifinder-search` skill has a new section on finding a named document, and the iFinder
   search action's model guidance carries the short form of it.

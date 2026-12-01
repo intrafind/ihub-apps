@@ -265,22 +265,20 @@ report that it does not exist.
    file: filter on the kind of document, with a value learned from a facet:
    `filter: ['application.keyword:(Excel OR Word OR PDF)']`.
 
-5. **Prefer the current version.** Old revisions and archive copies often
-   outnumber the document in force. Read the `navigationTree` facet for folder
-   names such as `Archiv`, `Archive` or `old`, then leave them out with
-   `filter: ['NOT navigationTree:*Archiv*']`. Mention older versions only in
-   passing, and say that you left the archive out.
+Two things to be aware of while reading the hits:
 
-**A fact inside a known document** — the rating of one supplier in a large
-spreadsheet — ranks badly in a plain content search: short documents that
-mention the word score higher than a long table that contains it. Combine the
-fact with the title instead:
-
-```
-iFinder_search({ query: 'GitHub AND title:*lieferant*' })
-```
-
-Then read the document with `iFinder_getContent`.
+- **Archive folders hold older versions.** Old revisions and archive copies
+  often outnumber the document in force and can fill the first page. Check
+  where each hit is filed (`navigationTree`, `modificationDate`): a copy in a
+  folder such as `Archiv`, `Archive` or `old` is usually not the version the
+  user means when they ask for the current one. Do not leave the archive out by
+  default — it may hold the only copy, or the history the user asks about. When
+  you answer from the current version, say that older versions exist.
+- **A large document ranks low for a fact it contains.** Short documents that
+  mention a word score higher than a long table or handbook that contains it,
+  so searching for the fact alone may not surface the document that holds it.
+  Once you know which document it is, read it with `iFinder_getContent`
+  rather than searching for the fact again.
 
 ## Standard fields worth knowing
 
@@ -451,23 +449,23 @@ returns the long tail.
 
 ## When a search disappoints
 
-| Symptom                                  | Likely cause                                      | Fix                                        |
-| ---------------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| 0 hits with a filter                     | `.keyword` missing, or on a field that has none   | `iFinder_getFields`, then re-filter        |
-| 0 hits, exact value                      | wrong spelling or casing                          | `iFinder_getFacetValues` on that field     |
-| 0 hits, topic query                      | too many words, or words the corpus doesn't use   | fewer words, synonyms, other language, OR  |
-| 0 hits, plausible query                  | wrong search profile (unless fixed for the chat)  | `iFinder_listProfiles`, then retry         |
-| too few hits, more expected              | query too strict                                  | drop or swap words, explicit `OR`          |
-| far too many hits                        | topic-only query, or 4+ bare words (one may miss) | `filter`, phrase, `NEAR/S`, explicit `AND` |
-| right topic, wrong docs                  | ranking skewed by filter terms in the query       | move them to `filter`                      |
-| hits only mention the wanted document    | its file name differs from the user's wording     | title/file name stem wildcard, synonyms    |
-| a known document missing                 | named differently, or the user cannot read it     | stem wildcard first; then say so           |
-| archive copies crowd out the current one | old revisions match as well                       | `NOT navigationTree:*Archiv*`, date sort   |
-| fact in a large table not found          | short documents mentioning it score higher        | `fact AND title:*stem*`, then read it      |
-| sort ignored                             | sorting on an analyzed text field                 | use the `.keyword` variant                 |
-| 0 hits with `THES/`, `NEAR/`, `ENTITY/`  | no thesaurus, field without entities, or a typo   | re-run without it and compare `totalFound` |
-| a German compound finds nothing          | analyzer stopped at the surface form              | `MODE/c&`, `MODE/s&`, or `*stem*` in title |
-| a name or code matches too loosely       | lemma or compound expansion                       | `MODE/e&`                                  |
+| Symptom                                  | Likely cause                                      | Fix                                          |
+| ---------------------------------------- | ------------------------------------------------- | -------------------------------------------- |
+| 0 hits with a filter                     | `.keyword` missing, or on a field that has none   | `iFinder_getFields`, then re-filter          |
+| 0 hits, exact value                      | wrong spelling or casing                          | `iFinder_getFacetValues` on that field       |
+| 0 hits, topic query                      | too many words, or words the corpus doesn't use   | fewer words, synonyms, other language, OR    |
+| 0 hits, plausible query                  | wrong search profile (unless fixed for the chat)  | `iFinder_listProfiles`, then retry           |
+| too few hits, more expected              | query too strict                                  | drop or swap words, explicit `OR`            |
+| far too many hits                        | topic-only query, or 4+ bare words (one may miss) | `filter`, phrase, `NEAR/S`, explicit `AND`   |
+| right topic, wrong docs                  | ranking skewed by filter terms in the query       | move them to `filter`                        |
+| hits only mention the wanted document    | its file name differs from the user's wording     | title/file name stem wildcard, synonyms      |
+| a known document missing                 | named differently, or the user cannot read it     | stem wildcard first; then say so             |
+| archive copies crowd out the current one | old revisions match as well                       | check `navigationTree` and dates of each hit |
+| fact in a large document not found       | short documents mentioning it score higher        | find the document first, then read it        |
+| sort ignored                             | sorting on an analyzed text field                 | use the `.keyword` variant                   |
+| 0 hits with `THES/`, `NEAR/`, `ENTITY/`  | no thesaurus, field without entities, or a typo   | re-run without it and compare `totalFound`   |
+| a German compound finds nothing          | analyzer stopped at the surface form              | `MODE/c&`, `MODE/s&`, or `*stem*` in title   |
+| a name or code matches too loosely       | lemma or compound expansion                       | `MODE/e&`                                    |
 
 Never report "there are no documents about X" after one failed query. Widen the
 wording and confirm the profile and the field names first — the common case is a
