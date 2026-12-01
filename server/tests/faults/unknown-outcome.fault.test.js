@@ -218,6 +218,8 @@ describe('a write whose server dies after it wrote and before it returned', () =
     async () => {
       await stack.restart({ killPoint: 'e2e-counter-after-write' });
       const user = await stack.api(USER);
+      // After a start the first turns may still run in memory: wait for a stored one.
+      await storesTurns(stack, user);
       const turn = user.chatTurn(TOOLS_APP, `e2e-tool:${COUNTER_WRITE}:{"key":"continued"}`);
       await stack.waitKilledAt('e2e-counter-after-write');
       const { chatId } = await turn;
