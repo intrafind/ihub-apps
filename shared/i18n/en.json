@@ -6306,7 +6306,7 @@
         "targetMissing": "Nothing selected yet — \"/\" keeps opening the start page until you choose a target.",
         "notHomeNotice": "The start page is not what \"/\" opens right now, but it stays reachable at /start — that is where the sidebar’s \"New chat\" button leads, so the settings below still apply.",
         "defaultApp": "Default chat app",
-        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used.",
+        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used. Project chats start in this app too, unless the project or the project settings name another.",
         "firstAvailable": "First available app (automatic)",
         "showDefaultApp": "Show default chat app",
         "showDefaultAppHelp": "When off, the start page shows the greeting and apps but no chat input.",
@@ -7962,7 +7962,7 @@
         "category": "Category",
         "categoryPlaceholder": "Optional category",
         "defaultApp": "Default app",
-        "defaultAppNone": "No default (first available app)",
+        "defaultAppNone": "No default (the installation default)",
         "defaultAppHint": "Chats in this project start in this app, so users who add the project to theirs get the right app selected automatically. They can still pick another app.",
         "tags": "Tags",
         "tagsPlaceholder": "hr, policies",
@@ -8093,8 +8093,8 @@
       },
       "defaultApp": {
         "label": "Default app for project chats",
-        "none": "First app in the list",
-        "help": "A chat in a project starts in the default app of the project; when the project has none, it starts in this app."
+        "none": "Same as the start page",
+        "help": "A chat in a project starts in the default app of the project; when the project has none, it starts in this app. Left empty, it starts in the default chat app of the start page."
       },
       "settings": {
         "title": "Project settings"
@@ -13221,7 +13221,7 @@
       "nameRequired": "A name is required.",
       "tooLong": "At most {{max}} characters.",
       "defaultApp": "Default app",
-      "defaultAppNone": "No default (first available app)",
+      "defaultAppNone": "No default (the installation default)",
       "defaultAppHint": "New chats of this project start in this app. Anyone can still pick another app when they start a chat."
     },
     "items": {
@@ -13401,7 +13401,7 @@
       "editInstructions": "Edit instructions",
       "viewInstructions": "View instructions",
       "changeDefaultApp": "Change default app",
-      "noDefaultApp": "None — the first app is used",
+      "noDefaultApp": "None — the installation default is used",
       "editTitle": "Settings",
       "noInstructions": "No instructions.",
       "reset": "Discard changes",

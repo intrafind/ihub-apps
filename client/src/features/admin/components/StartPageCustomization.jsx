@@ -354,7 +354,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
           <select
             id="startPage-defaultApp"
             value={defaultAppId}
-            disabled={loading || !showDefaultApp}
+            disabled={loading}
             onChange={e => onUpdate({ defaultAppId: e.target.value || undefined })}
             className={selectClass}
           >
@@ -376,7 +376,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
           <p className={helpClass}>
             {t(
               'admin.ui.startPage.defaultAppHelp',
-              'The app whose chat input is shown on the start page. When unset, the first app the user can access is used.'
+              'The app whose chat input is shown on the start page. When unset, the first app the user can access is used. Project chats start in this app too, unless the project or the project settings name another.'
             )}
           </p>
         </div>

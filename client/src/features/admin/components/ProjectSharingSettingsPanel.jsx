@@ -400,13 +400,13 @@ function ProjectSharingSettingsForm({ initial }) {
             id="project-settings-default-app"
             value={draft.defaultAppId || ''}
             onChange={updateDefaultApp}
-            noneLabel={t('admin.projects.defaultApp.none', 'First app in the list')}
+            noneLabel={t('admin.projects.defaultApp.none', 'Same as the start page')}
             className="block w-full max-w-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
           />
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {t(
               'admin.projects.defaultApp.help',
-              'A chat in a project starts in the default app of the project; when the project has none, it starts in this app.'
+              'A chat in a project starts in the default app of the project; when the project has none, it starts in this app. Left empty, it starts in the default chat app of the start page.'
             )}
           </p>
         </div>

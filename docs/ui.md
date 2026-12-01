@@ -541,6 +541,12 @@ Two related settings live elsewhere:
   default apps above. When it is unset, the top-ranked chat app is used — favorites first, then
   the default apps, then `order`. `appsMode` deliberately does not apply here: with `recent`, the
   chat input would change app every time the user opened a different one.
+- **Project chats use it too.** A chat in a project starts in the project's own default app, else
+  in **Admin → Projects → Project settings → Default app for project chats**
+  (`platform.projects.defaultAppId`), else in this `defaultAppId`. Set it here once and the start
+  page and every project without a default of its own start in the same app. Only an explicitly
+  set `defaultAppId` carries over; the automatic ranking does not. It applies even when
+  `showDefaultApp` is `false`.
 
 ### The heading
 
