@@ -420,10 +420,12 @@ describe('what a chat of a personal app reaches', () => {
     assert.deepEqual(scope, []);
   });
 
-  it('never carries the instructions of a linked project into the prompt', async () => {
+  it('carries the instructions of a linked project into the prompt, as a company app does', async () => {
     const scope = await resolveProjectScope({ appConfig: personalApp(), user: BEN });
     assert.equal(scope.length, 1);
-    assert.equal(scope[0].instructions, false);
+    assert.equal(scope[0].origin, 'app');
+    assert.equal(scope[0].instructions, true);
+    assert.equal(scope[0].project.instructions, SECRET_INSTRUCTIONS);
   });
 
   it('never lets a link write into a project', async () => {
@@ -434,7 +436,7 @@ describe('what a chat of a personal app reaches', () => {
     assert.equal(scope[0].write, false);
   });
 
-  it('is the rule of personal apps only: a company app keeps the instructions of its projects', async () => {
+  it('a company app keeps container, link instructions and writes', async () => {
     const company = {
       id: 'chat',
       projects: [sharedProject.id],

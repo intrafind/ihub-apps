@@ -19,8 +19,8 @@ administrator allows it.
 - **Projects:** an app can answer from up to three projects (`userApps.capabilities.projects`, on
   by default). An app never gives anyone access to a project: a person gets documents only from
   projects they may use themselves, and so must the owner. A linked project's instructions are
-  not added to the prompt. A published app links the projects of the company; a project of a
-  person stays theirs.
+  added to the prompt, as in a company app. A published app links the projects of the company; a
+  project of a person stays theirs.
 - **Personal apps in projects:** a personal app is offered on the project page like any other app
   and can be a project's default app. Its chats run inside the project and take attached
   projects, for the owner and for everyone the app is shared with, each with the projects they may

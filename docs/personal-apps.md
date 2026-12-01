@@ -223,8 +223,9 @@ project:
   their own right: as owner, member, through a project shared with everyone, or, for an admin
   project, because they may reach it themselves. Someone who is not a member gets nothing from
   it and is not told what it holds. If the owner loses the project, nobody gets it any more.
-- The instructions of a linked project are not added to the prompt: write how to use the
-  knowledge into the instructions of the app. An app never writes into a project.
+- The instructions of a linked project are added to the prompt, as in a company app. Its owners
+  and editors can change them without a new version of the app, and the people the app is shared
+  with read the app's instructions only. An app never writes into a project.
 - **Chats inside a project.** The app is offered in the app list of a project page like any other
   app, and the project can make it its default app. A chat started there runs inside the project,
   with the project's own instructions, and the person chatting can attach further projects. They
