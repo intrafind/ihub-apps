@@ -225,7 +225,8 @@ export const runResumedData = z.object({
    * step it was in is discarded; the step is made again.
    */
   attempt: z.number().int().positive().optional(),
-  reason: z.enum(['pickup']).optional()
+  /** `pickup` after a restart; `takeover` from a holder that showed no sign of life. */
+  reason: z.enum(['pickup', 'takeover']).optional()
 });
 
 /**
@@ -603,7 +604,9 @@ export const errorData = z.object({
 const base = {
   seq: z.number().int().nonnegative(),
   ts,
-  runId: z.string().min(1)
+  runId: z.string().min(1),
+  /** The epoch of the job's holder that wrote it (`run/jobs/fencing.js`); absent outside a job. */
+  epoch: z.number().int().positive().optional()
 };
 
 export const runLogEventSchema = z.discriminatedUnion('type', [

@@ -19,6 +19,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "run/start"
@@ -155,6 +160,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -427,6 +437,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "run/paused"
@@ -476,6 +491,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "run/resumed"
@@ -503,7 +523,7 @@
               },
               "reason": {
                 "type": "string",
-                "enum": ["pickup"]
+                "enum": ["pickup", "takeover"]
               }
             },
             "additionalProperties": false
@@ -528,6 +548,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -580,6 +605,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "segment/start"
@@ -630,6 +660,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -803,6 +838,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "request/retry"
@@ -867,6 +907,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -945,6 +990,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -1105,6 +1155,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "tool/call"
@@ -1186,6 +1241,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -1320,6 +1380,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "tool/disabled"
@@ -1371,6 +1436,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -1807,6 +1877,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "interaction/answered"
@@ -1904,6 +1979,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -2055,6 +2135,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "budget/exhausted"
@@ -2162,6 +2247,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -2351,6 +2441,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "human/event"
@@ -2414,6 +2509,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -2627,6 +2727,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "knowledge/scope"
@@ -2726,6 +2831,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",

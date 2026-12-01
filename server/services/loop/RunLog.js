@@ -47,6 +47,7 @@ import {
 } from '../../clusterBus.js';
 import { RunLedgerStore, JOURNAL_SWEPT_KINDS, journalSweepable } from './runLedgerStore.js';
 import { isValidId } from '../../utils/pathSecurity.js';
+import { currentEpoch, dropLateRecords } from '../run/jobs/fencing.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RETENTION_DAYS = 90;
@@ -488,11 +489,16 @@ export class RunLog {
    *
    * Returns null — and changes nothing — when the ledger is off, the journal
    * has no `run/start`, or another worker of this server still holds the run.
+   * A takeover (`reason: 'takeover'`) continues a run whose holder may still
+   * be alive and present on the bus: it is fenced (`run/jobs/fencing.js`), so
+   * its presence does not refuse the takeover. The `run/resumed` of a holder
+   * names its epoch (every record does); records of a lower epoch written
+   * after it are late and left out of what is returned.
    *
    * @param {string} runId
    * @param {Object} params
    * @param {number} params.attempt - The attempt the job continues as
-   * @param {'pickup'} [params.reason='pickup']
+   * @param {'pickup'|'takeover'} [params.reason='pickup']
    * @returns {Promise<{start: Object, events: Object[], ended?: boolean}|null>} `ended`: the
    *   journal ended already; nothing was appended
    */
@@ -500,10 +506,13 @@ export class RunLog {
     if (!isValidRunId(runId) || !this.isEnabled()) return null;
     const local = this._runs.get(runId);
     if (local && !local.ended && local.owned) return null;
-    if (!local?.owned && this._bus.hasRemote(RUN_PRESENCE_KIND, runId)) return null;
+    if (reason !== 'takeover' && !local?.owned && this._bus.hasRemote(RUN_PRESENCE_KIND, runId)) {
+      return null;
+    }
     return this._store.withRunLock(runId, async () => {
       await this.flush();
-      const events = await this._store.readEvents(runId);
+      const all = await this._store.readEvents(runId);
+      const events = dropLateRecords(all).events;
       const start = events[0]?.type === RUN_LOG_EVENTS.RUN_START ? events[0] : null;
       if (!start) return null;
       // Ended before the process stopped (its end was not recorded by the
@@ -517,7 +526,8 @@ export class RunLog {
       const principal = start.data?.principal || {};
       const entry = this._runs.get(runId) || this._newEntry();
       Object.assign(entry, {
-        seq: Math.max(entry.seq || 0, events.at(-1)?.seq || 0),
+        // Above every record on disk, late ones included.
+        seq: all.reduce((max, event) => Math.max(max, event.seq || 0), entry.seq || 0),
         kind: start.data?.kind || 'chat',
         anonymous: principal.anonymous === true,
         principalId: principal.id ?? null,
@@ -812,7 +822,17 @@ export class RunLog {
       entry = this._register(runId, this._newEntry({ owned: true }));
     }
     entry.seq += 1;
-    const event = { seq: entry.seq, ts: new Date().toISOString(), runId, type, data: parsed };
+    // Written for a job: the record names the epoch of its holder, so a record
+    // a holder writes after it was taken over is known as late (`fencing.js`).
+    const epoch = currentEpoch();
+    const event = {
+      seq: entry.seq,
+      ts: new Date().toISOString(),
+      runId,
+      type,
+      data: parsed,
+      ...(Number.isInteger(epoch) ? { epoch } : {})
+    };
     if (type === RUN_LOG_EVENTS.RUN_END) entry.ended = true;
 
     for (const fn of entry.listeners) {

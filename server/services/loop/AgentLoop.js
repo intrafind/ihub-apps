@@ -103,6 +103,7 @@ import {
 import { readResume } from './loopResume.js';
 import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
+import { checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
@@ -727,6 +728,10 @@ export class AgentLoop {
             forcedRejected: forcedToolUseRejected
           });
 
+          // A run of a job that another server process continued (it was taken
+          // over while this one stood still) starts no further model call
+          // (`run/jobs/fencing.js`): the check aborts it here.
+          await checkHold('model');
           callMessageCount = ctx.messages.length;
           const stream = await this.llmClient.execute({
             model,
@@ -1564,7 +1569,14 @@ export class AgentLoop {
     // approval is used up once it is there). A continuation that finds the
     // call without a result knows it started, and does not run it again.
     const durable = mustRecordBeforeRun(toolDef, { resumed });
-    if (durable) await this._flushRun(ctx, toolId, 'before the call');
+    if (durable) {
+      await this._flushRun(ctx, toolId, 'before the call');
+      // The order is fixed: the call is on disk with its epoch, then the
+      // holder is checked, then the tool runs. A holder that was taken over
+      // runs nothing; the new one finds the call without a result and does
+      // not repeat it (`run/jobs/fencing.js`).
+      await checkHold('tool');
+    }
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
     let message;

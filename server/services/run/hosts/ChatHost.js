@@ -101,7 +101,13 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
-import { RUN_AGAIN_CODES, chatFileLookup, planResume, planRunAgain } from '../jobs/resume.js';
+import {
+  RUN_AGAIN_CODES,
+  chatFileLookup,
+  finalAnswerRecord,
+  planResume,
+  planRunAgain
+} from '../jobs/resume.js';
 import { describeEndState } from '../jobs/claim.js';
 import {
   ATTENTION_RESOLUTIONS,
@@ -1753,7 +1759,14 @@ export class ChatHost {
       turn.resumePlan = { kind: 'fresh' };
       return null;
     }
-    if (adopted.ended) return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    if (adopted.ended) {
+      // The journal ended with an answer the chat does not hold yet (its
+      // holder stopped, or was taken over, before it stored it): nothing is
+      // left to ask the model, the answer is stored (`chatAnswerClaim.js`).
+      const answer = finalAnswerRecord(adopted.events);
+      if (answer) return this._resumeAnswered(turn, answer);
+      return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    }
     turn.resumeJournaled = true;
     const plan = await planResume({
       events: adopted.events,
@@ -1953,6 +1966,38 @@ export class ChatHost {
       message,
       ...(Array.isArray(plan.needs) ? { needs: plan.needs } : {})
     });
+  }
+
+  /**
+   * A run continued after a restart or a takeover whose journal ended with an
+   * answer: that answer is stored (the content of the record the answer claim
+   * names, `chatAnswerClaim.js`) and the turn ends as completed. Nothing runs.
+   *
+   * @private
+   */
+  async _resumeAnswered(turn, record) {
+    logger.info('A run continued after its answer was recorded; the answer is stored', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId
+    });
+    const summary = {
+      status: 'completed',
+      content: record.content,
+      finishReason: record.finishReason || 'stop'
+    };
+    if (turn.persist?.repository && turn.chatId) {
+      await settleAssistantTurn({
+        repository: turn.persist.repository,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        summary,
+        clientConnected: hasChatClient(turn.chatId),
+        onlyIfUnanswered: true,
+        runLog: this.svc.runLog
+      });
+    }
+    return { runId: turn.runId, ...summary, knowledgeSources: [] };
   }
 
   /**
