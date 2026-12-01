@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomUUID } from 'node:crypto';
 import { promises as fs, existsSync } from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
+import multer from 'multer';
+import yauzl from 'yauzl';
 import { z } from 'zod';
 import { ZipArchive } from 'archiver';
 import { adminAuth } from '../../middleware/adminAuth.js';
@@ -60,31 +63,201 @@ const skillSettingsBodySchema = z
   .strict();
 
 const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
+/** What a skill zip may unpack to: a small upload can expand to gigabytes. */
+const MAX_SKILL_EXPANDED_SIZE = 50 * 1024 * 1024; // 50 MB in all entries together
+const MAX_SKILL_ZIP_ENTRIES = 1000;
+
+const skillUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_SKILL_ZIP_SIZE, files: 1, fields: 5 }
+});
+
+/**
+ * Parses the multipart upload of `POST /api/admin/skills/_import`: the zip in
+ * the `skill` field lands in `req.file`, the other fields in `req.body`. Upload
+ * failures are answered as ServiceErrors.
+ */
+function receiveSkillUpload(req, res, next) {
+  skillUpload.single('skill')(req, res, uploadError => {
+    if (!uploadError) return next();
+    if (uploadError.code === 'LIMIT_FILE_SIZE') {
+      return next(
+        new ServiceError(
+          'PAYLOAD_TOO_LARGE',
+          `Skill zip must not exceed ${MAX_SKILL_ZIP_SIZE / 1024 / 1024} MB`
+        )
+      );
+    }
+    next(new ServiceError('BAD_REQUEST', 'Invalid upload. Send the zip in the "skill" field.'));
+  });
+}
+
+/**
+ * Whether a zip entry is metadata an archiver adds rather than part of the
+ * skill: the `__MACOSX/` resource forks and `.DS_Store` files of a zip made
+ * with macOS Finder's "Compress".
+ * @param {string} entryPath - Path of the entry inside the zip
+ * @returns {boolean}
+ */
+function isArchiverMetadata(entryPath) {
+  const segments = entryPath.split('/').filter(Boolean);
+  return segments[0] === '__MACOSX' || segments.at(-1) === '.DS_Store';
+}
+
+/**
+ * Lists a zip's entries by the names written in the archive, and refuses a
+ * name that climbs out of it (`..`, an absolute path, a drive letter). JSZip
+ * cannot be asked this: it stores entries under cleaned-up names, so
+ * `../../x/SKILL.md` becomes `x/SKILL.md`, a later entry of that name replaces
+ * it, and a folder entry keeps no record of its original name. yauzl checks
+ * every name as it reads the central directory.
+ * @param {Buffer} zipBuffer - Raw zip file contents
+ * @returns {Promise<string[]>} The entry names
+ */
+async function listArchiveEntries(zipBuffer) {
+  let zipfile;
+  try {
+    zipfile = await yauzl.fromBufferPromise(zipBuffer);
+  } catch (error) {
+    throw new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', {
+      cause: error
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const names = [];
+    zipfile.on('entry', entry => {
+      names.push(entry.fileName);
+      if (names.length > MAX_SKILL_ZIP_ENTRIES) {
+        zipfile.close();
+        reject(
+          new ServiceError(
+            'BAD_REQUEST',
+            `Skill zip must not contain more than ${MAX_SKILL_ZIP_ENTRIES} entries`
+          )
+        );
+        return;
+      }
+      zipfile.readEntry();
+    });
+    zipfile.on('end', () => resolve(names));
+    zipfile.on('error', error => {
+      const escapes = /absolute path|invalid relative path/.test(error.message);
+      reject(
+        new ServiceError(
+          'BAD_REQUEST',
+          escapes
+            ? 'Zip contains a path outside the skill directory.'
+            : 'The file is not a valid zip archive.',
+          { cause: error }
+        )
+      );
+    });
+    zipfile.readEntry();
+  });
+}
+
+/**
+ * Reads one zip entry, decompressing it chunk by chunk, and stops as soon as
+ * it exceeds `budget` bytes, before the whole entry is held in memory.
+ * @param {Object} zipEntry - JSZip entry
+ * @param {number} budget - Bytes the entry may unpack to
+ * @returns {Promise<Buffer>}
+ */
+function readEntryWithin(zipEntry, budget) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    const stream = zipEntry.internalStream('nodebuffer');
+    stream
+      .on('data', chunk => {
+        if (settled) return;
+        size += chunk.length;
+        if (size > budget) {
+          settled = true;
+          stream.pause();
+          reject(
+            new ServiceError(
+              'PAYLOAD_TOO_LARGE',
+              `Skill zip must not unpack to more than ${MAX_SKILL_EXPANDED_SIZE / 1024 / 1024} MB`
+            )
+          );
+          return;
+        }
+        chunks.push(chunk);
+      })
+      .on('error', error => {
+        if (settled) return;
+        settled = true;
+        reject(
+          new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', { cause: error })
+        );
+      })
+      .on('end', () => {
+        if (settled) return;
+        settled = true;
+        resolve(Buffer.concat(chunks, size));
+      })
+      .resume();
+  });
+}
 
 /**
  * Safely extract a zip file to a target directory using JSZip.
- * Validates every entry path to prevent zip-slip (path traversal) attacks.
+ * Validates every entry path to prevent zip-slip (path traversal) attacks and
+ * bounds the number of entries and the bytes they unpack to (zip bombs).
  * @param {Buffer} zipBuffer - Raw zip file contents
  * @param {string} targetDir - Directory to extract into
  * @returns {Promise<void>}
  */
 async function safeExtractZip(zipBuffer, targetDir) {
-  const zip = await JSZip.loadAsync(zipBuffer);
+  // Checks every name and the entry count before JSZip cleans the names up.
+  await listArchiveEntries(zipBuffer);
 
-  for (const [relativePath, zipEntry] of Object.entries(zip.files)) {
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(zipBuffer);
+  } catch (error) {
+    throw new ServiceError('BAD_REQUEST', 'The file is not a valid zip archive.', {
+      cause: error
+    });
+  }
+
+  const entries = Object.entries(zip.files);
+  let remaining = MAX_SKILL_EXPANDED_SIZE;
+  for (const [relativePath, zipEntry] of entries) {
+    if (isArchiverMetadata(relativePath.replaceAll('\\', '/'))) continue;
     const normalised = path.normalize(relativePath).replaceAll('\\', '/');
     const destPath = await resolveAndValidatePath(normalised, targetDir);
     if (!destPath) {
-      throw new Error(`Zip path escapes target directory: ${relativePath}`);
+      throw new ServiceError('BAD_REQUEST', 'Zip contains a path outside the skill directory.');
     }
 
     if (zipEntry.dir) {
       await fs.mkdir(destPath, { recursive: true });
     } else {
       await fs.mkdir(path.dirname(destPath), { recursive: true });
-      const content = await zipEntry.async('nodebuffer');
+      const content = await readEntryWithin(zipEntry, remaining);
+      remaining -= content.length;
       await fs.writeFile(destPath, content);
     }
+  }
+}
+
+/**
+ * Moves a skill directory: a rename where source and target share a file
+ * system, otherwise a copy followed by removing the source.
+ * @param {string} skillDir - Skill directory to move
+ * @param {string} targetPath - Path it ends up at (must not exist)
+ * @returns {Promise<void>}
+ */
+async function moveDirectory(skillDir, targetPath) {
+  try {
+    await fs.rename(skillDir, targetPath);
+  } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+    await fs.cp(skillDir, targetPath, { recursive: true });
+    await fs.rm(skillDir, { recursive: true, force: true });
   }
 }
 
@@ -433,29 +606,24 @@ export default function registerAdminSkillsRoutes(app) {
     buildServerPath('/api/admin/skills/_import'),
     adminAuth,
     requireFeature('skills'),
+    receiveSkillUpload,
     async (req, res) => {
-      if (!req.files || !req.files.skill) {
+      const file = req.file;
+      if (!file) {
         throw new ServiceError('BAD_REQUEST', 'No skill file uploaded');
       }
-
-      const file = req.files.skill;
-
-      // Enforce upload size limit before any extraction
-      if (file.size > MAX_SKILL_ZIP_SIZE) {
-        throw new ServiceError(
-          'PAYLOAD_TOO_LARGE',
-          `Skill zip must not exceed ${MAX_SKILL_ZIP_SIZE / 1024 / 1024} MB`
-        );
-      }
+      // Multipart fields arrive as strings.
+      const overwrite = ['true', true].includes(req.body?.overwrite);
 
       const skillsDir = getSkillsDirectory();
-      const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + Date.now());
+      const tempDir = path.join(skillsDir, '..', '.skill-import-tmp-' + randomUUID());
+      let keepTempDir = false;
 
       try {
         await fs.mkdir(tempDir, { recursive: true });
 
         // Extract zip safely — no shell, no exec, path-traversal-safe
-        await safeExtractZip(file.data, tempDir);
+        await safeExtractZip(file.buffer, tempDir);
 
         // The zip must contain exactly one top-level directory (no symlinks)
         const entries = await fs.readdir(tempDir, { withFileTypes: true });
@@ -492,24 +660,74 @@ export default function registerAdminSkillsRoutes(app) {
         }
 
         const targetPath = getSkillPath(skillName);
+        const exists = existsSync(targetPath);
 
-        if (existsSync(targetPath) && !req.body.overwrite) {
+        if (exists && !overwrite) {
           throw new ServiceError(
             'CONFLICT',
-            `Skill '${skillName}' already exists. Set overwrite=true to replace.`
+            `Skill '${skillName}' already exists. Set overwrite=true to replace.`,
+            { details: { skillName } }
           );
         }
 
-        if (existsSync(targetPath)) {
-          await fs.rm(targetPath, { recursive: true, force: true });
+        // Move the installed skill aside first, so a failed copy can put it back.
+        const previous = exists ? path.join(tempDir, '.previous') : null;
+        if (previous) {
+          try {
+            await moveDirectory(targetPath, previous);
+          } catch (error) {
+            // Across file systems the move is copy-then-remove: if removing
+            // failed partway, the copy is the only complete one. Keep it.
+            if (existsSync(previous)) {
+              keepTempDir = true;
+              logger.error('Could not move the installed skill aside for an import', {
+                component: 'AdminSkills',
+                skillName,
+                backupDir: previous,
+                error
+              });
+            }
+            throw error;
+          }
         }
-        await fs.cp(skillDir, targetPath, { recursive: true });
+        try {
+          await moveDirectory(skillDir, targetPath);
+        } catch (error) {
+          if (previous) {
+            await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {});
+            try {
+              await moveDirectory(previous, targetPath);
+            } catch (restoreError) {
+              // The moved-aside copy is the only one left: keep it for the operator.
+              keepTempDir = true;
+              logger.error('Could not restore the skill after a failed import', {
+                component: 'AdminSkills',
+                skillName,
+                backupDir: previous,
+                error: restoreError
+              });
+            }
+          }
+          throw error;
+        }
 
         await configCache.refreshSkillsCache();
+        // The imported files are the admin's, not a marketplace version.
+        await removeMarketplaceInstallation('skill', skillName);
+
+        await logAudit({
+          req,
+          action: 'import',
+          resource: 'skill',
+          resourceId: skillName,
+          summary: exists
+            ? `Imported skill "${skillName}", replacing the installed one`
+            : `Imported skill "${skillName}"`
+        });
 
         res.json({ skillName, metadata: validation.metadata });
       } finally {
-        await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+        if (!keepTempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
       }
     }
   );

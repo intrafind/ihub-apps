@@ -448,7 +448,8 @@ Capacity and dependencies:
   provider answers 429 means saturation
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
-  `idp`, `search`, `web`, `integration`, …, `other`) and `error.type` (`http_<status>`, `tls`,
+  `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
+  or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`)
 - `ihub.outbound.tls.errors` - counter of TLS handshake failures by dependency kind: a private CA
   that rotated, a proxy that intercepts
@@ -469,9 +470,11 @@ Security:
   are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
-  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`, `job_integrity` (a stored run record that does not verify). Derived from the audit log entries (and the tool approval answer); who and
-  what is in the audit log, never on the metric
+  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
+  (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
+  `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify).
+  Derived from the audit log entries (and the tool approval answer, and the refusal of a call);
+  who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 
@@ -518,6 +521,15 @@ iHub product counters & gauges:
 - `ihub.magicprompt.usage` - magic-prompt invocation counter
 - `ihub.feedback` + `ihub.feedback.rating` - user feedback counter (per rating)
   and 1-5 rating histogram
+- `ihub.watermark.detections` - text watermark detections (**Check an output**), labelled by
+  `ihub.watermark.route` (the route whose verdict decided: `model`, `gateway`, or `none`
+  when no route gave one) and `ihub.watermark.status` (`detected`, `not_detected`, `too_short`,
+  `unavailable`, `not_configured`), every check of a text that reached detection, also one
+  with no detector configured. A rise of `unavailable` with route `none` means every
+  detector failed; the detector calls themselves are `ihub.outbound.request.duration` with kind
+  `watermark`. The route is the one whose verdict was kept: when the image answered "not
+  detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
+  text, a key or a model
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in

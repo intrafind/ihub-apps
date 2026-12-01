@@ -4,7 +4,6 @@
 import { isEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import logger from '../utils/logger.js';
 import { planTextWatermark } from '../services/provenance/watermark/watermarkPlan.js';
-import { getActiveKeyId } from '../services/provenance/watermark/activeKeySnapshot.js';
 import { createParser } from 'eventsource-parser';
 import { getReadableStream } from '../utils/streamUtils.js';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '../../shared/outputTokens.js';
@@ -94,7 +93,7 @@ export class BaseAdapter {
   applyTextWatermark(body, model, options, sampling) {
     // EU AI Act master switch off: no `watermarking` flag, no plan, no `applied` claim.
     if (!isEuAiActEnabled()) return undefined;
-    const plan = planTextWatermark(model, sampling, options, getActiveKeyId());
+    const plan = planTextWatermark(model, sampling, options);
     if (!plan) return undefined;
     body.watermarking = true;
     return { text: plan };

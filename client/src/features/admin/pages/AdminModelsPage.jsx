@@ -60,7 +60,7 @@ function ModelNameCell({ model, currentLanguage }) {
 
 /**
  * How a model's output is marked as AI generated. "Not marked" is a hint, not a
- * warning: there is no gate. `ihub` (own watermark) is shown only as far as it exists.
+ * warning: there is no gate. `ihub` (the vLLM watermark) is shown only as far as it exists.
  */
 function MarkingBadge({ marking, t }) {
   const by = marking?.by === 'provider' || marking?.by === 'ihub' ? marking.by : 'none';
@@ -71,7 +71,7 @@ function MarkingBadge({ marking, t }) {
   const labels = {
     none: t('admin.models.marking.none', 'Not marked'),
     provider: t('admin.models.marking.provider', 'Provider-marked'),
-    ihub: t('admin.models.marking.ihub', 'iHub watermark')
+    ihub: t('admin.models.marking.ihub', 'vLLM watermark')
   };
   return (
     <span

@@ -6,8 +6,8 @@
  * migration: an absent block behaves like a present one).
  *
  * - `alpha` (1e-4): family-wise false-positive rate for "consistent with our
- *   watermark". Bonferroni-corrected by the number of (key, detector) tests.
- *   vLLM's example detector uses 0.01, far too loose for an origin claim.
+ *   watermark", over the distinct checks of the models' images (Bonferroni).
+ *   An iFinder Model Gateway decides with its own.
  * - `minScoredTokens` (200): below this a negative becomes "too short to tell".
  * - `detectorTimeoutMs` (15000).
  *
