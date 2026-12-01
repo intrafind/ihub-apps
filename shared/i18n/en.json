@@ -4159,6 +4159,8 @@
         "skillsEnabled": "Enable skills in this app",
         "skillsEnabledHelp": "Skills are opt-in. When off, the app gets no skill list, no skill tools and no active skills, even if users own or are shared skills.",
         "skillsAllowPersonal": "Allow users' personal skills",
+        "skillsAutoActivate": "Load the selected skills on every turn",
+        "skillsAutoActivateHelp": "The model gets the full instructions of the skills selected above from the start, instead of having to load them itself. Use it when the app depends on a skill; it costs the skill's length in tokens on every turn. Has no effect on \"All skills\" alone.",
         "skillsAllowPersonalHelp": "Offer users' own and shared skills in addition to the skills listed above. Turn off to allow only the listed skills.",
         "skillsAll": "All skills",
         "skillsAllHelp": "Every skill the user's groups grant, including skills installed later.",
