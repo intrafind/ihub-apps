@@ -21,7 +21,9 @@
  *
  * Known limitation, not handled: an alias of the runner or of its method
  * (`const r = this.toolRunner; r.execute(…)`, `const { execute } = toolRunner`)
- * is not seen. Call the runner as `toolRunner.execute(…)`.
+ * is not seen. Nor is a runner reached through two keys known only at run
+ * time (`this[a][b](…)`): such a call cannot be told apart from any other
+ * `obj[a][b](…)` call. Call the runner as `toolRunner.execute(…)`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
