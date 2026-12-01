@@ -9,7 +9,10 @@
  *
  * - removes it, so `docs:build` does not render it as text;
  * - renders the page header the admin docs viewer shows: the SUMMARY section as an eyebrow above
- *   the title, and the front-matter `description` as the lead paragraph below it.
+ *   the title, and the front-matter `description` as the lead paragraph below it;
+ * - writes the page's place in SUMMARY onto the header as `data-docs-path`: the section, then the
+ *   chapters it is nested under, joined with ` › `. Crawlers read it to file the page in a
+ *   navigation tree (for example the iFinder web crawler).
  *
  * The title stays a Markdown heading, so mdBook still gives it an id and indexes it for search.
  *
@@ -57,15 +60,18 @@ function frontMatterString(block, key) {
 
 const FENCE_RE = /^\s*(```|~~~)/;
 
+/** Joins the levels of `data-docs-path`. */
+const PATH_SEPARATOR = ' › ';
+
 /**
  * The body with its first `# Title` wrapped in the page header. A page without a level-1 heading
  * gets one from its SUMMARY title.
  *
  * @param {string} body Markdown without front-matter
- * @param {{ name: string, section?: string, description?: string }} page
+ * @param {{ name: string, section?: string, path?: string[], description?: string }} page
  * @returns {string}
  */
-function withPageHeader(body, { name, section, description }) {
+function withPageHeader(body, { name, section, path = [], description }) {
   const lines = body.split('\n');
   let inFence = false;
   let titleAt = -1;
@@ -78,7 +84,9 @@ function withPageHeader(body, { name, section, description }) {
   }
   const title = titleAt === -1 ? `<h1>${escapeHtml(name)}</h1>` : lines[titleAt].trimEnd();
   const header = [
-    '<header class="docs-page-header">',
+    path.length
+      ? `<header class="docs-page-header" data-docs-path="${escapeHtml(path.join(PATH_SEPARATOR))}">`
+      : '<header class="docs-page-header">',
     ...(section ? [`<p class="docs-eyebrow">${escapeHtml(section)}</p>`] : []),
     '',
     title,
@@ -91,8 +99,15 @@ function withPageHeader(body, { name, section, description }) {
   return [...lines.slice(0, titleAt), ...header, ...lines.slice(titleAt + 1)].join('\n');
 }
 
-/** Process every chapter, whatever the book's JSON layout of this mdBook version. */
-function processItems(items, state, depth) {
+/**
+ * Process every chapter, whatever the book's JSON layout of this mdBook version.
+ *
+ * @param {unknown[]} items
+ * @param {{ section: string }} state the part the chapters belong to; set by each part title
+ * @param {number} depth
+ * @param {string[]} parents names of the chapters the items are nested under
+ */
+function processItems(items, state, depth, parents = []) {
   for (const item of items || []) {
     if (item && typeof item === 'object' && typeof item.PartTitle === 'string') {
       state.section = item.PartTitle;
@@ -103,12 +118,14 @@ function processItems(items, state, depth) {
     const { block, body } = splitDocsFrontMatter(chapter.content);
     // The first chapter before any part is the start page: no eyebrow, like the admin viewer.
     const section = depth === 0 && !state.section ? '' : state.section;
+    const path = [section, ...parents].filter(Boolean);
     chapter.content = withPageHeader(body, {
       name: chapter.name || '',
       section,
+      path,
       description: frontMatterString(block, 'description')
     });
-    processItems(chapter.sub_items, state, depth + 1);
+    processItems(chapter.sub_items, state, depth + 1, [...parents, chapter.name || '']);
   }
 }
 
