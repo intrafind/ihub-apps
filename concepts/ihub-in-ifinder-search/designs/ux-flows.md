@@ -82,14 +82,8 @@ The audience note appears only when the project is shared. Its count comes from 
 
 **Copy** (`projects.duplicateCheck.*`):
 
-- `summary`: "{{count}} of {{total}} files are already in iFinder"
-- `why`: "Linking keeps one current version and follows its permissions."
-- `exact`: "Same as:" / `possible`: "Possibly the same file:"
-- `link`: "Link the iFinder document" / `copy`: "Keep a copy"
-- `copyHint` (tooltip or help text): "A copy freezes this version. Everyone in the project can read it."
-- `audienceShared`: "This project is shared with {{count}} members. A linked document is shown only to
-  members who may read it in iFinder."
-- `notChecked`: "Could not check iFinder. Added as a copy."
+- The strings in the wireframe and table above.
+- `copyHint`: "A copy freezes this version. Everyone in the project can read it."
 - `chooseFirst`: "Choose link or copy for each file."
 
 **Keyboard and accessibility.**
@@ -167,10 +161,8 @@ Chat: `/apps/:appId/c/:chatId`.
 | Lag | A permanent, quiet footer line: "New content can take a few minutes to appear." It is not an error state. |
 | Hit no longer accessible | The target page shows its own state (S4). |
 
-**Copy** (`smartSearch.*`): `placeholder` "Search apps, projects, documents and chats",
-`placeholderApps` "Search apps…", `groups.apps|projects|documents|chats`, `chatsOnlyYou` "only you",
-`noResults`, `unavailable`, `noIdentity`, `lag`, `openInIFinder` "Search everything in iFinder",
-`showMore` "Show {{count}} more", `resultCount` "{{count}} results".
+**Copy** (`smartSearch.*`): placeholder "Search apps, projects, documents and chats" (signed in) or
+"Search apps…" (anonymous). The other strings are in the table and wireframe above.
 
 **Keyboard and accessibility.** `SearchModal.jsx` needs these fixes for WCAG 2.2 AA:
 
@@ -182,8 +174,8 @@ Chat: `/apps/:appId/c/:chatId`.
 - A polite live region announces the result count once results settle ("12 results"), and the iFinder
   outage note.
 - The dialog label changes from "Search applications" to "Search".
-- Arrow keys move within and across groups. Home/End jump to the first/last hit. Tab moves between input,
-  filter chips and footer link. Escape closes and returns focus to the trigger.
+- Arrow keys move across groups. Tab reaches the chips and the footer link. Escape returns focus to
+  the trigger.
 - Selection uses `click`, not `onMouseDown`, so a pointer cancel works (WCAG 2.5.2).
 - Each hit's accessible name includes its type: "Document: Travel policy 2026.pdf, in HR policies".
 
@@ -236,8 +228,7 @@ inside iFinder), not "Open beside". If a real side panel is wanted, it is new wo
 **States.** "Open in iHub" to a project the user lost in iHub, while iFinder's cache still lists it, lands
 on S4's no-access state. A chat card always says "only you" so nobody fears it is shared.
 
-**Copy** (`ifs.ihub.result.*`): `open-in-ihub`, `open-in-ifinder`, `chat-with-project`, `start-chat`,
-`type.project|document|chat|app`, `only-you`, `documents-count`.
+**Copy** keys go under `ifs.ihub.result.*` and need all searchbar languages.
 
 **Accessibility.** Buttons get names with context, for example
 `aria-label="Open Travel policy 2026.pdf in iHub"` (the existing `ifs.a11y.*` pattern). The type badge is
@@ -330,16 +321,12 @@ FOR THE iFINDER ADMIN  (copy buttons)
 - **Changing the Global token** re-pushes every project shared with everyone. The confirm says how many.
 - **Chats** cannot be switched on when `runLog.identityMode` pseudonymizes owners. The switch is
   disabled with the reason visible as text, not only in a tooltip.
-- Failures list: entity type, reason code, time, retry. No titles or user ids, matching the concept's
-  privacy rule for logs.
+- The failures list shows entity type, reason code and time. No titles or user ids.
 
-**Copy** (`admin.searchIndex.*`): `title`, `intro`, `status.ok|degraded|failing|off|settingUp`,
-`check.push|content|principals`, `never`, `outbox`, `failures`, `reconcile`, `reindexAll`,
-`plaintextWarning`, `entity.*`, `global.group|everyone|label`, `credential`, `forIFinderAdmin`,
-`confirm.disableEntity`, `confirm.reindex`, `confirm.globalChange`, `chatsBlockedPseudonymized`.
+**Copy** keys go under `admin.searchIndex.*`.
 
-**Accessibility.** Status uses text plus icon. The table of counts is a real `<table>` with header
-cells. Background actions (reconcile, re-index) report progress in a `role="status"` region.
+**Accessibility.** The counts are a real `<table>`. Reconcile and re-index report progress in a
+`role="status"` region.
 
 ## S6. Sharing dialog: what sharing means for search
 
@@ -390,8 +377,7 @@ in the index. Temporary chats are never indexed."
 - Changing the switch deletes the chat from iFinder. The toast says: "Removed from search. This can take
   a few minutes."
 
-**Copy** (`chats.search.*`): `banner`, `manage`, `settingLabel`, `settingHelp` ("Only you can find your
-chats. Temporary chats are never included."), `hide`, `show`, `hiddenBadge`, `removedToast`,
-`temporaryTooltip`.
+**Copy** keys go under `chats.search.*`. Setting help: "Only you can find your chats. Temporary chats
+are never included."
 
 **Accessibility.** The menu item is a `menuitemcheckbox` with `aria-checked`. The header label is text.
