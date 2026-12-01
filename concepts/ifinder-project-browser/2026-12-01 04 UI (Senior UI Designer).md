@@ -4,7 +4,7 @@
 > concept are in [README.md](README.md); where they differ from this document, the README wins.
 
 Mockups: [designs/mockups.html](designs/mockups.html) (open it in a browser; it has a light/dark toggle).
-Screenshots of each screen in light mode: [designs/screens/](designs/screens/) (`s1.png` … `s9.png`, plus `s8b.png` and `system.png`).
+Screenshots of each screen in light mode: [designs/screens/](designs/screens/) (`s1.png` … `s13.png`, plus `s8b.png` and `system.png`).
 
 ## 1. Design rationale
 
@@ -195,3 +195,43 @@ this search" keeps the folder filter (screen 3). On the phone the Folder facet s
 Reading length moves to the iFinder integration (frame 8b: "Characters read per document", default
 100,000, capped at half the model's context window; read-only "Today: projects 10,000 · chat tool
 50,000"); the project settings page keeps only the kept-search match cap.
+
+## 10. Beyond projects (screens 10–13)
+
+The same browser (Search in, query, facets with the Folder tree, snippets, preview, selection) is reused
+outside projects. Only the entry point, the header and the footer's destination actions change.
+
+- **10 Enterprise search app, answer first.** An iHub app ("Unternehmenssuche") whose start screen is a
+  large query field with "Search in [Alle Quellen ▾]". After a question, a two-tab switch
+  "Answer | Results (143)" sits at the top. Answer shows the answer card with inline citations, a
+  sources row (iFinder documents with profile badges), "Ask a follow-up" (continues as chat) and "Show
+  all results", then five one-line "Top results" leading into Results. **10b:** when no iFinder
+  document was used (only the model's own knowledge) or the admin turned answering off, Results opens
+  directly with the slim notice "No answer from your documents. Here are the results."; Answer stays as
+  a secondary tab marked "none". **10c:** Results is the browser; the footer offers "Ask about these 12"
+  (primary), "Add to project…" and "Add to smart collection…".
+- **11 Chat attach.** "iFinder documents…" joins the attach menu next to Upload and the cloud providers.
+  The browser opened from the chat ends in "Attach 5 to this chat", with the meter "Uses ~38% of this
+  chat's context" and the hint "Too much for one chat? Create a project from these". The budget basis
+  and numbers are placeholders: the product owner has not decided the chat context budget.
+- **12 Explore this search.** An iFinder step in a chat's activity ("Searched Verträge (SharePoint) for
+  „SLA Verfügbarkeit“ · 12 hits") carries "Explore this search", which opens the browser prefilled with
+  query, profile and filter chips. Filters the server could not turn into facet chips appear as
+  "Advanced filter: application.keyword:PDF ×", the expression in monospace. **12b:** shared chats
+  ("Shared chat · read only") never offer Explore: it would reveal the search terms to whoever opens the
+  link.
+- **13 Smart collections as a source.** "Search in" gets a second group "My smart collections" with
+  document counts ("RZ-2027 Ausschreibung · 38"), same `layers` icon. A selected collection lists its
+  documents with the same facets; with an empty query the header reads "38 documents in the smart
+  collection RZ-2027 Ausschreibung", newest first. The footer depends on where the browser was opened:
+  project "Review and add" (shown), chat "Attach to this chat", search app "Ask about these".
+
+New visual parts: the app header and large search field, the Answer/Results switch (the existing
+segmented style at 34px), the answer card with citation badges (same style as AnswerSources numbers),
+the source chips with profile badges, the slim info notice, the attach-menu entry, the activity step row
+and the shared-chat banner (amber, as other read-only notices). Every footer reuses the selection
+summary; only the action buttons change.
+
+Open questions this adds: the chat context budget (basis and threshold of the 11 meter, PM); whether the
+search app answers by default or the admin opts in (PM / admin); which filters the server can turn
+back into facet chips for "Explore" (engineer).

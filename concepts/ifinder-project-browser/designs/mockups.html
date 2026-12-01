@@ -245,6 +245,7 @@ code{font:12px ui-monospace,Menlo,monospace}
 .foot-r{flex:none}
 .prof-lbl{font-weight:400;font-size:13px;color:var(--muted)}
 .foot-l{display:flex;flex-direction:column;gap:4px;min-width:240px}
+.foot-l:empty{display:none}
 .hint{font-size:12px;color:var(--muted)}
 .hint kbd{font-size:10px}
 .selinfo{font-size:14px;color:var(--text-2);white-space:nowrap}
@@ -424,6 +425,68 @@ legend{margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .grab{width:40px;height:4px;border-radius:999px;background:var(--border-strong);margin:8px auto 10px}
 .sheet-b{flex:1;overflow:hidden;padding:4px 16px}
 .sheet .fv{padding:9px 0;font-size:14px}
+/* beyond projects (10–13) */
+.part-h{font-size:22px;font-weight:700;margin-top:64px;padding-top:24px;border-top:1px solid var(--border-strong)}
+.part-p{color:var(--text-3);margin-top:4px}
+.subframe{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin:0}
+.subframe-b{border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.screen .canvas>.subframe{margin:24px;padding:16px}
+.subframe-full{padding-top:8px}
+.pad-x24{padding-left:24px;padding-right:24px}
+.nowrap{white-space:nowrap}
+.appbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+.app-flush .appbar{padding:16px 24px}
+.app-ic{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent-fg);display:inline-flex;align-items:center;justify-content:center}
+.app-name{font-size:16px;font-weight:600}
+.app-col{max-width:880px;margin:24px auto 0}
+.bigsearch{display:flex;align-items:stretch;height:52px;border:1px solid var(--control);border-radius:12px;background:var(--field);box-shadow:var(--shadow-sm)}
+.bigsearch .prof-btn{height:50px;border-right:1px solid var(--border-strong);border-radius:11px 0 0 11px;background:var(--sunken)}
+.bigsearch .sfield .q{font-size:16px}
+.bigsearch .sgo{height:40px;margin:5px;padding:0 16px}
+.seg-lg button{height:34px;padding:0 14px;font-size:14px}
+.seg .muted-opt{color:var(--muted)}
+.answer{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 24px;font-size:15px;line-height:1.6;color:var(--text)}
+.ans-h{margin-bottom:8px}
+.ans-h .small{display:inline-flex;gap:4px;align-items:center}
+.cite{display:inline-flex;height:20px;min-width:20px;align-items:center;justify-content:center;border-radius:999px;background:var(--accent-soft);color:var(--accent-fg);font-size:10px;font-weight:600;padding:0 4px;vertical-align:2px;border:1px solid var(--accent-soft-border)}
+.srcrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.srcc{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 6px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);font-size:13px;max-width:100%}
+.srcc .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tops{margin-top:20px}
+.grp-h0{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.top-list{margin-top:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}
+.top-i{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--border)}
+.top-i:last-child{border-bottom:0}
+.top-i .t{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-i .snip{margin-top:0}
+.clamp1{-webkit-line-clamp:1}
+.slim-note{display:flex;align-items:center;gap:8px;margin-top:12px;padding:8px 12px;border-radius:8px;background:var(--info-bg);border:1px solid var(--info-border);color:var(--info-fg);font-size:13px}
+.app-results{margin-top:12px;border:1px solid var(--border);border-radius:10px}
+.app-browser{border-top:1px solid var(--border);background:var(--surface)}
+.bg-3col{grid-template-columns:248px minmax(0,1fr) 340px;height:520px}
+.chat-mini{background:var(--app);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg-user{align-self:flex-end;max-width:85%;background:var(--surface);border:1px solid var(--border);border-radius:14px 14px 4px 14px;padding:8px 12px;font-size:14px}
+.msg-ai{display:flex;gap:10px;font-size:14px;line-height:1.55}
+.avatar{flex:none;width:28px;height:28px;border-radius:999px;background:var(--accent-soft);color:var(--accent-fg);display:inline-flex;align-items:center;justify-content:center}
+.activity{border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.act-h{display:flex;align-items:center;gap:6px;width:100%;padding:6px 10px;font-size:12px;color:var(--muted);font-weight:500}
+.act-step{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-top:1px solid var(--border);font-size:13px;color:var(--text-2)}
+.act-step>.ic{margin-top:2px}
+.act-step .grow{min-width:0}
+.act-step .btn{flex:none}
+.act-step>.ic{color:var(--muted)}
+.shared-banner{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-fg);font-size:13px}
+.chatbox-wrap{position:relative;padding-top:250px}
+.chatbox{display:flex;align-items:center;gap:8px;border:1px solid var(--control);border-radius:12px;background:var(--field);padding:6px 6px 6px 6px}
+.chatbox .ph{font-size:14px}
+.on-acc{background:var(--accent-soft);color:var(--accent-fg)}
+.attach-menu{position:absolute;left:0;bottom:56px;width:260px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:4px;z-index:2}
+.am-i{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:6px;font-size:14px;color:var(--text-2);text-align:left}
+.am-i .ic{color:var(--muted)}
+.am-on{background:var(--accent-soft);color:var(--text)}
+.am-on .ic{color:var(--accent-fg)}
+.am-sep{height:1px;background:var(--border);margin:4px 0}
+.cf{font-size:11px;background:transparent}
 /* system */
 .sys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;background:var(--surface)}
 .swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -437,7 +500,7 @@ legend{margin-bottom:12px;display:flex;align-items:center;gap:8px}
   <header class="top-h"><div><h1>Adding iFinder documents to projects</h1>
     <p>High-fidelity mockups (UI design). iHub look: Tailwind gray neutrals, indigo-600 accent, 8px radius controls, 12px radius cards. Static; sample content is invented. Pink numbered pins refer to the notes under each frame.</p></div>
     <button class="theme-btn" id="theme" type="button" aria-label="Switch colour theme"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-moon"/></svg><span id="theme-l">Dark</span></button></header>
-  <nav class="toc" aria-label="Screens"><a href="#system">0 Visual system</a><a href="#s1">1 Entry point</a><a href="#s2">2 Search</a><a href="#s3">3 Folder facet</a><a href="#s4">4 Preview</a><a href="#s5">5 Review and add</a><a href="#s6">6 After adding</a><a href="#s7">7 States</a><a href="#s8">8 Admin</a><a href="#s8b">8b Reading length</a><a href="#s9">9 Mobile</a></nav>
+  <nav class="toc" aria-label="Screens"><a href="#system">0 Visual system</a><a href="#s1">1 Entry point</a><a href="#s2">2 Search</a><a href="#s3">3 Folder facet</a><a href="#s4">4 Preview</a><a href="#s5">5 Review and add</a><a href="#s6">6 After adding</a><a href="#s7">7 States</a><a href="#s8">8 Admin</a><a href="#s8b">8b Reading length</a><a href="#s9">9 Mobile</a><a href="#s10">10 Search app</a><a href="#s11">11 Chat attach</a><a href="#s12">12 Explore this search</a><a href="#s13">13 Smart collections</a></nav>
   <section class="screen" id="system" aria-labelledby="h-system">
 <header class="screen-h"><span class="snum">0</span><div><h2 id="h-system">Visual system used in the mockups</h2><p>Tokens mirror iHub's Tailwind v4 theme (v3 indigo ramp, gray neutrals); only the file-type tiles and the highlight are new.</p></div></header>
 <div class="frame"><div class="pad24 sys">
@@ -1042,6 +1105,366 @@ legend{margin-bottom:12px;display:flex;align-items:center;gap:8px}
   <p class="tree-note"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg><span>This folder list may be incomplete for very large sources. Search to find a folder.</span></p></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>File type</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="file-type-11"><span class="fv-n">PDF</span><span class="fv-c">12</span></label><label class="fv"><input type="checkbox"  name="file-type-11"><span class="fv-n">Word</span><span class="fv-c">6</span></label><label class="fv"><input type="checkbox"  name="file-type-11"><span class="fv-n">Excel</span><span class="fv-c">3</span></label></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Modified</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></div>
     <div class="ph-bar static"><button class="btn grow">Cancel</button><button class="btn btn-primary grow">Show 21 results</button></div></div></div></div></div></div></div>
   <ol class="notes"><li><span class='pin'>1</span><span>Checkbox targets are 44 × 44px on touch (the visible box stays 16px); path is shortened to source › … › folder.</span></li><li><span class='pin'>2</span><span>The Folder facet sits in the filter sheet like the others; the chosen folder shows as a removable breadcrumb chip on the results. Preview opens as a full-screen layer with a sticky "Select" button.</span></li></ol>
+</section>
+  <h2 class="part-h" id="beyond">Beyond projects</h2><p class="part-p">The same browser, reused in an enterprise search app, in chat and with smart collections as a source.</p>
+  <section class="screen" id="s10" aria-labelledby="h-s10">
+  <header class="screen-h"><span class="snum">10</span><div><h2 id="h-s10">Enterprise search app: answer first</h2><p>An iHub app whose start screen is a search box. It answers the question directly; a switch leads to the results, which are the same browser as in projects.</p></div></header>
+  <div class="frame"><div class="frame-scroll" tabindex="0" role="region" aria-label="Enterprise search app: answer first mockup"><div class="canvas" style="width:1200px"><div class="subframe"><div class="mini-label">10a · Answer view</div><div class="subframe-b"><div class="app pad24"><div class="appbar"><div class="row gap12"><span class="app-ic"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg></span>
+  <div><div class="app-name">Unternehmenssuche</div><div class="small muted">Search and ask across your iFinder documents</div></div></div>
+  <button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>New search</button></div>
+  <div class="app-col">
+    <div class="bigsearch"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: Alle Quellen"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">Alle Quellen</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">Welche Verfügbarkeit haben wir den Stadtwerken Nord zugesagt?</span><button class="icon-btn icon-btn-sm" aria-label="Clear"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div><button class="btn btn-primary sgo">Search</button></div>
+    <div class="row between mt16"><div class="seg seg-lg" role="tablist" aria-label="View"><button role="tab" class="on" aria-selected="true"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Answer</button><button role="tab" class="" aria-selected="false"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Results <span class="tnum">(143)</span></button></div> <span class="pin" aria-label="Note 1">1</span><span class="small muted">Searched Alle Quellen · 143 results</span></div>
+    <article class="answer">
+  <div class="ans-h"><span class="small muted"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check-circle"/></svg> Answered from 2 of your documents</span></div>
+  <p>Den Stadtwerken Nord ist eine <b>Verfügbarkeit der Kernsysteme von 99,95 % im Jahresmittel</b> zugesagt <button class="cite" aria-label="Source 1">1</button>. Für Störungen der Priorität 1 gilt eine Reaktionszeit von 15 Minuten und eine Wiederherstellung binnen 4 Stunden <button class="cite" aria-label="Source 2">2</button>.</p>
+  <p class="mt8">Geplante Wartungsfenster (sonntags 02:00–06:00 Uhr) zählen nicht als Ausfallzeit <button class="cite" aria-label="Source 1">1</button>.</p>
+  <ul class="srcrow" aria-label="Sources"><li class="srcc"><span class="cite cite-static">1</span><span class="ft ft-pdf ft-sm" aria-label="PDF file">PDF</span><span class="t">Rahmenvertrag_Hosting_2024.pdf</span><span class="badge b-teal"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg>Verträge (SharePoint)</span></li><li class="srcc"><span class="cite cite-static">2</span><span class="ft ft-docx ft-sm" aria-label="DOCX file">DOCX</span><span class="t">Anlage_3_SLA_Hosting.docx</span><span class="badge b-teal"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg>Verträge (SharePoint)</span></li></ul> <span class="pin" aria-label="Note 2">2</span>
+  <div class="row gap8 mt16"><button class="btn btn-primary btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Ask a follow-up</button><button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Show all results</button> <span class="pin" aria-label="Note 3">3</span></div>
+</article>
+    <section class="tops"><div class="row between"><h4 class="grp-h0">Top results</h4><button class="btn-link small">Show all 143 results<svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+      <ol class="top-list"><li class="top-i"><span class="ft ft-pdf ft-sm" aria-label="PDF file">PDF</span><div class="grow minw0"><div class="t">Rahmenvertrag_Hosting_2024.pdf</div><p class="snip clamp1">§ 4 Der Auftragnehmer sichert den <mark>Stadtwerken Nord</mark> eine <mark>Verfügbarkeit</mark> der Kernsysteme von 99,95 % im Jahresmittel zu …</p></div><span class="small muted nowrap">14.03.2024</span></li><li class="top-i"><span class="ft ft-docx ft-sm" aria-label="DOCX file">DOCX</span><div class="grow minw0"><div class="t">Anlage_3_SLA_Hosting.docx</div><p class="snip clamp1">… <mark>Verfügbarkeit</mark> der Plattform 99,95 %; Priorität 1: Reaktion in 15 Minuten, Wiederherstellung binnen 4 Stunden …</p></div><span class="small muted nowrap">14.03.2024</span></li><li class="top-i"><span class="ft ft-msg ft-sm" aria-label="MSG file">MSG</span><div class="grow minw0"><div class="t">AW: SLA-Bericht Q3 Stadtwerke Nord.msg</div><p class="snip clamp1">… die gemessene <mark>Verfügbarkeit</mark> im September lag bei 99,96 % und damit über dem zugesagten Wert …</p></div><span class="small muted nowrap">06.10.2026</span></li><li class="top-i"><span class="ft ft-docx ft-sm" aria-label="DOCX file">DOCX</span><div class="grow minw0"><div class="t">Protokoll_Lenkungskreis_2026-09.docx</div><p class="snip clamp1">TOP 3: Die den <mark>Stadtwerken Nord</mark> zugesagte <mark>Verfügbarkeit</mark> wurde im dritten Quartal übertroffen …</p></div><span class="small muted nowrap">29.09.2026</span></li><li class="top-i"><span class="ft ft-page ft-sm" aria-label="WIKI file">WIKI</span><div class="grow minw0"><div class="t">Hosting-Architektur Zielbild 2027</div><p class="snip clamp1">Ziel-<mark>Verfügbarkeit</mark> 99,99 % durch zwei aktive Standorte und ein Notfall-RZ in 40 km Entfernung …</p></div><span class="small muted nowrap">02.10.2026</span></li></ol> <span class="pin" aria-label="Note 4">4</span></section>
+  </div>
+</div></div></div><div class="subframe"><div class="mini-label">10b · No answer from the documents: results open directly</div><div class="subframe-b"><div class="app pad24"><div class="appbar"><div class="row gap12"><span class="app-ic"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg></span>
+  <div><div class="app-name">Unternehmenssuche</div><div class="small muted">Search and ask across your iFinder documents</div></div></div>
+  <button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>New search</button></div>
+  <div class="app-col">
+    <div class="bigsearch"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: Alle Quellen"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">Alle Quellen</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">Was bedeutet Tier III bei Rechenzentren?</span><button class="icon-btn icon-btn-sm" aria-label="Clear"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div><button class="btn btn-primary sgo">Search</button></div>
+    <div class="row between mt16"><div class="seg seg-lg" role="tablist" aria-label="View"><button role="tab" class="muted-opt" aria-selected="false"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Answer<span class="small"> · none</span></button><button role="tab" class="on" aria-selected="true"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Results <span class="tnum">(8)</span></button></div> <span class="pin" aria-label="Note 1">1</span><span class="small muted">Searched Alle Quellen · 8 results</span></div>
+    <div class="slim-note" role="status"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg><span>No answer from your documents. Here are the results.</span> <span class="pin" aria-label="Note 2">2</span></div>
+    <ul class="results app-results"><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Leistungsverzeichnis_RZ-2027_Entwurf_v4.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Leistungsverzeichnis_RZ-2027_Entwurf_v4.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Fileshare Einkauf</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Ausschreibungen</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>RZ-2027</span></span></div>
+    <p class="snip">… Rechenzentrum mindestens nach <mark>Tier III</mark> (gleichzeitig wartbar) gemäß Anlage 2 …</p>
+    <div class="res-meta"><span>Dr. Miriam Stolz</span><span class="dot">·</span><span>21.11.2026</span><span class="dot">·</span><span>1.1 MB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Hosting-Architektur Zielbild 2027"></label>
+  <span class="ft ft-page" aria-label="WIKI file">WIKI</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Hosting-Architektur Zielbild 2027</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg><span>Technik-Wiki</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Infrastruktur</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Rechenzentrum</span></span></div>
+    <p class="snip">Standort Nord erfüllt <mark>Tier III</mark>, der Ausweichstandort wird bis 2027 nachgerüstet …</p>
+    <div class="res-meta"><span>Jonas Wierzbicki</span><span class="dot">·</span><span>02.10.2026</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li></ul>
+  </div>
+</div></div></div><div class="subframe"><div class="mini-label">10c · Results view = the browser, with destinations for the selection</div><div class="subframe-b"><div class="app app-flush"><div class="appbar"><div class="row gap12"><span class="app-ic"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg></span>
+  <div><div class="app-name">Unternehmenssuche</div><div class="small muted">Search and ask across your iFinder documents</div></div></div>
+  <button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>New search</button></div>
+  <div class="pad-x24 row between mt12"><div class="seg seg-lg" role="tablist" aria-label="View"><button role="tab" class="" aria-selected="false"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Answer</button><button role="tab" class="on" aria-selected="true"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Results <span class="tnum">(143)</span></button></div><span class="small muted">Same browser as in projects: profile, facets, Folder tree, preview, selection <span class="pin" aria-label="Note 1">1</span></span></div>
+  <div class="app-browser mt12">
+    <div class="tbar"><div class="sgroup"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: Alle Quellen"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">Alle Quellen</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">Welche Verfügbarkeit haben wir den Stadtwerken Nord zugesagt?</span><button class="icon-btn icon-btn-sm" aria-label="Clear"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div><button class="btn btn-primary sgo">Search</button></div></div>
+    <div class="frow"><div class="row gap8 wrap"><span class="rcount"><b>143 results</b> in Alle Quellen</span><span class="chip">Modified: last 12 months<button class="chip-x" aria-label="Remove filter"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span><button class="btn-link small">Clear all</button></div>
+  <div class="row gap8"><button class="btn btn-sm btn-ghost">Sort: Relevance<svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-live"/></svg>Keep this search</button></div></div>
+    <div class="body-grid bg-3col"><aside class="rail" aria-label="Filters"><div class="rail-h"><span>Filters <span class="pin" aria-label="Note 2">2</span></span><button class="btn-link small">Reset</button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Folder </span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>Source</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="source-13"><span class="fv-n">SharePoint Verträge</span><span class="fv-c">61</span></label><label class="fv"><input type="checkbox"  name="source-13"><span class="fv-n">Fileshare Einkauf</span><span class="fv-c">38</span></label><label class="fv"><input type="checkbox"  name="source-13"><span class="fv-n">E-Mail-Archiv</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="source-13"><span class="fv-n">Technik-Wiki (Confluence)</span><span class="fv-c">17</span></label></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>File type</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="file-type-14"><span class="fv-n">PDF</span><span class="fv-c">64</span></label><label class="fv"><input type="checkbox"  name="file-type-14"><span class="fv-n">Word</span><span class="fv-c">41</span></label><label class="fv"><input type="checkbox"  name="file-type-14"><span class="fv-n">E-Mail</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="file-type-14"><span class="fv-n">Web page</span><span class="fv-c">11</span></label></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Author</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Modified</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></aside><ul class="results"><li class="res res-active">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Rahmenvertrag_Hosting_2024.pdf"></label>
+  <span class="ft ft-pdf" aria-label="PDF file">PDF</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Rahmenvertrag_Hosting_2024.pdf</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div>
+    <p class="snip">§ 4 Der Auftragnehmer sichert den <mark>Stadtwerken Nord</mark> eine <mark>Verfügbarkeit</mark> der Kernsysteme von 99,95 % im Jahresmittel zu …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>2.4 MB</span></div>
+  </div>
+  
+</li><li class="res res-sel">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Anlage_3_SLA_Hosting.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Anlage_3_SLA_Hosting.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Anlagen</span></span></div>
+    <p class="snip">… <mark>Verfügbarkeit</mark> der Plattform 99,95 %; Priorität 1: Reaktion in 15 Minuten, Wiederherstellung binnen 4 Stunden …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>412 KB</span></div>
+  </div>
+  
+</li><li class="res res-sel">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select AW: SLA-Bericht Q3 Stadtwerke Nord.msg"></label>
+  <span class="ft ft-msg" aria-label="MSG file">MSG</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">AW: SLA-Bericht Q3 Stadtwerke Nord.msg</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>E-Mail-Archiv</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Einkauf</span></span></div>
+    <p class="snip">… die gemessene <mark>Verfügbarkeit</mark> im September lag bei 99,96 % und damit über dem zugesagten Wert …</p>
+    <div class="res-meta"><span>Thomas Engel</span><span class="dot">·</span><span>06.10.2026</span><span class="dot">·</span><span>210 KB</span></div>
+  </div>
+  
+</li><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Protokoll_Lenkungskreis_2026-09.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Protokoll_Lenkungskreis_2026-09.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Fileshare Einkauf</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Lenkungskreis</span></span></div>
+    <p class="snip">TOP 3: Die den <mark>Stadtwerken Nord</mark> zugesagte <mark>Verfügbarkeit</mark> wurde im dritten Quartal übertroffen …</p>
+    <div class="res-meta"><span>Dr. Miriam Stolz</span><span class="dot">·</span><span>29.09.2026</span><span class="dot">·</span><span>180 KB</span></div>
+  </div>
+  
+</li></ul><aside class="preview" aria-label="Preview">
+  <div class="pv-h"><div class="row gap12 top"><span class="ft ft-pdf" aria-label="PDF file">PDF</span><div class="grow minw0"><h4 class="pv-t">Rahmenvertrag_Hosting_2024.pdf</h4>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div></div><button class="icon-btn" aria-label="Close preview"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="row gap8 mt12"><span class="grow"></span><button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg>Open in iFinder</button></div></div>
+  <div class="pv-b"><h5 class="pv-sec" style="margin-top:0">2 matches</h5>
+    <ol class="hits"><li><span class="pg">p. 3</span><p>§ 4 … eine <mark>Verfügbarkeit</mark> der Kernsysteme von 99,95 % im Jahresmittel …</p></li>
+    <li><span class="pg">p. 4</span><p>… Wartungsfenster zählen nicht als Ausfallzeit für die <mark>Verfügbarkeit</mark> …</p></li></ol></div>
+</aside></div>
+    <div class="dlg-foot">
+  <div class="foot-l"></div>
+  <div class="row gap8 foot-r">
+    <span class="selinfo"><b class="tnum">12 selected</b> · from 3 profiles</span>
+    <button class="btn btn-sm btn-ghost lnkbtn">View</button><button class="btn btn-sm btn-ghost lnkbtn">Clear</button>
+    <span class="vsep"></span><button class="btn"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg>Add to smart collection…</button><button class="btn"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>Add to project…</button><button class="btn btn-primary"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg>Ask about these 12</button> <span class="pin" aria-label="Note 3">3</span>
+  </div>
+</div>
+  </div>
+</div></div></div></div></div></div>
+  <ol class="notes"><li><span class='pin'>1</span><span>"Answer | Results (143)" is a two-tab switch at the top; the count is the iFinder hit count for the same query and profile.</span></li><li><span class='pin'>2</span><span>Inline citations [1] [2] map to the sources row; each source shows its profile badge and opens the preview.</span></li><li><span class='pin'>3</span><span>"Ask a follow-up" continues as a normal chat with these sources; "Show all results" switches to Results.</span></li><li><span class='pin'>4</span><span>Top results: the first 5 hits, one line each, leading into Results. 10b: when no iFinder document was used (only the model's own knowledge) or the admin turned answering off, Results opens directly with a slim notice; Answer stays as a secondary tab marked "none". 10c: "Ask about these 12" is primary; adding to a project or a smart collection is secondary.</span></li></ol>
+</section><section class="screen" id="s11" aria-labelledby="h-s11">
+  <header class="screen-h"><span class="snum">11</span><div><h2 id="h-s11">Chat: attach iFinder documents</h2><p>"iFinder documents…" sits in the chat's attach menu next to Upload and the cloud providers and opens the same browser; the footer attaches to this chat.</p></div></header>
+  <div class="frame"><div class="frame-scroll" tabindex="0" role="region" aria-label="Chat: attach iFinder documents mockup"><div class="canvas" style="width:1200px"><div class="pad24 row gap24 top wrap"><div class="subframe" style="width:460px"><div class="mini-label">11a · Attach menu in the chat input <span class="pin" aria-label="Note 1">1</span></div>
+  <div class="chat-mini"><div class="msg-ai small muted">How can I help with your contracts today?</div><div class="chatbox-wrap">
+  <div class="attach-menu" role="menu" aria-label="Attach">
+    <button role="menuitem" class="am-i"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"/></svg><span class="grow">Upload files</span></button>
+    <button role="menuitem" class="am-i am-on"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="grow">iFinder documents…</span><span class="badge b-accent">New</span></button>
+    <div class="am-sep"></div>
+    <button role="menuitem" class="am-i"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cloud"/></svg><span class="grow">Office 365…</span></button>
+    <button role="menuitem" class="am-i"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cloud"/></svg><span class="grow">Google Drive…</span></button>
+    <button role="menuitem" class="am-i"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cloud"/></svg><span class="grow">Nextcloud…</span></button>
+  </div>
+  <div class="chatbox"><button class="icon-btn on-acc" aria-label="Attach" aria-expanded="true"><svg class="ic " width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button><span class="ph grow">Ask anything…</span><button class="btn btn-primary btn-sm" aria-label="Send"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div>
+</div></div></div></div>
+  <div class="subframe-full"><div class="mini-label pad-x24">11b · The browser opened from the chat</div><div class="backdrop"><div class="dlg dlg-xl" style="height:720px">
+  <div class="dlg-head">
+  <div class="dlg-titlerow"><div><h3 class="dlg-title">Attach from iFinder</h3><p class="dlg-sub">to this chat in <b>Vertragsassistent</b></p></div>
+  <div class="row gap8"><button class="icon-btn" aria-label="Close"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div></div>
+  
+</div>
+  <div class="tbar"><div class="tbar-l"><div class="sgroup"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: Alle Quellen"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">Alle Quellen</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">SLA Verfügbarkeit Stadtwerke Nord</span><button class="icon-btn icon-btn-sm" aria-label="Clear"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div><button class="btn btn-primary sgo">Search</button></div></div></div>
+  <div class="frow"><div class="row gap8 wrap"><span class="rcount"><b>143 results</b> in Alle Quellen</span></div>
+  <div class="row gap8"><button class="btn btn-sm btn-ghost">Sort: Relevance<svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></div>
+  <div class="body-grid"><aside class="rail" aria-label="Filters"><div class="rail-h"><span>Filters </span><button class="btn-link small">Reset</button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Folder </span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>Source</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="source-17"><span class="fv-n">SharePoint Verträge</span><span class="fv-c">61</span></label><label class="fv"><input type="checkbox"  name="source-17"><span class="fv-n">Fileshare Einkauf</span><span class="fv-c">38</span></label><label class="fv"><input type="checkbox"  name="source-17"><span class="fv-n">E-Mail-Archiv</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="source-17"><span class="fv-n">Technik-Wiki (Confluence)</span><span class="fv-c">17</span></label></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>File type</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="file-type-18"><span class="fv-n">PDF</span><span class="fv-c">64</span></label><label class="fv"><input type="checkbox"  name="file-type-18"><span class="fv-n">Word</span><span class="fv-c">41</span></label><label class="fv"><input type="checkbox"  name="file-type-18"><span class="fv-n">E-Mail</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="file-type-18"><span class="fv-n">Web page</span><span class="fv-c">11</span></label></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Author</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Modified</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></aside><ul class="results"><li class="res res-sel">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Rahmenvertrag_Hosting_2024.pdf"></label>
+  <span class="ft ft-pdf" aria-label="PDF file">PDF</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Rahmenvertrag_Hosting_2024.pdf</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div>
+    <p class="snip">§ 4 Der Auftragnehmer sichert den <mark>Stadtwerken Nord</mark> eine <mark>Verfügbarkeit</mark> der Kernsysteme von 99,95 % im Jahresmittel zu …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>2.4 MB</span></div>
+  </div>
+  
+</li><li class="res res-sel">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Anlage_3_SLA_Hosting.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Anlage_3_SLA_Hosting.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Anlagen</span></span></div>
+    <p class="snip">… <mark>Verfügbarkeit</mark> der Plattform 99,95 %; Priorität 1: Reaktion in 15 Minuten, Wiederherstellung binnen 4 Stunden …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>412 KB</span></div>
+  </div>
+  
+</li><li class="res res-sel">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select AW: SLA-Bericht Q3 Stadtwerke Nord.msg"></label>
+  <span class="ft ft-msg" aria-label="MSG file">MSG</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">AW: SLA-Bericht Q3 Stadtwerke Nord.msg</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>E-Mail-Archiv</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Einkauf</span></span></div>
+    <p class="snip">… die gemessene <mark>Verfügbarkeit</mark> im September lag bei 99,96 % und damit über dem zugesagten Wert …</p>
+    <div class="res-meta"><span>Thomas Engel</span><span class="dot">·</span><span>06.10.2026</span><span class="dot">·</span><span>210 KB</span></div>
+  </div>
+  
+</li><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Protokoll_Lenkungskreis_2026-09.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Protokoll_Lenkungskreis_2026-09.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Fileshare Einkauf</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Lenkungskreis</span></span></div>
+    <p class="snip">TOP 3: Die den <mark>Stadtwerken Nord</mark> zugesagte <mark>Verfügbarkeit</mark> wurde im dritten Quartal übertroffen …</p>
+    <div class="res-meta"><span>Dr. Miriam Stolz</span><span class="dot">·</span><span>29.09.2026</span><span class="dot">·</span><span>180 KB</span></div>
+  </div>
+  
+</li></ul></div>
+  <div class="dlg-foot">
+  <div class="foot-l"><div class="usage"><div class="usage-l"><span>Uses ~38% of this chat's context <span class="pin" aria-label="Note 2">2</span></span></div><div class="meter" role="img" aria-label="Uses about 38 percent of this chat's context"><span class="m-ex" style="width:22%"></span><span class="m-new" style="width:16%"></span></div></div><p class="hint">Too much for one chat? <button class="btn-link small">Create a project from these</button> <span class="pin" aria-label="Note 3">3</span></p></div>
+  <div class="row gap8 foot-r">
+    <span class="selinfo"><b class="tnum">5 selected</b> · from 2 profiles</span>
+    <button class="btn btn-sm btn-ghost lnkbtn">View</button><button class="btn btn-sm btn-ghost lnkbtn">Clear</button>
+    <span class="vsep"></span><button class="btn">Cancel</button><button class="btn btn-primary">Attach 5 to this chat</button>
+  </div>
+</div>
+</div></div></div></div></div></div>
+  <ol class="notes"><li><span class='pin'>1</span><span>The attach menu gets one new entry; the cloud providers stay as they are.</span></li><li><span class='pin'>2</span><span>Open question (product owner has not decided the chat context budget): the meter's basis and the 38% are placeholders. Existing chat content is indigo, the selection hatched; it turns red over the budget and "Attach" is disabled.</span></li><li><span class='pin'>3</span><span>When the selection does not fit, the hint offers a project instead of cutting documents silently.</span></li></ol>
+</section><section class="screen" id="s12" aria-labelledby="h-s12">
+  <header class="screen-h"><span class="snum">12</span><div><h2 id="h-s12">Explore this search</h2><p>An iFinder step in a chat's activity can be opened in the browser, prefilled with the query, profile and filters the assistant used.</p></div></header>
+  <div class="frame"><div class="frame-scroll" tabindex="0" role="region" aria-label="Explore this search mockup"><div class="canvas" style="width:1200px"><div class="pad24 row gap24 top wrap">
+  <div class="subframe" style="width:540px"><div class="mini-label">12a · The step in the assistant's answer <span class="pin" aria-label="Note 1">1</span></div><div class="chat-mini">
+  <div class="msg-user">Welche SLA-Verfügbarkeit steht in unseren Hosting-Verträgen?</div>
+  <div class="msg-ai"><div class="avatar"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg></div><div class="grow minw0"><div class="activity"><button class="act-h" aria-expanded="true"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg><span>Activity · 1 step</span></button>
+  <div class="act-step"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="grow">Searched <b>Verträge (SharePoint)</b> for „SLA Verfügbarkeit“ · 12 hits</span><button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg>Explore this search</button></div></div>
+    <p class="mt8">In den Hosting-Verträgen ist eine Verfügbarkeit von 99,95 % im Jahresmittel vereinbart <button class="cite" aria-label="Source 1">1</button>; Priorität-1-Störungen werden binnen 4 Stunden behoben <button class="cite" aria-label="Source 2">2</button>.</p></div></div>
+</div></div>
+  <div class="subframe" style="width:540px"><div class="mini-label">12b · The same answer in a shared chat <span class="pin" aria-label="Note 4">4</span></div><div class="chat-mini"><div class="shared-banner"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-users"/></svg><span><b>Shared chat</b> · read only</span></div>
+  <div class="msg-user">Welche SLA-Verfügbarkeit steht in unseren Hosting-Verträgen?</div>
+  <div class="msg-ai"><div class="avatar"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg></div><div class="grow minw0"><div class="activity"><button class="act-h" aria-expanded="true"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg><span>Activity · 1 step</span></button>
+  <div class="act-step"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="grow">Searched <b>Verträge (SharePoint)</b> for „SLA Verfügbarkeit“ · 12 hits</span></div></div>
+    <p class="mt8">In den Hosting-Verträgen ist eine Verfügbarkeit von 99,95 % im Jahresmittel vereinbart <button class="cite" aria-label="Source 1">1</button>; Priorität-1-Störungen werden binnen 4 Stunden behoben <button class="cite" aria-label="Source 2">2</button>.</p></div></div>
+</div></div>
+</div>
+<div class="subframe-full"><div class="mini-label pad-x24">12c · The browser, prefilled with query, profile and filters</div><div class="backdrop"><div class="dlg dlg-xl" style="height:640px">
+  <div class="dlg-head">
+  <div class="dlg-titlerow"><div><h3 class="dlg-title">Explore this search</h3><p class="dlg-sub">from the chat <b>Vertragsassistent</b></p></div>
+  <div class="row gap8"><button class="icon-btn" aria-label="Close"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div></div>
+  
+</div>
+  <div class="tbar"><div class="tbar-l"><div class="sgroup"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: Verträge (SharePoint)"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">Verträge (SharePoint)</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">SLA Verfügbarkeit</span><button class="icon-btn icon-btn-sm" aria-label="Clear"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div><button class="btn btn-primary sgo">Search</button></div></div></div>
+  <div class="frow"><div class="row gap8 wrap"><span class="rcount"><b>12 results</b> for “SLA Verfügbarkeit” in Verträge (SharePoint) <span class="pin" aria-label="Note 2">2</span></span><span class="chip">Modified: last 12 months<button class="chip-x" aria-label="Remove filter"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span><span class="chip">Advanced filter: <code class="cf">application.keyword:PDF</code><button class="chip-x" aria-label="Remove filter"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span><span class="pin" aria-label="Note 3">3</span><button class="btn-link small">Clear all</button></div>
+  <div class="row gap8"><button class="btn btn-sm btn-ghost">Sort: Relevance<svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></div>
+  <div class="body-grid"><aside class="rail" aria-label="Filters"><div class="rail-h"><span>Filters </span><button class="btn-link small">Reset</button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Folder </span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>Source</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="source-21"><span class="fv-n">SharePoint Verträge</span><span class="fv-c">61</span></label><label class="fv"><input type="checkbox"  name="source-21"><span class="fv-n">Fileshare Einkauf</span><span class="fv-c">38</span></label><label class="fv"><input type="checkbox"  name="source-21"><span class="fv-n">E-Mail-Archiv</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="source-21"><span class="fv-n">Technik-Wiki (Confluence)</span><span class="fv-c">17</span></label></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>File type</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="file-type-22"><span class="fv-n">PDF</span><span class="fv-c">64</span></label><label class="fv"><input type="checkbox"  name="file-type-22"><span class="fv-n">Word</span><span class="fv-c">41</span></label><label class="fv"><input type="checkbox"  name="file-type-22"><span class="fv-n">E-Mail</span><span class="fv-c">27</span></label><label class="fv"><input type="checkbox"  name="file-type-22"><span class="fv-n">Web page</span><span class="fv-c">11</span></label></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Author</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Modified</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></aside><ul class="results"><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Rahmenvertrag_Hosting_2024.pdf"></label>
+  <span class="ft ft-pdf" aria-label="PDF file">PDF</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Rahmenvertrag_Hosting_2024.pdf</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div>
+    <p class="snip">§ 4 Der Auftragnehmer sichert den <mark>Stadtwerken Nord</mark> eine <mark>Verfügbarkeit</mark> der Kernsysteme von 99,95 % im Jahresmittel zu …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>2.4 MB</span></div>
+  </div>
+  
+</li><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select Anlage_3_SLA_Hosting.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Anlage_3_SLA_Hosting.docx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Anlagen</span></span></div>
+    <p class="snip">… <mark>Verfügbarkeit</mark> der Plattform 99,95 %; Priorität 1: Reaktion in 15 Minuten, Wiederherstellung binnen 4 Stunden …</p>
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>412 KB</span></div>
+  </div>
+  
+</li><li class="res">
+  <label class="res-cb"><input type="checkbox"   aria-label="Select AW: SLA-Bericht Q3 Stadtwerke Nord.msg"></label>
+  <span class="ft ft-msg" aria-label="MSG file">MSG</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">AW: SLA-Bericht Q3 Stadtwerke Nord.msg</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chat"/></svg><span>E-Mail-Archiv</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Einkauf</span></span></div>
+    <p class="snip">… die gemessene <mark>Verfügbarkeit</mark> im September lag bei 99,96 % und damit über dem zugesagten Wert …</p>
+    <div class="res-meta"><span>Thomas Engel</span><span class="dot">·</span><span>06.10.2026</span><span class="dot">·</span><span>210 KB</span></div>
+  </div>
+  
+</li></ul></div>
+  <div class="dlg-foot">
+  <div class="foot-l"><p class="hint">Prefilled from the assistant's search; change anything</p></div>
+  <div class="row gap8 foot-r">
+    <span class="selinfo"><b class="tnum">Nothing selected</b></span>
+    <button class="btn btn-sm btn-ghost lnkbtn">View</button><button class="btn btn-sm btn-ghost lnkbtn">Clear</button>
+    <span class="vsep"></span><button class="btn">Add to project…</button><button class="btn btn-primary" disabled>Attach to this chat</button>
+  </div>
+</div>
+</div></div></div></div></div></div>
+  <ol class="notes"><li><span class='pin'>1</span><span>The step names the profile, the query and the hit count; "Explore this search" opens the browser.</span></li><li><span class='pin'>2</span><span>Query, profile and filters come from the server; the header repeats them.</span></li><li><span class='pin'>3</span><span>Filters the server could not turn into facet chips show as "Advanced filter: …", removable like any chip, the expression in monospace.</span></li><li><span class='pin'>4</span><span>Shared chats never offer Explore: it would reveal the search terms to whoever opens the link.</span></li></ol>
+</section><section class="screen" id="s13" aria-labelledby="h-s13">
+  <header class="screen-h"><span class="snum">13</span><div><h2 id="h-s13">Smart collections as a source</h2><p>The user's smart collections appear in "Search in" as a second group; a selected collection lists its documents with the same facets. The footer actions depend on where the browser was opened.</p></div></header>
+  <div class="frame"><div class="frame-scroll" tabindex="0" role="region" aria-label="Smart collections as a source mockup"><div class="canvas" style="width:1200px"><div class="pad24"><div class="subframe" style="width:420px"><div class="mini-label">13a · "Search in" with smart collections</div><div class="rel" style="height:470px">
+  <button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: RZ-2027 Ausschreibung"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">RZ-2027 Ausschreibung</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+  <div class="pop prof-pop" role="listbox" aria-label="Search in">
+    <div class="input input-sm m8"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="ph">Filter profiles and collections</span></div>
+    <div class="ac-sec">Search profiles</div>
+    <div class="pi" role="option"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="grow"><span class="t">Alle Quellen</span><span class="m">Your default</span></span></div>
+    <div class="pi" role="option"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span class="grow"><span class="t">Verträge (SharePoint)</span><span class="m">Contracts and annexes · folders</span></span></div>
+    <div class="pi" role="option"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg><span class="grow"><span class="t">Technik-Wiki (Confluence)</span><span class="m">Architecture, runbooks · folders</span></span></div>
+    <div class="ac-sec">My smart collections <span class="pin" aria-label="Note 1">1</span></div>
+    <div class="pi pi-on" role="option" aria-selected="true"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="grow"><span class="t">RZ-2027 Ausschreibung · 38</span><span class="m">Owner: you</span></span><svg class="ic acc" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></div>
+    <div class="pi" role="option"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="grow"><span class="t">Lieferantenbewertung 2026 · 112</span><span class="m">Shared with you</span></span></div>
+    <div class="pi" role="option"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="grow"><span class="t">Vorstandsvorlagen Q4 · 9</span><span class="m">Owner: you</span></span></div>
+  </div>
+</div></div></div>
+  <div class="subframe-full"><div class="mini-label pad-x24">13b · A collection as the source, opened from a project</div><div class="backdrop"><div class="dlg dlg-xl" style="height:760px">
+  <div class="dlg-head">
+  <div class="dlg-titlerow"><div><h3 class="dlg-title">Add documents</h3><p class="dlg-sub">to <b>Ausschreibung Rechenzentrum 2027</b></p></div>
+  <div class="row gap8"><ol class="stepper"><li class="on"><span class="sn">1</span>Select</li><li class="sline"></li><li class=""><span class="sn">2</span>Review and add</li></ol><button class="icon-btn" aria-label="Close"><svg class="ic " width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div></div>
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="false" class="tab"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"/></svg>Upload</button><button role="tab" aria-selected="false" class="tab"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-doc"/></svg>Text</button><button role="tab" aria-selected="false" class="tab"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg>Web page</button><button role="tab" aria-selected="false" class="tab"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-grid"/></svg>iHub page</button><button role="tab" aria-selected="true" class="tab tab-on"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>iFinder</button><button role="tab" aria-selected="false" class="tab"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cloud"/></svg>Cloud storage</button></div>
+</div>
+  <div class="tbar"><div class="tbar-l"><div class="sgroup"><button class="prof-btn" aria-haspopup="listbox" aria-label="Search in: RZ-2027 Ausschreibung"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-layers"/></svg><span class="prof-lbl">Search in</span><span class="prof-name">RZ-2027 Ausschreibung</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="sfield"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="ph">Search documents in iFinder…</span></div><button class="btn btn-primary sgo">Search</button></div></div></div>
+  <div class="frow"><div class="row gap8 wrap"><span class="rcount"><b>38 documents</b> in the smart collection RZ-2027 Ausschreibung <span class="pin" aria-label="Note 2">2</span></span></div>
+  <div class="row gap8"><button class="btn btn-sm btn-ghost">Sort: Newest first<svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button><button class="btn btn-sm"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-live"/></svg>Keep this search</button></div></div>
+  <div class="body-grid bg-browse"><aside class="rail" aria-label="Filters"><div class="rail-h"><span>Filters </span><button class="btn-link small">Reset</button></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>Folder </span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button>
+  <div class="small muted fcap">Counts include subfolders</div>
+  <div class="tree ftree" role="tree" aria-label="Folder"><div class="ti" role="treeitem" aria-expanded="false" style="padding-left:4px"><span class="tchev"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span class="grow">Fileshare Einkauf</span><span class="fv-c">21</span></div><div class="ti" role="treeitem" aria-expanded="false" style="padding-left:4px"><span class="tchev"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span class="grow">SharePoint Verträge</span><span class="fv-c">12</span></div><div class="ti" role="treeitem" aria-expanded="false" style="padding-left:4px"><span class="tchev"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span class="grow">Technik-Wiki (Confluence)</span><span class="fv-c">5</span></div></div>
+  <p class="tree-note"><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg><span>This folder list may be incomplete for very large sources. Search to find a folder.</span></p></div><div class="facet"><button class="facet-h" aria-expanded="true"><span>File type</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-up"/></svg></button><label class="fv"><input type="checkbox"  name="file-type-25"><span class="fv-n">Word</span><span class="fv-c">14</span></label><label class="fv"><input type="checkbox"  name="file-type-25"><span class="fv-n">PDF</span><span class="fv-c">13</span></label><label class="fv"><input type="checkbox"  name="file-type-25"><span class="fv-n">Excel</span><span class="fv-c">7</span></label><label class="fv"><input type="checkbox"  name="file-type-25"><span class="fv-n">Web page</span><span class="fv-c">4</span></label></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Author</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div><div class="facet"><button class="facet-h" aria-expanded="false"><span>Modified</span><svg class="ic " width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-down"/></svg></button></div></aside><ul class="results"><li class="res res-inp res-compact">
+  <label class="res-cb"><input type="checkbox" checked disabled aria-label="Already in project: Leistungsverzeichnis_RZ-2027_Entwurf_v4.docx"></label>
+  <span class="ft ft-docx" aria-label="DOCX file">DOCX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Leistungsverzeichnis_RZ-2027_Entwurf_v4.docx</span><span class="badge b-ok"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>In project</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Fileshare Einkauf</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Ausschreibungen</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>RZ-2027</span></span></div>
+    
+    <div class="res-meta"><span>Dr. Miriam Stolz</span><span class="dot">·</span><span>21.11.2026</span><span class="dot">·</span><span>1.1 MB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res res-sel res-compact">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Protokoll_Bieterfragen_Runde_1.pdf"></label>
+  <span class="ft ft-pdf" aria-label="PDF file">PDF</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Protokoll_Bieterfragen_Runde_1.pdf</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Fileshare Einkauf</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Ausschreibungen</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>RZ-2027</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Bieterfragen</span></span></div>
+    
+    <div class="res-meta"><span>Dr. Miriam Stolz</span><span class="dot">·</span><span>18.11.2026</span><span class="dot">·</span><span>640 KB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res res-sel res-compact">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Vertragsübersicht_Hosting.xlsx"></label>
+  <span class="ft ft-xlsx" aria-label="XLSX file">XLSX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Vertragsübersicht_Hosting.xlsx</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div>
+    
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>27.10.2026</span><span class="dot">·</span><span>64 KB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res res-inp res-compact">
+  <label class="res-cb"><input type="checkbox" checked disabled aria-label="Already in project: Hosting-Architektur Zielbild 2027"></label>
+  <span class="ft ft-page" aria-label="WIKI file">WIKI</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Hosting-Architektur Zielbild 2027</span><span class="badge b-ok"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>In project</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg><span>Technik-Wiki</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Infrastruktur</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Rechenzentrum</span></span></div>
+    
+    <div class="res-meta"><span>Jonas Wierzbicki</span><span class="dot">·</span><span>02.10.2026</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res res-sel res-compact">
+  <label class="res-cb"><input type="checkbox" checked  aria-label="Select Preisblatt_Hosting_Angebot_Datacenter-Partner.xlsx"></label>
+  <span class="ft ft-xlsx" aria-label="XLSX file">XLSX</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Preisblatt_Hosting_Angebot_Datacenter-Partner.xlsx</span><span class="badge b-warn"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>Restricted</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Angebote</span></span></div>
+    
+    <div class="res-meta"><span>Thomas Engel</span><span class="dot">·</span><span>08.09.2026</span><span class="dot">·</span><span>86 KB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="res res-inp res-compact">
+  <label class="res-cb"><input type="checkbox" checked disabled aria-label="Already in project: Rahmenvertrag_Hosting_2024.pdf"></label>
+  <span class="ft ft-pdf" aria-label="PDF file">PDF</span>
+  <div class="res-main">
+    <div class="res-title"><span class="t">Rahmenvertrag_Hosting_2024.pdf</span><span class="badge b-ok"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>In project</span></div>
+    <div class="res-crumb"><span class="crumb"><svg class="ic " width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>SharePoint Verträge</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>IT-Dienstleister</span><span class="sep"><svg class="ic " width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chev-right"/></svg></span><span>Hosting</span></span></div>
+    
+    <div class="res-meta"><span>Katrin Albers</span><span class="dot">·</span><span>14.03.2024</span><span class="dot">·</span><span>2.4 MB</span></div>
+  </div>
+  <div class="res-acts"><button class="icon-btn" aria-label="Preview"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-eye"/></svg></button><button class="icon-btn" aria-label="Open in iFinder"><svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></button></div>
+</li><li class="loadmore"><span class="muted small">Showing 1–20 of 38 </span><button class="btn btn-sm">Load 20 more</button><span class="muted small">Newest first</span></li></ul></div>
+  <div class="dlg-foot">
+  <div class="foot-l"><div class="usage">
+  <div class="usage-l"><span>Project documents</span><span class="tnum"><b>14</b> + 3 of 50</span></div>
+  <div class="meter" role="img" aria-label="14 documents, 3 selected, limit 50"><span class="m-ex" style="width:28.0%"></span><span class="m-new" style="width:6.0%"></span></div>
+</div><p class="hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> adds 1–3 documents right away</p></div>
+  <div class="row gap8 foot-r"><span class="pin" aria-label="Note 3">3</span>
+    <span class="selinfo" aria-live="polite"><b class="tnum">3 selected</b> · from 1 profile</span>
+    <button class="btn btn-sm btn-ghost lnkbtn" aria-haspopup="dialog">View</button><button class="btn btn-sm btn-ghost lnkbtn">Clear</button>
+    <span class="vsep"></span>
+    <button class="btn">Cancel</button>
+    <button class="btn btn-primary" >Review and add (3)<svg class="ic " width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+  </div>
+</div>
+</div></div></div></div></div></div>
+  <ol class="notes"><li><span class='pin'>1</span><span>"My smart collections" lists the collections the user owns or that are shared with them, with document counts; the same layers icon as profiles.</span></li><li><span class='pin'>2</span><span>With an empty query the header names the collection and the count; results are newest first. A query searches inside the collection.</span></li><li><span class='pin'>3</span><span>Footer by origin: in a project "Review and add" (shown); in a chat "Attach to this chat"; in the search app "Ask about these" with "Add to project…" and "Add to smart collection…".</span></li></ol>
 </section>
 </div>
 <script>

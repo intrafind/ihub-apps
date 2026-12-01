@@ -357,6 +357,13 @@ screens 10–13 in [designs/mockups.html](designs/mockups.html).
 | **Explore this search** | An iFinder search the model ran | Any of the above | The answer's sources keep the query and profile of each search (`server/services/sources/producers/ifinder.js:133-175`) |
 | **Smart collections as a source** | "Search in" → "My smart collections" | Wherever the browser was opened | `SmartCollectionsService` lists collections and their documents and adds documents |
 
+| Screen | |
+| --- | --- |
+| 10. Search app: answer, no answer (results first), results with destinations | ![Search app](designs/screens/s10.png) |
+| 11. Attach from iFinder in the chat | ![Chat attach](designs/screens/s11.png) |
+| 12. Explore this search, and the shared chat without it | ![Explore this search](designs/screens/s12.png) |
+| 13. Smart collections in "Search in" | ![Smart collections](designs/screens/s13.png) |
+
 ### 11.1 The enterprise search app: answer first
 
 **Decided by the product owner:** the search app competes with the iFinder searchbar. It starts with the
