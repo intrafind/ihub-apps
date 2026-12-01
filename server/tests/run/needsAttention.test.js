@@ -44,7 +44,7 @@ import { createJobSeal } from '../../services/run/jobs/jobSeal.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const PASSWORD = 'pw-Very-Secret-42';
-const TOKEN = 'tok_abcdef0123456789';
+const TOKEN = 'tok_abcdef0123456789'; // gitleaks:allow (fake token, redaction test)
 const ARGS = {
   to: 'team@example.com',
   password: PASSWORD,
