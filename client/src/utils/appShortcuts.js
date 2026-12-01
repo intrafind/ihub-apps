@@ -14,6 +14,10 @@
  * - `appsCount`         — how many the start page grid shows.
  * - `sidebarAppsCount`  — how many the sidebar's Apps section shows.
  *
+ * `sidebarChatsCount` — how many chats the sidebar's Recents section shows — is
+ * read here too: it is the sidebar's other short list and follows the same
+ * rules (0 hides the rows, unset means the built-in default).
+ *
  * The ranking is always: the user's favorites, then the admin's default apps,
  * then the rest by mode. Favorites stay on top so a user's own picks are never
  * pushed off the list by configuration.
@@ -32,7 +36,10 @@ export const DEFAULT_START_PAGE_APPS_COUNT = 4;
 /** Five keeps the sidebar's Apps section short enough to scan. */
 export const DEFAULT_SIDEBAR_APPS_COUNT = 5;
 
-/** Upper bound for both counts — beyond this neither surface stays scannable. */
+/** Five recent chats is what the sidebar showed before the count was configurable. */
+export const DEFAULT_SIDEBAR_CHATS_COUNT = 5;
+
+/** Upper bound for every count — beyond this neither surface stays scannable. */
 export const MAX_APP_SHORTCUTS = 12;
 
 const clampCount = (value, fallback) => {
@@ -49,7 +56,7 @@ const clampCount = (value, fallback) => {
  * normalized so callers never have to defend against hand-edited values.
  *
  * @param {object} uiConfig - The UI configuration (`useUIConfig().uiConfig`).
- * @returns {{mode: string, featuredAppIds: string[], startPageCount: number, sidebarCount: number}}
+ * @returns {{mode: string, featuredAppIds: string[], startPageCount: number, sidebarCount: number, sidebarChatsCount: number}}
  */
 export const readAppShortcutConfig = uiConfig => {
   const startPage = uiConfig?.startPage || {};
@@ -61,7 +68,8 @@ export const readAppShortcutConfig = uiConfig => {
     // Drop blanks and duplicates so a stray entry cannot claim a slot twice.
     featuredAppIds: [...new Set(featured.filter(id => typeof id === 'string' && id.length > 0))],
     startPageCount: clampCount(startPage.appsCount, DEFAULT_START_PAGE_APPS_COUNT),
-    sidebarCount: clampCount(startPage.sidebarAppsCount, DEFAULT_SIDEBAR_APPS_COUNT)
+    sidebarCount: clampCount(startPage.sidebarAppsCount, DEFAULT_SIDEBAR_APPS_COUNT),
+    sidebarChatsCount: clampCount(startPage.sidebarChatsCount, DEFAULT_SIDEBAR_CHATS_COUNT)
   };
 };
 

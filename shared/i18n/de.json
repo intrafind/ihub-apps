@@ -6428,6 +6428,8 @@
         "appsCount": "Apps auf der Startseite",
         "sidebarAppsCount": "Apps in der Seitenleiste",
         "appsCountHelp": "Jeweils zwischen 0 und {{max}}. Mit 0 wird die Liste ausgeblendet.",
+        "sidebarChatsCount": "Letzte Chats in der Seitenleiste",
+        "sidebarChatsCountHelp": "Zwischen 0 und {{max}}. Mit 0 zeigt der Bereich „Letzte“ nur den Link „Alle Chats“. Gilt, wenn der Chatverlauf eingeschaltet ist.",
         "featuredApps": "Standard-Apps",
         "featuredAppsEmpty": "Noch keine Standard-Apps – beide Listen folgen der Reihenfolge oben.",
         "featuredAppsHelp": "Werden in dieser Reihenfolge direkt nach den Favoriten des Benutzers angezeigt. Benutzer ohne Zugriff auf eine App sehen sie nicht. Zum Sortieren ziehen oder die Pfeile verwenden.",
