@@ -12,12 +12,13 @@ description: >
   when a field needs a `.keyword` suffix, filters versus query terms, how a
   query's words combine (OR with minimum_should_match 3<-25%), which
   way to rewrite a query after zero, too few or too many hits, facets, sorting,
-  paging and the discovery loop for an unfamiliar corpus. Do NOT use it
+  paging, finding a document the user names ("find the supplier list") when
+  its file name differs, and the discovery loop for an unfamiliar corpus. Do NOT use it
   for web search or for other document sources.
 license: Apache-2.0
 metadata:
   author: IntraFind
-  version: '1.4'
+  version: '1.5'
 ---
 
 # Searching iFinder
@@ -204,9 +205,12 @@ documents. A retry after zero has to _remove_ or _replace_ words:
 ✓ vacation policy                →  urlaub*                       (prefix)
 ```
 
-The corpus is often in another language than the question. Try the German
-word for an English question and the other way round before anything else —
-`Urlaub`, `Urlaubsantrag`, `Abwesenheit` rather than more English words.
+The corpus is often in another language than the question. When the
+`language.keyword` facet shows documents in the other language, try the German
+word for an English question and the other way round — `Urlaub`,
+`Urlaubsantrag`, `Abwesenheit` rather than more English words. When the corpus
+is in the user's language, translating only drifts off topic: use synonyms in
+that language instead.
 
 **Finding more or different documents works the same way.** To find documents
 a query missed, drop a word, swap a word for a synonym, or join alternatives
@@ -219,6 +223,64 @@ narrows.
 
 When a search tool result carries a `hint`, it was written for this decision:
 follow it.
+
+## Finding a named document
+
+"Find the supplier list", "where is the role concept", "show me the current
+travel policy": the user names a document, not a topic. The name they use is
+rarely the file name. The supplier list may be filed as
+`L02-Lieferanten-Bewertung.xlsx` or `Lieferantenstammdaten.xlsx`, and a full-text
+search for `Lieferantenliste` then finds only the audit findings, tickets and
+minutes that _mention_ the list. **A hit that mentions the document is not the
+document.** Plenty of hits about it is the signal to keep looking, not to
+report that it does not exist.
+
+1. **Search the word stem in the title and file name**, not the whole word.
+   Split a compound and keep the part that names the subject:
+
+   ```
+   iFinder_search({
+     query: 'title:*lieferant* OR file.name:*lieferant*',
+     sort: ['modificationDate:desc'],
+     maxResults: 30,
+     returnFacets: ['navigationTree', 'application.keyword']
+   })
+   ```
+
+   A leading wildcard matches inside compounds (`Lieferantenstammdaten`,
+   `L02-Lieferanten-Bewertung`). It drops relevance ranking, so sort by date
+   and read the titles yourself.
+
+2. **Read the titles for other names of the same thing.** A list is also an
+   overview, register, directory, master data, assessment or table
+   (`Übersicht`, `Verzeichnis`, `Stammdaten`, `Bewertung`, `Tabelle`). Document
+   codes (`L02`) and folder names (`Aktuelle Dokumentation`) point to the
+   document in force.
+
+3. **Follow references.** Tickets and minutes often name the document they
+   talk about ("Ergebnisdokument: L02 Lieferanten Bewertung"). Search for that
+   name.
+
+4. **Keep ticket and mail hits from taking the slots** when the user wants a
+   file: filter on the kind of document, with a value learned from a facet:
+   `filter: ['application.keyword:(Excel OR Word OR PDF)']`.
+
+5. **Prefer the current version.** Old revisions and archive copies often
+   outnumber the document in force. Read the `navigationTree` facet for folder
+   names such as `Archiv`, `Archive` or `old`, then leave them out with
+   `filter: ['NOT navigationTree:*Archiv*']`. Mention older versions only in
+   passing, and say that you left the archive out.
+
+**A fact inside a known document** — the rating of one supplier in a large
+spreadsheet — ranks badly in a plain content search: short documents that
+mention the word score higher than a long table that contains it. Combine the
+fact with the title instead:
+
+```
+iFinder_search({ query: 'GitHub AND title:*lieferant*' })
+```
+
+Then read the document with `iFinder_getContent`.
 
 ## Standard fields worth knowing
 
@@ -389,24 +451,29 @@ returns the long tail.
 
 ## When a search disappoints
 
-| Symptom                                 | Likely cause                                      | Fix                                        |
-| --------------------------------------- | ------------------------------------------------- | ------------------------------------------ |
-| 0 hits with a filter                    | `.keyword` missing, or on a field that has none   | `iFinder_getFields`, then re-filter        |
-| 0 hits, exact value                     | wrong spelling or casing                          | `iFinder_getFacetValues` on that field     |
-| 0 hits, topic query                     | too many words, or words the corpus doesn't use   | fewer words, synonyms, other language, OR  |
-| 0 hits, plausible query                 | wrong search profile (unless fixed for the chat)  | `iFinder_listProfiles`, then retry         |
-| too few hits, more expected             | query too strict                                  | drop or swap words, explicit `OR`          |
-| far too many hits                       | topic-only query, or 4+ bare words (one may miss) | `filter`, phrase, `NEAR/S`, explicit `AND` |
-| right topic, wrong docs                 | ranking skewed by filter terms in the query       | move them to `filter`                      |
-| a known document missing                | the user cannot read it                           | say so; do not retry                       |
-| sort ignored                            | sorting on an analyzed text field                 | use the `.keyword` variant                 |
-| 0 hits with `THES/`, `NEAR/`, `ENTITY/` | no thesaurus, field without entities, or a typo   | re-run without it and compare `totalFound` |
-| a German compound finds nothing         | analyzer stopped at the surface form              | `MODE/c&` or `MODE/s&`                     |
-| a name or code matches too loosely      | lemma or compound expansion                       | `MODE/e&`                                  |
+| Symptom                                  | Likely cause                                      | Fix                                        |
+| ---------------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| 0 hits with a filter                     | `.keyword` missing, or on a field that has none   | `iFinder_getFields`, then re-filter        |
+| 0 hits, exact value                      | wrong spelling or casing                          | `iFinder_getFacetValues` on that field     |
+| 0 hits, topic query                      | too many words, or words the corpus doesn't use   | fewer words, synonyms, other language, OR  |
+| 0 hits, plausible query                  | wrong search profile (unless fixed for the chat)  | `iFinder_listProfiles`, then retry         |
+| too few hits, more expected              | query too strict                                  | drop or swap words, explicit `OR`          |
+| far too many hits                        | topic-only query, or 4+ bare words (one may miss) | `filter`, phrase, `NEAR/S`, explicit `AND` |
+| right topic, wrong docs                  | ranking skewed by filter terms in the query       | move them to `filter`                      |
+| hits only mention the wanted document    | its file name differs from the user's wording     | title/file name stem wildcard, synonyms    |
+| a known document missing                 | named differently, or the user cannot read it     | stem wildcard first; then say so           |
+| archive copies crowd out the current one | old revisions match as well                       | `NOT navigationTree:*Archiv*`, date sort   |
+| fact in a large table not found          | short documents mentioning it score higher        | `fact AND title:*stem*`, then read it      |
+| sort ignored                             | sorting on an analyzed text field                 | use the `.keyword` variant                 |
+| 0 hits with `THES/`, `NEAR/`, `ENTITY/`  | no thesaurus, field without entities, or a typo   | re-run without it and compare `totalFound` |
+| a German compound finds nothing          | analyzer stopped at the surface form              | `MODE/c&`, `MODE/s&`, or `*stem*` in title |
+| a name or code matches too loosely       | lemma or compound expansion                       | `MODE/e&`                                  |
 
 Never report "there are no documents about X" after one failed query. Widen the
 wording and confirm the profile and the field names first — the common case is a
-query fault, not an empty corpus. And never answer a zero with the same words
+query fault, not an empty corpus. The same goes for a named document whose
+search returned only hits _about_ it: run the steps in "Finding a named
+document" before saying it is not in the index. And never answer a zero with the same words
 plus more: up to three words it finds nothing again, from four on it finds
 documents that lack one of your words.
 

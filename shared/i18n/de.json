@@ -4666,6 +4666,8 @@
         "skillsEnabled": "Skills in dieser App aktivieren",
         "skillsEnabledHelp": "Skills sind Opt-in. Ist die Option aus, erhält die App keine Skill-Liste, keine Skill-Tools und keine aktiven Skills – auch wenn Benutzer eigene oder geteilte Skills haben.",
         "skillsAllowPersonal": "Persönliche Skills der Benutzer erlauben",
+        "skillsAutoActivate": "Ausgewählte Skills bei jeder Anfrage laden",
+        "skillsAutoActivateHelp": "Das Modell erhält die vollständigen Anweisungen der oben ausgewählten Skills von Anfang an, statt sie selbst laden zu müssen. Sinnvoll, wenn die App auf ein Skill angewiesen ist; kostet bei jeder Anfrage so viele Tokens, wie das Skill lang ist. Wirkt nicht bei \"Alle Skills\" allein.",
         "skillsAllowPersonalHelp": "Bietet zusätzlich zu den oben gelisteten Skills die eigenen und geteilten Skills der Benutzer an. Ausschalten, um nur die gelisteten Skills zu erlauben.",
         "skillsAll": "Alle Skills",
         "skillsAllHelp": "Jeder Skill, den die Gruppen des Benutzers erlauben, auch später installierte.",

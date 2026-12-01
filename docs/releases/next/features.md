@@ -504,3 +504,19 @@ five.
   (`startPage.sidebarChatsCount` in `ui.json`), between 0 and 12.
 - With 0 the section shows only the **All chats** link.
 - Existing installations keep five.
+
+## iFinder Search: Finds Documents the User Names, Even Under Another File Name
+
+Asked for "the supplier list", the iFinder search app used to search for that word, find only
+audit findings and tickets that mention the list, and report that it did not exist — while the
+list was filed as `L02-Lieferanten-Bewertung.xlsx`. The model now searches the word stem in the
+title and file name, prefers the current version over archive copies, and looks for a fact inside
+a known document by combining it with the title.
+
+- The `ifinder-search` skill has a new section on finding a named document, and the iFinder
+  search action's model guidance carries the short form of it.
+- The **iFinder Search** app now loads the `ifinder-search` skill on every request instead of
+  leaving it to the model, which smaller local models never did. Existing installations get this
+  setting unless an administrator already set it.
+- Apps have a new option under **Admin → Apps → Skills**: **Load the selected skills on every
+  turn** (`skillSettings.autoActivate`). It costs the skill's length in tokens on every request.

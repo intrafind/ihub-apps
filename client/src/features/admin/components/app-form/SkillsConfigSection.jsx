@@ -29,9 +29,11 @@ function CheckboxField({ id, checked, onChange, label, help }) {
 function SkillsConfigSection({
   enabled,
   allowPersonal,
+  autoActivate,
   selectedSkills,
   onEnabledChange,
   onAllowPersonalChange,
+  onAutoActivateChange,
   onSkillsChange
 }) {
   const { t } = useTranslation();
@@ -105,6 +107,18 @@ function SkillsConfigSection({
           )}
           {enabled && !allSkills && (
             <SkillsSelector selectedSkills={selectedSkills} onSkillsChange={onSkillsChange} />
+          )}
+          {enabled && (
+            <CheckboxField
+              id="skills-auto-activate"
+              checked={autoActivate}
+              onChange={onAutoActivateChange}
+              label={t('admin.apps.edit.skillsAutoActivate', 'Load the selected skills on every turn')}
+              help={t(
+                'admin.apps.edit.skillsAutoActivateHelp',
+                'The model gets the full instructions of the skills selected above from the start, instead of having to load them itself. Use it when the app depends on a skill; it costs the skill\'s length in tokens on every turn. Has no effect on "All skills" alone.'
+              )}
+            />
           )}
           {enabled && (
             <CheckboxField
