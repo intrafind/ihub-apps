@@ -22,7 +22,8 @@
   "sendChatHistory": true,
   "skills": ["ifinder-search"],
   "skillSettings": {
-    "enabled": true
+    "enabled": true,
+    "autoActivate": true
   },
   "variables": [],
   "starterPrompts": [

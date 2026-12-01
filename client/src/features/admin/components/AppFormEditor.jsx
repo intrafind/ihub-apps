@@ -366,12 +366,16 @@ function AppForm({
                   <SkillsConfigSection
                     enabled={app.skillSettings?.enabled === true}
                     allowPersonal={app.skillSettings?.allowPersonal !== false}
+                    autoActivate={app.skillSettings?.autoActivate === true}
                     selectedSkills={app.skills || []}
                     onEnabledChange={enabled =>
                       handleInputChange('skillSettings', { ...app.skillSettings, enabled })
                     }
                     onAllowPersonalChange={allowPersonal =>
                       handleInputChange('skillSettings', { ...app.skillSettings, allowPersonal })
+                    }
+                    onAutoActivateChange={autoActivate =>
+                      handleInputChange('skillSettings', { ...app.skillSettings, autoActivate })
                     }
                     onSkillsChange={skills => handleInputChange('skills', skills)}
                   />
