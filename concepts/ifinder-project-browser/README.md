@@ -80,9 +80,17 @@ project: *these N documents* or *this search, kept up to date*.
 
 ### 3.3 Where it lives
 
-A **full-screen overlay that grows out of the existing "Add documents" dialog** when the iFinder tab is
-picked. The kind tabs stay at the top, so Upload or Web page stay one click away and no second modal
-opens. No new top-level route (so no `KNOWN_ROUTES` change). On phones it is a full-screen sheet.
+Inside the existing **"Add documents" dialog**, which widens when the iFinder tab is picked: from
+`max-w-3xl` (768 px) to `max-w-6xl` (1152 px) and up to 88 % of the viewport height. Below 640 px it is a
+full-screen sheet. The kind tabs stay at the top, so Upload or Web page stay one click away and no second
+modal opens. No new top-level route (so no `KNOWN_ROUTES` change).
+
+The UX designer proposed a true full-screen overlay; the UI designer kept the widened dialog. Both keep the
+project context and the one focus trap; the difference is the frame. The widened dialog wins for now, with
+the UI designer's own pre-mortem as the condition: on a 1366 × 768 laptop only about two results fit, so
+the dialog header collapses once the iFinder tab is active, and the usability test runs on that screen
+size. If it still feels cramped, the same component goes full screen.
+
 Rejected: today's `max-w-3xl` modal (no room), a side panel (too narrow; kept for "Add to project" from
 chat), a page (new route, leaves the project context), an iframe of the searchbar (auth, CSP, theming,
 bypasses the allow-list).
@@ -299,4 +307,6 @@ disagreed. The recommendation is given first.
 | Saved-search meaning | PM: scope semantics now. UX and admin: best N, visible and capped. | Best N now, scope later (D-2). |
 | New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | A minimal block with a migration; the rest after the pilot (D-9); flag or not is D-1. |
 | Autocomplete | UX: designed in. PM: not MVP. Admin: only without logging. | v1.1, after the logging fix. |
+| Container | UX: full-screen overlay. UI: the add dialog widened to 1152 px. | Widened dialog, collapsing header, tested on 1366 × 768 (section 3.3). |
+| Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | "Load 20 more" in the mockups because the API is cursor-based; focus moves to the first new row and the live region announces "21–40 of 143". Revisit in the usability test. |
 | Terminology | Brief: "linked document", "live search", "basket", "profile". User: "live" sounds like type-ahead; "scope" means nothing; "profile" only with iFinder's names. | UI says "Search in", "These N documents", "This search, kept up to date", "Keep this search", "In project", "selected"; to be tested (Q9). |
