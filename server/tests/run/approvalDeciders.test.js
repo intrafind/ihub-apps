@@ -52,22 +52,41 @@ async function* jsFiles(dir) {
     if (['node_modules', 'tests', 'defaults'].includes(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) yield* jsFiles(full);
-    else if (entry.name.endsWith('.js')) yield full;
+    else if (/\.(?:c|m)?js$/.test(entry.name)) yield full;
   }
 }
 
 /** Whether the key of a member or property is `name`: `.name` or `['name']`. */
 function keyIs(node, key, computed, name) {
-  if (!computed) return key.type === 'Identifier' && key.name === name;
-  return key.type === 'Literal' && key.value === name;
+  if (!computed) {
+    return (key.type === 'Identifier' || key.type === 'PrivateIdentifier') && key.name === name;
+  }
+  if (key.type === 'Literal') return key.value === name;
+  return (
+    key.type === 'TemplateLiteral' &&
+    key.expressions.length === 0 &&
+    key.quasis[0].value.cooked === name
+  );
 }
 
-/** Whether the node is the runner: `toolRunner`, `this.toolRunner`, `deps.toolRunner`. */
+/** Whether a computed key is a value only known at run time (no literal, no plain template). */
+function isDynamicKey(node) {
+  if (!node.computed) return false;
+  const key = node.property;
+  if (key.type === 'Literal') return false;
+  return !(key.type === 'TemplateLiteral' && key.expressions.length === 0);
+}
+
+/**
+ * Whether the node is the runner: `toolRunner`, `this.toolRunner`,
+ * `this.#toolRunner`, `deps['toolRunner']`; `'unverified'` for a member with a
+ * key only known at run time (`this[key]`), which could be the runner.
+ */
 function isRunner(node) {
   if (node.type === 'Identifier') return node.name === 'toolRunner';
-  return (
-    node.type === 'MemberExpression' && keyIs(node, node.property, node.computed, 'toolRunner')
-  );
+  if (node.type !== 'MemberExpression') return false;
+  if (keyIs(node, node.property, node.computed, 'toolRunner')) return true;
+  return isDynamicKey(node) ? 'unverified' : false;
 }
 
 /**
@@ -76,9 +95,13 @@ function isRunner(node) {
  * literal (it could be `execute`), `false` for any other member.
  */
 function executeMember(node) {
-  if (node.type !== 'MemberExpression' || !isRunner(node.object)) return false;
-  if (keyIs(node, node.property, node.computed, 'execute')) return true;
-  return node.computed && node.property.type !== 'Literal' ? 'unverified' : false;
+  if (node.type !== 'MemberExpression') return false;
+  const runner = isRunner(node.object);
+  if (!runner) return false;
+  if (keyIs(node, node.property, node.computed, 'execute')) {
+    return runner === 'unverified' ? 'unverified' : true;
+  }
+  return isDynamicKey(node) && runner === true ? 'unverified' : false;
 }
 
 /** Every node of the tree, each with its parent, in source order. */
@@ -274,6 +297,23 @@ test('the check reads the approval a call states, and not a comment', () => {
   // Other members of the runner run no tool.
   assert.deepEqual(statedApprovals('toolRunner.checkGrant(x, { toolContext: {} })'), []);
   assert.deepEqual(statedApprovals("this.toolRunner['checkGrant'](x)"), []);
+  // A private field and a plain template key name the runner as well.
+  assert.deepEqual(
+    statedApprovals(
+      "class A { #toolRunner; run() { return this.#toolRunner.execute(x, { toolContext: { approval: 'caller' } }); } }"
+    ),
+    ["'caller'"]
+  );
+  assert.deepEqual(
+    statedApprovals("this[`toolRunner`].execute(x, { toolContext: { approval: 'caller' } })"),
+    ["'caller'"]
+  );
+  // A runner reached through a key known only at run time could be any runner.
+  assert.deepEqual(
+    statedApprovals("this[key].execute(x, { toolContext: { approval: 'refuse' } })"),
+    [UNVERIFIED]
+  );
+  assert.deepEqual(statedApprovals('this[key].checkGrant(x)'), []);
 });
 
 test('the check reads only toolContext.approval of the second argument', () => {
@@ -359,7 +399,7 @@ test('a use of execute that is not plainly called is unverified', () => {
     "toolRunner?.execute(x, { toolContext: { approval: 'refuse' } })",
     "this.toolRunner?.execute(x, { toolContext: { approval: 'refuse' } })",
     "toolRunner[name](x, { toolContext: { approval: 'refuse' } })",
-    "toolRunner[`execute`](x, { toolContext: { approval: 'refuse' } })",
+    "toolRunner[`exe${c}`](x, { toolContext: { approval: 'refuse' } })",
     "toolRunner.execute.call(toolRunner, x, { toolContext: { approval: 'refuse' } })",
     "toolRunner.execute.apply(toolRunner, [x, { toolContext: { approval: 'refuse' } }])",
     'const run = toolRunner.execute.bind(toolRunner);',
@@ -372,6 +412,10 @@ test('a use of execute that is not plainly called is unverified', () => {
     assert.deepEqual(statedApprovals(call), [UNVERIFIED], call);
   }
   // A computed 'execute' is the same member as `.execute`.
+  assert.deepEqual(
+    statedApprovals("toolRunner[`execute`](x, { toolContext: { approval: 'caller' } })"),
+    ["'caller'"]
+  );
   assert.deepEqual(
     statedApprovals("toolRunner['execute'](x, { toolContext: { approval: 'caller' } })"),
     ["'caller'"]
