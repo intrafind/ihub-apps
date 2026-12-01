@@ -422,7 +422,7 @@ user picks, or types a keyword that filters the list locally. Facets and paging 
   list, tick its documents, add them as links. Today it leaves smart collections out
   (`ProjectItemsSection.jsx`, `fetchLinkSources`) and has no filter over the documents.
 - **Extend it:** rename it "From a project or collection"; list "Projects" and "iFinder smart collections" in
-  two groups; over the picked list add a local keyword filter ("6 of 38 match"), "Select all" for what the
+  two groups; over the picked list add a local keyword filter ("7 of 38 match · 1 already in the project"), "Select all" for what the
   filter shows, sort by name or date, and the existing "In project" marks.
 - **What gets added:** from a project, links to the original (`project-item`, as today); from a smart
   collection, linked iFinder documents (`ifinder-document`), read in the collection's profile, so D-8 applies.

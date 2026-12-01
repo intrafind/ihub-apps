@@ -198,8 +198,9 @@ Reading length moves to the iFinder integration (frame 8b: "Characters read per 
 
 ## 10. Beyond projects (screens 10–13)
 
-The same browser (Search in, query, facets with the Folder tree, snippets, preview, selection) is reused
-outside projects. Only the entry point, the header and the footer's destination actions change.
+Screens 10–12 reuse the same browser (Search in, query, facets with the Folder tree, snippets, preview,
+selection) outside projects; only the entry point, the header and the footer's destination actions
+change. Screen 13 is deliberately not the browser.
 
 - **10 Enterprise search app, answer first.** An iHub app ("Unternehmenssuche") whose start screen is a
   large query field with "Search in [Alle Quellen ▾]". After a question, a two-tab switch
@@ -220,16 +221,26 @@ outside projects. Only the entry point, the header and the footer's destination 
   "Advanced filter: application.keyword:PDF ×", the expression in monospace. **12b:** shared chats
   ("Shared chat · read only") never offer Explore: it would reveal the search terms to whoever opens the
   link.
-- **13 Smart collections as a source.** "Search in" gets a second group "My smart collections" with
-  document counts ("RZ-2027 Ausschreibung · 38"), same `layers` icon. A selected collection lists its
-  documents with the same facets; with an empty query the header reads "38 documents in the smart
-  collection RZ-2027 Ausschreibung", newest first. The footer depends on where the browser was opened:
-  project "Review and add" (shown), chat "Attach to this chat", search app "Ask about these".
+- **13 From a project or smart collection (not the search browser).** Collections and projects are
+  short and mostly flat, so this is the existing "From another project" tab
+  (`ProjectLinkTab.jsx`), renamed "From a project or collection" and extended. **13a:** a searchable
+  source list with two groups, "Projects" and "iFinder smart collections" (teal iFinder badge,
+  document counts; the current project is listed but cannot be picked). **13b:** the picked source's
+  documents as a flat list (checkbox, file-type tile, name, modified date; no snippets, no facets),
+  sortable by name or date, with a local filter "Filter these 38 documents" over the names. With
+  "vertrag" it shows "7 of 38 match · 1 already in the project" and "Select all 6"; the footer reads
+  "Add 6 documents". (The brief said "6 of 38 match"; the mockup counts the "In project" match too,
+  so the match count and the addable count differ by one.) Documents already in the project are
+  checked, disabled and marked "In project". Documents from a smart collection are added as linked
+  iFinder documents; from a project, as links to the original. **13c:** the same picker from the
+  chat's attach menu ("From a project or collection…"), footer "Attach 3 to this chat". Smart
+  collections are no longer a group in the search browser's "Search in" dropdown.
 
 New visual parts: the app header and large search field, the Answer/Results switch (the existing
 segmented style at 34px), the answer card with citation badges (same style as AnswerSources numbers),
 the source chips with profile badges, the slim info notice, the attach-menu entry, the activity step row
-and the shared-chat banner (amber, as other read-only notices). Every footer reuses the selection
+and the shared-chat banner (amber, as other read-only notices), and for 13 the two-group source list and the
+local name filter over a flat checkbox list. Every footer reuses the selection
 summary; only the action buttons change.
 
 Open questions this adds: the chat context budget (basis and threshold of the 11 meter, PM); whether the
