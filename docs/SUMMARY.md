@@ -31,6 +31,7 @@
 - [Styles](styles.md)
 - [Skills](skills.md)
 - [Projects](projects.md)
+  - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
 - [Agent Factory](agents.md)
 - [Scheduled Tasks](scheduled-tasks.md)
