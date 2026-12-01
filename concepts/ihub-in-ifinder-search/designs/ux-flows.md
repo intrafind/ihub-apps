@@ -341,7 +341,7 @@ dialog is needed.
 | Private | "Only you can find this project and its documents in search." |
 | Users or groups | "Members can find this project and its documents in iHub and iFinder search." |
 | Everyone | "Everyone in {{globalLabel}} can find this project and its documents in iFinder search." |
-| Someone removed (diff against the saved list) | "People you remove lose access in iHub at once. iFinder can still show them these documents, including previews, until its permission cache refreshes." (Today that is up to one day plus 15 minutes, and unbounded while iHub is unreachable. The copy names a number only once the stale limit in plan.md R2 exists.) |
+| Someone removed (diff against the saved list) | "People you remove lose access in iHub at once. iFinder can still show them these documents for a while." (For search, that is up to one day plus 15 minutes today, and unbounded while iHub is unreachable. Previews can last longer: an access ticket issued before the refresh stays valid for its own lifetime, which is not measured yet (security review, T9). The copy names a number only once the stale limit in plan.md R2 exists and tickets are bounded or re-checked.) |
 | Someone added | "New members can find it in iFinder search within a day." |
 
 `globalLabel` is the admin's "Name shown to users" from S5. **[own]**
