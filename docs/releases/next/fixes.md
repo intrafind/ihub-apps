@@ -206,3 +206,10 @@ The server never read the uploaded file. Imports now install the skill.
 - Importing a skill that is already installed asks whether to replace it. **Replace** swaps its
   files for the ones in the zip; files the zip does not carry are removed.
 - Each import is recorded in the audit log.
+
+## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
+
+Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut
+down to its sparkle icon, and the name of the model and the other sources could not be seen. The
+answer's bubble now leaves room for the badge, however short the answer; in a narrow pane such as
+the Outlook add-in, the badge still shortens to "AI" as before.
