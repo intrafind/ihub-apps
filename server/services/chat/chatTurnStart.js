@@ -122,6 +122,10 @@ const COMPONENT = 'chatTurnStart';
  *   object or a list, and `fileIds` for files uploaded before), `variables`,
  *   `hostContext`, a `clarificationResponse`, an `approvalResponse`, a
  *   `connectResume`. Left out (`undefined`), the turn is refused.
+ * @property {{runId: string, callId: string, fileScopes?: Object[]}} [runAgain] - "Run
+ *   again" of a call whose outcome is unknown (`POST /api/runs/{runId}/_run-again`):
+ *   the turn sends no message and continues the transcript of run `runId` with
+ *   call `callId` under a new id. It runs in memory and stores no user message.
  *
  *   The uploads stay on the message, in the format the chat client sends them:
  *   there is no `files` field next to it. The file store reads them from the
@@ -503,8 +507,9 @@ async function scopeProjects(draft) {
  * @returns {Promise<null>}
  */
 async function settlePendingClarifications(draft) {
-  // A rebuilt turn: its message settled them when it was posted.
-  if (draft.request.storedQuestion) {
+  // A rebuilt turn: its message settled them when it was posted. "Run again"
+  // sends no message: it settles nothing.
+  if (draft.request.storedQuestion || draft.request.runAgain) {
     draft.answeredClarification = null;
     return null;
   }
@@ -947,7 +952,15 @@ async function buildConversation(draft) {
     : null;
   const dedupedHistory = withoutFiles(hydratedHistory, currentItemIds);
   const record = draft.connectResume.record;
-  if (record) {
+  if (request.runAgain) {
+    // No new message: the turn continues the transcript of the run that
+    // stopped, from its journal (`ChatHost._planRunAgain`), which replaces
+    // this conversation before the model is asked.
+    draft.conversation =
+      includeHistory && dedupedHistory.length > 0
+        ? historyForPrompt(dedupedHistory)
+        : [{ role: 'user', content: '' }];
+  } else if (record) {
     // No new message: the history ends with the question that failed.
     draft.conversation =
       includeHistory && dedupedHistory.length > 0
@@ -978,8 +991,8 @@ function describePersistence(draft) {
     // The stored history is never client-asserted; the message being
     // sent necessarily is — it only exists in this request.
     content: typeof newMessage.content === 'string' ? newMessage.content : '',
-    // A resume after a connect stores no user message.
-    silent: Boolean(draft.connectResume.record),
+    // A resume after a connect and "Run again" store no user message.
+    silent: Boolean(draft.connectResume.record || request.runAgain),
     // A rebuilt turn: its question is stored already (`chatTurnJob.js`).
     ...(request.storedQuestion ? { questionStored: true } : {}),
     clientMessageId: request.messageId,
@@ -1141,6 +1154,8 @@ function preparedTurnOf(draft) {
     toolApproval: draft.toolApproval,
     commitApproval: draft.approvals.commit || null,
     commitConnectResume: draft.connectResume.commit || null,
+    // "Run again" of a call whose outcome is unknown: `{ runId, callId, fileScopes? }`.
+    runAgain: request.runAgain || null,
     // A turn that answers a paused one (a clarification, a tool approval)
     // continues that run, so one answer is one run.
     pausedTurn: draft.answeredClarification || draft.approvals.pausedTurn || null,
@@ -1613,6 +1628,8 @@ async function runModelTurn(run) {
     ...(host.abortSignal ? { abortSignal: host.abortSignal } : {}),
     // The job is continued after a restart, from its journal.
     ...(host.restartResume ? { restartResume: host.restartResume } : {}),
+    // "Run again": the transcript of the run that stopped, with its call again.
+    ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
     // The job is put back at a shutdown: an abort for it stores no answer.
     ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {})
   });

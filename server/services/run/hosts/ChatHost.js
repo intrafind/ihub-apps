@@ -25,6 +25,7 @@
  * @module services/run/hosts/ChatHost
  */
 
+import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
 import {
   abortChatRequest,
@@ -100,7 +101,7 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
-import { chatFileLookup, planResume } from '../jobs/resume.js';
+import { RUN_AGAIN_CODES, chatFileLookup, planResume, planRunAgain } from '../jobs/resume.js';
 import { describeEndState } from '../jobs/claim.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
@@ -223,6 +224,16 @@ function turnUsageAttribution(params) {
  *   (`stream/error`, `run/ended`); otherwise the caller tells it
  * @returns {Object}
  */
+/**
+ * The id a call gets when it runs again: a call of its own, which a model
+ * provider takes as a tool call id (letters, digits, `_`).
+ *
+ * @returns {string}
+ */
+export function newRerunCallId() {
+  return `rerun_${crypto.randomUUID().replace(/-/g, '')}`;
+}
+
 function refusedTurn(runId, refusal, { told = false } = {}) {
   return {
     runId,
@@ -607,6 +618,13 @@ export class ChatHost {
       const stopped = await this._planRestart(turn);
       if (stopped) return stopped;
     }
+    // "Run again" of a call whose outcome is unknown: where the run that
+    // stopped stood, with that call under a new id. Nothing runs when that
+    // cannot be rebuilt.
+    if (turn.runAgain) {
+      const stopped = await this._planRunAgain(turn);
+      if (stopped) return stopped;
+    }
 
     this._register(turn);
     await this._continuePausedRun(turn);
@@ -640,6 +658,15 @@ export class ChatHost {
       // Picked up after a restart before its journal reached the disk: it runs
       // from its question, and its journal says it was continued.
       if (turn.restartResume) svc._appendResumedEvent(turn.runId, turn.restartResume);
+      // Run again: the journal names the call it repeats and the call's new id,
+      // which the evidence record links (`reruns`).
+      if (turn.runAgain?.call) {
+        svc.runLog.append(turn.runId, RUN_LOG_EVENTS.RUN_RERUN, {
+          callId: turn.runAgain.call.newCallId,
+          toolId: turn.runAgain.call.toolId,
+          of: { runId: turn.runAgain.runId, callId: turn.runAgain.call.callId }
+        });
+      }
     }
 
     // Scheduling tools resolve "tomorrow at nine" against the user's clock, so
@@ -759,6 +786,7 @@ export class ChatHost {
       claimed = false,
       abortSignal = null,
       restartResume = null,
+      runAgain = null,
       releaseOnAbort = null
     } = params;
     const headless = params.headless ?? !streaming;
@@ -821,6 +849,7 @@ export class ChatHost {
       claimed,
       abortSignal,
       restartResume,
+      runAgain,
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
       resumeJournaled: false,
@@ -1716,6 +1745,63 @@ export class ChatHost {
   }
 
   /**
+   * Where "Run again" starts (`services/run/jobs/resume.js`, `planRunAgain`):
+   * the transcript of the run that stopped, read from its journal and checked,
+   * with the call whose outcome is unknown under a new id. The new run offers
+   * its own tools, so the call is judged and approved as this run offers it.
+   * A plan that cannot be made refuses the turn with its code; nothing runs
+   * and nothing is stored.
+   *
+   * @private
+   * @returns {Promise<Object|null>} The turn's result when it ends here
+   */
+  async _planRunAgain(turn) {
+    const svc = this.svc;
+    const { runId, callId, fileScopes = [] } = turn.runAgain;
+    const events = await svc.runLog.readEvents(runId);
+    const plan = await planRunAgain({
+      events,
+      files: chatFileLookup({
+        scopes: [{ type: 'chat', id: turn.chatId }, ...fileScopes]
+      }),
+      toolOf: name =>
+        matchTool(name, turn.loopTools) || matchTool(name, turn.toolSearch?.deferred || []),
+      readSpill: ref => svc.runLog.readSpill(runId, ref),
+      callId,
+      newCallId: newRerunCallId()
+    });
+    if (plan.kind !== 'continue') {
+      const code = plan.code || RUN_AGAIN_CODES.NOT_PENDING;
+      logger.warn('A run could not be run again', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        code
+      });
+      return refusedTurn(turn.runId, {
+        status: 409,
+        code: 'RUN_AGAIN_NOT_AVAILABLE',
+        message: describeEndState(code),
+        details: { reason: code }
+      });
+    }
+    turn.runAgain = { ...turn.runAgain, call: plan.call };
+    turn.resumePlan = {
+      kind: 'continue',
+      messages: plan.messages,
+      pendingCalls: plan.pendingCalls
+    };
+    logger.info('A call whose outcome was unknown runs again', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId,
+      of: runId,
+      toolId: plan.call.toolId
+    });
+    return null;
+  }
+
+  /**
    * A run that cannot continue after a restart: its journal ends with the
    * reason, and the turn ends as refused with it (the job's host stores the
    * answer that says so).
@@ -1731,11 +1817,15 @@ export class ChatHost {
       runId: turn.runId,
       code
     });
+    const needs = Array.isArray(plan.needs) && plan.needs.length > 0 ? plan.needs : null;
     if (ledger) {
       this.svc._endLedgerRun(turn.runId, {
         status: 'error',
         finishReason: 'error',
         error: { code, message },
+        // A call whose outcome is unknown: the run needs its owner, who may
+        // run it again or leave it as is (`services/run/needsAttention.js`).
+        ...(needs ? { attention: { code, needs } } : {}),
         startedAt: turn.startedAt
       });
     }
@@ -1751,7 +1841,13 @@ export class ChatHost {
           summary: {
             status: 'error',
             content: '',
-            errorInfo: { code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code, message }
+            errorInfo: {
+              code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code,
+              message,
+              // The answer says what the run needs (ids only): the chat draws the
+              // card for it from the run (`GET /api/runs/{runId}`).
+              ...(needs ? { needs } : {})
+            }
           },
           clientConnected: hasChatClient(turn.chatId),
           onlyIfUnanswered: true,

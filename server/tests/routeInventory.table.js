@@ -224,6 +224,33 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/runs/:runId/_run-again',
+    cases: [
+      {
+        check: 'authorizeRun',
+        intent: 'rerun',
+        // The probed run waits for no choice: its owner passes the access check and
+        // is told so (409 RUN_AGAIN_NOT_AVAILABLE). The 202 of a run that waits for
+        // one, and the admin's 403 on it: server/tests/run/runAgainRoutes.test.js.
+        expect: statuses(409, 403, 403, 409, 403),
+        probe: { body: { callId: 'call_1' } }
+      }
+    ]
+  },
+  {
+    route: 'POST /api/runs/:runId/_leave-as-is',
+    cases: [
+      {
+        check: 'authorizeRun',
+        intent: 'rerun',
+        // As above: 409 for an owner whose run waits for no choice; the 204 of a run
+        // that waits for one: server/tests/run/runAgainRoutes.test.js.
+        expect: statuses(409, 403, 403, 409, 403),
+        probe: {}
+      }
+    ]
+  },
+  {
     route: 'DELETE /api/runs/:runId/human-events/:id',
     cases: [
       {
