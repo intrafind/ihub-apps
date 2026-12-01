@@ -13,6 +13,7 @@ import {
   APP_SHORTCUT_MODES,
   DEFAULT_APP_SHORTCUT_MODE,
   DEFAULT_SIDEBAR_APPS_COUNT,
+  DEFAULT_SIDEBAR_CHATS_COUNT,
   DEFAULT_START_PAGE_APPS_COUNT,
   MAX_APP_SHORTCUTS
 } from '../../../utils/appShortcuts';
@@ -461,6 +462,29 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
             }
           )}
         </p>
+
+        {/* The sidebar's other short list: the user's recent chats */}
+        <div>
+          <label htmlFor="startPage-sidebarChatsCount" className={labelClass}>
+            {t('admin.ui.startPage.sidebarChatsCount', 'Recent chats in the sidebar')}
+          </label>
+          <input
+            id="startPage-sidebarChatsCount"
+            type="number"
+            min="0"
+            max={MAX_APP_SHORTCUTS}
+            value={countValue(config?.sidebarChatsCount, DEFAULT_SIDEBAR_CHATS_COUNT)}
+            onChange={e => handleCountChange('sidebarChatsCount', e.target.value)}
+            className={selectClass}
+          />
+          <p className={helpClass}>
+            {t(
+              'admin.ui.startPage.sidebarChatsCountHelp',
+              'Between 0 and {{max}}. With 0 the Recents section shows only the "All chats" link. Applies when chat history is switched on.',
+              { max: MAX_APP_SHORTCUTS }
+            )}
+          </p>
+        </div>
 
         {/* The curated default apps, in the order they should appear */}
         <div>
