@@ -1,4 +1,4 @@
-# Indexing iHub projects, chats and apps in iFinder
+# Indexing iHub projects, chats and apps in iFinder (2026-12-01)
 
 Status: idea, nothing implemented. The decisions taken on 2026-12-01 are in section 3. Tracked in issue
 #4096.
