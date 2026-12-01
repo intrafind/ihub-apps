@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. Needs product owner decisions (section 9) before slicing.
+**Status:** Proposed. The product owner decided D-1, D-2, D-3 and Q1 on 2026-12-01 (section 9); D-4 to D-10 are open.
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -100,14 +100,14 @@ bypasses the allow-list).
 
 ```
 ┌ Add documents to "Ausschreibung Stadtwerke 2026"   [Upload][Text][Web][Page][Cloud][iFinder]   Room 12 of 100  ✕ ┐
-│ Search in [Verträge (SharePoint) ▾]   (● Search  ○ Browse folders)   [🔍 rahmenvertrag hosting        ] [Search] │
+│ Search in [Verträge (SharePoint) ▾]   [🔍 rahmenvertrag hosting                                       ] [Search] │
 ├ Filters ───────────┬ 143 results · Sort [Relevance ▾] · [Select page] · [Keep this search] ─┬ Preview ────────────┤
 │ Source  Type  Date │ [PDF ×] [2025 ×]                                                       │ title, metadata,   │
-│ Author  Folder …   │ ☑ Rahmenvertrag_Hosting_2024.pdf                         In selection  │ highlighted        │
+│ Author  Folder ▸   │ ☑ Rahmenvertrag_Hosting_2024.pdf                         In selection  │ highlighted        │
 │ (the profile's     │   SharePoint › Einkauf › Verträge · M. Huber · 12 Mar 2025 · 1.2 MB    │ passages,          │
 │  own facets,       │   "…der Auftragnehmer verpflichtet sich zur …"                          │ [Show document]    │
 │  with counts)      │ ☑ Nachtrag 2 …                                             In project  │ [Open in iFinder]  │
-│                    │   ‹ 1 [2] 3 … 8 ›                                                       │                    │
+│ (Folder is a tree) │   [Load 20 more]                                                        │                    │
 ├────────────────────┴──────────────────────────────────────────────────────────────────────┴────────────────────┤
 │ 12 selected · from 2 profiles  [View] [Clear]                                         [ Review and add (12) → ] │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -120,12 +120,13 @@ High-fidelity mockups of every screen, light and dark, desktop and phone:
 | --- | --- |
 | 1. Project page, today and the proposed entry point | ![Project page](designs/screens/s1.png) |
 | 2. Search mode: profile, autocomplete, facets, results, selection | ![Search mode](designs/screens/s2.png) |
-| 3. Browse folders | ![Browse folders](designs/screens/s3.png) |
+| 3. The folder facet without a query | ![Folder facet](designs/screens/s3.png) |
 | 4. Preview pane | ![Preview](designs/screens/s4.png) |
 | 5. Review and add (and the smart-collection variant) | ![Review and add](designs/screens/s5.png) |
 | 6. Project item list after adding | ![Item list](designs/screens/s6.png) |
 | 7. States: iFinder unavailable, no profiles, limit reached, no results | ![States](designs/screens/s7.png) |
-| 8. Admin settings | ![Admin settings](designs/screens/s8.png) |
+| 8. Admin: project settings | ![Admin settings](designs/screens/s8.png) |
+| 8b. Admin: reading length on the iFinder integration (D-3) | ![Reading length](designs/screens/s8b.png) |
 | 9. Phone layout | ![Phone](designs/screens/s9.png) |
 
 ### 3.5 Main flow
@@ -134,7 +135,7 @@ High-fidelity mockups of every screen, light and dark, desktop and phone:
 flowchart TD
   A[Project page: Add documents] --> B[Tab iFinder: overlay opens<br/>profile = last used or default]
   E[Empty project: Search iFinder] --> B
-  B --> C[Search, or browse folders without a query]
+  B --> C[Search, or pick a folder in the Folder facet<br/>without a query]
   C --> D[Results with snippets and metadata<br/>facets of the profile with counts]
   D -->|filter, sort, page, switch profile| D
   D --> F[Tick results<br/>selection survives pages, queries, profiles]
@@ -179,7 +180,7 @@ owner: section 9, D-5.
 | --- | --- |
 | "We are not leveraging the profiles" | Profile first and always visible; facets, labels and sort from the profile (`facetConfig`); switching keeps the query and the selection, clears filters and says so; fallback facets when the profile config cannot be read. |
 | "Not using our iFinder search like in the app" | Same hits and count as the searchbar (acceptance test); IntraFind query syntax; snippets with highlighted terms; source, folder path, author, date, size; "Open in iFinder". |
-| "No real browser" | Browse without a query (newest first); facets with counts and chips; paging (20 per page) and sort; selection across pages, queries and profiles; "In project" marks; preview pane; browse folders through the profile's hierarchical facet; room left shown live. |
+| "No real browser" | Browse without a query (newest first); facets with counts and chips; the **folder tree as one more facet** (the profile's hierarchical facet, in the filter column, with or without a query); "Load 20 more" and sort; selection across pages, queries and profiles; "In project" marks; preview pane; room left shown live. |
 
 Under the browser, the MVP also needs:
 
@@ -193,8 +194,16 @@ Under the browser, the MVP also needs:
   review and share dialogs say that each member sees only what iFinder allows them. A stored search profile the reader may not use is
   never sent to iFinder (it would silently search their default); the item says "search profile not
   available to you" instead.
-- **Reading length:** documents linked through the browser are read further than 10,000 characters, up to
-  an admin-set limit (decision D-3).
+- **Reading length (D-3):** one setting on the **iFinder integration**, "Characters read per document"
+  (default 100,000; today projects read 10,000 and the chat tool 50,000). It is the default for linked
+  project documents that store no length of their own, and the upper bound for the chat tool, which keeps
+  its 50,000 default. **Context comes first:** the length actually read is the smaller of the setting and
+  half of the model's context window (characters ÷ 4 as the token estimate), so one document never
+  crowds out the question and the rest of the project. A document cut there is marked as cut on its item
+  and in the answer. Projects keep their guard: above `loadAllMaxTokens` (50,000 tokens) a project is
+  searched, not read whole, so long documents are chunked and searched rather than pasted.
+  Saved-search hits keep their own cap of 10,000 characters per hit. The new installation field needs a
+  config migration and the same default in `server/defaults/`.
 
 ### v1.1
 
@@ -251,9 +260,9 @@ Details and evidence: [02 Engineering](2026-12-01%2002%20Engineering%20(Senior%2
 | 5 | Batch add for the iHub tier, admin route too | M |
 | 6 | The browser UI replacing `IFinderDocumentPicker`, with selection, review, preview, states | L |
 | 7 | Saved search with filters: live count, sample, "uses best N" | M |
-| 8 | Browse folders (tree UI) | S/M |
+| 8 | The Folder facet as a tree in the filter column | S/M |
 | 9 | Rights in shared projects: title redaction, counts to the model, share notice | M |
-| 10 | Reading length for linked documents (config + migration) | S |
+| 10 | Reading length on the iFinder integration, bounded by the model's context window (config + migration) | S |
 | — | v1.1: Add to project from chat, autocomplete, recently used | S–M each |
 
 Slices 1–10 are the release. 1 ships first and on its own: it fixes problems that exist today.
@@ -282,7 +291,7 @@ Merged from all six documents; the owner is who should answer.
 
 | # | Question | Owner |
 | --- | --- | --- |
-| Q1 | What does "a real browser" mean to you: a folder tree like a file explorer, or a full search with facets and multi-select? (This concept does both, tree through facets.) | Product owner |
+| Q1 | What does "a real browser" mean to you: a folder tree like a file explorer, or a full search with facets and multi-select? **Answered: both, and the folder tree is just one more facet.** | Product owner |
 | Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? | Product owner |
 | Q3 | Can iFinder offer a public profile-configuration endpoint and a public tree facet (`node`), and in which release? Is `getconfiguration` a supported dependency until then? | iFinder Search / Apps team |
 | Q4 | Are document ids stable across moves, renames and re-indexing? | iFinder Core team |
@@ -295,32 +304,38 @@ Merged from all six documents; the owner is who should answer.
 | Q11 | Should a saved search be an iFinder personal profile, visible in both products? | Product owner, iFinder team |
 | Q12 | Do we need "send to iHub project" in the iFinder searchbar, and who owns it? | Both product owners |
 
-## 9. Decisions the product owner has to take
+## 9. Decisions
 
-The roles made these decisions on their own. Most are cheap to reverse; these are not, or the roles
-disagreed. The recommendation is given first.
+### Decided by the product owner (2026-12-01)
+
+| # | Decision | Consequence |
+| --- | --- | --- |
+| D-1 | **Replace** the two iFinder tabs outright; no flag that brings back the old picker. | No compatibility shim. A pilot is gated with the existing iFinder grant (`permissions.integrations`), which slice 1 makes the picker respect (F6). The admin's "off = today's behaviour" is dropped. |
+| D-2 | A saved search reads **the best N of its query and filters**, with the count and "uses the best N" visible. | Ships in release 1. "Scope for the model's question" stays a later, separate decision. |
+| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, and **configure it on the iFinder integration**. | One installation setting, default 100,000 characters, bounded by half of the model's context window; details in section 4. |
+| Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. The "may be incomplete for very large sources" note stays until iFinder offers a public tree facet. |
+
+### Still open
+
+The roles made these decisions on their own. The recommendation is given first.
 
 | # | Decision | Recommendation | Why it matters |
 | --- | --- | --- | --- |
-| D-1 | Replace the two iFinder tabs outright, or keep the old picker behind a flag during a pilot? | Replace; gate the pilot with the existing iFinder grant (F6). A flag that brings back the old picker is a compatibility shim, which CLAUDE.md says to ask about. The admin asked for "off = today's behaviour". | Rollout and support cost. |
-| D-2 | What does a saved search read? (a) the best N of its fixed query, as today, now with filters; or (b) a scope: its query and filters narrow, the model's question ranks inside. | (a) in the MVP, with the count and "uses the best N" visible; (b) as a decided follow-up. Changing the meaning twice breaks users' projects. | The PM wanted (b) in the MVP; it is the hardest decision to reverse. |
-| D-3 | Read linked documents further than 10,000 characters? | Yes, admin-set, default 100,000 characters for documents linked through the browser; saved-search hits keep 10,000 per hit; needs a config migration. | Answer quality versus token cost and read time. |
 | D-4 | Does a saved search count as 1 item or as its hits against "items per project"? | As its hit limit (the admin's view): the limit must mean what users think it means. Announce it. | Changes numbers users see. |
 | D-5 | Offer "add to an iFinder smart collection" from iHub-tier projects? | No in the MVP; smart-collection projects keep their own mode. | Avoids a hidden second project. |
 | D-6 | "Freeze for submission" (snapshot of linked documents)? | Not in the MVP; ask Q6. Snapshots copy access-controlled content and need a security review. | The user ranked it "should"; legal may need it. |
-| D-7 | Browse folders in the MVP although the public API can miss small folders? | Yes, with the "may be incomplete" note, and ask iFinder for the tree facet. | The PM had it in v2; the user's first scenario needs it. |
 | D-8 | Smart-collection projects: default profile only, or any profile? | Default only until Q4 is answered. | A collection is read in one profile. |
-| D-9 | New admin settings block (`projects.ifinder`: offered profiles, default profile, reading length, saved-search hit cap)? | Yes, the minimal set above, with a migration and defaults in `server/defaults/`. The admin's full list (timeouts, per-group live-search rights, diagnostics screen) follows after the pilot. | The engineer wanted no new config in v1; the admin needs caps. |
+| D-9 | New project settings block (`projects.ifinder`: offered profiles, default profile, saved-search hit cap)? | Yes, this minimal set, with a migration and defaults in `server/defaults/`. The reading length lives on the iFinder integration (D-3). The admin's full list (timeouts, per-group rights for saved searches, diagnostics screen) follows after the pilot. | The engineer wanted no new config in v1; the admin needs caps. |
 | D-10 | `GET …/profiles` changes from `{ profiles }` to `{ items }` in the same release. | Yes; no external caller found. | A breaking change to an internal route. |
 
 ## 10. Conflicts between the roles and how they were resolved
 
 | Topic | Positions | Resolution |
 | --- | --- | --- |
-| Folder browsing | PM: v2. UX and user: MVP. Engineer: possible today with gaps. | MVP with an honest "may be incomplete" note (D-7). |
+| Folder browsing | PM: v2. UX: a separate Browse mode. User: MVP. Engineer: possible today with gaps. | Decided by the product owner: release 1, and the folder tree is one more facet, not a mode (Q1 / D-7). |
 | Smart collection as an add mode | Brief strawman: yes. PM: only in collection projects. UX and user: confusing. | Only in collection projects (D-5). |
 | Saved-search meaning | PM: scope semantics now. UX and admin: best N, visible and capped. | Best N now, scope later (D-2). |
-| New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | A minimal block with a migration; the rest after the pilot (D-9); flag or not is D-1. |
+| New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | No flag (D-1). Reading length on the iFinder integration (D-3); a minimal project block for the rest (D-9). |
 | Autocomplete | UX: designed in. PM: not MVP. Admin: only without logging. | v1.1, after the logging fix. |
 | Container | UX: full-screen overlay. UI: the add dialog widened to 1152 px. | Widened dialog, collapsing header, tested on 1366 × 768 (section 3.3). |
 | Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | Decided: "Load 20 more", because the API is cursor-based. Focus moves to the first new row, the live region announces "Showing 21–40 of 143", `PageDown` on the last row loads more. The UX document is updated. |

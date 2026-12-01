@@ -1,5 +1,8 @@
 # iFinder documents in iHub Projects: product view (Senior PM)
 
+> This is one role's view, written before the merge. The product owner's decisions and the merged
+> concept are in [README.md](README.md); where they differ from this document, the README wins.
+
 Paths are relative to `/home/user/ihub-apps` unless they start with `ifinder/`.
 
 ## 1. Problem statement

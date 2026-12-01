@@ -1,5 +1,8 @@
 # UX: adding iFinder documents to iHub projects
 
+> This is one role's view, written before the merge. The product owner's decisions and the merged
+> concept are in [README.md](README.md); where they differ from this document, the README wins.
+
 Role: Senior UX Designer. I own flows, information architecture, the interaction model, states and
 accessibility. The visual designer owns the visual mockups; the wireframes here are low-fidelity and only
 fix structure and behaviour.

@@ -1,5 +1,8 @@
 # Senior Software Engineer: adding iFinder documents to projects
 
+> This is one role's view, written before the merge. The product owner's decisions and the merged
+> concept are in [README.md](README.md); where they differ from this document, the README wins.
+
 Paths are relative to `/home/user/ihub-apps` unless they start with `ifinder/`, `core/` or
 `insight-plugin/`, which are in `/home/user/ifinder`. Line numbers are from the checkouts as I read
 them (2026-12-01).

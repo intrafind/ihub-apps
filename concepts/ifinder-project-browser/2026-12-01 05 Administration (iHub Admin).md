@@ -1,5 +1,8 @@
 # iFinder browser in projects: the admin's view
 
+> This is one role's view, written before the merge. The product owner's decisions and the merged
+> concept are in [README.md](README.md); where they differ from this document, the README wins.
+
 Role: iHub administrator at a German enterprise customer. About 3,000 users, OIDC sign-in, iFinder 6.9
 indexing SharePoint, Confluence, file shares and a DMS, a private CA in front of everything, a works
 council (Betriebsrat) with a Betriebsvereinbarung for IT systems, and a data protection officer who

@@ -1,5 +1,8 @@
 # Miriam, senior bid manager: adding iFinder documents to an iHub project
 
+> This is one role's view, written before the merge. The product owner's decisions and the merged
+> concept are in [README.md](README.md); where they differ from this document, the README wins.
+
 I'm Miriam. I'm a senior bid manager at an IT services company, and I'm not technical. I use iFinder every day and iHub's chat apps several times a day. I started using iHub Projects for tenders three months ago. Everything below is how I see it. Where I describe today's product, I went through the screens and their English texts step by step.
 
 ---
