@@ -301,7 +301,7 @@ describe('claim by create', () => {
     assert.equal(job.latest.workerId, B);
   });
 
-  it('refuses a settle, pickup or takeover of another worker running epoch without a ground, however old its heartbeat', async () => {
+  it('refuses a settle, pickup or takeover of another worker running epoch without a ground, however old its heartbeat; silent or exited allow it', async () => {
     for (const reason of ['settle', 'pickup', 'takeover']) {
       const { runId } = await queuedJob();
       const first = await storeOf().claimNext(runId, { reason: 'start', workerId: A });
@@ -315,14 +315,14 @@ describe('claim by create', () => {
         reason
       );
       assert.deepEqual(
-        await storeOf().claimNext(runId, { reason, workerId: B, ground: 'silent', ...extra }),
+        await storeOf().claimNext(runId, { reason, workerId: B, ground: 'made-up', ...extra }),
         { ok: false, code: REFUSALS.GROUND_NOT_ACCEPTED },
         reason
       );
       const grounded = await storeOf().claimNext(runId, {
         reason,
         workerId: B,
-        ground: 'exited',
+        ground: reason === 'takeover' ? 'silent' : 'exited',
         ...extra
       });
       assert.equal(grounded.ok, true, reason);

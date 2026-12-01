@@ -48,6 +48,11 @@
  * A run whose journal ended already (`run/end`, a pause among them) is not
  * continued: the job only records its end.
  *
+ * A run taken over from a holder that showed no sign of life (`takeover`)
+ * resumes the same way. The old holder may have gone on writing after the
+ * takeover; its records name a lower epoch than the `run/resumed` of the new
+ * holder and are left out (`fencing.dropLateRecords`).
+ *
  * 3. **Run again** ({@link planRunAgain}): the owner of a run that stopped at a
  *    call whose outcome is unknown may repeat it (`services/run/runAgain.js`).
  *    A new run continues the same rebuilt transcript with that call under a
@@ -66,6 +71,7 @@ import { repairToolArguments } from '../../loop/toolArgs.js';
 import { hashPayload } from '../../loop/RunLog.js';
 import { JOB_FORMAT_VERSION } from './JobStore.js';
 import { releasedByHolder } from './lease.js';
+import { dropLateRecords } from './fencing.js';
 
 /** The kind of the need a run records when a call's outcome is unknown. */
 export const UNKNOWN_OUTCOME_NEED = 'unknown_outcome';
@@ -176,7 +182,8 @@ const LIFECYCLE = new Set([
  *   assistant: Object|null, calls: Map<string, Object>, results: Map<string, Object>}}
  */
 export function readJournal(events) {
-  const list = Array.isArray(events) ? events : [];
+  // What a holder wrote after it was taken over is not part of the run.
+  const list = dropLateRecords(events).events;
   let started = false;
   let lastLifecycle = null;
   let messages = null;
@@ -216,6 +223,40 @@ export function readJournal(events) {
     }
   }
   return { started, ended, header, messages: headerMessages, assistant, calls, results };
+}
+
+/**
+ * The answer of a run whose journal ended with a completed run: the last
+ * model answer (`message/assistant`) before its `run/end`, as `{ seq, epoch,
+ * content, finishReason }`, or null when the journal did not end, or ended
+ * otherwise. Late records of a holder that was taken over are left out. This
+ * is the record an answer claim names (`JobStore.claimAnswer`).
+ *
+ * @param {Object[]} events - The journal, oldest first
+ * @returns {{seq: number, epoch: number|null, content: string, finishReason: string|null}|null}
+ */
+export function finalAnswerRecord(events) {
+  const list = dropLateRecords(events).events;
+  let end = -1;
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    if (LIFECYCLE.has(list[index]?.type)) {
+      end = list[index].type === RUN_LOG_EVENTS.RUN_END ? index : -1;
+      break;
+    }
+  }
+  if (end === -1 || list[end].data?.status !== 'completed') return null;
+  for (let index = end - 1; index >= 0; index -= 1) {
+    const event = list[index];
+    if (LIFECYCLE.has(event?.type)) return null;
+    if (event?.type !== RUN_LOG_EVENTS.MESSAGE_ASSISTANT) continue;
+    return {
+      seq: event.seq,
+      epoch: Number.isInteger(event.epoch) ? event.epoch : null,
+      content: typeof event.data?.content === 'string' ? event.data.content : '',
+      finishReason: event.data?.finishReason ?? null
+    };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

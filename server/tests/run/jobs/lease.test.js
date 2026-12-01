@@ -99,10 +99,8 @@ describe('the claim table', () => {
           // Without a ground: held, whatever else is true.
           assert.deepEqual(decideClaim(situation, reason), { ok: false, code: REFUSALS.HELD });
           assert.deepEqual(decideClaim(situation, reason, 'exited'), { ok: true });
-          assert.deepEqual(decideClaim(situation, reason, 'silent'), {
-            ok: false,
-            code: REFUSALS.GROUND_NOT_ACCEPTED
-          });
+          // A heartbeat that stood still counts since the holder is fenced.
+          assert.deepEqual(decideClaim(situation, reason, 'silent'), { ok: true });
           assert.deepEqual(decideClaim(situation, reason, 'made-up'), {
             ok: false,
             code: REFUSALS.GROUND_NOT_ACCEPTED
@@ -116,8 +114,8 @@ describe('the claim table', () => {
     }
   }
 
-  it('counts the ground exited and not yet silent', () => {
-    assert.deepEqual(GROUNDS, { exited: true, silent: false });
+  it('counts the grounds exited and silent (the holder is fenced)', () => {
+    assert.deepEqual(GROUNDS, { exited: true, silent: true });
   });
 
   it('throws for a situation or a reason it does not know', () => {
