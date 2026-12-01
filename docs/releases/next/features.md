@@ -512,3 +512,13 @@ blocked it.
   denied, such as NTLM blocked or a Protected Users account), `52e` (wrong password) or `775`
   (account locked out).
 - The domain controller's full error text is not logged.
+
+## Sidebar: The Number of Recent Chats Is Configurable
+
+Admins can set how many chats the sidebar's **Recents** section shows. Until now it was always
+five.
+
+- The setting is **Recent chats in the sidebar** under **Admin → UI Customization → Start Page**
+  (`startPage.sidebarChatsCount` in `ui.json`), between 0 and 12.
+- With 0 the section shows only the **All chats** link.
+- Existing installations keep five.
