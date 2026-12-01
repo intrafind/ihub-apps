@@ -36,7 +36,7 @@ export const ABORT_KINDS = Object.freeze({
   client_disconnected: 'The browser disconnected',
   client_evicted: 'The browser connection timed out',
   api_client_closed: 'The API client closed the connection',
-  lease_lost: 'The run lost its execution lease to another worker',
+  lease_lost: 'Another server process continued the answer because this one stopped responding',
   time_limit: 'Reached the time limit for an answer',
   unknown: 'Stopped (the cause was not recorded)'
 });

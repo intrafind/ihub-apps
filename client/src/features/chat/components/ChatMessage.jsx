@@ -1346,11 +1346,18 @@ function ChatMessage({
             aria-hidden="true"
           />
           <span>
-            {t('pages.appChat.resumedAfterRestart', {
-              time: formatResumeTime(message.resumedAfterRestart.at),
-              defaultValue:
-                'Continued at {{time}} after the server restarted while this answer was being written.'
-            })}
+            {/* Why it continued is the server's (`reason` of `run/resumed`). */}
+            {message.resumedAfterRestart.reason === 'takeover'
+              ? t('pages.appChat.resumedAfterTakeover', {
+                  time: formatResumeTime(message.resumedAfterRestart.at),
+                  defaultValue:
+                    'Continued at {{time}} by another server process after the one writing this answer stopped responding.'
+                })
+              : t('pages.appChat.resumedAfterRestart', {
+                  time: formatResumeTime(message.resumedAfterRestart.at),
+                  defaultValue:
+                    'Continued at {{time}} after the server restarted while this answer was being written.'
+                })}
           </span>
         </div>
       )}
