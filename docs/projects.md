@@ -676,7 +676,7 @@ knowledge tool and lists no documents to read from. **About this answer** says t
 
 **Not for AI.** Next to **Pinned**, an item can be marked **Not for AI** (**For the AI** in the
 item's **Edit** dialog, `excludedFromAi`). It stays in the project for people (preview, download, sharing) but is
-never injected, listed to the model or searched, `knowledge_read` cannot open it, and the MCP project resource (`project://<id>`) leaves it out. Pinned,
+never injected, listed to the model or searched, `knowledge_read` cannot open it, and the MCP project resource (`ihub://project/<id>`) leaves it out. Pinned,
 normal and "Not for AI" are one setting: choosing one clears the other. Workflow project nodes work
 on the documents themselves and still see it.
 
@@ -1488,14 +1488,16 @@ A scanner configuration, for example with ClamAV:
 ## Storage and security
 
 - **Encrypted text, and the original of an upload.** iHub keeps the extracted text of uploaded and
-  picked documents, and the original of an upload while `platform.uploads.storageMode` is
+  picked documents, web pages and files from websites, and the original of an upload while `platform.uploads.storageMode` is
   `original_and_text` (the default; set `server_text_only` to keep text only). Each document is encrypted with its own key; that key is wrapped by the
   installation's master key, `TOKEN_ENCRYPTION_KEY` or `contents/.encryption-key`. Losing the
   master key loses every project document. Before you rotate it, read
   [Encryption Key Management](encryption-key-management.md) (`TOKEN_ENCRYPTION_KEY_PREVIOUS`).
 - **Where it lives.** Admin projects are JSON under `contents/projects/`; user projects are runtime
   documents of the storage provider; the encrypted text of both is in
-  `contents/data/blobs/project-files`. Back up `contents/` as a whole.
+  `contents/data/blobs/project-files`. Back up `contents/` as a whole. A copy that includes
+  `contents/.encryption-key` holds the master key next to the encrypted text; see
+  [Key custody](projects-data-protection.md#key-custody).
 - **Cluster workers, not separate instances.** The worker processes of one installation on one
   machine share its master key and `contents/data/blobs/project-files`, so they need no extra
   setup; extraction runs in the worker that received the upload. Separate server instances
@@ -1508,12 +1510,15 @@ A scanner configuration, for example with ClamAV:
   [Storage Providers → Choosing a provider](storage.md#choosing-a-provider).
 - **Malware scan.** Configure `platform.projects.scan` for production installations; without it
   uploads are not scanned.
-- **Audit.** Creating, changing and deleting projects and items, sharing, transfers, moving chats
-  and retention deletions are audited. Reading a document's text (preview, download, source
+- **Audit.** Creating, changing and deleting projects and items, sharing, transfers and retention
+  deletions are audited. Reading a document's text (preview, download, source
   content) is audited only when `platform.audit.logReads` is `true`; it is off by default because
   every citation preview would be an event. Audit summaries never contain document text.
-- **Link items** are fetched when they are used: web and iHub pages with a cache, iFinder items
-  with the reading user's own rights.
+- **Link items** are fetched when they are used: iHub pages with a cache, iFinder items with the
+  reading user's own rights. Web pages are stored snapshots (see [Web pages](#web-pages)).
+- **Data protection statement.** Encryption, key custody, what each kind of document stores, where
+  project text goes, deletion, retention and the audit events are stated in
+  [Projects: Data Protection Statement](projects-data-protection.md).
 
 ## Workflows and agents
 
