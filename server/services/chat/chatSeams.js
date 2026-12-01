@@ -1004,6 +1004,7 @@ export function chatPassthroughOptions({
         signal: ctx?.signal,
         toolContext: {
           origin,
+          ...(run ? { run } : {}),
           // The approval seam is the first seam of the run.
           approval: 'seam',
           principal: user,
@@ -1012,8 +1013,7 @@ export function chatPassthroughOptions({
           appConfig: app,
           integrationScopes,
           fileData: userFileData,
-          chatStored,
-          ...(run ? { run } : {})
+          chatStored
         }
       }),
     onChunk(text, info, ctx) {
