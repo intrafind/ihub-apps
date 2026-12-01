@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. The product owner decided D-1, D-2, D-3 and Q1 on 2026-12-01 (section 9); D-4 to D-10 are open.
+**Status:** Proposed. The product owner decided D-1, D-2, D-3 and Q1 on 2026-12-01 (section 9); D-4 to D-10 are open. Section 11 extends the browser beyond projects (search app, chat, Explore this search, smart collections).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -207,13 +207,14 @@ Under the browser, the MVP also needs:
 
 ### v1.1
 
-"Add to project" from chat answer sources; autocomplete (`/_autocomplete`, queries never logged); "Recently
+"Attach from iFinder" in the chat input and "Explore this search" on the model's iFinder searches
+(section 11); "Add to project" from chat answer sources; autocomplete (`/_autocomplete`, queries never logged); "Recently
 used" documents; clicking a metadata value adds it as a filter; viewer-side health of linked documents
 ("not found in iFinder", "no access for you").
 
 ### Later
 
-Saved searches that act as a scope (the stored query and filters narrow, the model's question ranks inside
+The answer-first search app and smart collections as a place to browse (section 11); saved searches that act as a scope (the stored query and filters narrow, the model's question ranks inside
 them; see D-2); "freeze for submission" snapshots (D-6); a public tree facet in iFinder; "Add to iHub
 project" in the searchbar; similar documents in the preview; read-cost work (one call per document,
 iFinder-backed retrieval for large link sets).
@@ -224,7 +225,7 @@ Details and evidence: [02 Engineering](2026-12-01%2002%20Engineering%20(Senior%2
 
 - **iHub proxies every iFinder call as the user** through `IFinderService._apiRequest` / `httpFetch`, so
   the SSL whitelist, proxy and outbound metrics apply. The browser never talks to iFinder directly.
-- **Endpoints** under `/api/projects/pickers/ifinder` (same gate plus `mayUseIntegration`):
+- **Endpoints** (same gate plus `mayUseIntegration`). Shown here under `/api/projects/pickers/ifinder`; section 11.5 moves the search, profile and facet routes under `/api/integrations/ifinder` so the chat and the search app can use them:
 
   | Method and path | Purpose |
   | --- | --- |
@@ -236,12 +237,14 @@ Details and evidence: [02 Engineering](2026-12-01%2002%20Engineering%20(Senior%2
 
 - **Data:** `ifinder-query` refs gain optional `filters` (structured, ≤ 20) and `sort`. Existing items stay
   valid; project items are data, so no config migration for them.
-- **Client:** a new `item-dialog/ifinder/` folder (`IFinderBrowser`, `IFinderQueryBar`, `IFinderFacetPanel`,
+- **Client:** a shared `client/src/features/ifinder-browser/` folder, not under `projects/`, because the same browser serves the chat, the search app and smart collections (section 11) (`IFinderBrowser`, `IFinderQueryBar`, `IFinderFacetPanel`,
   `IFinderTree`, `IFinderResultList`, `IFinderSelection`, `IFinderReview`) with hooks `useIFinderSearch`
   (abort per request, sequence guard), `useIFinderProfileConfig`, `useIFinderFacetValues`,
   `useSelection` (sessionStorage per project as a convenience). Reuse `CheckableList`,
   `IFinderProfileSelect`, `DocumentPreviewModal`, `ProjectUsageBar`. `CloudFileBrowserShell` is the wrong
-  shape (drive → folder → file with client-side sort) and stays as it is.
+  shape (drive → folder → file with client-side sort) and stays as it is. The browser takes a starting state
+  (profile, query, filters) and a **destination** (project, chat, smart collection, search app); only the
+  destination decides the review step and the footer.
 - **Telemetry:** `ihub.projects.picker.requests` and `.duration` by `operation` and `outcome`;
   `ihub.projects.items.linked` by kind, origin and outcome; spans through `withRetrievalSpan('ifinder')`.
   Closed label sets; never a query, filter value, profile id, document id or title.
@@ -326,7 +329,7 @@ The roles made these decisions on their own. The recommendation is given first.
 | D-6 | "Freeze for submission" (snapshot of linked documents)? | Not in the MVP; ask Q6. Snapshots copy access-controlled content and need a security review. | The user ranked it "should"; legal may need it. |
 | D-8 | Smart-collection projects: default profile only, or any profile? | Default only until Q4 is answered. | A collection is read in one profile. |
 | D-9 | New project settings block (`projects.ifinder`: offered profiles, default profile, saved-search hit cap)? | Yes, this minimal set, with a migration and defaults in `server/defaults/`. The reading length lives on the iFinder integration (D-3). The admin's full list (timeouts, per-group rights for saved searches, diagnostics screen) follows after the pilot. | The engineer wanted no new config in v1; the admin needs caps. |
-| D-10 | `GET …/profiles` changes from `{ profiles }` to `{ items }` in the same release. | Yes; no external caller found. | A breaking change to an internal route. |
+| D-10 | Move the picker's iFinder routes from `/api/projects/pickers/ifinder/*` to `/api/integrations/ifinder/*` in release 1, answering `{ items }` (today `GET …/profiles` answers `{ profiles }`). | Yes; our own client is the only caller found, and moving them later would break more (section 11.5). | A breaking change to an internal route. |
 
 ## 10. Conflicts between the roles and how they were resolved
 
@@ -340,3 +343,118 @@ The roles made these decisions on their own. The recommendation is given first.
 | Container | UX: full-screen overlay. UI: the add dialog widened to 1152 px. | Widened dialog, collapsing header, tested on 1366 × 768 (section 3.3). |
 | Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | Decided: "Load 20 more", because the API is cursor-based. Focus moves to the first new row, the live region announces "Showing 21–40 of 143", `PageDown` on the last row loads more. The UX document is updated. |
 | Terminology | Brief: "linked document", "live search", "basket", "profile". User: "live" sounds like type-ahead; "scope" means nothing; "profile" only with iFinder's names. | UI says "Search in", "These N documents", "This search, kept up to date", "Keep this search", "In project", "selected"; to be tested (Q9). |
+
+## 11. Beyond projects: one browser, four destinations
+
+**Added 2026-12-01 after the product owner's review.** The browser is tied to projects only by its last step.
+Built as one component with a starting state and a destination, it serves four more places. Mockups:
+screens 10–13 in [designs/mockups.html](designs/mockups.html).
+
+| Use | Starts from | Destination | Already there |
+| --- | --- | --- | --- |
+| **Enterprise search app** | A question | Answer, then results; "Ask about these N", "Add to project…", "Add to smart collection…" | Chat, answer basis, iFinder tools, the browser |
+| **Add to the chat's context** | The chat input's attach menu | Attach N documents to this chat | Chat attaches one iFinder document by reference (`pendingDocument.js:158-182`, same ref as projects) and opens cloud browsers from the attach menu |
+| **Explore this search** | An iFinder search the model ran | Any of the above | The answer's sources keep the query and profile of each search (`server/services/sources/producers/ifinder.js:133-175`) |
+| **Smart collections as a source** | "Search in" → "My smart collections" | Wherever the browser was opened | `SmartCollectionsService` lists collections and their documents and adds documents |
+
+### 11.1 The enterprise search app: answer first
+
+**Decided by the product owner:** the search app competes with the iFinder searchbar. It starts with the
+question, not with browsing. It answers the question directly and offers a switch to the results; when
+there is no answer, it shows the results instead.
+
+- **What it is:** an ordinary iHub app whose start screen is a search field with "Search in [profile ▾]",
+  not an empty chat. Admins configure it like any app (pinned profile, model, prompt, groups). No new
+  top-level route, so no `KNOWN_ROUTES` change. Proposed as an app setting (for example a start view
+  "search"), which needs a schema field and a config migration for existing apps' defaults.
+- **One question, two answers at once:** the question starts a chat turn grounded in iFinder **and** the
+  browser's search with the same query and profile, in parallel. The answer streams in; the results are
+  ready behind the switch **Answer | Results (143)**, so switching costs nothing.
+- **When there is no answer:** the server already names what an answer is based on
+  (`run/ended.answerBasis`, kinds `ifinder`, `iassistant`, …, or the model's own knowledge). When the
+  basis has no document kind, or the admin turned answering off for the app, the Results view opens
+  directly with "No answer from your documents. Here are the results." The client never decides this
+  from tool ids; it reads the server's basis.
+- **From results back to the model:** "Ask about these 12" continues as a chat with the 12 documents
+  attached; "Ask a follow-up" under the answer does the same with the cited documents.
+- **Parity:** the "same hits as the searchbar" acceptance test (section 3.2) applies to the Results view
+  unchanged; it is what lets the app compete.
+
+### 11.2 Add to the chat's context
+
+"iFinder documents…" in the chat input's attach menu opens the browser with the destination "this chat".
+The footer reads "Attach 5 to this chat" and shows how much of the chat's context the selection would use,
+with "Too much for one chat? Create a project from these". The admin's iFinder grant is already checked on
+this path (`server/services/chatFiles/fileSources.js:167`).
+
+**Open (product owner: "don't know yet"):** how many documents, or how much context, one chat may take
+before iHub pushes the user to a project (Q13).
+
+### 11.3 Explore this search
+
+A search step the model ran ("Searched Verträge (SharePoint) for „SLA Verfügbarkeit" · 12 hits") gets
+"Explore this search", which opens the browser with that query, profile and filters already set.
+
+- **Server-sent:** per the CLAUDE.md rule that the server decides run activity, the server marks the step
+  `explorable` and sends the starting state; the client does not derive it from the tool id.
+- **Filters:** the model writes raw IntraFind filters (`application.keyword:PDF`), and the source record drops
+  them today. The server keeps them, turns those it can map into facet chips, and sends the rest as one
+  removable "Advanced filter" chip.
+- **Decided by the product owner: never in shared chats.** A shared chat's link would otherwise reveal the
+  search terms, and the server does not send `explorable` for a shared view.
+
+### 11.4 Smart collections as a place to browse
+
+"Search in" gets a second group, "My smart collections", below the profiles. A collection lists its
+documents with the same facets, preview and selection; the destination stays the one the browser was
+opened for. A collection is read in one profile, so D-8 applies here too.
+
+### 11.5 What this changes in release 1
+
+- **Build the browser as a shared component** (section 5) with the destination as a parameter. Release 1
+  still ships only the project destination.
+- **Put the browser's server routes under the integration, not under projects:** for example
+  `GET /api/integrations/ifinder/profiles`, `POST /api/integrations/ifinder/documents/_search`,
+  `POST /api/integrations/ifinder/facets/{facetId}/_search`. Routes created under
+  `/api/projects/pickers/ifinder` in release 1 would have to move later, which is a breaking change. The
+  project-only parts (`inProject` marks, the batch add) stay with projects. This replaces the paths in
+  section 5 and turns D-10 into "move `…/pickers/ifinder/*` to the integration in release 1".
+
+### 11.6 Order
+
+| Step | Content |
+| --- | --- |
+| v1.1 | Chat attach (11.2) and Explore this search (11.3); the routes are already shared |
+| v1.2 | The answer-first search app (11.1) |
+| v1.2 | Smart collections as a source (11.4) |
+
+### 11.7 Pre-mortem for the extension
+
+*It is late 2027 and the search app lost to the searchbar.*
+
+| # | What went wrong | L | I | Mitigation |
+| --- | --- | --- | --- | --- |
+| E1 | **Answers were slower than the searchbar's results.** Users typed a keyword, waited eight seconds for an answer they did not want, and went back to iFinder. | H | H | Results load in parallel and are one click away; a keyword-only query (two words, no question form) could open Results first, as a later refinement; p95 of time to first results is a release criterion. |
+| E2 | **Confident wrong answers.** The answer contradicted the documents it cited, and the app was blamed, not the model. | M | H | Answers only from documents (basis check); citations on every claim; "Show all results" always visible. |
+| E3 | **Two search experiences drifted apart.** The app's results stopped matching the searchbar after an iFinder upgrade. | M | H | The parity test in CI against recorded responses; profile facets from iFinder, not iHub. |
+| E4 | **Explore leaked search terms.** A copied chat link or an export showed the model's queries to the wrong reader. | L | H | Never in shared chats (decided); the server omits `explorable` in every shared or exported view. |
+| E5 | **Chats overflowed.** Users attached 40 documents to one chat; answers got vague, costs rose. | M | M | Context meter in the footer; suggest a project above the budget once Q13 is decided. |
+| E6 | **Politics.** The iFinder team saw the app as a replacement and stopped exposing what iHub needs (profile config, tree facet). | M | H | Agree the positioning with the iFinder product owner before v1.2 (Q14). |
+
+### 11.8 Questions and decisions for the extension
+
+| # | Question | Owner |
+| --- | --- | --- |
+| Q13 | Chat context budget: how many documents or what share of the context window before iHub suggests a project? | Product owner (open: "don't know yet") |
+| Q14 | Positioning against the iFinder searchbar: who owns which search experience, and does the iFinder team accept a competing UI? | Both product owners |
+| Q15 | Who answers in the search app: iHub's model with the iFinder tools, or iAssistant (iFinder's own RAG)? It decides cost, latency and citation quality. | Product owner, engineering |
+| Q16 | Should a keyword-only query skip the answer and open Results first? | UX research |
+
+**Decided by the product owner:** the search app competes with the searchbar (11.1); it starts with the
+question and answers directly, with a switch to results and the results as fallback (11.1); shared chats
+never offer Explore (11.3).
+
+**Decided by me, to confirm:** the search app is an app with a search start view, not a new page; answer and
+search run in parallel; the "no answer" fallback reads the server's answer basis; the browser's routes move
+under the iFinder integration in release 1 (11.5); chat attach and Explore come before the search app.
+
