@@ -126,3 +126,51 @@ export const fetchRunEvents = async (runId, options = {}) => {
     false
   );
 };
+
+/**
+ * A run with where it stands (`state`, `endReason`) and, for a run that needs
+ * attention, the cards the server words for it (`attention[]`): reason, the
+ * action that was in flight, what the person can do and the actions offered.
+ * @param {string} runId
+ * @returns {Promise<Object>} the response body
+ */
+export const fetchRun = async runId => {
+  return handleApiResponse(
+    () => apiClient.get(`/runs/${encodeURIComponent(runId)}`),
+    null,
+    null,
+    false
+  );
+};
+
+/**
+ * Run a call whose outcome is unknown again, in a new run of the same chat
+ * (the run's owner only). Rejects with the problem's `status` and `code`:
+ * 409 `RUN_AGAIN_NOT_AVAILABLE` when nothing waits for that choice any more.
+ * @param {string} runId - The run that stopped
+ * @param {string} callId - `attention[].callId`
+ * @returns {Promise<{runId: string, chatId: string}>} the new run
+ */
+export const runCallAgain = async (runId, callId) => {
+  return handleApiResponse(
+    () => apiClient.post(`/runs/${encodeURIComponent(runId)}/_run-again`, { callId }),
+    null,
+    null,
+    false
+  );
+};
+
+/**
+ * Leave a call whose outcome is unknown as it is (the run's owner only):
+ * nothing is repeated.
+ * @param {string} runId
+ * @returns {Promise<void>}
+ */
+export const leaveRunAsIs = async runId => {
+  return handleApiResponse(
+    () => apiClient.post(`/runs/${encodeURIComponent(runId)}/_leave-as-is`),
+    null,
+    null,
+    false
+  );
+};

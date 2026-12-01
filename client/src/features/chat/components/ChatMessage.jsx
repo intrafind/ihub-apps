@@ -77,6 +77,7 @@ import ConnectCards from '../../integrations/connect/ConnectCard';
 import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProposalCard';
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
+import NeedsAttentionCard from './NeedsAttentionCard';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import './ChatMessage.css';
@@ -113,6 +114,11 @@ function formatResumeTime(at) {
   return date.toDateString() === new Date().toDateString()
     ? date.toLocaleTimeString([], time)
     : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** Whether a stored answer says that its run needs the person (`error.needs`, ids only). */
+function hasNeeds(message) {
+  return Array.isArray(message?.needs) && message.needs.length > 0;
 }
 
 /** How an answer ends when it stopped before it was complete. */
@@ -1344,6 +1350,11 @@ function ChatMessage({
             })}
           </span>
         </div>
+      )}
+      {/* The answer stopped at a call whose outcome is unknown: the card the
+          server words for it (a shared transcript has no run to ask). */}
+      {!isUser && !readOnly && message.runId && hasNeeds(message) && (
+        <NeedsAttentionCard runId={message.runId} />
       )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div

@@ -28,6 +28,7 @@ import {
   TaskStatusBadge
 } from '../components/TaskBadges';
 import ApprovalControls from '../components/ApprovalControls';
+import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
@@ -527,6 +528,17 @@ export default function TaskDetailPage() {
                           {run.status === 'awaiting_approval' && (
                             <ApprovalControls taskId={task.id} run={run} onAnswered={load} />
                           )}
+                          {/* Stopped at a call whose outcome is unknown: the same card
+                              as under the answer in the run's chat. */}
+                          {Array.isArray(run.needs) &&
+                            run.needs.length > 0 &&
+                            Array.isArray(run.ledgerRunIds) &&
+                            run.ledgerRunIds.length > 0 && (
+                              <NeedsAttentionCard
+                                runId={run.ledgerRunIds[run.ledgerRunIds.length - 1]}
+                                onRunAgain={load}
+                              />
+                            )}
                           <div className="flex gap-3">
                             {chatLink && (
                               <Link

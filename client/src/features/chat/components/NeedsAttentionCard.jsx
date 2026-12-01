@@ -1,0 +1,332 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import Icon from '../../../shared/components/Icon';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
+import { fetchRun, leaveRunAsIs, runCallAgain } from '../../../api';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { formatApprovalArgs } from './ApprovalCard';
+import { announceRunStarted } from '../runStartedEvent';
+
+/**
+ * A time the server sent, in the reader's locale: the time, with the date when
+ * it was not today. Empty for a value that is not a time.
+ *
+ * @param {string|null|undefined} at - ISO time
+ * @returns {string}
+ */
+export function formatAttentionTime(at) {
+  const date = new Date(at || '');
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = { hour: '2-digit', minute: '2-digit' };
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], time)
+    : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** The text of a server-worded field: its key, its parameters, its English fallback. */
+function serverText(t, field, extra = {}) {
+  if (!field?.labelKey) return field?.text || '';
+  return t(field.labelKey, { ...(field.params || {}), ...extra, defaultValue: field.text || '' });
+}
+
+const SECONDARY =
+  'inline-flex items-center rounded-md border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+const PRIMARY =
+  'inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+
+/**
+ * One card: what was in flight, why nothing was repeated, what the person can
+ * do, and the actions the server offers them.
+ */
+function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel }) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  const reasonId = useId();
+  const announce = useAnnounce();
+  const regionRef = useRef(null);
+  const firstActionRef = useRef(null);
+  const focusedRef = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [started, setStarted] = useState(false);
+
+  const actions = started ? [] : Array.isArray(card.actions) ? card.actions : [];
+  const inFlight = card.inFlight || {};
+  const action = inFlight.toolTitle || card.toolId || '';
+  const at = formatAttentionTime(inFlight.at);
+  const reason = serverText(t, card);
+  const expected = serverText(t, card.expectedAction);
+  const Heading = headingLevel === 4 ? 'h4' : 'h3';
+
+  // The card takes the focus, on "Leave as is", when it first offers a choice
+  // and the person is not typing; otherwise it says that it is there.
+  useEffect(() => {
+    if (focusedRef.current || actions.length === 0 || !regionRef.current) return;
+    if (!isShown(regionRef.current)) return;
+    focusedRef.current = true;
+    if (firstActionRef.current && mayTakeFocus()) {
+      firstActionRef.current.focus({ preventScroll: false });
+    } else {
+      announce(`${t('needsAttention.title', 'Needs attention')}: ${reason}`);
+    }
+  }, [actions.length, announce, reason, t]);
+
+  const leave = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await leaveRunAsIs(runId);
+      await onChanged();
+    } catch (err) {
+      const message = apiErrorMessage(err?.originalError || err, t, err?.message);
+      setError(message);
+      announce(message);
+    } finally {
+      setBusy(false);
+    }
+  }, [announce, onChanged, runId, t]);
+
+  const runAgain = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await runCallAgain(runId, card.callId);
+      setConfirming(false);
+      setStarted(true);
+      announce(
+        t('needsAttention.started', 'Running it again. The new answer follows in this chat.')
+      );
+      // The chat page follows the new run like one it finds running.
+      announceRunStarted(result);
+      onRunAgain?.(result);
+      await onChanged();
+    } catch (err) {
+      setError(apiErrorMessage(err?.originalError || err, t, err?.message));
+    } finally {
+      setBusy(false);
+    }
+  }, [announce, card.callId, onChanged, onRunAgain, runId, t]);
+
+  const onAction = id => {
+    if (id === 'leaveAsIs') void leave();
+    else if (id === 'runAgain') {
+      setError(null);
+      setConfirming(true);
+    }
+  };
+
+  const resolution = card.resolution;
+  const resolvedAt = formatAttentionTime(resolution?.at);
+  let resolutionText = null;
+  if (resolution?.kind === 'left') {
+    resolutionText = resolvedAt
+      ? t('needsAttention.resolution.left', 'Left as is at {{time}}. Nothing was repeated.', {
+          time: resolvedAt
+        })
+      : t('needsAttention.resolution.leftNoTime', 'Left as is. Nothing was repeated.');
+  } else if (resolution?.kind === 'rerun') {
+    resolutionText = resolvedAt
+      ? t('needsAttention.resolution.rerun', 'Run again at {{time}}.', { time: resolvedAt })
+      : t('needsAttention.resolution.rerunNoTime', 'Run again.');
+  }
+
+  const confirmMessage = inFlight.target
+    ? t(
+        'needsAttention.confirm.messageTarget',
+        'It started at {{time}} in {{target}} and may have taken effect already. Running it again can do it twice.',
+        { time: at, target: inFlight.target }
+      )
+    : t(
+        'needsAttention.confirm.message',
+        'It started at {{time}} and may have taken effect already. Running it again can do it twice.',
+        { time: at }
+      );
+
+  return (
+    <section
+      ref={regionRef}
+      aria-labelledby={titleId}
+      aria-describedby={reasonId}
+      data-testid="needs-attention-card"
+      className="mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100"
+    >
+      <Heading id={titleId} className="flex items-center gap-2 font-semibold">
+        <Icon
+          name="exclamation-triangle"
+          size="sm"
+          className="text-amber-700 dark:text-amber-300"
+          aria-hidden="true"
+        />
+        {t('needsAttention.title', 'Needs attention')}
+      </Heading>
+      <p id={reasonId} className="mt-2" data-testid="needs-attention-reason">
+        {reason}
+      </p>
+      <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+        <dt className="font-medium text-gray-700 dark:text-gray-300">
+          {t('needsAttention.inFlight.action', 'Action')}
+        </dt>
+        <dd data-testid="needs-attention-action">{action}</dd>
+        {inFlight.target && (
+          <>
+            <dt className="font-medium text-gray-700 dark:text-gray-300">
+              {t('needsAttention.inFlight.target', 'Where')}
+            </dt>
+            <dd data-testid="needs-attention-target">{inFlight.target}</dd>
+          </>
+        )}
+        {at && (
+          <>
+            <dt className="font-medium text-gray-700 dark:text-gray-300">
+              {t('needsAttention.inFlight.startedAt', 'Started')}
+            </dt>
+            <dd>
+              <time dateTime={inFlight.at}>{at}</time>
+            </dd>
+          </>
+        )}
+      </dl>
+      {inFlight.args !== undefined && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-300">
+            {t('needsAttention.inFlight.details', 'Called with')}
+          </summary>
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 font-mono text-xs text-gray-800 dark:text-gray-200">
+            {formatApprovalArgs(inFlight.args)}
+          </pre>
+        </details>
+      )}
+      {!resolutionText && (
+        <p className="mt-3 font-medium" data-testid="needs-attention-expected">
+          {expected}
+        </p>
+      )}
+      {resolutionText && (
+        <p
+          className="mt-3 text-gray-700 dark:text-gray-300"
+          data-testid="needs-attention-resolution"
+        >
+          {resolutionText}
+        </p>
+      )}
+      {started && (
+        <p className="mt-3" data-testid="needs-attention-started">
+          {t('needsAttention.started', 'Running it again. The new answer follows in this chat.')}
+        </p>
+      )}
+      {error && !confirming && (
+        <p className="mt-3 text-red-700 dark:text-red-300" data-testid="needs-attention-error">
+          {error}
+        </p>
+      )}
+      {actions.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {actions.map((entry, index) => (
+            <button
+              key={entry.id}
+              ref={index === 0 ? firstActionRef : undefined}
+              type="button"
+              disabled={busy}
+              onClick={() => onAction(entry.id)}
+              className={entry.style === 'primary' ? PRIMARY : SECONDARY}
+              data-testid={`needs-attention-${entry.id}`}
+            >
+              {t(entry.labelKey, entry.text || entry.id)}
+            </button>
+          ))}
+        </div>
+      )}
+      <ConfirmDialog
+        isOpen={confirming}
+        title={t('needsAttention.confirm.title', 'Run "{{action}}" again?', { action })}
+        message={confirmMessage}
+        consequences={[
+          t(
+            'needsAttention.confirm.approval',
+            'If the action needs your approval, you are asked again.'
+          )
+        ]}
+        confirmLabel={t('needsAttention.confirm.confirm', 'Run again')}
+        denyLabel={t('needsAttention.confirm.deny', 'Cancel')}
+        busy={busy}
+        error={confirming ? error : null}
+        onConfirm={() => void runAgain()}
+        onDeny={() => {
+          if (!busy) setConfirming(false);
+        }}
+      />
+    </section>
+  );
+}
+
+/**
+ * NeedsAttentionCard — what a run that ended as "needs attention" asks of the
+ * person (#3777, #3782): today a call that may have changed something was in
+ * flight when the server stopped, and its outcome is unknown. Nothing was
+ * repeated.
+ *
+ * Everything shown is worded by the server and read from the run
+ * (`GET /api/runs/{runId}`, `attention[]`): the reason, the action that was in
+ * flight, its target and time, what the person can do, and the actions it
+ * offers, in its order. The card infers nothing from a tool id or a state.
+ * "Leave as is" comes first and takes the focus when the card first offers a
+ * choice and the person is not typing; "Run again…" always asks in a
+ * confirmation that names the action, its target and its time. Only the run's
+ * owner is offered actions; anyone else sees the card without them.
+ *
+ * Used under a stopped answer in the chat and on a scheduled run's detail.
+ *
+ * @param {Object} props
+ * @param {string} props.runId - The run that stopped
+ * @param {(result: {runId: string, chatId: string}) => void} [props.onRunAgain] - Called once the
+ *   new run started
+ * @param {3|4} [props.headingLevel=3]
+ * @returns {JSX.Element|null}
+ */
+function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3 }) {
+  const { t } = useTranslation();
+  const [cards, setCards] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!runId) return;
+    try {
+      const run = await fetchRun(runId);
+      setCards(Array.isArray(run?.attention) ? run.attention : []);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [runId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!runId || failed) return null;
+  if (cards === null) {
+    return (
+      <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+        {t('needsAttention.loading', 'Loading what this answer needs…')}
+      </p>
+    );
+  }
+  return cards.map(card => (
+    <AttentionCard
+      key={card.callId || card.code}
+      runId={runId}
+      card={card}
+      onChanged={load}
+      onRunAgain={onRunAgain}
+      headingLevel={headingLevel}
+    />
+  ));
+}
+
+export default NeedsAttentionCard;
