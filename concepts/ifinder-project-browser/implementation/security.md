@@ -212,7 +212,7 @@ Slice numbers are the README's (§6).
 | C46 **[GA]** | `offerItemInfo` records a title only from the **adder** at add time (C29), not from the first reader | `ItemTextService.js:145-167` | Member reads first → item title unchanged for others |
 | C47 **[GA]** | Same redaction for the full-admin view of user projects and the admin project item list, unless the admin's own probe allows | `routes/admin/projects.js:578-582` | Admin without iFinder rights sees counts |
 | C48 | Share dialog and review step notice; no "4 of 6 cannot open" (Q5, no impersonation) | UI | Copy test |
-| C49 **[GA]** | **Cached text only after the reader's own check** (T18): the source cache serves a cached iFinder text to a reader only when that reader's access probe (C43, ≤ 60 s old) says readable; probe results cached ≤ 60 s, so a revoked right shows within a minute; documented in `docs/projects-data-protection.md` | `IFinderHandler.js` read path, `ifinderAccessProbe.js` | Reader reads D (cached), loses access, asks again more than 60 s later → cached text not used, D unavailable (within 60 s the last probe may still apply; whether that window is acceptable is open question O8 of the plan) |
+| C49 **[GA]** | **Cached text only after the reader's own check** (T18): the source cache serves a cached iFinder text to a reader only when that reader's access probe (C43) says readable and is no older than `accessCheckMaxAgeSeconds` (iFinder definition setting, default 60 s, 0–600, 0 = no cache); a revoked right shows within that window; the window, its default and where to change it are stated in the admin field and in `docs/projects-data-protection.md` | `IFinderHandler.js` read path, `ifinderAccessProbe.js` | Reader reads D (cached), loses access, asks again more than 60 s later → cached text not used, D unavailable (within the window the last probe may still apply, as documented; O8 answered: minutes are acceptable if stated and configurable); setting 0 → fresh probe on every read |
 
 ### Slice 10: Reading length
 
@@ -292,7 +292,7 @@ Slice numbers are the README's (§6).
 | Q-S1 | What is the escaping contract of `getfacetentries` for `sPath` (U+001F in a level) and `sFilterN` (`\|`, `[`, `]`, `--`, `*` in a value)? Does it accept POST? | iFinder Search team |
 | Q-S2 | Does iFinder apply the profile's own filter as a separate filter (cannot be widened by `q` / `sSearchTerm`), or by string concatenation? | iFinder Search team |
 | Q-S3 | Should browsing (facet clicks, folder walks, paging) run with `query_logging` off, and only "real" searches be logged by iFinder? | Product owner, works council, DPO |
-| Q-S4 | Is the 2-hour per-user content cache acceptable for shared projects, or must a revoked member lose access sooner? | DPO |
+| Q-S4 | ~~Is the 2-hour per-user content cache acceptable for shared projects, or must a revoked member lose access sooner?~~ Answered (plan O8): cached text is served only after the reader's own check (C49), and a window of minutes is acceptable if stated and configurable (`accessCheckMaxAgeSeconds`) | DPO (answered by the product owner) |
 | Q-S5 | May a full admin see titles and saved-search queries of user projects in the compliance view? | DPO, works council |
 | Q-S6 | An `ifinder-query` with an empty query today searches the **chat question** (`ItemTextService.js:192`). Keep that for shared projects? | Product owner |
 | Q-S7 | Is CORS `*` with credentials (`setup.js:353-366`) in use at any customer? It weakens CSRF for every POST route, including these. | Support / admins |
