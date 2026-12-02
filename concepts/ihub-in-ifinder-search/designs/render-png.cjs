@@ -34,7 +34,22 @@ const prefix = process.argv[2];
       );
     }
     await page.goto('file://' + path.join(DIR, file));
-    await page.waitForTimeout(700);
+    // Tailwind's CDN script styles the page at runtime. If it did not load (network, integrity check),
+    // the page would render unstyled, so stop before overwriting the PNG.
+    try {
+      await page.waitForFunction(
+        () => Boolean(window.tailwind) && getComputedStyle(document.body).fontFamily !== '' &&
+          [...document.querySelectorAll('style')].some(s => s.textContent.includes('--tw-')),
+        null,
+        { timeout: 10000 }
+      );
+    } catch {
+      console.error('not rendered', file, ': Tailwind did not load (cdn.tailwindcss.com or TAILWIND_JS)');
+      process.exitCode = 1;
+      await page.close();
+      continue;
+    }
+    await page.waitForTimeout(300);
     const out = path.join(DIR, file.replace(/\.html$/, '.png'));
     await page.screenshot({ path: out, fullPage: true });
     console.log('rendered', out);

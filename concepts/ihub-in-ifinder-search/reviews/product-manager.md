@@ -42,7 +42,7 @@ Targets are hypotheses. We fix them after four weeks of baseline at a design par
 
 | Question | Metric | Target | Source |
 |---|---|---|---|
-| Does it work? | Pushed documents with extraction `success` within 15 min | 99 % | Outbox age gauge, extraction status |
+| Does it work? | Pushed documents with extraction `success` within 15 min | 99 % | A per-document duration from push to extraction `success` (histogram `ihub.search_index.time_to_searchable`), recorded by the verify queue when it sees the final status |
 | Are permissions right? | Mismatches in a nightly sample: iHub `projectPermissions()` vs iFinder hits per user | 0 outside the lag window | New audit job |
 | Is unsharing fast enough? | p95 time from member removed to hit gone | 15 min before GA | Event level, not the nightly job: iHub records the removal time in its audit log, and a canary probe searches iFinder as the removed test member every minute and records when the hit disappears |
 | Is it used in iFinder? | Weekly iFinder searchers who click an `ihub-*` card | 5 % at 3 months | iFinder UBI events (`ifinder/ubi/`) |

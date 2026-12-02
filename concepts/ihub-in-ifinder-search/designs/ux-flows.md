@@ -260,7 +260,7 @@ for a missing project. Item previews are `ProjectItemTextDialog.jsx` and the doc
 |---|---|
 | Loading | Today's "Loading…" |
 | Item gone | Banner, `role="status"`: "The document you opened is no longer in this project." |
-| Came from search, no access | Under today's message: "Search results can take up to a day to catch up after a project is unshared." |
+| Came from search, no access | Under today's message: "Search results can take a while to catch up after a project is unshared." (No number until the lag is measured, D18.) |
 | Item processing | Row status (existing `ProjectItemStatus.jsx`), no dialog |
 | Chat whose app is gone | Needs the fallback route of concept section 8. Copy: "The app of this chat no longer exists. You can still read the chat." |
 

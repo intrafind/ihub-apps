@@ -73,7 +73,7 @@ tailwind.config = {
               <div class="space-y-1">
                 <p class="font-medium">Also found in iFinder search</p>
                 <p>People you share with can find this project and its 11 documents in iFinder. Your chats in it stay private.</p>
-                <p class="relative text-teal-800"><span aria-hidden="true" class="pin" style="left:-58px;top:0">2</span>After you remove someone, iFinder may still list the project for them for up to a day. They can't open it.</p>
+                <p class="relative text-teal-800"><span aria-hidden="true" class="pin" style="left:-58px;top:0">2</span>After you remove someone, iFinder may still list the project for them for a while. They can't open it in iHub, and every preview needs a new permission check (D15).</p>
               </div>
             </div>
             <p class="relative text-xs text-gray-500 flex items-center gap-1.5"><span aria-hidden="true" class="pin" style="left:-31px;top:-3px">3</span><i data-i="link" class="w-3.5 h-3.5"></i>1 linked iFinder document keeps its own permissions.</p>
@@ -135,7 +135,7 @@ tailwind.config = {
     <h2 class="text-sm font-semibold text-gray-900 mb-3">Annotations</h2>
     <ol class="grid grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-gray-700">
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">1</span><span>Teal note (the "iFinder" hue, as <code>IFinderBanner</code>): what sharing now also does, with the real number of indexed documents (copies only: 12 items minus 1 linked). Shown only while the "Projects" switch in S5 is on.</span></li>
-      <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>The unsharing lag in plain words, and what it does not mean ("They can't open it"). Text depends on the answer to open question 2; with an immediate refresh this line goes away.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>The unsharing lag in plain words, without a number until the stale limit and cache behavior are measured (D18). Previews need a new ticket each time (D15); whether today's tickets can be reused is checked in the spike.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">3</span><span>Linked iFinder documents (D8) are not covered by the share: a quiet line says so, so the owner does not think sharing gives access to them.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Sharing with everyone switches the note to amber with a globe icon, names the actual audience from S5 (here the directory group) and the "never used iHub" effect.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">5</span><span>Optional friction for "everyone" (proposal; an admin setting decides): Save stays disabled until the box is checked. Disabled Save uses indigo-300 as today's dialogs do; its reason is the visible checkbox right above.</span></li>

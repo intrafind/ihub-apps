@@ -65,7 +65,7 @@ tailwind.config = {
         <div class="flex items-start justify-between gap-4">
           <div>
             <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Search index</h1>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, apps and chats findable in iFinder search, and powers Ctrl/Cmd+K in iHub. iFinder checks every hit against iHub's sharing.</p>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, their documents and apps findable in iFinder search. iFinder checks every hit against iHub's sharing.</p>
           </div>
           <span class="relative flex-none inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300"><span aria-hidden="true" class="pin" style="left:-28px;top:3px">1</span><span class="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400"></span>Running</span>
         </div>
@@ -136,7 +136,7 @@ tailwind.config = {
               <span aria-hidden="true" class="pin" style="left:-11px;top:14px">4</span>
               <button type="button" role="switch" aria-checked="false" aria-labelledby="e-chat" aria-describedby="e-chat-warn" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-gray-200 dark:bg-gray-600 mt-0.5"><span class="inline-block h-4 w-4 rounded-full bg-white shadow"></span></button>
               <div class="flex-1">
-                <p id="e-chat" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span></p>
+                <p id="e-chat" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span> <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Later: separate feature (D13)</span></p>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Title and messages · found by the chat's owner only</p>
                 <div id="e-chat-warn" class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-200">
                   <i data-i="lock-closed" class="w-4 h-4 flex-none mt-0.5"></i>
@@ -245,7 +245,7 @@ tailwind.config = {
         <div class="flex items-start justify-between gap-4">
           <div>
             <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Search index</h1>
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, apps and chats findable in iFinder search, and powers Ctrl/Cmd+K in iHub. iFinder checks every hit against iHub's sharing.</p>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, their documents and apps findable in iFinder search. iFinder checks every hit against iHub's sharing.</p>
           </div>
           <span class="relative flex-none inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300"><span class="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400"></span>Running</span>
         </div>
@@ -316,7 +316,7 @@ tailwind.config = {
               
               <button type="button" role="switch" aria-checked="false" aria-labelledby="e-chat-d" aria-describedby="e-chat-warn-d" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-gray-200 dark:bg-gray-600 mt-0.5"><span class="inline-block h-4 w-4 rounded-full bg-white shadow"></span></button>
               <div class="flex-1">
-                <p id="e-chat-d" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span></p>
+                <p id="e-chat-d" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span> <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Later: separate feature (D13)</span></p>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Title and messages · found by the chat's owner only</p>
                 <div id="e-chat-warn-d" class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-200">
                   <i data-i="lock-closed" class="w-4 h-4 flex-none mt-0.5"></i>
@@ -407,7 +407,7 @@ tailwind.config = {
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">1</span><span>One overall state pill (Running, Paused, Not connected, Catching up) next to the title: the answer to "does it work?" before any number.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>Five health tiles (<code>dl</code>, label then value), plain words instead of metric names ("Waiting to send", not "outbox size"). Each value has a judgement line. Only a tile that needs action gets colour (amber fill + border + icon + link), never colour alone.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">3</span><span>"Re-index all…" is secondary with an ellipsis (it opens a confirmation) and says its cost in documents and time next to it. "Run full check now" triggers the reconciler.</span></li>
-      <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Chats: switch off by default, with the privacy text always visible (not in a tooltip) and tied to the switch by <code>aria-describedby</code>. With pseudonymized owners the switch is disabled and the box says why.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Chats are not part of the first delivery: a separate feature with its own concept (D13). Shown here for that later state. Chats: switch off by default, with the privacy text always visible (not in a tooltip) and tied to the switch by <code>aria-describedby</code>. With pseudonymized owners the switch is disabled and the box says why.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">5</span><span>The "Global" token choice (D3) in user words: who finds a project shared with Everyone. Radio cards, the group field below the cards.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">6</span><span>Connection: read-only fields look read-only (gray fill, gray-300 border); editable ones use the admin control border. The test shows one line per check, so "extraction job off" is visible here and not discovered by users.</span></li>
       <li class="flex"><span aria-hidden="true" class="pin pin-inline">7</span><span>The two iHub addresses iFinder needs, with copy buttons: the iFinder admin is a different person and needs a handover.</span></li>

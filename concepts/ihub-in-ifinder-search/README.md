@@ -84,7 +84,7 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 | D12 | **Matching uploads is deferred.** When it comes, it matches by a hash of the file. `contentHash` cannot be that hash, because it is computed over iFinder's extracted text, so the index needs a hash of the original bytes. | Taken 2026-12-02 |
 | D13 | **Chats are out of scope here**: a separate feature with its own concept. | Taken 2026-12-02 |
 | D14 | **The Indexing API is used as it is** (preview feature included). | Taken 2026-12-02 |
-| D15 | **Access tickets are regenerated on every preview load**, after a fresh permission check, so preview access ends together with search access. | Taken 2026-12-02 |
+| D15 | **Access tickets are regenerated on every preview load**, after a fresh permission check. A ticket serves one preview load and cannot be reused, so a ticket issued before a permission change does not keep a preview open, and preview access ends together with search access. Whether today's tickets can be reused, and the change needed if they can, is checked in the spike. Until then the ticket lifetime bounds previews. | Taken 2026-12-02 |
 | D16 | **Document ACLs follow the current sharing.** When indexing is turned on, existing shares, "everyone" included, are pushed as they are; later sharing changes update the documents' ACLs where their tokens change. | Taken 2026-12-02 |
 | D17 | **Projects and their documents ship as one release** (steps 2 and 3). Indexing apps is optional for it. | Taken 2026-12-02 |
 | D18 | **Unsharing takes effect as fast as technically possible**: the shortest feasible retriever expiry, a refresh call on unshare, and a stale limit after failed refreshes. No fixed number; the lag is measured and reported. | Taken 2026-12-02 |

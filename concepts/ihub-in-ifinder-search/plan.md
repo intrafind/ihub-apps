@@ -23,6 +23,22 @@ Chats are a separate feature. The requester took every open decision on 2026-12-
 | B3 | **The admin compliance view would leak.** `projectPermissions()` gives every full admin `canView` on all projects (`projectAccess.js:335`). Reused for the principals endpoint, every iHub admin would find every private project. | Admin, security, engineer | A separate function, owner/member/catalog/linked only, never admin, with a test that asserts it. | Step 2 |
 | B4 | **iHub's signing key can already mint `fa_index_write`.** With `authMode: ihubSigned`, iFinder maps the JWT `scope` claim to authorities with an empty prefix (`IFinderRolesJwtGrantedAuthoritiesConverter.java`). This exists today, without this feature. | Engineer, admin | **Confirmed and accepted on 2026-12-02:** iHub can already create admin tokens for iFinder by design. Not a new risk of this feature. | Nothing |
 
+**What B1's fix does not cover: a copied item id** (CodeRabbit, 2026-12-02). The fix stops the credential
+from leaving iHub's host, and a signed item id stops forged ids. It does not stop a writer with
+`fa_index_write` from copying a valid, signed item id into a second document that carries `S-1-1-0`.
+iFinder then fetches the original through that copy and makes its text public. `DownloadHandlerHttp`
+sends only the URL, so iHub cannot tell which iFinder document asks. Two ways to close it:
+
+- **Bind the fetch to the consuming document.** A small `ihub` download handler sends the iFinder document
+  id with the request. iHub serves the content only when that id is the one it pushed for the item, and
+  only after it has read that document back (`GET /docs/{id}`) and checked that its ACL is the one iHub
+  wrote. This costs one more call per fetch and a handler of our own instead of the standard one.
+- **Accept it under the trusted-writer assumption.** `fa_index_write` already lets its holder write any
+  document and any ACL, and the requester treats index writers and admins as trusted (B4, section 6
+  question 14). The copy path then gives such a writer nothing it could not get another way.
+
+This needs a decision; the security review would bind the fetch.
+
 **Gate for general availability** (D18): unsharing takes effect as fast as technically possible, and the
 lag is measured at event level and reported. The reviewers had proposed 15 minutes (p95). Today the worst case is one day plus 15
 minutes, and unbounded while iHub is unreachable (R2).
