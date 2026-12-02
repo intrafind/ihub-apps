@@ -24,6 +24,27 @@ The design works the same way, whatever the model runs on: a GPU box behind a di
 or a cloud API. We do not know how many GPUs serve a model, so the admin-configured limit of the
 model is the only capacity we rely on.
 
+## Related work
+
+Other issues plan parts of this concept. Where they overlap, the implementation should build on
+them rather than add a second mechanism:
+
+- **#3781 Run limits, quotas and usage metering:** the `platform.runs` block with per-run limits
+  on rounds, tokens and wall clock, and a per-model pool for unattended runs that keeps chat
+  responsive. It overlaps with the run budgets and the background share here. #3781's per-run
+  limits stop a run; the budget here only moves its calls to the back of the queue. Its open
+  question 4 asks how `requestConcurrency` and per-model `concurrency` relate to the block.
+- **#3782 Running work: activity tray, admin Runs page, pause and drain:** overlaps with My runs,
+  Model load, and pause and resume.
+- **#3197 Follow-ups and a notify-me tool:** overlaps with the notification when a queued run is
+  done.
+- **#3777 Run executor:** runs as jobs that survive the request and a restart. Overlaps with
+  writing queued runs to the ledger and re-queueing them after a restart.
+- **#3827 Load test, round 2:** slow models and long tool calls, the load this concept is meant
+  to absorb.
+
+The epic for #3777, #3781 and #3782 is #3771.
+
 ## Why
 
 On-premise customers often run one or two GPU servers. When more people chat than the server can
