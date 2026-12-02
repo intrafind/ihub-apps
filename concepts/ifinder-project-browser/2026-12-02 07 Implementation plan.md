@@ -1,8 +1,9 @@
 # iFinder browser for projects: implementation plan
 
 **Date:** 2026-12-02
-**Status:** Ready to build. Three questions for the product owner are open (section 2.1); none blocks slice 1,
-and each is behind one constant or one sentence of copy.
+**Status:** Ready to build; implementation starts 2026-12-03 with S1a. The product owner answered O1, O2 and O8 on
+2026-12-02 (section 2.1). O3–O7 are built with the stricter default and do not stop work; O5 should be confirmed
+before the S1a release ships, O6 and O7 before GA.
 **Builds on:** the merged concept in this folder ([README](README.md), PR #4093).
 **Issue:** [#4098](https://github.com/intrafind/ihub-apps/issues/4098), a sub-issue of epic #1036 (section 10).
 

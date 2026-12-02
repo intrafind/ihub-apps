@@ -2,6 +2,20 @@
 
 > **Superseded where it differs:** this note was merged into the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md). Where they disagree, the plan wins (section 2.3); the points the review of PR #4099 found are corrected here too.
 
+> **Decided after this note was written (2026-12-02, product owner; details in the plan):**
+>
+> - **No fixed share per document (plan O1, S10).** The "half of the context window" bound is dropped. Each turn
+>   computes the room left (context window minus the answer reserve minus what the request already holds); a
+>   document that does not fit is answered from iFinder passages (a search for the question filtered to its id).
+>   Where this note mentions OQ-1, P1, `PER_DOCUMENT_CONTEXT_SHARE`, `DOC_CONTEXT_SHARE` or `cut: 'context'`, read
+>   the plan instead.
+> - **"Keep this search" is a secondary link in release 1 (plan O2).** The Q9 wording test runs with the pilots and
+>   only decides whether it later becomes an equal choice; it does not gate GA.
+> - **Revocation window is an admin setting (plan O8).** `accessCheckMaxAgeSeconds`, default 60, 0–600, stated in
+>   the admin field and the data-protection doc.
+> - **`getfacetentries` contract read from the iFinder source (plan 4.7).** Filters need `++`/`--`; iFinder escapes
+>   values except U+001F; the free-text `sFilter` is never sent; GET only; S4b no longer waits for a recording.
+
 **Date:** 2026-12-02
 **Role:** Senior QA and automation engineer (Jest, node:test, Playwright, axe, contract fixtures)
 **Input:** [README](../README.md) (§2, §3.2, §3.8, §4–§7) and the acceptance criteria of the six role documents.
