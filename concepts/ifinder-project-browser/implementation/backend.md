@@ -340,6 +340,8 @@ filter query per filter entry (AND across entries, OR within).
 
 #### 1.8.2 To `sFilterN` (internal `getfacetentries`)
 
+> **Superseded by plan section 4.7** (contract read from the iFinder source on 2026-12-02): filters need a `++`/`--` prefix, several values are joined by U+001F, iFinder escapes values itself, `sFilter` is never sent, GET only. The text below is the original note.
+
 Known from the README (3.8) only: `sFilter0=application.keyword|[Image]`, `--` prefix excludes. Unknown:
 several values in one filter (OR vs AND, one `sFilterN` per value or a list syntax), ranges, tree nodes,
 escaping of `|`, `[`, `]`. Rules until a recorded request/response pair answers them:

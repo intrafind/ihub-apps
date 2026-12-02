@@ -22,10 +22,9 @@ carries a `file:line` from those notes; the ones that change the plan were re-re
 
 Each note ends with its own pre-mortem, the questions the role did not ask and the decisions it took alone.
 
-The iFinder source (`intrafind/ifinder`) could not be attached to this session. Everything about the internal
-`getfacetentries` call beyond README section 3.8 (response shape, paging, `sFilterN` escaping) is therefore
-**unknown until a real response is recorded**; the plan is built so that this gates one slice (S4b), not the
-release.
+The contract of the internal `getfacetentries` call was read from the iFinder source (`intrafind/ifinder`,
+2026-12-02; section 4.7). It is an internal API without an OpenAPI spec, so the parser still fails closed and a
+recording per supported version is checked before each pilot (6.2), but S4b no longer waits for one.
 
 ## 1. What the code says that the concept does not
 
@@ -74,10 +73,10 @@ stop work: the defaults are the stricter choice and each is one check.
 
 | # | Question | Owner | Until answered |
 | --- | --- | --- | --- |
-| T1 | Response shape, paging (`start`), multi-value / range / node syntax and escaping of `sFilterN` and `sPath` in `getfacetentries`; does it accept POST | iFinder Search/Apps team, through a recorded response | Tolerant parser that fails closed; values with `\|`, `[`, `]`, U+001F rejected on that call only; untranslatable filters omitted with `filtered: false`; S4b not done without a recording |
+| T1 | ~~Response shape, paging, filter syntax, escaping, POST~~ **Answered from the iFinder source (2026-12-02), see 4.7.** Still to confirm on a live system: the tree term format (inferred from code) and parent-folder levels of 10 or more | iFinder Search/Apps team, through the pilot recording | Parser fails closed; the folder facet hides itself on an unreadable shape |
 | T2 | Are pure-negative filter queries and `[a TO b]` date ranges accepted by the public API's `filters[]` | iFinder Search team, through a recorded response | Exclude and range filters behind a recorded fixture before S3b merges |
 | T3 | Supported iFinder versions for release 1 (6.9+ with `fi_ifinder_allow`? 6.8?) and who records reference responses | iFinder team, product | Release note states "6.9+, with `fi_ifinder_allow`; older: standard filters, no folder facet" |
-| T4 | Are `getconfiguration` and `getfacetentries` written to iFinder's query log | iFinder team | Works-council text says browsing creates more searches in iFinder's log |
+| T4 | Is `getconfiguration` written to iFinder's query log? (`getfacetentries` is not: facet searches force `QUERY_LOGGING=DISABLE`, `DataHandlerFacets.java:145-160`) | iFinder team | Works-council text says browsing may create searches in iFinder's log |
 | T5 | The exact request the searchbar sends for a search (for the parity harness) | iFinder Apps team, or a HAR from a pilot | Manual side-by-side parity fallback |
 
 ### 2.3 Conflicts between the roles and how they were resolved
@@ -259,22 +258,44 @@ raw strings:
 
 | Filter | Public API (`filters[]`, `QueryStringQuery`) | Internal `getfacetentries` (`sFilterN`) |
 | --- | --- | --- |
-| one value | `facet:"v"` (`\` and `"` escaped inside the phrase) | `facet\|[v]` |
-| several values | `facet:("a" OR "b")` | omitted until T1 is answered; response `filtered: false` |
-| `exclude` | `-facet:(…)` (verify, T2) | `--facet\|[v]` (single value only) |
+| one value | `facet:"v"` (`\` and `"` escaped inside the phrase) | `++facet\|[v]` (without `++` or `--` iFinder drops the filter silently, `ParameterHelper.java:156-175`) |
+| several values | `facet:("a" OR "b")` | `++facet\|[a]\u001F[b]` (OR) |
+| `exclude` | `-facet:(…)` (verify, T2) | `--facet\|[a]\u001F[b]` (none of them) |
 | folder node | `facet:"A\u001FB"` (levels joined by the server) | `sPath` = levels joined by U+001F |
-| date range | `facet:[2025-01-01 TO 2025-12-31]`, open side `*` (verify, T2) | omitted; `filtered: false` |
+| date range | `facet:[2025-01-01 TO 2025-12-31]`, open side `*` (verify, T2) | omitted (iFinder quotes every value, so a range cannot be expressed); `filtered: false` |
 
 Field names come only from the profile's facet list and match `^[A-Za-z_][A-Za-z0-9_.]{0,99}$`. Internal-API
 parameters are built with `URLSearchParams` only; `sName` / `hierarchicalFacets` come from the profile config;
-`profileId` is the server's Base64 of a validated id. Values containing `|`, `[`, `]`, `*`, `?` or U+001F are refused on
-E4 until T1 gives an escaping contract. Each omission rule is a named function referencing its fixture, so
-one PR flips it when a recording shows the syntax.
+`profileId` is the server's Base64 of a validated id. Facets listed in `hierarchicalFacets` (U+001F-joined) get
+their values split on `]\u001F[`, the others on U+001F (`ParameterHelper.java:251-272`).
 
-The `getfacetentries` parser (`server/services/integrations/iFinderFacetEntries.js`) accepts a small set of
-plausible shapes, records which matched, and otherwise throws a `shape` error (→ `IFINDER_FACET_UNAVAILABLE`,
-Folder facet hidden, `capabilities.tree: false` for 10 minutes). `complete` is `true` only when the response
-proves it (T1). **S4b is not done without at least one recorded response per supported iFinder version.**
+**What iFinder does with the values (read from the source, 2026-12-02):**
+
+- `sFilter<N>` values are quoted and backslash-escaped by iFinder (`\ + - ! ( ) : ^ [ ] " { } ~ * ? | &`, `/`, CR,
+  LF; `ParameterHelper.java:1109-1125`). U+001F cannot be escaped, and values are trimmed. So E4 refuses only
+  values or levels containing U+001F or another control character; `|`, `[`, `]`, `*` and `?` pass (golden URL
+  tests for each). Field names are not escaped by iFinder: they come only from the profile config (above).
+- **Never send `sFilter`** (the facet's free-text filter): iFinder puts it raw into the engine query as
+  `(field:(<value>*))` (`FacetsConfiguration.java:298-301`). Prefix search stays in iHub (S4a). No other
+  parameter whose name starts with `sFilter` is sent, and never `sSimDocId` (switches to similar documents).
+- **GET with a query string only**: the servlet reads the body for `action` alone, so a form body is lost
+  (`SearchbarServletRequest`). Paths `/internal-api/v2/search?action=getfacetentries`; `sPath` (levels joined by
+  U+001F, blank = root), `sName` from the profile, Base64 `profileId`, `sSearchTerm`, `appLanguage`.
+- **Response** (`FacetHitsHandler.java:218-245, 326-342`): `{ results: [{ facetname, hierarchical, hasMore,
+  facets: [{ term, count }] }] }`. `count` is a string; for a tree `term` is the last level only, so iHub
+  builds the child path from `node` plus `term`. One call returns one level.
+- **Paging**: iFinder asks the engine for the profile's `maxcount + 1` values and slices them; nothing beyond
+  them is reachable, and `hasMore` is also true for any facet with an active filter
+  (`FacetHitsHandler.java:84-93, 261-276`). iHub therefore sends no `start`/`limit`, ignores `hasMore`, and sets
+  `complete: false` when the level holds `maxcount` values or more.
+- **Errors**: 403 with `{message}` for a missing grant or profile, 400, 429 under back-pressure, 500. Mapped as
+  in 4.4.
+
+The `getfacetentries` parser (`server/services/integrations/iFinderFacetEntries.js`) reads the shape above
+and otherwise throws a `shape` error (→ `IFINDER_FACET_UNAVAILABLE`, Folder facet hidden,
+`capabilities.tree: false` for 10 minutes). The API is internal and has no spec, so a recording per supported
+version is checked before each pilot (S11, 6.2); S4b itself is built against fixtures taken from the iFinder
+code and tests (`FacetHitsHandlerTest`).
 
 ### 4.8 Telemetry
 
@@ -311,7 +332,7 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 | **S3a** | Filter compiler, schemas, snippet segments | S | S1a | S2, S5 |
 | **S3b** | E3 search | M | S2, S3a | S5, S9a, S10 |
 | **S4a** | E4 facet values (terms) | S | S3b | S5, S7 |
-| **S4b** | E4 folder children (`getfacetentries`) | M | S4a + **a recorded response** | S6c, S7 |
+| **S4b** | E4 folder children (`getfacetentries`) | M | S4a | S6c, S7 |
 | **S5** | Batch add (iHub tier and admin), D-4 quota weight | M | S1a | S2–S4 |
 | **S6a** | Client: contract fixtures, API client, mocks | S | — (shapes agreed with S2/S3b/S4/S5 owners) | S1–S5 |
 | **S6b** | Client: dialog groundwork, then browser core (unwired) | L (two PRs) | S6a | S1–S5 |
@@ -336,7 +357,6 @@ flowchart LR
   S3a & S5 & S6c --> S7
   S6c --> S9b
   S6b --> S8
-  REC[(recorded getfacetentries)] -.-> S4b
 ```
 
 Three people can work from day one: backend on S1a → S1b, a second backend engineer on S3a → S5 (after S1a),
@@ -424,17 +444,18 @@ naming its signal (CLAUDE.md "Observability").
 - **Acceptance:** Given `prefix: "hu"`, then only values starting with "Hu" or "Hü" (accent-insensitive) and `complete` reflects iFinder's `has_more`; given a `facetId` not in the profile, then 404; given the facet's own filter in `filters`, then it is ignored for its counts.
 - **Tests:** `ifinderBrowserRoutes.facets.test.js`.
 
-#### S4b Folder children (M, gated by a recorded response)
+#### S4b Folder children (M)
 
-- **Scope:** `iFinderFacetEntries.js` (call through `throttledFetch` → `httpFetch`, POST if T1 allows it, else GET with S1a's URL-log fix in place), `toSFilters`, parser, fixtures per version under `tests/fixtures/ifinder/recordings/<version>/`, stand-in `action=getfacetentries`.
+- **Scope:** `iFinderFacetEntries.js` (call through `throttledFetch` → `httpFetch`, GET only, with S1a's URL-log fix in place), `toSFilters` (with `++`/`--`), parser, fixtures from the iFinder code under `tests/fixtures/ifinder/getfacetentries/`, stand-in `action=getfacetentries`.
 - **Acceptance:**
-  - Given the recorded root and node responses, when E4 is called with `node: []` and `node: ["Wiki", "PSO"]`, then the direct children with counts are returned, and the request URL carries `sPath` joined by U+001F and the Base64 profile id.
+  - Given the root and node fixtures, when E4 is called with `node: []` and `node: ["Wiki", "PSO"]`, then the direct children with numeric counts and full paths (`node` + `term`) are returned, and the request URL carries `sPath` joined by U+001F, the Base64 profile id, every filter as `++`/`--` `sFilter<N>`, and no `sFilter`, `start` or `limit`.
+  - Given a level holding the profile's `maxcount` values, then `complete: false`; given `hasMore: true` with fewer values, then `complete: true`.
   - Given an unreadable shape, then 502 `IFINDER_FACET_UNAVAILABLE` (`unreadable`), and E1 reports `capabilities.tree: false` for 10 minutes.
-  - Given a date filter active, then `filtered: false`; given a value or level containing `|`, `[`, `]`, `*` or `?`, then 400 `UNSUPPORTED_CHARACTERS` on E4 only (golden URL cases for each).
+  - Given a date filter active, then `filtered: false`; given a value or level containing U+001F or another control character, then 400 `UNSUPPORTED_CHARACTERS` on E4 only; values with `|`, `[`, `]`, `*` or `?` are sent (golden URL cases for each).
   - Given a whitelisted and a non-whitelisted host, then the SSL whitelist applies as for E3.
 - **Tests:** `iFinderFacetEntries.test.js` (parser over every recording; URL golden; property test: no input yields more `sFilterN` parameters than filters).
 - **Security:** C23–C27 (C23–C25 GA gates).
-- **Done when:** at least one recorded response per supported version; until then the folder facet ships hidden (`capabilities.tree: false`) and the rest of the release is unaffected.
+- **Done when:** the fixtures pass and the stand-in serves the call. Before each pilot S11 checks a recording of that iFinder version; if it fails, the folder facet ships hidden (`capabilities.tree: false`) and the rest of the release is unaffected.
 
 #### S5 Batch add (M)
 
@@ -552,8 +573,8 @@ abort on disconnect for the *old* routes (moves into S3b), facet-value prefix se
 translations beyond en/de, the fast path, selection restore from `sessionStorage`, Undo (Remove still works),
 editing a saved search (users delete and save again), the admin project editor's entry point (admins use the
 project page), and the iFinder passage search of S10 (the local excerpt covers it). Nothing in S1, S5 or S9 can slip. S8's code ships in
-release 1 either way; without a recorded `getfacetentries` response (S4b), the Folder facet stays hidden through
-`capabilities.tree: false` and appears with the update that adds the recording, so a missing recording never
+release 1 either way; if a pilot's `getfacetentries` recording does not match the contract read from the source
+(4.7), the Folder facet stays hidden through `capabilities.tree: false` until the parser is fixed, so it never
 blocks the release.
 
 ## 6. Test and verification strategy
@@ -699,7 +720,7 @@ labels exist).
 
 ### 7.4 Go/no-go for GA
 
-1. All slices done, except that S4b may ship with the Folder facet hidden when no `getfacetentries` recording exists (5.3); S9a and S9b verified in a shared project with a member lacking rights.
+1. All slices done, except that the Folder facet may ship hidden when a pilot's `getfacetentries` recording does not match the contract (5.3); S9a and S9b verified in a shared project with a member lacking rights.
 2. Parity at both pilots: ≥ 28 of 30 (3 profiles × 10 queries) and ≥ 9 of 10 per profile, differences explained and signed off (or O3 answered "parity not required").
 3. p95 search ≤ 1.5 s and errors ≤ 2 % over the last two pilot weeks; load profile at 50 users passed.
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.

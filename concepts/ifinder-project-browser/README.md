@@ -187,7 +187,7 @@ GET /internal-api/v2/search
     &sPath=Wiki%1FPSO%1FInstallationen node path, levels joined by U+001F
     &profileId=<Base64 profile id>     as in getconfiguration
     &sSearchTerm=*                     or the current query
-    &sFilter0=--application.keyword|[Image]   active filters; "--" excludes
+    &sFilter0=--application.keyword|[Image]   active filters; "--" excludes, "++" includes (one is required)
     &start=0&termSort=&appLanguage=de&sSearchMode=multiword
 ```
 
