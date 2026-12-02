@@ -4,7 +4,7 @@
 **Status:** Ready to build. Three questions for the product owner are open (section 2.1); none blocks slice 1,
 and each is behind one constant or one sentence of copy.
 **Builds on:** the merged concept in this folder ([README](README.md), PR #4093).
-**Issue:** to be linked when posted (a new issue under epic #1036; see section 10).
+**Issue:** [#4098](https://github.com/intrafind/ihub-apps/issues/4098), a sub-issue of epic #1036 (section 10).
 
 ## How this plan was made
 
@@ -799,4 +799,5 @@ concept's own pre-mortem (README section 7) did not already cover.
 #2909 is the cross-integration UX spec whose "done when" is a reviewed brief; this issue is the delivery of its
 iFinder part. #2903 (item model), #2904 (knowledge provider) and #2908 (smart-collection iterations) are
 referenced; #2908's iteration 2 would extend the old picker, so the two are sequenced: collection mode is built
-once, in S6c. The issue text is drafted from this plan and is linked here once posted.
+once, in S6c. The issue, [#4098](https://github.com/intrafind/ihub-apps/issues/4098), carries the slices as a task
+list, the acceptance criteria, test plan, security controls, rollout and open questions of this plan; #2909 points to it.
