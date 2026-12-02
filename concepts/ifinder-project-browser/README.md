@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-01
 **Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01 and 2026-12-02); only Q2 is open, and it does not block release 1.
+**Implementation plan:** [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) (2026-12-02): slices, contracts, tests, ship plan and security review, with per-role notes in [implementation/](implementation/).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -17,6 +18,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [04 UI](2026-12-01%2004%20UI%20(Senior%20UI%20Designer).md) and [designs/mockups.html](designs/mockups.html) | Senior UI designer: visual design and high-fidelity mockups |
 | [05 Administration](2026-12-01%2005%20Administration%20(iHub%20Admin).md) | iHub admin at a 3,000-user customer with a works council: settings, governance, monitoring, rollout |
 | [06 End user](2026-12-01%2006%20End%20user%20(Bid%20Manager).md) | Bid manager who builds tender projects from about 40 iFinder documents |
+| [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) | Added after the merge: backend, frontend, QA, product and security merged into slices, contracts, tests, ship plan and security review |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
@@ -229,7 +231,9 @@ Under the browser, the MVP also needs:
   a single document never takes more than half of the model's context window (characters ÷ 4 as the token
   estimate); a document cut there is marked as cut on its item and in the answer. Projects keep their
   existing guard: above `loadAllMaxTokens` (50,000 tokens) a project is searched, not read whole. The new
-  installation field needs a config migration and the same default in `server/defaults/`.
+  installation field needs a config migration and the same default in `server/defaults/`. *(Corrected in the
+  implementation plan, K5: it is an integration installation value, so it ships as iFinder definition release
+  1.3.0 in `server/defaults/integration-definitions/`, not as a numbered config migration.)*
 
 ### v1.1
 
