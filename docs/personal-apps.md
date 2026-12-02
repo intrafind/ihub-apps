@@ -235,8 +235,10 @@ project:
   under the people and groups. Each project you may share is ticked: on **Save** it is shared with
   the same people and groups as **Can use** first, then the app. A project of the company, a
   smart collection and a project of someone else are named with the reason they cannot be shared
-  from there. If a project cannot be shared, nothing is saved and the dialog says which one;
-  untick it to share only the app.
+  from there. Each project gets the people it does not have yet, added to its members as they are
+  at that moment, so a change someone else made in the meantime stays. If a project cannot be
+  shared, the app is not saved and the dialog says which one; projects shared before it stay
+  shared. Untick it to share only the app. Until the projects of the app are read, **Save** waits.
 - An administrator switch, **Projects**, allows all of this (on by default). The projects feature
   must be on, and a project of a person also needs **user projects**.
 
