@@ -451,7 +451,7 @@ naming its signal (CLAUDE.md "Observability").
   - Given the root and node fixtures, when E4 is called with `node: []` and `node: ["Wiki", "PSO"]`, then the direct children with numeric counts and full paths (`node` + `term`) are returned, and the request URL carries `sPath` joined by U+001F, the Base64 profile id, every filter as `++`/`--` `sFilter<N>`, and no `sFilter`, `start` or `limit`.
   - Given a level holding the profile's `maxcount` values, then `complete: false`; given `hasMore: true` with fewer values, then `complete: true`.
   - Given an unreadable shape, then 502 `IFINDER_FACET_UNAVAILABLE` (`unreadable`), and E1 reports `capabilities.tree: false` for 10 minutes.
-  - Given a date filter active, then `filtered: false`; given a value or level containing U+001F or another control character, then 400 `UNSUPPORTED_CHARACTERS` on E4 only; values with `|`, `[`, `]`, `*` or `?` are sent (golden URL cases for each).
+  - Given a date filter active, then `filtered: false`; given a value or level containing U+001F or another control character, then 400 `UNSUPPORTED_CHARACTERS` on E4 only; values with `|`, `[`, `]`, `*` or `?` are sent (golden URL cases for each). Given the pilot recording of a filter value with `*` and one with `?`, then iFinder counts only the literal value, not the values the wildcard would match (S11; if not, these characters join the reject list for that version).
   - Given a whitelisted and a non-whitelisted host, then the SSL whitelist applies as for E3.
 - **Tests:** `iFinderFacetEntries.test.js` (parser over every recording; URL golden; property test: no input yields more `sFilterN` parameters than filters).
 - **Security:** C23–C27 (C23–C25 GA gates).
@@ -601,7 +601,8 @@ Details: [qa.md](implementation/qa.md).
   (version, date, source `reference-install` or `pilot-<letter>`, anonymiser version, file hashes). Variants for
   `getconfiguration` (default user, one profile, legacy `_facet.*`, no hierarchical facet, translations, 403),
   `getfacetentries` (root, level 2 and 4, empty node, more than one page, with a query, include and exclude
-  filters, unknown node, 403), public search (browse newest first with facets, teasers, filters, page 2, 0 hits,
+  filters, a filter value containing `*` and one containing `?` next to values that the wildcard would
+  match, unknown node, 403), public search (browse newest first with facets, teasers, filters, page 2, 0 hits,
   more than 10,000 hits, date sort) and errors (400 bad query, 403, 404, 500, timeout, an HTML error page).
 - **Who:** the iFinder team records reference installs of every supported version with a test user; pilot
   admins record with `ifinder-record.mjs` through iHub's own token path, and `ifinder-anonymise.mjs` runs on
