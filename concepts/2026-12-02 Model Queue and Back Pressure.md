@@ -140,9 +140,12 @@ estimated tokens:
 Each model has a pressure level. It is computed from the expected wait of a new interactive run
 on that model:
 
-- For `concurrency`: zero while a slot is free. When every slot is busy, the calls ahead of it
-  plus the run's own call, divided by the slots, times the model's recent median call duration.
-  So a full model with an empty queue still has a wait of about one call.
+- For `concurrency`: zero while a slot is free. When every slot is busy, the estimate uses the
+  remaining time of the running calls. A running call is expected to end at its start plus the
+  model's recent median call duration (at least now). The slots free in that order, and each
+  freed slot takes the next queued call, which again holds it for one median duration. The run's
+  call gets the slot that frees after all calls ahead of it have one. So 25 calls that have just
+  started on 25 slots mean a wait of about one median duration, not a 25th of it.
 - For `tokensPerMinute`: the tokens ahead of it in the queue plus the run's own estimated tokens,
   minus the bucket's content, divided by the refill rate. A result below zero means no wait.
 
