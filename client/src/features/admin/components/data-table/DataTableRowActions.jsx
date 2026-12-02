@@ -20,7 +20,7 @@ import DataTableKebabMenu from './DataTableKebabMenu';
  *   is promoted to keep at least one obvious action inline.
  */
 export function splitActions(actions, row, kebabThreshold = 4) {
-  const shown = (actions || []).filter(a => !(a.hidden && a.hidden(row)));
+  const shown = (actions || []).filter(a => !a.hidden?.(row));
   const forced = shown.filter(a => a.placement === 'overflow');
   const visible = shown.filter(a => a.placement !== 'overflow');
   if (visible.length < kebabThreshold) return { inline: visible, overflow: forced };
