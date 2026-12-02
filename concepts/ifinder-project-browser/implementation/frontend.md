@@ -136,7 +136,7 @@ Rules:
 - **Abort detection**: `isAbort(err) = err?.originalError?.code === 'ERR_CANCELED' || err?.name === 'CanceledError'`
   (see C16). Aborts never set `error`.
 - Filter/sort changes **debounced 300 ms**; Enter/Search is immediate. Facets requested only on page 1
-  (`facets: 'profile'`), `facets: 'none'` on load-more (Engineering §2.2).
+  (`facets: true`), `facets: false` on load-more (Engineering §2.2).
 - While loading, `hits` of the previous result stay (rendered `aria-busy`, dimmed with text "Searching…"
   after 400 ms); status `slow` after 5 s exposes Cancel.
 - `INVALID_CURSOR` on load-more → restart page 1 silently, announce. Load-more stops at `MAX_RESULTS`
@@ -602,11 +602,11 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
   - Given profiles with one item, then "Search in: X" renders as text; given `fixed`, with a lock and
     "Set by your administrator"; given ≥ 2, a listbox with "Your default" first.
   - Given a typed query, when Enter is pressed, then exactly one `_search` is sent with `limit:20,
-    facets:'profile'`, and the results announce "143 results for … in …".
+    facets: true`, and the results announce "143 results for … in …".
   - Given a running search, when another filter is ticked within 300 ms, then the first request is aborted,
     one request is sent, and a late answer of the first is ignored.
   - Given 20 of 143 hits and focus on row 20, when `PageDown` is pressed, then page 2 is requested with the
-    cursor and `facets:'none'`, and focus lands on row 21; announcer says "Showing 21–40 of 143".
+    cursor and `facets: false`, and focus lands on row 21; announcer says "Showing 21–40 of 143".
   - Given a hit with `inProject`, then its option is `aria-disabled`, checked, and shows "In project" as text.
   - Given room 2 and 3 ticks, then the third row is not selectable and its description says
     "The project takes no more documents".
