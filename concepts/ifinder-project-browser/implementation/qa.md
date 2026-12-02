@@ -65,7 +65,7 @@ answer changes one constant, not the tests:
 | # | Gap | What I propose (to confirm) |
 | --- | --- | --- |
 | G1 | **Parity definition.** "Same hits, order, count" has no tolerance, no query set, no definition of facet parity. | See §2.4: compare ids of the first `PARITY_TOP_N` in order, `total`, and per facet the top 10 `(value,count)`; ties by equal score may swap; totals above iFinder's exact-count threshold compare as "≥ threshold". Pass = 28 of 30 corpus queries exact, the rest explained. |
-| G2 | **Query corpus** does not exist. | 30 queries per pilot profile, in classes: single word, phrase, `AND/OR/NOT`, wildcard, umlaut/ß, field query (`title:`), date range, empty (`*`), syntax error, 0 hits, > 10,000 hits, folder only (no query), each with 0/1/2 filters. Stored anonymised at the pilot, never in the repo (queries can be sensitive). A synthetic twin of the 30 classes goes into the stand-in result set. |
+| G2 | **Query corpus** does not exist. | 10 queries per profile, 3 profiles per pilot (30 per pilot, plan 6.4), in classes: single word, phrase, `AND/OR/NOT`, wildcard, umlaut/ß, field query (`title:`), date range, empty (`*`), syntax error, 0 hits, > 10,000 hits, folder only (no query), each with 0/1/2 filters. Stored anonymised at the pilot, never in the repo (queries can be sensitive). A synthetic twin of the 30 classes goes into the stand-in result set. |
 | G3 | **Performance budgets** are alerts (PM "p95 > 1.5 s", Eng "p95 > 2 s"), not acceptance. | §2.8 budgets, measured twice: iHub overhead against the stand-in (CI-able), end-to-end at a pilot. |
 | G4 | **a11y** is "WCAG 2.2 AA" plus a keyboard table. | Checklist A1–A16 in §2.7, each tied to a test. |
 | G5 | "Room left shown live", "token estimate" | Which number, rounded how, when it refreshes: assert the server value is rendered verbatim (server decides). |
@@ -265,7 +265,7 @@ Naming: server `server/tests/<area>.test.js`, client `tests/unit/client/<area>.t
 - Output: `parity-report.json` and `.md` with query **hashes** (HMAC), class, verdict and the first diff;
   query text stays in the local corpus file only.
 - Pass (plan 6.4): per pilot 3 profiles × 10 queries; ≥ 28/30 exact and ≥ 9/10 per profile, every diff explained (e.g. index changed, known iFinder difference) and
-  signed off by the product owner. Two pilots, two profiles each, one of them with a hierarchical facet.
+  signed off by the product owner. Two pilots, three profiles each, one of them with a hierarchical facet.
 
 **Manual fallback** (no internal API access): two testers, side by side, the full 30-query corpus with the same pass mark, screenshot
 pairs of hit list, count and facets into a checklist template `concepts/ifinder-project-browser/implementation/parity-checklist.md` (to be created when the pilot is set).
