@@ -565,7 +565,10 @@ e2e in `tests/e2e/`. Each slice: `npm run lint:fix && npm run format:fix`, SPDX 
   - Given an `ifinder-query` with `maxResults: 20` in a project with 85 items and `maxFiles: 100`, then adding it is refused (85 + 20 > 100) (D-4).
   - Given one invalid ref among 50, then 400 with one `errors[]` entry and nothing written.
   - Given 201 entries, then 400.
-- **Tests:** `server/tests/projects-batch-add.test.js`, `server/tests/projects-quota-weight.test.js` (all sites), extend `server/tests/projects-routes.test.js`, `projects-ifinder-tier.test.js` (Location).
+  - Given an id iFinder does not return for the adder (existence check as the adder, ≤ 50 ids per `_id:(…)` call), then that entry is `skipped: NOT_FOUND` and nothing is stored for it.
+  - Given an entry with a client-sent `name`, then the stored item name is the title iFinder returned, not the sent one.
+  - Given a hostile id such as `a"||*:*||"b`, then 400 before any iFinder call (strict id rule of slice 1a).
+- **Tests:** `server/tests/projects-batch-add.test.js` (existence check with the stand-in's per-user ACL), `server/tests/projects-quota-weight.test.js` (all sites), extend `server/tests/projects-routes.test.js`, `projects-ifinder-tier.test.js` (Location).
 - **Parallel:** fully parallel with 2–4 after 1a.
 
 ### Slice 6 backend part: remove old picker routes (S; with the client PR)
