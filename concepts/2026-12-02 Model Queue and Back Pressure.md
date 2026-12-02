@@ -128,9 +128,11 @@ estimated tokens:
 - **Correction:** after the call, the actual usage from the response replaces the estimate.
 - **Provider headers:** OpenAI, Azure OpenAI and Anthropic send the remaining tokens and the reset
   time with each response (for example `x-ratelimit-remaining-tokens`). Where a provider sends
-  them, they correct the bucket. Then the bucket follows the real limit, even when the configured
-  value is wrong or other applications share the same quota. Which providers send which headers
-  still has to be checked per adapter.
+  them, they correct the bucket. The bucket then reflects the provider's count as of the latest
+  response, even when the configured value is wrong or other applications share the same quota.
+  It is still an estimate: tokens another application spends after that response are not in the
+  bucket, so a call can still receive a 429. Which providers send which headers still has to be
+  checked per adapter.
 - **429:** a 429 answer empties the bucket until the reset time the provider names.
 
 ### Pressure levels
@@ -138,18 +140,19 @@ estimated tokens:
 Each model has a pressure level. It is computed from the expected wait of a new interactive run
 on that model:
 
-- For `concurrency`: the calls ahead of it, divided by the slots, times the model's recent median
-  call duration.
-- For `tokensPerMinute`: the tokens ahead of it in the queue, minus the bucket's content, divided
-  by the refill rate.
+- For `concurrency`: zero while a slot is free. When every slot is busy, the calls ahead of it
+  plus the run's own call, divided by the slots, times the model's recent median call duration.
+  So a full model with an empty queue still has a wait of about one call.
+- For `tokensPerMinute`: the tokens ahead of it in the queue plus the run's own estimated tokens,
+  minus the bucket's content, divided by the refill rate. A result below zero means no wait.
 
 The level is the worse of both values:
 
 | Level | Condition (defaults, configurable) | Sending a new run |
 |---|---|---|
 | green | expected wait below 5 s | Starts right away. |
-| yellow | expected wait below 60 s | Starts and waits up to 20 s for a slot. Without a slot, the user is asked whether to queue it. |
-| orange | expected wait above 60 s | The user is asked right away and sees the estimated wait. |
+| yellow | expected wait from 5 s to below 60 s | Starts and waits up to 20 s for a slot. Without a slot, the user is asked whether to queue it. |
+| orange | expected wait of 60 s or more | The user is asked right away and sees the estimated wait. |
 | red | the queue is full (`maxQueued`) or the expected wait exceeds `maxWaitSeconds` | Refused. The user sees the estimated wait and, where one exists, a green model of the same app. |
 
 These levels apply to new interactive runs. Calls of started runs are never refused: they are
@@ -184,7 +187,14 @@ workflow's human node) also holds no slot.
 
 ### Cluster and restart
 
-The primary process keeps holding the queue, as it does today. The queue entries that belong to
+The primary process keeps holding the queue, as it does today, with one change. Today a worker
+that waited 10 minutes for a slot from the primary gives up and runs the call on its own worker's
+limit (`CLUSTER_ACQUIRE_TIMEOUT_MS` in `server/requestThrottler.js`). With long visible queues,
+that fallback would start generations beyond the model's `concurrency`. So a queued model call
+keeps waiting as long as the primary confirms its ticket is still queued. The worker falls back
+only when the primary stops answering, and the run's `maxWaitSeconds` bounds the wait.
+
+The queue entries that belong to
 runs (not to single tool calls) are also written to the run's ledger. After a restart, queued runs
 are put back into the queue, and running runs continue as they do today.
 
@@ -209,9 +219,11 @@ not cover that. On-premise installations usually run one node.
   enough; a push channel is only worth it if one already exists for the page.
 - Runs get `_cancel`, `_pause` and `_resume` actions (`POST /api/runs/{id}/_pause`). Today chats
   and workflows each have their own stop; `_cancel` should call the same code.
-- A send on an orange or red model answers with a problem response (`code: MODEL_BUSY` or
-  `MODEL_QUEUE_FULL`) that carries the level and the estimated wait. The client then asks the user
-  and sends again with `queue: true`.
+- A send on an orange model answers with a problem response (`code: MODEL_BUSY`) that carries
+  the estimated wait. The client asks the user and, if the user agrees, sends again with
+  `queue: true`.
+- A send on a red model is refused with `code: MODEL_QUEUE_FULL` and the estimated wait.
+  `queue: true` does not override it; the client offers no queue option.
 
 The exact routes follow `docs/api-guidelines.md` and are decided in the implementation.
 
