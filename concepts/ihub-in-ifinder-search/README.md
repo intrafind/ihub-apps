@@ -86,6 +86,13 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 | D14 | **The Indexing API is used as it is** (preview feature included). | Taken 2026-12-02 |
 | D15 | **Access tickets are regenerated on every preview load**, after a fresh permission check, so preview access ends together with search access. | Taken 2026-12-02 |
 | D16 | **Document ACLs follow the current sharing.** When indexing is turned on, existing shares, "everyone" included, are pushed as they are; later sharing changes update the documents' ACLs where their tokens change. | Taken 2026-12-02 |
+| D17 | **Projects and their documents ship as one release** (steps 2 and 3). Indexing apps is optional for it. | Taken 2026-12-02 |
+| D18 | **Unsharing takes effect as fast as technically possible**: the shortest feasible retriever expiry, a refresh call on unshare, and a stale limit after failed refreshes. No fixed number; the lag is measured and reported. | Taken 2026-12-02 |
+| D19 | **Snapshots of SharePoint, Drive and Nextcloud files are not indexed in the first release.** | Taken 2026-12-02 |
+| D20 | **"Open in iHub" only in the first release.** A side panel in iFinder ("Open beside") comes later. | Taken 2026-12-02 |
+| D21 | **The project card lists linked iFinder documents by title**, like every other item. Members may see the title of a linked file they cannot open themselves. | Taken 2026-12-02 |
+| D22 | **iHub pushes with a token it signs itself**, which acts as the technical user. No separate password. | Taken 2026-12-02 |
+| D23 | **The iHub team owns the iFinder parts after launch** too (retriever, handler change, source check, result cards). | Taken 2026-12-02 |
 
 ## 4. Flow
 
