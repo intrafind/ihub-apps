@@ -4,7 +4,7 @@
 > concept are in [README.md](README.md); where they differ from this document, the README wins.
 
 Mockups: [designs/mockups.html](designs/mockups.html) (open it in a browser; it has a light/dark toggle).
-Screenshots of each screen in light mode: [designs/screens/](designs/screens/) (`s1.png` … `s13.png`, plus `s8b.png` and `system.png`).
+Screenshots of each screen in light mode: [designs/screens/](designs/screens/) (`s1.png` … `s13.png` and `system.png`).
 
 ## 1. Design rationale
 
@@ -100,8 +100,8 @@ under `pointer:coarse` or ≤ 640px).
 | `AddMethodCards` (radio cards) | new | "These 12 documents" / "This search, kept up to date" (live count, best-N select, Top 5); a smart-collection project shows only "Add to this collection" |
 | `SharingNotice` | new | info banner, wording below |
 | Grouped item list + live-search row + stale and unavailable rows | new cells in `ProjectItemsTable` | status from server |
-| Admin "iFinder browser" page | new page from existing admin cards, switches, table | no reading-length field; keeps the kept-search match cap |
-| Admin Integrations › iFinder › Reading tab | new tab, existing field styles | "Characters read per document" (default 100,000) + read-only "Today" line |
+| ~~Admin "iFinder browser" page~~ | dropped | no project-specific profile settings; projects use the same profiles as chat |
+| Admin Integrations › iFinder › Reading tab | new tab, existing field styles | "Characters read per document" (one default, 50,000) + read-only "Today" line |
 
 ## 3. Dark mode and contrast (WCAG 2.2 AA)
 
@@ -192,9 +192,9 @@ subfolders, the "may be incomplete" note), shown when the profile defines a hier
 empty query and a folder picked, the header reads "37 documents in Hosting", results are sorted newest
 first, the folder is a removable chip "In: SharePoint Verträge › IT-Dienstleister › Hosting", and "Keep
 this search" keeps the folder filter (screen 3). On the phone the Folder facet sits in the filter sheet.
-Reading length moves to the iFinder integration (frame 8b: "Characters read per document", default
-100,000, capped at half the model's context window; read-only "Today: projects 10,000 · chat tool
-50,000"); the project settings page keeps only the kept-search match cap.
+Reading length moves to the iFinder integration (now screen 8: "Characters read per document",
+default 50,000, capped at half the model's context window; read-only "Today: projects 10,000 · chat
+tool 50,000"). Superseded in part by section 11.
 
 ## 10. Beyond projects (screens 10–13)
 
@@ -210,15 +210,18 @@ change. Screen 13 is deliberately not the browser.
   document was used (only the model's own knowledge) or the admin turned answering off, Results opens
   directly with the slim notice "No answer from your documents. Here are the results."; Answer stays as
   a secondary tab marked "none". **10c:** Results is the browser; the footer offers "Ask about these 12"
-  (primary), "Add to project…" and "Add to smart collection…".
+  (primary), "Add to project…" and "Add to smart collection…". **10d:** the app editor's "How the app
+  works": "Answer first, results one click away" (selected), "Results first, answer one click away",
+  "Results only (no answer)", plus "Open results first for keyword searches (no question)" (checked).
+  The search app is configurable per app; a keyword-only query opens the results first.
 - **11 Chat attach.** "iFinder documents…" joins the attach menu next to Upload and the cloud providers.
-  The browser opened from the chat ends in "Attach 5 to this chat", with the meter "Uses ~38% of this
-  chat's context" and the hint "Too much for one chat? Create a project from these". The budget basis
-  and numbers are placeholders: the product owner has not decided the chat context budget.
+  The browser opened from the chat ends in "5 selected · Attach 5 to this chat". No context budget yet
+  (product owner): no meter and no "too much for one chat" hint.
 - **12 Explore this search.** An iFinder step in a chat's activity ("Searched Verträge (SharePoint) for
   „SLA Verfügbarkeit“ · 12 hits") carries "Explore this search", which opens the browser prefilled with
-  query, profile and filter chips. Filters the server could not turn into facet chips appear as
-  "Advanced filter: application.keyword:PDF ×", the expression in monospace. **12b:** shared chats
+  query and profile: Explore mainly means seeing the result list. The assistant's filters are not
+  turned into facet chips; they show as one chip "Filters from the assistant: application.keyword:PDF
+  ×" (expression in monospace, removable as a whole), and the profile's facets work as usual. **12b:** shared chats
   ("Shared chat · read only") never offer Explore: it would reveal the search terms to whoever opens the
   link.
 - **13 From a project or smart collection (not the search browser).** Collections and projects are
@@ -243,6 +246,12 @@ and the shared-chat banner (amber, as other read-only notices), and for 13 the t
 local name filter over a flat checkbox list. Every footer reuses the selection
 summary; only the action buttons change.
 
-Open questions this adds: the chat context budget (basis and threshold of the 11 meter, PM); whether the
-search app answers by default or the admin opts in (PM / admin); which filters the server can turn
-back into facet chips for "Explore" (engineer).
+Open questions this adds: a chat context budget, if one comes later (PM).
+
+## 11. Product owner answers (round 2)
+
+The project-specific admin page (old screen 8) is dropped: projects use the same search profiles as
+chat. The reading-length page under Integrations › iFinder is now screen 8, with one default of 50,000
+characters for projects, saved-search hits and the chat tool; the assistant can ask for less. Chat
+attach has no context budget (screen 11). The search app's mode is set per app (10d). Explore shows the
+assistant's filters as one chip instead of converting them (screen 12).
