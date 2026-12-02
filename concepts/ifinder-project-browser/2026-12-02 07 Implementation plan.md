@@ -142,8 +142,8 @@ change fails both sides. Summary:
 | E2 | `GET /api/integrations/ifinder/profiles/{profileId}?lang=` | same + `validateScope` | S2 |
 | E3 | `POST /api/integrations/ifinder/documents/_search` | same + `validateScope`; with `projectId`: project `use` | S3b |
 | E4 | `POST /api/integrations/ifinder/facets/{facetId}/_search` | same + `validateScope` + facet in the profile | S4a, S4b |
-| E5 | `POST /api/projects/{projectId}/items` with `{ items }` | existing `projectAccessRequired('edit')` + the iFinder grant | S5 |
-| E6 | `POST /api/admin/projects/{projectId}/items` with `{ items }` | existing `contentAdminAuth` + the iFinder grant | S5 |
+| E5 | `POST /api/projects/{projectId}/items` with `{ items }` | existing `projectAccessRequired('edit')` + the iFinder grant + the same `Origin` check as `ifinderGate` (8.1) | S5 |
+| E6 | `POST /api/admin/projects/{projectId}/items` with `{ items }` | existing `contentAdminAuth` + the iFinder grant + the same `Origin` check as `ifinderGate` (8.1) | S5 |
 | E7 | Review step: count and top 5 of a search | no new route: E3 with `limit: 5, facets: false` | S7 |
 
 Routes live in `server/routes/integrations/ifinder.js` (mounted at `server/startup/routes.js:183`); they do not
@@ -445,7 +445,7 @@ naming its signal (CLAUDE.md "Observability").
   - Given one invalid entry among 50, then 400 with one `errors[]` entry and nothing written; given 201 entries, then 400.
 - **Tests:** `projects-batch-add.test.js`, `projects-quota-weight.test.js` (all sites), extend `projects-routes.test.js` and `projects-ifinder-tier.test.js`; smart-collection regression (`projects-ifinder-{tier,writes,stubs}.test.js`).
 - **Telemetry:** `ihub.projects.items.linked` with `origin: batch | admin` and `count_bucket`; span `projects.items.add_batch`.
-- **Security:** C28–C32 (C28, C29, C31 GA gates).
+- **Security:** C28–C32 (C28, C29, C31 GA gates); the `Origin` check of 8.1 on E5 and E6 too (one shared middleware), with the credentialed cross-origin JSON test run against both batch routes.
 - **Done when:** release note `breaking-changes.md` "A saved iFinder search counts as its hits"; `docs/projects.md` API section.
 
 #### S6a Client contract, API client, mocks (S)
@@ -760,7 +760,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | **Stored XSS** through the content route, snippets, labels, deep links | Present for the content route (K3) | Safe content types (S1a); segments only, no `dangerouslySetInnerHTML` (S3a, S6b); labels as text; `http(s)` deep links only (S6c) |
 | **SSRF / TLS**: base URL is admin config; every call through `httpFetch` | Correct today | New calls through `throttledFetch` → `httpFetch` with the SSL whitelist; tests with a whitelisted and a non-whitelisted host (S3b, S4b) |
 | **Resource exhaustion**: facet fan-out, deep paging, batch of 200, 403 storms | No limits on the picker | Per-user limiter, caps, facets on page 1, 1,000-hit ceiling, negative cache, bounded existence check (S2–S5) |
-| **CSRF and cross-origin reads** on the new routes | `authToken` is `SameSite=lax` (`utils/cookieSettings.js:75-79`) and bodies are JSON only (`middleware/setup.js:471`); but a CORS `*` with credentials echoes any origin (`setup.js:353-366`), so a same-site sibling origin can send a credentialed JSON request and read the answer | The `ifinderGate` refuses a request whose `Origin` is present and neither the iHub origin (`isSameOriginRequest`, as `jwtAuth.js` uses for the embed cookie) nor in the configured CORS allow-list with an explicit host (S2); tests: a credentialed cross-origin JSON request from an unlisted origin is refused, a form-encoded POST is refused, a same-origin request passes; support checks whether any customer runs CORS `*` with credentials (security Q-S7) |
+| **CSRF and cross-origin reads** on the new routes | `authToken` is `SameSite=lax` (`utils/cookieSettings.js:75-79`) and bodies are JSON only (`middleware/setup.js:471`); but a CORS `*` with credentials echoes any origin (`setup.js:353-366`), so a same-site sibling origin can send a credentialed JSON request and read the answer | The `ifinderGate` refuses a request whose `Origin` is present and neither the iHub origin (`isSameOriginRequest`, as `jwtAuth.js` uses for the embed cookie) nor in the configured CORS allow-list with an explicit host (S2), and the batch-add routes E5 and E6 use the same middleware (S5); tests on E1–E6: a credentialed cross-origin JSON request from an unlisted origin is refused, a form-encoded POST is refused, a same-origin request passes; support checks whether any customer runs CORS `*` with credentials (security Q-S7) |
 | **Explore** (v1.1): another user's chat or a shared view reaching recorded filters | Not built | Owner only with `nonOwner === false`; `explorable` and filters stored outside the transcript (K18) |
 | **Selection in `sessionStorage`** on a shared computer | Not built | Keyed by user, ids and titles only, 8-hour expiry, cleared on logout (S6b) |
 
