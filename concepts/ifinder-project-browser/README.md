@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. The product owner decided D-1, D-2, D-3 and Q1 on 2026-12-01 (section 9); D-4 to D-10 are open. Section 11 extends the browser beyond projects (search app, chat, Explore this search, smart collections).
+**Status:** Proposed. Product owner answers of 2026-12-01 and 2026-12-02 are in sections 8, 9 and 11; open items are D-4, D-5, D-6, D-8, D-10 and Q2.
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -125,8 +125,7 @@ High-fidelity mockups of every screen, light and dark, desktop and phone:
 | 5. Review and add (and the smart-collection variant) | ![Review and add](designs/screens/s5.png) |
 | 6. Project item list after adding | ![Item list](designs/screens/s6.png) |
 | 7. States: iFinder unavailable, no profiles, limit reached, no results | ![States](designs/screens/s7.png) |
-| 8. Admin: project settings | ![Admin settings](designs/screens/s8.png) |
-| 8b. Admin: reading length on the iFinder integration (D-3) | ![Reading length](designs/screens/s8b.png) |
+| 8. Admin: reading length on the iFinder integration (D-3) | ![Reading length](designs/screens/s8.png) |
 | 9. Phone layout | ![Phone](designs/screens/s9.png) |
 
 ### 3.5 Main flow
@@ -194,16 +193,15 @@ Under the browser, the MVP also needs:
   review and share dialogs say that each member sees only what iFinder allows them. A stored search profile the reader may not use is
   never sent to iFinder (it would silently search their default); the item says "search profile not
   available to you" instead.
-- **Reading length (D-3):** one setting on the **iFinder integration**, "Characters read per document"
-  (default 100,000; today projects read 10,000 and the chat tool 50,000). It is the default for linked
-  project documents that store no length of their own, and the upper bound for the chat tool, which keeps
-  its 50,000 default. **Context comes first:** the length actually read is the smaller of the setting and
-  half of the model's context window (characters ÷ 4 as the token estimate), so one document never
-  crowds out the question and the rest of the project. A document cut there is marked as cut on its item
-  and in the answer. Projects keep their guard: above `loadAllMaxTokens` (50,000 tokens) a project is
-  searched, not read whole, so long documents are chunked and searched rather than pasted.
-  Saved-search hits keep their own cap of 10,000 characters per hit. The new installation field needs a
-  config migration and the same default in `server/defaults/`.
+- **Reading length (D-3):** **one** setting on the **iFinder integration**, "Characters read per document",
+  with **one default for every read**: 50,000 characters, for linked project documents, saved-search hits and
+  the chat tool alike (today projects read 10,000 and the chat tool 50,000, so chats do not change). How much a
+  task needs depends on the use case, so there is no per-use default: the assistant can still ask for less
+  (the tool's `maxLength`), for example when a summary needs only the first 10,000 characters. One bound stays:
+  a single document never takes more than half of the model's context window (characters ÷ 4 as the token
+  estimate); a document cut there is marked as cut on its item and in the answer. Projects keep their
+  existing guard: above `loadAllMaxTokens` (50,000 tokens) a project is searched, not read whole. The new
+  installation field needs a config migration and the same default in `server/defaults/`.
 
 ### v1.1
 
@@ -295,17 +293,38 @@ Merged from all six documents; the owner is who should answer.
 | # | Question | Owner |
 | --- | --- | --- |
 | Q1 | What does "a real browser" mean to you: a folder tree like a file explorer, or a full search with facets and multi-select? **Answered: both, and the folder tree is just one more facet.** | Product owner |
-| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? | Product owner |
-| Q3 | Can iFinder offer a public profile-configuration endpoint and a public tree facet (`node`), and in which release? Is `getconfiguration` a supported dependency until then? | iFinder Search / Apps team |
-| Q4 | Are document ids stable across moves, renames and re-indexing? | iFinder Core team |
-| Q5 | May iHub tell an adder that "4 of 6 members cannot open this"? It would need reading as each member. (Admin: no impersonation.) | Security, data protection officer |
-| Q6 | Must a tender's document set be frozen at submission? | Bid managers at two customers, legal |
-| Q7 | How many documents does a real project hold: 40 or 400? | Customer success |
-| Q8 | Do searches from iHub count against iFinder licences or rate limits? Does iFinder log them on its side? | Sales, iFinder product management |
-| Q9 | Which words do users understand: "These N documents" / "This search, kept up to date" / "Keep this search", and in German? | UX research (first-click test, en and de) |
-| Q10 | Should projects offer other profiles or another default than chat? | Product owner with two admins |
-| Q11 | Should a saved search be an iFinder personal profile, visible in both products? | Product owner, iFinder team |
-| Q12 | Do we need "send to iHub project" in the iFinder searchbar, and who owns it? | Both product owners |
+| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? **Open: the product owner asked for more information (see below).** | Product owner |
+| Q3 | Can iFinder offer a public profile configuration and a public tree facet? **Answered: rely on what exists today: `getconfiguration` and the calls behind the iFinder tools (`search` with `filter`, `returnFacets`, `sort`, `from`; `getFacetValues`; `discover`; `getMetadata`; `getContent`). The product owner will provide the call that expands the folder tree.** | iFinder Search / Apps team |
+| Q4 | Are document ids stable across moves, renames and re-indexing? **Answered: yes. When iFinder cannot keep an id, the document is deleted and comes back with a new one, so the old item shows "removed in iFinder".** | iFinder Core team |
+| Q5 | May iHub tell an adder that "4 of 6 members cannot open this"? **Answered: no impersonation for now; the fixed notice stays.** | Security, data protection officer |
+| Q6 | Must a tender's document set be frozen at submission? **Open: the product owner did not see what it is about (explained below).** | Bid managers at two customers, legal |
+| Q7 | How many documents does a real project hold? **Answered: mostly a few; in extreme cases hundreds.** Design for a few; hundreds must still work (batch add up to 200, the nudge to keep a search). | Customer success |
+| Q8 | Do searches from iHub count against iFinder licences, and does iFinder log them? **Answered: iFinder logs them when its query-logging flag is set, which is the default.** The data-protection documentation says so; iHub adds no query logging of its own. | Sales, iFinder product management |
+| Q9 | Do users understand "These N documents" / "This search, kept up to date"? **Answered: probably not; admins do.** So the review step defaults to "These N documents" for everyone, and "Keep this search" stays available but secondary (a link, not an equal choice). | UX research |
+| Q10 | Should projects offer other profiles or another default than chat? **Answered: no. Projects use the same profiles as chat; there is no project-specific profile configuration (D-9 dropped).** | Product owner |
+| Q11 | Should a saved search be an iFinder personal profile? **Answered: not yet.** | Product owner, iFinder team |
+| Q12 | "Send to iHub project" in the iFinder searchbar? **Answered: not yet.** | Both product owners |
+
+### Q2 and Q6, explained
+
+**Q2.** Your original complaint was "we are not using our iFinder search integration like in the app". That
+can mean two things, and they lead to different work:
+
+- **(a) Like iFinder's own search page (the searchbar).** Then "like" means the same hits in the same order,
+  the profile's facets, snippets, preview, folder tree. The concept's acceptance test (same query, same
+  profile, same hits and count as the searchbar) follows this reading.
+- **(b) Like iFinder inside an iHub chat app.** Then "like" means the same plumbing the chat already uses:
+  the "Search in" profile picker of the chat input, the same allow-list and grants, the same iFinder tools,
+  and the same source cards with preview and attach.
+
+The concept currently does both: it looks and searches like (a) and is built on (b). Answer this if one of
+them matters more, for example if parity with the searchbar is not required.
+
+**Q6.** A linked iFinder document is read live: when someone changes it in iFinder, the project changes too.
+For a tender, that can be wrong after submission: weeks later, questions about the bid should be answered
+from the documents as they were on submission day, not as they are now. The question is whether a project
+needs a "freeze" that keeps a copy of each linked document at that moment (D-6). A copy keeps text out of
+iFinder's access control, so it needs a security review.
 
 ## 9. Decisions
 
@@ -315,7 +334,8 @@ Merged from all six documents; the owner is who should answer.
 | --- | --- | --- |
 | D-1 | **Replace** the two iFinder tabs outright; no flag that brings back the old picker. | No compatibility shim. A pilot is gated with the existing iFinder grant (`permissions.integrations`), which slice 1 makes the picker respect (F6). The admin's "off = today's behaviour" is dropped. |
 | D-2 | A saved search reads **the best N of its query and filters**, with the count and "uses the best N" visible. | Ships in release 1. "Scope for the model's question" stays a later, separate decision. |
-| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, and **configure it on the iFinder integration**. | One installation setting, default 100,000 characters, bounded by half of the model's context window; details in section 4. |
+| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; bounded by half of the model's context window; details in section 4. |
+| D-9 / Q10 | **No project-specific iFinder settings.** Projects use the same profiles as chat. | The project settings block and admin screen 8 for projects are dropped; the only new setting is the reading length on the iFinder integration (D-3). |
 | Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. The "may be incomplete for very large sources" note stays until iFinder offers a public tree facet. |
 
 ### Still open
@@ -327,8 +347,7 @@ The roles made these decisions on their own. The recommendation is given first.
 | D-4 | Does a saved search count as 1 item or as its hits against "items per project"? | As its hit limit (the admin's view): the limit must mean what users think it means. Announce it. | Changes numbers users see. |
 | D-5 | Offer "add to an iFinder smart collection" from iHub-tier projects? | No in the MVP; smart-collection projects keep their own mode. | Avoids a hidden second project. |
 | D-6 | "Freeze for submission" (snapshot of linked documents)? | Not in the MVP; ask Q6. Snapshots copy access-controlled content and need a security review. | The user ranked it "should"; legal may need it. |
-| D-8 | Smart-collection projects: default profile only, or any profile? | Default only until Q4 is answered. | A collection is read in one profile. |
-| D-9 | New project settings block (`projects.ifinder`: offered profiles, default profile, saved-search hit cap)? | Yes, this minimal set, with a migration and defaults in `server/defaults/`. The reading length lives on the iFinder integration (D-3). The admin's full list (timeouts, per-group rights for saved searches, diagnostics screen) follows after the pilot. | The engineer wanted no new config in v1; the admin needs caps. |
+| D-8 | Smart-collection projects: default profile only, or any profile? | Q4 is answered (ids are stable), so: the profile picker works there too, and each document is read in the profile it was added with. | A collection is read in one profile today. |
 | D-10 | Move the picker's iFinder routes from `/api/projects/pickers/ifinder/*` to `/api/integrations/ifinder/*` in release 1, answering `{ items }` (today `GET …/profiles` answers `{ profiles }`). | Yes; our own client is the only caller found, and moving them later would break more (section 11.5). | A breaking change to an internal route. |
 
 ## 10. Conflicts between the roles and how they were resolved
@@ -338,7 +357,7 @@ The roles made these decisions on their own. The recommendation is given first.
 | Folder browsing | PM: v2. UX: a separate Browse mode. User: MVP. Engineer: possible today with gaps. | Decided by the product owner: release 1, and the folder tree is one more facet, not a mode (Q1 / D-7). |
 | Smart collection as an add mode | Brief strawman: yes. PM: only in collection projects. UX and user: confusing. | Only in collection projects (D-5). |
 | Saved-search meaning | PM: scope semantics now. UX and admin: best N, visible and capped. | Best N now, scope later (D-2). |
-| New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | No flag (D-1). Reading length on the iFinder integration (D-3); a minimal project block for the rest (D-9). |
+| New configuration | Engineer: none in v1. Admin: a full settings block and a flag. | No flag (D-1). One new setting, the reading length on the iFinder integration (D-3); no project-specific iFinder settings (D-9). |
 | Autocomplete | UX: designed in. PM: not MVP. Admin: only without logging. | v1.1, after the logging fix. |
 | Container | UX: full-screen overlay. UI: the add dialog widened to 1152 px. | Widened dialog, collapsing header, tested on 1366 × 768 (section 3.3). |
 | Paging | UX: numbered pages (stable position, screen-reader orientation). UI: "Load 20 more" (matches the cursor API, footer stays reachable). | Decided: "Load 20 more", because the API is cursor-based. Focus moves to the first new row, the live region announces "Showing 21–40 of 143", `PageDown` on the last row loads more. The UX document is updated. |
@@ -371,6 +390,10 @@ screens 10–13 in [designs/mockups.html](designs/mockups.html).
 question, not with browsing. It answers the question directly and offers a switch to the results; when
 there is no answer, it shows the results instead.
 
+- **Configurable per app (product owner):** admins choose how the app works: answer first with the results one
+  click away, results first with the answer one click away, or results only. A keyword-only query (no
+  question) opens the results first (Q16, answered yes).
+- **Who answers (Q15, answered):** iHub's model with the iFinder tools, not iAssistant.
 - **What it is:** an ordinary iHub app whose start screen is a search field with "Search in [profile ▾]",
   not an empty chat. Admins configure it like any app (pinned profile, model, prompt, groups). No new
   top-level route, so no `KNOWN_ROUTES` change. Proposed as an app setting (for example a start view
@@ -380,7 +403,7 @@ there is no answer, it shows the results instead.
   ready behind the switch **Answer | Results (143)**, so switching costs nothing.
 - **When there is no answer:** the server already names what an answer is based on
   (`run/ended.answerBasis`, kinds `ifinder`, `iassistant`, …, or the model's own knowledge). When the
-  basis has no document kind, or the admin turned answering off for the app, the Results view opens
+  basis has no document kind, or the app is set to results only, the Results view opens
   directly with "No answer from your documents. Here are the results." The client never decides this
   from tool ids; it reads the server's basis.
 - **From results back to the model:** "Ask about these 12" continues as a chat with the 12 documents
@@ -391,23 +414,23 @@ there is no answer, it shows the results instead.
 ### 11.2 Add to the chat's context
 
 "iFinder documents…" in the chat input's attach menu opens the browser with the destination "this chat".
-The footer reads "Attach 5 to this chat" and shows how much of the chat's context the selection would use,
-with "Too much for one chat? Create a project from these". The admin's iFinder grant is already checked on
+The footer reads "Attach 5 to this chat". The admin's iFinder grant is already checked on
 this path (`server/services/chatFiles/fileSources.js:167`).
 
-**Open (product owner: "don't know yet"):** how many documents, or how much context, one chat may take
-before iHub pushes the user to a project (Q13).
+**Not built yet (product owner, Q13):** a context budget or a "create a project instead" hint. The existing
+chat limits on attachments apply.
 
 ### 11.3 Explore this search
 
 A search step the model ran ("Searched Verträge (SharePoint) for „SLA Verfügbarkeit" · 12 hits") gets
-"Explore this search", which opens the browser with that query, profile and filters already set.
+"Explore this search". **Explore mainly means the user sees the result list** of that search: the browser
+opens with that query and profile, and the profile's facets work as usual.
 
 - **Server-sent:** per the CLAUDE.md rule that the server decides run activity, the server marks the step
   `explorable` and sends the starting state; the client does not derive it from the tool id.
 - **Filters:** the model writes raw IntraFind filters (`application.keyword:PDF`), and the source record drops
-  them today. The server keeps them, turns those it can map into facet chips, and sends the rest as one
-  removable "Advanced filter" chip.
+  them today. The server keeps them and sends them as they are; the browser shows them as one removable chip,
+  "Filters from the assistant". No conversion into facet chips.
 - **Decided by the product owner: never in shared chats.** A shared chat's link would otherwise reveal the
   search terms, and the server does not send `explorable` for a shared view.
 
@@ -456,21 +479,22 @@ user picks, or types a keyword that filters the list locally. Facets and paging 
 
 | # | What went wrong | L | I | Mitigation |
 | --- | --- | --- | --- | --- |
-| E1 | **Answers were slower than the searchbar's results.** Users typed a keyword, waited eight seconds for an answer they did not want, and went back to iFinder. | H | H | Results load in parallel and are one click away; a keyword-only query (two words, no question form) could open Results first, as a later refinement; p95 of time to first results is a release criterion. |
+| E1 | **Answers were slower than the searchbar's results.** Users typed a keyword, waited eight seconds for an answer they did not want, and went back to iFinder. | H | H | Results load in parallel and are one click away; a keyword-only query opens Results first (Q16); admins can set an app to results first; p95 of time to first results is a release criterion. |
 | E2 | **Confident wrong answers.** The answer contradicted the documents it cited, and the app was blamed, not the model. | M | H | Answers only from documents (basis check); citations on every claim; "Show all results" always visible. |
 | E3 | **Two search experiences drifted apart.** The app's results stopped matching the searchbar after an iFinder upgrade. | M | H | The parity test in CI against recorded responses; profile facets from iFinder, not iHub. |
 | E4 | **Explore leaked search terms.** A copied chat link or an export showed the model's queries to the wrong reader. | L | H | Never in shared chats (decided); the server omits `explorable` in every shared or exported view. |
-| E5 | **Chats overflowed.** Users attached 40 documents to one chat; answers got vague, costs rose. | M | M | Context meter in the footer; suggest a project above the budget once Q13 is decided. |
-| E6 | **Politics.** The iFinder team saw the app as a replacement and stopped exposing what iHub needs (profile config, tree facet). | M | H | Agree the positioning with the iFinder product owner before v1.2 (Q14). |
+| E5 | **Chats overflowed.** Users attached 40 documents to one chat; answers got vague, costs rose. | M | M | The existing chat attachment limits; a budget is not built yet (Q13). |
 
 ### 11.8 Questions and decisions for the extension
 
-| # | Question | Owner |
+| # | Question | Answer |
 | --- | --- | --- |
-| Q13 | Chat context budget: how many documents or what share of the context window before iHub suggests a project? | Product owner (open: "don't know yet") |
-| Q14 | Positioning against the iFinder searchbar: who owns which search experience, and does the iFinder team accept a competing UI? | Both product owners |
-| Q15 | Who answers in the search app: iHub's model with the iFinder tools, or iAssistant (iFinder's own RAG)? It decides cost, latency and citation quality. | Product owner, engineering |
-| Q16 | Should a keyword-only query skip the answer and open Results first? | UX research |
+| Q13 | Chat context budget before iHub suggests a project? | Not built yet. |
+| Q14 | Positioning against the iFinder searchbar? | Not a concern: build what is necessary. |
+| Q15 | Who answers in the search app? | iHub's model with the iFinder tools. |
+| Q16 | Should a keyword-only query open Results first? | Yes. |
+| UI | Does the search app answer by default? | Configurable per app (answer first, results first, results only). |
+| UI | Which of the model's filters become facet chips in Explore? | None; Explore shows the result list, the assistant's filters stay one chip. |
 
 **Decided by the product owner:** the search app competes with the searchbar (11.1); it starts with the
 question and answers directly, with a switch to results and the results as fallback (11.1); shared chats
