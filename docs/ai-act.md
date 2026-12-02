@@ -126,7 +126,9 @@ that people were told, not a legal opinion: the wording is yours.
   `DELETE /api/admin/eu-ai-act/users/{userId}/acknowledgements`, `DELETE /api/admin/eu-ai-act/acknowledgements`,
   `GET /api/admin/eu-ai-act/acknowledgements/_export?status=acknowledged|pending` (CSV with `userId, username, name,
   authMethods, active, status, version, acknowledgedAt, textHash, requiredVersion`; no email; the file holds
-  personal data). The list itself is `GET /api/admin/auth/users`.
+  personal data). The list itself is `GET /api/admin/auth/users`. One user's acknowledgement is
+  removed from that user's row: **...** menu → **Remove AI acknowledgement** (shown while the user
+  has one).
 - **User API.** `GET /api/eu-ai-act/acknowledgements/me?language=de` returns the notice, its hash and whether the
   caller confirmed (never cached); `POST /api/eu-ai-act/acknowledgements/me` confirms the version and hash that were
   shown (`409` when the text or the version changed meanwhile). `policyUrl` is always absolute (a `/path` is

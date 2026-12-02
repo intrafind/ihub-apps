@@ -410,6 +410,8 @@ function AdminUsersPage() {
             label: t('admin.users.aiAcknowledgement.removeRow', 'Remove AI acknowledgement'),
             icon: 'trash',
             destructive: true,
+            // In the row's "..." menu, not a second trash icon next to "Delete user".
+            placement: 'overflow',
             hidden: u => !(u.aiAcknowledgements?.length > 0) || ack.settings?.masterOn === false,
             onClick: u => ack.askRemoveOne(u)
           }

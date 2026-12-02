@@ -10,16 +10,20 @@ import DataTableKebabMenu from './DataTableKebabMenu';
  * (rendered as kebab-menu items). Rules:
  *
  * - Hidden actions (`hidden(row)` returns truthy) are dropped.
- * - If the visible count is below `kebabThreshold` (default 4), everything is inline.
+ * - An action with `placement: 'overflow'` always goes into the kebab, also when
+ *   it is destructive: a rare action that is named, not just an icon.
+ * - If the count of the other visible actions is below `kebabThreshold`
+ *   (default 4), those are all inline.
  * - Otherwise: every action with `priority: 'primary'` stays inline, every
  *   `destructive` action stays inline, everything else goes into the kebab.
  * - If no action is marked `primary` at all, the first non-destructive action
  *   is promoted to keep at least one obvious action inline.
  */
 export function splitActions(actions, row, kebabThreshold = 4) {
-  const visible = (actions || []).filter(a => !(a.hidden && a.hidden(row)));
-  if (visible.length === 0) return { inline: [], overflow: [] };
-  if (visible.length < kebabThreshold) return { inline: visible, overflow: [] };
+  const shown = (actions || []).filter(a => !(a.hidden && a.hidden(row)));
+  const forced = shown.filter(a => a.placement === 'overflow');
+  const visible = shown.filter(a => a.placement !== 'overflow');
+  if (visible.length < kebabThreshold) return { inline: visible, overflow: forced };
 
   const hasPrimary = visible.some(a => a.priority === 'primary');
   let promoted = null;
@@ -33,7 +37,7 @@ export function splitActions(actions, row, kebabThreshold = 4) {
     if (a.priority === 'primary' || a.destructive || a === promoted) inline.push(a);
     else overflow.push(a);
   });
-  return { inline, overflow };
+  return { inline, overflow: [...overflow, ...forced] };
 }
 
 function ActionButton({ action, row }) {

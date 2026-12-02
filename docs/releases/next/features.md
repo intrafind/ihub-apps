@@ -547,3 +547,11 @@ as that app allows projects.
 page but none for project chats, new project chats now start in that app instead of the first app
 in the list. Choosing an app under **Default app for project chats** keeps project chats off the
 start page's app for everyone who may use the chosen one.
+
+## Admin → Users: Remove One User's AI Acknowledgement From the Row Menu
+
+**Remove AI acknowledgement** is now an entry in the **...** menu of a user's row. It was a second
+red trash icon right next to **Delete user**, easy to miss and easy to confuse.
+
+- Choosing it asks for confirmation; the user is asked to acknowledge again at their next message.
+- It is listed while the user has an acknowledgement and EU AI Act features are switched on.
