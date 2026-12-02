@@ -267,7 +267,7 @@ Slice numbers are the README's (§6).
 
 | Point | Relevance |
 | --- | --- |
-| (1) A single document never takes more than half the model's context window | It is the only bound between a client-settable `ref.maxLength` of 1,000,000 (`linkKinds.js:121,140`) and the model. Without it, 100 saved-search hits × 50,000 characters or a single 1 M ref drive cost and latency (T22) and enable context stuffing by a document author (X) who writes instructions into a large file. If the owner drops it, C50 must still clamp to the installation setting. |
+| (1) ~~A single document never takes more than half the model's context window~~ (dropped, plan O1: room per turn) | It is the only bound between a client-settable `ref.maxLength` of 1,000,000 (`linkKinds.js:121,140`) and the model. Without it, 100 saved-search hits × 50,000 characters or a single 1 M ref drive cost and latency (T22) and enable context stuffing by a document author (X) who writes instructions into a large file. If the owner drops it, C50 must still clamp to the installation setting. |
 | (2) "Keep this search" is secondary | Saved searches carry the largest shared-project leak (query, filters, live hits for every member, T6). Making them secondary lowers exposure; if the owner makes them equal, C44 moves from "GA gate" to "slice 7 blocker". Either way C44 is required. |
 
 ## 5. Pre-mortem

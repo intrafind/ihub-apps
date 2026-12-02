@@ -227,9 +227,12 @@ Under the browser, the MVP also needs:
   with **one default for every read**: 50,000 characters, for linked project documents, saved-search hits and
   the chat tool alike (today projects read 10,000 and the chat tool 50,000, so chats do not change). How much a
   task needs depends on the use case, so there is no per-use default: the assistant can still ask for less
-  (the tool's `maxLength`), for example when a summary needs only the first 10,000 characters. One bound stays:
-  a single document never takes more than half of the model's context window (characters ÷ 4 as the token
-  estimate); a document cut there is marked as cut on its item and in the answer. Projects keep their
+  (the tool's `maxLength`), for example when a summary needs only the first 10,000 characters. Whether a
+  document goes to the model whole is decided per turn from the room left: the model's context window, minus
+  what the answer needs, minus what the request already holds. A document that does not fit is searched in
+  iFinder for the passages that match the question (the search filtered to its id), not cut to a fixed share.
+  *(Changed 2026-12-02: the earlier "at most half of the context window per document" is dropped; see the
+  implementation plan, O1 and S10.)* Projects keep their
   existing guard: above `loadAllMaxTokens` (50,000 tokens) a project is searched, not read whole. The new
   installation field needs a config migration and the same default in `server/defaults/`. *(Corrected in the
   implementation plan, K5: it is an integration installation value, so it ships as iFinder definition release
@@ -366,7 +369,7 @@ iFinder's access control, so it needs a security review.
 | --- | --- | --- |
 | D-1 | **Replace** the two iFinder tabs outright; no flag that brings back the old picker. | No compatibility shim. A pilot is gated with the existing iFinder grant (`permissions.integrations`), which slice 1 makes the picker respect (F6). The admin's "off = today's behaviour" is dropped. |
 | D-2 | A saved search reads **the best N of its query and filters**, with the count and "uses the best N" visible. | Ships in release 1. "Scope for the model's question" stays a later, separate decision. |
-| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; bounded by half of the model's context window; details in section 4. |
+| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; what reaches the model is decided per turn from the room left, and a document that does not fit is answered from iFinder passages; details in section 4. |
 | D-9 / Q10 | **No project-specific iFinder settings.** Projects use the same profiles as chat. | The project settings block and admin screen 8 for projects are dropped; the only new setting is the reading length on the iFinder integration (D-3). |
 | Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. Children are loaded per level with the searchbar's `getfacetentries` call (section 3.8), so the tree is complete. |
 

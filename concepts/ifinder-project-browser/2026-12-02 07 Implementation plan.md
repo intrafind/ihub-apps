@@ -58,7 +58,7 @@ Corrections and additions found while planning. They change scope; all are folde
 
 | # | Question | Default built | What changes with the other answer | Blocks |
 | --- | --- | --- | --- | --- |
-| O1 | **A single document never takes more than half of the model's context window** (author's choice, not confirmed) | Built as one constant `PER_DOCUMENT_CONTEXT_SHARE = 0.5` in `shared/readingLimits.js`, applied where the model is known (project read); the review step shows a cut notice only when the server sends `estimate.cut` | "No": delete the call sites (one per module); the installation setting alone bounds reads, and small-context local models can overflow unless an admin lowers the setting | GA (S10) |
+| O1 | ~~A single document never takes more than half of the model's context window~~ **Answered by the product owner (2026-12-02): no fixed share.** Whether a document goes in whole depends on the model's context window, the room the answer needs and what the request already holds; a document that does not fit is searched in iFinder for its passages (S10) | — | — | — |
 | O2 | **In the review step "Keep this search" is a secondary link, not an equal choice** (author's choice, not confirmed) | Client constant `REVIEW_SEARCH_CHOICE = 'link'`; `'cards'` renders the two equal cards of mockup s5. The Q9 wording test (section 7) informs the answer | "Equal": flip the constant; expect more saved searches (metric M8) | GA (S6) |
 | O3 | **Q2: "like in the app"** — the iFinder searchbar or iFinder inside an iHub chat | The concept does both; parity with the searchbar is measured (section 6.4) | If parity is not required, the parity sign-off leaves the GA criteria and O4 disappears | Nothing in release 1 |
 | O4 | **Search through the internal API to guarantee parity?** (new, from K11) | Public API (as today, no new dependency on an internal API for the main search); parity measured at the pilots | "Yes": E3 moves to the internal search; larger change, more dependency on an unversioned API | GA, only if the pilot parity run fails |
@@ -67,7 +67,7 @@ Corrections and additions found while planning. They change scope; all are folde
 | O7 | **When the access check of a viewer against iFinder fails, show titles or redact?** (new) | Redact (fail closed) for that page load | "Show": titles appear during an iFinder outage | GA (S9b) |
 | O8 | ~~How long may a revoked right still show in iHub?~~ **Answered by the product owner (2026-12-02): a window of minutes is fine ("even 5–10 min") as long as it is stated clearly and is configurable.** | Admin setting `accessCheckMaxAgeSeconds` on the iFinder definition (default 60, 0–600; 0 = check on every load and read); the admin field, `docs/projects-data-protection.md` and the release note state the window | — | — |
 
-O5–O7 are new and small (O8 is answered); they are listed for the product owner and the data protection officer but do not
+O5–O7 are new and small (O1 and O8 are answered); they are listed for the product owner and the data protection officer but do not
 stop work: the defaults are the stricter choice and each is one check.
 
 ### 2.2 Questions for other teams
@@ -106,13 +106,14 @@ Each is reversible; the slice that carries it says so in its PR.
 4. **Search and facet calls are `POST …/_search` with a body**: query text stays out of URLs, proxies and access logs.
 5. **Interactive timeout 10 s and browser rate limit 120 requests/min per user as code constants**, not settings (D-9 allows only one new setting).
 6. **Only one new registry code**, `IFINDER_FACET_UNAVAILABLE` (502); everything else reuses `shared/apiErrors.js`; validation detail goes into `errors[].code`.
-7. **Reading length ships as definition release 1.3.0** with no definition migration ("unset = default"), so a later default change reaches existing installations. Stored `ref.maxLength` and the tool's `maxLength` are clamped to it.
+7. **Reading length ships as definition release 1.3.0** with no definition migration ("unset = default"), so a later default change reaches existing installations. Stored `ref.maxLength` and the tool's `maxLength` are clamped to it. It caps how much text iHub fetches per document; how much of that reaches the model is decided per turn (S10, O1).
 8. **Token estimates use `shared/tokenEstimator.js`**, not characters ÷ 4, so the planner and the cut agree.
 9. **The batch takes `ifinder-document` only**; validation is all-or-nothing, quota is partial (`skipped: QUOTA_FILES`), a full project answers 413.
 10. **The selection lives in `sessionStorage`** (key `ihub.ifinderBrowser.selection.v1.<userId>.<destination>`, ≤ 200 entries, ≤ 64 KB, 8 hours, **document ids and profiles only, no titles**, cleared on logout and when another user signs in), and is only *offered* for restore. Accepting the offer calls E3 with `documentIds` as the current user; ids that do not come back are dropped with a count ("2 documents are no longer available") and never shown by title.
 11. **No virtual scrolling**; "Load 20 more" is capped at 1,000 hits (`offset + limit ≤ 1000`, `truncated: true`).
 12. **The S6 browser core merges unwired** (tests only) and the tab swap lands in one later PR, because D-1 allows no flag.
 13. **The date facet has presets without counts in v1** (the public API's facets are terms only).
+14. **Passages of a long iFinder document come from iFinder, not from iHub's copy** (S10): a search for the question filtered to the document's id returns the passages iFinder's highlighter picks, at the size the search profile sets (`IfCommonSearchParameterAssembler.java:165-173` in `intrafind/ifinder`; the public API takes no teaser options, `SearchController.java:185`). ragtime does the same against OpenSearch with the same highlighter (`PassageRetrievalState.java:85-125`). How far into a document the highlighter looks is an iFinder installation setting (`searchservice.highlighter.max_analyzed_offset`); iHub adds no handling for it.
 14. **A new e2e job runs the iFinder browser specs on every PR** with `page.route` mocks (K13).
 15. **Recorded iFinder responses are anonymised on the customer's machine** with a keyed script; the key and the query corpus never leave the customer.
 
@@ -288,7 +289,7 @@ All in `server/telemetry/metrics.js` behind `recordX()`; every label a closed se
 | `ihub.ifinder.profile_config.fallbacks` | Counter | `ihub.ifinder.fallback_reason` (`forbidden`, `unavailable`, `unreadable`, `legacy_facets`) | S2 |
 | `ihub.projects.items.linked` | Counter | `ihub.item.kind`, `ihub.item.origin` (`single`, `batch`, `admin`, `empty_state`, `edit_search`), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`, `skipped_scope`, `skipped_not_found`, `invalid`), `ihub.item.count_bucket` (`1`, `2-5`, `6-20`, `21+`) | S1b (baseline), S5 |
 | `ihub.projects.items.unreadable` | Counter | `ihub.item.kind`, `ihub.item.unreadable_reason` (`forbidden`, `gone`, `scope`, `not_granted`, `timeout`, `failed`) | S1b |
-| `ihub.ifinder.read.chars` | Histogram `{char}` | `ihub.read.surface` (`project`, `tool`), `ihub.read.cut` (`none`, `setting`, `context`) | S10 |
+| `ihub.ifinder.read.chars` | Histogram `{char}` | `ihub.read.surface` (`project`, `tool`), `ihub.read.cut` (`none`, `setting`, `room`) | S10 |
 
 Spans: `withRetrievalSpan('ifinder', …, { operation })` around `getconfiguration`, `getFacetValues`,
 `getFacetEntries`, `getFields`, the access probe; `withSpan('projects.items.add_batch')` with count attributes.
@@ -319,7 +320,7 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 | **S8** | Folder facet as a tree (client) | S/M | S6b; builds and tests against the synthetic E4 contract fixtures of S6a (`tests/fixtures/ifinder-browser/tree-*.json`), hidden at runtime while `capabilities.tree` is `false`; tests on recorded responses join when S4b lands | S7, S9 |
 | **S9a** | No names to the model | M | S1b | S2–S8 |
 | **S9b** | Per-viewer redaction, saved-search query visibility (server + client) | M | S9a, S6c | S7, S8 |
-| **S10** | Reading length (server + admin field) | S | S1b | S2–S9 |
+| **S10** | Reading length, room per turn, iFinder passages | M | S1b | S2–S9 |
 | **S11** | Release readiness: docs, recordings, parity harness, e2e PR job, load test, alerts | M | runs alongside; done before the pilot | all |
 
 ```mermaid
@@ -517,17 +518,23 @@ naming its signal (CLAUDE.md "Observability").
 - **Telemetry:** retrieval span operation `access_probe`.
 - **Done when:** release note `fixes.md` "Members no longer see titles of iFinder documents they cannot open"; `docs/projects-data-protection.md` (the window after a revoked right, its default and where an admin changes it, and that cached text is only served after the reader's own check); the admin field's help text states the window in plain words (en "A revoked iFinder right can still show in iHub for up to this many seconds", de "Ein entzogenes iFinder-Recht kann in iHub bis zu so viele Sekunden noch sichtbar sein"); `docs/iFinder-Integration.md` field.
 
-#### S10 Reading length (S)
+#### S10 Reading length and passages (M)
 
-- **Scope:** fields `maxDocumentChars` and, for S9b, `accessCheckMaxAgeSeconds` (O8) on the iFinder definition (en "Characters read per document", de "Gelesene Zeichen pro Dokument", number, default 50,000, 1,000–1,000,000), definition `version: 1.3.0` with a release entry and `releases/1.3.0/features.md`; `ifinderConfig.js` default; consumers `IFinderHandler.js:51` (was 10,000), `iFinderService.js:475`, the chat tool (`min(args.maxLength ?? setting, setting)`, `tools/iFinder.js:143-145`), stored `ref.maxLength` clamped; O1 constant in `shared/readingLimits.js` applied in `KnowledgeScopePlanner` and `knowledge_read`, marked `cut: 'context'`; admin field in `IFinderEditor.jsx`; the "cut" mark on items and in answers.
+- **Scope:**
+  - Fields `maxDocumentChars` and, for S9b, `accessCheckMaxAgeSeconds` (O8) on the iFinder definition (`maxDocumentChars`: en "Characters read per document", de "Gelesene Zeichen pro Dokument", number, default 50,000, 1,000–1,000,000), definition `version: 1.3.0` with a release entry and `releases/1.3.0/features.md`; `ifinderConfig.js` default; consumers `IFinderHandler.js:51` (was 10,000), `iFinderService.js:475`, the chat tool (`min(args.maxLength ?? setting, setting)`, `tools/iFinder.js:143-145`), stored `ref.maxLength` clamped; admin fields in `IFinderEditor.jsx`. This setting caps what iHub fetches from iFinder; it does not decide what reaches the model.
+  - **Room per turn, no fixed share (O1).** `KnowledgeScopePlanner` gets the room left in the request: the model's `contextWindow`, minus the room reserved for the answer (the model's `maxOutputTokens`), minus what the request already holds (system prompt, history, tool definitions, documents already placed), estimated with `shared/tokenEstimator.js`. A document that fits the room goes in whole; one that does not is not cut to a fixed share. The caller passes the tokens already used (`planKnowledgeScope(…, { usedTokens })`); `loadAllMaxTokens` stays the admin's upper bound. The fixed shares `CONTEXT_SHARE` and `HARD_CONTEXT_SHARE` (`KnowledgeScopePlanner.js:71-74`) remain only as the fallback for a model without a known `contextWindow`. This applies to every project document, not only iFinder ones: one rule for all sources.
+  - **Passages first for iFinder documents that do not fit.** The project provider's `search` for an `ifinder-document` item asks iFinder: the question as query, a filter `_id:"<documentId>"` (escaped as in 4.7), the item's profile, `size: 1`, `queryLogging: DISABLE`, as the reader. The hit's `teasers` become the passages of `knowledge_search`, cited like any other passage; no iHub copy of the full text is needed for this. When iFinder returns no teaser, the planner's existing local excerpt (`focusedRemainder`) runs on the fetched text. `knowledge_read` still reads the document in full, up to `maxDocumentChars`, when the task needs all of it (summarise, translate).
 - **Acceptance:**
-  - Given no value set, when an 80,000-character linked document is read, then 50,000 characters are read, marked cut, and `ihub.read.cut=setting` counted.
+  - Given no value set, when an 80,000-character linked document is fetched, then 50,000 characters are fetched, marked cut, and `ihub.read.cut=setting` counted.
   - Given a setting of 20,000 and the tool asking for 40,000, then 20,000; given a stored `ref.maxLength` of 1,000,000, then the setting.
-  - Given O1 on and a model with an 8,192-token context window, then the injected text of one document is at most 4,096 tokens by `estimateTokens` and marked `cut: 'context'`.
+  - Given a model with a 200,000-token window, 8,000 tokens reserved for the answer and 30,000 already used, when a 60,000-token document is in scope, then it goes in whole. Given the same document and a model with a 32,000-token window, then it does not, and `knowledge_search` answers from iFinder passages of that document.
+  - Given a question and an iFinder document that does not fit, then one iFinder search is sent with the `_id` filter, `queryLogging` disabled, as the reader, and only that document's teasers come back as passages. Given iFinder answers 403 for the reader, then the document is unavailable and no local copy is searched.
+  - Given a model without `contextWindow`, then the current shares apply unchanged.
   - Given an installation at definition 1.2.0, when the server starts, then it is stamped 1.3.0 without a migration.
-- **Tests:** `ifinder-reading-length.test.js`, extend `projects-estimate.test.js`, the definition validation tests, the editor unit test.
-- **Security:** C50 (GA gate).
-- **Done when:** release note `breaking-changes.md` "Linked iFinder documents are read up to 50,000 characters" (before/after, how to keep 10,000, what "searched instead of loaded" means); `docs/iFinder-Integration.md` field; `docs/integrations.md` mentions iFinder 1.3.0.
+- **Tests:** `ifinder-reading-length.test.js`; `ifinder-passages.test.js` (request shape against a stub: `_id` filter, profile, `queryLogging`, user token; teasers mapped to passages); extend `projects-estimate.test.js` and the planner tests (room from window, answer reserve and used tokens); the definition validation tests; the editor unit test.
+- **Telemetry:** retrieval span operation `passages` under the existing knowledge-search span; `ihub.read.cut` gains `room` (the document did not fit the turn) in place of `context`.
+- **Security:** C50 (GA gate); the passage search runs as the reader, so iFinder's own rights apply; no query text in logs (K1).
+- **Done when:** release note `breaking-changes.md` "Linked iFinder documents are read up to 50,000 characters" (before/after, how to keep 10,000, and that a document too long for the turn is answered from iFinder passages); `docs/iFinder-Integration.md` fields; `docs/integrations.md` mentions iFinder 1.3.0; `docs/projects.md` explains the room per turn.
 
 #### S11 Release readiness (M, done before the pilot)
 
@@ -544,7 +551,7 @@ From [product.md](implementation/product.md) section 4; the three complaints sta
 abort on disconnect for the *old* routes (moves into S3b), facet-value prefix search, further sort options,
 translations beyond en/de, the fast path, selection restore from `sessionStorage`, Undo (Remove still works),
 editing a saved search (users delete and save again), the admin project editor's entry point (admins use the
-project page), and the O1 bound if the answer is "no". Nothing in S1, S5 or S9 can slip. S8's code ships in
+project page), and the iFinder passage search of S10 (the local excerpt covers it). Nothing in S1, S5 or S9 can slip. S8's code ships in
 release 1 either way; without a recorded `getfacetentries` response (S4b), the Folder facet stays hidden through
 `capabilities.tree: false` and appears with the update that adds the recording, so a missing recording never
 blocks the release.
@@ -698,7 +705,7 @@ labels exist).
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.
 5. axe clean with no new known violations, keyboard scripts green, NVDA and VoiceOver passes without blocker.
 6. Usability round 2 meets M1; at most one critical finding open, none at 1366 × 768 or 125 % scaling (else the same component goes full screen, README 3.3).
-7. O1 and O2 answered; the Q9 wording test done (≥ 80 % correct in en and de).
+7. O2 answered (O1 is); the Q9 wording test done (≥ 80 % correct in en and de).
 8. The works council / data protection officer at the pilot customer accepted the data-protection text.
 9. No open severity 1 or 2 bug; rollback rehearsed to the S1 release.
 
@@ -780,10 +787,10 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | S9a, S9b | C43 viewer probe, C44 saved query for editors only, C45 counts to the model, C46 adder's title, C47 admin views, C49 cached text only after the reader's own check |
 | S10 | C50 every length clamped |
 
-### 8.3 Security relevance of the two unconfirmed choices
+### 8.3 Security relevance of the product owner's choices
 
-- **O1 (half of the context window):** it is today the only bound on a client-set `ref.maxLength` up to 1,000,000
-  (`linkKinds.js:121, 140`). Whatever the answer, S10 clamps every length to the installation setting (C50).
+- **O1 (answered: room per turn):** a client-set `ref.maxLength` up to 1,000,000 (`linkKinds.js:121, 140`) is
+  clamped to the installation setting (C50); the passage search runs as the reader.
 - **O2 ("Keep this search" secondary):** a secondary link means fewer saved searches in shared projects, so less
   exposure; it does not replace C44.
 
