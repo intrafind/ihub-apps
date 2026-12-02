@@ -514,12 +514,12 @@ The `outcome.reason.*` keys are picked from `REASON_KEYS` (not literal `t()` arg
 
 | Removed | In | Slice |
 |---|---|---|
-| `IFinderDocumentPicker`, `IFinderProfileSelect`, `initialProfile`, `useInitialProfile`, and the `ifinder-document` case of `LinkKindPicker` / `EditItemDialog` (a linked document's reference is no longer edited; rename and remove stay) | `ItemPickers.jsx:385-600, 673-690` | F3 |
+| `IFinderDocumentPicker` and the `ifinder-document` case of `LinkKindPicker` / `EditItemDialog` (a linked document's reference is no longer edited; rename and remove stay) | `ItemPickers.jsx:385-600, 673-690` | F3 |
 | `useIFinderProfiles` (moved to `ifinder-browser/hooks`) | `ItemPickers.jsx:362-383` | F2 (move) |
 | tabs `ifinder-document`, `ifinder-query` → one `{ id:'ifinder', kinds:['ifinder-document','ifinder-query'] }` | `projectItems.js:63-64`, `buildItemDialogTabs` | F3 |
 | `searchPickerIFinder`, `fetchPickerIFinderProfiles` (old routes) | `api/endpoints/projects.js:466-480`, `adminApi.js:961-976`, `adminProjectItemApi.js:27-28`, `ProjectItemsSection.jsx:67-68` | F3 (with backend D-10 route removal) |
 | `IFinderDocumentPicker` tests | `tests/unit/client/project-item-pickers.test.jsx:389-…` | F3 |
-| `IFinderQueryPicker` + the `ifinder-query` case of `LinkKindPicker` (until then `IFinderQueryPicker` reads its profiles from E1) | `ItemPickers.jsx:602-642, 673-690` | F5 |
+| `IFinderQueryPicker`, `IFinderProfileSelect`, `initialProfile`, `useInitialProfile` + the `ifinder-query` case of `LinkKindPicker` (until then `IFinderQueryPicker` keeps these helpers, reads its profiles from E1 through `useIFinderProfiles` adapted to the `{ items, defaultProfile, fixed }` shape, and a test covers editing a saved search between F3 and F5) | `ItemPickers.jsx:602-642, 673-690` | F5 |
 | `ProjectItemsSection` smart-collection profile strip | `ProjectItemsSection.jsx:212-217` | F3 |
 
 No compat shim (D-1, CLAUDE.md "Breaking changes"): our client is the only caller of `…/pickers/ifinder/*`.
