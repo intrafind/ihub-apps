@@ -58,7 +58,7 @@ Corrections and additions found while planning. They change scope; all are folde
 | # | Question | Default built | What changes with the other answer | Blocks |
 | --- | --- | --- | --- | --- |
 | O1 | ~~A single document never takes more than half of the model's context window~~ **Answered by the product owner (2026-12-02): no fixed share.** Whether a document goes in whole depends on the model's context window, the room the answer needs and what the request already holds; a document that does not fit is searched in iFinder for its passages (S10) | — | — | — |
-| O2 | **In the review step "Keep this search" is a secondary link, not an equal choice** (author's choice, not confirmed) | Client constant `REVIEW_SEARCH_CHOICE = 'link'`; `'cards'` renders the two equal cards of mockup s5. The Q9 wording test (section 7) informs the answer | "Equal": flip the constant; expect more saved searches (metric M8) | GA (S6) |
+| O2 | ~~In the review step "Keep this search" is a secondary link, not an equal choice~~ **Answered by the product owner (2026-12-02): a link in release 1.** The Q9 wording test runs with the pilots; if at least 80 % of test users explain both choices correctly in en and de, `REVIEW_SEARCH_CHOICE` flips to `'cards'` (the two equal cards of mockup s5) in a later update | — | — | — |
 | O3 | **Q2: "like in the app"** — the iFinder searchbar or iFinder inside an iHub chat | The concept does both; parity with the searchbar is measured (section 6.4) | If parity is not required, the parity sign-off leaves the GA criteria and O4 disappears | Nothing in release 1 |
 | O4 | **Search through the internal API to guarantee parity?** (new, from K11) | Public API (as today, no new dependency on an internal API for the main search); parity measured at the pilots | "Yes": E3 moves to the internal search; larger change, more dependency on an unversioned API | GA, only if the pilot parity run fails |
 | O5 | **Do existing iFinder items still read for a user who lacks the iFinder grant?** (new) | No: reads check the grant too (`SOURCE_FORBIDDEN`, counted, not named), so a pilot group really gates; release note in `breaking-changes.md` | "Yes": drop one check in `ItemTextService`; the grant gates adding only | S1a release |
@@ -66,7 +66,7 @@ Corrections and additions found while planning. They change scope; all are folde
 | O7 | **When the access check of a viewer against iFinder fails, show titles or redact?** (new) | Redact (fail closed) for that page load | "Show": titles appear during an iFinder outage | GA (S9b) |
 | O8 | ~~How long may a revoked right still show in iHub?~~ **Answered by the product owner (2026-12-02): a window of minutes is fine ("even 5–10 min") as long as it is stated clearly and is configurable.** | Admin setting `accessCheckMaxAgeSeconds` on the iFinder definition (default 60, 0–600; 0 = check on every load and read); the admin field, `docs/projects-data-protection.md` and the release note state the window | — | — |
 
-O5–O7 are new and small (O1 and O8 are answered); they are listed for the product owner and the data protection officer but do not
+O5–O7 are new and small (O1, O2 and O8 are answered); they are listed for the product owner and the data protection officer but do not
 stop work: the defaults are the stricter choice and each is one check.
 
 ### 2.2 Questions for other teams
@@ -727,7 +727,7 @@ labels exist).
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.
 5. axe clean with no new known violations, keyboard scripts green, NVDA and VoiceOver passes without blocker.
 6. Usability round 2 meets M1; at most one critical finding open, none at 1366 × 768 or 125 % scaling (else the same component goes full screen, README 3.3).
-7. O2 answered (O1 is); the Q9 wording test done (≥ 80 % correct in en and de).
+7. The Q9 wording test is scheduled with the pilots (it decides only whether "Keep this search" later becomes an equal choice, O2; it does not gate GA).
 8. The works council / data protection officer at the pilot customer accepted the data-protection text.
 9. No open severity 1 or 2 bug; rollback rehearsed to the S1 release.
 
@@ -742,7 +742,7 @@ labels exist).
 | M5 | Searches with zero hits | under 15 % | `requests{outcome=empty}` |
 | M6 | iFinder reads that are cut | halved | `ifinder.read.chars{cut}` |
 | M7 | p95 search latency | ≤ 1.5 s | `browser.duration{operation=search}` |
-| M8 | Saved searches with filters as a share of iFinder adds | ≥ 5 % (link) / ≥ 15 % (equal choice), per O2 | `items.linked{kind=ifinder-query}` |
+| M8 | Saved searches with filters as a share of iFinder adds | ≥ 5 % while it is a link; ≥ 15 % once it is an equal choice (O2) | `items.linked{kind=ifinder-query}` |
 | M9 | Support tickets "iFinder in projects" per pilot and month | halved; none about titles or logs | support tags |
 | M10 | Parity | the sign-off set passes | parity harness |
 
@@ -813,7 +813,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 
 - **O1 (answered: room per turn):** a client-set `ref.maxLength` up to 1,000,000 (`linkKinds.js:121, 140`) is
   clamped to the installation setting (C50); the passage search runs as the reader.
-- **O2 ("Keep this search" secondary):** a secondary link means fewer saved searches in shared projects, so less
+- **O2 (answered: a secondary link in release 1):** a secondary link means fewer saved searches in shared projects, so less
   exposure; it does not replace C44.
 
 ## 9. Consolidated pre-mortem
