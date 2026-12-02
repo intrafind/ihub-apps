@@ -75,7 +75,7 @@ that people were told, not a legal opinion: the wording is yours.
   in plain text (never HTML); `policyUrl` is an `https://` URL or a `/path`, shown as a link in the dialog.
 - **Versioning.** A confirmation is valid when the user confirmed a version at or above
   `requiredVersion`. Editing the text never asks anyone again; **Request again** (on the
-  *Acknowledgements* card and on Admin → Users) raises the version by one
+  *Acknowledgements* card of Admin → EU AI Act) raises the version by one
   and everybody is asked at their next message. `requiredVersion` and `resetAt` are written only by the
   admin actions, never by a settings save.
 - **What is stored.** One small document per user in the storage provider (namespace
@@ -126,9 +126,11 @@ that people were told, not a legal opinion: the wording is yours.
   `DELETE /api/admin/eu-ai-act/users/{userId}/acknowledgements`, `DELETE /api/admin/eu-ai-act/acknowledgements`,
   `GET /api/admin/eu-ai-act/acknowledgements/_export?status=acknowledged|pending` (CSV with `userId, username, name,
   authMethods, active, status, version, acknowledgedAt, textHash, requiredVersion`; no email; the file holds
-  personal data). The list itself is `GET /api/admin/auth/users`. One user's acknowledgement is
-  removed from that user's row: **...** menu → **Remove AI acknowledgement** (shown while the user
-  has one).
+  personal data). The list itself is `GET /api/admin/auth/users`. The column shows **Acknowledged**
+  (with the date), **Outdated** or **Not acknowledged**, without version numbers. One user's
+  acknowledgement is removed from that user's row: **...** menu → **Remove AI acknowledgement**
+  (shown while the user has one). **Request again** is not in the Users page's menu; it is on the
+  *Acknowledgements* card of Admin → EU AI Act.
 - **User API.** `GET /api/eu-ai-act/acknowledgements/me?language=de` returns the notice, its hash and whether the
   caller confirmed (never cached); `POST /api/eu-ai-act/acknowledgements/me` confirms the version and hash that were
   shown (`409` when the text or the version changed meanwhile). `policyUrl` is always absolute (a `/path` is
@@ -252,8 +254,8 @@ master switch, these cards:
   guardrail rule; see [First-turn notice](#first-turn-notice) and [Guardrail prompt](#guardrail-prompt).
 - **AI acknowledgement** (`#ai-acknowledgement`). On/off, enforcement, text per language, policy link and the
   current version; see [AI-use acknowledgement](#ai-use-acknowledgement).
-- **Acknowledgements.** Counts for registered users and the same actions as the Users page (shared component),
-  including **Request again**.
+- **Acknowledgements.** Counts for registered users and the actions of the Users page (shared component),
+  plus **Request again**, which only this card offers.
 - **Text watermark** (`#text-watermark`). *Detectors and self-test*: per model the detection route (the model
   image, or the iFinder Model Gateway its chat goes through), test connection and self-test (about 400 tokens).
   The last self-test result is kept per model; when the model's detection route changes, it shows as outdated

@@ -374,7 +374,6 @@ function AdminUsersPage() {
               <AiAcknowledgementCell
                 user={u}
                 status={acknowledgementStatus(u, ackRequired, ackResetAt)}
-                requiredVersion={ackRequired}
               />
             )
           }
@@ -445,6 +444,7 @@ function AdminUsersPage() {
                 admin={ack}
                 confirmedCount={confirmedCount}
                 exportStatus={exportStatus}
+                showRequestAgain={false}
               />
               <button
                 onClick={() => navigate('/admin/users/new')}
