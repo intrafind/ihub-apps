@@ -455,7 +455,7 @@ come from `httpFetch`. **Audit:** one entry per batch; saved-search create/chang
 | E3 page 1 with facets | ≤ 2.0 s | release criterion (README pre-mortem 7) |
 | E3 page 2+ (`facets: false`) | ≤ 1.0 s | |
 | E4 terms / tree | ≤ 1.0 s / ≤ 1.0 s | |
-| E5 200 links | ≤ 1.5 s | one mutate, no iFinder call except scope cache misses |
+| E5 200 links | ≤ 3 s | one mutate, plus the existence check as the adder (4 × `_id:(…)` searches of ≤ 50 ids, run before the lock), as in plan 6.7 |
 
 Alert: `histogram_quantile(0.95, ihub_ifinder_browser_duration_seconds{operation="search"}) > 3`.
 
