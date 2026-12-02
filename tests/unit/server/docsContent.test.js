@@ -296,14 +296,15 @@ describe('mdBook front-matter preprocessor', () => {
       ]
     });
     const start = out.items[0].Chapter.content;
-    // The start page, before any part, has no section above its title.
+    // The start page, before any part, has no section above its title and no place in a tree.
     expect(start).not.toContain('docs-eyebrow');
+    expect(start).not.toContain('data-docs-path');
     expect(start).toContain('<p class="docs-lead">Where to start.</p>');
 
     const models = out.items[2].Chapter.content;
     expect(models).toBe(
       [
-        '<header class="docs-page-header">',
+        '<header class="docs-page-header" data-docs-path="Models &amp; providers">',
         '<p class="docs-eyebrow">Models &amp; providers</p>',
         '',
         '# Models',
@@ -320,6 +321,29 @@ describe('mdBook front-matter preprocessor', () => {
     const nested = out.items[2].Chapter.sub_items[0].Chapter.content;
     expect(nested).toContain('<p class="docs-eyebrow">Models &amp; providers</p>');
     expect(nested).not.toContain('docs-lead');
+    // Its path names the chapter it is nested under, below the section.
+    expect(nested).toContain('data-docs-path="Models &amp; providers › Models"');
+  });
+
+  test('writes the full SUMMARY path, quotes escaped, and resets it at each part', () => {
+    const out = run({
+      items: [
+        { PartTitle: 'Build "apps"' },
+        chapter('Apps', '# Apps\n', [
+          chapter('Renderers', '# Renderers\n', [chapter('Deep', '# Deep\n')])
+        ]),
+        { PartTitle: 'Operate' },
+        chapter('Rate Limiting', '# Rate Limiting\n')
+      ]
+    });
+    const pathOf = content => content.match(/data-docs-path="([^"]*)"/)?.[1];
+    const apps = out.items[1].Chapter;
+    expect(pathOf(apps.content)).toBe('Build &quot;apps&quot;');
+    expect(pathOf(apps.sub_items[0].Chapter.content)).toBe('Build &quot;apps&quot; › Apps');
+    expect(pathOf(apps.sub_items[0].Chapter.sub_items[0].Chapter.content)).toBe(
+      'Build &quot;apps&quot; › Apps › Renderers'
+    );
+    expect(pathOf(out.items[3].Chapter.content)).toBe('Operate');
   });
 
   test('takes the title from SUMMARY when the page has no level-1 heading', () => {

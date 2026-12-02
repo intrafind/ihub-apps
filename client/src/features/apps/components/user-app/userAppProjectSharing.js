@@ -56,51 +56,43 @@ export function projectShareBlocker(project) {
   return null;
 }
 
+/** A share of the app's dialog as a project member with "Can use". */
+const memberOf = share => ({
+  type: share.type,
+  ...(share.type === 'everyone' ? {} : { id: share.id }),
+  role: 'user'
+});
+
 /**
- * The member list of a project with the audiences of the app added as "Can
- * use". Members it already has keep their role; the project owner is never
- * added; an audience the installation does not let projects reach is left out
- * and returned in `skipped`.
+ * The audiences of the app a project does not have yet, as members to add
+ * with "Can use". The project owner is never added; an audience the
+ * installation does not let projects reach is left out and returned in
+ * `skipped`. The server adds them to the list stored at that moment, so a
+ * project read a while ago loses nothing.
  *
  * @param {Object} project - With `members` and `owner`.
  * @param {Array<{type: string, id?: string|null}>} shares - The shares of the app's dialog.
  * @param {{user?: boolean, group?: boolean, everyone?: boolean}} [allowed] - The audiences
  *   projects may be shared with (`GET /api/projects/share-targets`).
- * @returns {{members: Array<Object>, added: Array<Object>, skipped: Array<Object>}}
+ * @returns {{added: Array<Object>, skipped: Array<Object>}}
  *
  * @example
- * projectMembersWithAppShares(
+ * projectMembersToAdd(
  *   { members: [], owner: { id: 'anna' } },
  *   [{ type: 'user', id: 'ben', permission: 'edit' }]
  * ).added; // → [{ type: 'user', id: 'ben', role: 'user' }]
  */
-export function projectMembersWithAppShares(project, shares, allowed = {}) {
-  const members = (Array.isArray(project?.members) ? project.members : []).map(member => ({
-    type: member.type,
-    ...(member.type === 'everyone' ? {} : { id: member.id }),
-    role: member.role === 'editor' ? 'editor' : 'user'
-  }));
-  const present = new Set(members.map(keyOf));
+export function projectMembersToAdd(project, shares, allowed = {}) {
+  const present = new Set((Array.isArray(project?.members) ? project.members : []).map(keyOf));
   const ownerId = project?.owner?.id || null;
+  const isOwner = share => share.type === 'user' && Boolean(ownerId) && share.id === ownerId;
   const added = [];
   const skipped = [];
   for (const share of Array.isArray(shares) ? shares : []) {
-    if (!share?.type) continue;
-    if (share.type === 'user' && ownerId && share.id === ownerId) continue;
-    const key = keyOf(share);
-    if (present.has(key)) continue;
-    if (allowed[share.type] === false) {
-      skipped.push({ type: share.type, ...(share.type === 'everyone' ? {} : { id: share.id }) });
-      continue;
-    }
-    present.add(key);
-    const member = {
-      type: share.type,
-      ...(share.type === 'everyone' ? {} : { id: share.id }),
-      role: 'user'
-    };
-    members.push(member);
-    added.push(member);
+    if (!share?.type || isOwner(share) || present.has(keyOf(share))) continue;
+    present.add(keyOf(share));
+    if (allowed[share.type] === false) skipped.push({ type: share.type });
+    else added.push(memberOf(share));
   }
-  return { members, added, skipped };
+  return { added, skipped };
 }

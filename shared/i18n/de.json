@@ -14512,8 +14512,9 @@
         "adds_other": "Fügt {{count}} Personen oder Gruppen aus der Liste oben hinzu.",
         "upToDate": "Bereits mit allen oben geteilt.",
         "noEveryone": "Projekte können in dieser Installation nicht mit allen angemeldeten Benutzern geteilt werden; fügen Sie stattdessen Personen oder Gruppen hinzu.",
-        "failed": "Nichts wurde gespeichert: „{{name}}“ konnte nicht geteilt werden. {{reason}} Entfernen Sie den Haken, um nur die App zu teilen.",
+        "failed": "Die Freigabe der App wurde nicht gespeichert: „{{name}}“ konnte nicht geteilt werden. {{reason}} Zuvor geteilte Projekte bleiben geteilt. Entfernen Sie den Haken, um nur die App zu teilen.",
         "blocked": {
+          "unavailable": "Es konnte nicht geprüft werden, mit wem „{{name}}“ geteilt werden darf; es wird daher nicht von hier aus geteilt. Versuchen Sie es später erneut oder teilen Sie es im Projekt.",
           "missing": "Sie können eines der Projekte dieser App nicht öffnen und es daher nicht teilen.",
           "company": "„{{name}}“ ist ein Unternehmensprojekt. Wer es nutzen darf, entscheiden Administratoren.",
           "collection": "„{{name}}“ ist eine iFinder Smart Collection. Teilen Sie sie in iFinder.",

@@ -159,7 +159,11 @@ export function userAppSettings(platformConfig) {
       upload: readBoolean(capabilities.upload, defaults.capabilities.upload),
       webSearch: readBoolean(capabilities.webSearch, defaults.capabilities.webSearch),
       skills: readBoolean(capabilities.skills, defaults.capabilities.skills),
-      projects: readBoolean(capabilities.projects, defaults.capabilities.projects),
+      // On unless switched off; a value that is not a boolean never switches it on.
+      projects:
+        capabilities.projects === undefined
+          ? defaults.capabilities.projects
+          : capabilities.projects === true,
       integrations: readInstallations(capabilities.integrations),
       webSearchLimits: {
         maxPageReads: Math.min(

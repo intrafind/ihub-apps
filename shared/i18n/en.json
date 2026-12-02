@@ -14513,8 +14513,9 @@
         "adds_other": "Adds {{count}} people or groups from the list above.",
         "upToDate": "Already shared with everyone above.",
         "noEveryone": "Projects cannot be shared with everyone signed in on this installation; add people or groups instead.",
-        "failed": "Nothing was saved: \"{{name}}\" could not be shared. {{reason}} Untick it to share only the app.",
+        "failed": "The sharing of the app was not saved: \"{{name}}\" could not be shared. {{reason}} Projects shared before it stay shared. Untick it to share only the app.",
         "blocked": {
+          "unavailable": "It could not be checked who \"{{name}}\" may be shared with, so it is not shared from here. Try again later or share it from the project.",
           "missing": "You cannot open one of the projects of this app, so you cannot share it.",
           "company": "\"{{name}}\" is a company project. Administrators decide who may use it.",
           "collection": "\"{{name}}\" is an iFinder smart collection. Share it in iFinder.",
