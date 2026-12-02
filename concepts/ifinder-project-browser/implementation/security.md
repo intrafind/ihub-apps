@@ -84,7 +84,7 @@ All file references are relative to the repository root. `server/…` paths are 
 | T24 | R | **Audit with content**: the add audit names the item (title or query) | O, A | `projectRoutes.js:780`, `routes/admin/projects.js:732` | H | M |
 | T25 | I | **Upstream error bodies to the client**: a non-`ServiceError` 500 shows its message when it passes `publicMessage` (≤ 200 chars, no URL/path) | U | `iFinderService.js:319` (`…failed with status N: <body>`), `:1547-1563`; `server/utils/errorResponse.js:142-148,258-262`; files route keeps 4xx messages: `server/routes/integrations/files.js:116-124` | M | L–M |
 | T26 | T | **CSRF** on the new POST routes | W | Cookie `SameSite=lax`: `server/utils/cookieSettings.js:75-79`; JSON-only body parser: `server/middleware/setup.js:471`. CORS `*` + credentials echoes any origin: `setup.js:353-366` | L | M |
-| T27 | I | **Selection in `sessionStorage`** survives a user switch in the same tab; logout clears a fixed key list only | U | `client/src/shared/contexts/AuthContext.jsx:635-646` | L | L–M |
+| T27 | I | **Selection in `sessionStorage`** survives a user switch in the same tab without logout; logout itself clears all of `sessionStorage` (`clearSessionStorageKeepingEmbed`) | U | `client/src/shared/contexts/AuthContext.jsx:622` | L | L |
 | T28 | I | **Profile filter escape**: does a raw `q` (`*) OR (*`) or `sSearchTerm` widen the profile's own filter? | U | Unknown: iFinder side | ? | H if yes |
 
 ### 1.4 SSRF and the SSL whitelist
@@ -183,7 +183,7 @@ Slice numbers are the README's (§6).
 | --- | --- | --- | --- |
 | C33 **[GA]** | "Open in iFinder" only for `^https?://`, `rel="noopener noreferrer"`, through `openExternalUrl` | as `ProjectItemDocumentActions.jsx:85-93` | `javascript:` / `data:` deep link → no link |
 | C34 | Preview through `DocumentPreviewModal` (blob fetch, pdf.js, text viewer); never `<iframe src>` of the content URL | `client/src/features/documentPreview/components/DocumentPreviewModal.jsx` | e2e: HTML document preview shows text or "no preview" |
-| C35 | Selection in `sessionStorage`: key includes user id and project id; ids + titles only (no snippets); wrapped in try/catch; cleared on logout (add the prefix to the cleanup) | `useSelection`; `AuthContext.jsx:635-646` | Logout → key gone; other user in same tab → empty selection |
+| C35 | Selection in `sessionStorage`: key includes user id and project id; ids + titles only (no snippets); wrapped in try/catch; cleared on logout by the existing full `sessionStorage` clear (`AuthContext.jsx:622`) | `useSelection` | Logout → key gone; other user in same tab → empty selection |
 | C36 | No query text in client error reporting / analytics, if any | client telemetry | grep test |
 
 ### Slice 7: Saved search with filters

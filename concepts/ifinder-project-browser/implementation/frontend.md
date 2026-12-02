@@ -177,16 +177,16 @@ backend's route tests read the same files (backend adds them to `tests/contract/
 - **API**: `has, toggle(hit, profile), addMany(hits) → {added, refusedForRoom}`, `remove(id)`, `clear() → token`,
   `undoClear(token)`, `entries`, `count`, `profiles` (distinct), `restoreOffer`, `acceptRestore()`, `dismissRestore()`.
 - **Room**: `toggle`/`addMany` refuse beyond `destination.room.remaining` (rows disabled with text, UX 4.10).
-- **Storage key**: `ihub.ifinderBrowser.selection.v1.<destination.key>`; `destination.key` = `project:<id>`
+- **Storage key**: `ihub.ifinderBrowser.selection.v1.<userId>.<destination.key>` (plan decision 10); `destination.key` = `project:<id>`
   (admin: `adminProject:<id>`). Value `{ v:1, userId, savedAt, entries:[…] }`.
 - **Caps**: ≤ `SELECTION_CAP` (200, the batch cap) entries; `path` trimmed to 3 segments; serialized size
   ≤ 64 KB, else write is skipped (the browser still works). Every access in `try/catch` (pattern of
   `conversationState.js:717-763`).
 - **Restore**: on open, a stored value of the same `userId` and younger than 8 h becomes `restoreOffer`
   ("Restore your 12 selected documents?"), never auto-applied. Entries whose profile is not in the current
-  listing are dropped with a count notice. Cleared on successful add, on "Discard", on logout (the key prefix
-  `ihub.ifinderBrowser.` joins the storage cleanup in `AuthContext.jsx:635-646`), and on `authTokenExpired` of
-  another user (userId mismatch). The key carries the user id (plan decision 10).
+  listing are dropped with a count notice. Cleared on successful add, on "Discard", on logout (already covered:
+  logout clears all of `sessionStorage` through `clearSessionStorageKeepingEmbed`, `AuthContext.jsx:622`; a test
+  asserts the key is gone after logout), and on `authTokenExpired` of another user (userId mismatch).
 - **Profile switch**: selection untouched (D4 of UX). **Destination change**: separate key.
 
 ### 1.6 `useIFinderProfileConfig` / `useIFinderFacetValues`
