@@ -268,7 +268,7 @@ Naming: server `server/tests/<area>.test.js`, client `tests/unit/client/<area>.t
   signed off by the product owner. Two pilots, three profiles each, one of them with a hierarchical facet.
 
 **Manual fallback** (no internal API access): two testers, side by side, the full 30-query corpus with the same pass mark, screenshot
-pairs of hit list, count and facets into a checklist template `concepts/ifinder-project-browser/implementation/parity-checklist.md` (to be created when the pilot is set).
+pairs of hit list, count and facets into a checklist; the empty template may live in the repository, but filled checklists and screenshots stay at the pilot customer (they show titles and metadata) and only the verdict per query hash is shared; nothing from a pilot is committed.
 
 **In CI** (E3 of §11.7): the stand-in cannot prove parity; it proves that iHub sends the same request
 semantics the recordings show (golden of the request log) and maps the recorded answer correctly.

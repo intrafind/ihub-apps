@@ -109,7 +109,7 @@ Each is reversible; the slice that carries it says so in its PR.
 7. **Reading length ships as definition release 1.3.0** with no definition migration ("unset = default"), so a later default change reaches existing installations. Stored `ref.maxLength` and the tool's `maxLength` are clamped to it.
 8. **Token estimates use `shared/tokenEstimator.js`**, not characters ÷ 4, so the planner and the cut agree.
 9. **The batch takes `ifinder-document` only**; validation is all-or-nothing, quota is partial (`skipped: QUOTA_FILES`), a full project answers 413.
-10. **The selection lives in `sessionStorage`** (key `ihub.ifinderBrowser.selection.v1.<userId>.<destination>`, ≤ 200 entries, ≤ 64 KB, 8 hours, ids and titles only, cleared on logout), and is only *offered* for restore.
+10. **The selection lives in `sessionStorage`** (key `ihub.ifinderBrowser.selection.v1.<userId>.<destination>`, ≤ 200 entries, ≤ 64 KB, 8 hours, **document ids and profiles only, no titles**, cleared on logout and when another user signs in), and is only *offered* for restore. Accepting the offer calls E3 with `documentIds` as the current user; ids that do not come back are dropped with a count ("2 documents are no longer available") and never shown by title.
 11. **No virtual scrolling**; "Load 20 more" is capped at 1,000 hits (`offset + limit ≤ 1000`, `truncated: true`).
 12. **The S6 browser core merges unwired** (tests only) and the tab swap lands in one later PR, because D-1 allows no flag.
 13. **The date facet has presets without counts in v1** (the public API's facets are terms only).
@@ -161,7 +161,8 @@ filters: ≤ 20 entries, serialized ≤ 8 KiB
 sort: 'relevance' | '-modificationDate' | 'modificationDate'
 
 E3 body: { profileId?, q (0..1000, empty = browse newest first), filters?, sort?, limit? (default 20, capped 50),
-           cursor? (≤ 200), facets? (boolean, default true, ignored with a cursor), projectId?, lang? }
+           cursor? (≤ 200), facets? (boolean, default true, ignored with a cursor), projectId?, lang?,
+           documentIds? (≤ 200, strict id rule; restores a stored selection: returns only the ids the caller can open now) }
 E4 body: { profileId, q?, filters?, prefix? (≤ 100, terms only), node? (tree only), limit? (default 100, cap 1000), lang? }
 E5 body: { items: [{ kind: 'ifinder-document', ref: { documentId, searchProfile? } }] }   // 1..200; name set by the server
 ```
@@ -265,7 +266,7 @@ raw strings:
 
 Field names come only from the profile's facet list and match `^[A-Za-z_][A-Za-z0-9_.]{0,99}$`. Internal-API
 parameters are built with `URLSearchParams` only; `sName` / `hierarchicalFacets` come from the profile config;
-`profileId` is the server's Base64 of a validated id. Values containing `|`, `[`, `]` or U+001F are refused on
+`profileId` is the server's Base64 of a validated id. Values containing `|`, `[`, `]`, `*`, `?` or U+001F are refused on
 E4 until T1 gives an escaping contract. Each omission rule is a named function referencing its fixture, so
 one PR flips it when a recording shows the syntax.
 
@@ -428,7 +429,7 @@ naming its signal (CLAUDE.md "Observability").
 - **Acceptance:**
   - Given the recorded root and node responses, when E4 is called with `node: []` and `node: ["Wiki", "PSO"]`, then the direct children with counts are returned, and the request URL carries `sPath` joined by U+001F and the Base64 profile id.
   - Given an unreadable shape, then 502 `IFINDER_FACET_UNAVAILABLE` (`unreadable`), and E1 reports `capabilities.tree: false` for 10 minutes.
-  - Given a date filter active, then `filtered: false`; given a level containing `|`, then 400 `UNSUPPORTED_CHARACTERS` on E4 only.
+  - Given a date filter active, then `filtered: false`; given a value or level containing `|`, `[`, `]`, `*` or `?`, then 400 `UNSUPPORTED_CHARACTERS` on E4 only (golden URL cases for each).
   - Given a whitelisted and a non-whitelisted host, then the SSL whitelist applies as for E3.
 - **Tests:** `iFinderFacetEntries.test.js` (parser over every recording; URL golden; property test: no input yields more `sFilterN` parameters than filters).
 - **Security:** C23–C27 (C23–C25 GA gates).
@@ -464,6 +465,8 @@ naming its signal (CLAUDE.md "Observability").
   - Given a hit with `inProject`, then its option is `aria-disabled`, checked and labelled "In project" in text.
   - Given 2 active filters, when the profile changes, then the query and the selection stay, the filters are cleared and the user is told, with "Switch back".
   - Given each error code of 4.4, then the mapped notice renders, with the request id for 5xx (table-driven).
+  - Given a selection saved while document D was readable, when access to D is revoked and the selection is restored more than 60 seconds later, then D's title is not shown and D is counted as no longer available; `sessionStorage` never holds a title.
+  - Given user A's stored selection, when user B signs in in the same tab, then A's keys are removed.
   - Given a snippet segment containing `<img onerror>`, then it renders as text; no `dangerouslySetInnerHTML` in the feature folder (grep test).
 - **Tests:** `tests/unit/client/ifinder-browser-*.test.jsx` (search hook with fake timers and deferred mocks; selection storage including blocked storage; roving listbox keys; facet panel; states table; i18n keys present in en and de); `add-item-dialog-tabs.test.jsx`; `document-preview-escape.test.jsx`.
 - **Done when:** lazy chunk ≤ 45 KB gzip, no new dependency; dark mode on every surface; a manual VoiceOver/NVDA check of the listbox inside `aria-modal`.
@@ -528,7 +531,7 @@ naming its signal (CLAUDE.md "Observability").
 
 #### S11 Release readiness (M, done before the pilot)
 
-- Recordings per supported iFinder version (T3) with `scripts/ifinder-record.mjs` and the anonymiser `scripts/ifinder-anonymise.mjs`; strict contract test and shape snapshot; stand-in extension (6.2).
+- Recordings per supported iFinder version (T3) with `scripts/ifinder-record.mjs` and the anonymiser `scripts/ifinder-anonymise.mjs`; strict contract test and shape snapshot; stand-in extension (6.2). Required before the pilot: `getconfiguration` and search; the `getfacetentries` recording is not (without it the Folder facet stays hidden, 5.3).
 - Parity harness `scripts/ifinder-parity.mjs` and the manual checklist (6.4).
 - New e2e PR job for the iFinder browser specs; nightly smoke against the stand-in.
 - Load scenario `tests/load/scenarios/ifinderBrowse.mjs` (6.7).
@@ -604,7 +607,8 @@ for e-mail addresses and JWT subjects at info and above.
 - **Pass:** at each of two pilots, ≥ 28 of 30 exact and ≥ 9 of 10 per profile, every difference explained and
   signed off by the product owner. A systematic difference (K11) goes to O4.
 - **Fallback:** two testers run the same 30 queries side by side with a screenshot checklist; the same pass mark
-  applies.
+  applies. Screenshots and the filled checklist stay at the pilot customer, like the corpus; only the verdict per
+  query hash is shared, and nothing from a pilot is committed to the repository.
 - **In CI:** the stand-in cannot prove parity; it proves that iHub sends the recorded request semantics and maps
   the recorded answer correctly.
 
@@ -688,7 +692,7 @@ labels exist).
 
 ### 7.4 Go/no-go for GA
 
-1. All slices done; S9a and S9b verified in a shared project with a member lacking rights.
+1. All slices done, except that S4b may ship with the Folder facet hidden when no `getfacetentries` recording exists (5.3); S9a and S9b verified in a shared project with a member lacking rights.
 2. Parity at both pilots: ≥ 28 of 30 (3 profiles × 10 queries) and ≥ 9 of 10 per profile, differences explained and signed off (or O3 answered "parity not required").
 3. p95 search ≤ 1.5 s and errors ≤ 2 % over the last two pilot weeks; load profile at 50 users passed.
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.
@@ -762,7 +766,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | **Resource exhaustion**: facet fan-out, deep paging, batch of 200, 403 storms | No limits on the picker | Per-user limiter, caps, facets on page 1, 1,000-hit ceiling, negative cache, bounded existence check (S2–S5) |
 | **CSRF and cross-origin reads** on the new routes | `authToken` is `SameSite=lax` (`utils/cookieSettings.js:75-79`) and bodies are JSON only (`middleware/setup.js:471`); but a CORS `*` with credentials echoes any origin (`setup.js:353-366`), so a same-site sibling origin can send a credentialed JSON request and read the answer | The `ifinderGate` refuses a request whose `Origin` is present and neither the iHub origin (`isSameOriginRequest`, as `jwtAuth.js` uses for the embed cookie) nor in the configured CORS allow-list with an explicit host (S2), and the batch-add routes E5 and E6 use the same middleware (S5); tests on E1–E6: a credentialed cross-origin JSON request from an unlisted origin is refused, a form-encoded POST is refused, a same-origin request passes; support checks whether any customer runs CORS `*` with credentials (security Q-S7) |
 | **Explore** (v1.1): another user's chat or a shared view reaching recorded filters | Not built | Owner only with `nonOwner === false`; `explorable` and filters stored outside the transcript (K18) |
-| **Selection in `sessionStorage`** on a shared computer | Not built | Keyed by user, ids and titles only, 8-hour expiry, cleared on logout (S6b) |
+| **Selection in `sessionStorage`** on a shared computer | Not built | Keyed by user, document ids and profiles only (no titles), 8-hour expiry, cleared on logout and on a change of user; titles are fetched again as the current user on restore, so a document opened no longer is never named (S6b) |
 
 ### 8.2 GA-gating controls by slice
 

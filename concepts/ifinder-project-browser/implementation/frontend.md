@@ -171,7 +171,7 @@ backend's route tests read the same files (backend adds them to `tests/contract/
 
 ### 1.5 `useSelection` (sessionStorage per destination)
 
-- **Model**: `Map<documentId, Entry>`; `Entry = { documentId, profile, profileName, title, fileType, sizeBytes?, path?, restricted? }`.
+- **Model**: `Map<documentId, Entry>`; `Entry = { documentId, profile, profileName, title, fileType, sizeBytes?, path?, restricted? }` in memory; **only `{ documentId, profile }` is written to `sessionStorage`** (plan decision 10).
   Keyed by `documentId` only (server dedupes by id regardless of profile, Engineering §2.2): the first profile
   wins; a hit seen again under another profile shows "Other profile". Order = insertion order.
 - **API**: `has, toggle(hit, profile), addMany(hits) → {added, refusedForRoom}`, `remove(id)`, `clear() → token`,
@@ -183,7 +183,9 @@ backend's route tests read the same files (backend adds them to `tests/contract/
   ≤ 64 KB, else write is skipped (the browser still works). Every access in `try/catch` (pattern of
   `conversationState.js:717-763`).
 - **Restore**: on open, a stored value of the same `userId` and younger than 8 h becomes `restoreOffer`
-  ("Restore your 12 selected documents?"), never auto-applied. Entries whose profile is not in the current
+  ("Restore your 12 selected documents?", a count, no titles), never auto-applied. Accepting calls E3 with
+  `documentIds` as the current user; ids that do not come back are dropped with "2 documents are no longer
+  available" and are never shown by title. When a different user signs in, keys of other user ids are removed. Entries whose profile is not in the current
   listing are dropped with a count notice. Cleared on successful add, on "Discard", on logout (already covered:
   logout clears all of `sessionStorage` through `clearSessionStorageKeepingEmbed`, `AuthContext.jsx:622`; a test
   asserts the key is gone after logout), and on `authTokenExpired` of another user (userId mismatch).
@@ -614,7 +616,7 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
     selection is unchanged and "2 filters were removed … Switch back" is shown.
   - Given a snippet segment containing `<img onerror>`, then it is rendered as text.
   - Given a stored selection of the same user < 8 h old, when the browser opens, then
-    "Restore your 3 selected documents?" is offered and nothing is selected until Restore.
+    "Restore your 3 selected documents?" is offered (a count, no titles) and nothing is selected until Restore, which re-fetches the entries through E3 `documentIds` as the current user.
   - Given each code of §1.11, then the mapped notice renders (table-driven test).
 - **Tests**: Jest + RTL, `tests/unit/client/ifinder-browser-*.test.jsx` (search hook with fake timers and a
   deferred mock; selection storage incl. quota/blocked storage; roving listbox keys; facet panel; states

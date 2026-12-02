@@ -213,7 +213,7 @@ expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 | Error | Status | Code |
 | --- | --- | --- |
 | tree call unsupported, forbidden (`fi_ifinder_allow`), or response unreadable | 502 | **new** `IFINDER_FACET_UNAVAILABLE` (`details.reason ∈ unsupported, forbidden, unreadable`); the client hides the folder facet, others keep working |
-| a filter value or level the internal API cannot carry (`\|`, `[`, `]`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
+| a filter value or level the internal API cannot carry (`\|`, `[`, `]`, `*`, `?`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
 
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
@@ -345,7 +345,7 @@ several values in one filter (OR vs AND, one `sFilterN` per value or a list synt
 escaping of `|`, `[`, `]`. Rules until a recorded request/response pair answers them:
 
 - single-value terms filters → `sFilterN=<facet>|[<value>]` (`--<facet>|…` for `exclude`), N from 0;
-- values with `|`, `[`, `]` → 400 `UNSUPPORTED_CHARACTERS` for E4 only;
+- values with `|`, `[`, `]`, `*`, `?` → 400 `UNSUPPORTED_CHARACTERS` for E4 only;
 - multi-value, range and node filters → **omitted**, response `filtered: false`, counts ignore them; the client
   shows "counts without the date filter";
 - each rule is a named function with a TODO referencing the fixture file, so one PR flips it.

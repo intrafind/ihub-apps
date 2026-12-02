@@ -162,7 +162,7 @@ Slice numbers are the README's (§6).
 | # | Control | Where | Test |
 | --- | --- | --- | --- |
 | C23 **[GA]** | `facetId` path param: `isValidId`-like check **and** membership in the profile's facets; otherwise 404 | new route | `../`, `%2F`, unknown facet → 404/400 |
-| C24 **[GA]** | **Internal API parameter builder**: `URLSearchParams` only (no string concatenation); `sName`/`hierarchicalFacets` from the profile config, not the client; `sPath` levels: reject U+001F, other control chars, empty levels, > 32 levels, > 256 chars per level; `sFilterN` built from the compiled structured filters with `--` only from a server-side `exclude` flag; reject or escape `\|`, `[`, `]` per the iFinder contract (until known: reject, and accept the loss of such values in the folder facet); `sSearchTerm` from the same validated `q` | new `ifinderInternalSearch.js` | Golden URL tests for hostile levels/values; `--` at value start stays a value; property test: no input produces more `sFilterN` params than filters |
+| C24 **[GA]** | **Internal API parameter builder**: `URLSearchParams` only (no string concatenation); `sName`/`hierarchicalFacets` from the profile config, not the client; `sPath` levels: reject U+001F, other control chars, empty levels, > 32 levels, > 256 chars per level; `sFilterN` built from the compiled structured filters with `--` only from a server-side `exclude` flag; reject or escape `\|`, `[`, `]`, `*`, `?` per the iFinder contract (until known: reject, and accept the loss of such values in the folder facet); `sSearchTerm` from the same validated `q` | new `ifinderInternalSearch.js` | Golden URL tests for hostile levels/values; `--` at value start stays a value; property test: no input produces more `sFilterN` params than filters |
 | C25 **[GA]** | The call goes through `_apiRequest`/`throttledFetch` (SSL whitelist, proxy, outbound metrics), as the user; **POST if iFinder accepts it** (keeps the query out of URLs); else C5 is a hard prerequisite | `iFinderService.js:721-749` | Whitelisted and non-whitelisted host test (CLAUDE.md); private-CA test via `_test` |
 | C26 | Facet value cache (if built) keyed by user id, profile, facet and `sig` = hash of **every** result-changing parameter (`filters`, `node`, `q`, `prefix`, `limit`, `lang`); never by e-mail; ≤ 60 s | Eng. §2.5 | User B never gets A's cached values; two folder requests with different `node` get different entries |
 | C27 | Fallback on 401/403/404/5xx hides the folder facet without logging the path | new | 403 stub → `complete:false`/hidden, no path in logs |
@@ -183,7 +183,7 @@ Slice numbers are the README's (§6).
 | --- | --- | --- | --- |
 | C33 **[GA]** | "Open in iFinder" only for `^https?://`, `rel="noopener noreferrer"`, through `openExternalUrl` | as `ProjectItemDocumentActions.jsx:85-93` | `javascript:` / `data:` deep link → no link |
 | C34 | Preview through `DocumentPreviewModal` (blob fetch, pdf.js, text viewer); never `<iframe src>` of the content URL | `client/src/features/documentPreview/components/DocumentPreviewModal.jsx` | e2e: HTML document preview shows text or "no preview" |
-| C35 | Selection in `sessionStorage`: key includes user id and project id; ids + titles only (no snippets); wrapped in try/catch; cleared on logout by the existing full `sessionStorage` clear (`AuthContext.jsx:622`) | `useSelection` | Logout → key gone; other user in same tab → empty selection |
+| C35 | Selection in `sessionStorage`: key includes user id and project id; document ids and profiles only, **no titles** (titles are fetched again as the current user on restore, through E3 `documentIds`); wrapped in try/catch; cleared on logout by the existing full `sessionStorage` clear (`AuthContext.jsx:622`) and, when a different user signs in, keys of other user ids removed | `useSelection` | Logout → key gone; other user signs in in the same tab → previous user's keys gone; document revoked before restore → not named, counted as no longer available |
 | C36 | No query text in client error reporting / analytics, if any | client telemetry | grep test |
 
 ### Slice 7: Saved search with filters
@@ -306,7 +306,7 @@ Slice numbers are the README's (§6).
 | S-D2 | The existence check and server-side title (C29) are mandatory, not optional. | Stops spoofed names and fixes T12 at the same time. |
 | S-D3 | Saved-search query and filters are owner/editor-only and the default name is not the query (C44) as a GA gate. | Same harm class as titles. |
 | S-D4 | Profile probing returns 404 (C11), and a foreign `projectId` fails the whole `_search` with 404 (C17). | No oracles. |
-| S-D5 | Until Q-S1 is answered, values with `\|`, `[`, `]` or U+001F are rejected in internal-API filters and levels. | Fail closed; the folder facet may miss a few exotic names. |
+| S-D5 | Until Q-S1 is answered, values with `\|`, `[`, `]`, `*`, `?` or U+001F are rejected in internal-API filters and levels. | Fail closed; the folder facet may miss a few exotic names. |
 | S-D6 | The cursor signature binds the user id (C18). | A cursor is not shareable; cheap to add. |
 | S-D7 | The grant is checked on read as well (C2). | Withdrawing a grant must take effect without deleting items. |
 | S-D8 | No HMAC on the cursor: it carries no authority, only consistency; clamp and validate instead. | Simpler; nothing to forge that the user could not request directly. |
