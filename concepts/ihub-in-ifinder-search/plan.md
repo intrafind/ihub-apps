@@ -12,7 +12,7 @@ The idea holds, and decisions D1 to D8 mostly survive. iHub pushes metadata, iFi
 iFinder asks iHub for permissions. But four findings block delivery until they are fixed, and ten
 statements in the concept were wrong. Those statements are corrected in the README. The reviewers agree
 on the order: the "already in iFinder?" check first, then projects and their documents as one release.
-Chats come last, if at all.
+Chats are a separate feature. The requester answered most open decisions on 2026-12-02 (section 4).
 
 ## 2. Blocking findings
 
@@ -21,10 +21,10 @@ Chats come last, if at all.
 | B1 | **The content fetch is a confused deputy.** `DownloadHandlerHttp` sends the iHub credential to any host in the item id and along every redirect (`DownloadHandlerHttp.java:90-99,206`). A holder of `fa_index_write` can steal it. Without stealing anything, they can also push a copy of an iHub item id with `S-1-1-0`, and iFinder fetches and publishes the decrypted original. A `302` from an SSO proxy in front of iHub leaks it too. | Security, engineer | iFinder: an allowed-host list per access source, redirects off. iHub: item ids carry a signature, and the content endpoint serves only ids in its push ledger that are indexable now. | Step 3 |
 | B2 | **Source checks are combined with OR.** The shipped `ldap` check has no filter, so it also judges iHub documents. Any directory principal equal to an `ihub-*` token opens a document, and project ids appear in deep links. Defining any source check also replaces the built-in `allow-public` and `ldap` checks. Existing sources can lose or change results. | Security, quality | Opaque tokens `ihub-<inst>-prj-<HMAC(secret, id)>`. Reserve the `ihub-` prefix. Ship the full source-check list (`allow-public`, `ldap`, `ihub`) and test that SharePoint results stay identical. | Step 2 |
 | B3 | **The admin compliance view would leak.** `projectPermissions()` gives every full admin `canView` on all projects (`projectAccess.js:335`). Reused for the principals endpoint, every iHub admin would find every private project. | Admin, security, engineer | A separate function, owner/member/catalog/linked only, never admin, with a test that asserts it. | Step 2 |
-| B4 | **iHub's signing key can already mint `fa_index_write`.** With `authMode: ihubSigned`, iFinder maps the JWT `scope` claim to authorities with an empty prefix (`IFinderRolesJwtGrantedAuthoritiesConverter.java`). This exists today, without this feature. | Engineer, admin | Verify with the iFinder security owner. If confirmed, restrict the authorities an iHub-signed token may carry, independent of this work. | Nothing, but urgent |
+| B4 | **iHub's signing key can already mint `fa_index_write`.** With `authMode: ihubSigned`, iFinder maps the JWT `scope` claim to authorities with an empty prefix (`IFinderRolesJwtGrantedAuthoritiesConverter.java`). This exists today, without this feature. | Engineer, admin | **Confirmed and accepted on 2026-12-02:** iHub can already create admin tokens for iFinder by design. Not a new risk of this feature. | Nothing |
 
-**Gate for general availability** (product, security, quality): a removed member stops finding a
-document within 15 minutes (p95), measured at event level. Today the worst case is one day plus 15
+**Gate for general availability** (product, security, quality, still to confirm as Q3): a removed member
+stops finding a document within 15 minutes (p95), measured at event level. Today the worst case is one day plus 15
 minutes, and unbounded while iHub is unreachable (R2).
 
 ## 3. What the concept got wrong (now corrected in the README)
@@ -42,37 +42,48 @@ minutes, and unbounded while iHub is unreachable (R2).
 | C11 | Copies often keep the original | Only `upload` with `original_and_text`. | Engineer |
 | — | The reconciler repairs a rebuilt index | Not from its own hashes. It needs a verify queue and samples of iFinder (R4). | Admin, engineer, CodeRabbit |
 
-## 4. Decisions you need to take
+## 4. Decisions
 
-The reviewers took these on their own, or disagree. Each has a recommendation.
+### Taken on 2026-12-02
 
-| # | Question | Options and who wants them | Recommendation |
-|---|---|---|---|
-| Q1 | **Projects and documents in one release?** | PM: steps 2 and 3 together, step 1 first and in parallel. Admin: apps, then projects, then documents. | One release for steps 2 and 3. Apps are a "could". |
-| Q2 | **What does "Global" mean?** | D3 says `S-1-1-0` or a directory group. Admin and UX: a directory group by default. Security: a retriever-issued `ihub-<inst>-everyone` token, `S-1-1-0` only as an opt-in with a warning, because it also reaches guests, anonymous and B2B users. | The retriever-issued token. It also removes the re-push on every "everyone" toggle (C9). |
-| Q3 | **How fast must unsharing be?** | PM: 15 min p95 before GA. Quality: 5 min. Security: retriever expiry of 15 min or less, plus a 1 h maximum stale age after failed refreshes. | 15 min p95, a per-retriever expiry, a refresh call on unshare (a new iFinder endpoint), and a 1 h stale limit (R2). |
-| Q4 | **Per-project "do not index"?** | Admin, UX and security want it (plaintext in OpenSearch, works council). Not in the concept. | Add it as D9. Default: indexed. |
-| Q5 | **Snapshots of SharePoint, Drive and Nextcloud files?** | Concept: index them with an origin field. Admin: never index them. | Do not index them in the first release. D5 links most of them anyway. |
-| Q6 | **Match uploads by name and size?** | PM: no. UX: yes, with no preselected choice and Add disabled. UI mockup: yes, preselected "Upload". | No for the first release (PM). If you keep it, use the UX rule: no preselection. |
-| Q7 | **One review list per batch, or one file per step?** | UX: one list per batch. UI mockup: one per step with a bulk checkbox. | One list per batch. The mockup follows. |
-| Q8 | **"Open beside" in iFinder?** | Concept and UI: yes. UX: not possible, because `AppIHub` switches the whole view. UI asks whether iHub can even run in a third-party iframe. | Drop it for the first release. Keep "Open in iHub". |
-| Q9 | **Ctrl/Cmd+K while iFinder is down?** | UX: apps and project names stay local. UI: apps local, everything else from iFinder. | Apps and project names local. They are cheap and already in the client. |
-| Q10 | **Chats at all?** | PM: out for 12 months. UX: per-user switch and per-chat "hide". UI: own facet, never in "All". Security: never in RAG. | Out of the first year. If they come: owner token, own facet, never RAG, per-chat hide. |
-| Q11 | **Linked iFinder documents listed on the project card?** | D8 lists them. UI and security: that leaks titles to members who cannot read the source. | List only copy items. Linked ones by count. |
-| Q12 | **Push credential?** | Concept: a technical user. Engineer: iHub-signed JWT in `ihubSigned` mode, no new secret. Security: a write scope limited to `ihub-*` ids. | Technical user now, a scoped write right as an iFinder change before GA. Depends on B4. |
-| Q13 | **Should step 5 (project knowledge via iFinder) be built?** | PM: measure the BM25 rebuild cost first. Engineer: sized M. | Measure first. Build only if p95 rebuild time hurts. |
-| Q14 | **Who owns the iFinder parts after launch?** | D6 says who builds them. PM and security: a named co-owner in the Search team, and sign-off by the iFinder security owner. | Name both before step 2 starts. |
+The requester (manzke) answered these. They are recorded as D9 to D16 in the README.
+
+| # | Decision |
+|---|---|
+| Q2 | **"Global" maps to `S-1-1-0`**, iFinder's default marker for public content. Documents of projects shared with everyone pass the `allow-public` check, and turning "everyone" on or off re-pushes the project's documents (C9). |
+| Q4 | **Admins set the default index mode** and can change it per project; user projects follow the default. Optionally, indexing switches on automatically when a project passes a size or item-count limit (D9). |
+| Q6 | **No upload matching now.** Later by a hash of the file. `contentHash` cannot serve, so the index needs a hash of the original bytes (D12). |
+| Q9 | **Ctrl/Cmd+K stays local** and does not query iFinder for now (D11). Mockup S2 shows a later state. |
+| Q10 | **Chats are a separate feature** with their own concept (D13). |
+| Q13 | **Project search uses iFinder when the documents are indexed.** Local BM25 only for small projects and installations without iFinder (D10). Step 5 becomes part of the plan, no longer "measure first". |
+| — | **The Indexing API is used as it is** (D14). |
+| — | **Access tickets are regenerated on every preview load** with a fresh permission check (D15). |
+| — | **Document ACLs follow the current sharing**, also for shares that existed before indexing was turned on (D16). |
+
+### Still open
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | **Projects and documents in one release?** PM: steps 2 and 3 together. Admin: apps, then projects, then documents. | One release for steps 2 and 3. Apps are a "could". |
+| Q3 | **How fast must unsharing be?** PM: 15 min p95 before GA. Quality: 5 min. Security: retriever expiry ≤ 15 min, 1 h stale limit after failed refreshes. | 15 min p95, a per-retriever expiry, a refresh call on unshare, a 1 h stale limit (R2). |
+| Q5 | **Index snapshots of SharePoint, Drive and Nextcloud files?** Concept: yes, with an origin field. Admin: never. | Not in the first release. |
+| Q7 | **One review list per batch, or one file per step?** Only relevant once upload matching comes back (D12); picked files are matched by URL now. | One list per batch. |
+| Q8 | **"Open beside" in iFinder?** iHub already runs inside iFinder, so the frame works. The open point is UX: `AppIHub` switches the whole view instead of opening a side panel. | Keep "Open in iHub" for the first release; a side panel later. |
+| Q11 | **Linked iFinder documents on the project card.** The project document lists its items. A linked SharePoint file's title would show to every member, even those who cannot open that file. | List the files iHub holds by name; show linked ones only as a count ("+3 linked iFinder documents"). |
+| Q12 | **Push credential.** With B4 accepted, an iHub-signed token adds no new risk and needs no new secret. | iHub-signed token with the write scope, instead of a technical user's password. |
+| Q14 | **Who owns the iFinder parts after launch?** D6 says the iHub team builds them. | Name an owner and a reviewer in the Search team before step 2. |
 
 Decisions reviewers took that need no discussion, unless you object:
 
-- Projects, apps and chats carry their text inline in `content`. Only items go through the content
-  endpoint (engineer). Applied in the README.
+- Projects and apps carry their text inline in `content`. Only items go through the content endpoint
+  (engineer). Applied in the README.
 - `POST /principals/_resolve` with `{ userId, groups }`, not a `GET` with the id in the path (engineer).
 - A version in the content URL busts the 10 h preview cache (engineer).
 - A marker document `ihub-<inst>-meta` guards against a staging copy writing into production (engineer,
   admin).
 - An admin's compliance read never makes a project visible in search (quality, security).
-- Anonymous users never get iFinder hits (quality).
+- Anonymous users never get iFinder hits through the `ihub` check. Projects shared with everyone are
+  public through `S-1-1-0` (Q2).
 - Tests use unique canary strings and assert the exact set of hits. A false positive blocks the release
   (quality).
 - An admin "Test and explain" tool: why does user X see or not see document Y (admin).
@@ -101,53 +112,51 @@ The failure stories, deduplicated across the seven reviews. Each has the mitigat
 
 ## 6. Questions nobody had asked
 
-Merged and grouped by who can answer them.
+Most were answered on 2026-12-02. The answers are in place; open ones are marked **open**.
 
 **Product owner and customers**
 
-1. How many customers run both products, on which versions, with user projects on? How many user
-   projects are shared at all? (PM)
-2. What happens to projects already shared with "everyone" when indexing is turned on? (UX)
-3. Should "linked apps only" admin projects be searchable as documents? Today users reach them only
-   through apps. (PM)
-4. Do iHub documents appear in every existing search profile on day one, and who tells the users?
-   (engineer)
-5. What is the feature called for users: "search index", "iFinder search" or "global search"? (UI)
+1. How many customers run both products, on which versions, with user projects on? **Open.**
+2. What happens to projects already shared with "everyone" when indexing is turned on? **Their documents
+   get ACLs that follow the current sharing (D16).**
+3. Should "linked apps only" admin projects be searchable? **Yes, otherwise users cannot reach them.**
+4. Do iHub documents appear in every existing search profile on day one? **Yes.**
+5. What is the feature called for users? **Open.**
 
 **iFinder team**
 
-6. Does `S-1-1-0` bypass the `ihub` check, and can anonymous search profiles see such documents? (quality)
-7. Can the technical user list `cust.ihub.inst` documents, which the reconciler needs? (quality)
-8. Does `DELETE` also remove passages, embeddings, suggestions and notification snippets? (quality)
-9. Which tenant gets iHub documents? (`TenantProcessor` defaults to `public`.) (engineer)
-10. Who configures Ragtime to honor `cust.ihub.excludedFromAi`? (engineer)
-11. Can iHub run inside iFinder's iframe (`frame-ancestors`, cookies)? Who ships the iHub icon and the
-    card strings, in which release? (UI)
+6. Does `S-1-1-0` bypass the `ihub` check? **It is the default marker for public content, and "Global"
+   uses it (Q2).**
+7. Can the technical user list `cust.ihub.inst` documents? **Yes.**
+8. Does `DELETE` also remove passages and embeddings? **Yes.**
+9. Which tenant gets iHub documents? **There is no multitenancy; the default `public`.**
+10. Who configures Ragtime to honor `cust.ihub.excludedFromAi`? **Open.** The flag is iHub's existing
+    "Not for AI" setting on project items (`docs/projects.md:678-682`): the item stays for people but the
+    AI never uses it, so Ragtime must skip it too.
+11. Can iHub run inside iFinder? **Yes, it already does.**
 
 **Data protection officer and works council**
 
-12. iFinder admins with `fa_index_read` can `GET` any document, chats and private projects included,
-    permissions ignored. Acceptable? (admin)
-13. Which iFinder stores keep iHub content (search logs, UBI, Ragtime history, snapshots), and who erases
-    it there? (security, engineer)
-14. Are the iHub admin and the iFinder admin equally trusted? (security)
+12. Can iFinder admins read any document? **Only with direct OpenSearch access, which is accepted like
+    database access.**
+13. Who erases iHub content from search logs, UBI, Ragtime history and snapshots? **Open.**
+14. Are the iHub admin and the iFinder admin equally trusted? **Yes, they are the same person.**
 
 **Operations**
 
-15. How do the static secrets that iFinder sends to iHub authenticate, and how are they rotated? (admin)
-16. Will iHub's rate limiter throttle the access service during a backfill (`429` becomes `failed`)?
-    (engineer)
+15. How are the secrets that iFinder sends to iHub rotated? **Open.**
+16. Will iHub's rate limiter throttle the access service during a backfill? **Probably; it must be
+    considered** (a separate limit or an exemption for the service principal).
 
 ## 7. Revised delivery plan
 
 | Step | Scope | Exit criteria |
 |---|---|---|
-| 0. Spike | On a test system: push a few items, check C4, C6, C7, C8, the source-check replacement (B2) and S-1-1-0 behavior (question 6). | Every assumption above confirmed or corrected in the README. |
-| 1. Already in iFinder? | Match picked files by `url`. No upload matching (Q6). Ships alone; no iFinder change. | Match and accept rates measured (PM metrics). |
-| 2+3. Projects and documents (MVP) | Outbox, ledger, push worker, verify queue, reconciler, principals endpoint with opaque tokens, content endpoint with signed ids. iFinder: `ihub` retriever with expiry and stale limit, host allow-list without redirects, full source-check list, job query, result cards, refresh endpoint. Per-project opt-out. | B1 to B3 fixed. Permission test matrix green (quality review, section 1). Unshare p95 ≤ 15 min. Delete propagation verified including the preview cache. DPO sign-off. |
-| 4. Search in iHub | Ctrl/Cmd+K with local apps and project names, iFinder for the rest. | Works while iFinder is down (Q9). |
-| 5. Project knowledge | Only if measurement shows the BM25 rebuild hurts (Q13). | — |
-| 6. Chats | Only after Q10. | — |
+| 0. Spike | On a test system: push a few items, check C4, C6, C7, C8 and the source-check replacement (B2). | Every assumption confirmed or corrected in the README. |
+| 1. Already in iFinder? | Match picked files by `url`. No upload matching (D12). Ships alone; no iFinder change. | Match and accept rates measured (PM metrics). |
+| 2+3. Projects and documents (MVP) | Outbox, ledger, push worker, verify queue, reconciler, principals endpoint with opaque tokens, content endpoint with signed ids. Index mode with an admin default, per-project change and an optional size limit (D9). ACLs that follow current sharing (D16). A rate limit for the service principal. iFinder: `ihub` retriever with expiry and stale limit, host allow-list without redirects, full source-check list, job query, result cards, refresh endpoint, tickets per preview load (D15). | B1 to B3 fixed. Permission test matrix green (quality review, section 1). Unshare p95 within the Q3 target. Delete propagation verified including the preview cache. DPO sign-off. |
+| 4. Project search via iFinder | Whole-document provider for indexed projects, local BM25 as fallback (D10). | Answers with an indexed project match or beat local BM25 on the same questions. |
+| — | Ctrl/Cmd+K through iFinder: deferred (D11). Chats: a separate feature (D13). | — |
 
 Sizes from the engineer's review: step 1 M, steps 2 and 3 L plus M-L, step 4 M. The iFinder parts of
 step 2 (retriever, handler change, refresh endpoint) are the critical path, because they ride the iFinder
@@ -158,12 +167,12 @@ release train.
 | Screen | Flow | Mockup |
 |---|---|---|
 | S1 Already in iFinder? | [ux-flows.md](designs/ux-flows.md) | [s1](designs/s1-already-in-ifinder.png) |
-| S2 Ctrl/Cmd+K search | ux-flows.md | [s2](designs/s2-global-search.png) |
+| S2 Ctrl/Cmd+K search (later, D11) | ux-flows.md | [s2](designs/s2-global-search.png) |
 | S3 iFinder result cards | ux-flows.md | [s3](designs/s3-ifinder-results.png) |
 | S4 Project opened at an item | ux-flows.md | [s4](designs/s4-project-deep-link.png) |
 | S5 Admin: search index | ux-flows.md | [s5](designs/s5-admin-search-index.png) |
 | S6 Sharing note | ux-flows.md | [s6](designs/s6-sharing-note.png) |
-| S7 Chat opt-in | ux-flows.md | — (Q10) |
+| S7 Chat opt-in (separate feature, D13) | ux-flows.md | — |
 
-Where the mockups and the flows disagree (Q6, Q7, Q9, the outage state of S2), the flows win once the
-decision is taken, and the mockups follow.
+Where the mockups and the flows disagree, the decisions win: S1's name-and-size match is deferred (D12),
+and S2 shows a later state of Ctrl/Cmd+K (D11).

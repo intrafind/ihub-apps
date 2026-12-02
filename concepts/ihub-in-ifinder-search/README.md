@@ -33,7 +33,8 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 1. **Project documents.** This is where most of the value is.
 2. **Projects** as containers: name, description and the list of their documents.
 3. **Apps** (admin and personal): name, description, starter prompts. These are metadata only and cheap.
-4. **Chats**: title and transcript, visible to their owner only. This is the most frequently changing
+4. **Chats**: title and transcript, visible to their owner only. Now a separate feature (D13); the
+   notes on chats below stay for that concept. This is the most frequently changing
    content, so it is opt-in and comes last.
 
 ## 2. What exists today
@@ -71,12 +72,20 @@ Four kinds of things get indexed. They are listed by value and in delivery order
 |---|---|---|
 | D1 | **iHub pushes metadata, iFinder pulls the content.** iHub writes each document through the Indexing API with `processing.contentExtraction.status: pending` and an `accessInfo` pointing at an iHub endpoint. The document processor fetches the content through the access service. There is no `ihub` connector. | Taken 2026-12-01 |
 | D2 | **iFinder asks iHub for permissions.** Project documents carry a project token. A per-source permission check with an `ihub` retriever asks iHub which project and app tokens a user has, cached in the UserInfo index like every other retriever. | Taken 2026-12-01 |
-| D3 | **"Global" is `S-1-1-0` or a dedicated directory group**, set per installation. | Taken 2026-12-01 |
-| D4 | **Chats are visible to their owner only**, even when project members can read them in iHub. | Taken 2026-12-01 |
+| D3 | **"Global" is `S-1-1-0`**, iFinder's default marker for public content. (On 2026-12-01 a dedicated directory group was also an option; dropped on 2026-12-02.) | Taken 2026-12-01, narrowed 2026-12-02 |
+| D4 | **Chats are visible to their owner only**, even when project members can read them in iHub. Indexing chats is planned, but as a **feature of its own** with its own concept (D13). | Taken 2026-12-01 |
 | D5 | **Before a copy is made, iHub checks whether the file is already in iFinder.** This applies to uploads and to files picked through an integration. It is a feature of its own, useful without indexing. | Taken 2026-12-01 |
 | D6 | **The iHub team builds the iFinder parts too**: retriever, source check, job and handler configuration, result cards. | Taken 2026-12-01 |
 | D7 | **No passages at first.** iHub retrieves whole documents from iFinder, as its iFinder tool does today. | Taken 2026-12-01 |
 | D8 | **iFinder documents in a project are not tagged with the project.** The project document lists them in `container.entries`. | Taken 2026-12-01 |
+| D9 | **Admins set the default index mode.** Admins decide whether projects are indexed by default and can change it per project; user projects follow the default. Optionally, indexing switches on automatically once a project passes a size or item-count limit. | Taken 2026-12-02 |
+| D10 | **Project search uses iFinder when the project's documents are indexed.** The local BM25 search stays only for small projects and for installations without iFinder, as a fallback (section 9). | Taken 2026-12-02 |
+| D11 | **Ctrl/Cmd+K stays local and does not query iFinder for now.** | Taken 2026-12-02 |
+| D12 | **Matching uploads is deferred.** When it comes, it matches by a hash of the file. `contentHash` cannot be that hash, because it is computed over iFinder's extracted text, so the index needs a hash of the original bytes. | Taken 2026-12-02 |
+| D13 | **Chats are out of scope here**: a separate feature with its own concept. | Taken 2026-12-02 |
+| D14 | **The Indexing API is used as it is** (preview feature included). | Taken 2026-12-02 |
+| D15 | **Access tickets are regenerated on every preview load**, after a fresh permission check, so preview access ends together with search access. | Taken 2026-12-02 |
+| D16 | **Document ACLs follow the current sharing.** When indexing is turned on, existing shares, "everyone" included, are pushed as they are; later sharing changes update the documents' ACLs where their tokens change. | Taken 2026-12-02 |
 
 ## 4. Flow
 
@@ -235,8 +244,8 @@ carrying `S-1-1-0` passes `allow-public` without the `ihub` check. Tokens must t
 - **Sharing with everyone, or publishing, does touch documents.** The Global token sits on the documents,
   so turning "everyone" on or off re-pushes the project and all its items, and each push starts
   extraction again. Turning it off must remove the token from the documents: a retriever refresh cannot
-  take it away. (Resolving Global through the retriever as well, with a retriever-issued
-  `ihub-<inst>-everyone` token, would avoid both; plan.md, decision Q2.)
+  take it away. ("Global" is `S-1-1-0` (D3). A retriever-issued `ihub-<inst>-everyone` token would have avoided the
+  re-push; it was considered and not chosen.)
 - **Admins get no compliance tokens.** `projectPermissions()` gives full admins `canView` on every
   project. The principals endpoint uses its own function without that bypass, with a test that asserts
   it (plan.md B3).
@@ -331,17 +340,18 @@ on delete, the same gap the tier concept lists (its section 9).
 
 Nothing uses passages.
 
-**Global search in iHub.** Cmd/Ctrl+K queries iFinder with the user's JWT and a search profile limited
-to `cust.ihub.inst:<inst>`, and merges the results with today's client-side app list. iFinder enforces
-the ACLs. Anonymous iHub users keep the local app search.
+**Global search in iHub: deferred (D11).** Ctrl/Cmd+K stays local for now. A later version could query
+iFinder with the user's JWT and a search profile limited to `cust.ihub.inst:<inst>`; mockup S2 shows that
+future state.
 
-**Offloading project knowledge (D7).**
+**Project search through iFinder (D7, D10).** This is the main search path for indexed projects.
 
 - A knowledge provider searches iFinder, filtered to `cust.ihub.projectId = <id>` (plus the project's
   `ifinder-document` ids), as the user. It fetches the content of the top hits with `getContent`, as the
   iFinder tool does, and passes it on.
-- It replaces the BM25 rebuild for projects above a size threshold. Small projects stay local, where
-  loading every item is cheaper than a search.
+- It replaces the BM25 rebuild for every project whose documents are indexed. The local BM25 search
+  remains for small projects, where loading every item is cheaper than a search, and for installations
+  without iFinder.
 - **Lag:** items not yet searchable in iFinder stay on the local provider, so a fresh upload is usable in
   the very next chat.
 - **Fallback:** if iFinder is unreachable, the local provider takes over.
@@ -387,9 +397,8 @@ the ACLs. Anonymous iHub users keep the local app search.
 | 1. Already in iFinder? | The duplicate check on upload and pick (D5). Ships without indexing. | Check in the upload and picker flows, "link instead" UI | None |
 | 2. Apps and projects | Outbox, push worker, reconciler, principals endpoint, apps and project entities | As listed, plus `?item=` link | `ihub` retriever and source check, result cards |
 | 3. Project documents | Copy kinds, previews, delete propagation | Content endpoint | Cache evict on delete |
-| 4. Search in iHub | Cmd/Ctrl+K across iHub content | Search UI, profile | Search profile |
-| 5. Project knowledge via iFinder | Whole-document provider (D7) | Provider, threshold, fallback | None |
-| 6. Chats | Opt-in, owner only | Debounce, transcript rendering, privacy switches | Embedding exclusion option |
+| 4. Project search via iFinder | Whole-document provider for indexed projects (D7, D10) | Provider, size threshold, fallback | None |
+| — | Ctrl/Cmd+K through iFinder: deferred (D11). Chats: a separate feature (D13). | | |
 
 ## 13. Open questions
 
@@ -404,5 +413,6 @@ The review answered most of the original questions. The answers, and the questio
    Today's worst case is 24 h plus 15 min, and unbounded while iHub is down. See plan.md R2.
 3. **`contentHash`:** answered. FAST64 over iFinder's own text; not usable for uploads (section 5).
 4. **The HTTP handler's credential:** answered. Restrict it; blocking (section 4).
-5. **Indexing API status:** still open. The GA gaps: no partial update, no optimistic concurrency,
-   overwritten `application` and `sourceName`, `400` for numbers.
+5. **Indexing API status:** decided, it is used as it is (D14). The known gaps stay on the list for the
+   iFinder side: no partial update, no optimistic concurrency, overwritten `application` and
+   `sourceName`, `400` for numbers.
