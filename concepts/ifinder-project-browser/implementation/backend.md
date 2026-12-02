@@ -1,5 +1,7 @@
 # iFinder browser for projects: backend implementation plan
 
+> **Superseded where it differs:** this note was merged into the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md). Where they disagree, the plan wins (section 2.3); the points the review of PR #4099 found are corrected here too.
+
 **Role:** senior backend engineer (Node/Express, iHub server). **Date:** 2026-12-02. **Input:** [README](../README.md)
 (F1–F12, 3.8, 4, 5, 6, 9, 11.5), [02 Engineering](../2026-12-01%2002%20Engineering%20(Senior%20Engineer).md),
 [05 Administration](../2026-12-01%2005%20Administration%20(iHub%20Admin).md). Sibling plans: [security](security.md),
@@ -54,7 +56,7 @@ encodes the same wrong key, `server/tests/golden/surfaces/ifinderStandIn.js:146-
 | G9 | Interactive vs tool timeout: one `timeout` (30 s) for all (`ifinderConfig.js:105`); D-9 allows only one new setting | Interactive routes use `min(cfg.timeout, 10 s)` as a **code constant** `IFINDER_INTERACTIVE_TIMEOUT_MS`, combined with the client signal through `AbortSignal.any` (precedent `SmartCollectionsService.js:174`) |
 | G10 | Labels "decided by the server" need the request language | `lang` query param / `Accept-Language` (`sanitizeLanguageCode`, `pathSecurity.js:172`); labels from iFinder `translations` → `shared/i18n` `ifinder.facets.<field>` → field id without `.keyword` |
 | G11 | Date facet: the public API is terms-only | v1 date facet = fixed presets without counts (`7d`, `30d`, `12m`, custom range); counts are a later change |
-| G12 | Existence/title check on batch add (Eng 2.3 step 2) costs one search per 50 ids with an `_id:(…)` length limit nobody knows | Not in v1: name = client-sent title, capped 300; slice 9 decides what each viewer sees anyway |
+| G12 | Existence/title check on batch add (Eng 2.3 step 2) costs one search per 50 ids with an `_id:(…)` length limit nobody knows | **Resolved in the plan (section 2.3): mandatory.** One `_id:(…)` search as the adder per ≤ 50 ids, ids checked by the strict id rule first; the item name is iFinder's title; ids iFinder does not return are `skipped: NOT_FOUND`; a client-sent name is ignored |
 | G13 | Old routes `/api/projects/pickers/ifinder/{profiles,search,metadata}` | Removed in the PR that switches the client (slice 6). No shim (D-1, D-10); contract file updated |
 | G14 | `files.js` preview fetch has no `dependency: 'ifinder'` and no timeout (`connectors/ifinder/files.js:84`) | Fix in slice 1b (one line each); preview is part of the browser |
 
@@ -110,7 +112,7 @@ leave the server.
 selected }], hasMore }`.
 
 **Cursor:** opaque `base64url(JSON.stringify({ v: 1, o: <offset>, h: <first 16 hex of sha256(canonical
-{ profileId, q, filters, sort })> }))`, ≤ 200 chars. Decoded, `v === 1`, integer `o ≥ 0`, `h` equal to the
+{ profileId, q, filters, sort, userId })> }))`, ≤ 200 chars. Decoded, `v === 1`, integer `o ≥ 0`, `h` equal to the
 request's hash, else `400 INVALID_CURSOR` (`apiErrors.js:46`). `o + limit ≤ 1000`; past that `nextCursor:
 null, truncated: true`. The hash binds the cursor to its search; no secret in it, nothing reversible.
 
@@ -211,12 +213,12 @@ expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 | Error | Status | Code |
 | --- | --- | --- |
 | tree call unsupported, forbidden (`fi_ifinder_allow`), or response unreadable | 502 | **new** `IFINDER_FACET_UNAVAILABLE` (`details.reason ∈ unsupported, forbidden, unreadable`); the client hides the folder facet, others keep working |
-| a filter value or level the internal API cannot carry (`|`, `[`, `]`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
+| a filter value or level the internal API cannot carry (`\|`, `[`, `]`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
 
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
-Body: `{ "items": [ { "kind": "ifinder-document", "ref": { "documentId": "…", "searchProfile": "contracts" },
-"name": "Rahmenvertrag_Hosting_2024.pdf" } ] }`, 1–200 entries (`ifinderAddItemsSchema`, `projectSchema.js:464-468`,
+Body: `{ "items": [ { "kind": "ifinder-document", "ref": { "documentId": "…", "searchProfile": "contracts" } } ] }`
+(no `name`: the server sets it from iFinder; a sent `name` is ignored), 1–200 entries (`ifinderAddItemsSchema`, `projectSchema.js:464-468`,
 reused), each `addItemSchema`. v1 accepts **`ifinder-document` only**, as the tier does; any other kind →
 `KIND_NOT_ALLOWED` in `errors[]` (a saved search is one item, added with the single-item body). The route branches
 on `Array.isArray(req.body?.items)` after `forIFinderProject` (`projectRoutes.js:760`) and before multipart.
@@ -226,6 +228,8 @@ on `Array.isArray(req.body?.items)` after `forIFinderProject` (`projectRoutes.js
    (`/items/3/ref/documentId`), nothing written.
 2. `prepare` per **distinct** `(kind, searchProfile)` (scope cache), plus the grant check (G8). A profile
    refused → that entry is `skipped` with `INTEGRATION_SCOPE_NOT_ALLOWED`, not the whole batch.
+2a. **Existence check as the adder** (before the lock): one `_id:(…)` search per ≤ 50 ids, `return_fields=id,title`;
+   the item name is iFinder's title; an id not returned → `skipped: NOT_FOUND`.
 3. **One** `repository.mutate`: dedupe by `(kind, documentId)` within the batch and against stored items
    (ignoring profile); fill up to `maxFiles` by `itemQuotaWeight` (G7); rest `skipped: QUOTA_FILES`.
 4. One audit entry: `Linked 37 iFinder documents to project "<name>"` (count and kind, no titles, no query).
@@ -588,7 +592,7 @@ Backend: none beyond 4b.
 
 ### Slice 9b: per-viewer item redaction (M; after 9a)
 
-- **Scope:** probe on project/items load: one iFinder search per ≤ 50 `ifinder-document` ids with query `_id:("a" OR …)` (the `_id:` query form is already used, `iFinderService.js:321`), `return_fields=id`, as the viewer; cache per `(userId, projectId, itemsHash)` 5 min; `serializeItem(item, project, settings, { access })` redacts `name`, `title`, `description`, `ref`, `provenance.source` to "A document you cannot open"; on probe failure `access: 'unknown'` (fail closed, Q-B2).
+- **Scope:** probe on project/items load: one iFinder search per ≤ 50 `ifinder-document` ids with query `_id:("a" OR …)` (the `_id:` query form is already used, `iFinderService.js:321`), `return_fields=id`, as the viewer; cache per `(userId, projectId, itemsHash)` **≤ 60 s**; reads of cached iFinder text check the reader's probe first (plan S9b); `serializeItem(item, project, settings, { access })` redacts `name`, `title`, `description`, `ref`, `provenance.source` to "A document you cannot open"; on probe failure `access: 'unknown'` (fail closed, Q-B2).
 - **Files:** `server/services/projects/projectView.js:61-95`, new `server/services/projects/ifinderAccessProbe.js`, `server/routes/projectRoutes.js` (GET project, GET items), `server/services/knowledge/types.js:45-70`.
 - **AC:** Given D readable by owner, not by M, then M's `GET /items` shows D redacted, the owner's does not; an owner who lost access sees it redacted too.
 - **Tests:** `server/tests/projects-ifinder-access-probe.test.js`. **Telemetry:** span `retrieval ifinder` op `access_probe` (add to closed set).
@@ -661,7 +665,7 @@ Parallel lanes after 1b: {2→3b→4}, {3a}, {5}, {9a→9b}, {10}. The client (6
 | One new error code (`IFINDER_FACET_UNAVAILABLE`); validation detail via `errors[].code` | Guidelines: `VALIDATION_FAILED` + pointers | Yes |
 | Untranslatable filters are dropped from `sFilterN` with `filtered: false` | Search must keep working; honesty over guessing | Yes, per rule |
 | Date facet without counts in v1 | Public API is terms-only | Yes |
-| No existence/title check on batch add | Unknown `_id` limits; slice 9 owns what viewers see | Yes |
+| ~~No existence/title check on batch add~~ **Reversed in the plan: the check is mandatory** | Forged names must not reach other members; proves the adder can see each document | — |
 | Stored `ref.maxLength` clamped to the setting | One reading length (D-3), aligns with security C50 | Yes |
 | Token estimate via `shared/tokenEstimator.js`, not chars ÷ 4 | Planner already uses it | Yes |
 | P1 as one constant in `shared/readingLimits.js`; P2 has no backend impact | Unconfirmed; one-line change | Yes |

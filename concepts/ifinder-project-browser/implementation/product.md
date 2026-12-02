@@ -1,5 +1,7 @@
 # iFinder browser for projects: delivery plan (product)
 
+> **Superseded where it differs:** this note was merged into the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md). Where they disagree, the plan wins (section 2.3); the points the review of PR #4099 found are corrected here too.
+
 **Date:** 2026-12-02
 **Role:** Senior product manager, delivery planning
 **Input:** [README.md](../README.md) (merged concept, PR #4093), [01 Product](../2026-12-01%2001%20Product%20(Senior%20PM).md),
@@ -92,9 +94,10 @@ The README's ten slices plus G9. "Can slip" means: release 1 still fixes the thr
 **Exposure mechanism.** No feature flag (D-1). Exposure is the existing iFinder grant
 (`permissions.integrations` in `groups.json`), which slice 1 makes the picker and the item kinds
 respect. Emergency off at an installation: `platform.projects.kinds` switches the two iFinder kinds
-off (documented, no new setting). Rollback beyond that is a version downgrade; data written by the
-browser (filters on `ifinder-query`, batch-added items) stays valid in the old version because the
-new fields are optional and old code ignores them (verify in slice 5/7 tests).
+off (documented, no new setting). Rollback beyond that is a downgrade **to the S1 release**, which already accepts `filters` and
+`sort` on `ifinder-query` refs (expand-first, plan 2.3). Older servers validate refs strictly and
+**reject** those fields, so a downgrade below S1 makes saved searches with filters unreadable; the
+release note says so.
 
 | Phase | Who | Duration | What ships | Exit criteria |
 | --- | --- | --- | --- | --- |

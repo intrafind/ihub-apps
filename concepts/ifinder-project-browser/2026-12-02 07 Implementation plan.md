@@ -91,7 +91,7 @@ stop work: the defaults are the stricter choice and each is one check.
 | Redacted items | Frontend: server sends `{ redacted, count }`. Backend: the item with `access: 'denied'` and blanked fields | **The item with `access: 'denied'`**; the client groups denied rows into "N documents you cannot open". The server decides, the client renders |
 | Metric names | Product and concept: `ihub.projects.picker.*`. Backend: `ihub.ifinder.browser.*` | **`ihub.ifinder.browser.*`**: the routes live under the integration (D-10). Product's `count_bucket` and session counters are added (section 4.8) |
 | Performance gate | Product and QA: p95 search ≤ 1.5 s, overhead ≤ 150 ms. Backend: ≤ 2.0 s, overhead ≤ 100 ms | **GA gate: p95 page 1 with facets ≤ 1.5 s on a pilot index, iHub overhead ≤ 150 ms; alert at 3 s.** Backend's tighter overhead stays an engineering target |
-| Parity pass mark | Product: 30 of 30. QA: ≥ 28 of 30, every difference explained | **≥ 28 of 30 per profile, every difference explained and signed off** (index changes between calls are real) |
+| Parity pass mark | Product: 30 of 30. QA: ≥ 28 of 30, every difference explained | **Per pilot, 3 profiles × 10 queries: ≥ 28 of 30 and ≥ 9 of 10 per profile, every difference explained and signed off** (index changes between calls are real) |
 | Rollback | Product: the old version reads new data. Backend and QA: `.strict()` makes an older server reject a ref with `filters` | **Expand first:** S1a (which ships a release earlier) lets `ifinder-query` refs carry `filters` and `sort` (accepted, not yet used). Rolling back to that release is then safe |
 | Where the grant is checked | Backend: open question. Security: GA control (C2) | Read and add both check it (O5 default) |
 
@@ -314,7 +314,7 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 | **S6b** | Client: dialog groundwork, then browser core (unwired) | L (two PRs) | S6a | S1–S5 |
 | **S6c** | Client: review, add, tab swap, removal of the old pickers and routes | L | S6b, **S1b, S2, S3b, S5** | S4b, S8 |
 | **S7** | Saved search with filters (server + client) | M | S3a, S5, S6c | S8, S9 |
-| **S8** | Folder facet as a tree (client) | S/M | S4b, S6b | S7, S9 |
+| **S8** | Folder facet as a tree (client) | S/M | S6b; builds against the recorded fixtures of S4b, hidden at runtime while `capabilities.tree` is `false` | S7, S9 |
 | **S9a** | No names to the model | M | S1b | S2–S8 |
 | **S9b** | Per-viewer redaction, saved-search query visibility (server + client) | M | S9a, S6c | S7, S8 |
 | **S10** | Reading length (server + admin field) | S | S1b | S2–S9 |
@@ -322,7 +322,8 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 
 ```mermaid
 flowchart LR
-  S1a --> S1b --> S2 --> S3b --> S4a --> S4b --> S8
+  S1a --> S1b --> S2 --> S3b --> S4a --> S4b
+  S4b -.->|shows the Folder facet| S8
   S1a --> S3a --> S3b
   S1a --> S5
   S1b --> S9a --> S9b
@@ -351,8 +352,8 @@ naming its signal (CLAUDE.md "Observability").
 
 - **Scope:** no query text, upstream body, e-mail or JWT subject in logs, progress events, error messages or
   audit (K1: `iFinderService.js:215-227, 310-316, 503-508, 739-744`; `iFinderJwt.js:271-274`;
-  `IFinderHandler.js:152, 184`; `projectRoutes.js:780`; `admin/projects.js:732`); `httpFetch` logs origin and
-  path only (`httpConfig.js:805-856`); the iFinder grant on the old picker routes, on add (`linkKinds.js:89-106`)
+  `IFinderHandler.js:152, 184`; `projectRoutes.js:780`; `admin/projects.js:732`); `httpFetch` logs the host and a fixed operation label only, never the path (it can carry a document id) or the
+  query string (`httpConfig.js:805-856`); no upstream response body at any log level; the iFinder grant on the old picker routes, on add (`linkKinds.js:89-106`)
   and on read (`ItemTextService.js:308-310`, O5); the validated profile is the one searched
   (`projectItemRoutes.js:563`), and `/ifinder/metadata` and `files/:id?scope=` check the allowed profiles (K2);
   `sendProviderContent` uses `setUserFileContentType` and forces `attachment` for active types (K3); one
@@ -363,7 +364,7 @@ naming its signal (CLAUDE.md "Observability").
   - Given a pinned profile P and a request naming profile Q, when the picker searches, then iFinder receives P.
   - Given iFinder returns `text/html` with a script for a document, when its content route is opened, then the response is `attachment` with `nosniff` and a sandboxing CSP.
   - Given a sentinel query, when a search succeeds, fails with 400 and fails with 500, and a saved search misses, then no log record at any level, no progress event and no error `detail` contains the sentinel.
-  - Given a proxy and an SSL-whitelisted host, when a URL with `sSearchTerm=<sentinel>` is fetched, then no log record contains the sentinel.
+  - Given a proxy and an SSL-whitelisted host, when a URL with `sSearchTerm=<sentinel>` or a document-content URL with a sentinel document id is fetched, then no log record at any level contains the sentinel.
   - Given `getconfiguration` with `isDefault: true` on the second source, then that profile is the default.
   - Given a 1000-character id, then it is accepted; given `a"||*:*||"b`, then it is refused before any iFinder call.
 - **Tests:** `server/tests/ifinder-privacy-logs.test.js` (spy on the logger and the progress bus), `httpConfig.url-log-privacy.test.js`, `projects-ifinder-grant.test.js` (grant keys `*`, id, definition id), `ifinder-pinned-profile.test.js`, `ifinder-content-type.test.js`, `ifinder-document-id.test.js` (table of hostile ids, real ids from fixtures pass), `iFinderSearchProfiles.parse.test.js` (both keys); authz matrix entries in `tests/security/authz/resources.js`.
@@ -394,7 +395,7 @@ naming its signal (CLAUDE.md "Observability").
   - Given `If-None-Match` with the last `ETag`, then 304.
   - Given 121 calls within a minute from one user, then the 121st answers 429 `RATE_LIMITED` with `Retry-After`.
 - **Tests:** `iFinderProfileConfig.test.js` (every recording), `ifinderBrowserRoutes.profiles.test.js` (gate order, problem+json, metric labels), contract entries in `tests/contract/response-shapes.json`.
-- **Security:** C11–C13; labels from iFinder are text (rendered as text in S6).
+- **Security:** C11–C13; labels from iFinder are text (rendered as text in S6); the `Origin` check of section 8.1 (CSRF row) in `ifinderGate`.
 - **Done when:** ≥ 2 iFinder versions recorded and green in the strict contract test (S11 provides them); swagger blocks.
 
 #### S3a Filter compiler, schemas, snippet segments (S)
@@ -468,7 +469,7 @@ naming its signal (CLAUDE.md "Observability").
 
 #### S6c Review, add, tab swap, removal (L)
 
-- **Scope:** review step (`DocumentsReview`, `CollectionReview`; `SearchReview` lands in S7), `destinations/projectDestination.js` (user and admin), one lazy `ifinder` tab replacing the two old tabs, dirty guard "Discard N selected documents?", fast path Ctrl+Enter for up to 3 documents without warnings, outcome and "Retry failed", Undo banner without timeout and "New" badges, the empty-project tile "Search iFinder", smart-collection mode with the normal profile picker (removes the D-8 strip, `ProjectItemsSection.jsx:212-217`), the sharing notice in the review; removal of `IFinderDocumentPicker`, `IFinderQueryPicker` and the `ifinder-*` cases of `EditItemDialog`, and of the server routes `/api/projects/pickers/ifinder/*` (`projectItemRoutes.js:522-581`, `projectSchema.js:575-581`, contract entries); `REVIEW_SEARCH_CHOICE` (O2).
+- **Scope:** review step (`DocumentsReview`, `CollectionReview`; `SearchReview` lands in S7), `destinations/projectDestination.js` (user and admin), one lazy `ifinder` tab replacing the two old tabs, dirty guard "Discard N selected documents?", fast path Ctrl+Enter for up to 3 documents without warnings, outcome and "Retry failed", Undo banner without timeout and "New" badges, the empty-project tile "Search iFinder", smart-collection mode with the normal profile picker (removes the D-8 strip, `ProjectItemsSection.jsx:212-217`), the sharing notice in the review; removal of `IFinderDocumentPicker` and of the `ifinder-document` case of `LinkKindPicker` / `EditItemDialog` (a linked document's reference is no longer edited; rename and remove stay), `IFinderQueryPicker` stays until S7 replaces it and reads its profiles from E1, and removal of the server routes `/api/projects/pickers/ifinder/*` (`projectItemRoutes.js:522-581`, `projectSchema.js:575-581`, contract entries); `REVIEW_SEARCH_CHOICE` (O2).
 - **Acceptance:**
   - Given 12 selected from two profiles, when "Review and add (12)" is activated, then the review heading has focus, the list is grouped by profile, room reads "14 + 12 of 50" and the primary button reads "Add 12 documents".
   - Given the server adds 9 and skips 3, then the review stays open, the 9 leave the selection, an alert says "9 of 12 added. 3 could not be added.", each failed row names its reason, and "Retry failed (3)" resends only those.
@@ -483,7 +484,7 @@ naming its signal (CLAUDE.md "Observability").
 #### S7 Saved search with filters (M)
 
 - **Server:** `handlerCallOf` and `IFinderHandler.loadDocumentsByQuery` pass `filters` and `sort` through the same compiler as E3; the cache key includes filters, sort, effective length and the user id (K8); `prepare` checks the facets against the profile config when available.
-- **Client:** `SearchReview` (definition chips, "143 documents match now" and the top 5 through E3 with `limit: 5`, "uses the best [20 ▾]" 1–100, "Counts as 20 items of the project" (D-4), name from filter labels, not the query); "Keep this search" from the results header; editing a saved search opens the browser with profile, query, filters and sort restored and saves through the existing `PATCH`; `buildItemChanges` compares arrays structurally.
+- **Client:** `SearchReview` (definition chips, "143 documents match now" and the top 5 through E3 with `limit: 5`, "uses the best [20 ▾]" 1–100, "Counts as 20 items of the project" (D-4), name from filter labels, not the query); "Keep this search" from the results header; editing a saved search opens the browser with profile, query, filters and sort restored and saves through the existing `PATCH`; `buildItemChanges` compares arrays structurally; removes `IFinderQueryPicker` and the `ifinder-query` case of `LinkKindPicker`.
 - **Acceptance:**
   - Given a saved search with two filters, when read, then the iFinder request carries the same compiled filters as E3 for that state (request golden).
   - Given two items with equal query and different filters, then two cache entries.
@@ -505,12 +506,12 @@ naming its signal (CLAUDE.md "Observability").
 
 #### S9b Per-viewer redaction (M, GA gate)
 
-- **Server:** an access probe per project load (one `_id:(…)` search per ≤ 50 `ifinder-document` ids, `return_fields=id`, as the viewer; cache per user, project and items hash for 5 minutes; fail closed, O7); `serializeItem(item, …, { access })` blanks `name`, `title`, `description`, `ref` and source for `access: 'denied'`; saved-search `ref.query` and `ref.filters` only for editors and the owner (O6); the same for the admin views of user projects (`routes/admin/projects.js:578-582`).
+- **Server:** an access probe per project load (one `_id:(…)` search per ≤ 50 `ifinder-document` ids, `return_fields=id`, as the viewer; a result is cached per user, project and items hash for **at most 60 seconds**, so a revoked right shows within a minute; fail closed, O7); **reads of linked iFinder content check the same probe first**: the source cache (`IFinderHandler`, default 2 hours) serves a cached text to a reader only when that reader's probe, at most 60 seconds old, says the document is readable, otherwise the item is unavailable for that reader; `serializeItem(item, …, { access })` blanks `name`, `title`, `description`, `ref` and source for `access: 'denied'`; saved-search `ref.query` and `ref.filters` only for editors and the owner (O6); the same for the admin views of user projects (`routes/admin/projects.js:578-582`).
 - **Client:** denied rows grouped as "N documents you cannot open" with no title in the DOM; "Search profile not available to you" from a server status, "Choose another" for editors only; the share-dialog notice.
-- **Acceptance:** Given D readable by the owner but not by M, then M's item list shows D redacted and the owner's does not; an owner who lost access sees it redacted too; M never receives a saved search's query or filters. Given the probe fails, then denied for that load.
+- **Acceptance:** Given D readable by the owner but not by M, then M's item list shows D redacted and the owner's does not; an owner who lost access sees it redacted within 60 seconds; M never receives a saved search's query or filters. Given the probe fails, then denied for that load. Given D's text is in the source cache from an earlier read and the reader has since lost access, when the reader asks, then the cached text is not used and D counts as unavailable.
 - **Tests:** `projects-ifinder-access-probe.test.js`, client table test asserting the title is absent from the DOM, axe on a project with a redacted row, X4 charter.
 - **Telemetry:** retrieval span operation `access_probe`.
-- **Done when:** release note `fixes.md` "Members no longer see titles of iFinder documents they cannot open"; `docs/projects-data-protection.md` (including the 2-hour source cache window).
+- **Done when:** release note `fixes.md` "Members no longer see titles of iFinder documents they cannot open"; `docs/projects-data-protection.md` (the 60-second window after a revoked right, and that cached text is only served after the reader's own check).
 
 #### S10 Reading length (S)
 
@@ -539,7 +540,10 @@ From [product.md](implementation/product.md) section 4; the three complaints sta
 abort on disconnect for the *old* routes (moves into S3b), facet-value prefix search, further sort options,
 translations beyond en/de, the fast path, selection restore from `sessionStorage`, Undo (Remove still works),
 editing a saved search (users delete and save again), the admin project editor's entry point (admins use the
-project page), and the O1 bound if the answer is "no". Nothing in S1, S5, S8 or S9 can slip.
+project page), and the O1 bound if the answer is "no". Nothing in S1, S5 or S9 can slip. S8's code ships in
+release 1 either way; without a recorded `getfacetentries` response (S4b), the Folder facet stays hidden through
+`capabilities.tree: false` and appears with the update that adds the recording, so a missing recording never
+blocks the release.
 
 ## 6. Test and verification strategy
 
@@ -594,11 +598,12 @@ for e-mail addresses and JWT subjects at info and above.
 - **How:** `scripts/ifinder-parity.mjs` at the pilot runs the same query as the same user against iHub (E3) and
   the searchbar's internal search (request taken from a HAR, T5), A-B-A to detect index changes. Query text stays
   in a local corpus file; the report carries HMAC hashes, class and the first difference.
-- **Corpus:** 10 queries per profile across classes (keyword, phrase, IntraFind syntax, umlauts, browse without a
-  query, with filters, folder), written by the pilot's key user.
-- **Pass:** ≥ 28 of 30 exact per profile at two pilots (two profiles each, one with a hierarchical facet), every
-  difference explained and signed off by the product owner. A systematic difference (K11) goes to O4.
-- **Fallback:** two testers side by side with a screenshot checklist.
+- **Corpus:** per pilot, 3 profiles (one with a hierarchical facet) × 10 queries across classes (keyword, phrase,
+  IntraFind syntax, umlauts, browse without a query, with filters, folder) = 30, written by the pilot's key user.
+- **Pass:** at each of two pilots, ≥ 28 of 30 exact and ≥ 9 of 10 per profile, every difference explained and
+  signed off by the product owner. A systematic difference (K11) goes to O4.
+- **Fallback:** two testers run the same 30 queries side by side with a screenshot checklist; the same pass mark
+  applies.
 - **In CI:** the stand-in cannot prove parity; it proves that iHub sends the recorded request semantics and maps
   the recorded answer correctly.
 
@@ -683,7 +688,7 @@ labels exist).
 ### 7.4 Go/no-go for GA
 
 1. All slices done; S9a and S9b verified in a shared project with a member lacking rights.
-2. Parity ≥ 28 of 30 per profile at both pilots, differences explained and signed off (or O3 answered "parity not required").
+2. Parity at both pilots: ≥ 28 of 30 (3 profiles × 10 queries) and ≥ 9 of 10 per profile, differences explained and signed off (or O3 answered "parity not required").
 3. p95 search ≤ 1.5 s and errors ≤ 2 % over the last two pilot weeks; load profile at 50 users passed.
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.
 5. axe clean with no new known violations, keyboard scripts green, NVDA and VoiceOver passes without blocker.
@@ -754,7 +759,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | **Stored XSS** through the content route, snippets, labels, deep links | Present for the content route (K3) | Safe content types (S1a); segments only, no `dangerouslySetInnerHTML` (S3a, S6b); labels as text; `http(s)` deep links only (S6c) |
 | **SSRF / TLS**: base URL is admin config; every call through `httpFetch` | Correct today | New calls through `throttledFetch` → `httpFetch` with the SSL whitelist; tests with a whitelisted and a non-whitelisted host (S3b, S4b) |
 | **Resource exhaustion**: facet fan-out, deep paging, batch of 200, 403 storms | No limits on the picker | Per-user limiter, caps, facets on page 1, 1,000-hit ceiling, negative cache, bounded existence check (S2–S5) |
-| **CSRF** on the new POST routes | `authToken` is `SameSite=lax` (`utils/cookieSettings.js:75-79`) and bodies are JSON only (`middleware/setup.js:471`); a CORS `*` with credentials echoes any origin (`setup.js:353-366`) | New routes accept `application/json` only; a route test sends a form-encoded POST and expects refusal; support checks whether any customer runs CORS `*` with credentials (security Q-S7) |
+| **CSRF and cross-origin reads** on the new routes | `authToken` is `SameSite=lax` (`utils/cookieSettings.js:75-79`) and bodies are JSON only (`middleware/setup.js:471`); but a CORS `*` with credentials echoes any origin (`setup.js:353-366`), so a same-site sibling origin can send a credentialed JSON request and read the answer | The `ifinderGate` refuses a request whose `Origin` is present and neither the iHub origin (`isSameOriginRequest`, as `jwtAuth.js` uses for the embed cookie) nor in the configured CORS allow-list with an explicit host (S2); tests: a credentialed cross-origin JSON request from an unlisted origin is refused, a form-encoded POST is refused, a same-origin request passes; support checks whether any customer runs CORS `*` with credentials (security Q-S7) |
 | **Explore** (v1.1): another user's chat or a shared view reaching recorded filters | Not built | Owner only with `nonOwner === false`; `explorable` and filters stored outside the transcript (K18) |
 | **Selection in `sessionStorage`** on a shared computer | Not built | Keyed by user, ids and titles only, 8-hour expiry, cleared on logout (S6b) |
 
@@ -767,7 +772,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | S4b | C23 `facetId` membership, C24 internal-API parameter builder, C25 call through `httpFetch` |
 | S5 | C28 batch authorization, C29 server-side names, C31 audit without titles |
 | S7 | C37 stored filters recompiled, C38 profile and grant re-checked on read |
-| S9a, S9b | C43 viewer probe, C44 saved query for editors only, C45 counts to the model, C46 adder's title, C47 admin views |
+| S9a, S9b | C43 viewer probe, C44 saved query for editors only, C45 counts to the model, C46 adder's title, C47 admin views, C49 cached text only after the reader's own check |
 | S10 | C50 every length clamped |
 
 ### 8.3 Security relevance of the two unconfirmed choices

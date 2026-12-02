@@ -1,5 +1,7 @@
 # iFinder browser for projects: QA and verification plan
 
+> **Superseded where it differs:** this note was merged into the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md). Where they disagree, the plan wins (section 2.3); the points the review of PR #4099 found are corrected here too.
+
 **Date:** 2026-12-02
 **Role:** Senior QA and automation engineer (Jest, node:test, Playwright, axe, contract fixtures)
 **Input:** [README](../README.md) (§2, §3.2, §3.8, §4–§7) and the acceptance criteria of the six role documents.
@@ -245,7 +247,7 @@ Naming: server `server/tests/<area>.test.js`, client `tests/unit/client/<area>.t
 - `a document is cut at min(setting, tool maxLength, item maxLength, DOC_CONTEXT_SHARE × contextWindow × CHARS_PER_TOKEN)` (table: 8k, 32k, 128k, 1M models; C10 precedence)
 - `a cut document is marked on its item and in the answer`
 - `a project above loadAllMaxTokens is searched, not read whole` (regression: 5 × 50k chars now crosses 50,000 tokens; assert the user-visible notice)
-- Migration `V274__ifinder_reading_length.js`: adds the field with 50,000 to existing installations, idempotent, keeps a custom value; same default in `server/defaults/config/integrations.json`; `migrations-defaults-current.test.js` stays green
+- No numbered migration (plan K5): `maxDocumentChars` ships in iFinder definition release 1.3.0 in `server/defaults/integration-definitions/com.intrafind__ifinder/integration.json`; an installation at 1.2.0 is stamped 1.3.0 at start without error and reads the default when unset; a custom value is kept
 - Admin UI: field validation (min/max), en/de labels
 
 ### 2.4 Parity harness (§3.2 acceptance test)
@@ -262,10 +264,10 @@ Naming: server `server/tests/<area>.test.js`, client `tests/unit/client/<area>.t
   any swap is a fail and is explained by hand).
 - Output: `parity-report.json` and `.md` with query **hashes** (HMAC), class, verdict and the first diff;
   query text stays in the local corpus file only.
-- Pass: ≥ 28/30 exact per profile, every diff explained (e.g. index changed, known iFinder difference) and
+- Pass (plan 6.4): per pilot 3 profiles × 10 queries; ≥ 28/30 exact and ≥ 9/10 per profile, every diff explained (e.g. index changed, known iFinder difference) and
   signed off by the product owner. Two pilots, two profiles each, one of them with a hierarchical facet.
 
-**Manual fallback** (no internal API access): two testers, side by side, 10 queries per profile, screenshot
+**Manual fallback** (no internal API access): two testers, side by side, the full 30-query corpus with the same pass mark, screenshot
 pairs of hit list, count and facets into a checklist template `concepts/ifinder-project-browser/implementation/parity-checklist.md` (to be created when the pilot is set).
 
 **In CI** (E3 of §11.7): the stand-in cannot prove parity; it proves that iHub sends the same request
@@ -391,12 +393,12 @@ hit rate; report only (slice 11 decision).
 | 7 | old refs read; rollback note written |
 | 8 | ARIA tree keyboard script green; NVDA smoke |
 | 9 | three-principal redaction tests green incl. prompt context; authz matrix entries |
-| 10 | migration + defaults test green; precedence table green |
+| 10 | definition 1.3.0 stamping test green (no numbered migration, plan K5); precedence table green |
 
 ### 3.2 Release exit criteria
 
 1. All slices 1–10 done; slice 9 merged (GA gate, README §4).
-2. Parity: ≥ 28/30 per profile at two pilots, diffs explained and signed off (OQ-3).
+2. Parity: at each of two pilots ≥ 28/30 (3 profiles × 10) and ≥ 9/10 per profile, diffs explained and signed off (OQ-3).
 3. Performance budgets of §2.8 met at one pilot index; load profile `ifinder-company` passed.
 4. Privacy: canary test green; nightly log grep clean; data-protection section and release note list every
    logging change (G13); works-council material reviewed by the pilot admin.

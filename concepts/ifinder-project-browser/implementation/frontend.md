@@ -1,5 +1,7 @@
 # iFinder browser: frontend implementation plan
 
+> **Superseded where it differs:** this note was merged into the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md). Where they disagree, the plan wins (section 2.3, contracts in section 4); the points the review of PR #4099 found are corrected here too.
+
 **Date:** 2026-12-02 · **Role:** senior frontend engineer · **Input:** [README](../README.md) (§3.3–3.6, §5, §10, §11),
 [03 UX](../2026-12-01%2003%20UX%20(Senior%20UX%20Designer).md), [04 UI](../2026-12-01%2004%20UI%20(Senior%20UI%20Designer).md),
 `designs/mockups.html`, screens s2, s3, s5, s7, s9. Every code claim below was checked on `main` (file:line).
@@ -150,7 +152,7 @@ Profiles  { items:[{id,name,isDefault,description?}], defaultProfile, fixed, hin
             capabilities?: { tree: boolean } }
 ProfileConfig { id, name, facets:[{id,label,kind:'terms'|'tree'|'date',multi:boolean,expanded:boolean}],
             sortOptions:[{id,label}], defaultSort, browseSort, source:'ifinder'|'fallback', lang? }
-SearchReq { profile, q, filters:Filter[], sort, limit, cursor?, facets:'profile'|'none', projectId? }
+SearchReq { profileId?, q, filters:Filter[], sort, limit, cursor?, facets?: boolean, projectId?, lang? }   // plan 4.2
 Filter    { facet, values?: string[], node?: string[], range?: {from,to} }   // never a raw string
 SearchRes { items: Hit[], nextCursor: string|null, total: number, totalIsExact?: boolean, truncated?: boolean,
             facets?: [{id, items:[{value,label,count}], complete}], didYouMean?: string }
@@ -159,7 +161,7 @@ Hit       { documentId, title, fileName?, fileType:'pdf'|'word'|'excel'|'powerpo
             deepLink?, snippets?: [[{text, match:boolean}]], inProject?:{itemId}, restricted?: boolean,
             addable?: boolean, notAddableCode?: string }
 FacetValuesRes { items:[{value,label,count,hasChildren?}], nextCursor:null, complete:boolean }
-BatchAddRes { items, added:[{documentId,itemId}], alreadyMember:[documentId], skipped:[{documentId,code}] }
+BatchAddRes { items: Item[], added:[documentId], alreadyMember:[documentId], skipped:[{documentId,code}] }   // item ids for Undo come from `items`
 ```
 
 `fileType`, `restricted`, `addable`, labels and `didYouMean` are **server-decided** (README principle 6); the
@@ -182,8 +184,9 @@ backend's route tests read the same files (backend adds them to `tests/contract/
   `conversationState.js:717-763`).
 - **Restore**: on open, a stored value of the same `userId` and younger than 8 h becomes `restoreOffer`
   ("Restore your 12 selected documents?"), never auto-applied. Entries whose profile is not in the current
-  listing are dropped with a count notice. Cleared on successful add, on "Discard", and on `authTokenExpired`
-  of another user (userId mismatch).
+  listing are dropped with a count notice. Cleared on successful add, on "Discard", on logout (the key prefix
+  `ihub.ifinderBrowser.` joins the storage cleanup in `AuthContext.jsx:635-646`), and on `authTokenExpired` of
+  another user (userId mismatch). The key carries the user id (plan decision 10).
 - **Profile switch**: selection untouched (D4 of UX). **Destination change**: separate key.
 
 ### 1.6 `useIFinderProfileConfig` / `useIFinderFacetValues`
@@ -511,12 +514,12 @@ The `outcome.reason.*` keys are picked from `REASON_KEYS` (not literal `t()` arg
 
 | Removed | In | Slice |
 |---|---|---|
-| `IFinderDocumentPicker`, `IFinderProfileSelect`, `initialProfile`, `useInitialProfile` | `ItemPickers.jsx:385-600` | F3 |
+| `IFinderDocumentPicker`, `IFinderProfileSelect`, `initialProfile`, `useInitialProfile`, and the `ifinder-document` case of `LinkKindPicker` / `EditItemDialog` (a linked document's reference is no longer edited; rename and remove stay) | `ItemPickers.jsx:385-600, 673-690` | F3 |
 | `useIFinderProfiles` (moved to `ifinder-browser/hooks`) | `ItemPickers.jsx:362-383` | F2 (move) |
 | tabs `ifinder-document`, `ifinder-query` → one `{ id:'ifinder', kinds:['ifinder-document','ifinder-query'] }` | `projectItems.js:63-64`, `buildItemDialogTabs` | F3 |
 | `searchPickerIFinder`, `fetchPickerIFinderProfiles` (old routes) | `api/endpoints/projects.js:466-480`, `adminApi.js:961-976`, `adminProjectItemApi.js:27-28`, `ProjectItemsSection.jsx:67-68` | F3 (with backend D-10 route removal) |
 | `IFinderDocumentPicker` tests | `tests/unit/client/project-item-pickers.test.jsx:389-…` | F3 |
-| `IFinderQueryPicker` + `LinkKindPicker` cases for both kinds | `ItemPickers.jsx:602-642, 673-690` | F5 |
+| `IFinderQueryPicker` + the `ifinder-query` case of `LinkKindPicker` (until then `IFinderQueryPicker` reads its profiles from E1) | `ItemPickers.jsx:602-642, 673-690` | F5 |
 | `ProjectItemsSection` smart-collection profile strip | `ProjectItemsSection.jsx:212-217` | F3 |
 
 No compat shim (D-1, CLAUDE.md "Breaking changes"): our client is the only caller of `…/pickers/ifinder/*`.
@@ -692,8 +695,8 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
 - **Scope**: item row for a redacted entry ("1 document you cannot open", no title) in `ProjectItemsTable.jsx`,
   status text "Search profile not available to you" for items the server marks so (server-sent status code →
   `ProjectItemStatus` key map), sharing notice in the review (already in F3) and in the share dialog.
-- **AC**: Given the server sends `{ redacted: true, count: 1 }` instead of an item, then the table shows one
-  row "1 document you cannot open" with no title anywhere in the DOM. Given status `PROFILE_NOT_AVAILABLE`,
+- **AC**: Given the server sends an item with `access: 'denied'` (blanked name, title and ref, plan 2.3), then the
+  table groups such items into one row "1 document you cannot open" with no title anywhere in the DOM. Given status `PROFILE_NOT_AVAILABLE`,
   then the row says so and offers "Choose another" only to editors.
 - **Tests**: unit table rendering with redacted fixtures (assert title text absent); axe project page with a
   redacted row.
