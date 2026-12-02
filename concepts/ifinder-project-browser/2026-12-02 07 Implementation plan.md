@@ -314,7 +314,7 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 | **S6b** | Client: dialog groundwork, then browser core (unwired) | L (two PRs) | S6a | S1–S5 |
 | **S6c** | Client: review, add, tab swap, removal of the old pickers and routes | L | S6b, **S1b, S2, S3b, S5** | S4b, S8 |
 | **S7** | Saved search with filters (server + client) | M | S3a, S5, S6c | S8, S9 |
-| **S8** | Folder facet as a tree (client) | S/M | S6b; builds against the recorded fixtures of S4b, hidden at runtime while `capabilities.tree` is `false` | S7, S9 |
+| **S8** | Folder facet as a tree (client) | S/M | S6b; builds and tests against the synthetic E4 contract fixtures of S6a (`tests/fixtures/ifinder-browser/tree-*.json`), hidden at runtime while `capabilities.tree` is `false`; tests on recorded responses join when S4b lands | S7, S9 |
 | **S9a** | No names to the model | M | S1b | S2–S8 |
 | **S9b** | Per-viewer redaction, saved-search query visibility (server + client) | M | S9a, S6c | S7, S8 |
 | **S10** | Reading length (server + admin field) | S | S1b | S2–S9 |
@@ -496,7 +496,7 @@ naming its signal (CLAUDE.md "Observability").
 
 - **Scope:** `IFinderTree.jsx` (ARIA tree, children loaded once per node), kind `tree` first in the facet panel, chip "In: A › … › C" (middle-truncated, full path in the accessible name), "Counts include subfolders", newest first without a query; inside the filter sheet on phones. Node paths stay arrays; the client never joins them.
 - **Acceptance:** Given a profile with a tree facet, when a node is expanded with →, then its children load once with counts and focus moves to the first child; when Enter, then the node becomes the filter and results reload with or without a query. Given the folder call fails or the profile has no tree facet, then no Folder group renders and other facets work.
-- **Tests:** tree keyboard script (all keys), lazy load once, failure hides; e2e step with the recorded fixtures; axe with the tree expanded.
+- **Tests:** tree keyboard script (all keys), lazy load once, failure hides; e2e step with the synthetic E4 contract fixtures of S6a (a recorded-response variant is added when S4b lands, not a merge condition for S8); axe with the tree expanded.
 
 #### S9a No names to the model (M, GA gate)
 
