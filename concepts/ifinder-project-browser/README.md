@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-01
 **Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01 and 2026-12-02); only Q2 is open, and it does not block release 1.
+**Implementation plan:** [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) (2026-12-02): slices, contracts, tests, ship plan and security review, with per-role notes in [implementation/](implementation/).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -17,6 +18,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [04 UI](2026-12-01%2004%20UI%20(Senior%20UI%20Designer).md) and [designs/mockups.html](designs/mockups.html) | Senior UI designer: visual design and high-fidelity mockups |
 | [05 Administration](2026-12-01%2005%20Administration%20(iHub%20Admin).md) | iHub admin at a 3,000-user customer with a works council: settings, governance, monitoring, rollout |
 | [06 End user](2026-12-01%2006%20End%20user%20(Bid%20Manager).md) | Bid manager who builds tender projects from about 40 iFinder documents |
+| [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) | Added after the merge: backend, frontend, QA, product and security merged into slices, contracts, tests, ship plan and security review |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
@@ -185,7 +187,7 @@ GET /internal-api/v2/search
     &sPath=Wiki%1FPSO%1FInstallationen node path, levels joined by U+001F
     &profileId=<Base64 profile id>     as in getconfiguration
     &sSearchTerm=*                     or the current query
-    &sFilter0=--application.keyword|[Image]   active filters; "--" excludes
+    &sFilter0=--application.keyword|[Image]   active filters; "--" excludes, "++" includes (one is required)
     &start=0&termSort=&appLanguage=de&sSearchMode=multiword
 ```
 
@@ -225,11 +227,16 @@ Under the browser, the MVP also needs:
   with **one default for every read**: 50,000 characters, for linked project documents, saved-search hits and
   the chat tool alike (today projects read 10,000 and the chat tool 50,000, so chats do not change). How much a
   task needs depends on the use case, so there is no per-use default: the assistant can still ask for less
-  (the tool's `maxLength`), for example when a summary needs only the first 10,000 characters. One bound stays:
-  a single document never takes more than half of the model's context window (characters ÷ 4 as the token
-  estimate); a document cut there is marked as cut on its item and in the answer. Projects keep their
+  (the tool's `maxLength`), for example when a summary needs only the first 10,000 characters. Whether a
+  document goes to the model whole is decided per turn from the room left: the model's context window, minus
+  what the answer needs, minus what the request already holds. A document that does not fit is searched in
+  iFinder for the passages that match the question (the search filtered to its id), not cut to a fixed share.
+  *(Changed 2026-12-02: the earlier "at most half of the context window per document" is dropped; see the
+  implementation plan, O1 and S10.)* Projects keep their
   existing guard: above `loadAllMaxTokens` (50,000 tokens) a project is searched, not read whole. The new
-  installation field needs a config migration and the same default in `server/defaults/`.
+  installation field needs a config migration and the same default in `server/defaults/`. *(Corrected in the
+  implementation plan, K5: it is an integration installation value, so it ships as iFinder definition release
+  1.3.0 in `server/defaults/integration-definitions/`, not as a numbered config migration.)*
 
 ### v1.1
 
@@ -328,7 +335,7 @@ Merged from all six documents; the owner is who should answer.
 | Q6 | Must a tender's document set be frozen at submission? **Answered: no (D-6).** | Product owner |
 | Q7 | How many documents does a real project hold? **Answered: mostly a few; in extreme cases hundreds.** Design for a few; hundreds must still work (batch add up to 200, the nudge to keep a search). | Customer success |
 | Q8 | Do searches from iHub count against iFinder licences, and does iFinder log them? **Answered: iFinder logs them when its query-logging flag is set, which is the default.** The data-protection documentation says so; iHub adds no query logging of its own. | Sales, iFinder product management |
-| Q9 | Do users understand "These N documents" / "This search, kept up to date"? **Answered: probably not; admins do.** So the review step defaults to "These N documents" for everyone, and "Keep this search" stays available but secondary (a link, not an equal choice). | UX research |
+| Q9 | Do users understand "These N documents" / "This search, kept up to date"? **Answered: probably not; admins do.** So the review step defaults to "These N documents" for everyone, and "Keep this search" stays available but secondary (a link, not an equal choice). Confirmed by the product owner on 2026-12-02 for release 1; a wording test with the pilots decides whether it later becomes an equal choice (plan O2). | UX research |
 | Q10 | Should projects offer other profiles or another default than chat? **Answered: no. Projects use the same profiles as chat; there is no project-specific profile configuration (D-9 dropped).** | Product owner |
 | Q11 | Should a saved search be an iFinder personal profile? **Answered: not yet.** | Product owner, iFinder team |
 | Q12 | "Send to iHub project" in the iFinder searchbar? **Answered: not yet.** | Both product owners |
@@ -362,7 +369,7 @@ iFinder's access control, so it needs a security review.
 | --- | --- | --- |
 | D-1 | **Replace** the two iFinder tabs outright; no flag that brings back the old picker. | No compatibility shim. A pilot is gated with the existing iFinder grant (`permissions.integrations`), which slice 1 makes the picker respect (F6). The admin's "off = today's behaviour" is dropped. |
 | D-2 | A saved search reads **the best N of its query and filters**, with the count and "uses the best N" visible. | Ships in release 1. "Scope for the model's question" stays a later, separate decision. |
-| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; bounded by half of the model's context window; details in section 4. |
+| D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; what reaches the model is decided per turn from the room left, and a document that does not fit is answered from iFinder passages; details in section 4. |
 | D-9 / Q10 | **No project-specific iFinder settings.** Projects use the same profiles as chat. | The project settings block and admin screen 8 for projects are dropped; the only new setting is the reading length on the iFinder integration (D-3). |
 | Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. Children are loaded per level with the searchbar's `getfacetentries` call (section 3.8), so the tree is complete. |
 

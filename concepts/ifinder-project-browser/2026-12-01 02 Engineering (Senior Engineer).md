@@ -355,7 +355,9 @@ hooks/
 
 - Profile config: rides on the existing 5-minute per-user `getconfiguration` cache with single-flight.
 - Search results: no server cache (per user, ACL'd, cheap to repeat). Facet value lists: per-process
-  LRU, key `(userId, profile, facet, sig)`, 60 s, ≤ 500 entries.
+  LRU, key `(userId, profile, facet, sig)`, 60 s, ≤ 500 entries. Here `sig` is the facet-cache signature, not the
+  cursor's: a hash of every result-changing parameter (`filters`, `node`, `q`, `prefix`, `limit`, `lang`); see
+  security control C26 in `implementation/security.md`.
 - A per-user limiter on the picker routes (`createRateLimiter` + `userKeyOptions`,
   `server/middleware/rateLimiting.js:160-260`), e.g. 120 requests/min, `429 RATE_LIMITED` with
   `Retry-After` and `recordRateLimitHit`. A throttle hint caps concurrent `iFinderSearch` calls per
