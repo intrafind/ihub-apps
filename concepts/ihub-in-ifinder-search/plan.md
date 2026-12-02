@@ -170,7 +170,7 @@ Answered on 2026-12-02. The rest were set aside by the requester and are marked 
 
 | Step | Scope | Exit criteria |
 |---|---|---|
-| 0. Spike | On a test system: push a few items, check C4, C6, C7, C8 and the source-check replacement (B2). | Every assumption confirmed or corrected in the README. |
+| 0. Spike | On a test system: push a few items, check C4, C6, C7, C8 and the source-check replacement (B2). Check access tickets (D15): can a ticket be reused, and can a ticket issued before an unshare be redeemed for the first time after it? | Every assumption confirmed or corrected in the README. |
 | 1. Already in iFinder? | Match picked files by `url`. No upload matching (D12). Ships alone; no iFinder change. | Match and accept rates measured (PM metrics). |
 | 2+3. Projects and documents (MVP) | Outbox, ledger, push worker, verify queue, reconciler, principals endpoint with opaque tokens, content endpoint with signed ids. Index mode with an admin default, per-project change and an optional size limit (D9). ACLs that follow current sharing (D16). A rate limit for the service principal. iFinder: `ihub` retriever with expiry and stale limit, host allow-list without redirects, full source-check list, job query, result cards, refresh endpoint, tickets per preview load (D15). | B1 to B3 fixed. Permission test matrix green (quality review, section 1). Unshare lag measured and as short as the retriever allows (D18). Delete propagation verified including the preview cache. DPO sign-off. |
 | 4. Project search via iFinder | Whole-document provider for indexed projects, local BM25 as fallback (D10). | Answers with an indexed project match or beat local BM25 on the same questions. |
