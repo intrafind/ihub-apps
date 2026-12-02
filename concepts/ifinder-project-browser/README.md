@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. Product owner answers of 2026-12-01 and 2026-12-02 are in sections 8, 9 and 11; open items are D-4, D-5, D-6, D-8, D-10 and Q2.
+**Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01 and 2026-12-02); only Q2 is open, and it does not block release 1.
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
 
@@ -46,7 +46,7 @@ These findings change the scope. Each was confirmed in the code, most by two rol
 | F1 | `IFinderService.search` already supports filters, facets, sort, `from` paging and teasers. The picker route drops all of them. | `server/services/integrations/iFinderService.js:133-461`, `server/routes/projectItemRoutes.js:540-568` | The browser is mostly a server route and a client; no new iFinder capability is needed for search. |
 | F2 | **The profile's facets come for free.** The `getconfiguration` response iHub already fetches as the user lists each profile's `facetConfig` (standard, hierarchical, date, …) and label translations. iHub keeps only id and name. | `iFinderSearchProfiles.js:71-97`; `ifinder/webapp/service/.../searchbar/handlers/SourcesHandler.java:62-135` | "Leverage the profiles" literally: the profile decides the facets, as in the searchbar. iHub keeps no facet configuration of its own. |
 | F3 | **Latent bug:** iFinder sends `isDefault`, iHub reads `default`. It works only because iFinder lists the default profile first. | `iFinderSearchProfiles.js:88`; `MiddlewareIntegrationTest.java:82` | Fix in the first slice. |
-| F4 | **No folder API, but a folder tree exists.** `navigationTree` indexes every path prefix; iFinder's internal search has a "children of this node" facet, the public API does not. A terms-facet workaround works but can miss small folders in large trees. | `NavigationTreeProcessor.java`, `RequestBuilder.java:589-591, 915-940` | Browse works today with an honest "may be incomplete" note; ask iFinder for a public tree facet. |
+| F4 | **No folder API, but a folder tree exists.** `navigationTree` indexes every path prefix; iFinder's internal search has a "children of this node" facet, the public API does not. **Update 2026-12-02:** the searchbar's own call lists the direct children of a node (`action=getfacetentries`, see 3.8), so iHub uses that. | `NavigationTreeProcessor.java`, `RequestBuilder.java:589-591, 915-940` | The folder facet lists complete children per level; no "may be incomplete" note. |
 | F5 | **Preview already works** through `/api/integrations/ifinder/files/:id/content?format=pdf\|text` and `DocumentPreviewModal`. | `connectors/ifinder/files.js:67-107` | Reuse; no new preview backend. |
 | F6 | **The picker ignores the admin's iFinder grant.** The picker routes check only "projects on" and "signed in"; the cloud picker next to them checks `permissions.integrations`. A user not granted iFinder in chat can still search it through a project. | `projectItemRoutes.js:509, 527-568` vs `:676-684` | A pilot group cannot be enforced. Fix before rollout. |
 | F7 | **Search terms are logged** at info level with the user id. | `iFinderService.js:215-220` | A works council blocker. Fix in the first slice, before autocomplete makes it keystroke-level. |
@@ -171,6 +171,34 @@ owner: section 9, D-5.
 | Chat answer source card → "Add to project…" (side panel, project chooser) | v1.1, the most valuable follow-up |
 | iFinder searchbar hit menu → "Add to iHub project" | Later, needs the iFinder Apps team |
 
+### 3.8 Expanding the folder tree
+
+The folder facet expands one level at a time with the call iFinder's searchbar uses (provided by the
+product owner, 2026-12-02; the same internal search API as `getconfiguration`, which iHub already relies
+on). Each click on a folder asks for that node's direct children, with their counts:
+
+```
+GET /internal-api/v2/search
+    ?action=getfacetentries
+    &sName=navigationTree              the hierarchical facet of the profile
+    &hierarchicalFacets=navigationTree
+    &sPath=Wiki%1FPSO%1FInstallationen node path, levels joined by U+001F
+    &profileId=<Base64 profile id>     as in getconfiguration
+    &sSearchTerm=*                     or the current query
+    &sFilter0=--application.keyword|[Image]   active filters; "--" excludes
+    &start=0&termSort=&appLanguage=de&sSearchMode=multiword
+```
+
+- **Server side:** `POST …/facets/navigationTree/_search` with `{ node: ["Wiki", "PSO"] }` maps to this call,
+  as the user (the same token path as `getconfiguration`), with the current query and the structured filters
+  translated to `sFilterN`. It answers `{ items: [{ value, label, count }], complete: true }`.
+- **No depth trimming or "may be incomplete" note:** the call returns the direct children, so the terms-facet
+  workaround of section 2 (F4) is not needed.
+- **Fallback:** if the call fails (older iFinder, 403 without `fi_ifinder_allow`), the folder facet is hidden
+  and the other facets still work; the user can still search.
+- **Watch:** it is an internal API, so a recorded response per supported iFinder version goes into the tests,
+  as for `getconfiguration`.
+
 ## 4. Scope and phasing
 
 ### MVP: what fixes the three complaints
@@ -213,7 +241,7 @@ used" documents; clicking a metadata value adds it as a filter; viewer-side heal
 ### Later
 
 The answer-first search app and picking from smart collections and other projects (section 11); saved searches that act as a scope (the stored query and filters narrow, the model's question ranks inside
-them; see D-2); "freeze for submission" snapshots (D-6); a public tree facet in iFinder; "Add to iHub
+them; see D-2); "freeze for submission" snapshots (D-6); "Add to iHub
 project" in the searchbar; similar documents in the preview; read-cost work (one call per document,
 iFinder-backed retrieval for large link sets).
 
@@ -282,7 +310,7 @@ strong".* The 50 failure stories of the six roles collapse into ten. L = likelih
 | 5 | **Saved searches were misunderstood.** "143 match" was read as "143 are used"; a broad search pulled in offers for other customers. | PM, UX, User, Admin | H | H | Count, "uses the best N" and the top 5 side by side before saving; filters including date; admin cap on hits. |
 | 6 | **The pilot did not gate.** Everyone found it through the project dialog; iFinder saw load nobody had sized. | Admin, Engineer | M | M | F6 fixed in slice 1; gate = the existing iFinder grant. |
 | 7 | **Too slow.** Facets plus snippets on 20 million documents took 3–6 s; clicks piled up. | All but User | M | H | Abort stale requests; facets only on page 1; keep old results visible while loading; interactive timeout shorter than the 30 s tool timeout; p95 alert; load test on a pilot-sized index. |
-| 8 | **The folder tree lied.** Small folders were missing in big SharePoint trees. | Engineer, User | H on big sources | M | "May be incomplete, search instead" when `complete: false`; public tree facet requested from iFinder (`FacetSpecTree` exists internally). |
+| 8 | **The folder tree lied.** Small folders were missing in big SharePoint trees. | Engineer, User | H on big sources | M | Use the searchbar's `getfacetentries` call, which lists the direct children of a node (3.8), instead of the terms-facet workaround. |
 | 9 | **Silent profile substitution.** A removed or missing profile made iFinder search the user's default; projects kept "working" with wrong documents. | Admin, User | M | H | Item marked "search profile no longer available, choose another"; never substitute silently; admin report before removing a profile. |
 | 10 | **Scope creep delayed everything,** or the overlay felt too heavy for adding one known document. | PM, UX | M | M–H | Hold the MVP line in section 4; fast path: query → Enter → Space → Ctrl+Enter adds 1–3 documents without the review. |
 
@@ -297,7 +325,7 @@ Merged from all six documents; the owner is who should answer.
 | Q3 | Can iFinder offer a public profile configuration and a public tree facet? **Answered: rely on what exists today: `getconfiguration` and the calls behind the iFinder tools (`search` with `filter`, `returnFacets`, `sort`, `from`; `getFacetValues`; `discover`; `getMetadata`; `getContent`). The product owner will provide the call that expands the folder tree.** | iFinder Search / Apps team |
 | Q4 | Are document ids stable across moves, renames and re-indexing? **Answered: yes. When iFinder cannot keep an id, the document is deleted and comes back with a new one, so the old item shows "removed in iFinder".** | iFinder Core team |
 | Q5 | May iHub tell an adder that "4 of 6 members cannot open this"? **Answered: no impersonation for now; the fixed notice stays.** | Security, data protection officer |
-| Q6 | Must a tender's document set be frozen at submission? **Open: the product owner did not see what it is about (explained below).** | Bid managers at two customers, legal |
+| Q6 | Must a tender's document set be frozen at submission? **Answered: no (D-6).** | Product owner |
 | Q7 | How many documents does a real project hold? **Answered: mostly a few; in extreme cases hundreds.** Design for a few; hundreds must still work (batch add up to 200, the nudge to keep a search). | Customer success |
 | Q8 | Do searches from iHub count against iFinder licences, and does iFinder log them? **Answered: iFinder logs them when its query-logging flag is set, which is the default.** The data-protection documentation says so; iHub adds no query logging of its own. | Sales, iFinder product management |
 | Q9 | Do users understand "These N documents" / "This search, kept up to date"? **Answered: probably not; admins do.** So the review step defaults to "These N documents" for everyone, and "Keep this search" stays available but secondary (a link, not an equal choice). | UX research |
@@ -336,19 +364,20 @@ iFinder's access control, so it needs a security review.
 | D-2 | A saved search reads **the best N of its query and filters**, with the count and "uses the best N" visible. | Ships in release 1. "Scope for the model's question" stays a later, separate decision. |
 | D-3 | Read linked documents **further than 10,000 characters, with the context in mind**, **configured on the iFinder integration**, and **one default, not different ones per use**. | One installation setting, default 50,000 characters for every read; the assistant can ask for less; bounded by half of the model's context window; details in section 4. |
 | D-9 / Q10 | **No project-specific iFinder settings.** Projects use the same profiles as chat. | The project settings block and admin screen 8 for projects are dropped; the only new setting is the reading length on the iFinder integration (D-3). |
-| Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. The "may be incomplete for very large sources" note stays until iFinder offers a public tree facet. |
+| Q1 / D-7 | A real browser is **both** a faceted search and a folder tree, and **the folder tree is just one more facet**. | No separate Browse mode or Search/Browse switch: the profile's hierarchical facet appears as a "Folder" tree in the filter column, next to type, author and date, with or without a query. Children are loaded per level with the searchbar's `getfacetentries` call (section 3.8), so the tree is complete. |
 
-### Still open
+### Decided by the product owner (2026-12-02)
 
-The roles made these decisions on their own. The recommendation is given first.
+| # | Decision | Consequence |
+| --- | --- | --- |
+| D-4 | A saved search **counts as its hits** against "items per project". | A saved search that uses the best 20 takes 20 of the project's items; the review step and the item row say so. |
+| D-5 | **No** "add to an iFinder smart collection" from ordinary projects. | Smart-collection projects keep their own mode (screen 5b); ordinary projects link documents or keep a search. |
+| D-6 | **No** "freeze for submission". | Linked documents stay live; no copies of iFinder content. This also settles Q6. |
+| D-8 | Smart-collection projects get the normal profile picker (Q4 answered: ids are stable). | Each document is read in the profile it was added with. |
+| D-10 | **Yes:** the browser's iFinder routes go under `/api/integrations/ifinder/*` in release 1, answering `{ items }`. | No later breaking move; the chat and the search app use the same routes. |
 
-| # | Decision | Recommendation | Why it matters |
-| --- | --- | --- | --- |
-| D-4 | Does a saved search count as 1 item or as its hits against "items per project"? | As its hit limit (the admin's view): the limit must mean what users think it means. Announce it. | Changes numbers users see. |
-| D-5 | Offer "add to an iFinder smart collection" from iHub-tier projects? | No in the MVP; smart-collection projects keep their own mode. | Avoids a hidden second project. |
-| D-6 | "Freeze for submission" (snapshot of linked documents)? | Not in the MVP; ask Q6. Snapshots copy access-controlled content and need a security review. | The user ranked it "should"; legal may need it. |
-| D-8 | Smart-collection projects: default profile only, or any profile? | Q4 is answered (ids are stable), so: the profile picker works there too, and each document is read in the profile it was added with. | A collection is read in one profile today. |
-| D-10 | Move the picker's iFinder routes from `/api/projects/pickers/ifinder/*` to `/api/integrations/ifinder/*` in release 1, answering `{ items }` (today `GET …/profiles` answers `{ profiles }`). | Yes; our own client is the only caller found, and moving them later would break more (section 11.5). | A breaking change to an internal route. |
+All decisions of this concept are now taken. Q2 ("like in the app") is the one question left open, and it does
+not block release 1: the concept already does both readings.
 
 ## 10. Conflicts between the roles and how they were resolved
 
