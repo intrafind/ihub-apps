@@ -71,10 +71,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   gate:
     name: Agents and chat (gate)
-    # Not when another workflow calls this one for the full suite from a pull request.
-    if: github.event_name == 'pull_request' && inputs.suite != 'full'
+    needs: changes
+    # Not when another workflow calls this one for the full suite from a pull request,
+    # and only when the client or the server changed.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
+      needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -130,7 +142,11 @@ jobs:
 
   faults-smoke:
     name: Fault tests (smoke)
-    if: github.event_name == 'pull_request' && inputs.suite != 'full'
+    needs: changes
+    # Only when the server changed.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
+      needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
