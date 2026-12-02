@@ -18,12 +18,24 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   # Quick build check job - runs on every push and pull request
   build-check:
     name: Build Check
     runs-on: ubuntu-latest
-    # Only run on push or pull_request events
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    needs: changes
+    # Only on push or pull_request events, and on a pull request only when it changes
+    # what the build packs (not for concepts or other Markdown outside docs/).
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') &&
+      needs.changes.outputs.build != 'false' }}
     permissions:
       contents: read
 
