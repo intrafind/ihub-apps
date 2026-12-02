@@ -145,7 +145,10 @@ not returned (`openapi.yaml:12`). Autocomplete and while-you-type exist publicly
 - **Read** (`server/services/knowledge/ItemTextService.js:174-330`): `IFinderHandler.getCachedContent`
   with the **reading** user. `loadSingleDocument` makes **two** iFinder calls per document
   (`getContent` + `getMetadata`, `IFinderHandler.js:96-133`). Cache: per user, TTL 7200 s
-  (`IFinderHandler.js:30`), in a `BoundedSourceCache` of **256 entries per process for all users**
+  (`IFinderHandler.js:30`); a cache hit returns content without asking iFinder again, so a reader whose
+  access is revoked can still read a document they loaded before for **up to two hours**. The concept
+  accepts that window and states it in the data-protection documentation; a re-check on every read
+  would double the read cost (pre-mortem #5), in a `BoundedSourceCache` of **256 entries per process for all users**
   (`server/sources/SourceHandler.js:19-22`, `server/utils/cacheBudgets.js:70`). Errors are classified
   by **regex on the message** (`/denied|forbidden|401|403/` → `SOURCE_FORBIDDEN`,
   `/not found|404|gone/` → `SOURCE_GONE`, :325-329).

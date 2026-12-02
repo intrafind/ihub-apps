@@ -429,10 +429,15 @@ opens with that query and profile, and the profile's facets work as usual.
 - **Server-sent:** per the CLAUDE.md rule that the server decides run activity, the server marks the step
   `explorable` and sends the starting state; the client does not derive it from the tool id.
 - **Filters:** the model writes raw IntraFind filters (`application.keyword:PDF`), and the source record drops
-  them today. The server keeps them and sends them as they are; the browser shows them as one removable chip,
-  "Filters from the assistant". No conversion into facet chips.
-- **Decided by the product owner: never in shared chats.** A shared chat's link would otherwise reveal the
-  search terms, and the server does not send `explorable` for a shared view.
+  them today. The server keeps them with the run step; the browser shows them as one removable chip,
+  "Filters from the assistant", and no conversion into facet chips. The client never sends raw filter
+  strings: `POST …/_search` takes an optional `explore: { chatId, stepId }`, and the server looks up the
+  filters it recorded for that step (only for the chat's owner, not in a shared view) and applies them
+  until the chip is removed.
+- **Decided by the product owner: never in shared chats.** A shared chat is a read-only view of someone
+  else's work, and Explore would start new searches from it; the server does not send `explorable` for a
+  shared view. (A shared chat's activity row shows the search terms today; hiding them is a separate
+  decision.)
 
 ### 11.4 From a project or a smart collection: a simple picker
 
@@ -480,7 +485,7 @@ user picks, or types a keyword that filters the list locally. Facets and paging 
 | # | What went wrong | L | I | Mitigation |
 | --- | --- | --- | --- | --- |
 | E1 | **Answers were slower than the searchbar's results.** Users typed a keyword, waited eight seconds for an answer they did not want, and went back to iFinder. | H | H | Results load in parallel and are one click away; a keyword-only query opens Results first (Q16); admins can set an app to results first; p95 of time to first results is a release criterion. |
-| E2 | **Confident wrong answers.** The answer contradicted the documents it cited, and the app was blamed, not the model. | M | H | Answers only from documents (basis check); citations on every claim; "Show all results" always visible. |
+| E2 | **Confident wrong answers.** The answer contradicted the documents it cited, and the app was blamed, not the model. | M | H | The basis check only tells whether documents were used, not whether each claim is supported, so it cannot guarantee document-only answers; citations on every claim make each one checkable, and "Show all results" stays visible. A claim-level grounding check is not in scope. |
 | E3 | **Two search experiences drifted apart.** The app's results stopped matching the searchbar after an iFinder upgrade. | M | H | The parity test in CI against recorded responses; profile facets from iFinder, not iHub. |
 | E4 | **Explore leaked search terms.** A copied chat link or an export showed the model's queries to the wrong reader. | L | H | Never in shared chats (decided); the server omits `explorable` in every shared or exported view. |
 | E5 | **Chats overflowed.** Users attached 40 documents to one chat; answers got vague, costs rose. | M | M | The existing chat attachment limits; a budget is not built yet (Q13). |

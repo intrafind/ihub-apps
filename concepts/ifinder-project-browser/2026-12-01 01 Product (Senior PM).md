@@ -99,7 +99,7 @@ action on the source card (v2, see section 4).
 | M4 | Browser abandon rate: sessions with at least one search and no add or save | unknown | under 40% | Server counter `outcome` = `added`, `saved_search`, `abandoned` (see below) |
 | M5 | Share of browser searches with zero hits | unknown | under 15% | Counter `outcome` = `hits`, `empty`, `error` |
 | M6 | Share of iFinder document reads that are truncated | Read from `metadata.truncated` at release | halve it | Counter on reads, `truncated` = `true`/`false` |
-| M7 | p95 browser search latency | today's picker search | under 1.5 s | Existing outbound request histogram (`recordOutboundRequest`, kind `ifinder`) |
+| M7 | p95 browser search latency | today's picker search | under 1.5 s | The browser's own duration histogram (`ihub.projects.picker.duration`, `operation=search`, README section 5); the shared iFinder outbound histogram also counts project reads and chat calls, so it cannot measure this |
 | M8 | Saved searches created vs single documents | 0 saved searches with filters | at least 15% of iFinder adds | Same counter as M2, label `entry_mode` |
 
 Privacy rules for all of the above (from `docs/observability-guidelines.md` and CLAUDE.md):
@@ -114,7 +114,9 @@ Privacy rules for all of the above (from `docs/observability-guidelines.md` and 
   the later add of one browser session to different workers. Two counters do the job: browser
   sessions opened (counted when the first search of a dialog runs) and browser sessions that ended
   in an add or a saved search (counted on that request, which carries a flag set by the client).
-  M4 is one minus their ratio, over a day. Neither counter has a session or user label.
+  Both count toward the day of the session's first search: the client sends that day with the flag,
+  so a session that runs past midnight is not counted as abandoned. M4 is one minus their ratio, per
+  day; a day with no opened sessions has no value. Neither counter has a session or user label.
 - M1 is a study, not telemetry. No client-side analytics are added.
 
 ## 4. Scope and phasing

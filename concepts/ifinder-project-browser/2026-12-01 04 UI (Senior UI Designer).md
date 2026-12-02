@@ -222,8 +222,8 @@ change. Screen 13 is deliberately not the browser.
   query and profile: Explore mainly means seeing the result list. The assistant's filters are not
   turned into facet chips; they show as one chip "Filters from the assistant: application.keyword:PDF
   ×" (expression in monospace, removable as a whole), and the profile's facets work as usual. **12b:** shared chats
-  ("Shared chat · read only") never offer Explore: it would reveal the search terms to whoever opens the
-  link.
+  ("Shared chat · read only") never offer Explore: a shared chat is a read-only view of someone else's
+  work. (Its activity row shows the search terms today; hiding them is a separate decision.)
 - **13 From a project or smart collection (not the search browser).** Collections and projects are
   short and mostly flat, so this is the existing "From another project" tab
   (`ProjectLinkTab.jsx`), renamed "From a project or collection" and extended. **13a:** a searchable
