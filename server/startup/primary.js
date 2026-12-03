@@ -21,6 +21,27 @@ import { prepareContents, bootstrapStorageOrExit } from './bootstrap.js';
 import { describeWorkerSizing, workerExecArgv } from '../utils/workerSizing.js';
 
 /**
+ * The environment a worker is forked with (on top of the primary's). The
+ * flag of a forced start (`IHUB_BOOT_FORCED`, from `IHUB_FORCE_BOOT=1`) goes
+ * only to the first fork of worker 0, which audits it: a respawned worker 0
+ * would audit the same start again.
+ *
+ * @param {number} workerIndex
+ * @param {Object} options
+ * @param {number} options.workerCount
+ * @param {boolean} [options.respawn=false] - A replacement for a worker that died
+ * @param {Object} [options.env=process.env]
+ * @returns {Record<string, string>}
+ */
+export function workerEnv(workerIndex, { workerCount, respawn = false, env = process.env }) {
+  return {
+    WORKER_INDEX: String(workerIndex),
+    WORKERS: String(workerCount),
+    IHUB_BOOT_FORCED: !respawn && workerIndex === 0 ? env.IHUB_BOOT_FORCED || '' : ''
+  };
+}
+
+/**
  * Start the cluster primary: seed and migrate `contents/`, check the storage
  * provider once, fork the workers, replace the ones that die and shut the
  * cluster down on a signal. The primary keeps no HTTP server of its own, except
@@ -94,11 +115,8 @@ export async function startPrimary({ workerCount, stickyRouting }) {
     ended: [...endedWorkerIds],
     live: workers.filter(w => w && !w.isDead?.()).map(w => w.process.pid)
   }));
-  const forkWorker = workerIndex => {
-    const forked = cluster.fork({
-      WORKER_INDEX: String(workerIndex),
-      WORKERS: String(workerCount)
-    });
+  const forkWorker = (workerIndex, { respawn = false } = {}) => {
+    const forked = cluster.fork(workerEnv(workerIndex, { workerCount, respawn }));
     workerIds.set(forked.id, `${bootId}:${workerIndex}:${forked.process.pid}`);
     return forked;
   };
@@ -172,7 +190,7 @@ export async function startPrimary({ workerCount, stickyRouting }) {
       signal,
       slot
     });
-    const replacement = forkWorker(slot >= 0 ? slot : workers.length);
+    const replacement = forkWorker(slot >= 0 ? slot : workers.length, { respawn: true });
     if (slot >= 0) {
       workers[slot] = replacement;
     } else {

@@ -252,7 +252,7 @@ Namespaces whose listings are scoped by the leading `__` segments of the key
 are declared in `KEY_PREFIX_SEGMENTS` (`server/storage/namespaces.js`):
 `chat-files` and `artifacts` by two segments (`<scopeType>__<scopeId>__…`),
 `project-files`, `chat-evidence`, `chat-evidence-content`,
-`run-evidence-content` and `run-claims` by one (`<projectId>__…`, `<chat scope>__…`, `<runId>__…`). A provider may index those segments
+`run-evidence-content`, `run-claims` and `run-admission` by one (`<projectId>__…`, `<chat scope>__…`, `<runId>__…`, `<quota scope>__…`). A provider may index those segments
 so a listing of one chat's files does not read all of them; results are the
 same either way.
 
