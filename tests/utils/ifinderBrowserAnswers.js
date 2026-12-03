@@ -20,7 +20,9 @@
  *   `filters`; answers `facets: null` for `facets: false`, on page 2 and for a
  *   restore; slices to `limit` (capped at 50); sends `inProject` only when the
  *   request names a `projectId`; answers 400 `INVALID_CURSOR` for any cursor but
- *   page 1's `nextCursor`.
+ *   page 1's `nextCursor`. A restore (`documentIds`) ignores `q`, `filters`,
+ *   `sort`, `limit` and `facets`, as backend.md E3 says: the known hits of those
+ *   ids in the order asked, unknown ids left out.
  * - E4 answers 404 `NOT_FOUND` for a facet the profile config does not list and
  *   400 `VALIDATION_FAILED` for a `node` on a facet that is no tree.
  * - E5/E6 add every sent document except the fixture's `alreadyMember` and
@@ -145,7 +147,8 @@ export function createIFinderBrowserAnswers(loadFixture) {
         page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
       }
 
-      if (Number.isInteger(body.limit) && body.limit > 0) {
+      const restore = Array.isArray(body.documentIds);
+      if (!restore && Number.isInteger(body.limit) && body.limit > 0) {
         page.items = page.items.slice(0, Math.min(body.limit, MAX_SEARCH_LIMIT));
       }
       if (!body.projectId) page.items = page.items.map(({ inProject: _, ...hit }) => hit);

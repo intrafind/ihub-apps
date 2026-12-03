@@ -81,7 +81,9 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
    digits), and compares it in constant time. A server test that checks the binding computes its own cursors.
 9. **E3 body.** `q` is always sent (`''` browses, also for a `q` that is `undefined` or `null`); other
    `null` and `undefined` members are left out; members the plan does not list are dropped, because the
-   server schema is strict.
+   server schema is strict. A restore sends `documentIds` (1–200 ids, never with a `cursor`; the client
+   refuses anything else before sending); the server then ignores `q`, `filters`, `sort`, `limit` and
+   `facets` (backend.md E3), and so do the mocks.
 10. **Batch answer** (backend.md E5). `items` are the project items of `added` only, in that order: Undo
     removes exactly `items`, and an `alreadyMember` document was in the project before. They are serialized
     as the project routes serialize items, with `provenance.origin: "linked"` (what a linked item gets today;

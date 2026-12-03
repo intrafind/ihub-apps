@@ -198,8 +198,21 @@ modificationDate`, intersected with `getFields().aggregation` when that call suc
 Zod (`.strict()`, all issues at once): `profileId` 1–200 (optional → default profile); `q` 0–1000 chars,
 trimmed, empty → browse (`*`, sort defaults to `-modificationDate`); `filters` per §1.3; `sort` per §1.3;
 `limit` int, default 20, **capped** at 50 (guidelines: cap, not reject); `cursor` ≤ 200; `facets` boolean,
-default `true`, **ignored when `cursor` is set** (facets on page 1 only); `projectId` `zSafeId`; `lang`.
-Every `filters[].facet` must be one of E2's facets for that profile (fallback set included), else 400.
+default `true`, **ignored when `cursor` is set** (facets on page 1 only); `projectId` `zSafeId`; `lang`;
+`documentIds` optional, an array of 1–200 document ids, each by the id rule of plan 4.5 (≤ 1024 chars, no
+whitespace, `"`, `\`, `(`, `)`, `|` or control characters). 200 is the restore bound of the client: the cap of the
+stored selection (plan decision 10), which is the batch cap. Every `filters[].facet` must be one of E2's facets for
+that profile (fallback set included), else 400.
+
+*Decided in S6a (2026-12-03):* **`documentIds` restores a stored selection** (plan decision 10). It and `cursor`
+exclude each other: both in one body → 400 `VALIDATION_FAILED` (`errors[0].pointer: "/documentIds"`). With
+`documentIds`, the server validates `q`, `filters`, `sort`, `limit` and `facets` like any body but does not use them:
+it runs one `_id:(…)` search per ≤ 50 ids (the query form of the E5 existence check, step 2a) in the request's profile
+(default profile when absent) as the caller, and answers the hits iFinder returned, in the order of `documentIds`,
+with `nextCursor: null`, `total` = the number of returned hits, `truncated: false` and `facets: null`. An id the
+caller can no longer open, or that no longer exists, is simply missing; the answer does not say which. `projectId`
+still sets `inProject`. The client refuses a restore outside 1–200 ids or with a `cursor` before sending
+(`assertSearchRequest` in `client/src/features/ifinder-browser/contract.js`).
 
 Response `200`: `{ "items": [Hit], "nextCursor": "…" | null, "total": 143, "truncated": false,
 "facets": [FacetBlock] | null, "profileId": "contracts" }`. `inProject` is set when `projectId` is sent and the
@@ -571,6 +584,11 @@ e2e in `tests/e2e/`. Each slice: `npm run lint:fix && npm run format:fix`, SPDX 
   - Given a cursor from search A sent with search B, then 400 `INVALID_CURSOR`.
   - Given `projectId` the caller may not use, then 404 and no `inProject`.
   - Given `limit: 500`, then 50 items and `nextCursor`.
+  - Given `documentIds` of three documents, one the caller cannot open, and `limit: 1`, then the two readable hits in
+    the order asked, `nextCursor: null`, `facets: null`, `total: 2`; given `documentIds` with a `cursor`, or 0 or 201
+    ids, then 400 `VALIDATION_FAILED` (§1.3 E3, decided in S6a).
+  - Given a cursor whose `h` was changed, or one of another user, then 400 `INVALID_CURSOR`; given a cursor whose
+    `o` decodes to 5000, then it is clamped to 1000 − `limit`; no log line, span or metric carries a cursor (§1.3).
   - Given the client closes the socket, then the upstream request is aborted, `outcome=aborted`, no duration sample.
   - Given a whitelisted self-signed iFinder host, then the search succeeds; a non-whitelisted one fails with `UPSTREAM_ERROR details.reason=tls`.
 - **Tests:** `server/tests/ifinderBrowserRoutes.search.test.js`, `server/tests/ifinderBrowser.ssl-whitelist.test.js` (pattern of `httpConfig.fetch-ssl-whitelist.test.js`), golden: extend `ifinderStandIn.js` with filters and facets.

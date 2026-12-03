@@ -5,6 +5,7 @@ import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
 import { pathSegment } from '../utils/pathSegment';
 import {
+  assertSearchRequest,
   normalizeFacetValuesPage,
   normalizeProfileConfig,
   normalizeProfileListing,
@@ -124,6 +125,8 @@ export const fetchIFinderProfileConfig = async ({ profileId, lang, signal } = {}
 /**
  * Search documents (E3, `POST /api/integrations/ifinder/documents/_search`).
  * An empty `q` browses the profile newest first; the client never sends `*`.
+ * With `documentIds` it restores a stored selection: 1–200 ids, never with a
+ * `cursor`; anything else rejects (`assertSearchRequest`) and sends nothing.
  *
  * @param {import('../../features/ifinder-browser/contract').IFinderSearchRequest
  *   & {signal?: AbortSignal}} request - The body members of plan 4.2 plus the signal;
@@ -141,6 +144,7 @@ export const fetchIFinderProfileConfig = async ({ profileId, lang, signal } = {}
  * // load more: { …same, cursor: page.nextCursor, facets: false }
  */
 export const searchIFinderDocuments = async ({ signal, ...request } = {}) => {
+  assertSearchRequest(request);
   // q is always sent: a missing, undefined or null q (no text typed yet) browses.
   const body = bodyOf({ ...request, q: request.q ?? '' }, SEARCH_BODY_KEYS);
   const data = await call(() =>

@@ -86,6 +86,14 @@ export const VALIDATION_ITEM_CODES = Object.freeze({
  */
 export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
 
+// ─────────────────────────── request limits (plan 4.2, backend.md 1.6) ───────────────────────────
+
+/**
+ * Most document ids one E3 restore may name (`documentIds`, plan 4.2): the cap
+ * of the stored selection, which is the batch cap.
+ */
+export const MAX_RESTORE_DOCUMENT_IDS = 200;
+
 // ─────────────────────────── request shapes (plan 4.2) ───────────────────────────
 
 /**
@@ -117,8 +125,11 @@ export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
  * @property {boolean} [facets] - Default `true`; ignored with a cursor.
  * @property {string} [projectId] - Marks hits already in this project (`inProject`).
  * @property {string} [lang]
- * @property {string[]} [documentIds] - At most 200; restores a stored selection. The
- *   server searches as the caller, so ids the caller can no longer open are simply missing.
+ * @property {string[]} [documentIds] - 1–{@link MAX_RESTORE_DOCUMENT_IDS} ids; restores a
+ *   stored selection. Never together with `cursor` (see {@link assertSearchRequest}). With
+ *   `documentIds` the server ignores `q`, `filters`, `sort`, `limit` and `facets`: it answers
+ *   the hits of those ids the caller can open now, in the order asked, `nextCursor: null`,
+ *   `facets: null`. Ids the caller can no longer open are simply missing (backend.md E3).
  */
 
 /**
@@ -142,6 +153,36 @@ export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
  * @property {'ifinder-document'} kind
  * @property {{documentId: string, searchProfile?: string}} ref
  */
+
+/**
+ * Refuse an E3 request the server's strict schema would refuse for its
+ * restore members, before anything is sent: `documentIds` is an array of
+ * 1–{@link MAX_RESTORE_DOCUMENT_IDS} entries and never comes with a `cursor`
+ * (a restore is one page). `undefined` and `null` mean "no restore". Each id's
+ * characters are left to the server (plan 4.5 id rule).
+ *
+ * @param {{documentIds?: unknown, cursor?: unknown}} request
+ * @returns {void}
+ * @throws {TypeError} When `documentIds` is not an array, or comes with a `cursor`.
+ * @throws {RangeError} When `documentIds` holds no entry or more than
+ *   {@link MAX_RESTORE_DOCUMENT_IDS}.
+ *
+ * @example
+ * assertSearchRequest({ documentIds: ['d1', 'd2'] }); // fine
+ * assertSearchRequest({ documentIds: ['d1'], cursor: 'eyJ2…' }); // TypeError
+ */
+export function assertSearchRequest({ documentIds, cursor } = {}) {
+  if (documentIds === undefined || documentIds === null) return;
+  if (!Array.isArray(documentIds)) throw new TypeError('documentIds must be an array of ids.');
+  if (documentIds.length < 1 || documentIds.length > MAX_RESTORE_DOCUMENT_IDS) {
+    throw new RangeError(
+      `documentIds must hold 1 to ${MAX_RESTORE_DOCUMENT_IDS} ids, not ${documentIds.length}.`
+    );
+  }
+  if (cursor !== undefined && cursor !== null) {
+    throw new TypeError('documentIds and cursor exclude each other: a restore is one page.');
+  }
+}
 
 // ─────────────────────────── response shapes (plan 4.3) ───────────────────────────
 

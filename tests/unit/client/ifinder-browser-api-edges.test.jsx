@@ -52,6 +52,7 @@ import {
 import { addProjectItems } from '../../../client/src/api/endpoints/projects.js';
 import { addAdminProjectItems } from '../../../client/src/api/adminApi.js';
 import {
+  MAX_RESTORE_DOCUMENT_IDS,
   browserErrorOf,
   childNodeOf,
   errorCodeOf,
@@ -63,6 +64,8 @@ import {
   normalizeSearchPage,
   problemOf
 } from '../../../client/src/features/ifinder-browser/contract.js';
+
+import { e3RestoreBodySchema, restoreDocumentIdsSchema } from './helpers/ifinderBrowserSchemas.js';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
 const readFixture = name =>
@@ -210,6 +213,68 @@ describe('E3 body members at their edges (plan 4.2)', () => {
     await searchIFinderDocuments({ documentIds, facets: false });
 
     expect(requests[0].data).toEqual({ q: '', documentIds, facets: false });
+  });
+
+  test('Given 1 and 200 documentIds (the restore bound of backend.md E3), when restoring, then each body passes the restore schema and is sent', async () => {
+    const requests = captureRequests();
+    const many = Array.from({ length: MAX_RESTORE_DOCUMENT_IDS }, (_, index) => `doc-${index}`);
+
+    await searchIFinderDocuments({ documentIds: ['d1'], facets: false });
+    await searchIFinderDocuments({ documentIds: many, facets: false });
+
+    expect(MAX_RESTORE_DOCUMENT_IDS).toBe(200);
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      const result = e3RestoreBodySchema.safeParse(request.data);
+      expect(result.success ? [] : result.error.issues).toEqual([]);
+    }
+    expect(requests[1].data.documentIds).toEqual(many);
+  });
+
+  test.each([
+    ['no id', []],
+    ['201 ids', Array.from({ length: 201 }, (_, index) => `doc-${index}`)]
+  ])(
+    'Given documentIds with %s, when restoring, then it rejects with a RangeError and sends nothing, as the schema refuses it',
+    async (_, documentIds) => {
+      const requests = captureRequests();
+
+      const error = await searchIFinderDocuments({ documentIds }).catch(caught => caught);
+
+      expect(error).toBeInstanceOf(RangeError);
+      expect(isAbort(error)).toBe(false);
+      expect(requests).toHaveLength(0);
+      expect(restoreDocumentIdsSchema.safeParse(documentIds).success).toBe(false);
+    }
+  );
+
+  test('Given documentIds and a cursor, when restoring, then it rejects with a TypeError and sends nothing (they exclude each other)', async () => {
+    const requests = captureRequests();
+    const request = { documentIds: ['d1'], cursor: readFixture('search-page1').nextCursor };
+
+    const error = await searchIFinderDocuments(request).catch(caught => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(requests).toHaveLength(0);
+    expect(e3RestoreBodySchema.safeParse(request).success).toBe(false);
+  });
+
+  test('Given documentIds that are no array, when restoring, then it rejects with a TypeError and sends nothing', async () => {
+    const requests = captureRequests();
+
+    const error = await searchIFinderDocuments({ documentIds: 'd1' }).catch(caught => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(requests).toHaveLength(0);
+  });
+
+  test('Given documentIds with a q and filters, when restoring, then the client sends them as given (the server ignores them for a restore)', async () => {
+    const requests = captureRequests();
+    const filters = [{ facet: 'application.keyword', values: ['PDF'] }];
+
+    await searchIFinderDocuments({ documentIds: ['d1'], q: 'x', filters });
+
+    expect(requests[0].data).toEqual({ q: 'x', filters, documentIds: ['d1'] });
   });
 
   test('Given a filter list, when searching, then it is sent deep-equal and the caller objects are not changed', async () => {

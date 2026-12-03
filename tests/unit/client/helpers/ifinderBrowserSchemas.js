@@ -53,6 +53,22 @@ const documentIdSchema = z
 const sortId = z.enum(SORT_IDS);
 
 /**
+ * E3 `documentIds` (backend.md E3, plan 4.2): a restore of a stored selection
+ * names 1–200 ids of the plan 4.5 rule. The body never also carries a
+ * `cursor`; {@link e3RestoreBodySchema} checks that.
+ */
+export const restoreDocumentIdsSchema = z.array(documentIdSchema).min(1).max(200);
+
+/**
+ * The restore members of an E3 body: `documentIds` as above and no `cursor`.
+ * The other members (`q`, `filters`, `sort`, `limit`, `facets`) may be sent
+ * and the server ignores them for a restore.
+ */
+export const e3RestoreBodySchema = z
+  .object({ documentIds: restoreDocumentIdsSchema, cursor: z.never().optional() })
+  .loose();
+
+/**
  * Decode a cursor as plan 4.3 defines it: `base64url(JSON)`, no padding, no
  * `+` or `/`. Returns `null` when it is not one.
  *

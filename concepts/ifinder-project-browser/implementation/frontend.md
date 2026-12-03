@@ -166,7 +166,8 @@ Profiles  { items:[{id,name,isDefault,description?}], defaultProfile, fixed, hin
             capabilities?: { tree: boolean } }
 ProfileConfig { id, name, facets:[{id,label,kind:'terms'|'tree'|'date',multi:boolean,expanded:boolean}],
             sortOptions:[{id,label}], defaultSort, browseSort, source:'ifinder'|'fallback', lang? }
-SearchReq { profileId?, q, filters:Filter[], sort, limit, cursor?, facets?: boolean, projectId?, lang? }   // plan 4.2
+SearchReq { profileId?, q, filters:Filter[], sort, limit, cursor?, facets?: boolean, projectId?, lang?,
+            documentIds?: string[] }   // plan 4.2; documentIds: 1–200, never with cursor (backend.md E3)
 Filter    { facet, values?: string[], node?: string[], range?: {from,to} }   // never a raw string
 SearchRes { items: Hit[], nextCursor: string|null, total: number, totalIsExact?: boolean, truncated?: boolean,
             facets?: [{id, items:[{value,label,count}], complete}], didYouMean?: string }

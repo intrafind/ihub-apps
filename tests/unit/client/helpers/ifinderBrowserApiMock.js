@@ -24,7 +24,8 @@
  *   `inProject` only with a `projectId`); `search-page2.json` for page 1's
  *   `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
  *   `search-empty.json` for {@link NO_HITS_QUERY}; with `documentIds`, the hits of
- *   both pages with those ids; 403 scope for a profile `profiles.json` does not list
+ *   both pages with those ids (`limit` ignored); 403 scope for a profile `profiles.json`
+ *   does not list
  * - `searchIFinderFacetValues` → per facet of the profile config: `facet-values.json`
  *   for `application.keyword`, page 1's block for the other terms facets,
  *   `tree-root.json` / `tree-child.json` for the tree; 404 `not-found` for an unknown
@@ -33,7 +34,8 @@
  *   `alreadyMember` and `skipped` ones of `batch-partial.json`
  *
  * A path id the real function refuses (`pathSegment`: a non-string, `''`, `.`, `..`)
- * rejects with the same `TypeError` here.
+ * rejects with the same `TypeError` here, and so does a restore the real function
+ * refuses (`assertSearchRequest`: `documentIds` outside 1–200 or with a `cursor`).
  *
  * The batch adds live in `endpoints/projects.js` and `adminApi.js`, not in
  * `ifinderBrowser.js`; see {@link sharedIFinderBrowserApiMock} to mock them with
@@ -60,6 +62,7 @@ import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { enhanceApiError } from '../../../../client/src/api/utils/apiErrors';
 import { pathSegment } from '../../../../client/src/api/utils/pathSegment';
 import {
+  assertSearchRequest,
   normalizeFacetValuesPage,
   normalizeProfileConfig,
   normalizeProfileListing,
@@ -178,8 +181,10 @@ const WIRE_ANSWERS = {
     pathSegment(profileId);
     return answers.profileConfig(profileId);
   },
-  searchIFinderDocuments: ({ signal: _signal, ...body } = {}) =>
-    answers.search({ ...body, q: body.q ?? '' }),
+  searchIFinderDocuments: ({ signal: _signal, ...body } = {}) => {
+    assertSearchRequest(body);
+    return answers.search({ ...body, q: body.q ?? '' });
+  },
   searchIFinderFacetValues: ({ facetId, signal: _signal, ...body } = {}) => {
     pathSegment(facetId);
     return answers.facetValues(facetId, body);

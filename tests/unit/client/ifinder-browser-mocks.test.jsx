@@ -429,6 +429,30 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
     expect((await api.searchIFinderDocuments({ q: 'x', limit: 80 })).items).toHaveLength(20);
   });
 
+  test('Given a restore with a limit, q and filters, then the mock ignores them as backend.md E3 says: every known id comes back, in the order asked', async () => {
+    const ids = [page1.items[4].documentId, 'gone', page1.items[2].documentId];
+
+    const page = await api.searchIFinderDocuments({
+      documentIds: ids,
+      limit: 1,
+      q: NO_HITS_QUERY,
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    });
+
+    expect(page.items.map(hit => hit.documentId)).toEqual([ids[0], ids[2]]);
+    expect(page).toMatchObject({ nextCursor: null, total: 2, truncated: false, facets: null });
+  });
+
+  test('Given a restore the real function refuses (no id, or with a cursor), then the mock rejects the same way', async () => {
+    const empty = await api.searchIFinderDocuments({ documentIds: [] }).catch(caught => caught);
+    const withCursor = await api
+      .searchIFinderDocuments({ documentIds: ['d1'], cursor: page1.nextCursor })
+      .catch(caught => caught);
+
+    expect(empty).toBeInstanceOf(RangeError);
+    expect(withCursor).toBeInstanceOf(TypeError);
+  });
+
   test('Given no projectId, then no hit carries inProject; with one, hit 1 does', async () => {
     const without = await api.searchIFinderDocuments({ q: 'x' });
     const withProject = await api.searchIFinderDocuments({ q: 'x', projectId: 'p1' });
