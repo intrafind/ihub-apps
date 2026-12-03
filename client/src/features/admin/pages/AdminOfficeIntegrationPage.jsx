@@ -18,6 +18,11 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
 
 /** The values the task pane's landing view accepts; mirrored in server/utils/officeStartPage.js. */
 const START_PAGE_CHOICES = new Set(['start', 'apps']);
@@ -210,25 +215,6 @@ function AdminOfficeIntegrationPage() {
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  // Stable client-side ids are used as React keys while the prompt list is edited.
-  // They are stripped before persisting so the server never sees them.
-  const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
-    title: {},
-    message: {}
-  });
-
-  // Keep only `{ [lang]: string }` entries so corrupted server data can't break
-  // React rendering further down the tree.
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
-  };
-
   const fetchStatus = async () =>
     (await makeAdminApiCall('/admin/office-integration/status', { method: 'GET' })).data;
 
@@ -253,15 +239,7 @@ function AdminOfficeIntegrationPage() {
         ? data.defaultMailAction
         : DEFAULT_MAIL_ACTION
     );
-    setStarterPrompts(
-      Array.isArray(data.starterPrompts)
-        ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
-            title: sanitizeLocalized(p?.title),
-            message: sanitizeLocalized(p?.message)
-          }))
-        : []
-    );
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
     // The loaded values are the unsaved-changes baseline (also after a reload).
     captureBaseline();
   };
@@ -658,7 +636,7 @@ function AdminOfficeIntegrationPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = {
         ...current,
         [field]: value
@@ -668,7 +646,7 @@ function AdminOfficeIntegrationPage() {
   };
 
   const handleAddPrompt = () => {
-    setStarterPrompts(prev => [...prev, emptyPrompt()]);
+    setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   };
 
   const handleRemovePrompt = index => {
