@@ -172,6 +172,27 @@ describe('Given a shared project with iFinder items, when it is listed for a rea
     expect(items.find(entry => entry.id === 'itm_doc').unavailable).toBeUndefined();
   });
 
+  test('Given a withheld iFinder item, when the listing is sorted for a reader without the grant, then its place follows the name they are shown, not its own name', async () => {
+    const withName = name => ({
+      id: 'prj_sorted',
+      name: 'Sorted',
+      items: [
+        { id: 'itm_m', kind: 'upload', name: 'Mmm.txt', status: 'ready', ref: {} },
+        { ...project.items[0], name, title: name },
+        { id: 'itm_b', kind: 'upload', name: 'Bbb.txt', status: 'ready', ref: {} }
+      ]
+    });
+    const order = async (name, user) =>
+      (await provider.list(withName(name), { user })).items.map(entry => entry.id);
+    // `Bbb.txt` < `iFinder document` < `Mmm.txt`, whatever the item's own name is.
+    for (const secret of ['Aaa Abmahnung', 'Zzz Abmahnung']) {
+      expect(await order(secret, ADA_WITHDRAWN)).toEqual(['itm_b', 'itm_doc', 'itm_m']);
+    }
+    // A granted reader sees the names, and the list is sorted by them.
+    expect(await order('Aaa Abmahnung', ADA)).toEqual(['itm_doc', 'itm_b', 'itm_m']);
+    expect(await order('Zzz Abmahnung', ADA)).toEqual(['itm_b', 'itm_m', 'itm_doc']);
+  });
+
   test('the planner catalog keeps the iFinder item for a granted reader only', async () => {
     const stored = {
       ...project,

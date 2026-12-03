@@ -287,15 +287,19 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    * @returns {Promise<{items: Object[], nextCursor: string|null}>}
    */
   async list(project, ctx, { cursor = null, limit = 100 } = {}) {
-    const items = [...(project.items || [])]
-      .sort((a, b) => {
-        const ua = isUsable(a) ? 0 : 1;
-        const ub = isUsable(b) ? 0 : 1;
-        return ua - ub || String(a.name).localeCompare(String(b.name));
-      })
-      .map(item =>
-        mayReadItemOf(item, ctx?.user) ? docOf(project, item) : withheldDocOf(project, item)
-      );
+    // Sorted by the name the reader is shown: sorting by a withheld item's own
+    // name would tell its place among the others, and so its name.
+    const items = (project.items || [])
+      .map(item => ({
+        usable: isUsable(item),
+        doc: mayReadItemOf(item, ctx?.user) ? docOf(project, item) : withheldDocOf(project, item)
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.usable) - Number(a.usable) ||
+          String(a.doc.name).localeCompare(String(b.doc.name))
+      )
+      .map(entry => entry.doc);
     const start = cursor ? Math.max(0, Number(cursor) || 0) : 0;
     const page = items.slice(start, start + limit);
     const nextCursor = start + limit < items.length ? String(start + limit) : null;
