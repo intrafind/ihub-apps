@@ -75,10 +75,16 @@ export const FALLBACK_REASONS = Object.freeze([
  * `shared/apiErrors.js`. The browser branches on `QUERY_SYNTAX` (the query
  * field) and `UNSUPPORTED_CHARACTERS` (a folder level); `FACET_NOT_TREE` (a
  * `node` sent for a facet that is no tree) and `UNKNOWN_FACET` only happen
- * when the client is out of step with the profile.
+ * when the client is out of step with the profile. So do the two codes plan
+ * 4.4 added after S3a: `FACET_KIND_MISMATCH` (values on a facet that is no
+ * terms facet, or a range on one that is no date facet; pointer
+ * `/filters/i/values` or `/filters/i/range`) and `INVALID_SORT` (a sort order
+ * the browser does not offer; pointer `/sort`).
  */
 export const VALIDATION_ITEM_CODES = Object.freeze({
+  FACET_KIND_MISMATCH: 'FACET_KIND_MISMATCH',
   FACET_NOT_TREE: 'FACET_NOT_TREE',
+  INVALID_SORT: 'INVALID_SORT',
   QUERY_SYNTAX: 'QUERY_SYNTAX',
   UNKNOWN_FACET: 'UNKNOWN_FACET',
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS'

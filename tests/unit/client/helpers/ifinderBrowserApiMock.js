@@ -25,7 +25,9 @@
  *   (the last page) for page 1's `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
  *   `search-empty.json` for {@link NO_HITS_QUERY}; with `documentIds`, the hits of
  *   both pages with those ids (`limit` ignored); 403 scope for a profile `profiles.json`
- *   does not list
+ *   does not list; 400 `validation-facet-kind-mismatch` for `values` or a `range` on a
+ *   facet of the wrong kind, 400 `validation-invalid-sort` for a sort the profile config
+ *   does not offer (not for a restore)
  * - `searchIFinderFacetValues` → per facet of the profile config: `facet-values.json`
  *   for `application.keyword`, page 1's block for the other terms facets,
  *   `tree-root.json` / `tree-child.json` for the tree; 404 `not-found` for an unknown

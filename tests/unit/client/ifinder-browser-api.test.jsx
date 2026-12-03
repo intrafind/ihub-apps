@@ -708,6 +708,68 @@ describe('problem+json errors (plan 4.4)', () => {
       name => readFixture(`errors/${name}`).errors?.map(item => item.code) ?? []
     );
     expect(new Set(validationItemCodes)).toEqual(new Set(Object.values(VALIDATION_ITEM_CODES)));
+    // Plan 4.4's filter item codes (amended after S3a: `IFINDER_FILTER_ISSUE_CODES` of
+    // server/validators/ifinderBrowserSchema.js) plus the query field's QUERY_SYNTAX.
+    expect(new Set(Object.values(VALIDATION_ITEM_CODES))).toEqual(
+      new Set([
+        'UNKNOWN_FACET',
+        'FACET_NOT_TREE',
+        'FACET_KIND_MISMATCH',
+        'UNSUPPORTED_CHARACTERS',
+        'INVALID_SORT',
+        'QUERY_SYNTAX'
+      ])
+    );
+  });
+});
+
+describe('the validation item codes plan 4.4 added after S3a', () => {
+  test.each([
+    ['FACET_KIND_MISMATCH', 'validation-facet-kind-mismatch'],
+    ['INVALID_SORT', 'validation-invalid-sort']
+  ])(
+    'Given %s, when the contract lists the validation item codes, then it is a known one, named after itself, and its fixture uses it',
+    (code, fixture) => {
+      expect(VALIDATION_ITEM_CODES[code]).toBe(code);
+      expect(Object.values(VALIDATION_ITEM_CODES)).toContain(code);
+      expect(readFixture(`errors/${fixture}`).errors.map(item => item.code)).toEqual([code]);
+    }
+  );
+
+  test('Given the FACET_KIND_MISMATCH fixture, when a search is answered with it, then the API client rejects with VALIDATION_FAILED and the item at /filters/i/values', async () => {
+    const problem = answerWithProblem('validation-facet-kind-mismatch');
+
+    const error = await searchIFinderDocuments({
+      q: 'x',
+      filters: [{ facet: 'modificationDate', values: ['2025'] }]
+    }).catch(caught => caught);
+
+    expect(isAbort(error)).toBe(false);
+    expect(errorCodeOf(error)).toBe('VALIDATION_FAILED');
+    expect(problemOf(error)).toEqual(problem);
+    expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    expect(browserErrorOf(error).errors).toEqual([
+      {
+        pointer: '/filters/0/values',
+        code: VALIDATION_ITEM_CODES.FACET_KIND_MISMATCH,
+        message: expect.any(String)
+      }
+    ]);
+    expect(browserErrorOf(error).errors[0].pointer).toMatch(/^\/filters\/\d+\/(values|range)$/);
+  });
+
+  test('Given the INVALID_SORT fixture, when a search is answered with it, then the API client rejects with VALIDATION_FAILED and the item at /sort', async () => {
+    const problem = answerWithProblem('validation-invalid-sort');
+
+    const error = await searchIFinderDocuments({ q: 'x', sort: 'title' }).catch(caught => caught);
+
+    expect(isAbort(error)).toBe(false);
+    expect(errorCodeOf(error)).toBe('VALIDATION_FAILED');
+    expect(problemOf(error)).toEqual(problem);
+    expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    expect(browserErrorOf(error).errors).toEqual([
+      { pointer: '/sort', code: VALIDATION_ITEM_CODES.INVALID_SORT, message: expect.any(String) }
+    ]);
   });
 });
 

@@ -327,6 +327,10 @@ const SAME_ANSWER_TABLE = [
     { q: 'x', profileId: 'hr' },
     { q: 'x', profileId: 'offers', facets: false },
     { q: 'x', filters: [{ facet: 'application.keyword', values: ['PDF', 'Word'] }] },
+    { q: 'x', filters: [{ facet: 'modificationDate', values: ['2025'] }] },
+    { q: 'x', filters: [{ facet: 'application.keyword', range: { from: '2025-01-01' } }] },
+    { q: 'x', sort: '-modificationDate' },
+    { q: 'x', sort: 'title' },
     { q: 'x', limit: 5, facets: false },
     { q: '', documentIds: [page1.items[3].documentId, 'gone'], facets: false }
   ].map(body => [
@@ -517,6 +521,61 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
     expect(browserErrorOf(error).errors).toEqual([
       { pointer: '/node', code: 'FACET_NOT_TREE', message: expect.any(String) }
     ]);
+  });
+
+  test.each([
+    ['values on a date facet', { facet: 'modificationDate', values: ['2025'] }],
+    ['values on the folder facet', { facet: 'navigationTree', values: ['SharePoint'] }],
+    ['a range on a terms facet', { facet: 'application.keyword', range: { from: '2025-01-01' } }]
+  ])(
+    'Given %s, when E3 is searched, then the 400 names FACET_KIND_MISMATCH at the filter, as the fixture says',
+    async (_label, filter) => {
+      const error = await api
+        .searchIFinderDocuments({ q: 'x', filters: [filter] })
+        .catch(caught => caught);
+
+      expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+      expect(browserErrorOf(error).errors).toEqual(
+        readFixture('errors/validation-facet-kind-mismatch').errors
+      );
+      expect(browserErrorOf(error).errors[0]).toMatchObject({ code: 'FACET_KIND_MISMATCH' });
+    }
+  );
+
+  test('Given values on a terms facet and a range on the date facet, when E3 is searched, then no FACET_KIND_MISMATCH: page 1 is answered', async () => {
+    const page = await api.searchIFinderDocuments({
+      q: 'x',
+      filters: [
+        { facet: 'application.keyword', values: ['PDF'] },
+        { facet: 'modificationDate', range: { from: '2025-01-01' } }
+      ]
+    });
+
+    expect(page.items).toHaveLength(20);
+  });
+
+  test('Given a sort the profile config does not offer, when E3 is searched, then the 400 names INVALID_SORT at /sort; every offered sort is answered', async () => {
+    const error = await api
+      .searchIFinderDocuments({ q: 'x', sort: 'title' })
+      .catch(caught => caught);
+
+    expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    expect(browserErrorOf(error).errors).toEqual([
+      { pointer: '/sort', code: 'INVALID_SORT', message: expect.any(String) }
+    ]);
+    for (const { id } of readFixture('profile-config').sortOptions) {
+      expect((await api.searchIFinderDocuments({ q: 'x', sort: id })).items).toHaveLength(20);
+    }
+  });
+
+  test('Given a restore with a sort and filters the server would refuse, when E3 is searched, then the mock ignores them, as backend.md E3 says', async () => {
+    const page = await api.searchIFinderDocuments({
+      documentIds: [page1.items[0].documentId],
+      sort: 'title',
+      filters: [{ facet: 'modificationDate', values: ['2025'] }]
+    });
+
+    expect(page.items.map(hit => hit.documentId)).toEqual([page1.items[0].documentId]);
   });
 
   test('Given a load-more flow from page 1, when it follows nextCursor, then page 2 is the last page (nextCursor null) and no request fails', async () => {
