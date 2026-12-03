@@ -6,10 +6,7 @@ import { statSync, readFileSync } from 'node:fs';
 import { getBasePath } from '../../utils/basePath.js';
 import logger from '../../utils/logger.js';
 import { PRODUCT_NAME_REF } from '../../../shared/translationRefs.js';
-import { resolveUiText } from '../../utils/uiTextRefs.js';
-
-/** What the manifest shows when a name resolves to nothing. */
-const FALLBACK_PWA_NAME = 'iHub Apps';
+import { productName, resolveUiText } from '../../utils/uiTextRefs.js';
 
 export const DEFAULT_PWA_CONFIG = {
   enabled: false,
@@ -53,7 +50,7 @@ export function resolvePwaConfig(rawPwaConfig) {
  * @param {string} [language]
  */
 export function localizePwaConfig(resolvedConfig, language = 'en') {
-  const name = resolveUiText(resolvedConfig.name, language, FALLBACK_PWA_NAME);
+  const name = resolveUiText(resolvedConfig.name, language, productName(language));
   return {
     ...resolvedConfig,
     name: name.slice(0, 60),

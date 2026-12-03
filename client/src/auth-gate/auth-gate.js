@@ -155,8 +155,8 @@
           data.autoRedirect &&
           data.autoRedirect.provider !== 'ntlm';
         if (data.autoRedirect && !isLogoutPage && !signInFailed && !framedProviderRedirect) {
-          if (shouldAutoRedirect(data.autoRedirect.provider)) {
-            markAutoRedirectAttempt(data.autoRedirect.provider);
+          if (shouldAutoRedirect(autoRedirectKey(data.autoRedirect.provider))) {
+            markAutoRedirectAttempt(autoRedirectKey(data.autoRedirect.provider));
             var returnUrl = getEffectiveReturnUrl();
             var sep = data.autoRedirect.url.indexOf('?') !== -1 ? '&' : '?';
             window.location.href =
@@ -170,14 +170,16 @@
 
         // Framed: auto-redirect means starting the popup sign-in instead. Without a click a
         // browser usually blocks the popup (unless popups are allowed for the host site); then
-        // the login UI stays, without an error, and the button starts it.
+        // the login UI stays, without an error, and the button starts it. The attempt is noted
+        // under a key of its own, and only once a popup opened (see openFramedPopup): the frame
+        // can share its sessionStorage with iHub opened directly in the same tab (same site),
+        // and a blocked popup must neither hold off that page's redirect nor the next reload.
         if (
           framedProviderRedirect &&
           !isLogoutPage &&
           !signInFailed &&
-          shouldAutoRedirect(data.autoRedirect.provider)
+          shouldAutoRedirect(framedAutoRedirectKey(data.autoRedirect.provider))
         ) {
-          markAutoRedirectAttempt(data.autoRedirect.provider);
           handleFramedOidcLogin(data.autoRedirect.provider, true);
         }
       })
@@ -1121,6 +1123,8 @@
       return;
     }
 
+    if (auto) markAutoRedirectAttempt(framedAutoRedirectKey(providerName));
+
     // A verifier is for one popup. Make the next one now, so that a second click opens its popup
     // at once as well.
     framedReady = null;
@@ -1235,9 +1239,17 @@
   // Auto-Redirect Logic
   // =========================================================================
 
-  function shouldAutoRedirect(provider) {
+  // The keys start with `autoRedirect_`, which the app clears once the user is signed in.
+  function autoRedirectKey(provider) {
+    return 'autoRedirect_' + provider;
+  }
+
+  function framedAutoRedirectKey(provider) {
+    return 'autoRedirect_framed_' + provider;
+  }
+
+  function shouldAutoRedirect(key) {
     try {
-      var key = 'autoRedirect_' + provider;
       var last = sessionStorage.getItem(key);
       if (!last) return true;
       // Only redirect if last attempt was > 5 minutes ago
@@ -1247,9 +1259,9 @@
     }
   }
 
-  function markAutoRedirectAttempt(provider) {
+  function markAutoRedirectAttempt(key) {
     try {
-      sessionStorage.setItem('autoRedirect_' + provider, Date.now().toString());
+      sessionStorage.setItem(key, Date.now().toString());
     } catch (e) {
       /* ignore */
     }

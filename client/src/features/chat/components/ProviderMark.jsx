@@ -111,7 +111,7 @@ function ProviderMark({ chatId, artifactId }) {
           <span className="mt-1 block text-gray-500 dark:text-gray-400">
             {t(
               'chatMessage.provenance.providerMark.trustNote',
-              'iHub does not check whether the signer is trusted.'
+              '$t(product.nameShort) does not check whether the signer is trusted.'
             )}
           </span>
         )}
