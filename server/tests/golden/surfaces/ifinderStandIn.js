@@ -32,7 +32,7 @@
  * - per-user ACL: a document with `readers` is found only by a token whose
  *   `sub` is one of them (iHub signs the e-mail address as `sub` in the tests);
  * - the query: one the result set lists under `queries`, `*` for all, an
- *   `_id:("a" OR "b" …)` lookup for exactly those ids (still under the ACL
+ *   `_id:("a" OR "b" …)` or `_id:"a" OR _id:"b" …` lookup for exactly those ids (still under the ACL
  *   and the profile), else
  *   every word of it in the title, the content or a teaser; a query with an
  *   unbalanced `(` or `"` is refused with 400 and a message that repeats the
@@ -208,19 +208,26 @@ function searchableText(document) {
 /** One quoted phrase of an `_id:(…)` lookup: `\\` and `\"` are escapes. */
 const ID_PHRASE = String.raw`"((?:[^"\\]|\\.)*)"`;
 
-/** An `_id:(…)` lookup: phrases joined with ` OR `, nothing else. */
+/** An `_id:(…)` lookup: phrases joined with ` OR `, nothing else (the restore of the browser). */
 const ID_LOOKUP = new RegExp(String.raw`^_id:\((${ID_PHRASE}(?: OR ${ID_PHRASE})*)\)$`);
 
 /**
- * The ids an `_id:("a" OR "b" …)` lookup names (the restore of the project
- * browser, the existence checks of project items), unescaped; `null` for any
- * other query.
+ * An `_id:"a" OR _id:"b"` lookup: one `_id:` phrase per id, joined with ` OR `
+ * (the title and existence checks of project items, `getMetadata` with one id).
+ */
+const ID_TERMS_LOOKUP = new RegExp(String.raw`^(_id:${ID_PHRASE}(?: OR _id:${ID_PHRASE})*)$`);
+
+/**
+ * The ids an id lookup names, unescaped; `null` for any other query. Both
+ * forms iHub sends are served: `_id:("a" OR "b" …)` (the restore of the
+ * project browser) and `_id:"a" OR _id:"b" …` (the title and existence checks
+ * of project items, `getMetadata`).
  *
  * @param {string} query
  * @returns {Set<string>|null}
  */
 export function idsOfLookup(query) {
-  const lookup = ID_LOOKUP.exec(query);
+  const lookup = ID_LOOKUP.exec(query) ?? ID_TERMS_LOOKUP.exec(query);
   if (!lookup) return null;
   const ids = new Set();
   for (const [, phrase] of lookup[1].matchAll(new RegExp(ID_PHRASE, 'g'))) {

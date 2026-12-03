@@ -384,13 +384,24 @@ test('an evaluating result set refuses an unbalanced query with 400 and a messag
   assert.equal(evaluate(evaluating(), { query: '"a (b"' }).status, 200);
 });
 
-test('an _id:(…) lookup names exactly its quoted ids, unescaped; any other query names none', () => {
+test('an _id:(…) or _id:"a" OR _id:"b" lookup names exactly its quoted ids, unescaped; any other query names none', () => {
   assert.deepEqual(
     [...idsOfLookup(String.raw`_id:("a" OR "b:c/d" OR "e\"f")`)],
     ['a', 'b:c/d', 'e"f']
   );
   assert.deepEqual([...idsOfLookup('_id:("only")')], ['only']);
-  for (const query of ['_id:"a"', '_id:("a" OR b)', '_id:("a") OR *', '*', 'rahmenvertrag']) {
+  // The form of the project tier's title and existence checks, and of getMetadata.
+  assert.deepEqual([...idsOfLookup('_id:"a" OR _id:"b:c/d"')], ['a', 'b:c/d']);
+  assert.deepEqual([...idsOfLookup('_id:"a"')], ['a']);
+  for (const query of [
+    '_id:("a" OR b)',
+    '_id:("a") OR *',
+    '_id:"a" OR *',
+    '_id:"a" OR b',
+    '_id:"a" AND _id:"b"',
+    '*',
+    'rahmenvertrag'
+  ]) {
     assert.equal(idsOfLookup(query), null, query);
   }
 });
