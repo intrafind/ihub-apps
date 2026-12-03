@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * When the axios client sends a failed request once more
+ * (`client/src/api/utils/retryPolicy.js`, used by the response interceptor of
+ * `client/src/api/client.js`): a GET without a response is retried once,
+ * except a GET to an interactive iFinder route that timed out. The server
+ * already waited for iFinder up to its own deadline; a second attempt only
+ * doubles the wait (slice S1b of the iFinder project browser).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { isRequestTimeout, shouldRetryOnce } from '../../../client/src/api/utils/retryPolicy';
+
+/** An axios error without a response. */
+const failed = (url, { method = 'get', code = 'ERR_NETWORK', retried = false } = {}) => ({
+  code,
+  config: { method, url, ...(retried ? { _retry: true } : {}) }
+});
+
+describe('Given a GET that timed out', () => {
+  test.each([
+    '/integrations/ifinder/search-profiles',
+    '/integrations/ifinder/search-profiles/standard/_search',
+    '/projects/pickers/ifinder/search?q=lease',
+    '/projects/pickers/ifinder/profiles',
+    '/projects/pickers/ifinder/metadata?documentId=doc-1'
+  ])('to the interactive iFinder route %s, then it is not retried', url => {
+    expect(shouldRetryOnce(failed(url, { code: 'ECONNABORTED' }))).toBe(false);
+    expect(shouldRetryOnce(failed(url, { code: 'ETIMEDOUT' }))).toBe(false);
+  });
+
+  test.each([
+    '/apps',
+    '/projects/p1/items',
+    '/projects/pickers/pages',
+    '/integrations/jira/issues'
+  ])('to another route (%s), then it keeps its single retry', url => {
+    expect(shouldRetryOnce(failed(url, { code: 'ECONNABORTED' }))).toBe(true);
+  });
+});
+
+describe('Given a GET to an interactive iFinder route that failed without a timeout', () => {
+  test('a network error is still retried once', () => {
+    expect(shouldRetryOnce(failed('/projects/pickers/ifinder/search?q=x'))).toBe(true);
+  });
+});
+
+describe('the retry stays single and for GETs without a response only', () => {
+  test('a request that was retried already is not retried again', () => {
+    expect(shouldRetryOnce(failed('/apps', { retried: true }))).toBe(false);
+  });
+
+  test('a POST is not retried', () => {
+    expect(shouldRetryOnce(failed('/apps', { method: 'post' }))).toBe(false);
+  });
+
+  test('a request that got a response is not retried', () => {
+    expect(shouldRetryOnce({ ...failed('/apps'), response: { status: 502 } })).toBe(false);
+  });
+
+  test('an error without a request config is not retried', () => {
+    expect(shouldRetryOnce({ code: 'ERR_NETWORK' })).toBe(false);
+  });
+});
+
+test('isRequestTimeout reads the codes axios sets for its own timeout', () => {
+  expect(isRequestTimeout({ code: 'ECONNABORTED' })).toBe(true);
+  expect(isRequestTimeout({ code: 'ETIMEDOUT' })).toBe(true);
+  expect(isRequestTimeout({ code: 'ERR_NETWORK' })).toBe(false);
+  expect(isRequestTimeout(undefined)).toBe(false);
+});
+
+test('the response interceptor of the api client decides by this policy', () => {
+  const client = fs.readFileSync(path.join(__dirname, '../../../client/src/api/client.js'), 'utf8');
+  expect(client).toMatch(/import \{ shouldRetryOnce \} from '\.\/utils\/retryPolicy'/);
+  expect(client).toMatch(/if \(shouldRetryOnce\(error\)\)/);
+});
