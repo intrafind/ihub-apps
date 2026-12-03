@@ -605,10 +605,10 @@ describe('a turn of the app chat POST holds the chat without a claim (chatJobs o
     return { chatId, runId: turn.calls[0].runId, release, posted };
   }
 
-  // A chat id the claims cannot key runs as before: no run id up front.
-  for (const [label, chatIdOf, namesRun] of [
-    ['a chat id that can be claimed', () => newChat(), true],
-    ['a chat id that cannot be claimed', () => `x__${newChat()}`, false]
+  // A chat id the claims cannot key runs unclaimed, and still names its run.
+  for (const [label, chatIdOf] of [
+    ['a chat id that can be claimed', () => newChat()],
+    ['a chat id that cannot be claimed', () => `x__${newChat()}`]
   ]) {
     test(`${label}: without onBusy 409 names the run; supersede stops it and starts its turn`, async () => {
       const { chatId, runId, posted } = await appBusyChat(chatIdOf());
@@ -622,7 +622,7 @@ describe('a turn of the app chat POST holds the chat without a claim (chatJobs o
       await waitFor(() => turn.calls.length === 2, 'the new turn');
       expect(turn.aborted).toEqual([runId]);
       expect(turn.calls[1].runId).not.toBe(runId);
-      expect(json(res).runId).toBe(namesRun ? turn.calls[1].runId : null);
+      expect(json(res).runId).toBe(turn.calls[1].runId);
       await posted;
       await waitFor(() => !activeRequests.has(chatId), 'the end');
       expect(turn.aborted).toEqual([runId]);
