@@ -36,7 +36,7 @@ jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
 const api = require('../../../client/src/api/endpoints/ifinderBrowser');
 const IFinderBrowser =
   require('../../../client/src/features/ifinder-browser/components/IFinderBrowser').default;
-const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
+const { loadFixture, problemError } = require('./helpers/ifinderBrowserApiMock');
 const { writeSelection } = require('../../../client/src/features/ifinder-browser/selectionStorage');
 
 const PAGE1 = loadFixture('search-page1');
@@ -217,6 +217,74 @@ describe('a profile config that failed or still loads (S9)', () => {
     expect(spoken()).toContain(
       'Angebote & Ausschreibungen is no longer available to you. Searching in Verträge (SharePoint) instead.'
     );
+  });
+});
+
+describe('a profile taken away, refused twice before the listing is read again (review of PR 4122)', () => {
+  const FORBIDDEN = 'Your account may not search iFinder.';
+  const OFFERS_GONE =
+    'Angebote & Ausschreibungen is no longer available to you. Searching in Verträge (SharePoint) instead.';
+
+  /** The profile listing as E1 answers it, with only the profiles `ids`; the first is the default. */
+  function listingOf(ids) {
+    const wire = loadFixture('profiles');
+    const items = wire.items
+      .filter(item => ids.includes(item.id))
+      .map(item => ({ ...item, isDefault: item.id === ids[0] }));
+    return { ...wire, items, defaultProfile: ids[0] };
+  }
+
+  test('Given a search ran, when the user switches to a revoked profile and its config and its search are refused one after the other, then only the fallback is announced, not that iFinder cannot be used', async () => {
+    await renderBrowser();
+    await search('vertrag');
+    mockAnnounce.mockReset();
+    api.__control.rejectNext('fetchIFinderProfileConfig', 'integration-scope-not-allowed');
+    const offersSearch = api.__control.deferNext('searchIFinderDocuments');
+    api.__control.deferNext('fetchIFinderProfiles'); // the reload after the config: still running
+    api.__control.resolveNext('fetchIFinderProfiles', listingOf(['contracts', 'intranet']));
+
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Angebote & Ausschreibungen' }));
+    await flush();
+    expect(api.fetchIFinderProfiles).toHaveBeenCalledTimes(2);
+
+    await act(async () => offersSearch.reject(problemError('integration-scope-not-allowed')));
+    await flush();
+    await flush();
+
+    expect(api.fetchIFinderProfiles).toHaveBeenCalledTimes(3);
+    expect(spoken()).not.toContain(FORBIDDEN);
+    expect(spoken().filter(text => text === OFFERS_GONE)).toHaveLength(1);
+    expect(searchCalls().at(-1).profileId).toBe('contracts');
+    expect(screen.queryByText(FORBIDDEN)).toBeNull();
+  });
+
+  test('Given the forbidden notice after a reload that still listed the refused profile, when a later reload offers another profile, then a further refusal does not show the forbidden notice while its listing is read', async () => {
+    await renderBrowser();
+    await search('vertrag');
+
+    // The reload still lists "contracts", the profile just refused: nothing to fall back to.
+    api.__control.rejectNext('searchIFinderDocuments', 'integration-scope-not-allowed');
+    api.__control.resolveNext('fetchIFinderProfiles', listingOf(['contracts', 'offers']));
+    await search('vertrag');
+    await flush();
+    expect(screen.getByText(FORBIDDEN)).toBeTruthy();
+
+    // Refused again; this reload offers "offers": the browser moves there.
+    api.__control.rejectNext('searchIFinderDocuments', 'integration-scope-not-allowed');
+    api.__control.resolveNext('fetchIFinderProfiles', listingOf(['offers', 'intranet']));
+    await search('vertrag');
+    await flush();
+    expect(searchCalls().at(-1).profileId).toBe('offers');
+    expect(screen.queryByText(FORBIDDEN)).toBeNull();
+
+    // "offers" is refused as well; while its listing is read, a usable profile may still exist.
+    api.__control.rejectNext('searchIFinderDocuments', 'integration-scope-not-allowed');
+    api.__control.deferNext('fetchIFinderProfiles');
+    await search('vertrag');
+    await flush();
+    expect(api.fetchIFinderProfiles).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(FORBIDDEN)).toBeNull();
   });
 });
 

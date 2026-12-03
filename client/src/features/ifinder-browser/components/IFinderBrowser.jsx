@@ -281,8 +281,13 @@ function IFinderBrowserForUser({
 
   // A profile taken away while the dialog is open, refused by a search (E3)
   // or by its config (E2): read the listing again and fall back to the
-  // default. Each refusal is handled once.
+  // default. Each refusal is handled once. E2 and E3 refuse the same switch
+  // as two errors, so a second reload can start while the first runs; it
+  // aborts the first, which then resolves with `null`. Only the latest reload
+  // decides (`scopeReloadRef`): a superseded one must not read as "no usable
+  // profile".
   const handledScopeErrorRef = useRef(null);
+  const scopeReloadRef = useRef(0);
   const [scopeLost, setScopeLost] = useState(false);
   const { error: searchError, profileId: searchProfileId, setProfile } = search;
   const { reload: reloadProfiles } = profiles;
@@ -291,14 +296,18 @@ function IFinderBrowserForUser({
   useEffect(() => {
     if (!scopeError || handledScopeErrorRef.current === scopeError) return;
     handledScopeErrorRef.current = scopeError;
+    scopeReloadRef.current += 1;
+    const reload = scopeReloadRef.current;
     reloadProfiles().then(next => {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || reload !== scopeReloadRef.current) return;
       const fallback = initialProfileOf(next);
       if (!fallback || fallback === searchProfileId) {
         setScopeLost(true);
         announce(t('ifinderBrowser.states.forbiddenTitle'));
         return;
       }
+      // A usable profile exists: a later refusal is a profile gone, not iFinder forbidden.
+      setScopeLost(false);
       const gone = {
         profile: nameOf(searchProfileId) ?? searchProfileId ?? '',
         fallback: next.items.find(item => item.id === fallback)?.name ?? fallback
