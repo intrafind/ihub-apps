@@ -283,13 +283,14 @@ function shapeOf(fields, section, schemaOf) {
  * internal kill switch of the run service (#3772), not a limit: absent means
  * true, and it is not shown in the admin. `chatJobs` (#3777) runs a chat turn
  * of a kept chat as a stored job that outlives its request: absent means
- * false, and `chatOnRunService: false` resolves it to false
+ * true (since #3777 shipped; an admin-set `false` is kept and is the
+ * rollback), and `chatOnRunService: false` resolves it to false
  * (`RunService.chatJobs`).
  */
 export const runsConfigSchema = z
   .object({
     chatOnRunService: z.boolean().prefault(true),
-    chatJobs: z.boolean().prefault(false),
+    chatJobs: z.boolean().prefault(true),
     ...shapeOf(RUN_LIMIT_FIELDS, null, fieldSchema),
     ...Object.fromEntries(
       RUN_LIMIT_SECTIONS.map(section => [
