@@ -559,3 +559,14 @@ The AI acknowledgement parts of the users list are simpler to read and to find.
 - The column shows **Acknowledged**, **Outdated** or **Not acknowledged**, without version numbers.
 - **Request again**, which asks every user again, has left the users page's **AI
   acknowledgements** menu. It stays on the *Acknowledgements* card of **Admin → EU AI Act**.
+
+## Sign-in in a Frame Starts on Its Own With Auto-Redirect
+
+When iHub is shown in a frame of iFinder or a portal (`embedAuth`) and the identity provider is set
+to **Auto-redirect**, iHub now opens the sign-in popup by itself instead of waiting for a click.
+
+- Most browsers block a popup nobody clicked for. Then the login screen stays as before, without
+  an error, and the button starts the sign-in. To let the popup open on its own, allow popups for
+  the site that frames iHub (a browser site setting, or the `PopupsAllowedForUrls` policy in Chrome
+  and Edge).
+- As with the redirect, iHub tries this at most once every five minutes per browser tab.
