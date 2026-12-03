@@ -12,6 +12,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 const TEAMS_DEVELOPER_PORTAL_URL = 'https://dev.teams.microsoft.com/tools';
 
@@ -30,7 +31,7 @@ function CopyField({ label, value, hint }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await writeClipboardText(value);
     } catch (error) {
       console.error('Failed to copy to clipboard:', error);
       return;

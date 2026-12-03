@@ -18,6 +18,7 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The values the task pane's landing view accepts; mirrored in server/utils/officeStartPage.js. */
 const START_PAGE_CHOICES = new Set(['start', 'apps']);
@@ -832,7 +833,8 @@ function AdminOfficeIntegrationPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard?.writeText(manifestUrl)}
+                    // The field beside it stays selectable when nothing could be copied.
+                    onClick={() => writeClipboardText(manifestUrl).catch(() => {})}
                     className="shrink-0 rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
                     {t('admin.officeIntegration.copy', 'Copy')}

@@ -116,6 +116,25 @@ export default [
     }
   },
   {
+    // navigator.clipboard exists only in secure contexts (HTTPS or localhost).
+    // iHub served over plain HTTP by host name has none, and a Copy button that
+    // calls it does nothing. writeClipboardText()/writeClipboardHtml() from
+    // client/src/shared/utils/clipboard.js fall back to execCommand('copy').
+    files: ['client/**/*.jsx', 'client/**/*.js'],
+    ignores: ['client/src/shared/utils/clipboard.js'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message:
+            'Use writeClipboardText() or writeClipboardHtml() from shared/utils/clipboard: navigator.clipboard is missing on plain-HTTP deployments.'
+        }
+      ]
+    }
+  },
+  {
     files: ['server/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',

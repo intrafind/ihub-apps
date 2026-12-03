@@ -170,3 +170,16 @@ Under a one- or two-word answer, such as "OK", the badge saying what the answer 
 down to its sparkle icon, and the name of the model and the other sources could not be seen. The
 answer's bubble now leaves room for the badge, however short the answer; in a narrow pane such as
 the Outlook add-in, the badge still shortens to "AI" as before.
+
+## Copy Buttons Work When iHub Runs over Plain HTTP
+
+On an installation opened over plain HTTP by host name (such as `http://intranet-host:3000`, not
+`localhost`), Copy buttons did nothing: copying an answer, a code block, a share link, an API key,
+the Office manifest URL or the Nextcloud embed URL left the clipboard unchanged. Some buttons still
+showed "Copied", among them the Copilot agent's settings, which include a client secret shown only
+once. Browsers offer the clipboard interface only over HTTPS or on `localhost`.
+
+- Copy now falls back to the browser's older copy command where that interface is missing, so the
+  buttons work over plain HTTP too.
+- A button shows "Copied" only once something was copied; otherwise the value stays on screen to
+  select.
