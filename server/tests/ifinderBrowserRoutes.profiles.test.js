@@ -59,6 +59,7 @@ const { default: iFinderScopes } = await import('../services/integrations/scopes
 const { resetFieldCatalog } = await import('../services/integrations/ifinder/profileConfig.js');
 const { IFinderError } = await import('../services/integrations/ifinder/IFinderError.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
+const { isListedCorsOrigin } = await import('../utils/corsOrigins.js');
 
 const standIn = await startBrowserStandIn();
 const app = await startBrowserApp({
@@ -444,6 +445,72 @@ describe('the gate and the limiter of the browser routes', () => {
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'forbidden' }
     ]);
     expect(standIn.state.requests).toEqual([]);
+  });
+
+  test('Given an origin the allow-list does not name, when iFinder is not configured or the user has no grant, then the answer is still 403 FORBIDDEN: the Origin check runs first', async () => {
+    const foreign = { Origin: 'https://evil.example.com', 'Sec-Fetch-Site': 'cross-site' };
+    configure({ baseUrl: '' });
+    const notConfigured = await get(app.url, '/profiles', { ...AS_ADA, ...foreign });
+    configure();
+    const notGranted = await get(app.url, '/profiles/contracts', {
+      'x-test-user': 'bob',
+      ...foreign
+    });
+    expect([notConfigured.status, notConfigured.body.code]).toEqual([403, 'FORBIDDEN']);
+    expect([notGranted.status, notGranted.body.code]).toEqual([403, 'FORBIDDEN']);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'forbidden' },
+      { 'ihub.ifinder.operation': 'profile_config', 'ihub.ifinder.outcome': 'forbidden' }
+    ]);
+    expect(labelsOf('ihub.security.events')).toEqual([
+      { 'security.event': 'cross_origin_refused' },
+      { 'security.event': 'cross_origin_refused' }
+    ]);
+  });
+
+  test.each([['cross-site'], ['same-site'], ['Cross-Site']])(
+    'Given no Origin and Sec-Fetch-Site %s, when the user lists the profiles, then it is refused with 403 FORBIDDEN like an unlisted origin',
+    async site => {
+      const res = await get(app.url, '/profiles', { ...AS_ADA, 'Sec-Fetch-Site': site });
+      expect(res.status).toBe(403);
+      expect(res.headers.get('content-type')).toContain(PROBLEM);
+      expect(res.body.code).toBe('FORBIDDEN');
+      expect(labelsOf('ihub.security.events')).toEqual([
+        { 'security.event': 'cross_origin_refused' }
+      ]);
+      expect(standIn.state.requests).toEqual([]);
+    }
+  );
+
+  test.each([['same-origin'], ['none'], [undefined]])(
+    'Given no Origin and Sec-Fetch-Site %s, when the user lists the profiles, then it passes',
+    async site => {
+      const res = await get(app.url, '/profiles', {
+        ...AS_ADA,
+        ...(site ? { 'Sec-Fetch-Site': site } : {})
+      });
+      expect(res.status).toBe(200);
+    }
+  );
+
+  test('Given an allow-list that names the opaque origin "null", when a request comes with Origin null, then it is still refused: "null" names no host', async () => {
+    h.platform.cors = { origin: ['null', 'https://intranet.example.com'] };
+    h.configCache.setCacheEntry('config/platform.json', h.platform);
+    try {
+      const res = await get(app.url, '/profiles', {
+        ...AS_ADA,
+        Origin: 'null',
+        'Sec-Fetch-Site': 'cross-site'
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('FORBIDDEN');
+      expect(isListedCorsOrigin('null', h.platform.cors)).toBe(false);
+      expect(isListedCorsOrigin(' NULL ', h.platform.cors)).toBe(false);
+      expect(isListedCorsOrigin('https://intranet.example.com', h.platform.cors)).toBe(true);
+    } finally {
+      delete h.platform.cors;
+      h.configCache.setCacheEntry('config/platform.json', h.platform);
+    }
   });
 
   test('Given an allow-list of "*" only, when another site calls, then it is still refused: a wildcard names no origin', async () => {

@@ -8,9 +8,10 @@
  * iFinder, it does not write to a project.
  *
  * Every route passes, in this order: sign-in (`authenticatedOnly`, 401), the
- * iFinder gate (`ifinderGate`: configured, else 404; the user's groups grant
- * iFinder, else 403; a cross-origin request from an origin the CORS allow-list
- * does not name, else 403), then the per-user limiter (429).
+ * iFinder gate (`ifinderGate`: a request from an origin the CORS allow-list
+ * does not name, or a cross-site one without `Origin`, is 403; then
+ * configured, else 404; then the user's groups grant iFinder, else 403), then
+ * the per-user limiter (429).
  *
  * Mounted at `/api/integrations/ifinder` (`server/startup/routes.js`), next to
  * the authorization routes of `ifinder.js`.
@@ -59,18 +60,31 @@ function browserOperation(req) {
 }
 
 /**
- * Whether a request may come from where it comes from: no `Origin` (a
- * same-origin navigation, a server-side client), iHub's own origin, or an
- * origin the CORS allow-list names explicitly. A wildcard allow-list names
- * none: the browser routes answer as the user, with the user's cookie, so a
- * page of another site must not be able to read them (plan 8.1, CSRF row).
+ * The `Sec-Fetch-Site` values of a request another site made: a page of
+ * another site (`cross-site`) or of a sibling host (`same-site`).
+ */
+const FOREIGN_FETCH_SITES = new Set(['cross-site', 'same-site']);
+
+/**
+ * Whether a request may come from where it comes from: iHub's own origin, an
+ * origin the CORS allow-list names explicitly, or no `Origin` at all (a
+ * same-origin navigation, a server-side client) unless the browser's
+ * `Sec-Fetch-Site` says another site made it. A wildcard allow-list names
+ * none, nor does any allow-list name the opaque origin `null`: the browser
+ * routes answer as the user, with the user's cookie, so a page of another
+ * site must not be able to read them (plan 8.1, CSRF row).
  *
  * @param {import('express').Request} req
  * @returns {boolean}
  */
 function isAllowedOrigin(req) {
   const origin = req.get('origin');
-  if (!origin) return true;
+  if (!origin) {
+    const site = String(req.get('sec-fetch-site') ?? '')
+      .trim()
+      .toLowerCase();
+    return !FOREIGN_FETCH_SITES.has(site);
+  }
   if (isSameOriginRequest(req)) return true;
   return isListedCorsOrigin(origin, configCache.getPlatform()?.cors);
 }
@@ -78,12 +92,14 @@ function isAllowedOrigin(req) {
 /**
  * The gate of the iFinder browser routes, after sign-in:
  *
- * 1. iFinder is configured, else 404 `INTEGRATION_NOT_CONFIGURED`;
- * 2. the user's groups grant iFinder, else 403 `INTEGRATION_NOT_GRANTED`
- *    (the security event `integration_not_granted`, and an audit entry);
- * 3. the request comes from an allowed origin ({@link isAllowedOrigin}), else
+ * 1. the request comes from an allowed origin ({@link isAllowedOrigin}), else
  *    403 `FORBIDDEN` (the security event `cross_origin_refused`, and an audit
- *    entry).
+ *    entry). First, so a page of another site learns nothing of the
+ *    installation or of the user's grant from the answer, and leaves no
+ *    `integration_not_granted` entry behind;
+ * 2. iFinder is configured, else 404 `INTEGRATION_NOT_CONFIGURED`;
+ * 3. the user's groups grant iFinder, else 403 `INTEGRATION_NOT_GRANTED`
+ *    (the security event `integration_not_granted`, and an audit entry).
  *
  * Each refusal is counted as an outcome of `ihub.ifinder.browser.requests`
  * (`not_configured`, `not_granted`, `forbidden`).
@@ -92,6 +108,19 @@ function isAllowedOrigin(req) {
  */
 export function ifinderGate(req, _res, next) {
   const operation = browserOperation(req);
+  if (!isAllowedOrigin(req)) {
+    recordSecurityEvent('cross_origin_refused');
+    logAudit({
+      req,
+      action: 'read',
+      resource: 'integration',
+      resourceId: 'ifinder',
+      result: 'failure',
+      summary: 'Refused an iFinder browser request from an origin that is not allowed'
+    });
+    recordIFinderBrowserRequest({ operation, outcome: 'forbidden' });
+    throw new ServiceError('FORBIDDEN', 'Requests from this origin are not allowed');
+  }
   if (!isIFinderConfigured()) {
     recordIFinderBrowserRequest({ operation, outcome: 'not_configured' });
     throw new ServiceError('INTEGRATION_NOT_CONFIGURED', 'iFinder is not configured.');
@@ -107,19 +136,6 @@ export function ifinderGate(req, _res, next) {
     });
     recordIFinderBrowserRequest({ operation, outcome: 'not_granted' });
     throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
-  }
-  if (!isAllowedOrigin(req)) {
-    recordSecurityEvent('cross_origin_refused');
-    logAudit({
-      req,
-      action: 'read',
-      resource: 'integration',
-      resourceId: 'ifinder',
-      result: 'failure',
-      summary: 'Refused an iFinder browser request from an origin that is not allowed'
-    });
-    recordIFinderBrowserRequest({ operation, outcome: 'forbidden' });
-    throw new ServiceError('FORBIDDEN', 'Requests from this origin are not allowed');
   }
   next();
 }

@@ -85,15 +85,21 @@ export function normalizeOriginForMatch(origin) {
  * `true`) names none: a route that checks this answers only the origins an
  * administrator listed, whatever the CORS middleware echoes.
  *
+ * The opaque origin `null` (a sandboxed frame, a `file:` page, a redirect
+ * across origins) is never listed, even when an administrator lists it: it
+ * names no host, and any page can send it.
+ *
  * @param {string} origin - the request's `Origin` header
  * @param {Object} [corsConfig] - `platform.cors`
  * @returns {boolean}
  *
  * @example
  * isListedCorsOrigin('https://intranet.example.com', { origin: ['https://intranet.example.com/'] }); // true
+ * isListedCorsOrigin('null', { origin: ['null'] }); // false
  */
 export function isListedCorsOrigin(origin, corsConfig) {
   if (typeof origin !== 'string' || !origin) return false;
+  if (origin.trim().toLowerCase() === 'null') return false;
   const resolved = processCorsOrigins(corsConfig?.origin);
   if (!resolved || resolved === true) return false;
   const listed = (Array.isArray(resolved) ? resolved : [resolved])
