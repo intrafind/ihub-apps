@@ -24,7 +24,7 @@ import logger from '../../utils/logger.js';
 import {
   COPILOT_OAUTH_SCOPES,
   DEFAULT_COPILOT_AGENT_CONFIG,
-  DEFAULT_INSTRUCTIONS,
+  defaultInstructions,
   LIMITS,
   PACKAGE_FILES,
   TEAMS_OAUTH_REDIRECT_URI,
@@ -192,7 +192,7 @@ export default function registerAdminCopilotAgentRoutes(app) {
       name: settings.name,
       description: settings.description,
       instructions: settings.instructions,
-      defaultInstructions: DEFAULT_INSTRUCTIONS,
+      defaultInstructions: defaultInstructions(),
       conversationStarters: settings.conversationStarters,
       mcpUrl,
       registration: describeCopilotOAuthRegistration({

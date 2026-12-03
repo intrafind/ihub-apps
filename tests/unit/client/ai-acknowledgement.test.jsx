@@ -10,12 +10,14 @@ let mockUiConfig = {};
 const mockFetch = jest.fn();
 const mockAcknowledge = jest.fn();
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, fallback) => (typeof fallback === 'string' ? fallback : key),
-    i18n: { language: 'en', resolvedLanguage: 'en', t: (key, fallback) => fallback || key }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, fallback) => (typeof fallback === 'string' ? fallback : key),
+      i18n: { language: 'en', resolvedLanguage: 'en', t: (key, fallback) => fallback || key }
+    })
   })
-}));
+);
 jest.mock('../../../client/src/shared/components/Icon', () => ({ name }) => (
   <span data-testid={`icon-${name}`} />
 ));

@@ -406,7 +406,7 @@ export default function SharedChatPage() {
           to="/"
           className="inline-block mt-6 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
         >
-          {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+          {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
         </Link>
       </CenteredState>
     );
@@ -512,7 +512,7 @@ export default function SharedChatPage() {
               to="/"
               className="hidden sm:inline-flex items-center gap-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
             >
-              {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+              {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
               <Icon name="arrow-right" size="sm" />
             </Link>
           </div>
