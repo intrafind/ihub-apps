@@ -43,7 +43,7 @@ const int = (min, max) => z.number().int().min(min).max(max);
 /**
  * Every field optional; unknown fields rejected rather than stored. How many
  * runs execute at once is not here: it is `platform.runs.unattended`
- * (`/api/admin/run-limits`, moved there by V273).
+ * (`/api/admin/run-limits`, moved there by V275).
  */
 const settingsBodySchema = z
   .object({

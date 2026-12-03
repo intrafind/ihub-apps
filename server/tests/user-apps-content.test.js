@@ -418,7 +418,7 @@ describe('every cap holds', () => {
     }
   });
 
-  it('holds 8 input fields and 4 conversation starters', () => {
+  it('holds 8 input fields and 10 conversation starters', () => {
     const variables = count =>
       Array.from({ length: count }, (_, i) => ({
         name: `field${i}`,
@@ -429,8 +429,31 @@ describe('every cap holds', () => {
       Array.from({ length: count }, (_, i) => ({ title: { en: `T${i}` }, message: { en: 'm' } }));
     assert.equal(accepts(userAppContentSchema, content({ variables: variables(8) })), true);
     assert.equal(accepts(userAppContentSchema, content({ variables: variables(9) })), false);
-    assert.equal(accepts(userAppContentSchema, content({ starterPrompts: starters(4) })), true);
-    assert.equal(accepts(userAppContentSchema, content({ starterPrompts: starters(5) })), false);
+    assert.equal(accepts(userAppContentSchema, content({ starterPrompts: starters(10) })), true);
+    assert.equal(accepts(userAppContentSchema, content({ starterPrompts: starters(11) })), false);
+  });
+
+  it('holds a copy of a long company app', () => {
+    // The sizes of the largest company apps in use (2026-12): a copy of each
+    // must save, as the copy screen cannot shorten starters or the greeting.
+    const long = content({
+      system: { en: 's'.repeat(12_341) },
+      variables: [
+        {
+          name: 'clauses',
+          label: { en: 'Clauses' },
+          type: 'text',
+          defaultValue: { en: 'd'.repeat(1016) }
+        }
+      ],
+      starterPrompts: Array.from({ length: 6 }, (_, i) => ({
+        title: { en: `T${i}` },
+        message: { en: 'm'.repeat(521) }
+      })),
+      greeting: { en: { title: 'Hello', subtitle: 'g'.repeat(317) } }
+    });
+    assert.equal(accepts(userAppCreateSchema, { ...long, origin: 'copy' }), true);
+    assert.equal(accepts(userAppContentSchema, long), true);
   });
 
   it('holds 5 bound installations with at most 30 named actions each', () => {

@@ -82,7 +82,8 @@ describe('V263 user_apps_advanced_capabilities', () => {
       DEFAULT_MAX_PAGE_READS,
       DEFAULT_USER_APP_SETTINGS.capabilities.webSearchLimits.maxPageReads
     );
-    assert.equal(DEFAULT_USER_APP_SETTINGS.capabilities.projects, false);
+    // V263 seeded `projects` off; V273 turns that seed on, and the default is on since.
+    assert.equal(DEFAULT_USER_APP_SETTINGS.capabilities.projects, true);
   });
 
   it('runs only where platform.json exists', async () => {

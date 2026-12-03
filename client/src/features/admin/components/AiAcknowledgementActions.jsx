@@ -19,8 +19,15 @@ import { latestAcknowledgement } from '../hooks/useAiAcknowledgementAdmin';
  * @param {ReturnType<import('../hooks/useAiAcknowledgementAdmin').useAiAcknowledgementAdmin>} props.admin
  * @param {number} props.confirmedCount - Entries that "Remove all" would delete
  * @param {'acknowledged'|'pending'} [props.exportStatus] - Filter of the CSV
+ * @param {boolean} [props.showRequestAgain=true] - Offer "Request again". The users page leaves
+ *   it to the EU AI Act page, where the menu sits next to the acknowledgement settings.
  */
-export function AiAcknowledgementActions({ admin, confirmedCount, exportStatus }) {
+export function AiAcknowledgementActions({
+  admin,
+  confirmedCount,
+  exportStatus,
+  showRequestAgain = true
+}) {
   const { t } = useTranslation();
   const { settings, dialogProps } = admin;
   return (
@@ -35,12 +42,16 @@ export function AiAcknowledgementActions({ admin, confirmedCount, exportStatus }
               disabled: admin.busy,
               onSelect: () => admin.exportCsv(exportStatus)
             },
-            {
-              id: 'requestAgain',
-              label: t('admin.users.aiAcknowledgement.requestAgain', 'Request again'),
-              disabled: admin.busy || !settings.masterOn,
-              onSelect: admin.askRequestAgain
-            },
+            ...(showRequestAgain
+              ? [
+                  {
+                    id: 'requestAgain',
+                    label: t('admin.users.aiAcknowledgement.requestAgain', 'Request again'),
+                    disabled: admin.busy || !settings.masterOn,
+                    onSelect: admin.askRequestAgain
+                  }
+                ]
+              : []),
             {
               id: 'removeAll',
               label: t('admin.users.aiAcknowledgement.removeAll', 'Remove all'),
@@ -71,18 +82,15 @@ export function AiAcknowledgementActions({ admin, confirmedCount, exportStatus }
  * @param {Object} props
  * @param {Object} props.user - users.json record
  * @param {'acknowledged'|'outdated'|'never'} props.status
- * @param {number} props.requiredVersion
  */
-export function AiAcknowledgementCell({ user, status, requiredVersion }) {
+export function AiAcknowledgementCell({ user, status }) {
   const { t } = useTranslation();
   const entry = latestAcknowledgement(user);
   if (status === 'acknowledged') {
     return (
       <div className="flex flex-col items-start gap-0.5">
         <Badge tone="success" icon={<Icon name="check-circle" size="sm" />} size="sm">
-          {t('admin.users.aiAcknowledgement.statusAcknowledged', 'Acknowledged v{{version}}', {
-            version: entry?.version
-          })}
+          {t('admin.users.aiAcknowledgement.statusAcknowledged', 'Acknowledged')}
         </Badge>
         {entry?.acknowledgedAt && (
           <span className="text-xs text-gray-500 dark:text-gray-400">
@@ -95,14 +103,7 @@ export function AiAcknowledgementCell({ user, status, requiredVersion }) {
   if (status === 'outdated') {
     return (
       <Badge tone="warning" icon={<Icon name="exclamation-triangle" size="sm" />} size="sm">
-        {t(
-          'admin.users.aiAcknowledgement.statusOutdated',
-          'Outdated (v{{version}}, v{{required}} required)',
-          {
-            version: entry?.version,
-            required: requiredVersion
-          }
-        )}
+        {t('admin.users.aiAcknowledgement.statusOutdated', 'Outdated')}
       </Badge>
     );
   }
