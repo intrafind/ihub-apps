@@ -512,7 +512,10 @@ describe('IFinderDocumentPicker', () => {
     await act(async () => {
       fireEvent.keyDown(field, { key: 'Enter' });
     });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', { profile: 'legal' });
+    expect(searchIFinder).toHaveBeenCalledWith('lease', {
+      profile: 'legal',
+      signal: expect.any(AbortSignal)
+    });
     fireEvent.change(select, { target: { value: 'standard' } });
     expect(draftOf()).toMatchObject({ searchProfile: 'standard', documentId: '' });
   });
@@ -544,7 +547,10 @@ describe('IFinderDocumentPicker', () => {
     await act(async () => {
       fireEvent.keyDown(field, { key: 'Enter' });
     });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', { profile: 'b' });
+    expect(searchIFinder).toHaveBeenCalledWith('lease', {
+      profile: 'b',
+      signal: expect.any(AbortSignal)
+    });
     expect(draftOf()).toMatchObject({ searchProfile: 'b' });
   });
 
@@ -563,5 +569,104 @@ describe('IFinderDocumentPicker', () => {
       );
     });
     expect(screen.queryByLabelText('Search in')).not.toBeInTheDocument();
+  });
+});
+
+describe('IFinderDocumentPicker cancels what it no longer needs (CR1)', () => {
+  const RESULTS = [{ documentId: 'd1', title: 'Lease agreement' }];
+  const listing = () =>
+    Promise.resolve({
+      profiles: [
+        { id: 'standard', name: 'Everything', isDefault: true },
+        { id: 'legal', name: 'Legal' }
+      ],
+      defaultProfile: 'standard',
+      fixed: false
+    });
+
+  /** A search that settles only when told to, or rejects as cancelled when its signal fires. */
+  function controlledSearch() {
+    const calls = [];
+    const searchIFinder = jest.fn(
+      (query, { signal }) =>
+        new Promise((resolve, reject) => {
+          calls.push({ query, signal, resolve });
+          signal.addEventListener('abort', () =>
+            reject(Object.assign(new Error('canceled'), { isCancelled: true }))
+          );
+        })
+    );
+    return { searchIFinder, calls };
+  }
+
+  async function renderPicker(props) {
+    const view = render(
+      <WithDraft
+        picker={IFinderDocumentPicker}
+        initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
+        errorMessage={errorMessage}
+        {...props}
+      />
+    );
+    // Let the profile list the picker loads on mount settle.
+    await act(async () => {});
+    return view;
+  }
+
+  function searchFor(text) {
+    const field = screen.getByLabelText('Search iFinder');
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+  }
+
+  test('Given a search that runs, when the picker closes, then its request is cancelled', async () => {
+    const { searchIFinder, calls } = controlledSearch();
+    const view = await renderPicker({ searchIFinder });
+    searchFor('lease');
+    expect(calls[0].signal.aborted).toBe(false);
+    view.unmount();
+    expect(calls[0].signal.aborted).toBe(true);
+  });
+
+  test('Given a search that runs, when the user searches for something else, then the first is cancelled, its answer is not shown and no error appears', async () => {
+    const { searchIFinder, calls } = controlledSearch();
+    await renderPicker({ searchIFinder });
+    searchFor('lease');
+    searchFor('notice');
+    expect(searchIFinder).toHaveBeenCalledTimes(2);
+    expect(calls[0].signal.aborted).toBe(true);
+    expect(calls[1].signal.aborted).toBe(false);
+    await act(async () => {
+      calls[1].resolve([{ documentId: 'd2', title: 'Notice letter' }]);
+    });
+    expect(screen.getByText('Notice letter')).toBeInTheDocument();
+    expect(screen.queryByText('Lease agreement')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('Given a search that runs, when the user picks another search profile, then the search is cancelled and shows nothing', async () => {
+    const { searchIFinder, calls } = controlledSearch();
+    await renderPicker({ searchIFinder, fetchProfiles: listing });
+    searchFor('lease');
+    fireEvent.change(screen.getByLabelText('Search in'), { target: { value: 'legal' } });
+    expect(calls[0].signal.aborted).toBe(true);
+    await act(async () => {
+      calls[0].resolve(RESULTS);
+    });
+    expect(screen.queryByText('Lease agreement')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search' })).not.toBeDisabled();
+  });
+
+  test('Given the profile list is still loading, when the picker closes, then its request is cancelled', async () => {
+    let received;
+    const fetchProfiles = jest.fn(({ signal }) => {
+      received = signal;
+      return new Promise(() => {});
+    });
+    const view = await renderPicker({ searchIFinder: jest.fn(), fetchProfiles });
+    expect(received.aborted).toBe(false);
+    view.unmount();
+    expect(received.aborted).toBe(true);
   });
 });
