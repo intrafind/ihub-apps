@@ -5886,6 +5886,20 @@
       "enabled": "boolean"
     }
   },
+  "GET /api/integrations/ifinder/profiles": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/integrations/ifinder/profiles/:profileId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/integrations/jira/attachment/:attachmentId": {
     "skipped": "its parent path is not a readable list"
   },
