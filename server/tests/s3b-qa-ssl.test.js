@@ -15,6 +15,9 @@
  * the whitelisted round must not carry it either.
  */
 import crypto from 'node:crypto';
+// Imported, not global: the runner (`scripts/run-server-tests.js`) tells a jest file by
+// `@jest/globals` or a bare `describe(`, and `(… ? describe : describe.skip)(` is neither.
+import { describe } from '@jest/globals';
 import { createSelfSignedCertificate, opensslAvailable } from './helpers/selfSignedCertificate.js';
 
 const { createHarness } = await import('./helpers/ifinderTierHarness.js');
