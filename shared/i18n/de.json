@@ -79,7 +79,7 @@
   },
   "header": {
     "home": "Startseite",
-    "apps": "Anwendungen",
+    "apps": "$t(product.nameShort)",
     "documentation": "Dokumentation",
     "github": "GitHub"
   },
@@ -466,6 +466,23 @@
       "blocked": "Das größere Fenster wurde blockiert. Erlauben Sie Pop-ups für Outlook und versuchen Sie es erneut.",
       "alreadyOpen": "Das größere Fenster ist bereits geöffnet.",
       "failed": "Das größere Fenster konnte nicht geöffnet werden."
+    },
+    "login": {
+      "welcome": "Willkommen",
+      "subtitle": "$t(product.name) für Outlook",
+      "authenticate": "Anmelden",
+      "bullets": {
+        "apps": "Nutzen Sie KI-Apps von $t(product.nameShort) – Chat, Übersetzung, E-Mail-Werkzeuge und mehr – direkt in Outlook.",
+        "mailbox": "Arbeiten Sie mit dem Kontext Ihres Postfachs, wenn eine App die aktuelle E-Mail oder Anhänge braucht.",
+        "chooseApp": "Wählen Sie nach dem Verbinden eine App, und chatten Sie dann im Aufgabenbereich.",
+        "signIn": "Melden Sie sich sicher über das Anmeldefenster mit Ihrem $t(product.nameShort)-Konto an."
+      },
+      "loading": {
+        "authenticating": "Anmeldung läuft…",
+        "popup": "Schließen Sie die Anmeldung im Fenster ab…",
+        "token": "Ihr Token wird abgerufen…",
+        "apps": "Ihre Apps werden geladen…"
+      }
     }
   },
   "pages": {
@@ -6949,7 +6966,8 @@
         "disclaimerText": "Text des Hinweises",
         "disclaimerVersion": "Version des Hinweises",
         "disclaimerUpdated": "Zuletzt aktualisiert",
-        "appsListLogoAlt": "Logo der App-Liste"
+        "appsListLogoAlt": "Logo der App-Liste",
+        "appsListTitleEmpty": "Ein leerer Text zeigt den eingebauten Titel der Apps-Seite."
       },
       "nameField": {
         "follow": "Produktnamen verwenden (Standard)",
@@ -6961,7 +6979,10 @@
         "changeName": "Den Produktnamen ändern Sie einmal für alle Sprachen unter",
         "emptyFallback": "Ein leerer Text wird beim Speichern durch den Produktnamen ersetzt.",
         "followAnnounce": "Der Produktname wird verwendet",
-        "customAnnounce": "Ein eigener Text wird verwendet"
+        "customAnnounce": "Ein eigener Text wird verwendet",
+        "followShort": "Kurzen Produktnamen verwenden (Standard)",
+        "followAdditive": "Zweiten Teil des Produktnamens verwenden (Standard)",
+        "emptyUsesName": "Ein leerer Text verwendet den Produktnamen."
       },
       "branding": {
         "nameTitle": "Produktname",
@@ -6969,10 +6990,11 @@
         "siteTitle": "Seitentitel",
         "siteTitleHint": "Erscheint im Browser-Tab, in Chat-Exporten und auf der Anmeldeseite.",
         "splitBrand": "Erweitert: Markentext in der Seitenleiste",
-        "splitBrandHint": "Die Seitenleiste zeigt den Namen in zwei Schriftstärken: ein heller und ein fetter Teil, ohne Leerzeichen verbunden (ein Leerzeichen gehört an den Anfang des fetten Teils). Leeren Sie beide Felder, zeigt die Seitenleiste stattdessen den Seitentitel.",
+        "splitBrandHint": "Die Seitenleiste zeigt den Namen in zwei Schriftstärken: einen normalen und einen fetten Teil, ohne Leerzeichen verbunden (setzen Sie bei Bedarf ein Leerzeichen an den Anfang des fetten Teils). Standardmäßig sind das der kurze Produktname und der zweite Teil des Produktnamens.",
         "useSiteTitle": "Seitentitel in der Seitenleiste anzeigen",
         "logoTitle": "Logo und Symbol",
-        "logoDescription": "Laden Sie Bilder im Tab „Dateien“ hoch und tragen Sie hier ihren Pfad ein."
+        "logoDescription": "Laden Sie Bilder im Tab „Dateien“ hoch und tragen Sie hier ihren Pfad ein.",
+        "useSplitBrand": "Namen in zwei Schriftstärken anzeigen"
       },
       "pwa": {
         "maxChars60": "(max. 60 Zeichen)",
@@ -7008,7 +7030,8 @@
         "iconAppleHint": "Wird von Safari unter iOS beim Ablegen auf dem Startbildschirm verwendet (180×180 empfohlen).",
         "iconPreview": "Vorschau: {{label}}",
         "shortNameMax": "(max. 15 Zeichen)",
-        "descriptionPlaceholder": "Plattform für KI-gestützte Anwendungen"
+        "descriptionPlaceholder": "Plattform für KI-gestützte Anwendungen",
+        "shortNameEmpty": "Ein leerer Text verwendet den App-Namen."
       },
       "linkTarget": "Link öffnen in",
       "styles": {

@@ -62,7 +62,7 @@ function LayoutShell() {
         t,
         footerYear
       )
-    : t('footer.copyright', '© {{year}} iHub Apps', footerYear);
+    : t('footer.copyright', '© {{year}} $t(product.name)', footerYear);
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
@@ -263,7 +263,7 @@ function LayoutShell() {
                     src={buildAssetUrl(uiConfig.header.logo.url)}
                     alt={
                       localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
-                      t('product.nameShort', 'iHub')
+                      t('product.name', 'iHub Apps')
                     }
                     className="h-6 w-6 object-contain flex-none"
                   />
@@ -326,7 +326,8 @@ function LayoutShell() {
                         <img
                           src={buildAssetUrl(uiConfig.header.logo.url)}
                           alt={
-                            localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) || 'Logo'
+                            localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
+                            t('product.name', 'iHub Apps')
                           }
                           className="h-7 w-7 shrink-0"
                         />

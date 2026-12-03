@@ -31,18 +31,20 @@ function makeCtx(dir) {
   };
 }
 
-async function runWith(ui) {
+async function runWithFile(file, content) {
   const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
   await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  await fs.writeFile(path.join(dir, 'config/ui.json'), JSON.stringify(ui), 'utf8');
+  await fs.writeFile(path.join(dir, file), JSON.stringify(content), 'utf8');
   const ctx = makeCtx(dir);
   await up(ctx);
-  const first = JSON.parse(await fs.readFile(path.join(dir, 'config/ui.json'), 'utf8'));
+  const first = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8'));
   await up(ctx); // idempotent
-  const second = JSON.parse(await fs.readFile(path.join(dir, 'config/ui.json'), 'utf8'));
+  const second = JSON.parse(await fs.readFile(path.join(dir, file), 'utf8'));
   assert.deepEqual(second, first);
   return first;
 }
+
+const runWith = ui => runWithFile('config/ui.json', ui);
 
 const both = text => ({ en: text, de: text });
 
@@ -56,7 +58,7 @@ describe('migration V274 — the brand texts refer to the product name keys', ()
 
   it('has version 274', () => assert.equal(version, '274'));
 
-  it('needs a ui.json', async () => {
+  it('needs a ui.json or a platform.json', async () => {
     assert.equal(await precondition({ fileExists: async () => false }), false);
   });
 
@@ -72,7 +74,7 @@ describe('migration V274 — the brand texts refer to the product name keys', ()
     });
     assert.deepEqual(ui.header.titleLight, both('$t(product.nameShort)'));
     assert.deepEqual(ui.header.titleBold, both(' $t(product.nameAdditive)'));
-    assert.deepEqual(ui.header.logo.alt, both('$t(product.name) Logo'));
+    assert.deepEqual(ui.header.logo.alt, both('$t(product.name)'));
     assert.equal(ui.header.logo.url, '/icons/apps-svg-logo.svg');
     assert.deepEqual(ui.appsList.title, both('$t(product.name)'));
     assert.equal(ui.pwa.shortName, '$t(product.nameShort)');
@@ -88,6 +90,28 @@ describe('migration V274 — the brand texts refer to the product name keys', ()
     assert.deepEqual(ui.header.titleBold, both(' AI'));
     assert.deepEqual(ui.appsList.title, both('Our assistants'));
     assert.equal(ui.pwa.shortName, 'Acme');
+  });
+
+  it('replaces the shipped platform texts', async () => {
+    const description =
+      "Use your organization's iHub apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.";
+    const platform = await runWithFile('config/platform.json', {
+      pdfExport: { watermark: { enabled: true, text: 'iHub Apps' } },
+      copilotAgent: { name: 'iHub Apps', description },
+      officeIntegration: { displayName: both('iHub Apps') },
+      browserExtension: { displayName: both('iHub Apps') },
+      nextcloudEmbed: { displayName: { en: 'Acme Files', de: 'iHub Apps' } }
+    });
+    assert.equal(platform.pdfExport.watermark.text, '$t(product.name)');
+    assert.equal(platform.pdfExport.watermark.enabled, true);
+    assert.equal(platform.copilotAgent.name, '$t(product.name)');
+    assert.equal(
+      platform.copilotAgent.description,
+      "Use your organization's $t(product.nameShort) apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot."
+    );
+    assert.deepEqual(platform.officeIntegration.displayName, both('$t(product.name)'));
+    assert.deepEqual(platform.browserExtension.displayName, both('$t(product.name)'));
+    assert.deepEqual(platform.nextcloudEmbed.displayName, { en: 'Acme Files', de: 'iHub Apps' });
   });
 
   it('leaves an install without these texts alone', async () => {

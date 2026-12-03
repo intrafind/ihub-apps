@@ -74,8 +74,8 @@ The `header` section controls the appearance and content of the application head
   "logo": {
     "url": "/logo-custom-2.png",
     "alt": {
-      "en": "$t(product.name) Logo",
-      "de": "$t(product.name) Logo"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "containerStyle": {
       "backgroundColor": "#fff",

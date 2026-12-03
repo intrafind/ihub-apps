@@ -68,7 +68,7 @@ The shipped `header.tagline` and `footer.text` in `contents/config/ui.json` poin
 value, takes their place.
 
 The shipped site title (`title`), apps list title (`appsList.title`), logo text
-(`header.logo.alt`, `$t(product.name) Logo`) and PWA name (`pwa.name`) refer to `product.name` the
+(`header.logo.alt`) and PWA name (`pwa.name`) refer to `product.name` the
 same way. The header brand refers to the two parts: `header.titleLight` is `$t(product.nameShort)` and
 `header.titleBold` is ` $t(product.nameAdditive)`; the PWA short name (`pwa.shortName`) is
 `$t(product.nameShort)`. The client resolves `$t(key)` in the tagline, the footer text, the site title,
@@ -78,6 +78,18 @@ messages. The server resolves it for the PWA manifest (`name`, `short_name`,
 request (`Accept-Language`, then the platform default language, then English), from the built-in texts
 plus your overrides. A text that resolves to nothing falls back to "iHub Apps", never to the key. An
 installed PWA keeps the name it had when it was installed until it is installed again.
+
+`contents/config/platform.json` refers to `product.name` the same way for the names the integrations
+show: the display name of the Outlook add-in (`officeIntegration.displayName`), the browser extension
+(`browserExtension.displayName`) and the Nextcloud embed (`nextcloudEmbed.displayName`), the name of
+the Copilot agent (`copilotAgent.name`), and the default PDF watermark (`pdfExport.watermark.text`).
+The Copilot agent description and its built-in instructions use `$t(product.nameShort)`. The server
+fills in the name when it builds the add-in manifest, the extension and embed configuration, the
+Copilot package and the PDF. Download the Outlook manifest and the Copilot package again after you
+rename the product: an installed package keeps the name it was built with.
+
+In the admin pages these fields offer **Use the product name (default)** or a custom text, and show
+what the name resolves to. You never see or type the `$t(…)` reference itself.
 
 Every text the end-user frontend asks for by key exists in the built-in English and German files, so
 it can be overridden. A unit test (`tests/unit/client/translation-keys-exist.test.jsx`) fails when

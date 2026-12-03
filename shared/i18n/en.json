@@ -79,7 +79,7 @@
   },
   "header": {
     "home": "Home",
-    "apps": "Apps",
+    "apps": "$t(product.nameShort)",
     "documentation": "Documentation",
     "github": "GitHub"
   },
@@ -327,6 +327,23 @@
       "blocked": "The larger window was blocked. Allow pop-ups for Outlook and try again.",
       "alreadyOpen": "The larger window is already open.",
       "failed": "The larger window could not be opened."
+    },
+    "login": {
+      "welcome": "Welcome",
+      "subtitle": "$t(product.name) for Outlook",
+      "authenticate": "Authenticate",
+      "bullets": {
+        "apps": "Use $t(product.nameShort) AI apps—chat, translation, email tools, and more—directly inside Outlook.",
+        "mailbox": "Work with your mailbox context when an app needs the current email or attachments.",
+        "chooseApp": "Choose an app after you connect, then chat and iterate in the task pane.",
+        "signIn": "Sign in with your $t(product.nameShort) account securely via the authentication popup."
+      },
+      "loading": {
+        "authenticating": "Authenticating…",
+        "popup": "Complete authentication in the popup…",
+        "token": "Getting your token…",
+        "apps": "Loading your apps…"
+      }
     }
   },
   "pages": {
@@ -6442,7 +6459,8 @@
         "disclaimerText": "Disclaimer Text",
         "disclaimerVersion": "Disclaimer Version",
         "disclaimerUpdated": "Last Updated",
-        "appsListLogoAlt": "Apps List Logo"
+        "appsListLogoAlt": "Apps List Logo",
+        "appsListTitleEmpty": "Empty text shows the built-in title of the apps page."
       },
       "nameField": {
         "follow": "Use the product name (default)",
@@ -6454,7 +6472,10 @@
         "changeName": "Rename the product once, for every language, in",
         "emptyFallback": "Empty text falls back to the product name when you save.",
         "followAnnounce": "Using the product name",
-        "customAnnounce": "Using custom text"
+        "customAnnounce": "Using custom text",
+        "followShort": "Use the short product name (default)",
+        "followAdditive": "Use the second part of the product name (default)",
+        "emptyUsesName": "Empty text uses the product name."
       },
       "branding": {
         "nameTitle": "Product name",
@@ -6462,10 +6483,11 @@
         "siteTitle": "Site title",
         "siteTitleHint": "Shown in the browser tab, in chat exports and on the sign-in screen.",
         "splitBrand": "Advanced: brand text in the sidebar",
-        "splitBrandHint": "The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). Clear both to show the site title instead.",
+        "splitBrandHint": "The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). By default they are the short product name and the second part of the product name.",
         "useSiteTitle": "Show the site title in the sidebar",
         "logoTitle": "Logo and icon",
-        "logoDescription": "Upload images in the Assets tab, then enter their path here."
+        "logoDescription": "Upload images in the Assets tab, then enter their path here.",
+        "useSplitBrand": "Show the name in two weights"
       },
       "pwa": {
         "maxChars60": "(max 60 chars)",
@@ -6501,7 +6523,8 @@
         "iconAppleHint": "Used by iOS Safari when saving to home screen (180×180 recommended).",
         "iconPreview": "{{label}} preview",
         "shortNameMax": "(max 15 chars)",
-        "descriptionPlaceholder": "AI-powered applications platform"
+        "descriptionPlaceholder": "AI-powered applications platform",
+        "shortNameEmpty": "Empty text uses the app name."
       },
       "linkTarget": "Open link in",
       "styles": {

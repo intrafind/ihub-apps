@@ -17,8 +17,8 @@
     "logo": {
       "url": "/icons/apps-svg-logo.svg",
       "alt": {
-        "en": "$t(product.name) Logo",
-        "de": "$t(product.name) Logo"
+        "en": "$t(product.name)",
+        "de": "$t(product.name)"
       }
     },
     "tagline": {

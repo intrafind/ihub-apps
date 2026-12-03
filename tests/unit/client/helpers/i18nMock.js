@@ -90,4 +90,46 @@ function enT(key, fallbackOrOptions, maybeOptions) {
   return resolveRefs(text).replace(/\{\{(\w+)\}\}/g, (_, name) => String(options[name] ?? ''));
 }
 
-module.exports = { enT, deT, makeT, resolveRefs };
+const wrappedTs = new WeakMap();
+
+/**
+ * A `t` like `translate` whose text has its `$t(key)` references resolved against
+ * the English strings, as i18next nests them in a fallback text too. The same
+ * `translate` always gets the same wrapper, so a stable `t` stays stable.
+ *
+ * @param {Function} translate
+ * @returns {Function}
+ */
+function withRefs(translate) {
+  if (!wrappedTs.has(translate)) {
+    wrappedTs.set(translate, (...args) => {
+      const text = translate(...args);
+      return typeof text === 'string' ? resolveRefs(text) : text;
+    });
+  }
+  return wrappedTs.get(translate);
+}
+
+/**
+ * A `react-i18next` mock whose `useTranslation().t` resolves `$t(key)` references
+ * (see `withRefs`). Wrap the module a test's `jest.mock` factory returns:
+ *
+ * @example
+ * jest.mock('react-i18next', () =>
+ *   require('./helpers/i18nMock').resolvingRefs({ useTranslation: () => ({ t: (k, d) => d }) })
+ * );
+ *
+ * @param {Object} mockModule
+ * @returns {Object}
+ */
+function resolvingRefs(mockModule) {
+  return {
+    ...mockModule,
+    useTranslation: (...args) => {
+      const translation = mockModule.useTranslation(...args);
+      return { ...translation, t: withRefs(translation.t) };
+    }
+  };
+}
+
+module.exports = { enT, deT, makeT, resolveRefs, withRefs, resolvingRefs };

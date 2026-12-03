@@ -291,7 +291,7 @@ export default function AdminSidebar({ onMobileToggle }) {
         <div className="flex flex-col items-center gap-1.5 pt-4 pb-2">
           <Link
             to="/"
-            title={t('admin.sidebar.backToApp', 'Back to iHub')}
+            title={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
             className="rounded-lg p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
           >
             {logoSrc ? (
@@ -313,7 +313,7 @@ export default function AdminSidebar({ onMobileToggle }) {
         <div className="px-4 pt-4 pb-2 flex items-center gap-2.5">
           <Link
             to="/"
-            title={t('admin.sidebar.backToApp', 'Back to iHub')}
+            title={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
             className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
           >
             {logoSrc ? (
@@ -349,7 +349,7 @@ export default function AdminSidebar({ onMobileToggle }) {
           <div className="relative group">
             <Link
               to="/"
-              aria-label={t('admin.sidebar.backToApp', 'Back to iHub')}
+              aria-label={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
               className="flex items-center justify-center h-9 w-9 mx-auto rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
             >
               <ArrowLeftIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -358,7 +358,7 @@ export default function AdminSidebar({ onMobileToggle }) {
               className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2 py-1 rounded-sm bg-gray-900 dark:bg-gray-700 text-white text-xs whitespace-nowrap z-50 opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
               role="tooltip"
             >
-              {t('admin.sidebar.backToApp', 'Back to iHub')}
+              {t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
             </div>
           </div>
         ) : (
@@ -367,7 +367,7 @@ export default function AdminSidebar({ onMobileToggle }) {
             className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
           >
             <ArrowLeftIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{t('admin.sidebar.backToApp', 'Back to iHub')}</span>
+            <span>{t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}</span>
           </Link>
         )}
       </div>
@@ -448,7 +448,7 @@ export default function AdminSidebar({ onMobileToggle }) {
               className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
             >
               <ArrowLeftIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('admin.sidebar.backToApp', 'Back to iHub')}</span>
+              <span>{t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}</span>
             </Link>
           </div>
           {/* Search stub (always expanded in mobile) */}

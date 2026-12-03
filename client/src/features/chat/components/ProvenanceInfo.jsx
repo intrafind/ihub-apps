@@ -22,7 +22,7 @@ function markingLabel(watermark, t) {
     return t('chatMessage.provenance.markingProvider', 'Marked by the provider (declared)');
   }
   if (watermark?.by === 'ihub' && watermark.applied === true) {
-    return t('chatMessage.provenance.markingIhub', 'iHub watermark');
+    return t('chatMessage.provenance.markingIhub', '$t(product.nameShort) watermark');
   }
   return t('chatMessage.provenance.markingNone', 'Not marked by the model');
 }
@@ -129,7 +129,7 @@ export function ProvenanceDetails({ provenance, models, extra }) {
             )
           : t(
               'chatMessage.provenance.note',
-              'iHub keeps this hash, not the text. The exact text can be looked up with it. No match does not mean a person wrote it.'
+              '$t(product.nameShort) keeps this hash, not the text. The exact text can be looked up with it. No match does not mean a person wrote it.'
             )}
       </p>
     </>
