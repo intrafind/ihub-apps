@@ -418,6 +418,9 @@ export function assertBatchItems(items) {
  * @property {Array<{pointer: string, code: string, message: string}>} errors
  * @property {number|null} retryAfter - Seconds, from `Retry-After` (seconds or an HTTP date).
  * @property {boolean} timeout - The client gave up waiting (no answer).
+ * @property {string|null} requestId - The server's id of the failed request, for support: the
+ *   `X-Request-Id` header or the problem's `requestId`, when either is sent and is a plain
+ *   token ({@link requestIdOf}); `null` otherwise. The server does not send one yet (S1b adds it).
  */
 
 /**
@@ -852,6 +855,29 @@ function retryAfterOf(response) {
   return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
 }
 
+/** A request id as support reads it: 1–64 letters, digits, `-`, `_` or `.`. */
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * The id of a failed request, for the "Error code" line of a server error:
+ * the `X-Request-Id` response header, else the problem's `requestId`. Only a
+ * plain token passes, so nothing the server echoed from the request (a query,
+ * a path) can reach the screen through it.
+ *
+ * @param {Object|null} response - The axios response of the failed call.
+ * @param {Problem|null} problem
+ * @returns {string|null}
+ */
+function requestIdOf(response, problem) {
+  const headers = response?.headers;
+  const header =
+    typeof headers?.get === 'function'
+      ? headers.get('x-request-id')
+      : (headers?.['x-request-id'] ?? headers?.['X-Request-Id']);
+  const candidate = typeof header === 'string' ? header : problem?.requestId;
+  return typeof candidate === 'string' && REQUEST_ID.test(candidate) ? candidate : null;
+}
+
 /** axios' codes for a request that ran into its own timeout. */
 const TIMEOUT_CODES = Object.freeze(['ECONNABORTED', 'ETIMEDOUT']);
 
@@ -875,6 +901,7 @@ export function browserErrorOf(error) {
     details: problemDetailsOf(problem?.details),
     errors: validationErrorsOf(problem?.errors),
     retryAfter: retryAfterOf(response),
-    timeout: !response && (error?.isTimeout === true || TIMEOUT_CODES.includes(transport?.code))
+    timeout: !response && (error?.isTimeout === true || TIMEOUT_CODES.includes(transport?.code)),
+    requestId: requestIdOf(response, problem)
   };
 }

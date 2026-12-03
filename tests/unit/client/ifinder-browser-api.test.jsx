@@ -627,7 +627,8 @@ describe('problem+json errors (plan 4.4)', () => {
       details: problem.details ?? null,
       errors: problem.errors ?? [],
       retryAfter: null,
-      timeout: false
+      timeout: false,
+      requestId: null
     });
   });
 

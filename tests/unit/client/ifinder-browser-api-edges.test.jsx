@@ -819,7 +819,8 @@ describe('batch add errors (E5/E6)', () => {
       details: { limit: 50, used: 50 },
       errors: [],
       retryAfter: null,
-      timeout: false
+      timeout: false,
+      requestId: null
     });
     // A 413 with an iHub code must not read as "a proxy refused the request".
     expect(error.message).toBe(problem.detail);
