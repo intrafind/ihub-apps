@@ -5,7 +5,8 @@
  * Whether iFinder writes a search to its query log. The log is there to show
  * what people and the AI search for, so a call that only loads documents by
  * their id (titles, existence and access checks, reading a document's
- * metadata) stays out of it, and a real search stays in it.
+ * metadata) or probes the connection stays out of it, and a real search stays
+ * in it.
  *
  * iFinder's public search API logs a search whose request leaves
  * `query_logging` out, so a call that must stay out of the log sends
@@ -163,6 +164,20 @@ describe('iFinder query logging', () => {
       await iFinderTool.search({ query: 'report', chatId: 'c1', user: USER });
       // Then the search is logged
       expect(queryLoggingOfTheSearch()).toEqual(['enable']);
+    });
+  });
+
+  describe('the connection test stays out of the log', () => {
+    test('the probe search of the connection test', async () => {
+      // Given the iFinder configuration an admin tests
+      const { connectionTestSearchUrl, TEST_SEARCH_QUERY } =
+        await import('../services/integrations/builtins/iFinderDiagnostics.js');
+      // When the connection test builds its search request
+      const url = new URL(connectionTestSearchUrl(iFinderService.getConfig()));
+      // Then it searches the default profile for the test query and asks iFinder not to log it
+      expect(url.pathname).toBe(SEARCH_PATH);
+      expect(url.searchParams.get('query')).toBe(TEST_SEARCH_QUERY);
+      expect(url.searchParams.getAll('query_logging')).toEqual(['disable']);
     });
   });
 });

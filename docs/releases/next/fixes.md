@@ -13,7 +13,7 @@ and reload the page.
 
 **For:** users
 
-iFinder wrote lookups into its query log that only load documents by their id: the titles of the
-documents in a project, the checks that a document exists and that you may read it, and reading a
-document. These lookups now stay out of the log. Searches that people and the AI run are still
-logged.
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, and the connection test. These lookups now stay out of the log. Searches that
+people and the AI run are still logged.
