@@ -551,6 +551,9 @@ class IFinderService {
       data: { documentId, searchProfile: profileId }
     });
 
+    // The status iFinder refused the document with, for the log line below: the
+    // 403, 404 and 413 errors carry a message for the caller, not a status.
+    let refusedStatus;
     try {
       // Generate JWT token for the user
       const authHeader = await iFinderTokenProvider.getAuthorizationHeader(user);
@@ -581,6 +584,7 @@ class IFinderService {
       });
 
       if (!response.ok) {
+        refusedStatus = response.status;
         await discardBody(response);
         if (response.status === 404) {
           throw new Error(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`);
@@ -661,7 +665,8 @@ class IFinderService {
       logger.error('Content fetch error', {
         component: 'IFinderService',
         operation: 'content',
-        ...errorFacts(error)
+        ...errorFacts(error),
+        ...(Number.isInteger(refusedStatus) ? { status: refusedStatus } : {})
       });
       this._handleError(error);
     }
