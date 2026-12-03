@@ -20,6 +20,8 @@
 
 /** @returns {Clipboard|null} The Clipboard API, when the page has it. */
 function clipboardApi() {
+  // The one place that reads it; everything else goes through this module.
+  // eslint-disable-next-line no-restricted-properties
   return typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : null;
 }
 
