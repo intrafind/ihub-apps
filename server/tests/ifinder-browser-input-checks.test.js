@@ -12,7 +12,11 @@
  *     starts;
  *   - a `filters` list longer than 8 KiB in UTF-8 bytes (not characters);
  *   - a search profile id longer than 200 characters on the picker's metadata
- *     lookup, which is refused, not cut to another id.
+ *     lookup, which is refused, not cut to another id;
+ *   - (S3a security review) a day in the years 0000 to 0099 is read as that
+ *     year, not as 1900 to 1999 (H4), and a stored iFinder ref with an unknown
+ *     member or an unsearchable value is refused without naming either, with
+ *     the item code in `errors[]` (L3).
  */
 const { ifinderFiltersSchema, MAX_FILTERS_JSON_BYTES } =
   await import('../validators/ifinderBrowserSchema.js');
@@ -70,6 +74,87 @@ describe('Given a date range filter, when its ends are not calendar days or out 
     ['an open start', { to: '2026-12-31' }]
   ])('%s is accepted', (_label, value) => {
     expect(accepts(range(value))).toBe(true);
+  });
+});
+
+describe('Given a date range in the years 0000 to 0099, when it is checked, then the day is read in that year (security review H4)', () => {
+  const range = value => [{ facet: 'modificationDate', range: value }];
+
+  test.each([
+    ['the first day of year 0', { from: '0000-01-01' }],
+    ['the last day of year 99', { to: '0099-12-31' }],
+    ['29 February of the leap year 4', { from: '0004-02-29' }],
+    ['a range across the year 99', { from: '0099-12-31', to: '0100-01-01' }]
+  ])('%s is accepted', (_label, value) => {
+    expect(accepts(range(value))).toBe(true);
+  });
+
+  test.each([
+    ['29 February of the common year 1', { from: '0001-02-29' }],
+    ['29 February of the year 100 (not a leap year)', { from: '0100-02-29' }],
+    ['31 April of the year 50', { to: '0050-04-31' }]
+  ])('%s is refused', (_label, value) => {
+    expect(accepts(range(value))).toBe(false);
+  });
+});
+
+describe('Given a stored iFinder ref, when it holds an unknown member or a value that cannot be searched for, then INVALID_REF names neither and carries the item code (security review L3)', () => {
+  const CANARY = 'QZXCANARYQZX';
+  let service;
+  let toErrorResponse;
+
+  beforeAll(async () => {
+    const { ProjectService } = await import('../services/projects/ProjectService.js');
+    ({ toErrorResponse } = await import('../utils/errorResponse.js'));
+    service = new ProjectService({ repository: {} });
+  });
+
+  /** The answer to a ref the kind refuses, as the error middleware writes it. */
+  function answerTo(kind, ref) {
+    try {
+      service._checkKindRef(kind, ref, { admin: true });
+    } catch (error) {
+      expect(error.code).toBe('INVALID_REF');
+      return toErrorResponse(error).body;
+    }
+    throw new Error('The ref was accepted');
+  }
+
+  test.each([
+    ['ifinder-query', { query: 'x', [CANARY]: 1 }],
+    ['ifinder-document', { documentId: 'doc-1', [CANARY]: 1 }]
+  ])('an unknown member of an %s ref is refused without its name', (kind, ref) => {
+    const answer = answerTo(kind, ref);
+    expect(answer.status).toBe(400);
+    expect(answer.errors).toEqual([
+      expect.objectContaining({ pointer: '/ref', code: 'unrecognized_keys' })
+    ]);
+    expect(JSON.stringify(answer)).not.toContain(CANARY);
+  });
+
+  test('an unknown member of a stored filter is refused without its name', () => {
+    const answer = answerTo('ifinder-query', {
+      query: 'x',
+      filters: [{ facet: 'creators.keyword', values: ['a'], [CANARY]: 1 }]
+    });
+    expect(answer.errors).toEqual([
+      expect.objectContaining({ pointer: '/ref/filters/0', code: 'unrecognized_keys' })
+    ]);
+    expect(JSON.stringify(answer)).not.toContain(CANARY);
+  });
+
+  test('a stored value with a control character is UNSUPPORTED_CHARACTERS, not custom, and not repeated', () => {
+    const answer = answerTo('ifinder-query', {
+      query: 'x',
+      filters: [{ facet: 'creators.keyword', values: [`\u0007${CANARY}`] }]
+    });
+    expect(answer.errors).toEqual([
+      expect.objectContaining({
+        pointer: '/ref/filters/0/values/0',
+        code: 'UNSUPPORTED_CHARACTERS'
+      })
+    ]);
+    expect(JSON.stringify(answer)).not.toContain(CANARY);
   });
 });
 

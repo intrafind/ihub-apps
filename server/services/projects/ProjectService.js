@@ -34,6 +34,7 @@ import {
 } from './ItemTextStore.js';
 import { getItemKind, isItemKindEnabled } from './kinds/registry.js';
 import { ProjectError } from './projectErrors.js';
+import { zodIssueCode } from '../../utils/errorResponse.js';
 import { applyItemInfo, cleanItemInfo } from './itemInfo.js';
 import { PROJECT_ITEM_KIND } from './projectItemLinks.js';
 // Registering the built-in kinds is a side effect of loading them.
@@ -526,9 +527,18 @@ export class ProjectService {
     }
     const parsed = kind.refSchema.safeParse(ref || {});
     if (!parsed.success) {
+      // The issues also become the answer's `errors[]`, each with the code
+      // the schema set (`params.code`, e.g. UNSUPPORTED_CHARACTERS) or Zod's.
       throw new ProjectError(
         'INVALID_REF',
-        `Invalid reference for ${kindId}: ${parsed.error.issues.map(i => `${i.path.join('.') || 'ref'}: ${i.message}`).join('; ')}`
+        `Invalid reference for ${kindId}: ${parsed.error.issues.map(i => `${i.path.join('.') || 'ref'}: ${i.message}`).join('; ')}`,
+        {
+          issues: parsed.error.issues.map(issue => ({
+            path: ['ref', ...issue.path],
+            code: zodIssueCode(issue),
+            message: issue.message
+          }))
+        }
       );
     }
     return { kind, ref: parsed.data };

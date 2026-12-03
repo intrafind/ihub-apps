@@ -324,7 +324,8 @@ describe('Given a field name, when filters are compiled, then only an ASCII fiel
     'ENTITY',
     'NUMBER',
     'DISMAX',
-    '_id',
+    // `_id` and every other field that starts with `_` is refused since the
+    // S3a security review (L1): see "a meta field" in ifinderFilterCompiler.test.js.
     'a'.repeat(100)
   ])('the profile field %s is written and read back as the field', id => {
     expect(isCompilableField(id)).toBe(true);

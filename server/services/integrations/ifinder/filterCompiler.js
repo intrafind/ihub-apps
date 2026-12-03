@@ -46,16 +46,23 @@
  *   serialized structured filter (`core/common/.../filter/StructuredFilter.java:27,43-47`).
  *   A compiled filter always starts with `(`.
  * - Field names are not escaped by iFinder. They come only from the profile's
- *   facet list, match {@link IFINDER_FIELD_PATTERN}, and are never one of the
- *   parser's operator words (`IntraFindQueryParser.jj:168-170`).
+ *   facet list, match {@link IFINDER_FIELD_PATTERN}, are never one of the
+ *   parser's operator words (`IntraFindQueryParser.jj:168-170`), and never
+ *   start with `_`: OpenSearch's meta fields (`_id`, `_index`, `_source`) and
+ *   the query-string keyword `_exists_` (which reads the value as a field
+ *   name) are no facets.
  *
  * @module services/integrations/ifinder/filterCompiler
  */
 import { ServiceError } from '../../../utils/ServiceError.js';
+import { zodIssueCode } from '../../../utils/errorResponse.js';
 import {
+  FILTERS_TOO_LONG_MESSAGE,
   IFINDER_FIELD_PATTERN,
   IFINDER_FILTER_ISSUE_CODES,
-  ifinderFiltersSchema,
+  filtersFitInBytes,
+  ifinderFilterListSchema,
+  ifinderFilterSchema,
   ifinderSortSchema
 } from '../../../validators/ifinderBrowserSchema.js';
 
@@ -79,8 +86,21 @@ import {
  *
  * @typedef {Object} FilterIssue
  * @property {Array<string|number>} path - e.g. `['filters', 1, 'facet']`.
- * @property {string} code - One of {@link IFINDER_FILTER_ISSUE_CODES}.
- * @property {string} message - iHub's text; never the value.
+ * @property {string} code - One of {@link IFINDER_FILTER_ISSUE_CODES}, or Zod's
+ *   issue code (`invalid_type`, `too_big`, `unrecognized_keys`, `custom`, …) for
+ *   any other refusal of the filter schema, as `classifyZod` writes it.
+ * @property {string} message - iHub's text or Zod's; never a value or a member name.
+ */
+
+/**
+ * One filter that fits the search profile, ready to compile.
+ *
+ * @typedef {Object} ResolvedFilter
+ * @property {number} index - Its place in the request's `filters`.
+ * @property {string} field - The profile facet's own id, written as the query's field.
+ * @property {IFinderFacetKind} kind - The profile facet's kind.
+ * @property {'values'|'node'|'range'} shape - The member that makes the filter.
+ * @property {Object} filter - The filter as the schema parsed it (never the request's object).
  */
 
 /** iFinder joins the levels of a folder path with U+001F (plan 4.7). */
@@ -91,7 +111,7 @@ export const FOLDER_LEVEL_SEPARATOR = '\u001F';
  * stand (`IntraFindQueryParser.jj:168-170`); a field with such a name cannot
  * be written as `field:`. The match is case-sensitive, as the grammar's.
  */
-export const QUERY_OPERATOR_WORDS = Object.freeze(['AND', 'OR', 'NOT', 'UND', 'ODER', 'NICHT']);
+const QUERY_OPERATOR_WORDS = Object.freeze(['AND', 'OR', 'NOT', 'UND', 'ODER', 'NICHT']);
 
 /** The kind of facet each filter shape needs. */
 const KIND_OF_SHAPE = Object.freeze({ values: 'terms', node: 'tree', range: 'date' });
@@ -100,14 +120,17 @@ const ISSUE_MESSAGES = Object.freeze({
   UNKNOWN_FACET: "The filter's facet is not one of the search profile's facets",
   FACET_NOT_TREE: 'A folder filter needs a folder facet',
   FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet',
-  INVALID: 'The filters are not valid'
+  INVALID: 'The filters are not valid',
+  INVALID_SORT: 'Not a sort order of the browser'
 });
 
 /**
  * Whether an index field can be written as the field of a filter: it matches
- * {@link IFINDER_FIELD_PATTERN} and is not an operator word. S2 uses it to
- * leave such a field out of a profile's facet list; the compiler treats a
- * facet that fails it as absent.
+ * {@link IFINDER_FIELD_PATTERN}, is not an operator word, and does not start
+ * with `_` (a meta field such as `_id`, or `_exists_`, which would read the
+ * filter's value as a field name). S2 must leave such a field out of a
+ * profile's facet list (E2); the compiler treats a facet that fails it as
+ * absent.
  *
  * @param {unknown} id
  * @returns {boolean}
@@ -116,10 +139,14 @@ const ISSUE_MESSAGES = Object.freeze({
  * isCompilableField('creators.keyword'); // true
  * isCompilableField('OR');               // false
  * isCompilableField('a:b');              // false
+ * isCompilableField('_exists_');         // false
  */
 export function isCompilableField(id) {
   return (
-    typeof id === 'string' && IFINDER_FIELD_PATTERN.test(id) && !QUERY_OPERATOR_WORDS.includes(id)
+    typeof id === 'string' &&
+    IFINDER_FIELD_PATTERN.test(id) &&
+    !id.startsWith('_') &&
+    !QUERY_OPERATOR_WORDS.includes(id)
   );
 }
 
@@ -145,6 +172,7 @@ export function quotePhrase(value) {
  *
  * @param {IFinderProfileFacet[]} facets
  * @returns {Map<string, IFinderProfileFacet>}
+ * @throws {TypeError} When `facets` is not an array.
  */
 function facetsById(facets) {
   if (!Array.isArray(facets)) {
@@ -170,48 +198,88 @@ function shapeOf(filter) {
 }
 
 /**
- * The issues of the filter schema, with the codes and paths of this module.
- * The schema's messages are iHub's text or Zod's, which name types and limits
- * but no value (`validators/ifinderBrowserSchema.js`).
+ * The issues of a Zod error, with the paths of this module. The code is the
+ * one the schema set (`params.code`, e.g. `UNSUPPORTED_CHARACTERS`) or else
+ * Zod's own, as `classifyZod` writes it for every other route. The messages
+ * are iHub's text or Zod's, which name types and limits but no value
+ * (`validators/ifinderBrowserSchema.js`).
+ *
+ * @param {import('zod').ZodError} error
+ * @param {Array<string|number>} path - Where the parsed value is in the body.
+ * @returns {FilterIssue[]}
  */
 function schemaIssues(error, path) {
   return error.issues.map(issue => ({
     path: [...path, ...issue.path],
-    code: issue.params?.code ?? IFINDER_FILTER_ISSUE_CODES.INVALID_FILTER,
+    code: zodIssueCode(issue),
     message: typeof issue.message === 'string' && issue.message ? issue.message : 'Invalid filter'
   }));
 }
 
 /**
- * Checks filters against the filter schema and the search profile's facets,
- * without compiling them: every issue at once, so a route can answer them
- * together with the other issues of its body.
+ * Resolves filters against the filter schema and the search profile's
+ * facets: every issue at once, and for filters without issues the profile
+ * facet each one names. The one place that decides what a filter means; S3b
+ * (E3), S4a/S4b (E4) and S7 (saved search) build on it, and
+ * {@link compileSearchFilters} compiles what it resolves.
  *
- * Refused: anything the filter schema refuses (shape, counts, lengths, dates,
- * control and format characters, lone surrogates); a facet that is not in
- * `facets` (`UNKNOWN_FACET`); a folder filter on a facet that is not a tree
- * (`FACET_NOT_TREE`); values on a facet that is not a terms facet, or a range
- * on one that is not a date facet (`FACET_KIND_MISMATCH`).
+ * Checked in this order, every entry on its own, so that the issues of all
+ * entries are reported together:
  *
- * @param {unknown} filters - The request's `filters` (or a stored ref's). `undefined` and `null` are no filters.
- * @param {Object} options
- * @param {IFinderProfileFacet[]} options.facets - The search profile's facets (E2 `facets[]`).
- * @param {Array<string|number>} [options.path=['filters']] - Where the filters are in the body.
- * @returns {FilterIssue[]} Empty when every filter can be compiled.
+ * 1. the list as a whole: a list of at most 20 entries (a longer list is
+ *    refused without reading its entries);
+ * 2. each entry against `ifinderFilterSchema` (shape, counts, lengths,
+ *    dates, unsupported characters such as control, format and
+ *    default-ignorable characters and lone surrogates);
+ * 3. each entry the schema accepts against the profile: its facet must be one
+ *    of `facets` (`UNKNOWN_FACET`), a folder filter needs a tree facet
+ *    (`FACET_NOT_TREE`), values need a terms facet and a range a date facet
+ *    (`FACET_KIND_MISMATCH`);
+ * 4. the list's size, at most 8 KiB as UTF-8 (`too_big` at the list).
+ *
+ * Everything after step 1 reads the schema's parsed data, never the request's
+ * objects.
+ *
+ * @param {unknown} filters - The request's `filters` (or a stored ref's).
+ *   `undefined`, `null` and `[]` are no filters.
+ * @param {Object} [options]
+ * @param {IFinderProfileFacet[]} [options.facets] - The search profile's
+ *   facets (E2 `facets[]`). Needed as soon as there is a filter.
+ * @param {Array<string|number>} [options.path=['filters']] - Where the filters
+ *   are in the body; a stored ref passes `['ref', 'filters']`.
+ * @returns {{ issues: FilterIssue[], resolved: ResolvedFilter[] }} `resolved`
+ *   is empty whenever `issues` is not, so a caller can never act on part of a
+ *   list.
+ * @throws {TypeError} When there is a filter and `facets` is not an array (a
+ *   programming error: there is no "accept any facet" mode).
  *
  * @example
- * checkSearchFilters([{ facet: 'author', values: ['Doe'] }], { facets: [] });
- * // → [{ path: ['filters', 0, 'facet'], code: 'UNKNOWN_FACET', message: '…' }]
+ * resolveSearchFilters([{ facet: 'navigationTree', node: ['SharePoint'] }], {
+ *   facets: [{ id: 'navigationTree', kind: 'tree' }]
+ * });
+ * // → { issues: [], resolved: [{ index: 0, field: 'navigationTree', kind: 'tree',
+ * //     shape: 'node', filter: { facet: 'navigationTree', node: ['SharePoint'] } }] }
  */
-export function checkSearchFilters(filters, { facets, path = ['filters'] } = {}) {
+export function resolveSearchFilters(filters, { facets, path = ['filters'] } = {}) {
+  if (filters === undefined || filters === null) return { issues: [], resolved: [] };
+  const list = ifinderFilterListSchema.safeParse(filters);
+  if (!list.success) return { issues: schemaIssues(list.error, path), resolved: [] };
+  if (list.data.length === 0) return { issues: [], resolved: [] };
+
   const byId = facetsById(facets);
-  if (filters === undefined || filters === null) return [];
-
-  const parsed = ifinderFiltersSchema.safeParse(filters);
-  if (!parsed.success) return schemaIssues(parsed.error, path);
-
   const issues = [];
-  parsed.data.forEach((filter, index) => {
+  const resolved = [];
+  // What the byte limit measures: the parsed filter, or the entry as sent
+  // when the schema refused it (only to report the size next to its issues).
+  const measured = [];
+  list.data.forEach((entry, index) => {
+    const parsed = ifinderFilterSchema.safeParse(entry);
+    measured.push(parsed.success ? parsed.data : entry);
+    if (!parsed.success) {
+      issues.push(...schemaIssues(parsed.error, [...path, index]));
+      return;
+    }
+    const filter = parsed.data;
     const facet = byId.get(filter.facet);
     if (!facet) {
       issues.push({
@@ -222,33 +290,58 @@ export function checkSearchFilters(filters, { facets, path = ['filters'] } = {})
       return;
     }
     const shape = shapeOf(filter);
-    if (facet.kind === KIND_OF_SHAPE[shape]) return;
-    const notTree = shape === 'node';
-    issues.push({
-      path: [...path, index, shape],
-      code: notTree
-        ? IFINDER_FILTER_ISSUE_CODES.FACET_NOT_TREE
-        : IFINDER_FILTER_ISSUE_CODES.FACET_KIND_MISMATCH,
-      message: notTree ? ISSUE_MESSAGES.FACET_NOT_TREE : ISSUE_MESSAGES.FACET_KIND_MISMATCH
-    });
+    if (facet.kind !== KIND_OF_SHAPE[shape]) {
+      const notTree = shape === 'node';
+      issues.push({
+        path: [...path, index, shape],
+        code: notTree
+          ? IFINDER_FILTER_ISSUE_CODES.FACET_NOT_TREE
+          : IFINDER_FILTER_ISSUE_CODES.FACET_KIND_MISMATCH,
+        message: notTree ? ISSUE_MESSAGES.FACET_NOT_TREE : ISSUE_MESSAGES.FACET_KIND_MISMATCH
+      });
+      return;
+    }
+    resolved.push({ index, field: facet.id, kind: facet.kind, shape, filter });
   });
-  return issues;
+  if (!filtersFitInBytes(measured)) {
+    issues.push({ path: [...path], code: 'too_big', message: FILTERS_TOO_LONG_MESSAGE });
+  }
+  return issues.length > 0 ? { issues, resolved: [] } : { issues, resolved };
 }
 
 /**
- * One checked filter as one filter query. `field` is the profile facet's id.
+ * Checks filters against the filter schema and the search profile's facets,
+ * without compiling them: every issue at once, so a route can answer them
+ * together with the other issues of its body. The issues of
+ * {@link resolveSearchFilters}.
  *
- * @param {Object} filter - A filter the schema accepted.
- * @param {string} field - The id of the profile facet the filter names.
+ * @param {unknown} filters - The request's `filters` (or a stored ref's). `undefined` and `null` are no filters.
+ * @param {Object} [options]
+ * @param {IFinderProfileFacet[]} [options.facets] - The search profile's facets (E2 `facets[]`).
+ * @param {Array<string|number>} [options.path=['filters']] - Where the filters are in the body.
+ * @returns {FilterIssue[]} Empty when every filter can be compiled.
+ *
+ * @example
+ * checkSearchFilters([{ facet: 'author', values: ['Doe'] }], { facets: [] });
+ * // → [{ path: ['filters', 0, 'facet'], code: 'UNKNOWN_FACET', message: '…' }]
+ */
+export function checkSearchFilters(filters, options) {
+  return resolveSearchFilters(filters, options).issues;
+}
+
+/**
+ * One resolved filter as one filter query.
+ *
+ * @param {ResolvedFilter} resolved
  * @returns {string}
  */
-function compileOne(filter, field) {
-  if (filter.values) {
+function compileOne({ filter, field, shape }) {
+  if (shape === 'values') {
     const operator = filter.exclude ? ' AND ' : ' OR ';
     const sign = filter.exclude ? '-' : '';
     return `(${filter.values.map(value => `${sign}${field}:${quotePhrase(value)}`).join(operator)})`;
   }
-  if (filter.node) {
+  if (shape === 'node') {
     return `(${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;
   }
   // A date range: both ends are `YYYY-MM-DD` (schema), so they carry no
@@ -262,19 +355,21 @@ function compileOne(filter, field) {
  * the public API's `filters[]` (one `QueryStringQuery` each, ANDed by
  * iFinder). Values within one filter combine with OR (or, excluded, none of
  * them); a folder path is one phrase of its levels joined by U+001F; a date
- * range is inclusive, with `*` for an open end.
+ * range is inclusive, with `*` for an open end. Two folder filters are two
+ * filters and so ANDed: "any of these folders" is not expressible yet.
  *
  * Run on every use, including a stored saved search on every read (security
  * control C37): a filter that no longer fits the profile is refused, not sent.
  *
- * @param {unknown} filters - The request's `filters`; `undefined` and `null` compile to `[]`.
- * @param {Object} options
- * @param {IFinderProfileFacet[]} options.facets - The search profile's facets (E2 `facets[]`).
+ * @param {unknown} filters - The request's `filters`; `undefined`, `null` and `[]` compile to `[]`.
+ * @param {Object} [options]
+ * @param {IFinderProfileFacet[]} [options.facets] - The search profile's facets
+ *   (E2 `facets[]`); needed as soon as there is a filter.
  * @param {Array<string|number>} [options.path=['filters']] - Where the filters are in the body.
  * @returns {string[]} One filter query per filter, in the order of `filters`.
  * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per
- *   issue of {@link checkSearchFilters}; nothing is compiled then.
- * @throws {TypeError} When `facets` is not an array (a programming error).
+ *   issue of {@link resolveSearchFilters}; nothing is compiled then.
+ * @throws {TypeError} When there is a filter and `facets` is not an array (a programming error).
  *
  * @example
  * compileSearchFilters(
@@ -295,16 +390,14 @@ function compileOne(filter, field) {
  * //   '(modificationDate:[2025-01-01 TO *])'
  * // ]
  */
-export function compileSearchFilters(filters, { facets, path = ['filters'] } = {}) {
-  const issues = checkSearchFilters(filters, { facets, path });
+export function compileSearchFilters(filters, options) {
+  const { issues, resolved } = resolveSearchFilters(filters, options);
   if (issues.length > 0) {
     throw new ServiceError('VALIDATION_FAILED', ISSUE_MESSAGES.INVALID, { details: issues });
   }
-  if (filters === undefined || filters === null) return [];
-  const byId = facetsById(facets);
-  // The field written into the query is the profile facet's own id, looked up
-  // by the request's value, never the request's string itself.
-  return filters.map(filter => compileOne(filter, byId.get(filter.facet).id));
+  // The field written into the query is the profile facet's own id, and the
+  // values are the schema's parsed data, never the request's objects.
+  return resolved.map(compileOne);
 }
 
 /**
@@ -327,7 +420,13 @@ export function compileSort(sort, { path = ['sort'] } = {}) {
   const parsed = ifinderSortSchema.safeParse(sort);
   if (!parsed.success) {
     throw new ServiceError('VALIDATION_FAILED', 'The sort order is not valid', {
-      details: [{ path, code: 'INVALID_SORT', message: 'Not a sort order of the browser' }]
+      details: [
+        {
+          path,
+          code: IFINDER_FILTER_ISSUE_CODES.INVALID_SORT,
+          message: ISSUE_MESSAGES.INVALID_SORT
+        }
+      ]
     });
   }
   if (parsed.data === 'relevance') return [];
