@@ -845,7 +845,7 @@ export const platformConfigSchema = z
             upload: z.boolean().prefault(true),
             webSearch: z.boolean().prefault(false),
             skills: z.boolean().prefault(false),
-            projects: z.boolean().prefault(false),
+            projects: z.boolean().prefault(true),
             integrations: z
               .array(
                 z
@@ -946,7 +946,7 @@ export const platformConfigSchema = z
     // notes a task keeps between runs off for the whole installation (the notes
     // are kept, runs do not use them); `memoryMaxChars` caps one task's notes
     // and `maxHistoryReadChars` what one `get_task_run` call returns. How many
-    // runs execute at once is `runs.unattended` (moved there by V273).
+    // runs execute at once is `runs.unattended` (moved there by V275).
     scheduledTasks: z
       .object({
         enabled: z.boolean().prefault(true),

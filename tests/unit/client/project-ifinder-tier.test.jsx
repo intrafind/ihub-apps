@@ -59,6 +59,9 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
     isLoading: false
   })
 }));
+jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
+  useUIConfig: () => ({ uiConfig: {} })
+}));
 jest.mock('../../../client/src/shared/contexts/authContextValue', () => ({
   useOptionalAuth: () => ({
     isAuthenticated: true,

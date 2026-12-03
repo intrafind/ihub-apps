@@ -569,22 +569,23 @@ export function appsForProjectChats(apps) {
 
 /**
  * The app a chat of the project starts in unless the user picks another: the
- * project's default app while the viewer can still use it, else the default
- * app the administrator set for project chats (`platform.projects.defaultAppId`),
- * else the first of the list. A default the viewer has no access to (or an app
- * that was removed) falls back silently; the project keeps it for those who can
- * use it.
+ * project's default app while the viewer can still use it, else the first of
+ * the installation's fallbacks the viewer can use — the default app the
+ * administrator set for project chats (`platform.projects.defaultAppId`), then
+ * the start page's default app (`ui.startPage.defaultAppId`), so one setting
+ * serves both — else the first of the list. A default the viewer has no access
+ * to (or an app that was removed) falls back silently; the project keeps it
+ * for those who can use it.
  *
  * @param {Array<{id: string}>} choices - Apps from {@link appsForProjectChats}, in display order.
  * @param {string|null|undefined} defaultAppId - The project's.
- * @param {string|null|undefined} [platformDefaultAppId] - The installation's.
+ * @param {...(string|null|undefined)} fallbackAppIds - The installation's, most specific first.
  * @returns {string|null} The app id, or null when no app can chat in projects.
  */
-export function resolveProjectChatApp(choices, defaultAppId, platformDefaultAppId) {
+export function resolveProjectChatApp(choices, defaultAppId, ...fallbackAppIds) {
   const list = choices || [];
-  if (defaultAppId && list.some(app => app.id === defaultAppId)) return defaultAppId;
-  if (platformDefaultAppId && list.some(app => app.id === platformDefaultAppId)) {
-    return platformDefaultAppId;
+  for (const id of [defaultAppId, ...fallbackAppIds]) {
+    if (id && list.some(app => app.id === id)) return id;
   }
   return list[0]?.id ?? null;
 }

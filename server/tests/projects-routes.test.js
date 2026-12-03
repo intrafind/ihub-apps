@@ -162,6 +162,7 @@ const route = {
   updateItem: handlersFor(projectRoutes, 'patch', '/api/projects/:projectId/items/:itemId'),
   removeItem: handlersFor(projectRoutes, 'delete', '/api/projects/:projectId/items/:itemId'),
   members: handlersFor(projectRoutes, 'put', '/api/projects/:projectId/members'),
+  addMembers: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/members/_add'),
   transfer: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/transfer'),
   chats: handlersFor(projectRoutes, 'get', '/api/projects/:projectId/chats'),
   catalog: handlersFor(projectRoutes, 'get', '/api/projects/_catalog'),
@@ -595,6 +596,45 @@ describe('user projects', () => {
       { type: 'group', id: 'anonymous', role: 'user' }
     ]);
     assert.equal(anonymousGroup.statusCode, 400);
+  });
+
+  it('adds members to the stored list, keeps roles and changes made since, and checks like a share', async () => {
+    const project = await create(ADA);
+    const params = { projectId: project.id };
+    const add = (user, members) => drive(route.addMembers, { user, params, body: { members } });
+    // Someone shares with Grace as editor after a dialog read the project without her.
+    await setMembers(ADA, project.id, [{ type: 'user', id: GRACE.id, role: 'editor' }]);
+    const added = await add(ADA, [
+      { type: 'group', id: 'engineers', role: 'user' },
+      { type: 'user', id: GRACE.id, role: 'user' }
+    ]);
+    assert.equal(added.statusCode, 200, JSON.stringify(added.body));
+    assert.deepEqual(
+      added.body.members.map(member => [member.type, member.id, member.role]),
+      [
+        ['user', GRACE.id, 'editor'],
+        ['group', 'engineers', 'user']
+      ],
+      'Grace keeps her role; the group is added'
+    );
+    // Adding what is there changes nothing.
+    const again = await add(ADA, [{ type: 'group', id: 'engineers', role: 'user' }]);
+    assert.equal(again.statusCode, 200);
+    assert.equal(again.body.members.length, 2);
+    // The same rules as a share: the audiences, a known user, the sharing permission.
+    const everyone = await add(ADA, [{ type: 'everyone', role: 'user' }]);
+    assert.equal(everyone.statusCode, 403);
+    assert.equal(everyone.body.code, 'SHARE_TARGET_NOT_ALLOWED');
+    const unknown = await add(ADA, [{ type: 'user', id: 'user-ghost', role: 'user' }]);
+    assert.equal(unknown.statusCode, 400);
+    assert.equal(unknown.body.code, 'SHARE_TARGET_INVALID');
+    const byMember = await add(CAROL, [{ type: 'user', id: 'user-editor', role: 'user' }]);
+    assert.equal(byMember.statusCode, 403, 'a member with "Can use" may not share');
+    assert.equal(
+      (await drive(route.get, { user: CAROL, params })).body.role,
+      'user',
+      'Carol reaches the project through the group'
+    );
   });
 
   it('transfers ownership to a known user', async () => {
