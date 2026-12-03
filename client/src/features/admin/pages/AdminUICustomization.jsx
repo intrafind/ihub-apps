@@ -4,7 +4,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import BrandingCustomization from '../components/BrandingCustomization';
+import BrandingCustomization, {
+  BRAND_BOLD_REF,
+  BRAND_LIGHT_REF
+} from '../components/BrandingCustomization';
 import HeaderCustomization from '../components/HeaderCustomization';
 import FooterCustomization from '../components/FooterCustomization';
 import AppsListCustomization from '../components/AppsListCustomization';
@@ -61,12 +64,25 @@ export function pagesRegistryFromList(items) {
   );
 }
 
+const isBlank = text =>
+  !text ||
+  (typeof text === 'object' ? Object.values(text) : [text]).every(v => !String(v || '').trim());
+
 /**
  * The configuration as it is stored: a site title or PWA name left empty follows
  * the product name instead of saving as nothing, so a save never blanks them.
+ * The same holds for one part of the two-weight header brand while the other is set.
  */
 export function normalizeUIConfig(config) {
   const next = { ...config };
+  const header = next.header;
+  if (header && (!isBlank(header.titleLight) || !isBlank(header.titleBold))) {
+    next.header = {
+      ...header,
+      titleLight: isBlank(header.titleLight) ? { en: BRAND_LIGHT_REF } : header.titleLight,
+      titleBold: isBlank(header.titleBold) ? { en: BRAND_BOLD_REF } : header.titleBold
+    };
+  }
   if (!next.title || Object.values(next.title).every(text => !String(text || '').trim())) {
     next.title = { en: PRODUCT_NAME_REF };
   }
@@ -257,7 +273,10 @@ function AdminUICustomization() {
               {t('admin.ui.title', 'UI Customization')}
             </h1>
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              {t('admin.ui.description', 'Customize the appearance and branding of your iHub Apps')}
+              {t(
+                'admin.ui.description',
+                'Customize the appearance and branding of your $t(product.name)'
+              )}
             </p>
           </div>
         </div>
@@ -286,7 +305,7 @@ function AdminUICustomization() {
               <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
                 {t(
                   'admin.ui.description',
-                  'Customize the appearance and branding of your iHub Apps'
+                  'Customize the appearance and branding of your $t(product.name)'
                 )}
               </p>
             </div>

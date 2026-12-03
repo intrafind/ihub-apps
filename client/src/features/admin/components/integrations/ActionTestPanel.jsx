@@ -243,7 +243,7 @@ export function ActionTestResult({ result }) {
           <p className={HELP_CLASS}>
             {t(
               'admin.integrations.actionDetail.test.noHttp',
-              'No HTTP request was recorded (the action ran in iHub, or its system is reached another way).'
+              'No HTTP request was recorded (the action ran in $t(product.nameShort), or its system is reached another way).'
             )}
           </p>
         ) : (

@@ -71,10 +71,12 @@ const t = (key, fallback, options) => {
     name in vars ? String(vars[name]) : match
   );
 };
-jest.mock('react-i18next', () => ({
-  __esModule: true,
-  useTranslation: () => ({ t, i18n: { language: 'en' } })
-}));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    __esModule: true,
+    useTranslation: () => ({ t, i18n: { language: 'en' } })
+  })
+);
 
 // The transcription-model recognizer: interim text on start, the final on stop.
 const mockRecognizers = [];

@@ -105,7 +105,7 @@ function AdminMarketplaceRegistriesPage() {
         ? [
             t(
               'admin.marketplace.registries.deleteShipped',
-              'This registry ships with iHub. There is no "restore default": to get it back, you have to add it again by hand.'
+              'This registry ships with $t(product.nameShort). There is no "restore default": to get it back, you have to add it again by hand.'
             )
           ]
         : undefined,
