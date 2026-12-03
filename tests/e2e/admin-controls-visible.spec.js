@@ -18,12 +18,13 @@ import { test, expect } from '@playwright/test';
  * - A dark-mode user gets `<html data-theme="dark">` before the app's bundle runs (the inline
  *   pre-paint script in client/index.html), so cold loads never flash light, including the
  *   admin's "Checking authentication…" screen and unknown admin URLs.
- * - The theme choice is shared: after picking Dark in the admin sidebar, an OS switch to light
- *   leaves the admin dark.
+ * - The theme choice is shared: after picking Dark with the switch in the end-user sidebar (the
+ *   admin has none of its own), the admin opens dark and an OS switch to light leaves it dark.
  * - The admin's field styling never leaks to end-user pages: after client-side navigation from
  *   /admin to a chat, `<html>` has no `data-surface` and the composer has no `data-surface`
  *   ancestor (App.css scopes the admin rules to `[data-surface='admin']`).
- * - The Cookies "Save" button (/admin/security) has a solid fill with white text (PL-B5).
+ * - The Save button of the save bar on /admin/security (shown after an edit to the Cookies
+ *   section) has a solid fill with white text (PL-B5).
  *
  * Colours: Chrome reports Tailwind 4 colours as `oklch(...)`, so nothing here parses `rgb()`
  * strings. Each colour is painted on a 1×1 canvas and read back as sRGB bytes.
@@ -297,10 +298,18 @@ for (const theme of THEMES) {
       }
     });
 
-    test('the Cookies save button is a solid button with white text', async ({ page }) => {
+    test('the save bar of a settings page has a solid Save button with white text', async ({
+      page
+    }) => {
       await page.goto(`${BASE}/admin/security`, { waitUntil: 'domcontentloaded' });
-      const section = page.locator('#settings-section-cookies');
-      const save = section.getByRole('button', { name: /save/i });
+      // The sections have no Save button of their own; an edit shows the page's save bar.
+      // Nothing is saved: the test ends with the edit still unsaved.
+      const disableSecure = page.locator('#settings-section-cookies #disableSecure');
+      await expect(disableSecure).toBeVisible();
+      await disableSecure.click();
+      const save = page
+        .getByRole('region', { name: 'Save changes' })
+        .getByRole('button', { name: 'Save Changes' });
       await expect(save).toBeVisible();
       const colours = await save.evaluate(button => {
         const canvas = document.createElement('canvas');
@@ -358,21 +367,34 @@ test.describe('Admin theme choice', () => {
     await signIn(context);
   });
 
-  test('a choice made in the sidebar survives an OS theme change', async ({ page }) => {
+  test('a choice made in the end-user sidebar carries into the admin and survives an OS theme change', async ({
+    page
+  }) => {
+    // The admin has no theme switch of its own (docs: admin "Theme"): it follows the choice
+    // made with the switch in the end-user sidebar.
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/apps`, { waitUntil: 'domcontentloaded' });
     const html = page.locator('html');
+    // The switch is labelled with what a click does next; "Switch to auto mode" means Dark.
     const toggle = page
       .locator('aside:visible')
-      .getByRole('button', { name: /^Theme:/ })
+      .getByRole('button', { name: /^Switch to (light|dark|auto) mode$/ })
       .first();
     await expect(toggle).toBeVisible();
 
     // Auto -> Light -> Dark.
-    for (let i = 0; i < 3 && !(await toggle.textContent())?.includes('Dark'); i++) {
+    for (
+      let i = 0;
+      i < 3 && (await toggle.getAttribute('aria-label')) !== 'Switch to auto mode';
+      i++
+    ) {
       await toggle.click();
     }
-    await expect(toggle).toHaveText(/Dark/);
+    await expect(toggle).toHaveAttribute('aria-label', 'Switch to auto mode');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+
+    await page.goto(`${BASE}/admin`, { waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(() => window.__themeAtBody)).toBe('dark');
     await expect(html).toHaveAttribute('data-theme', 'dark');
 
     await page.emulateMedia({ colorScheme: 'dark' });
