@@ -11,7 +11,7 @@
  * - `contractConfiguration()`: the `getconfiguration` answer behind the S6a
  *   contract fixtures (`tests/fixtures/ifinder-browser/profiles*.json`,
  *   `profile-config*.json`), in iFinder's 6.x wire form;
- * - `startBrowserApp()`: an express app with the iFinder router mounted where
+ * - `startBrowserApp()`: an express app with the iFinder browser router (`ifinderBrowser.js`) mounted where
  *   the server mounts it, a user taken from the `x-test-user` header, and the
  *   global error middleware.
  *
@@ -207,7 +207,7 @@ export async function startBrowserStandIn() {
  * Start an app with the iFinder router at {@link MOUNT}.
  *
  * @param {Object} options
- * @param {import('express').Router} options.router - the iFinder router
+ * @param {import('express').Router} options.router - the iFinder browser router
  * @param {Function} options.errorHandler - the global error middleware
  * @param {Object<string, Object>} options.users - `x-test-user` value → user; no header is anonymous
  */

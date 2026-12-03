@@ -42,7 +42,7 @@ const h = await createHarness({ users: [ADA, BOB, RITA] });
 
 const { startBrowserStandIn, startBrowserApp, get, configurationOf, source, facetConfig, MOUNT } =
   await import('./helpers/ifinderBrowserApp.js');
-const { default: router } = await import('../routes/integrations/ifinder.js');
+const { default: router } = await import('../routes/integrations/ifinderBrowser.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: logger } = await import('../utils/logger.js');
 const { default: iFinderSearchProfiles } =

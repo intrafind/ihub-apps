@@ -25,7 +25,7 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
 
 | What | File |
 | --- | --- |
-| E1 and E2, `ifinderGate`, `ifinderBrowserLimiter`, swagger blocks | `server/routes/integrations/ifinder.js` |
+| E1 and E2, `ifinderGate`, `ifinderBrowserLimiter`, swagger blocks | `server/routes/integrations/ifinderBrowser.js` |
 | The interactive request runner (abort, deadline, mapping, metrics), shared with the old pickers | `server/routes/integrations/ifinderRequest.js` `runIFinderRequest` |
 | Facets, labels, sort orders, fallback, field catalog cache | `server/services/integrations/ifinder/profileConfig.js` |
 | `facetConfig` and `translations` parsing, one cache with the profile list | `server/services/integrations/iFinderSearchProfiles.js` `parseSearchConfiguration`, `getUserSearchConfiguration` |
@@ -103,7 +103,7 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
 
 ## How to continue
 
-- S3b (E3 search) and S4 (E4) add routes to `server/routes/integrations/ifinder.js` behind
+- S3b (E3 search) and S4 (E4) add routes to `server/routes/integrations/ifinderBrowser.js` behind
   `authenticatedOnly, ifinderGate, ifinderBrowserLimiter` and run them through `runIFinderRequest`.
   `browserOperation(req)` maps a route path to its `ihub.ifinder.operation`; extend it.
 - E3 can take a profile's facet ids from `getProfileConfig` (same cache, no extra request).
