@@ -3440,8 +3440,8 @@
         "filterAcknowledged": "Bestätigt",
         "filterOutdated": "Veraltet",
         "filterNever": "Nicht bestätigt",
-        "statusAcknowledged": "Bestätigt v{{version}}",
-        "statusOutdated": "Veraltet (v{{version}}, v{{required}} erforderlich)",
+        "statusAcknowledged": "Bestätigt",
+        "statusOutdated": "Veraltet",
         "statusNever": "Nicht bestätigt",
         "anonymousNote": "Bestätigungen anonymer Sitzungen erscheinen nur im Audit-Log.",
         "removeRow": "KI-Bestätigung entfernen",
@@ -4276,6 +4276,8 @@
         "skillsEnabled": "Skills in dieser App aktivieren",
         "skillsEnabledHelp": "Skills sind Opt-in. Ist die Option aus, erhält die App keine Skill-Liste, keine Skill-Tools und keine aktiven Skills – auch wenn Benutzer eigene oder geteilte Skills haben.",
         "skillsAllowPersonal": "Persönliche Skills der Benutzer erlauben",
+        "skillsAutoActivate": "Ausgewählte Skills bei jeder Anfrage laden",
+        "skillsAutoActivateHelp": "Das Modell erhält die vollständigen Anweisungen der oben ausgewählten Skills von Anfang an, statt sie selbst laden zu müssen. Sinnvoll, wenn die App auf ein Skill angewiesen ist; kostet bei jeder Anfrage so viele Tokens, wie das Skill lang ist. Wirkt nicht bei \"Alle Skills\" allein.",
         "skillsAllowPersonalHelp": "Bietet zusätzlich zu den oben gelisteten Skills die eigenen und geteilten Skills der Benutzer an. Ausschalten, um nur die gelisteten Skills zu erlauben.",
         "skillsAll": "Alle Skills",
         "skillsAllHelp": "Jeder Skill, den die Gruppen des Benutzers erlauben, auch später installierte.",
@@ -6421,7 +6423,7 @@
         "targetMissing": "Noch nichts ausgewählt — „/“ öffnet weiterhin die Startseite, bis Sie ein Ziel wählen.",
         "notHomeNotice": "Die Startseite ist derzeit nicht das Ziel von „/“, bleibt aber unter /start erreichbar — dorthin führt die Schaltfläche „Neuer Chat“ in der Seitenleiste, die folgenden Einstellungen gelten also weiterhin.",
         "defaultApp": "Standard-Chat-App",
-        "defaultAppHelp": "Die App, deren Chat-Eingabe auf der Startseite angezeigt wird. Ohne Auswahl wird die erste zugängliche App verwendet.",
+        "defaultAppHelp": "Die App, deren Chat-Eingabe auf der Startseite angezeigt wird. Ohne Auswahl wird die erste zugängliche App verwendet. Auch Projekt-Chats starten in dieser App, wenn sie Projekte erlaubt und der Benutzer sie verwenden darf, sofern das Projekt oder die Projekteinstellungen keine andere festlegen.",
         "firstAvailable": "Erste verfügbare App (automatisch)",
         "showDefaultApp": "Standard-Chat-App anzeigen",
         "showDefaultAppHelp": "Wenn deaktiviert, zeigt die Startseite die Begrüßung und Apps, aber keine Chat-Eingabe.",
@@ -7014,6 +7016,7 @@
       "contents": "In dieser Version",
       "backToContents": "Zurück zur Übersicht",
       "breakingChanges": "Breaking Changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Vor oder nach dem Upgrade ist eine Aktion erforderlich.",
       "features": "Neu & verbessert",
       "fixes": "Fehlerbehebungen",
@@ -8113,7 +8116,7 @@
         "category": "Kategorie",
         "categoryPlaceholder": "Optionale Kategorie",
         "defaultApp": "Standard-App",
-        "defaultAppNone": "Kein Standard (erste verfügbare App)",
+        "defaultAppNone": "Kein Standard (Vorgabe der Installation)",
         "defaultAppHint": "Chats in diesem Projekt starten in dieser App. So ist die richtige App automatisch ausgewählt, wenn Benutzer das Projekt zu ihren Projekten hinzufügen. Sie können weiterhin eine andere App wählen.",
         "tags": "Tags",
         "tagsPlaceholder": "hr, richtlinien",
@@ -8244,8 +8247,8 @@
       },
       "defaultApp": {
         "label": "Standard-App für Projekt-Chats",
-        "none": "Erste App der Liste",
-        "help": "Ein Chat in einem Projekt startet in der Standard-App des Projekts; hat das Projekt keine, startet er in dieser App."
+        "none": "Standard-Chat-App der Startseite",
+        "help": "Ein Chat in einem Projekt startet in der Standard-App des Projekts; hat das Projekt keine oder darf der Benutzer sie nicht verwenden, startet er in dieser App. Bleibt das Feld leer, startet er in der für die Startseite gewählten Standard-Chat-App, sofern sie Projekte erlaubt, sonst in der ersten App, die Projekte erlaubt."
       },
       "settings": {
         "title": "Projekteinstellungen"
@@ -12860,7 +12863,7 @@
       "nameRequired": "Ein Name ist erforderlich.",
       "tooLong": "Höchstens {{max}} Zeichen.",
       "defaultApp": "Standard-App",
-      "defaultAppNone": "Keine Vorgabe (erste verfügbare App)",
+      "defaultAppNone": "Keine Vorgabe (Vorgabe der Installation)",
       "defaultAppHint": "Neue Chats dieses Projekts starten in dieser App. Beim Start eines Chats kann jeder eine andere App wählen."
     },
     "items": {
@@ -13040,7 +13043,7 @@
       "editInstructions": "Anweisungen bearbeiten",
       "viewInstructions": "Anweisungen anzeigen",
       "changeDefaultApp": "Standard-App ändern",
-      "noDefaultApp": "Keine — die erste App wird verwendet",
+      "noDefaultApp": "Keine — die Vorgabe der Installation wird verwendet",
       "editTitle": "Einstellungen",
       "noInstructions": "Keine Anweisungen.",
       "reset": "Änderungen verwerfen",
@@ -14044,7 +14047,28 @@
       "stateLine": "Nur Sie sehen die App, bis Sie sie teilen.",
       "limits": "Eine eigene App kann noch keine Dokumentensammlung nutzen. Sie kann mit eingefügtem Text oder mit einer Datei arbeiten, die ein Benutzer anhängt.",
       "created": "App „{{name}}“ erstellt",
-      "copyNote": "Kopiert von „{{name}}“. Die Texte, Eingabefelder und Gesprächseinstiege werden übernommen. Mit wem die App geteilt ist, wird nicht übernommen, und was eigene Apps nicht nutzen dürfen, entfällt.",
+      "copyNote": "Kopiert von „{{name}}“. Die Texte, Eingabefelder und Gesprächseinstiege werden übernommen. Mit wem die App geteilt ist, wird nicht übernommen.",
+      "leftOutHeading": "Ihre App erhält diese Einstellungen des Originals nicht, weil eigene Apps sie nicht nutzen können oder Sie sie nicht nutzen dürfen:",
+      "leftOut": {
+        "outputSchema": "Ein festes Format für Antworten",
+        "responseRenderer": "Eine besondere Darstellung der Antworten",
+        "workflows": "Workflows",
+        "imageGeneration": "Bilderzeugung",
+        "thinking": "Einstellungen zum Nachdenken des Modells",
+        "documentTemplate": "Eine Dokumentvorlage",
+        "modelSettings": "Einstellungen für das KI-Modell, etwa die Temperatur",
+        "style": "Ein Schreibstil",
+        "usageGuide": "Die Nutzungsanleitung",
+        "integration": "Das verbundene System „{{id}}“",
+        "integrationActions": "Einige Funktionen des verbundenen Systems „{{id}}“",
+        "upload": "Dateien anhängen",
+        "webSearch": "Websuche",
+        "skills": "Skills",
+        "models": "Die Auswahl der KI-Modelle",
+        "projects": "Verknüpfte Projekte",
+        "webSearchSettings": "Die Einstellungen der Websuche",
+        "preferredModel": "Das bevorzugte KI-Modell"
+      },
       "copyUnsupported": "Diese App kann nicht in eine eigene App kopiert werden."
     },
     "edit": {
@@ -14144,7 +14168,25 @@
       "copyLink": "Link kopieren",
       "linkCopied": "Link kopiert",
       "notAllowed": "Sie können keine Apps teilen. Wenden Sie sich an einen Administrator.",
-      "changed": "Jemand hat die App in der Zwischenzeit geändert. Wenn Sie erneut speichern, ersetzt die Liste hier die gespeicherte."
+      "changed": "Jemand hat die App in der Zwischenzeit geändert. Wenn Sie erneut speichern, ersetzt die Liste hier die gespeicherte.",
+      "projects": {
+        "title": "Projekte dieser App",
+        "help": "Dokumente aus einem Projekt erhalten Personen nur, wenn das Projekt auch mit ihnen geteilt ist. Projekte werden mit „Kann nutzen“ geteilt.",
+        "loading": "Die Projekte dieser App werden geprüft …",
+        "alsoShare": "„{{name}}“ ebenfalls mit ihnen teilen",
+        "adds_one": "Fügt 1 Person oder Gruppe aus der Liste oben hinzu.",
+        "adds_other": "Fügt {{count}} Personen oder Gruppen aus der Liste oben hinzu.",
+        "upToDate": "Bereits mit allen oben geteilt.",
+        "noEveryone": "Projekte können in dieser Installation nicht mit allen angemeldeten Benutzern geteilt werden; fügen Sie stattdessen Personen oder Gruppen hinzu.",
+        "failed": "Die Freigabe der App wurde nicht gespeichert: „{{name}}“ konnte nicht geteilt werden. {{reason}} Zuvor geteilte Projekte bleiben geteilt. Entfernen Sie den Haken, um nur die App zu teilen.",
+        "blocked": {
+          "unavailable": "Es konnte nicht geprüft werden, mit wem „{{name}}“ geteilt werden darf; es wird daher nicht von hier aus geteilt. Versuchen Sie es später erneut oder teilen Sie es im Projekt.",
+          "missing": "Sie können eines der Projekte dieser App nicht öffnen und es daher nicht teilen.",
+          "company": "„{{name}}“ ist ein Unternehmensprojekt. Wer es nutzen darf, entscheiden Administratoren.",
+          "collection": "„{{name}}“ ist eine iFinder Smart Collection. Teilen Sie sie in iFinder.",
+          "notOwner": "Nur der Eigentümer von „{{name}}“ oder wer es teilen darf, kann es teilen."
+        }
+      }
     },
     "publish": {
       "action": "Veröffentlichen",

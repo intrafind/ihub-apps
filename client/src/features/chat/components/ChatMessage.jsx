@@ -88,6 +88,7 @@ import MessageAttachments from './MessageAttachments';
 import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
+import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
@@ -456,18 +457,8 @@ function ChatMessage({
         data = raw;
     }
 
-    const hasClipboardWrite = navigator.clipboard && navigator.clipboard.write;
-    let copyPromise;
-
-    if (format === 'html' && hasClipboardWrite) {
-      const item = new ClipboardItem({
-        'text/html': new Blob([data], { type: 'text/html' }),
-        'text/plain': new Blob([raw], { type: 'text/plain' })
-      });
-      copyPromise = navigator.clipboard.write([item]);
-    } else {
-      copyPromise = navigator.clipboard.writeText(data);
-    }
+    const copyPromise =
+      format === 'html' ? writeClipboardHtml(data, raw) : writeClipboardText(data);
 
     copyPromise
       .then(() => {
@@ -552,8 +543,7 @@ function ChatMessage({
     const shareableLink = `${baseUrl}?${params.toString()}`;
 
     // Copy to clipboard
-    navigator.clipboard
-      .writeText(shareableLink)
+    writeClipboardText(shareableLink)
       .then(() => {
         setLinkCopied(true);
         setTimeout(() => setLinkCopied(false), 2000);
