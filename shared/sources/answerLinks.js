@@ -41,13 +41,12 @@ export const DEFAULT_UNVERIFIED_LINK_MODE = 'confirm';
  */
 const ACTING_SEGMENTS = new Set(['api', 'auth', 'oauth', 'mcp', 'a2a', 'v1']);
 
-/** Invisible, control and bidi characters: decoding them lets an address hide or reorder itself. */
-const HIDDEN_CHARS = new RegExp(
-  '[\\u0000-\\u0020\\u007F-\\u00A0\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180E' +
-    '\\u2000-\\u200F\\u2028-\\u202F\\u205F-\\u206F\\u3000\\u3164\\uFE00-\\uFE0F\\uFEFF\\uFFA0' +
-    '\\uFFF0-\\uFFFF]',
-  'gu'
-);
+/**
+ * Invisible, control, format (bidi) and separator characters, and every character Unicode says
+ * to ignore by default (zero-width, variation selectors): decoding them lets an address hide or
+ * reorder a part of itself.
+ */
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\uFFF9-\uFFFF]/gu;
 
 /**
  * The mode to use for a setting value: the value when it is one of
@@ -101,7 +100,7 @@ export function verifiedLinkMap(messages) {
  * @returns {string}
  */
 export function verifiedLinkSignature(map) {
-  return map ? [...map.keys()].sort().join('\n') : '';
+  return map ? [...map.keys()].sort((a, b) => a.localeCompare(b)).join('\n') : '';
 }
 
 function isActingPath(pathname) {
@@ -109,6 +108,21 @@ function isActingPath(pathname) {
     .split('/')
     .filter(Boolean)
     .some(segment => ACTING_SEGMENTS.has(segment.toLowerCase()));
+}
+
+/** The origin of the page address, or null without a usable one. */
+function originOf(base) {
+  if (!base) return null;
+  try {
+    return new URL(base).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** A page of this iHub that only shows something: no query, no user-info, not the API. */
+function isPlainPage(url) {
+  return !url.search && !url.username && !url.password && !isActingPath(url.pathname);
 }
 
 /**
@@ -142,26 +156,13 @@ export function classifyAnswerLink(href, { verified, base } = {}) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { kind: 'unverified', url: url.href, host: url.host, web: false };
   }
-
-  if (base) {
-    let baseOrigin = null;
-    try {
-      baseOrigin = new URL(base).origin;
-    } catch {
-      // No usable base: nothing is local.
-    }
-    if (baseOrigin && url.origin === baseOrigin) {
-      if (!url.search && !url.username && !url.password && !isActingPath(url.pathname)) {
-        return { kind: 'local', url: raw };
-      }
-      return { kind: 'unverified', url: url.href, host: url.host, web: true };
-    }
+  const unverified = { kind: 'unverified', url: url.href, host: url.host, web: true };
+  if (originOf(base) === url.origin) {
+    return isPlainPage(url) ? { kind: 'local', url: raw } : unverified;
   }
-
   const key = urlKey(url.href);
   const stored = key && verified?.get(key);
-  if (stored) return { kind: 'verified', url: stored };
-  return { kind: 'unverified', url: url.href, host: url.host, web: true };
+  return stored ? { kind: 'verified', url: stored } : unverified;
 }
 
 /**

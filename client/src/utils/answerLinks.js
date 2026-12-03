@@ -131,9 +131,12 @@ const makeConfirmButton = (element, decision, labels) => {
 export function applyAnswerLinkPolicy(html, policy = {}) {
   const source = String(html ?? '');
   if (typeof document === 'undefined' || !source) return source;
-  const mode = policy.mode || 'confirm';
-  const labels = { ...DEFAULT_LABELS, ...(policy.labels || {}) };
-  const base = policy.base ?? pageBase();
+  const settings = {
+    mode: policy.mode || 'confirm',
+    labels: { ...DEFAULT_LABELS, ...policy.labels },
+    verified: policy.verified,
+    base: policy.base ?? pageBase()
+  };
   const template = document.createElement('template');
   template.innerHTML = source;
   const root = template.content;
@@ -144,29 +147,31 @@ export function applyAnswerLinkPolicy(html, policy = {}) {
     .forEach(element => OWN_ATTRIBUTES.forEach(name => element.removeAttribute(name)));
 
   for (const element of Array.from(root.querySelectorAll('a, area'))) {
-    const href = hrefOf(element);
-    if (href === null || href === undefined) continue;
-    const decision = classifyAnswerLink(href, { verified: policy.verified, base });
-    if (decision.kind === 'none' || decision.kind === 'local') continue;
-    if (decision.kind === 'verified') {
-      setHref(element, decision.url);
-      continue;
-    }
-    if (element.hasAttribute('data-source-citation')) {
-      // A citation badge whose source cannot be vouched for (a page read that failed):
-      // it stays a button onto the sources panel, without the address.
-      dropHref(element);
-      element.setAttribute('role', 'button');
-      element.setAttribute('tabindex', '0');
-      continue;
-    }
-    if (mode === 'allow') continue;
-    if (!isHtmlAnchor(element)) {
-      dropHref(element);
-      continue;
-    }
-    if (mode === 'text') replaceWithText(element, decision.url);
-    else makeConfirmButton(element, decision, labels);
+    applyToLink(element, settings);
   }
   return template.innerHTML;
+}
+
+/** The policy for one `<a>` or `<area>`. */
+function applyToLink(element, { mode, labels, verified, base }) {
+  const href = hrefOf(element);
+  if (href === null || href === undefined) return;
+  const decision = classifyAnswerLink(href, { verified, base });
+  if (decision.kind === 'none' || decision.kind === 'local') return;
+  if (decision.kind === 'verified') {
+    setHref(element, decision.url);
+    return;
+  }
+  if ('sourceCitation' in (element.dataset || {})) {
+    // A citation badge whose source cannot be vouched for (a page read that failed):
+    // it stays a button onto the sources panel, without the address.
+    dropHref(element);
+    element.setAttribute('role', 'button');
+    element.setAttribute('tabindex', '0');
+    return;
+  }
+  if (mode === 'allow') return;
+  if (!isHtmlAnchor(element)) dropHref(element);
+  else if (mode === 'text') replaceWithText(element, decision.url);
+  else makeConfirmButton(element, decision, labels);
 }
