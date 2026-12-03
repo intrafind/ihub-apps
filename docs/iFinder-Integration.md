@@ -707,6 +707,8 @@ question goes. The iAssistant is picked the same way. The list is the user's own
   allow-list, refuses the turn (`403 INTEGRATION_SCOPE_NOT_ALLOWED`).
 - When iFinder cannot be asked for the list (403 for a user without `fi_ifinder_allow`, or iFinder is
   down), the picker offers the configured default and the allow-list with a short hint.
+  A document's preview, download or details then open only in the configured default profile or in
+  the profile the app pins or starts in, as iHub cannot confirm any other.
 - With **Users may change the search profile** off, or an app's `integrations.ifinder.pinnedScope`,
   the profile is fixed and the picker only shows it.
 
@@ -947,7 +949,7 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
-| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder |
+| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` on a project's iFinder picker or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | Search returns nothing for a filter | Filter on a field without `.keyword`, or wrong casing of a value | Use `getFields` and `getFacetValues` |
 | *iFinder requires sign-in via …* and other token-exchange messages | Token exchange mode | See [Token exchange errors](ifinder-oidc-jwt.md#token-exchange-errors) |

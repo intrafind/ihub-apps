@@ -34,6 +34,28 @@ const ACTIVE_DOCUMENT_TYPES = new Set([
 /** HTTP token code points, the characters a MIME type and subtype consist of. */
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
+/** HTTP whitespace (WHATWG Fetch): tab, line feed, carriage return and space. */
+const HTTP_WHITESPACE = new Set(['\t', '\n', '\r', ' ']);
+
+/**
+ * The value without the HTTP whitespace at its end, in one pass from the end.
+ *
+ * A regular expression such as `/[\t\n\r ]+$/` backtracks: it tries every
+ * start of a whitespace run that is not at the end, which is quadratic in the
+ * run's length, and the value comes from a header an outside system sends.
+ *
+ * @param {string} value
+ * @returns {string}
+ *
+ * @example
+ * trimTrailingHttpWhitespace('html \t'); // 'html'
+ */
+function trimTrailingHttpWhitespace(value) {
+  let end = value.length;
+  while (end > 0 && HTTP_WHITESPACE.has(value[end - 1])) end--;
+  return value.slice(0, end);
+}
+
 /**
  * The values of a header that may hold a comma-separated list, split on the
  * commas outside quoted strings (WHATWG Fetch, "get, decode, and split").
@@ -64,32 +86,163 @@ function splitHeaderValues(value) {
 }
 
 /**
- * The essence (`type/subtype`, lower case) of one MIME type value, or null
- * when it is not a valid MIME type (WHATWG MIME Sniffing, "parse a MIME type").
+ * HTTP quoted-string token code points (WHATWG MIME Sniffing): the characters a
+ * MIME type parameter value may hold.
+ */
+const HTTP_QUOTED_STRING_TOKEN = /^[\t\u0020-\u007e\u0080-\u00ff]*$/;
+
+/**
+ * Collect an HTTP quoted string, its value only (WHATWG Fetch, "collect an HTTP
+ * quoted string" with extract-value): the text between the quotes, with each
+ * backslash escape replaced by the character it escapes.
+ *
+ * @param {string} text
+ * @param {number} start - The position of the opening `"`.
+ * @returns {[string, number]} the value, and the position after the closing quote
+ */
+function collectQuotedString(text, start) {
+  let value = '';
+  let position = start + 1;
+  while (position < text.length) {
+    const char = text[position];
+    position += 1;
+    if (char === '"') break;
+    if (char !== '\\') {
+      value += char;
+    } else if (position >= text.length) {
+      value += '\\';
+    } else {
+      value += text[position];
+      position += 1;
+    }
+  }
+  return [value, position];
+}
+
+/**
+ * The value of one parameter, from the character after its `=` (WHATWG MIME
+ * Sniffing, "parse a MIME type", steps 11.8 to 11.10).
+ *
+ * @param {string} text
+ * @param {number} position - The position after the `=`.
+ * @returns {[string, number]} the value (empty when there is none), and the
+ *   position of the `;` that ends it, or the end of the text
+ */
+function parameterValueAt(text, position) {
+  if (text[position] === '"') {
+    const [value, after] = collectQuotedString(text, position);
+    const semicolon = text.indexOf(';', after);
+    return [value, semicolon === -1 ? text.length : semicolon];
+  }
+  const semicolon = text.indexOf(';', position);
+  const end = semicolon === -1 ? text.length : semicolon;
+  return [trimTrailingHttpWhitespace(text.slice(position, end)), end];
+}
+
+/**
+ * The parameters of one MIME type: what follows its subtype, from the first
+ * `;` on (WHATWG MIME Sniffing, "parse a MIME type", step 11). A name is
+ * lower case; the first occurrence of a name wins; a parameter whose name is
+ * not an HTTP token, or whose value is empty when unquoted or holds a
+ * character outside the HTTP quoted-string token code points, is skipped.
+ *
+ * @param {string} text - The rest of the value from the `;` after the subtype on, or ''.
+ * @returns {Map<string, string>}
+ */
+function parseMimeParameters(text) {
+  const parameters = new Map();
+  let position = 0;
+  while (position < text.length) {
+    position += 1; // the `;`
+    while (position < text.length && HTTP_WHITESPACE.has(text[position])) position += 1;
+    let nameEnd = position;
+    while (nameEnd < text.length && text[nameEnd] !== ';' && text[nameEnd] !== '=') nameEnd += 1;
+    const name = text.slice(position, nameEnd).toLowerCase();
+    position = nameEnd;
+    if (position >= text.length - 1) break; // no `=`, or nothing after it
+    if (text[position] === ';') continue;
+    const quoted = text[position + 1] === '"';
+    const [value, end] = parameterValueAt(text, position + 1);
+    position = end;
+    const usable = quoted || value !== '';
+    if (
+      usable &&
+      HTTP_TOKEN.test(name) &&
+      HTTP_QUOTED_STRING_TOKEN.test(value) &&
+      !parameters.has(name)
+    ) {
+      parameters.set(name, value);
+    }
+  }
+  return parameters;
+}
+
+/**
+ * One MIME type value, parsed (WHATWG MIME Sniffing, "parse a MIME type"): its
+ * essence (`type/subtype`, lower case) and its parameters, or null when it is
+ * not a valid MIME type.
  *
  * @param {string} value
- * @returns {string|null}
+ * @returns {{essence: string, parameters: Map<string, string>}|null}
  */
-function parseMimeEssence(value) {
+function parseMimeType(value) {
   const text = value.trim();
   const slash = text.indexOf('/');
   if (slash <= 0) return null;
   const type = text.slice(0, slash);
   const rest = text.slice(slash + 1);
   const semicolon = rest.indexOf(';');
-  const subtype = (semicolon === -1 ? rest : rest.slice(0, semicolon)).replace(/[\t\n\r ]+$/, '');
+  const subtype = trimTrailingHttpWhitespace(semicolon === -1 ? rest : rest.slice(0, semicolon));
   if (!HTTP_TOKEN.test(type) || !subtype || !HTTP_TOKEN.test(subtype)) return null;
-  return `${type}/${subtype}`.toLowerCase();
+  return {
+    essence: `${type}/${subtype}`.toLowerCase(),
+    parameters: parseMimeParameters(semicolon === -1 ? '' : rest.slice(semicolon))
+  };
+}
+
+/**
+ * The media type a browser takes from a `Content-Type` header value, or null
+ * when it finds none.
+ *
+ * Follows WHATWG Fetch, "extract a MIME type": the value is a list, split on
+ * commas outside quoted strings; every entry that is not a valid MIME type, or
+ * is the wildcard type, is skipped; the last valid one wins. A `charset` is
+ * carried over from an earlier entry of the same essence when the last one
+ * names none, and dropped when the essence changes:
+ * `text/plain;charset=gbk, text/plain` is `text/plain` in `gbk`.
+ *
+ * @param {unknown} contentType - A `Content-Type` header value.
+ * @returns {{essence: string, charset: string|null}|null}
+ *
+ * @example
+ * extractMimeType('text/html;charset=gbk;a=b, text/html;x=y'); // { essence: 'text/html', charset: 'gbk' }
+ * extractMimeType('text/html;charset=gbk, x/x, text/html');     // { essence: 'text/html', charset: null }
+ */
+export function extractMimeType(contentType) {
+  if (typeof contentType !== 'string') return null;
+  let charset = null;
+  let essence = null;
+  let mimeType = null;
+  for (const value of splitHeaderValues(contentType)) {
+    const parsed = parseMimeType(value);
+    if (!parsed || parsed.essence === '*/*') continue;
+    mimeType = parsed;
+    if (mimeType.essence !== essence) {
+      charset = mimeType.parameters.get('charset') ?? null;
+      essence = mimeType.essence;
+    } else if (!mimeType.parameters.has('charset') && charset !== null) {
+      mimeType.parameters.set('charset', charset);
+    }
+  }
+  return mimeType
+    ? { essence: mimeType.essence, charset: mimeType.parameters.get('charset') ?? null }
+    : null;
 }
 
 /**
  * The media type a browser takes from a `Content-Type` header value, as its
- * essence (`text/html`), or null when it finds none.
- *
- * Follows WHATWG Fetch, "extract a MIME type": the value is a list, split on
- * commas outside quoted strings; every entry that is not a valid MIME type, or
- * is the wildcard type, is skipped; the last valid one wins. So
- * `text/plain, text/html` is `text/html`: a check that only splits on `;`
+ * essence (`text/html`), or null when it finds none ({@link extractMimeType}).
+ * So `text/plain, text/html` is `text/html`: a check that only splits on `;`
  * reads it as the passive `text/plain` and serves HTML inline.
  *
  * @param {unknown} contentType - A `Content-Type` header value.
@@ -101,13 +254,19 @@ function parseMimeEssence(value) {
  * extractMimeEssence('nonsense');                 // null
  */
 export function extractMimeEssence(contentType) {
-  if (typeof contentType !== 'string') return null;
-  let essence = null;
-  for (const value of splitHeaderValues(contentType)) {
-    const parsed = parseMimeEssence(value);
-    if (parsed && parsed !== '*/*') essence = parsed;
-  }
-  return essence;
+  return extractMimeType(contentType)?.essence ?? null;
+}
+
+/**
+ * A parameter value as WHATWG MIME Sniffing serializes it: as it is when it is
+ * a non-empty HTTP token, else quoted, with `"` and `\` escaped.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function serializeParameterValue(value) {
+  if (value && HTTP_TOKEN.test(value)) return value;
+  return `"${value.replace(/["\\]/g, '\\$&')}"`;
 }
 
 /**
@@ -115,13 +274,27 @@ export function extractMimeEssence(contentType) {
  * type, the type a browser would take from it when it is a list, and
  * `application/octet-stream` when it holds no valid type.
  *
+ * For a list, the type is sent as its essence, with the `charset` the browser
+ * would take ({@link extractMimeType}) for a passive type, so text in `gbk`
+ * is not read as another encoding. A type a browser runs as a document
+ * ({@link isActiveDocumentType}) is sent as its essence only: it is served as
+ * an attachment in a sandbox anyway.
+ *
  * @param {unknown} contentType
  * @returns {string}
+ *
+ * @example
+ * servedContentType('text/plain;charset=gbk, text/plain'); // 'text/plain;charset=gbk'
+ * servedContentType('text/plain, text/html');               // 'text/html'
  */
 export function servedContentType(contentType) {
-  const essence = extractMimeEssence(contentType);
-  if (!essence) return 'application/octet-stream';
-  return splitHeaderValues(contentType).length > 1 ? essence : contentType.trim();
+  const mimeType = extractMimeType(contentType);
+  if (!mimeType) return 'application/octet-stream';
+  if (splitHeaderValues(contentType).length <= 1) return contentType.trim();
+  if (mimeType.charset === null || isActiveDocumentType(mimeType.essence)) {
+    return mimeType.essence;
+  }
+  return `${mimeType.essence};charset=${serializeParameterValue(mimeType.charset)}`;
 }
 
 /**

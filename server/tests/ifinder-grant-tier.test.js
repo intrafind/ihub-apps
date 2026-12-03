@@ -172,6 +172,27 @@ describe('Given a shared project with iFinder items, when it is listed for a rea
     expect(items.find(entry => entry.id === 'itm_doc').unavailable).toBeUndefined();
   });
 
+  test('Given a withheld iFinder item, when the listing is sorted for a reader without the grant, then its place follows the name they are shown, not its own name', async () => {
+    const withName = name => ({
+      id: 'prj_sorted',
+      name: 'Sorted',
+      items: [
+        { id: 'itm_m', kind: 'upload', name: 'Mmm.txt', status: 'ready', ref: {} },
+        { ...project.items[0], name, title: name },
+        { id: 'itm_b', kind: 'upload', name: 'Bbb.txt', status: 'ready', ref: {} }
+      ]
+    });
+    const order = async (name, user) =>
+      (await provider.list(withName(name), { user })).items.map(entry => entry.id);
+    // `Bbb.txt` < `iFinder document` < `Mmm.txt`, whatever the item's own name is.
+    for (const secret of ['Aaa Abmahnung', 'Zzz Abmahnung']) {
+      expect(await order(secret, ADA_WITHDRAWN)).toEqual(['itm_b', 'itm_doc', 'itm_m']);
+    }
+    // A granted reader sees the names, and the list is sorted by them.
+    expect(await order('Aaa Abmahnung', ADA)).toEqual(['itm_doc', 'itm_b', 'itm_m']);
+    expect(await order('Zzz Abmahnung', ADA)).toEqual(['itm_b', 'itm_m', 'itm_doc']);
+  });
+
   test('the planner catalog keeps the iFinder item for a granted reader only', async () => {
     const stored = {
       ...project,
@@ -250,6 +271,60 @@ describe('Given a member without the iFinder grant, when a citation of an iFinde
     const projectId = await sharedProject();
     const details = await projectSource.metadata({
       ref: { id: 'itm_doc', scope: projectId },
+      user: ADA
+    });
+    expect(details.title).toBe(SECRET_TITLE);
+  });
+  /** A second project of Ada's, shared with NONE, holding a link to `itm_doc`, named after it. */
+  async function linkingProject(sourceId) {
+    const repository = getProjectRepository();
+    const created = await h.drive(create, { user: ADA, method: 'POST', body: { name: 'Links' } });
+    expect(created.statusCode).toBe(201);
+    await repository.mutate(created.body.id, p => ({
+      ...p,
+      items: [
+        {
+          id: 'itm_link',
+          kind: 'project-item',
+          // `resolveProjectItemLink` names a link after its original.
+          name: SECRET_TITLE,
+          ref: { projectId: sourceId, itemId: 'itm_doc' },
+          storage: 'link',
+          pinned: false,
+          status: 'ready',
+          error: null,
+          provenance: { origin: 'linked' }
+        }
+      ]
+    }));
+    await repository.setMembers(created.body.id, [{ type: 'user', id: NONE.id, role: 'user' }], {
+      actor: ADA
+    });
+    return created.body.id;
+  }
+
+  test('Given a link to the iFinder item in another project, when a member without the grant opens its details, then 403 INTEGRATION_NOT_GRANTED, as for its text, and the name is not told', async () => {
+    const linkId = await linkingProject(await sharedProject());
+    const ref = { id: 'itm_link', scope: linkId };
+
+    const details = await projectSource.metadata({ ref, user: NONE }).catch(caught => caught);
+    expect(details).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
+    expect(JSON.stringify({ message: details.message })).not.toContain(SECRET_TITLE);
+
+    const text = await projectSource
+      .content({ ref, user: NONE, format: 'text' })
+      .catch(caught => caught);
+    expect(text).toMatchObject({ status: 403 });
+    expect(JSON.stringify({ message: text.message })).not.toContain(SECRET_TITLE);
+
+    expect(ifinder.requests).toEqual([]);
+    expect(refusals()).toEqual([]);
+  });
+
+  test('Given the same link, when the owner, whose groups grant iFinder, opens its details, then they name the document', async () => {
+    const linkId = await linkingProject(await sharedProject());
+    const details = await projectSource.metadata({
+      ref: { id: 'itm_link', scope: linkId },
       user: ADA
     });
     expect(details.title).toBe(SECRET_TITLE);

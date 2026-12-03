@@ -298,6 +298,38 @@ describe('Given any connected system sends a type that is not on the passive all
     }
   });
 
+  it('Given an `audio/*` or `video/*` type that is XML (`+xml`), when it is sent with `inline`, then it is an attachment with the sandbox, while `audio/mpeg` and `video/mp4` stay inline', () => {
+    for (const type of ['audio/example+xml', 'video/example+xml; charset=utf-8']) {
+      assert.equal(isActiveContentType(type), true, type);
+      assert.equal(isInlineContentType(type), false, type);
+      const headers = served({ contentType: type, contentDisposition: 'inline; filename="a.xml"' });
+      assert.equal(headers['content-disposition'], 'attachment; filename="a.xml"', type);
+      assert.match(headers['content-security-policy'], /\bsandbox\b/, type);
+    }
+    for (const type of ['audio/mpeg', 'video/mp4']) {
+      const headers = served({ contentType: type, contentDisposition: 'inline' });
+      assert.equal(headers['content-disposition'], 'inline', type);
+      assert.equal(headers['content-security-policy'], undefined, type);
+    }
+  });
+
+  it('Given `text/plain;charset=gbk, text/plain` with `inline`, when it is served, then it stays inline as plain text in `gbk`; the same list of HTML stays an attachment', () => {
+    const text = served({
+      contentType: 'text/plain;charset=gbk, text/plain',
+      contentDisposition: 'inline'
+    });
+    assert.equal(text['content-type'], 'text/plain;charset=gbk');
+    assert.equal(text['content-disposition'], 'inline');
+    assert.equal(text['content-security-policy'], undefined);
+    const html = served({
+      contentType: 'text/html;charset=gbk, text/html',
+      contentDisposition: 'inline'
+    });
+    assert.equal(html['content-type'], 'text/html');
+    assert.equal(html['content-disposition'], 'attachment');
+    assert.match(html['content-security-policy'], /\bsandbox\b/);
+  });
+
   it('`text/plain, text/html` with `inline` is an attachment with the sandbox, served as HTML', () => {
     const headers = served({ contentType: 'text/plain, text/html', contentDisposition: 'inline' });
     assert.equal(headers['content-type'], 'text/html');

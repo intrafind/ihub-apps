@@ -17,6 +17,13 @@
  *    names the app (`appId`).
  *  - A profile outside the admin's allow-list is refused with 403
  *    `INTEGRATION_SCOPE_NOT_ALLOWED` and `details.available` before any search.
+ *  - When the user's own list of profiles cannot be read, the files routes
+ *    accept only the configured default and an app's profile: a profile whose
+ *    access cannot be confirmed is not passed on (fail-closed), while the chat
+ *    input's picker keeps passing it on to the search.
+ *
+ * Unless a test says otherwise, iFinder lists the user's profiles as
+ * `standard`, `legal` and `secret` (`USER_PROFILES`).
  *
  * Checked against a fake iFinder that records the profile of every search in
  * its URL (`…/search-profiles/{profile}/_search`).
@@ -44,6 +51,11 @@ const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 const { default: filesRoutes } = await import('../routes/integrations/files.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: iFinderSearchProfiles } =
+  await import('../services/integrations/iFinderSearchProfiles.js');
+
+/** The search profiles iFinder lists for the user, unless a test makes the list unreadable. */
+const USER_PROFILES = ['standard', 'legal', 'secret'];
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const IFINDER_DEFINITION = JSON.parse(
@@ -108,6 +120,8 @@ const originalRegistryGet = integrationRegistry.get;
 after(() => h.close());
 beforeEach(() => {
   h.reset();
+  ifinder.setSearchProfiles(USER_PROFILES);
+  iFinderSearchProfiles.reset();
   ifinder.addDocument('doc-a', { title: 'Lease agreement', content: 'lease terms' });
   integrationRegistry.get = id =>
     id === IFINDER_DEFINITION.id ? { definition: IFINDER_DEFINITION } : null;
@@ -274,5 +288,109 @@ describe('a profile outside the allow-list', () => {
     );
     assert.equal(opened.status, 200, opened.text);
     assert.deepEqual(searchedProfiles(), ['legal', 'legal']);
+  });
+});
+
+describe("Given the user's profile list cannot be read, when the files routes are asked for a document in a profile, then only a profile that is confirmed is read", () => {
+  /** iFinder answers the profile list with 404: the user's profiles are unknown. */
+  function listUnreadable() {
+    ifinder.setSearchProfiles(null);
+    iFinderSearchProfiles.reset();
+  }
+  /** No allow-list narrows the profiles; `standard` is the configured default. */
+  function noAllowList() {
+    h.setPlatform({ iFinder: { baseUrl: ifinder.url, defaultSearchProfile: 'standard' } });
+  }
+  const urls = scope => [
+    `/api/integrations/ifinder/files/doc-a?scope=${scope}`,
+    `/api/integrations/ifinder/files/doc-a/content?scope=${scope}`
+  ];
+  afterEach(() =>
+    h.configCache.setCacheEntry('config/apps.json', [
+      { id: 'chat', name: { en: 'Chat' }, enabled: true }
+    ])
+  );
+
+  it('without an allow-list, a profile other than the default is refused with 403 INTEGRATION_SCOPE_NOT_ALLOWED and the default as the one available, before any search', async () => {
+    noAllowList();
+    listUnreadable();
+    for (const url of urls('legal')) {
+      const res = await request(filesApp(ADA)).get(url);
+      assert.equal(res.status, 403, `${url}: ${res.text}`);
+      assert.equal(res.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED', url);
+      assert.deepEqual(res.body.details?.available, ['standard'], url);
+    }
+    assert.deepEqual(searchedProfiles(), []);
+    assert.deepEqual(ifinder.calls('docs'), []);
+  });
+
+  it('with an allow-list, an allow-listed profile is refused too, as the user may lack it', async () => {
+    allowList();
+    listUnreadable();
+    for (const url of urls('legal')) {
+      const res = await request(filesApp(ADA)).get(url);
+      assert.equal(res.status, 403, `${url}: ${res.text}`);
+      assert.equal(res.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED', url);
+      assert.deepEqual(res.body.details?.available, ['standard'], url);
+    }
+    assert.deepEqual(searchedProfiles(), []);
+    assert.deepEqual(ifinder.calls('docs'), []);
+  });
+
+  it('the configured default is read in', async () => {
+    noAllowList();
+    listUnreadable();
+    const res = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=standard'
+    );
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(searchedProfiles(), ['standard']);
+  });
+
+  it('the profile a usable app pins or starts in is read in, when the request names the app', async () => {
+    noAllowList();
+    listUnreadable();
+    h.configCache.setCacheEntry('config/apps.json', [
+      {
+        id: 'chat',
+        name: { en: 'Chat' },
+        enabled: true,
+        integrations: { ifinder: { pinnedScope: 'app-pinned' } }
+      }
+    ]);
+    const pinned = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=app-pinned&appId=chat'
+    );
+    assert.equal(pinned.status, 200, pinned.text);
+    h.configCache.setCacheEntry('config/apps.json', [
+      {
+        id: 'chat',
+        name: { en: 'Chat' },
+        enabled: true,
+        integrations: { ifinder: { defaultScope: 'app-default' } }
+      }
+    ]);
+    const started = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=app-default&appId=chat'
+    );
+    assert.equal(started.status, 200, started.text);
+    assert.deepEqual(searchedProfiles(), ['app-pinned', 'app-default']);
+  });
+
+  it('the control case: once the list is read and holds the profile, it is read in', async () => {
+    noAllowList();
+    const res = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=legal'
+    );
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(searchedProfiles(), ['legal']);
+  });
+
+  it("the chat input's picker keeps passing an unconfirmed profile on to the search (its shared check is unchanged)", async () => {
+    noAllowList();
+    listUnreadable();
+    const res = await drive(route.search, { user: ADA, query: { q: 'lease', profile: 'legal' } });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(searchedProfiles(), ['legal']);
   });
 });

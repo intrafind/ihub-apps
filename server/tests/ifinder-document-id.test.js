@@ -40,6 +40,7 @@ jest.unstable_mockModule('../services/integrations/iFinderTokenProvider.js', () 
 }));
 
 const { default: configCache } = await import('../configCache.js');
+const { resolveGroupInheritance } = await import('../utils/authorization.js');
 const { installationsFor } = await import('./helpers/installedIFinder.js');
 const { isIFinderDocumentId, IFINDER_DOCUMENT_ID_MAX_LENGTH } =
   await import('../utils/ifinderDocumentId.js');
@@ -49,7 +50,13 @@ const { ifinderDocumentKind } = await import('../services/projects/kinds/linkKin
 const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 
-const USER = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['users'] };
+/**
+ * The group that grants iFinder. The files connector checks the grant before
+ * the id, so the test sets it up itself instead of relying on whatever
+ * `groups.json` the local `contents/` folder holds (CI starts with none).
+ */
+const IFINDER_GROUP = 'ifinder-readers';
+const USER = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: [IFINDER_GROUP] };
 const CHAT = 'chat-1';
 
 /** Ids that must never reach iFinder. */
@@ -86,6 +93,21 @@ const REAL = [
 ];
 
 beforeAll(() => {
+  const groups = configCache.getGroups();
+  const current = groups?.data?.groups || groups?.groups || {};
+  configCache.setCacheEntry(
+    'config/groups.json',
+    resolveGroupInheritance({
+      groups: {
+        ...current,
+        [IFINDER_GROUP]: {
+          id: IFINDER_GROUP,
+          name: 'iFinder readers',
+          permissions: { integrations: ['ifinder'] }
+        }
+      }
+    })
+  );
   configCache.setCacheEntry(
     'config/integrations.json',
     installationsFor({
@@ -164,5 +186,44 @@ describe('Given a 1000-character id, then it is accepted; given `a"||*:*||"b`, t
     expect(metadata.documentId).toBe(id);
     expect(requests).toHaveLength(1);
     expect(requests[0].body.query.query).toBe(`_id:"${id}"`);
+  });
+});
+
+describe('the forbidden characters of an id', () => {
+  /**
+   * The set the rule was first written with, `[\s"\\()|\u0000-\u001f\u007f-\u009f]`,
+   * spelled out as the reference (a class that lists characters twice is what
+   * the rule no longer uses): whitespace, `"`, `\`, `(`, `)`, `|`, C0, DEL and C1.
+   */
+  const originalForbidden = char => {
+    const codePoint = char.codePointAt(0);
+    return (
+      /\s/u.test(char) ||
+      '"\\()|'.includes(char) ||
+      codePoint <= 0x1f ||
+      (codePoint >= 0x7f && codePoint <= 0x9f)
+    );
+  };
+
+  test('are exactly the original set, over every code point', () => {
+    const differing = [];
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const char = String.fromCodePoint(codePoint);
+      const forbidden = originalForbidden(char);
+      if (isIFinderDocumentId(`a${char}b`) === forbidden) differing.push(codePoint.toString(16));
+    }
+    expect(differing).toEqual([]);
+  });
+
+  test('include every control character (C0, DEL, C1) and the Unicode spaces', () => {
+    for (const char of ['\u0000', '\t', '\u001f', '\u007f', '\u0080', '\u0085', '\u009f']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
+    }
+    for (const char of ['\u00a0', '\u2028', '\u3000', '\ufeff']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
+    }
+    for (const char of ['\u00a1', '\u200b', '\u{1f600}']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(true);
+    }
   });
 });

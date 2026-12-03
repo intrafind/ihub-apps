@@ -7,7 +7,8 @@
  * `ifinder-privacy-sweep.test.js`.
  *
  *   - `auditItemName` never names an iFinder document by its id or title;
- *   - the error middleware names a request by its route pattern;
+ *   - the error middleware names a request by its route pattern, and one no
+ *     route matched (the smart-collection write guard's refusal) as `<unmatched>`;
  *   - `authDebugService` writes no clear-text name or e-mail and no query string;
  *   - `iFinderService` has no `download()` that hands out an authorization
  *     header, and its `_handleError` keeps the status iFinder answered with.
@@ -40,6 +41,9 @@ const { default: errorHandler, logPathOf } = await import('../middleware/errorHa
 const { default: authDebugService } = await import('../utils/authDebugService.js');
 const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 const { ServiceError } = await import('../utils/ServiceError.js');
+const { assertIFinderWriteAllowed } = await import('../middleware/projectAccess.js');
+const { default: express } = await import('express');
+const { default: request } = await import('supertest');
 
 const logged = () => JSON.stringify(records);
 
@@ -120,8 +124,53 @@ describe('Given a request that matched a route fails, when the error middleware 
     expect(records[0].args[1].path).toBe('/api/projects/:projectId/items/:itemId');
   });
 
-  test('a request no route matched is named by its path', () => {
-    expect(logPathOf({ path: '/api/nothing' })).toBe('/api/nothing');
+  test('a request no route matched is named `<unmatched>`, not by its path', () => {
+    expect(logPathOf({ path: `/api/projects/${DOC}`, baseUrl: `/api/projects/${DOC}` })).toBe(
+      '<unmatched>'
+    );
+  });
+});
+
+describe('Given the write guard of `/api/projects/:projectId` refuses a write to a smart collection, when the error middleware logs it, then the line names no project id', () => {
+  // A smart collection id as `ifinderProjectIdOf` makes it, unique enough to search the log for.
+  const COLLECTION = 'ifc_7d2e51a0-0c4b-4e2a-9f3d-5b1c2a7e9d41';
+
+  /** Real express: the guard as `registerProjectRoutes` mounts it, the global error middleware last. */
+  function guardedApp(guard) {
+    const app = express();
+    app.use('/api/projects/:projectId', (req, _res, next) => {
+      guard(req);
+      next();
+    });
+    app.use(errorHandler);
+    return app;
+  }
+
+  test('a 403 of the guard (no route matched yet) is logged as `<unmatched>`', async () => {
+    const app = guardedApp(req => assertIFinderWriteAllowed(req, req.params.projectId));
+    const res = await request(app).put(`/api/projects/${COLLECTION}/members`).send({});
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('PROJECT_READ_ONLY');
+    expect(records).toHaveLength(1);
+    expect(records[0].args[1]).toMatchObject({ method: 'PUT', path: '<unmatched>', status: 403 });
+    expect(logged()).not.toContain(COLLECTION);
+  });
+
+  test('a 500 thrown before any route matched is logged as `<unmatched>` too', async () => {
+    const app = guardedApp(() => {
+      throw new Error('boom');
+    });
+    const res = await request(app).delete(`/api/projects/${COLLECTION}/items/${DOC}`);
+    expect(res.status).toBe(500);
+    expect(records).toHaveLength(1);
+    expect(records[0].level).toBe('error');
+    expect(records[0].args[1]).toMatchObject({
+      method: 'DELETE',
+      path: '<unmatched>',
+      status: 500
+    });
+    expect(logged()).not.toContain(COLLECTION);
+    expect(logged()).not.toContain(DOC);
   });
 });
 

@@ -218,6 +218,26 @@ function handlerCallOf(item, ctx) {
 }
 
 /**
+ * The code a failed fetch of a link item is reported with, read from the
+ * handler's error message: `SOURCE_FORBIDDEN` when it says access was refused,
+ * else `SOURCE_GONE`. A message that says the source is gone wins over one
+ * that also says access was refused, and a message that says neither counts
+ * as gone.
+ *
+ * @param {string} message - The handler's error message.
+ * @returns {'SOURCE_GONE'|'SOURCE_FORBIDDEN'}
+ *
+ * @example
+ * fetchFailureCode('403 Forbidden');            // 'SOURCE_FORBIDDEN'
+ * fetchFailureCode('404 Not Found (forbidden)'); // 'SOURCE_GONE'
+ */
+function fetchFailureCode(message) {
+  const gone = /not found|404|gone/i.test(message);
+  const forbidden = /denied|forbidden|401|403/i.test(message);
+  return forbidden && !gone ? 'SOURCE_FORBIDDEN' : 'SOURCE_GONE';
+}
+
+/**
  * How much of its document a handler result is, for two different reasons
  * the model is told apart:
  *
@@ -344,11 +364,7 @@ export async function getItemText(project, item, ctx = {}) {
     return { text, cached: false, ...completenessOf(result?.metadata) };
   } catch (error) {
     const message = String(error?.message || 'fetch failed');
-    const code = /not found|404|gone/i.test(message)
-      ? 'SOURCE_GONE'
-      : /denied|forbidden|401|403/i.test(message)
-        ? 'SOURCE_FORBIDDEN'
-        : 'SOURCE_GONE';
+    const code = fetchFailureCode(message);
     // The handler's message can name what was searched for (an iFinder
     // search's terms); the log line carries the outcome only.
     logger.warn('Could not fetch a link item', {
