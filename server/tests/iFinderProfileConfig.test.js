@@ -145,8 +145,8 @@ describe('what the per-user cache keeps of a getconfiguration answer', () => {
 
   test('Given control and bidi override characters in a label and a profile name, then they are stripped', () => {
     const configuration = parse(
-      { 'ifs.filter.creators': { label_en_EN: 'Au\u0007th‮or⁦\u0000' } },
-      'Ver‭trä\u0009ge⁩\u001b'
+      { 'ifs.filter.creators': { label_en_EN: 'Au\u0007th\u202Eor\u2066\u0000' } },
+      'Ver\u202Dträ\u0009ge\u2069\u001b'
     );
     expect(configuration.translations.get('ifs.filter.creators').get('label_en_EN')).toBe('Author');
     expect(configuration.profiles[0].name).toBe('Verträge');
@@ -155,7 +155,7 @@ describe('what the per-user cache keeps of a getconfiguration answer', () => {
   test('Given a profile name of 5000 characters, then it is cut to 200; a name of control characters only becomes the id', () => {
     expect(parse({}, `${'N'.repeat(4999)}😀`).profiles[0].name).toBe('N'.repeat(200));
     expect(parse({}, `${'N'.repeat(199)}😀tail`).profiles[0].name).toBe(`${'N'.repeat(199)}😀`);
-    expect(parse({}, '\u0000‮').profiles[0].name).toBe('p');
+    expect(parse({}, '\u0000\u202E').profiles[0].name).toBe('p');
   });
 
   test('Given a label of 5000 characters, then it is kept whole: labels are not cut', () => {

@@ -193,10 +193,23 @@ export function facetsFromConfig(facetConfig, labels) {
 
   const facets = ids
     .slice(0, MAX_FACETS)
-    .map(id =>
-      facet(id, tree.has(id) ? 'tree' : date.has(id) ? 'date' : 'terms', expanded.has(id), labels)
-    );
+    .map(id => facet(id, facetKind(id, tree, date), expanded.has(id), labels));
   return { facets };
+}
+
+/**
+ * The kind of a facet: a tree when iFinder lists it as hierarchical, a date
+ * when it lists it as a date filter, else terms.
+ *
+ * @param {string} id
+ * @param {Set<string>} tree
+ * @param {Set<string>} date
+ * @returns {'tree'|'date'|'terms'}
+ */
+function facetKind(id, tree, date) {
+  if (tree.has(id)) return 'tree';
+  if (date.has(id)) return 'date';
+  return 'terms';
 }
 
 /** One facet of the answer. */
@@ -328,7 +341,7 @@ function startCatalogRead({ user, baseUrl }) {
     })
     .finally(() => {
       read.settled = true;
-      if (catalogReads.get(baseUrl) === read) catalogReads.delete(baseUrl);
+      if (Object.is(catalogReads.get(baseUrl), read)) catalogReads.delete(baseUrl);
     });
   catalogReads.set(baseUrl, read);
   return read;
@@ -370,7 +383,7 @@ export async function getFieldCatalog({ user, baseUrl, signal }) {
     read.waiters -= 1;
     if (read.waiters === 0 && !read.settled) {
       // The last caller has gone: hang up, and let the next caller start afresh.
-      if (catalogReads.get(baseUrl) === read) catalogReads.delete(baseUrl);
+      if (Object.is(catalogReads.get(baseUrl), read)) catalogReads.delete(baseUrl);
       read.controller.abort();
     }
   }
