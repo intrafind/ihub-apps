@@ -97,6 +97,22 @@ describe('useUsageReportState', () => {
   });
 });
 
+function FilterProbe() {
+  const { filters } = useUsageReportState();
+  return <span data-testid="origin">{filters.origin}</span>;
+}
+
+describe('useUsageReportState filters', () => {
+  test('reads the origin filter from the URL', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/usage?tab=calls&f_origin=scheduled']}>
+        <FilterProbe />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('origin')).toHaveTextContent('scheduled');
+  });
+});
+
 describe('KpiCards', () => {
   test('shows values and the change against the previous period', () => {
     render(

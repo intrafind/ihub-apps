@@ -24,6 +24,19 @@
  * directory is one the principal may use.
  * A refused call never reaches a tool and is written to the audit log.
  *
+ * Taint (#3785): once a call of a run reached a tool that returns content
+ * from outside iHub's control (`resolveUntrustedInput` of
+ * `utils/toolApproval.js`: a search, a page or document read, an external or
+ * remote tool, a tool or action an admin flagged `untrustedInput`), the run is
+ * marked tainted (`RunContext.markRunTainted`): its `taint` reads true from
+ * then on, so from the next step. Also when the tool failed: its error can
+ * carry the outside content. The runner is the only code that marks a run.
+ *
+ * Parking: {@link parkingDecision} says whether a call of a tainted run that
+ * nobody watches would be held for a person (an external write, any
+ * destructive call). The hook is off ({@link TAINT_PARKING_ENABLED}): no call
+ * is held. The taint gate (#3785, slice D) switches it on.
+ *
  * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
  * frozen and still call `runTool` themselves; they are the entries of
  * `server/tests/architecture/runCallersAllowList.json`.
@@ -39,7 +52,7 @@ import { RESERVED_TOOL_CONTEXT_KEYS } from '../../utils/toolCallContext.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
-import { isRunContext } from './RunContext.js';
+import { isRunContext, markRunTainted } from './RunContext.js';
 
 const COMPONENT = 'ToolRunner';
 
@@ -62,8 +75,37 @@ export const TOOL_REFUSAL_CODES = Object.freeze({
   /** The call names a run context that `createRunContext` did not build. */
   RUN_CONTEXT_INVALID: 'RUN_CONTEXT_INVALID',
   /** The tool is outside the grant of the run, or the principal may no longer use it. */
-  NOT_GRANTED: 'TOOL_NOT_GRANTED'
+  NOT_GRANTED: 'TOOL_NOT_GRANTED',
+  /** The call was held for a person: a tainted run nobody watches (the hook is off). */
+  PARKED: 'TOOL_PARKED'
 });
+
+/** Whether calls of tainted unattended runs are held. Off: the taint gate of slice D turns it on. */
+export const TAINT_PARKING_ENABLED = false;
+
+/** The side effects that are held in a tainted unattended run when they reach outside. */
+const PARKED_EXTERNAL_EFFECTS = new Set(['write', 'destructive', 'unknown']);
+
+/**
+ * Whether a call would be held for a person: in a run that is tainted and
+ * unattended, an external write (side effect `write`, `destructive` or
+ * `unknown` with data flow `external`) and any destructive call. Every other
+ * call runs; with the hook off every call runs.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>|null} params.run - the run context
+ * @param {{sideEffect: string, dataFlow: string}} params.tool - the call's resolved side
+ *   effect and data flow (`resolveSideEffect`, `resolveDataFlow`)
+ * @param {boolean} [params.enabled=TAINT_PARKING_ENABLED]
+ * @returns {'park'|'run'}
+ */
+export function parkingDecision({ run, tool, enabled = TAINT_PARKING_ENABLED }) {
+  if (!enabled || !run || run.taint !== true || run.unattended !== true) return 'run';
+  const sideEffect = tool?.sideEffect || 'unknown';
+  if (sideEffect === 'destructive') return 'park';
+  if (tool?.dataFlow === 'external' && PARKED_EXTERNAL_EFFECTS.has(sideEffect)) return 'park';
+  return 'run';
+}
 
 /**
  * Who decides whether a call needs a person's approval.
@@ -237,10 +279,12 @@ export class ToolRunner {
    * @param {Object} [options]
    * @param {Function} [options.runTool] - `runTool(toolId, params, options)`; tests inject a stub
    * @param {Function} [options.getPlatform] - the platform configuration (approval defaults)
+   * @param {{enabled?: boolean}} [options.parking] - the parking hook (default: off)
    */
-  constructor({ runTool, getPlatform } = {}) {
+  constructor({ runTool, getPlatform, parking } = {}) {
     this.runTool = runTool || defaultRunTool;
     this.getPlatform = getPlatform || (() => configCache.getPlatform?.() || null);
+    this.parking = { enabled: parking?.enabled === true || TAINT_PARKING_ENABLED };
   }
 
   /**
@@ -326,6 +370,20 @@ export class ToolRunner {
       }
       await this._checkGrant(toolId, toolDef, run, context.origin);
     }
+    // What the tool returns from outside taints the run; resolved before the
+    // call, marked when it settles.
+    const trust = run !== null ? await this._trustOf(toolDef) : null;
+    if (trust && parkingDecision({ run, tool: trust, enabled: this.parking.enabled }) === 'park') {
+      logger.warn('Held a call of a tainted run nobody watches', {
+        component: COMPONENT,
+        toolId,
+        origin: context.origin || null
+      });
+      throw new ToolCallRefusedError(
+        TOOL_REFUSAL_CODES.PARKED,
+        `Tool '${toolId}' was held for a person: the run read content from outside and nobody is present.`
+      );
+    }
 
     // Page reads are capped per turn (`websearch.maxPageReads`): past the cap
     // the gate answers the call itself instead of fetching the page.
@@ -364,7 +422,45 @@ export class ToolRunner {
     if (typeof context.onMcpAppResult === 'function') {
       options.onMcpAppResult = context.onMcpAppResult;
     }
-    return this.runTool(toolId, params, options);
+    if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
+    try {
+      return await this.runTool(toolId, params, options);
+    } finally {
+      // The result (or the error) is in the run's hands: from the next step
+      // the run is tainted.
+      if (markRunTainted(run)) {
+        logger.info('Run read content from outside', {
+          component: COMPONENT,
+          toolId,
+          origin: context.origin || null
+        });
+      }
+    }
+  }
+
+  /**
+   * How far the run may trust what a tool returns, and what the tool does:
+   * whether its result is untrusted input, its side effect and data flow,
+   * with the admin's overrides of its installation. Loaded on demand like
+   * the approval policy.
+   *
+   * @private
+   * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
+   */
+  async _trustOf(toolDef) {
+    const [
+      { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+      { installedIntegrationById }
+    ] = await Promise.all([
+      import('../../utils/toolApproval.js'),
+      import('../integrations/installedRefs.js')
+    ]);
+    const installation = installedIntegrationById(toolDef?._integration?.instanceId);
+    return {
+      untrustedInput: resolveUntrustedInput(toolDef, installation),
+      sideEffect: resolveSideEffect(toolDef, installation).sideEffect,
+      dataFlow: resolveDataFlow(toolDef, installation)
+    };
   }
 
   /**

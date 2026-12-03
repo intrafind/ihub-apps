@@ -6787,6 +6787,15 @@
           "quota": "Refused by limit",
           "rate_limited": "Rate limited"
         },
+        "origin": {
+          "interactive": "Interactive",
+          "scheduled": "Scheduled task"
+        },
+        "trigger": {
+          "schedule": "On schedule",
+          "manual": "Run now",
+          "catch-up": "Catch-up"
+        },
         "calls": {
           "time": "Time",
           "groups": "Groups",
@@ -6810,7 +6819,10 @@
           "any": "Any",
           "empty": "No calls match",
           "emptyFiltered": "Try fewer filters or a longer range.",
-          "loadMore": "Load more"
+          "loadMore": "Load more",
+          "origin": "Origin",
+          "scheduledTask": "Scheduled task",
+          "trigger": "Started by"
         }
       },
       "title": "Usage Reports",

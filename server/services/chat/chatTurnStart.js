@@ -239,7 +239,7 @@ export function historyForPrompt(stored) {
         // question of its turn and before the answer it changed.
         content:
           entry.role === 'user' && entry.steer === true
-            ? steerMessage({ message: content }).content
+            ? steerMessage({ origin: 'person', message: content }).content
             : content,
         ...(entry.fileData ? { fileData: entry.fileData } : {}),
         ...(Array.isArray(skills) && skills.length > 0 ? { activeSkills: skills } : {})

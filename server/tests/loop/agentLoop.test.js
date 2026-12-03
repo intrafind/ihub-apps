@@ -686,7 +686,7 @@ test('steer: a queued human message reaches the next model call inside the trust
       assert.equal(
         await steerRun(
           runId,
-          { id: 'steer-1', message: 'Focus on 2025 figures only', by: 'alice' },
+          { origin: 'person', id: 'steer-1', message: 'Focus on 2025 figures only', by: 'alice' },
           { runLog }
         ),
         'queued'

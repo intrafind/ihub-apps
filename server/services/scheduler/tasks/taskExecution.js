@@ -88,6 +88,7 @@ import { currentPolicy, deleteRunChat, pruneTaskRuns, toolsOfferedByApp } from '
 import { resolveRunScopes } from './taskScopes.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
+import { withUsageAttribution } from '../../usage/usageAttribution.js';
 import { chatOnRunService, turnRunSpec } from '../../run/RunService.js';
 import { withScheduledTaskSpan } from '../../../telemetry/traces.js';
 
@@ -655,29 +656,36 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     await service.logInteraction('chat_request', buildLogData(true));
     markChatDurable(run.chatId);
     let outcome;
+    // Every model call of the run is reported as the task's: the turn's and
+    // the notes' (`usage/usageAttribution.js`).
+    const usageAttribution = { origin: 'scheduled', taskId, trigger: run.trigger };
     try {
-      outcome = await service.runTurn({
-        ...(context ? { spec: turnRunSpec({ context, prep: prepared, caller: 'schedule' }) } : {}),
-        // The switch as `runPrincipalOf` read it: a context exactly when on.
-        onRunService: Boolean(context),
-        prep: prepared,
-        chatId: run.chatId,
-        messageId,
-        streaming: true,
-        headless: true,
-        buildLogData,
-        timeoutMs: config.REQUEST_TIMEOUT,
-        getLocalizedError,
-        language,
-        user,
-        runId: ledgerRunId,
-        persistence,
-        approvalGate,
-        extraSeams: seams,
-        trigger: { type: 'schedule', source: SCHEDULED_TASK_SOURCE },
-        maxWallClockMs: settings.maxRunMinutes * 60_000,
-        clientTimezone: task.schedule?.timezone || null
-      });
+      outcome = await withUsageAttribution(usageAttribution, () =>
+        service.runTurn({
+          ...(context
+            ? { spec: turnRunSpec({ context, prep: prepared, caller: 'schedule' }) }
+            : {}),
+          // The switch as `runPrincipalOf` read it: a context exactly when on.
+          onRunService: Boolean(context),
+          prep: prepared,
+          chatId: run.chatId,
+          messageId,
+          streaming: true,
+          headless: true,
+          buildLogData,
+          timeoutMs: config.REQUEST_TIMEOUT,
+          getLocalizedError,
+          language,
+          user,
+          runId: ledgerRunId,
+          persistence,
+          approvalGate,
+          extraSeams: seams,
+          trigger: { type: 'schedule', source: SCHEDULED_TASK_SOURCE },
+          maxWallClockMs: settings.maxRunMinutes * 60_000,
+          clientTimezone: task.schedule?.timezone || null
+        })
+      );
     } finally {
       clearChatDurable(run.chatId);
     }
@@ -784,28 +792,30 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       if (run.chatId) activeRequests.set(run.chatId, composeAbort);
       let composed;
       try {
-        composed = await composeTaskMemory({
-          llmClient: deps.llmClient || llmClient,
-          task,
-          run,
-          user,
-          model: prepared.model,
-          ledgerRunId,
-          instructions: resolveRunContext(
-            task.instructions,
-            runContextVariables(task, run, { now: startedAtMs, format: formatZonedIso })
-          ),
-          runTime: formatZonedIso(startedAtMs, timezone),
-          notesBefore: memoryBefore,
-          answer: outcome.content,
-          ownerMessages: await ownerMessagesAfterPreviousRun(user, {
-            taskId,
-            currentRunId: runId
-          }),
-          maxChars: settings.memoryMaxChars,
-          versionRead: memory.versionRead,
-          signal: composeAbort.signal
-        });
+        composed = await withUsageAttribution(usageAttribution, async () =>
+          composeTaskMemory({
+            llmClient: deps.llmClient || llmClient,
+            task,
+            run,
+            user,
+            model: prepared.model,
+            ledgerRunId,
+            instructions: resolveRunContext(
+              task.instructions,
+              runContextVariables(task, run, { now: startedAtMs, format: formatZonedIso })
+            ),
+            runTime: formatZonedIso(startedAtMs, timezone),
+            notesBefore: memoryBefore,
+            answer: outcome.content,
+            ownerMessages: await ownerMessagesAfterPreviousRun(user, {
+              taskId,
+              currentRunId: runId
+            }),
+            maxChars: settings.memoryMaxChars,
+            versionRead: memory.versionRead,
+            signal: composeAbort.signal
+          })
+        );
       } finally {
         if (run.chatId && activeRequests.get(run.chatId) === composeAbort) {
           activeRequests.delete(run.chatId);

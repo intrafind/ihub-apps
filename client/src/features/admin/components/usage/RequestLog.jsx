@@ -11,6 +11,8 @@ import { formatDateTime, formatDuration, formatNumber, formatRelative } from './
 
 const SURFACES = ['chat', 'agent', 'workflow', 'task', 'api', 'magic', 'system'];
 const OUTCOMES = ['ok', 'error', 'aborted', 'quota', 'rate_limited'];
+/** The origins a call can have today (the server knows more, for features still to come). */
+const ORIGINS = ['interactive', 'scheduled'];
 const PAGE_SIZE = 50;
 
 const TH =
@@ -91,6 +93,15 @@ function CallDrawer({ call, onClose }) {
     [
       t('admin.usage.reports.dim.surface', 'Surface'),
       t(`admin.usage.reports.surface.${call.surf}`, call.surf)
+    ],
+    [
+      t('admin.usage.reports.calls.origin', 'Origin'),
+      call.orig ? t(`admin.usage.reports.origin.${call.orig}`, call.orig) : '—'
+    ],
+    [t('admin.usage.reports.calls.scheduledTask', 'Scheduled task'), call.task || '—'],
+    [
+      t('admin.usage.reports.calls.trigger', 'Started by'),
+      call.trg ? t(`admin.usage.reports.trigger.${call.trg}`, call.trg) : '—'
     ],
     [t('admin.usage.reports.dim.user', 'User'), call.uid || '—'],
     [t('admin.usage.reports.calls.groups', 'Groups'), (call.grp || []).join(', ') || '—'],
@@ -182,7 +193,7 @@ function CallDrawer({ call, onClose }) {
 
 /**
  * Request log: individual model calls of the range, newest first, filtered
- * by user, app, model, surface and outcome (filters kept in the URL).
+ * by user, app, model, surface, outcome and origin (filters kept in the URL).
  */
 export default function RequestLog({ state }) {
   const { t, i18n } = useTranslation();
@@ -248,7 +259,8 @@ export default function RequestLog({ state }) {
                   f_app: null,
                   f_model: null,
                   f_surface: null,
-                  f_outcome: null
+                  f_outcome: null,
+                  f_origin: null
                 })
               }
             >
@@ -257,7 +269,7 @@ export default function RequestLog({ state }) {
           )
         }
       >
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <FilterInput
             label={t('admin.usage.reports.dim.user', 'User')}
             value={filters.user}
@@ -303,6 +315,21 @@ export default function RequestLog({ state }) {
               ))}
             </select>
           </label>
+          <label className="text-xs text-gray-600 dark:text-gray-400">
+            {t('admin.usage.reports.calls.origin', 'Origin')}
+            <select
+              className={INPUT}
+              value={filters.origin}
+              onChange={e => setFilter('origin', e.target.value)}
+            >
+              <option value="">{t('admin.usage.reports.calls.any', 'Any')}</option>
+              {ORIGINS.map(o => (
+                <option key={o} value={o}>
+                  {t(`admin.usage.reports.origin.${o}`, o)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {items.length === 0 ? (
@@ -330,6 +357,7 @@ export default function RequestLog({ state }) {
                     <th className={TH}>{t('admin.usage.reports.calls.time', 'Time')}</th>
                     <th className={TH}>{t('admin.usage.reports.dim.user', 'User')}</th>
                     <th className={TH}>{t('admin.usage.reports.dim.surface', 'Surface')}</th>
+                    <th className={TH}>{t('admin.usage.reports.calls.origin', 'Origin')}</th>
                     <th className={TH}>{t('admin.usage.reports.dim.app', 'App')}</th>
                     <th className={TH}>{t('admin.usage.reports.dim.model', 'Model')}</th>
                     <th className={TH}>{t('admin.usage.reports.calls.outcome', 'Outcome')}</th>
@@ -362,6 +390,9 @@ export default function RequestLog({ state }) {
                       </td>
                       <td className={TD}>
                         {t(`admin.usage.reports.surface.${call.surf}`, call.surf)}
+                      </td>
+                      <td className={TD}>
+                        {call.orig ? t(`admin.usage.reports.origin.${call.orig}`, call.orig) : '—'}
                       </td>
                       <td className={`${TD} max-w-[10rem] truncate`}>{call.app || '—'}</td>
                       <td className={`${TD} max-w-[10rem] truncate`}>{call.model || '—'}</td>
