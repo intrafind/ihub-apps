@@ -983,7 +983,10 @@ export { redactUrlSecrets };
  *   by a config other than the live one, and an `onConnect` function is called once the
  *   request has a connected socket (see {@link trackConnection}), and a `dependency` string
  *   names the kind of dependency for the outbound metrics (`llm`, `ifinder`, `idp`, …;
- *   `other` by default); none of these is forwarded to the underlying fetch.
+ *   `other` by default); none of these is forwarded to the underlying fetch. A `timeout`
+ *   (milliseconds) becomes a deadline on the signal, combined with the caller's `signal`
+ *   ({@link withDeadline}): when it runs out the call rejects with a `TimeoutError`
+ *   (`code: 'ETIMEDOUT'`); when the caller's signal fires, with node-fetch's `AbortError`.
  * @param {boolean} [forceIgnoreSSL] - Force ignore SSL (overrides global setting)
  * @returns {Promise<Response>} node-fetch Response
  */
@@ -1019,8 +1022,13 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
     proxyConfig = null,
     onConnect = null,
     dependency = 'other',
-    ...fetchOptions
+    timeout = undefined,
+    ...callerOptions
   } = options;
+  // node-fetch 3 ignores `timeout`: it becomes a deadline on the signal here,
+  // combined with the caller's own signal (see withDeadline).
+  const { signal, deadline } = withDeadline(callerOptions.signal, timeout);
+  const fetchOptions = signal ? { ...callerOptions, signal } : callerOptions;
   const enhanced = enhanceFetchOptions(fetchOptions, url, forceIgnoreSSL, lookup, proxyConfig);
   if (typeof onConnect === 'function') {
     enhanced.agent = trackConnection(enhanced.agent, url, onConnect);
@@ -1051,8 +1059,56 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
         tls
       });
     }
+    // Our own deadline ran out, not the caller's signal: a timeout, not an abort.
+    if (aborted && deadline?.aborted && !callerOptions.signal?.aborted) {
+      throw deadlineError(url, timeout, error);
+    }
     throw withHostOnlyMessage(error, url);
   }
+}
+
+/**
+ * The signal a request with a `timeout` option runs with: a deadline of
+ * `timeout` milliseconds (`AbortSignal.timeout`), combined with the caller's
+ * signal when there is one (`AbortSignal.any`). node-fetch 3 ignores the
+ * `timeout` option node-fetch 2 had, so without this a hung server is never
+ * cut off. As with node-fetch 2, the deadline covers the whole request,
+ * reading the body included.
+ *
+ * @param {AbortSignal|undefined} callerSignal
+ * @param {unknown} timeout - Milliseconds; anything but a positive finite number means none.
+ * @returns {{signal: AbortSignal|undefined, deadline: AbortSignal|null}}
+ *
+ * @example
+ * const { signal } = withDeadline(req.signal, 30000); // aborts after 30 s or when req.signal does
+ */
+export function withDeadline(callerSignal, timeout) {
+  const ms = Number(timeout);
+  if (!Number.isFinite(ms) || ms <= 0) return { signal: callerSignal, deadline: null };
+  const deadline = AbortSignal.timeout(Math.ceil(ms));
+  return { signal: callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline, deadline };
+}
+
+/**
+ * The error of a request whose `timeout` ran out: a `TimeoutError` (code
+ * `ETIMEDOUT`, type `request-timeout`) that names the host and the deadline
+ * only, so callers and `networkErrorClass` read it as a timeout and not as a
+ * caller who left.
+ *
+ * @param {string} url
+ * @param {number} timeout - Milliseconds.
+ * @param {unknown} cause - node-fetch's `AbortError`.
+ * @returns {Error}
+ */
+function deadlineError(url, timeout, cause) {
+  const error = new Error(
+    `request to ${hostForLog(url)} timed out after ${Math.ceil(Number(timeout))} ms`,
+    { cause }
+  );
+  error.name = 'TimeoutError';
+  error.code = 'ETIMEDOUT';
+  error.type = 'request-timeout';
+  return error;
 }
 
 /**
