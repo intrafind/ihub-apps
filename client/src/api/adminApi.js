@@ -6,6 +6,7 @@ import { CRAWL_REQUEST_TIMEOUT_MS } from './endpoints/projects.js';
 import { buildApiUrl } from '../utils/runtimeBasePath';
 import { captureRevision, reportConfigConflict, withIfMatch } from './adminConfigRevision.js';
 import { pathSegment } from './utils/pathSegment.js';
+import { assertBatchItems } from '../features/ifinder-browser/contract';
 
 const isPlainObjectForBody = value =>
   value !== null &&
@@ -797,19 +798,24 @@ export const addAdminProjectItem = async (projectId, item) => {
  *
  * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
  *   or `..` rejects with a `TypeError` and sends nothing.
- * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items -
+ *   1–200 entries (`assertBatchItems`): no array rejects with a `TypeError`, an empty or
+ *   longer batch with a `RangeError`, and nothing is sent.
+ * @param {Object} [options]
+ * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
+ *   then rejects with axios' cancellation, which `isAbort(error)` recognises.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
  *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
  *   `added` only.
  */
-export const addAdminProjectItems = async (projectId, items) => {
-  const response = await makeAdminApiCall(
-    `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`,
-    {
-      method: 'POST',
-      body: { items }
-    }
-  );
+export const addAdminProjectItems = async (projectId, items, { signal } = {}) => {
+  const path = `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`;
+  assertBatchItems(items);
+  const response = await makeAdminApiCall(path, {
+    method: 'POST',
+    body: { items },
+    signal
+  });
   return response.data;
 };
 

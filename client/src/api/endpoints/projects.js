@@ -4,6 +4,7 @@
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
 import { pathSegment } from '../utils/pathSegment';
+import { assertBatchItems } from '../../features/ifinder-browser/contract';
 
 /**
  * The user projects API (`/api/projects`, #1036 spec 1 §5.1).
@@ -142,14 +143,20 @@ export const addProjectItem = async (projectId, item) => {
  *
  * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
  *   or `..` rejects with a `TypeError` and sends nothing.
- * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items -
+ *   1–200 entries (`assertBatchItems`): no array rejects with a `TypeError`, an empty or
+ *   longer batch with a `RangeError`, and nothing is sent.
+ * @param {Object} [options]
+ * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
+ *   then rejects so that `isAbort(error)` is true.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
  *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
  *   `added` only (what Undo removes); `added`, `alreadyMember` and `skipped` name document ids.
  */
-export const addProjectItems = async (projectId, items) => {
+export const addProjectItems = async (projectId, items, { signal } = {}) => {
   const path = `${PROJECTS_PATH}/${pathSegment(projectId)}/items`;
-  return call(() => apiClient.post(path, { items }));
+  assertBatchItems(items);
+  return call(() => apiClient.post(path, { items }, { signal }));
 };
 
 /**

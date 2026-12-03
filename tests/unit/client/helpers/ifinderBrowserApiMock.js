@@ -35,7 +35,9 @@
  *
  * A path id the real function refuses (`pathSegment`: a non-string, `''`, `.`, `..`)
  * rejects with the same `TypeError` here, and so does a restore the real function
- * refuses (`assertSearchRequest`: `documentIds` outside 1–200 or with a `cursor`).
+ * refuses (`assertSearchRequest`: `documentIds` outside 1–200 or with a `cursor`)
+ * and a batch outside 1–200 items (`assertBatchItems`, a `RangeError`). The batch
+ * adds take `{ signal }` as their third argument, as the real ones do.
  *
  * The batch adds live in `endpoints/projects.js` and `adminApi.js`, not in
  * `ifinderBrowser.js`; see {@link sharedIFinderBrowserApiMock} to mock them with
@@ -62,6 +64,7 @@ import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { enhanceApiError } from '../../../../client/src/api/utils/apiErrors';
 import { pathSegment } from '../../../../client/src/api/utils/pathSegment';
 import {
+  assertBatchItems,
   assertSearchRequest,
   normalizeFacetValuesPage,
   normalizeProfileConfig,
@@ -196,16 +199,24 @@ const WIRE_ANSWERS = {
   },
   addProjectItems: (projectId, items) => {
     pathSegment(projectId);
+    assertBatchItems(items);
     return answers.batch({ items });
   },
   addAdminProjectItems: (projectId, items) => {
     pathSegment(projectId);
+    assertBatchItems(items);
     return answers.batch({ items });
   }
 };
 
-/** The `signal` of a call: the first argument's for the browser calls, none for the batch adds. */
-const signalOf = args => (args[0] && typeof args[0] === 'object' ? args[0].signal : undefined);
+/** Functions whose options (with `signal`) come third: `(projectId, items, { signal })`. */
+const BATCH_ADDS = new Set(['addProjectItems', 'addAdminProjectItems']);
+
+/** The `signal` of a call: the first argument's for the browser calls, the third's for the batch adds. */
+const signalOf = (name, args) => {
+  const options = BATCH_ADDS.has(name) ? args[2] : args[0];
+  return options && typeof options === 'object' ? options.signal : undefined;
+};
 
 /**
  * A promise that stays pending until `signal` aborts, then rejects as an
@@ -252,7 +263,7 @@ export function createIFinderBrowserApiMock() {
   for (const name of MOCKED_FUNCTIONS) {
     const raw = RAW_ERRORS.has(name);
     mock[name] = jest.fn(async (...args) => {
-      const signal = signalOf(args);
+      const signal = signalOf(name, args);
       if (signal?.aborted) throw abortError(raw);
       const queued = queues.get(name).shift();
       if (queued) return queued(args, signal);

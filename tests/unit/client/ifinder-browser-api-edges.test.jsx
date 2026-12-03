@@ -41,7 +41,7 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 
 import fs from 'fs';
 import path from 'path';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   fetchIFinderProfileConfig,
@@ -52,6 +52,7 @@ import {
 import { addProjectItems } from '../../../client/src/api/endpoints/projects.js';
 import { addAdminProjectItems } from '../../../client/src/api/adminApi.js';
 import {
+  MAX_BATCH_ITEMS,
   MAX_RESTORE_DOCUMENT_IDS,
   MAX_TREE_DEPTH,
   browserErrorOf,
@@ -674,6 +675,135 @@ describe('what the hooks receive from a live search', () => {
   });
 });
 
+describe('batch add options and size (E5/E6)', () => {
+  const item = documentId => ({ kind: 'ifinder-document', ref: { documentId } });
+
+  test('Given a signal, when adding through E5 and E6, then each request carries it', async () => {
+    const signals = [];
+    apiClient.defaults.adapter = async config => {
+      signals.push(config.signal);
+      return {
+        status: 201,
+        statusText: 'Created',
+        headers: {},
+        data: readFixture('batch-partial'),
+        config
+      };
+    };
+    const controller = new AbortController();
+
+    await addProjectItems('p1', [item('d1')], { signal: controller.signal });
+    await addAdminProjectItems('p1', [item('d1')], { signal: controller.signal });
+
+    expect(signals).toEqual([controller.signal, controller.signal]);
+  });
+
+  test('Given a batch in flight, when its signal aborts, then E5 and E6 reject as an abort', async () => {
+    apiClient.defaults.adapter = config =>
+      new Promise((resolve, reject) => {
+        config.signal?.addEventListener('abort', () => reject(new CanceledError(null, config)), {
+          once: true
+        });
+      });
+    const controller = new AbortController();
+
+    const pending = Promise.all([
+      addProjectItems('p1', [item('d1')], { signal: controller.signal }).catch(caught => caught),
+      addAdminProjectItems('p1', [item('d1')], { signal: controller.signal }).catch(
+        caught => caught
+      )
+    ]);
+    controller.abort();
+    const [user, admin] = await pending;
+
+    expect(isAbort(user)).toBe(true);
+    expect(isAbort(admin)).toBe(true);
+    expect(browserErrorOf(user)).toBeNull();
+  });
+
+  test('Given no options, when adding, then the call stays valid and sends no signal', async () => {
+    const signals = [];
+    apiClient.defaults.adapter = async config => {
+      signals.push(config.signal);
+      return {
+        status: 201,
+        statusText: 'Created',
+        headers: {},
+        data: readFixture('batch-partial'),
+        config
+      };
+    };
+
+    await addProjectItems('p1', [item('d1')]);
+    await addAdminProjectItems('p1', [item('d1')]);
+
+    expect(signals).toEqual([undefined, undefined]);
+  });
+
+  test('Given exactly 1 and 200 items, when adding, then both are sent', async () => {
+    const requests = captureRequests(() => ({ status: 201, data: readFixture('batch-partial') }));
+    const many = Array.from({ length: MAX_BATCH_ITEMS }, (_, index) => item(`doc-${index}`));
+
+    await addProjectItems('p1', [item('d1')]);
+    await addAdminProjectItems('p1', many);
+
+    expect(MAX_BATCH_ITEMS).toBe(200);
+    expect(requests.map(request => request.data.items.length)).toEqual([1, 200]);
+  });
+
+  test.each([
+    ['no item', []],
+    ['201 items', Array.from({ length: 201 }, (_, index) => item(`doc-${index}`))]
+  ])(
+    'Given a batch with %s, when adding through E5 and E6, then both reject with a RangeError before any request',
+    async (_, items) => {
+      const requests = captureRequests(() => ({ status: 201, data: readFixture('batch-partial') }));
+
+      const errors = await Promise.all([
+        addProjectItems('p1', items).catch(caught => caught),
+        addAdminProjectItems('p1', items).catch(caught => caught)
+      ]);
+
+      expect(errors[0]).toBeInstanceOf(RangeError);
+      expect(errors[1]).toBeInstanceOf(RangeError);
+      expect(requests).toHaveLength(0);
+    }
+  );
+
+  test('Given items that are no array, when adding through E5 and E6, then both reject with a TypeError before any request', async () => {
+    const requests = captureRequests(() => ({ status: 201, data: readFixture('batch-partial') }));
+
+    const errors = await Promise.all([
+      addProjectItems('p1', item('d1')).catch(caught => caught),
+      addAdminProjectItems('p1', undefined).catch(caught => caught)
+    ]);
+
+    expect(errors[0]).toBeInstanceOf(TypeError);
+    expect(errors[1]).toBeInstanceOf(TypeError);
+    expect(requests).toHaveLength(0);
+  });
+
+  test('Given the jest mock, when a batch is out of range or hangs until its signal aborts, then it behaves as the real functions', async () => {
+    const api = createIFinderBrowserApiMock();
+    const controller = new AbortController();
+    api.__control.hangNext('addProjectItems');
+
+    const tooMany = await api
+      .addAdminProjectItems(
+        'p1',
+        Array.from({ length: 201 }, (_, index) => item(`d${index}`))
+      )
+      .catch(caught => caught);
+    const pending = api
+      .addProjectItems('p1', [item('d1')], { signal: controller.signal })
+      .catch(caught => caught);
+    controller.abort();
+
+    expect(tooMany).toBeInstanceOf(RangeError);
+    expect(isAbort(await pending)).toBe(true);
+  });
+});
+
 describe('batch add errors (E5/E6)', () => {
   test('Given the project is full, when adding through E5, then the hook reads QUOTA_FILES with limit and used, and the message is the server detail', async () => {
     const problem = answerWithProblem('quota-files');
@@ -730,7 +860,13 @@ describe('batch add errors (E5/E6)', () => {
       );
     };
 
-    const error = await addProjectItems('p1', []).catch(caught => caught);
+    // Entry 3 holds an id over the 1024 characters of the plan 4.5 id rule; the server reports it.
+    const items = ['d0', 'd1', 'd2', 'x'.repeat(1025)].map(documentId => ({
+      kind: 'ifinder-document',
+      ref: { documentId }
+    }));
+
+    const error = await addProjectItems('p1', items).catch(caught => caught);
 
     expect(browserErrorOf(error).errors).toEqual([
       expect.objectContaining({ pointer: '/items/3/ref/documentId' })

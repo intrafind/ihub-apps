@@ -12,8 +12,8 @@ The plan stays the source of truth; where this note and the plan disagree, fix t
 | File | What it is |
 | --- | --- |
 | `client/src/api/endpoints/ifinderBrowser.js` | `fetchIFinderProfiles`, `fetchIFinderProfileConfig`, `searchIFinderDocuments`, `searchIFinderFacetValues`. All take `signal` and resolve with the normalised answer. Re-exported from `client/src/api/index.js` |
-| `client/src/api/endpoints/projects.js` | `addProjectItems(projectId, items)`: E5 batch add. The single-item `addProjectItem` is unchanged |
-| `client/src/api/adminApi.js` | `addAdminProjectItems(projectId, items)`: E6. `addAdminProjectItem` is unchanged |
+| `client/src/api/endpoints/projects.js` | `addProjectItems(projectId, items, { signal })`: E5 batch add; 1–200 items, else a `RangeError` before any request. The single-item `addProjectItem` is unchanged |
+| `client/src/api/adminApi.js` | `addAdminProjectItems(projectId, items, { signal })`: E6, same rules. `addAdminProjectItem` is unchanged |
 | `client/src/api/utils/pathSegment.js` | `pathSegment(id)`: an id as one path segment; throws a `TypeError` for a non-string, `''`, `.` or `..`. Used for `profileId`, `facetId` and the batch adds' `projectId` |
 | `client/src/api/utils/apiErrors.js` | `isAbort(error)`, the client's one test for a cancelled request. `handleApiResponse` no longer logs an abort, and the GET retry of `api/client.js` no longer retries one |
 | `client/src/features/ifinder-browser/contract.js` | Typedefs of every shape of plan 4.2/4.3, closed value sets, the normalisers (`normalizeHit`, `normalizeSearchPage`, `normalizeFacetBlocks`, `normalizeProfileListing`, `normalizeProfileConfig`, `normalizeFacetValuesPage`), `childNodeOf`, `isAbort` (re-exported), `problemOf`, `errorCodeOf`, `browserErrorOf` |

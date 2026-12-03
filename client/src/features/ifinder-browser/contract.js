@@ -100,6 +100,12 @@ export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
 export const MAX_RESTORE_DOCUMENT_IDS = 200;
 
 /**
+ * Most entries one batch add may carry (E5/E6 `items`; backend.md 1.6,
+ * `MAX_FILES_CEILING` of the server).
+ */
+export const MAX_BATCH_ITEMS = 200;
+
+/**
  * Most levels of a folder path (`node`, plan 4.2; backend.md 1.6 "tree depth").
  * A folder at this depth is never expandable: its children would need a path
  * one level longer than the server accepts (backend.md E4).
@@ -193,6 +199,27 @@ export function assertSearchRequest({ documentIds, cursor } = {}) {
   }
   if (cursor !== undefined && cursor !== null) {
     throw new TypeError('documentIds and cursor exclude each other: a restore is one page.');
+  }
+}
+
+/**
+ * Refuse a batch add (E5/E6) the server would refuse for its size, before
+ * anything is sent: `items` is an array of 1–{@link MAX_BATCH_ITEMS} entries.
+ * The entries themselves are left to the server, which reports every invalid
+ * one at once (`VALIDATION_FAILED` with `errors[]`).
+ *
+ * @param {unknown} items - The `items` of the batch body.
+ * @returns {void}
+ * @throws {TypeError} When `items` is not an array.
+ * @throws {RangeError} When it holds no entry or more than {@link MAX_BATCH_ITEMS}.
+ *
+ * @example
+ * assertBatchItems(selection.map(toBatchItem)); // before addProjectItems
+ */
+export function assertBatchItems(items) {
+  if (!Array.isArray(items)) throw new TypeError('The batch items must be an array.');
+  if (items.length < 1 || items.length > MAX_BATCH_ITEMS) {
+    throw new RangeError(`A batch holds 1 to ${MAX_BATCH_ITEMS} items, not ${items.length}.`);
   }
 }
 
