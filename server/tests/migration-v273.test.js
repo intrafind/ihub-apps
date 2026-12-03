@@ -1,11 +1,13 @@
+#!/usr/bin/env node
+
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V273 specs — the concurrency of scheduled runs moves from
- * `platform.scheduledTasks` to `platform.runs.unattended`: one to one, never
- * over a value already there, the old keys removed, every other key kept, a
- * second run writes nothing, and a hand-edited file does not break it.
+ * Migration V273 specs — `platform.userApps.capabilities.projects` on by default.
+ *
+ * The `false` V263 seeded becomes `true`; a `true`, a missing key, a missing
+ * block and a missing file stay as they are, and a second run changes nothing.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -17,19 +19,17 @@ import {
   up,
   precondition,
   version,
-  description,
-  moveTaskConcurrency
-} from '../migrations/V273__move_task_concurrency_to_platform_runs.js';
+  description
+} from '../migrations/V273__user_apps_projects_on.js';
+import { DEFAULT_USER_APP_SETTINGS } from '../services/userApps/userAppSettings.js';
 
-let baseDir = null;
+let baseDir;
 
 function makeCtx(dir) {
   const writes = [];
-  const warnings = [];
   return {
     writes,
-    warnings,
-    fileExists: rel =>
+    fileExists: async rel =>
       fs
         .stat(path.join(dir, rel))
         .then(() => true)
@@ -40,29 +40,21 @@ function makeCtx(dir) {
       await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
     },
     log: () => {},
-    warn: message => warnings.push(message)
+    warn: () => {}
   };
 }
 
-async function setUp(platform) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
+async function seed(platform) {
+  const dir = await fs.mkdtemp(path.join(baseDir, 'v273-'));
   await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  if (platform !== undefined) {
-    const body = typeof platform === 'string' ? platform : JSON.stringify(platform);
-    await fs.writeFile(path.join(dir, 'config/platform.json'), body, 'utf8');
+  if (platform !== null) {
+    await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
   }
-  return dir;
+  return { dir, ctx: makeCtx(dir) };
 }
 
 const readPlatform = async dir =>
   JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
-
-async function migrate(platform) {
-  const dir = await setUp(platform);
-  const ctx = makeCtx(dir);
-  await up(ctx);
-  return { dir, ctx, platform: await readPlatform(dir) };
-}
 
 before(async () => {
   baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v273-'));
@@ -72,114 +64,45 @@ after(async () => {
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
-describe('V273 move the scheduled-task concurrency to platform.runs', () => {
-  it('exports its version and description', () => {
+describe('V273 user_apps_projects_on', () => {
+  it('has its version and description, and matches the default of the settings reader', () => {
     assert.equal(version, '273');
-    assert.equal(description, 'move_task_concurrency_to_platform_runs');
+    assert.equal(description, 'user_apps_projects_on');
+    assert.equal(DEFAULT_USER_APP_SETTINGS.capabilities.projects, true);
   });
 
-  it('runs only when there is a platform file', async () => {
-    assert.equal(await precondition(makeCtx(await setUp())), false);
-    assert.equal(await precondition(makeCtx(await setUp({}))), true);
+  it('runs only where platform.json exists', async () => {
+    assert.equal(await precondition((await seed(null)).ctx), false);
+    assert.equal(await precondition((await seed({})).ctx), true);
   });
 
-  it('moves both values one to one and keeps every other key', async () => {
-    const { platform, ctx } = await migrate({
-      defaultLanguage: 'de',
-      scheduledTasks: {
-        enabled: true,
-        maxTasksPerUser: 7,
-        maxConcurrentRuns: 9,
-        maxConcurrentRunsPerUser: 3,
-        maxRunMinutes: 20,
-        staggerMinutes: 2
-      }
+  it('turns the seeded false on and keeps everything beside it', async () => {
+    const { dir, ctx } = await seed({
+      userApps: { capabilities: { webSearch: true, projects: false } }
     });
-    assert.deepEqual(platform.runs, { unattended: { maxConcurrent: 9, maxConcurrentPerUser: 3 } });
-    assert.deepEqual(platform.scheduledTasks, {
-      enabled: true,
-      maxTasksPerUser: 7,
-      maxRunMinutes: 20,
-      staggerMinutes: 2
-    });
-    assert.equal(platform.defaultLanguage, 'de');
-    assert.deepEqual(ctx.writes, ['config/platform.json']);
-  });
-
-  it('never overwrites a value an admin already set under runs.unattended', async () => {
-    const { platform } = await migrate({
-      runs: {
-        chatOnRunService: false,
-        unattended: { maxConcurrent: 12, maxWallClockMinutes: 15 },
-        interactive: { maxWallClockMinutes: 90 }
-      },
-      scheduledTasks: { maxConcurrentRuns: 2, maxConcurrentRunsPerUser: 5 }
-    });
-    assert.deepEqual(platform.runs, {
-      chatOnRunService: false,
-      unattended: { maxConcurrent: 12, maxWallClockMinutes: 15, maxConcurrentPerUser: 5 },
-      interactive: { maxWallClockMinutes: 90 }
-    });
-    assert.deepEqual(platform.scheduledTasks, {});
-  });
-
-  it('moves one key when only one is set', async () => {
-    const { platform } = await migrate({ scheduledTasks: { maxConcurrentRunsPerUser: 2 } });
-    assert.deepEqual(platform.runs, { unattended: { maxConcurrentPerUser: 2 } });
-    assert.deepEqual(platform.scheduledTasks, {});
-  });
-
-  it('copies a hand-edited value as it is: the server clamps it when it reads it', async () => {
-    const { platform } = await migrate({
-      scheduledTasks: { maxConcurrentRuns: '6', maxConcurrentRunsPerUser: 0 }
-    });
-    assert.deepEqual(platform.runs.unattended, { maxConcurrent: '6', maxConcurrentPerUser: 0 });
-  });
-
-  it('drops an empty value without copying it', async () => {
-    const { platform } = await migrate({
-      scheduledTasks: { maxConcurrentRuns: null, maxConcurrentRunsPerUser: 2 }
-    });
-    assert.deepEqual(platform.runs.unattended, { maxConcurrentPerUser: 2 });
-    assert.equal(Object.hasOwn(platform.scheduledTasks, 'maxConcurrentRuns'), false);
-  });
-
-  it('is idempotent: a second run writes nothing and changes nothing', async () => {
-    const { dir, platform: first } = await migrate({
-      scheduledTasks: { maxConcurrentRuns: 9, maxConcurrentRunsPerUser: 3 }
-    });
-    const ctx = makeCtx(dir);
     await up(ctx);
-    assert.deepEqual(ctx.writes, []);
-    assert.deepEqual(await readPlatform(dir), first);
+    assert.deepEqual((await readPlatform(dir)).userApps.capabilities, {
+      webSearch: true,
+      projects: true
+    });
+    assert.deepEqual(ctx.writes, ['config/platform.json']);
+
+    const again = makeCtx(dir);
+    await up(again);
+    assert.deepEqual(again.writes, []);
   });
 
-  it('writes nothing when the old keys are absent or there is no scheduledTasks block', async () => {
-    for (const platform of [{}, { scheduledTasks: { enabled: false } }, { scheduledTasks: 'x' }]) {
-      const { ctx } = await migrate(platform);
-      assert.deepEqual(ctx.writes, [], JSON.stringify(platform));
+  it('leaves true, a missing key, a missing block and a missing capabilities object alone', async () => {
+    for (const platform of [
+      { userApps: { capabilities: { projects: true } } },
+      { userApps: { capabilities: { upload: true } } },
+      { userApps: {} },
+      {}
+    ]) {
+      const { dir, ctx } = await seed(platform);
+      await up(ctx);
+      assert.deepEqual(ctx.writes, []);
+      assert.deepEqual(await readPlatform(dir), platform);
     }
-  });
-
-  it('leaves the keys in place, with a warning, when runs or runs.unattended is not an object', async () => {
-    for (const runs of ['on', [], { unattended: 4 }]) {
-      const { platform, ctx } = await migrate({
-        runs,
-        scheduledTasks: { maxConcurrentRuns: 9, maxConcurrentRunsPerUser: 3 }
-      });
-      assert.deepEqual(ctx.writes, [], JSON.stringify(runs));
-      assert.equal(ctx.warnings.length, 1);
-      assert.equal(platform.scheduledTasks.maxConcurrentRuns, 9);
-      assert.deepEqual(platform.runs, runs);
-    }
-  });
-
-  it('reports what it did', () => {
-    const platform = { scheduledTasks: { maxConcurrentRuns: 9 }, runs: { unattended: {} } };
-    const { changed, notes } = moveTaskConcurrency(platform);
-    assert.equal(changed, true);
-    assert.deepEqual(notes, [
-      'scheduledTasks.maxConcurrentRuns moved to runs.unattended.maxConcurrent'
-    ]);
   });
 });

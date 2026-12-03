@@ -106,4 +106,4 @@ descriptions that predate the operator documentation — but only where they are
 still the shipped text, so any wording an admin changed stays exactly as it is.
 
 See [iFinder Integration](../../iFinder-Integration.md) and the
-[iFinder Quick Reference](../../iFinder-Quick-Reference.md).
+[iFinder quick reference](../../iFinder-Integration.md#quick-reference).

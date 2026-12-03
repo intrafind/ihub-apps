@@ -16,6 +16,7 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import { fetchUserIntegrations } from '../../../api/userIntegrationsApi';
 import { useConnectResult } from '../../integrations/connect/useConnectResult';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Settings → Integrations (#2922).
@@ -585,7 +586,10 @@ export default function IntegrationsPage() {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => navigator.clipboard?.writeText(officeManifestUrl)}
+                                  // The field beside it stays selectable when nothing could be copied.
+                                  onClick={() =>
+                                    writeClipboardText(officeManifestUrl).catch(() => {})
+                                  }
                                   className="shrink-0 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                                 >
                                   {t('integrations.page.office.copy')}
