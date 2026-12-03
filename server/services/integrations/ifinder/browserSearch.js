@@ -50,7 +50,7 @@
  * @module services/integrations/ifinder/browserSearch
  */
 import iFinderService from '../iFinderService.js';
-import { resolveBrowserProfile } from './browserProfile.js';
+import { profileRefusal, resolveBrowserProfile } from './browserProfile.js';
 import { interactiveTimeoutMs } from '../ifinderConfig.js';
 import { getProfileConfig } from './profileConfig.js';
 import {
@@ -59,7 +59,7 @@ import {
   quotePhrase,
   resolveSearchFilters
 } from './filterCompiler.js';
-import { fromFailure } from './IFinderError.js';
+import { fromFailure, isIFinderFailure, toServiceError } from './IFinderError.js';
 import { MAX_HIT_LABEL_LENGTH, displayTextOf, toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
@@ -142,6 +142,41 @@ const INVALID_BODY_MESSAGE = 'The search request is not valid';
 const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
 
 /**
+ * A failure of an iFinder call of E3 as the route should answer it: iFinder
+ * refusing the profile (403 or 404 on the search, which `toServiceError` maps
+ * to `INTEGRATION_SCOPE_NOT_ALLOWED`) becomes the same refusal as iHub's own
+ * profile check, with `details.available` from the caller's list (plan 4.4:
+ * "Profile not in the caller's list, or iFinder refuses it"). Any other
+ * failure is passed on as it is, for the route to map.
+ *
+ * @param {unknown} error - What `iFinderService.search` rejected with.
+ * @param {{scopes: Array<{id: string}>}} listing - The caller's profile list.
+ * @returns {unknown}
+ */
+function withAvailableProfiles(error, listing) {
+  if (error instanceof ServiceError || !isIFinderFailure(error)) return error;
+  const mapped = toServiceError(error, { target: 'profile' });
+  if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') return error;
+  return profileRefusal(listing, { message: mapped.message, cause: error });
+}
+
+/**
+ * One search of iFinder as E3 asks it, with iFinder's refusal of the profile
+ * answered as {@link withAvailableProfiles} says.
+ *
+ * @param {Object} params - `iFinderService.search` parameters.
+ * @param {Object} listing - The caller's profile list.
+ * @returns {Promise<Object>}
+ */
+async function searchIFinder(params, listing) {
+  try {
+    return await iFinderService.search(params);
+  } catch (error) {
+    throw withAvailableProfiles(error, listing);
+  }
+}
+
+/**
  * The issues of a refused body, in the form `ServiceError` turns into
  * `errors[]`: the path becomes the pointer, the code is the one the schema
  * set or Zod's own, the message is iHub's or Zod's, which never repeat a value.
@@ -198,7 +233,7 @@ async function resolveProfile({ user, requested, lang, restore, signal }) {
  * @param {Object} params.user
  * @param {unknown} params.body
  * @param {AbortSignal} params.signal
- * @returns {Promise<{data: Object, profile: Object, config: Object, resolved: Array<Object>}>}
+ * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object|null, resolved: Array<Object>}>}
  * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue,
  *   the members a restore does not take (`restoreConflicts`) among them.
  */
@@ -389,6 +424,7 @@ export function restoreQuery(ids) {
  * @param {Object} params
  * @param {Object} params.user
  * @param {{id: string}} params.profile - The resolved search profile.
+ * @param {Object} params.listing - The caller's profile list, for iFinder's refusal of the profile.
  * @param {string[]} params.ids - The checked, distinct `documentIds`.
  * @param {Map<string, string>|null} params.inProject - document id → item id.
  * @param {AbortSignal} params.signal
@@ -396,7 +432,7 @@ export function restoreQuery(ids) {
  * @throws Any failure of iFinder as it comes, for the route to map; a later
  *   batch is not asked once one failed or the signal fired.
  */
-async function restoreDocuments({ user, profile, ids, inProject, signal }) {
+async function restoreDocuments({ user, profile, listing, ids, inProject, signal }) {
   const found = new Map();
   for (let start = 0; start < ids.length; start += RESTORE_BATCH_SIZE) {
     // Not `throwIfAborted()`: its bare `AbortError`/`TimeoutError` carries no
@@ -406,19 +442,22 @@ async function restoreDocuments({ user, profile, ids, inProject, signal }) {
     if (signal?.aborted) throw fromFailure('search', signal.reason, signal);
     const batch = ids.slice(start, start + RESTORE_BATCH_SIZE);
     const asked = new Set(batch);
-    const results = await iFinderService.search({
-      query: restoreQuery(batch),
-      chatId: BROWSER_CHAT_ID,
-      user,
-      maxResults: restoreLookupSize(batch.length),
-      from: 0,
-      searchProfile: profile.id,
-      returnFields: [...BROWSER_RETURN_FIELDS],
-      returnFacets: [],
-      queryLogging: false,
-      signal,
-      progress: false
-    });
+    const results = await searchIFinder(
+      {
+        query: restoreQuery(batch),
+        chatId: BROWSER_CHAT_ID,
+        user,
+        maxResults: restoreLookupSize(batch.length),
+        from: 0,
+        searchProfile: profile.id,
+        returnFields: [...BROWSER_RETURN_FIELDS],
+        returnFacets: [],
+        queryLogging: false,
+        signal,
+        progress: false
+      },
+      listing
+    );
     for (const hit of (Array.isArray(results?.results) ? results.results : []).map(toHitView)) {
       if (hit && asked.has(hit.documentId) && !found.has(hit.documentId)) {
         found.set(hit.documentId, hit);
@@ -457,8 +496,9 @@ async function restoreDocuments({ user, profile, ids, inProject, signal }) {
  *   (`{ items, nextCursor, total, truncated, facets, profileId }`); `outcome`
  *   is `empty` when the page has no hit.
  * @throws {ServiceError} `VALIDATION_FAILED`, `INVALID_CURSOR`,
- *   `INTEGRATION_SCOPE_NOT_ALLOWED`, `NOT_FOUND`; any failure of iFinder as it
- *   comes (an `IFinderError`), for the route to map.
+ *   `INTEGRATION_SCOPE_NOT_ALLOWED` (iHub's check, or iFinder refusing the
+ *   profile; `details.available` either way), `NOT_FOUND`; any other failure
+ *   of iFinder as it comes (an `IFinderError`), for the route to map.
  *
  * @example
  * const { body } = await searchDocuments({
@@ -469,10 +509,10 @@ async function restoreDocuments({ user, profile, ids, inProject, signal }) {
  * body.items[0]; // { documentId, title, fileType: 'pdf', snippets: [[…]], … }
  */
 export async function searchDocuments({ user, body, signal }) {
-  const { data, profile, config, resolved } = await checkRequest({ user, body, signal });
+  const { data, profile, listing, config, resolved } = await checkRequest({ user, body, signal });
   if (data.documentIds !== undefined) {
     const inProject = await projectDocuments(user, data.projectId, signal);
-    return restoreDocuments({ user, profile, ids: data.documentIds, inProject, signal });
+    return restoreDocuments({ user, profile, listing, ids: data.documentIds, inProject, signal });
   }
   const q = data.q ?? '';
   const sort = data.sort ?? (q ? QUERY_SORT : BROWSE_SORT);
@@ -496,21 +536,24 @@ export async function searchDocuments({ user, body, signal }) {
   const asked = withFacets
     ? config.facets.filter(facet => facet.kind === 'terms').slice(0, MAX_SEARCH_FACETS)
     : [];
-  const results = await iFinderService.search({
-    query: q || BROWSE_QUERY,
-    chatId: BROWSER_CHAT_ID,
-    user,
-    maxResults: limit,
-    from: offset,
-    searchProfile: profile.id,
-    returnFields: [...BROWSER_RETURN_FIELDS],
-    // `[]` asks for no facets at all (the service's default list would be sent otherwise).
-    returnFacets: asked.map(facet => facet.id),
-    sort: compileSort(sort),
-    filter: compileSearchFilters(data.filters, { facets: config.facets }),
-    signal,
-    progress: false
-  });
+  const results = await searchIFinder(
+    {
+      query: q || BROWSE_QUERY,
+      chatId: BROWSER_CHAT_ID,
+      user,
+      maxResults: limit,
+      from: offset,
+      searchProfile: profile.id,
+      returnFields: [...BROWSER_RETURN_FIELDS],
+      // `[]` asks for no facets at all (the service's default list would be sent otherwise).
+      returnFacets: asked.map(facet => facet.id),
+      sort: compileSort(sort),
+      filter: compileSearchFilters(data.filters, { facets: config.facets }),
+      signal,
+      progress: false
+    },
+    listing
+  );
 
   const hits = (Array.isArray(results?.results) ? results.results : []).slice(0, limit);
   const items = hits

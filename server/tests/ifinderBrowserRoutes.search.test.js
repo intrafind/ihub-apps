@@ -723,6 +723,36 @@ describe('E3 display text: hidden characters in titles, names and facet values',
   });
 });
 
+describe('E3 when iFinder refuses the profile', () => {
+  test.each([
+    ['a search with 403', 403, { q: CONTRACT_QUERY }, 'search'],
+    ['a search with 404', 404, { q: CONTRACT_QUERY }, 'search'],
+    [
+      'a restore lookup with 403',
+      403,
+      { profileId: 'offers', documentIds: ['offers:open-1'] },
+      'restore'
+    ]
+  ])(
+    "Given iFinder answers %s, when the user sends it, then 403 INTEGRATION_SCOPE_NOT_ALLOWED with details.available from the caller's own profiles, as integration-scope-not-allowed.json",
+    async (_label, status, body, kind) => {
+      standIn.inject({ status });
+      const res = await search(body);
+      expect(res.status).toBe(403);
+      expect(problemOf(res.body)).toEqual(
+        problemOf(fixture('errors/integration-scope-not-allowed.json'))
+      );
+      expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+        {
+          'ihub.ifinder.operation': 'search',
+          'ihub.ifinder.outcome': 'scope_denied',
+          'ihub.ifinder.search_kind': kind
+        }
+      ]);
+    }
+  );
+});
+
 describe('E3 selectable: hits whose id cannot be restored or added', () => {
   test('Given iFinder answers hits whose ids hold a space and a parenthesis, when the user searches, then those carry selectable: false and the other hit carries no such member', async () => {
     const hit = (id, title) => ({ document: { id: [id], title: [title] }, metadata: { score: 1 } });
