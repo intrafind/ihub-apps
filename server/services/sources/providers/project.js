@@ -19,6 +19,7 @@
 import configCache from '../../../configCache.js';
 import { callerContext, permissionsFor } from '../../../middleware/projectAccess.js';
 import { logAudit } from '../../AuditLogService.js';
+import { auditItemName } from '../../projects/projectAudit.js';
 import { projectName } from '../../projects/projectView.js';
 import { getItemText } from '../../knowledge/ItemTextService.js';
 import { KnowledgeError, docOf } from '../../knowledge/types.js';
@@ -86,7 +87,7 @@ async function content({ ref, user, format = 'original', followed = false }) {
         resource: 'projectItem',
         resourceId: project.id,
         source: 'sources',
-        summary: `Read ${item.kind} item "${item.name}" (${item.text?.format || 'link'}) of project "${projectName(project)}" through a citation`
+        summary: `Read ${item.kind} item "${auditItemName(item, item.id)}" (${item.text?.format || 'link'}) of project "${projectName(project)}" through a citation`
       });
     }
     return {

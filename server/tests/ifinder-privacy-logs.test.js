@@ -1,0 +1,274 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * No search content leaves the iFinder code paths through a side channel: the
+ * terms of a search, the body iFinder answers a failed request with, and the
+ * signed-in user's e-mail (the iFinder JWT subject here, `jwtSubjectField:
+ * "email"`) appear in no log record at any level, no progress event, no error
+ * `detail` and no audit summary.
+ *
+ * How: every method of the logger is replaced by a recorder (so `debug` and
+ * `silly` count too, whatever the configured level), progress events are read
+ * off the run event bus (`observeEmittedEnvelopes`), audit entries are
+ * recorded in place of the audit log, and a stand-in iFinder answers a search
+ * with hits, with none, or with 400 / 500 and a body that echoes the terms.
+ * Then a search runs through the project picker, the iFinder service and a
+ * saved search (`ifinder-query` item) read for a chat.
+ *
+ * Slice S1a of the iFinder project browser (control C4, finding K1).
+ */
+import { jest } from '@jest/globals';
+import http from 'node:http';
+
+const QUERY_SENTINEL = 'zqsentinelquery81f3';
+const BODY_SENTINEL = 'zq-sentinel-upstream-body-2a77';
+const EMAIL = 'zq-sentinel-mail-5d2f@example.com';
+const SENTINELS = [QUERY_SENTINEL, BODY_SENTINEL, EMAIL];
+
+/** Audit entries, without the request object. */
+const audits = [];
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAudit: ({ req: _req, ...entry } = {}) => {
+    audits.push(entry);
+    return entry;
+  },
+  flushAuditLog: async () => {},
+  queryAuditLog: async () => ({ entries: [], total: 0 }),
+  cleanupAuditLog: async () => {},
+  startAuditCleanupScheduler: () => {},
+  stopAuditCleanupScheduler: () => {},
+  getAuditLogRetentionDefault: () => 90
+}));
+
+const { createHarness } = await import('./helpers/ifinderTierHarness.js');
+
+const ADA = { id: 'user-ada', name: 'Ada', email: EMAIL, groups: ['authenticated'] };
+const h = await createHarness({ users: [ADA] });
+
+const { default: logger } = await import('../utils/logger.js');
+const { observeEmittedEnvelopes } = await import('../services/loop/RunStream.js');
+const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
+const { getItemText } = await import('../services/knowledge/ItemTextService.js');
+const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
+const { auditItemName } = await import('../services/projects/projectAudit.js');
+
+// --- the stand-in iFinder -----------------------------------------------------
+
+/** How the stand-in answers a search: `ok`, `empty`, or an HTTP status. */
+let searchMode = 'ok';
+const RETRIEVAL = '/public-api/retrieval/api/v1/search-profiles/';
+
+function standIn(req, res) {
+  const url = new URL(req.url, 'http://stand-in');
+  let raw = '';
+  req.on('data', chunk => (raw += chunk));
+  req.on('end', () => {
+    const json = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname.startsWith(RETRIEVAL) && url.pathname.endsWith('/_search')) {
+      if (typeof searchMode === 'number') {
+        // iFinder echoes the query in its error bodies.
+        return json(searchMode, {
+          error: `${BODY_SENTINEL}: cannot parse '${QUERY_SENTINEL}'`,
+          request: raw
+        });
+      }
+      const hits =
+        searchMode === 'empty'
+          ? []
+          : [{ document: { id: ['doc-1'], title: ['Lease agreement'] }, metadata: { score: 1 } }];
+      return json(200, { results: hits, metadata: { total_hits: hits.length, took: 1 } });
+    }
+    if (url.pathname.startsWith(RETRIEVAL) && url.pathname.includes('/docs/')) {
+      return json(200, {
+        document: { id: 'doc-1', title: 'Lease agreement', content: 'The lease runs a year.' },
+        metadata: { took: 1 }
+      });
+    }
+    return json(404, { error: `${BODY_SENTINEL} not found` });
+  });
+}
+
+const server = http.createServer(standIn);
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const STAND_IN_URL = `http://127.0.0.1:${server.address().port}`;
+
+// --- what is recorded -----------------------------------------------------------
+
+const LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly', 'log', 'trace'];
+const records = [];
+const originalLogger = {};
+const envelopes = [];
+let stopObserving;
+
+function serialized(value) {
+  return JSON.stringify(value, (_key, inner) =>
+    inner instanceof Error
+      ? { message: inner.message, stack: inner.stack, ...inner }
+      : inner instanceof Set
+        ? [...inner]
+        : inner
+  );
+}
+
+/** The sentinels a value contains. */
+function sentinelsIn(value) {
+  const text = serialized(value) || '';
+  return SENTINELS.filter(sentinel => text.includes(sentinel));
+}
+
+/** Every recorded log line, progress event and audit entry that holds a sentinel. */
+function leaks() {
+  return [
+    ...records.filter(entry => sentinelsIn(entry.args).length > 0),
+    ...envelopes.filter(envelope => sentinelsIn(envelope).length > 0),
+    ...audits.filter(entry => sentinelsIn(entry).length > 0)
+  ];
+}
+
+const route = {
+  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
+  create: h.handlersFor('post', '/api/projects'),
+  addItem: h.handlersFor('post', '/api/projects/:projectId/items')
+};
+
+beforeAll(() => {
+  for (const level of LEVELS) {
+    originalLogger[level] = logger[level];
+    logger[level] = (...args) => records.push({ level, args });
+  }
+  stopObserving = observeEmittedEnvelopes(envelope => envelopes.push(envelope));
+});
+
+afterAll(async () => {
+  stopObserving?.();
+  for (const level of LEVELS) logger[level] = originalLogger[level];
+  server.closeAllConnections?.();
+  await new Promise(resolve => server.close(resolve));
+  await h.close();
+});
+
+beforeEach(() => {
+  h.reset();
+  h.setPlatform({ iFinder: { baseUrl: STAND_IN_URL, defaultSearchProfile: 'standard' } });
+  searchMode = 'ok';
+  records.length = 0;
+  envelopes.length = 0;
+  audits.length = 0;
+});
+
+/** A project of Ada's holding one saved search for the sentinel. */
+async function projectWithSavedSearch() {
+  const created = await h.drive(route.create, {
+    user: ADA,
+    method: 'POST',
+    body: { name: 'Leases' }
+  });
+  expect(created.statusCode).toBe(201);
+  const item = {
+    id: 'itm_saved',
+    kind: 'ifinder-query',
+    name: 'Saved search',
+    ref: { query: QUERY_SENTINEL, searchProfile: 'standard' },
+    storage: 'link',
+    pinned: false,
+    status: 'ready',
+    error: null,
+    provenance: { origin: 'linked', by: { id: ADA.id, name: ADA.name }, at: '2026-12-03' }
+  };
+  const project = await getProjectRepository().mutate(created.body.id, p => ({
+    ...p,
+    items: [item]
+  }));
+  return { project, item: project.items[0] };
+}
+
+describe('Given a sentinel query, when a search succeeds, fails with 400 and fails with 500, and a saved search misses, then no log record at any level, no progress event and no error `detail` contains the sentinel', () => {
+  test('a search that succeeds, through the picker and the iFinder service', async () => {
+    const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
+    expect(picked.statusCode).toBe(200);
+    expect(picked.body.items).toHaveLength(1);
+
+    const found = await iFinderService.search({
+      query: QUERY_SENTINEL,
+      chatId: 'chat-privacy',
+      user: ADA
+    });
+    expect(found.results).toHaveLength(1);
+
+    expect(records.length).toBeGreaterThan(0);
+    expect(envelopes.length).toBeGreaterThan(0);
+    expect(leaks()).toEqual([]);
+  });
+
+  test.each([400, 500])(
+    'a search iFinder answers with %i and a body echoing the terms',
+    async status => {
+      searchMode = status;
+      const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
+      expect(picked.statusCode).toBeGreaterThanOrEqual(400);
+      expect(sentinelsIn(picked.body)).toEqual([]);
+      expect(sentinelsIn(picked.body.detail)).toEqual([]);
+
+      let thrown;
+      try {
+        await iFinderService.search({ query: QUERY_SENTINEL, chatId: 'chat-privacy', user: ADA });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown.message).toMatch(new RegExp(`status ${status}`));
+      expect(sentinelsIn({ message: thrown.message, stack: thrown.stack })).toEqual([]);
+
+      expect(records.length).toBeGreaterThan(0);
+      expect(leaks()).toEqual([]);
+    }
+  );
+
+  test.each([
+    ['finds nothing', 'empty', 'SOURCE_GONE'],
+    ['is answered with 500', 500, null]
+  ])('a saved search that %s, read for a chat', async (_label, mode, code) => {
+    const { project, item } = await projectWithSavedSearch();
+    searchMode = mode;
+    let thrown;
+    try {
+      await getItemText(project, item, { user: ADA, chatId: 'chat-privacy', language: 'en' });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    if (code) expect(thrown.code).toBe(code);
+    expect(sentinelsIn({ message: thrown.message, code: thrown.code })).toEqual([]);
+    expect(records.some(entry => entry.level === 'warn')).toBe(true);
+    expect(leaks()).toEqual([]);
+  });
+
+  test('a saved search added to a project is audited by its kind, not by its terms', async () => {
+    const created = await h.drive(route.create, {
+      user: ADA,
+      method: 'POST',
+      body: { name: 'Leases' }
+    });
+    const added = await h.drive(route.addItem, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: created.body.id },
+      body: { kind: 'ifinder-query', ref: { query: QUERY_SENTINEL } }
+    });
+    expect(added.statusCode).toBeLessThan(300);
+    expect(audits.length).toBeGreaterThan(0);
+    expect(leaks()).toEqual([]);
+    expect(auditItemName({ kind: 'ifinder-query', name: QUERY_SENTINEL })).toBe('iFinder search');
+    expect(auditItemName({ kind: 'url', name: 'Example' })).toBe('Example');
+  });
+
+  test('the e-mail the iFinder token is issued for is never logged', async () => {
+    await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
+    const sentTo = records.filter(entry => serialized(entry.args).includes(EMAIL));
+    expect(sentTo).toEqual([]);
+  });
+});

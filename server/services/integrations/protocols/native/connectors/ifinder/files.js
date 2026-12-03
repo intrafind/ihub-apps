@@ -83,9 +83,10 @@ async function content({ ref, user, format = 'original' }) {
   let baseUrl = iFinderService.getConfig().baseUrl;
   while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
   const fullUrl = `${baseUrl}/${documentUrl.startsWith('/') ? documentUrl.slice(1) : documentUrl}`;
+  // No document id on a log line (plan 4.8): the operation and the status say enough.
   logger.debug('iFinder document proxy: fetching document', {
     component: 'iFinder',
-    documentId: ref.id
+    operation: 'download'
   });
   const response = await httpFetch(fullUrl, {
     headers: { Authorization: await iFinderTokenProvider.getAuthorizationHeader(user) }
@@ -93,8 +94,8 @@ async function content({ ref, user, format = 'original' }) {
   if (!response.ok) {
     logger.warn('iFinder document proxy returned non-OK status', {
       component: 'iFinder',
-      status: response.status,
-      documentId: ref.id
+      operation: 'download',
+      status: response.status
     });
     throw sourceProviderError(response.status, `iFinder returned ${response.status}`);
   }

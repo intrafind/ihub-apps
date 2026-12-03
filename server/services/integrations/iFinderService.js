@@ -10,10 +10,9 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import configCache from '../../configCache.js';
 import { getIFinderConfig, hasConfigOverride } from './ifinderConfig.js';
 import authDebugService from '../../utils/authDebugService.js';
-import fs from 'node:fs';
-import path from 'node:path';
 import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
+import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -35,21 +34,63 @@ function quoteForError(value) {
 
 /**
  * Whether a value can be a document id at all. Ids are single opaque tokens
- * (`onedrive-d4HF8X5AZOWTbeGW`); whitespace or a URL scheme means the caller
- * passed a title or a link, and the request would only produce a 404 after a
+ * (`onedrive-d4HF8X5AZOWTbeGW`) that follow the one iFinder id rule
+ * (`utils/ifinderDocumentId.js`: ≤ 1024 characters, no whitespace, quotes,
+ * backslashes, parentheses, `|` or control characters); a URL scheme means
+ * the caller passed a link, and the request would only produce a 404 after a
  * round trip.
  *
  * @param {unknown} value
  * @returns {boolean}
  */
 export function looksLikeDocumentId(value) {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= 1024 &&
-    !/\s/.test(value) &&
-    !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)
-  );
+  return isIFinderDocumentId(value) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+}
+
+/**
+ * The error an iFinder HTTP call that answered with a non-2xx status is
+ * thrown as. The message names the operation and the status only: iFinder's
+ * response body can echo the search terms (a query syntax error quotes the
+ * query), so it is never put into a message, a log line or an answer.
+ *
+ * @param {string} operation - What failed, for the message (`iFinder search`).
+ * @param {number} status - The HTTP status iFinder answered with.
+ * @returns {Error} with `status` set
+ */
+function upstreamError(operation, status) {
+  const error = new Error(`${operation} failed with status ${status}`);
+  error.status = status;
+  return error;
+}
+
+/**
+ * Read and drop the body of a failed response, so the connection can be
+ * reused. The body is never logged or returned (see {@link upstreamError}).
+ *
+ * @param {Object} response - A fetch response.
+ */
+async function discardBody(response) {
+  try {
+    await response.text();
+  } catch {
+    // Nothing to free.
+  }
+}
+
+/**
+ * What a log line may say about a failed iFinder call: its HTTP status, its
+ * code and its kind. Never the message, which can name the document ("Document
+ * not found: <id>") or, from older paths, the request URL.
+ *
+ * @param {unknown} error
+ * @returns {{status?: number, code?: string, errorType: string}}
+ */
+function errorFacts(error) {
+  return {
+    ...(Number.isInteger(error?.status) ? { status: error.status } : {}),
+    ...(typeof error?.code === 'string' ? { code: error.code } : {}),
+    errorType: typeof error?.name === 'string' ? error.name : 'Error'
+  };
 }
 
 /**
@@ -80,7 +121,7 @@ export const DEFAULT_METADATA_FIELDS = Object.freeze([
 
 /**
  * Unified iFinder Service Class
- * Provides search, content retrieval, metadata fetching, and download functionality
+ * Provides search, content retrieval, metadata fetching and the download link lookup
  * for the iFinder document management system.
  */
 
@@ -212,18 +253,19 @@ class IFinderService {
     const config = this.getConfig();
     const profileId = searchProfile || config.defaultSearchProfile;
 
-    logger.info('Searching for query in profile', {
+    // The search terms are content: neither the log nor the progress event
+    // carries them, only their length.
+    logger.debug('Searching in profile', {
       component: 'IFinderService',
       userId: user?.id,
-      query,
+      queryLength: String(query).length,
       profileId
     });
 
     // Track the action
     emitToolProgress(chatId, {
       phase: 'ifinder_search',
-      message: query,
-      data: { query, searchProfile: profileId }
+      data: { searchProfile: profileId }
     });
 
     try {
@@ -306,14 +348,13 @@ class IFinderService {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
+        await discardBody(response);
         logger.error('Error fetching search results', {
           component: 'IFinderService',
-          query,
           profileId,
-          error: errorText
+          status: response.status
         });
-        throw new Error(`iFinder search failed with status ${response.status}: ${errorText}`);
+        throw upstreamError('iFinder search', response.status);
       }
 
       const data = await response.json();
@@ -500,11 +541,12 @@ class IFinderService {
         .replace('{docId}', encodeURIComponent(documentId));
       const documentUrl = `${config.baseUrl.replace(/\/+$/, '')}${documentEndpoint}`;
 
+      // Never the document id or the user on a log line (plan 4.8): the
+      // operation and the profile only.
       logger.info('Fetching content for document', {
         component: 'IFinderService',
-        documentId,
-        profileId,
-        userId: user.email || user.id
+        operation: 'content',
+        profileId
       });
 
       // Make API request
@@ -519,7 +561,7 @@ class IFinderService {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
+        await discardBody(response);
         if (response.status === 404) {
           throw new Error(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`);
         }
@@ -527,9 +569,7 @@ class IFinderService {
           throw new Error(`Access denied to document content: ${documentId}`);
         if (response.status === 413)
           throw new Error(`Document content too large. Try reducing maxLength.`);
-        throw new Error(
-          `iFinder content fetch failed with status ${response.status}: ${errorText}`
-        );
+        throw upstreamError('iFinder content fetch', response.status);
       }
 
       const data = await response.json();
@@ -576,10 +616,14 @@ class IFinderService {
       if (result.content.length === 0) {
         logger.warn('No content extracted for document', {
           component: 'IFinderService',
-          documentId
+          operation: 'content'
         });
       } else if (result.content.length > maxLength) {
-        logger.warn('Content truncated', { component: 'IFinderService', documentId, maxLength });
+        logger.warn('Content truncated', {
+          component: 'IFinderService',
+          operation: 'content',
+          maxLength
+        });
         result.content = result.content.substring(0, maxLength) + '... [Content truncated]';
         result.truncated = true;
       }
@@ -587,12 +631,18 @@ class IFinderService {
 
       logger.info('Successfully fetched document content', {
         component: 'IFinderService',
-        documentId,
+        operation: 'content',
         contentLength: result.contentLength
       });
       return result;
     } catch (error) {
-      logger.error('Content fetch error', { component: 'IFinderService', error });
+      // Not the error itself: a "not found" or "access denied" message names
+      // the document. Its status, code and kind are enough to tell what failed.
+      logger.error('Content fetch error', {
+        component: 'IFinderService',
+        operation: 'content',
+        ...errorFacts(error)
+      });
       this._handleError(error);
     }
   }
@@ -614,10 +664,11 @@ class IFinderService {
     }
 
     // The ID is embedded in a quoted _id:"…" query below. Document IDs can
-    // arrive from model/tool parameters, so validate against the central safe
-    // ID allowlist to prevent query injection. A title or a link fails here
-    // too; the hint says what to pass instead.
-    if (!isValidId(documentId)) {
+    // arrive from model/tool parameters, so the one iFinder id rule refuses
+    // anything that could leave the quoted phrase (`"`, `\`, `(`, `)`, `|`,
+    // whitespace, control characters) before any iFinder call. A title fails
+    // here too; the hint says what to pass instead.
+    if (!isIFinderDocumentId(documentId)) {
       throw new Error(
         `Invalid document ID format "${quoteForError(documentId)}". ${DOCUMENT_ID_HINT}`
       );
@@ -670,7 +721,7 @@ class IFinderService {
     const missing = metaFields.filter(f => result[f] == null || result[f] === '');
     logger.info('Metadata fields status', {
       component: 'IFinderService',
-      documentId,
+      operation: 'metadata',
       present,
       missing
     });
@@ -692,7 +743,7 @@ class IFinderService {
 
     logger.info('Successfully fetched document metadata', {
       component: 'IFinderService',
-      documentId,
+      operation: 'metadata',
       took: metadata.took,
       score: metadata.score
     });
@@ -735,14 +786,13 @@ class IFinderService {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
+      await discardBody(response);
       logger.error('iFinder API request failed', {
         component: 'IFinderService',
         label,
-        status: response.status,
-        error: errorText
+        status: response.status
       });
-      throw new Error(`${label} failed with status ${response.status}: ${errorText}`);
+      throw upstreamError(label, response.status);
     }
 
     return response.json();
@@ -1055,7 +1105,7 @@ class IFinderService {
     logger.info('Running iFinder discovery', {
       component: 'IFinderService',
       searchProfile,
-      query,
+      queryLength: String(query ?? '').length,
       facets,
       sampleSize
     });
@@ -1257,186 +1307,6 @@ class IFinderService {
   }
 
   /**
-   * Download/save document content locally
-   * @param {Object} params - Download parameters
-   * @returns {Object} Download result or content info
-   */
-  async download({ documentId, chatId, user, searchProfile, action = 'content', filename }) {
-    if (!documentId) {
-      throw new Error('Document ID parameter is required');
-    }
-    this.validateCommon(user, chatId);
-
-    if (!['content', 'save'].includes(action)) {
-      throw new Error('Action must be either "content" or "save"');
-    }
-
-    const config = this.getConfig();
-    const profileId = searchProfile || config.defaultSearchProfile;
-
-    // Track the action
-    emitToolProgress(chatId, {
-      phase: 'ifinder_download',
-      data: { documentId, searchProfile: profileId, downloadAction: action }
-    });
-
-    try {
-      // Generate JWT token for the user
-      const authHeader = await iFinderTokenProvider.getAuthorizationHeader(user);
-
-      // Construct document URL
-      const documentEndpoint = config.endpoints.document
-        .replace('{profileId}', encodeURIComponent(profileId))
-        .replace('{docId}', encodeURIComponent(documentId));
-      const documentUrl = `${config.baseUrl.replace(/\/+$/, '')}${documentEndpoint}`;
-
-      if (action === 'content') {
-        // Return document content info without saving
-        logger.info('Fetching document content info', {
-          component: 'IFinderService',
-          documentId,
-          userId: user.email || user.id
-        });
-
-        return {
-          documentId: documentId,
-          action: 'content',
-          searchProfile: profileId,
-          documentUrl: documentUrl,
-          note: 'Real iFinder API does not support direct file downloads. Use the document URL to retrieve content.',
-          authRequired: true,
-          authorizationHeader: authHeader,
-          instructions: 'Use iFinder.getContent tool to get the actual document content.',
-          alternativeTools: ['iFinder.getContent', 'iFinder.getMetadata']
-        };
-      }
-
-      // Server-side save of document content
-      logger.info('Saving document content', {
-        component: 'IFinderService',
-        documentId,
-        userId: user.email || user.id
-      });
-
-      // Make API request to get document content
-      const response = await throttledFetch('iFinderDownload', documentUrl, {
-        method: 'GET',
-        headers: {
-          Authorization: authHeader,
-          Accept: 'application/json'
-        },
-        timeout: config.timeout + 90000 // Longer timeout for downloads
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        if (response.status === 404) throw new Error(`Document not found: ${documentId}`);
-        if (response.status === 403) throw new Error(`Access denied to document: ${documentId}`);
-        throw new Error(
-          `iFinder document fetch failed with status ${response.status}: ${errorText}`
-        );
-      }
-
-      const data = await response.json();
-      const doc = data.document || {};
-      const apiMetadata = data.metadata || {};
-
-      // Determine filename
-      const actualFilename = filename || doc.filename || doc.title || `document_${documentId}.txt`;
-
-      // Ensure download directory exists
-      this._ensureDownloadDirectory(config.downloadDir);
-
-      // Generate unique filename to avoid conflicts
-      const timestamp = new Date().getTime();
-      const safeFilename = actualFilename.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const localFilename = `${timestamp}_${safeFilename}`;
-      const localPath = path.join(config.downloadDir, localFilename);
-
-      // Save document content to local storage
-      const content = doc.content || '';
-      const contentBuffer = Buffer.from(content, 'utf8');
-      fs.writeFileSync(localPath, contentBuffer);
-
-      const result = {
-        documentId: documentId,
-        action: 'save',
-        success: true,
-        searchProfile: profileId,
-        took: apiMetadata.took,
-
-        // File information
-        filename: actualFilename,
-        localFilename: localFilename,
-        localPath: localPath,
-        size: contentBuffer.length,
-        sizeFormatted: this._formatFileSize(contentBuffer.length),
-        savedAt: new Date().toISOString(),
-
-        // Document information from API
-        title: doc.title,
-        documentType: doc.documentType || doc.type,
-        mimeType: doc.mimeType,
-        language: doc.language,
-        author: doc.author,
-
-        // Content metadata
-        contentLength: content.length,
-        hasContent: content.length > 0,
-
-        // API metadata
-        temporaryFile: true,
-        note: 'Document content saved as text file. Real iFinder API does not provide original file downloads.'
-      };
-
-      // Optionally save metadata file
-      const metadataFilename = `${timestamp}_${documentId}_metadata.json`;
-      const metadataPath = path.join(config.downloadDir, metadataFilename);
-
-      const metadata = {
-        documentId: doc.id || documentId,
-        title: doc.title,
-        documentType: doc.documentType,
-        language: doc.language,
-        author: doc.author,
-        size: doc.size,
-        retrievedAt: new Date().toISOString(),
-        searchProfile: profileId,
-        apiMetadata: apiMetadata
-      };
-
-      fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
-
-      result.metadataFile = {
-        filename: metadataFilename,
-        localPath: metadataPath
-      };
-
-      logger.info('Successfully saved document content', {
-        component: 'IFinderService',
-        documentId,
-        sizeFormatted: result.sizeFormatted
-      });
-      return result;
-    } catch (error) {
-      logger.error('Download error', { component: 'IFinderService', error });
-      this._handleError(error);
-    }
-  }
-
-  /**
-   * Ensure download directory exists
-   * @param {string} downloadDir - Directory path
-   */
-  _ensureDownloadDirectory(downloadDir) {
-    if (!fs.existsSync(downloadDir)) {
-      // Private to the server user: downloaded documents can be confidential and the
-      // default location sits in the shared temp directory.
-      fs.mkdirSync(downloadDir, { recursive: true, mode: 0o700 });
-    }
-  }
-
-  /**
    * Format content length in human readable format
    * @param {number} length - Content length in characters
    * @returns {string} Formatted content length
@@ -1484,9 +1354,9 @@ class IFinderService {
     const baseUrl = config.baseUrl.replace(/\/+$/, '');
     const authHeader = await iFinderTokenProvider.getAuthorizationHeader(user);
 
-    // Validate documentId against the central safe ID allowlist to prevent
-    // query injection into the sSearchTerm below.
-    if (!isValidId(documentId)) {
+    // The one iFinder id rule keeps the id inside the quoted phrase of the
+    // sSearchTerm below (no `"`, `\`, `(`, `)`, `|`, whitespace, control characters).
+    if (!isIFinderDocumentId(documentId)) {
       throw new Error('Invalid document ID format');
     }
 
@@ -1498,7 +1368,10 @@ class IFinderService {
         limit: '1'
       });
 
-    logger.info('Searching for document link', { component: 'IFinderService', documentId });
+    logger.info('Searching for document link', {
+      component: 'IFinderService',
+      operation: 'document_link'
+    });
 
     const response = await throttledFetch('iFinderDocLink', searchUrl, {
       method: 'GET',
@@ -1507,8 +1380,8 @@ class IFinderService {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`iFinder search failed: ${response.status} ${errorText}`);
+      await discardBody(response);
+      throw upstreamError('iFinder document link search', response.status);
     }
 
     const data = await response.json();
@@ -1530,13 +1403,16 @@ class IFinderService {
       const linkTypes = links.map(l => l.type).join(', ');
       logger.warn('No ACCESS link found for document', {
         component: 'IFinderService',
-        documentId,
+        operation: 'document_link',
         availableLinkTypes: linkTypes
       });
       throw new Error(`No download link found for document: ${documentId}`);
     }
 
-    logger.info('Resolved download link for document', { component: 'IFinderService', documentId });
+    logger.info('Resolved download link for document', {
+      component: 'IFinderService',
+      operation: 'document_link'
+    });
     return accessLink.url;
   }
 
@@ -1545,19 +1421,19 @@ class IFinderService {
    * @param {Error} error - The error to handle
    */
   _handleError(error) {
-    if (error.message.includes('JWT') || error.message.includes('authentication')) {
-      throw new Error('iFinder authentication failed. Please check JWT configuration.');
+    const message = String(error?.message || '');
+    let rethrown;
+    if (message.includes('JWT') || message.includes('authentication')) {
+      rethrown = new Error('iFinder authentication failed. Please check JWT configuration.');
+    } else if (message.includes('timeout')) {
+      rethrown = new Error('iFinder request timed out. Please try again.');
+    } else {
+      rethrown = new Error(`iFinder operation failed: ${message}`);
     }
-
-    if (error.message.includes('timeout')) {
-      throw new Error('iFinder request timed out. Please try again.');
-    }
-
-    if (error.message.includes('ENOSPC')) {
-      throw new Error('Insufficient disk space for saving document.');
-    }
-
-    throw new Error(`iFinder operation failed: ${error.message}`);
+    // The HTTP status iFinder answered with stays on the error, so a caller
+    // tells a refusal (4xx) from an iFinder failure (5xx) by status, not by text.
+    if (Number.isInteger(error?.status)) rethrown.status = error.status;
+    throw rethrown;
   }
 }
 

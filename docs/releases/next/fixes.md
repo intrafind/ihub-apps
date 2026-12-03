@@ -171,6 +171,25 @@ made their default in iFinder. It now reads the default iFinder marks (`isDefaul
 iFinder marks none that way, the earlier marker still counts, and otherwise the first profile stays
 the default.
 
+## iFinder: Search Terms, Document IDs and E-mail Addresses Stay Out of the Server Log
+
+The server log held what users searched for in iFinder: every search at `info` level, the full
+answer of iFinder when a search failed (which repeats the search terms), the user's e-mail as the
+subject of the iFinder token, and the id of every document read. The log now holds the operation,
+the profile, the length of the search terms, the HTTP status and the user id instead.
+
+- No search terms, iFinder error answer, token subject or document id in any log entry at any
+  level; no search terms or e-mail in the progress shown during a chat, in error messages or in
+  audit summaries. iFinder items in a project are audited by their kind ("iFinder search",
+  "iFinder document"), not by their name, terms or id.
+- Outgoing requests of every integration are logged with their host only, never the path or query
+  string of the URL (where search terms and document ids can appear). A request that fails before
+  an answer reads "request to <host> failed, reason: <code>". Proxy and certificate handling are
+  unchanged.
+- A failed request is logged with its route pattern, not its path, so ids in the path stay out.
+- Authentication debug logging no longer writes names or e-mail addresses (they read
+  `[REDACTED]`) or the query string of a URL, unless raw data logging is switched on as well.
+
 ## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
 
 Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut

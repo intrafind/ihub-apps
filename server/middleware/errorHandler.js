@@ -17,6 +17,23 @@ const RFC_ERROR_PATH = /(^|\/)(api\/oauth|\.well-known)(\/|$)/;
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
  */
+/**
+ * The path a log line names a request by: the pattern of the route that
+ * matched (`/api/integrations/:integration/files/:id/content`), not the
+ * concrete path, which can carry a document id or another value of the
+ * request (plan 4.8). A request no route matched (a 404 of the router) is
+ * named by its path.
+ *
+ * @param {import('express').Request} req
+ * @returns {string}
+ */
+export function logPathOf(req) {
+  const pattern = req.route?.path;
+  if (pattern === undefined || pattern === null) return req.path;
+  const text = Array.isArray(pattern) ? pattern.map(String).join('|') : String(pattern);
+  return `${req.baseUrl || ''}${text}`;
+}
+
 export default function errorHandler(error, req, res, next) {
   // The response has started: all that is left is Express's own handling,
   // which closes the connection.
@@ -30,7 +47,7 @@ export default function errorHandler(error, req, res, next) {
     logger.error('Request failed', {
       component: 'ErrorHandler',
       method: req.method,
-      path: req.path,
+      path: logPathOf(req),
       status,
       error
     });
@@ -38,7 +55,7 @@ export default function errorHandler(error, req, res, next) {
     logger.debug('Request rejected', {
       component: 'ErrorHandler',
       method: req.method,
-      path: req.path,
+      path: logPathOf(req),
       status,
       code: body.code ?? body.error
     });

@@ -1,0 +1,194 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The small pieces of the S1a log privacy (plan 4.8, control C4, security
+ * review #12 and #15), each checked on its own; the end-to-end sweep is
+ * `ifinder-privacy-sweep.test.js`.
+ *
+ *   - `auditItemName` never names an iFinder document by its id or title;
+ *   - the error middleware names a request by its route pattern;
+ *   - `authDebugService` writes no clear-text name or e-mail and no query string;
+ *   - `iFinderService` has no `download()` that hands out an authorization
+ *     header, and its `_handleError` keeps the status iFinder answered with.
+ */
+import { jest } from '@jest/globals';
+
+const DOC = 'zq-units-doc-61f3';
+const EMAIL = 'zq-units-mail@example.com';
+const NAME = 'Zq Units Person';
+const TERMS = 'zq-units-terms';
+
+const records = [];
+const record =
+  level =>
+  (...args) =>
+    records.push({ level, args });
+jest.unstable_mockModule('../utils/logger.js', () => ({
+  default: Object.fromEntries(
+    ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly', 'log'].map(level => [
+      level,
+      record(level)
+    ])
+  )
+}));
+
+const { default: configCache } = await import('../configCache.js');
+const { auditItemName } = await import('../services/projects/projectAudit.js');
+await import('../services/projects/kinds/linkKinds.js');
+const { default: errorHandler, logPathOf } = await import('../middleware/errorHandler.js');
+const { default: authDebugService } = await import('../utils/authDebugService.js');
+const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
+const { ServiceError } = await import('../utils/ServiceError.js');
+
+const logged = () => JSON.stringify(records);
+
+beforeEach(() => {
+  records.length = 0;
+});
+
+describe('Given an iFinder document item, when an audit summary names it, then neither its id nor its title appears', () => {
+  test('an unnamed document (named after its id) is called by its kind', () => {
+    expect(
+      auditItemName({ kind: 'ifinder-document', name: DOC, ref: { documentId: DOC } }, 'itm_1')
+    ).toBe('iFinder document');
+  });
+
+  test('a document named after its title is called by its kind too', () => {
+    expect(
+      auditItemName({
+        kind: 'ifinder-document',
+        name: 'Abmahnung Müller',
+        ref: { documentId: DOC }
+      })
+    ).toBe('iFinder document');
+  });
+
+  test('an item of another kind whose name is its document id is called by its kind', () => {
+    expect(auditItemName({ kind: 'page', name: DOC, ref: { documentId: DOC } })).toBe('iHub page');
+  });
+
+  test('other items keep their name, and the fallback is used without one', () => {
+    expect(auditItemName({ kind: 'upload', name: 'report.pdf' })).toBe('report.pdf');
+    expect(auditItemName({ kind: 'upload' }, 'itm_2')).toBe('itm_2');
+  });
+});
+
+describe('Given a request that matched a route fails, when the error middleware logs it, then it names the route pattern, not the path', () => {
+  function respond() {
+    const res = {
+      headersSent: false,
+      statusCode: 200,
+      setHeader: () => {},
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      }
+    };
+    return res;
+  }
+
+  test('a 500 of a matched route logs the pattern', () => {
+    const req = {
+      method: 'GET',
+      path: `/api/integrations/ifinder/files/${DOC}/content`,
+      baseUrl: '/api/integrations',
+      route: { path: ['/:integration/files/:id/content', '/:integration/files/:id/content/:f'] }
+    };
+    const res = respond();
+    errorHandler(new Error('boom'), req, res, () => {});
+    expect(res.statusCode).toBe(500);
+    expect(logged()).not.toContain(DOC);
+    expect(records[0].args[1].path).toBe(
+      '/api/integrations/:integration/files/:id/content|/:integration/files/:id/content/:f'
+    );
+  });
+
+  test('a 4xx of a matched route logs the pattern too', () => {
+    const req = {
+      method: 'GET',
+      path: `/api/projects/p1/items/${DOC}`,
+      baseUrl: '',
+      route: { path: '/api/projects/:projectId/items/:itemId' }
+    };
+    errorHandler(new ServiceError('NOT_FOUND', 'gone'), req, respond(), () => {});
+    expect(logged()).not.toContain(DOC);
+    expect(records[0].args[1].path).toBe('/api/projects/:projectId/items/:itemId');
+  });
+
+  test('a request no route matched is named by its path', () => {
+    expect(logPathOf({ path: '/api/nothing' })).toBe('/api/nothing');
+  });
+});
+
+describe('Given auth debug logging is on, when a provider logs a user, then the line holds no clear-text name, e-mail or query string', () => {
+  function enableAuthDebug(extra = {}) {
+    configCache.setCacheEntry('config/platform.json', {
+      auth: { debug: { enabled: true, ...extra } }
+    });
+  }
+  afterEach(() => configCache.setCacheEntry('config/platform.json', {}));
+
+  test('names, e-mail addresses and the query string are left out; the user id stays', () => {
+    enableAuthDebug();
+    authDebugService.log('oidc', 'info', 'user_fields_extracted', {
+      userId: 'user-1',
+      email: EMAIL,
+      userEmail: EMAIL,
+      name: NAME,
+      userName: NAME,
+      preferred_username: EMAIL,
+      url: `/api/projects/pickers/ifinder/search?q=${TERMS}`,
+      hasEmail: true
+    });
+    expect(records).toHaveLength(1);
+    const text = logged();
+    for (const sentinel of [EMAIL, NAME, TERMS]) expect(text).not.toContain(sentinel);
+    const entry = records[0].args[1];
+    expect(entry.userId).toBe('user-1');
+    expect(entry.hasEmail).toBe(true);
+    expect(entry.url).toBe('/api/projects/pickers/ifinder/search');
+  });
+
+  test('the authentication middleware line of a signed-in user carries no name', async () => {
+    enableAuthDebug();
+    const { authRequired } = await import('../middleware/authRequired.js');
+    authRequired(
+      {
+        url: `/api/x?q=${TERMS}`,
+        method: 'GET',
+        headers: {},
+        user: { id: 'user-1', name: NAME, email: EMAIL, groups: ['users'] }
+      },
+      {},
+      () => {}
+    );
+    expect(records.length).toBeGreaterThan(0);
+    for (const sentinel of [EMAIL, NAME, TERMS]) expect(logged()).not.toContain(sentinel);
+  });
+});
+
+describe('iFinderService', () => {
+  test('has no download() that returns an authorization header (security review #12)', () => {
+    expect(iFinderService.download).toBeUndefined();
+  });
+
+  test('_handleError keeps the status iFinder answered with', () => {
+    const upstream = Object.assign(new Error('iFinder content fetch failed with status 502'), {
+      status: 502
+    });
+    expect(() => iFinderService._handleError(upstream)).toThrow(
+      expect.objectContaining({ status: 502 })
+    );
+    const refused = Object.assign(new Error('iFinder search failed with status 403'), {
+      status: 403
+    });
+    expect(() => iFinderService._handleError(refused)).toThrow(
+      expect.objectContaining({ status: 403 })
+    );
+  });
+});
