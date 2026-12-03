@@ -40,6 +40,7 @@ jest.unstable_mockModule('../services/integrations/iFinderTokenProvider.js', () 
 }));
 
 const { default: configCache } = await import('../configCache.js');
+const { resolveGroupInheritance } = await import('../utils/authorization.js');
 const { installationsFor } = await import('./helpers/installedIFinder.js');
 const { isIFinderDocumentId, IFINDER_DOCUMENT_ID_MAX_LENGTH } =
   await import('../utils/ifinderDocumentId.js');
@@ -49,7 +50,13 @@ const { ifinderDocumentKind } = await import('../services/projects/kinds/linkKin
 const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 
-const USER = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['users'] };
+/**
+ * The group that grants iFinder. The files connector checks the grant before
+ * the id, so the test sets it up itself instead of relying on whatever
+ * `groups.json` the local `contents/` folder holds (CI starts with none).
+ */
+const IFINDER_GROUP = 'ifinder-readers';
+const USER = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: [IFINDER_GROUP] };
 const CHAT = 'chat-1';
 
 /** Ids that must never reach iFinder. */
@@ -86,6 +93,21 @@ const REAL = [
 ];
 
 beforeAll(() => {
+  const groups = configCache.getGroups();
+  const current = groups?.data?.groups || groups?.groups || {};
+  configCache.setCacheEntry(
+    'config/groups.json',
+    resolveGroupInheritance({
+      groups: {
+        ...current,
+        [IFINDER_GROUP]: {
+          id: IFINDER_GROUP,
+          name: 'iFinder readers',
+          permissions: { integrations: ['ifinder'] }
+        }
+      }
+    })
+  );
   configCache.setCacheEntry(
     'config/integrations.json',
     installationsFor({
