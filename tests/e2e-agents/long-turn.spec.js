@@ -140,11 +140,22 @@ async function expectUndisturbedTurn(page, turn, { marker, answer, abortedBefore
   const asked = await stub.requests(marker);
   expect(asked.filter(body => body.stream === true)).toHaveLength(1);
 
-  // What the server kept is the whole answer, without an error.
-  const stored = await page.request.get(`/api/chats/${turn.chatId()}`);
-  expect(stored.status(), await stored.text()).toBe(200);
-  const messages = (await stored.json()).messages;
-  expect(messages.map(message => message.role)).toEqual(['user', 'assistant']);
+  // What the server kept is the whole answer, without an error. The server ends
+  // the run before it stores the answer (ChatService, "The ledger's terminal
+  // frame first"), so the page can be done a moment before the chat holds the
+  // answer: read the chat until it does, not once.
+  let messages = [];
+  await expect
+    .poll(
+      async () => {
+        const stored = await page.request.get(`/api/chats/${turn.chatId()}`);
+        if (stored.status() !== 200) return `HTTP ${stored.status()}: ${await stored.text()}`;
+        messages = (await stored.json()).messages;
+        return messages.map(message => message.role);
+      },
+      { message: 'the roles of the stored messages', timeout: 10_000 }
+    )
+    .toEqual(['user', 'assistant']);
   expect(messages[1].content).toBe(answer);
   expect(messages[1].error ?? null).toBeNull();
 }
