@@ -398,14 +398,31 @@ class IFinderSearchProfiles {
      */
     this.generation = 0;
     this.fetch = throttledFetch;
+    /** @type {Set<() => void>} what else is dropped with the lists ({@link IFinderSearchProfiles#onReset}) */
+    this.resetListeners = new Set();
   }
 
-  /** Drop every cached list and refusal. Called from the config reload hooks. */
+  /**
+   * Drop every cached list and refusal, and whatever registered with
+   * {@link IFinderSearchProfiles#onReset}. Called from the config reload hooks.
+   */
   reset() {
     this.generation += 1;
     this.cache.clear();
     this.inFlight.clear();
     this.failures.clear();
+    for (const listener of this.resetListeners) listener();
+  }
+
+  /**
+   * Drop another cache of the iFinder installation whenever the profile lists
+   * are dropped, so it follows the same config reload path (the browser's
+   * field catalog).
+   *
+   * @param {() => void} listener
+   */
+  onReset(listener) {
+    this.resetListeners.add(listener);
   }
 
   /**

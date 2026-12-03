@@ -33,6 +33,7 @@ import {
 } from '../services/integrations/ifinder/profileConfig.js';
 import { IFinderError } from '../services/integrations/ifinder/IFinderError.js';
 import { initializeMetrics } from '../telemetry/metrics.js';
+import logger from '../utils/logger.js';
 import en from '../../shared/i18n/en.json' with { type: 'json' };
 import de from '../../shared/i18n/de.json' with { type: 'json' };
 
@@ -462,5 +463,118 @@ describe('getProfileConfig: where the facets come from', () => {
     expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
     expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
     expect(fieldReads).toBe(3);
+  });
+
+  test('Given iFinder refused the user the configuration (listing hint forbidden), when a profile is read, then the field catalog is not asked for at all', async () => {
+    const listing = { source: 'configured-default', hint: 'forbidden', scopes: [] };
+    const body = await getProfileConfig({ user: USER, profile: PROFILE, listing, lang: 'en' });
+    expect(body.fallbackReason).toBe('forbidden');
+    expect(body.facets.map(facet => facet.id)).toEqual([...FALLBACK_FACET_IDS]);
+    expect(fieldReads).toBe(0);
+  });
+
+  describe('one shared catalog read per base URL', () => {
+    let pending;
+    let signals;
+
+    beforeEach(() => {
+      signals = [];
+      iFinderService.getFields = ({ signal }) => {
+        fieldReads += 1;
+        signals.push(signal);
+        return new Promise((resolve, reject) => {
+          pending = resolve;
+          signal.addEventListener('abort', () =>
+            reject(new IFinderError('aborted', { kind: 'aborted' }))
+          );
+        });
+      };
+    });
+
+    const CATALOG = { totalFields: 1, aggregatable: ['creators.keyword'], sortable: [] };
+
+    test('Given two concurrent callers, when the catalog is read, then iFinder is asked once and both get the answer', async () => {
+      const first = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      const second = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      pending(CATALOG);
+      const [a, b] = await Promise.all([first, second]);
+      expect(fieldReads).toBe(1);
+      expect([...a.aggregatable]).toEqual(['creators.keyword']);
+      expect(b).toBe(a);
+    });
+
+    test('Given two callers waiting, when one goes away, then it stops waiting and the shared read runs on for the other', async () => {
+      const leaving = new AbortController();
+      const first = getFieldCatalog({
+        user: USER,
+        baseUrl: 'http://ifinder.test',
+        signal: leaving.signal
+      });
+      const second = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      leaving.abort();
+      await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+      expect(signals[0].aborted).toBe(false);
+      pending(CATALOG);
+      expect([...(await second).aggregatable]).toEqual(['creators.keyword']);
+      expect(fieldReads).toBe(1);
+    });
+
+    test('Given one caller waiting, when it goes away, then the shared read is hung up and the next caller asks again', async () => {
+      const leaving = new AbortController();
+      const first = getFieldCatalog({
+        user: USER,
+        baseUrl: 'http://ifinder.test',
+        signal: leaving.signal
+      });
+      leaving.abort();
+      await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+      expect(signals[0].aborted).toBe(true);
+
+      const next = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      pending(CATALOG);
+      expect(await next).not.toBeNull();
+      expect(fieldReads).toBe(2);
+    });
+
+    test('Given a cached catalog, when the profile lists are reset (config reload), then the catalog is dropped too and read again', async () => {
+      const first = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      pending(CATALOG);
+      await first;
+      iFinderSearchProfiles.reset();
+      const again = getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' });
+      pending(CATALOG);
+      await again;
+      expect(fieldReads).toBe(2);
+    });
+  });
+
+  test('Given iFinder answers the field catalog with 500, when it is read, then the failure is logged once, at warn, by its facts, and never at error', async () => {
+    const records = [];
+    const original = { warn: logger.warn, error: logger.error };
+    logger.warn = (...args) => records.push(['warn', ...args]);
+    logger.error = (...args) => records.push(['error', ...args]);
+    const mocked = {
+      _apiRequest: iFinderService._apiRequest,
+      getFields: iFinderService.getFields,
+      getConfig: iFinderService.getConfig
+    };
+    // The real getFields, over an _apiRequest that fails as a refused request does.
+    iFinderService.getFields = saved.getFields;
+    iFinderService.getConfig = () => ({
+      baseUrl: 'http://ifinder.test',
+      endpoints: { fields: '/fields/{schemaType}' }
+    });
+    iFinderService._apiRequest = async ({ logFailures = true }) => {
+      if (logFailures) logger.error('iFinder API request failed', { status: 500 });
+      throw new IFinderError('iFinder answered 500', { kind: 'http', status: 500 });
+    };
+    try {
+      expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
+    } finally {
+      Object.assign(iFinderService, mocked);
+      Object.assign(logger, original);
+    }
+    expect(records.map(([level]) => level)).toEqual(['warn']);
+    expect(records[0][2]).toMatchObject({ component: 'IFinderBrowser', status: 500, kind: 'http' });
   });
 });

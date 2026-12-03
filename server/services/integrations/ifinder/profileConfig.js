@@ -44,7 +44,9 @@
 import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
 import iFinderService from '../iFinderService.js';
 import configCache from '../../../configCache.js';
-import { IFinderError } from './IFinderError.js';
+import { IFinderError, fromFailure } from './IFinderError.js';
+import { untilAborted } from '../../../utils/requestSignal.js';
+import logger from '../../../utils/logger.js';
 import { recordIFinderProfileConfigFallback } from '../../../telemetry/metrics.js';
 import { withRetrievalSpan } from '../../../telemetry/traces.js';
 import { sanitizeLanguageCode } from '../../../utils/pathSecurity.js';
@@ -239,9 +241,91 @@ export function sortOptions(catalog, locale) {
 /** @type {Map<string, {value: {aggregatable: Set<string>, sortable: Set<string>}, expiresAt: number}>} */
 const fieldCatalogs = new Map();
 
-/** Forget every cached field catalog (tests, config reload). */
+/**
+ * The catalog reads in flight, one per base URL, with how many callers wait
+ * for each.
+ *
+ * @type {Map<string, {promise: Promise<Object|null>, controller: AbortController,
+ *   waiters: number, settled: boolean}>}
+ */
+const catalogReads = new Map();
+
+/**
+ * Counts the resets. A read writes its answer only while the count is the one
+ * it started under, so a read in flight across a config reload does not write
+ * a catalog of the old installation into the new state.
+ */
+let catalogGeneration = 0;
+
+/**
+ * Forget every cached field catalog and read in flight. Runs whenever the
+ * cached profile lists are dropped (`iFinderSearchProfiles.reset()`, which the
+ * config reload hooks call), and in tests.
+ */
 export function resetFieldCatalog() {
+  catalogGeneration += 1;
   fieldCatalogs.clear();
+  catalogReads.clear();
+}
+
+iFinderSearchProfiles.onReset(resetFieldCatalog);
+
+/**
+ * Start the one shared read of a base URL's catalog, inside a retrieval span
+ * (`ihub.retrieval.operation=fields`). It runs under its own signal, never a
+ * caller's: {@link getFieldCatalog} aborts it only when the last caller
+ * waiting for it has gone.
+ *
+ * Its promise never rejects: a failure is logged here once, at warn, by its
+ * facts only, and answered as null; an abort is not logged.
+ *
+ * @private
+ */
+function startCatalogRead({ user, baseUrl }) {
+  const generation = catalogGeneration;
+  const controller = new AbortController();
+  const read = { controller, waiters: 0, settled: false };
+  read.promise = withRetrievalSpan(
+    'ifinder',
+    () =>
+      iFinderService.getFields({
+        user,
+        // Only checked for presence: with `progress: false` nothing is reported to it.
+        chatId: 'ifinder-browser',
+        progress: false,
+        signal: controller.signal,
+        logFailures: false
+      }),
+    result => result?.totalFields,
+    { operation: 'fields' }
+  )
+    .then(fields => {
+      const value = {
+        aggregatable: new Set(fields?.aggregatable || []),
+        sortable: new Set(fields?.sortable || [])
+      };
+      if (generation === catalogGeneration) {
+        fieldCatalogs.set(baseUrl, { value, expiresAt: Date.now() + FIELD_CATALOG_TTL_MS });
+      }
+      return value;
+    })
+    .catch(error => {
+      if (!controller.signal.aborted) {
+        logger.warn('iFinder field catalog could not be read; the fallback facets are not cut', {
+          component: 'IFinderBrowser',
+          ...(Number.isInteger(error?.status) ? { status: error.status } : {}),
+          ...(typeof error?.kind === 'string' ? { kind: error.kind } : {}),
+          errorType: typeof error?.name === 'string' ? error.name : 'Error'
+        });
+      }
+      return null;
+    })
+    .finally(() => {
+      read.settled = true;
+      if (catalogReads.get(baseUrl) === read) catalogReads.delete(baseUrl);
+    });
+  catalogReads.set(baseUrl, read);
+  return read;
 }
 
 /**
@@ -249,10 +333,17 @@ export function resetFieldCatalog() {
  * aggregates and sorts on. Cached per base URL for {@link FIELD_CATALOG_TTL_MS};
  * only answers are cached.
  *
+ * Concurrent callers of one base URL share one read (single flight). Each
+ * waits for it under its own `signal`, so a caller that goes away stops
+ * waiting without failing the others; when the last one has gone, the read
+ * is aborted, since nobody would use its answer. Unlike the profile list
+ * (`iFinderSearchProfiles`, which runs on for the next caller), a catalog
+ * nobody waits for is not worth the request.
+ *
  * @param {Object} params
  * @param {Object} params.user - the catalog is read as the user (the iFinder JWT)
  * @param {string} params.baseUrl
- * @param {AbortSignal} [params.signal]
+ * @param {AbortSignal} [params.signal] - this caller's signal; it ends this caller's wait
  * @returns {Promise<{aggregatable: Set<string>, sortable: Set<string>}|null>} null when
  *   iFinder could not tell (the caller then assumes nothing is missing)
  * @throws {IFinderError} only when `signal` fired: a caller that went away gets no answer
@@ -260,29 +351,22 @@ export function resetFieldCatalog() {
 export async function getFieldCatalog({ user, baseUrl, signal }) {
   const cached = fieldCatalogs.get(baseUrl);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
+  // A caller that has gone already starts no read nobody waits for.
+  if (signal?.aborted) throw fromFailure('fields', signal.reason, signal);
+
+  const read = catalogReads.get(baseUrl) || startCatalogRead({ user, baseUrl });
+  read.waiters += 1;
   try {
-    const fields = await withRetrievalSpan(
-      'ifinder',
-      () =>
-        iFinderService.getFields({
-          user,
-          // Only checked for presence: with `progress: false` nothing is reported to it.
-          chatId: 'ifinder-browser',
-          progress: false,
-          signal
-        }),
-      result => result?.totalFields,
-      { operation: 'fields' }
+    return await untilAborted(read.promise, signal, fired =>
+      fromFailure('fields', fired.reason, fired)
     );
-    const value = {
-      aggregatable: new Set(fields?.aggregatable || []),
-      sortable: new Set(fields?.sortable || [])
-    };
-    fieldCatalogs.set(baseUrl, { value, expiresAt: Date.now() + FIELD_CATALOG_TTL_MS });
-    return value;
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return null;
+  } finally {
+    read.waiters -= 1;
+    if (read.waiters === 0 && !read.settled) {
+      // The last caller has gone: hang up, and let the next caller start afresh.
+      if (catalogReads.get(baseUrl) === read) catalogReads.delete(baseUrl);
+      read.controller.abort();
+    }
   }
 }
 
@@ -365,7 +449,12 @@ export async function getProfileConfig({ user, profile, listing, lang, signal, t
   const labels = { language, locale, translations: read.configuration?.translations };
   const built = read.reason ? read : facetsFromConfig(read.facetConfig, labels);
 
-  const catalog = await getFieldCatalog({ user, baseUrl: cfg.baseUrl, signal });
+  // iFinder refused this user its configuration: it would refuse the catalog
+  // too, so it is not asked (control C12).
+  const catalog =
+    listing.hint === 'forbidden'
+      ? null
+      : await getFieldCatalog({ user, baseUrl: cfg.baseUrl, signal });
   if (built.reason) recordIFinderProfileConfigFallback(built.reason);
   return {
     id: profile.id,

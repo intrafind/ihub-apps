@@ -856,9 +856,19 @@ class IFinderService {
    * @param {string} [params.method] HTTP method, default GET.
    * @param {Object} [params.body]   JSON body for POST.
    * @param {AbortSignal} [params.signal]
+   * @param {boolean} [params.logFailures=true] - Log a refused request; false
+   *   when the caller logs the failure itself, once.
    * @returns {Promise<Object>} Parsed JSON response
    */
-  async _apiRequest({ path, user, label = 'iFinderApi', method = 'GET', body, signal }) {
+  async _apiRequest({
+    path,
+    user,
+    label = 'iFinderApi',
+    method = 'GET',
+    body,
+    signal,
+    logFailures = true
+  }) {
     const cfg = this.getConfig();
     const url = `${cfg.baseUrl.replace(/\/+$/, '')}${path}`;
     const authHeader = await iFinderTokenProvider.getAuthorizationHeader(user);
@@ -876,11 +886,13 @@ class IFinderService {
 
     if (!response.ok) {
       await discardBody(response);
-      logger.error('iFinder API request failed', {
-        component: 'IFinderService',
-        label,
-        status: response.status
-      });
+      if (logFailures) {
+        logger.error('iFinder API request failed', {
+          component: 'IFinderService',
+          label,
+          status: response.status
+        });
+      }
       throw fromResponse(label, response, label);
     }
 
@@ -912,6 +924,8 @@ class IFinderService {
    * @param {AbortSignal} [params.signal]
    * @param {boolean} [params.progress=true] - Emit the `ifinder_fields` progress event. An
    *   interactive call (the project browser) has no run to report to: `false` emits nothing.
+   * @param {boolean} [params.logFailures=true] - Log a failure here; false when
+   *   the caller logs it itself, once (the project browser's field catalog).
    * @returns {Promise<Object>} { schemaType, totalFields, fields, filterable, aggregatable, sortable, fullTextSearchable }
    */
   async getFields({
@@ -920,7 +934,8 @@ class IFinderService {
     schemaType = 'document',
     filterPrefix,
     signal,
-    progress = true
+    progress = true,
+    logFailures = true
   }) {
     this.validateCommon(user, chatId);
 
@@ -938,7 +953,13 @@ class IFinderService {
     try {
       const cfg = this.getConfig();
       const path = cfg.endpoints.fields.replace('{schemaType}', encodeURIComponent(schemaType));
-      const data = await this._apiRequest({ path, user, label: 'iFinderFields', signal });
+      const data = await this._apiRequest({
+        path,
+        user,
+        label: 'iFinderFields',
+        signal,
+        logFailures
+      });
 
       const raw = data && typeof data === 'object' ? data : {};
       const prefix = typeof filterPrefix === 'string' && filterPrefix ? filterPrefix : null;
@@ -985,7 +1006,7 @@ class IFinderService {
       return result;
     } catch (error) {
       // By its facts only, and a caller that went away is not an error (plan 4.4).
-      logFailure('Field catalog error', 'fields', error);
+      if (logFailures) logFailure('Field catalog error', 'fields', error);
       this._handleError(error);
     }
   }
