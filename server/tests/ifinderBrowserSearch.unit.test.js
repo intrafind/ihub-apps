@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The pure parts of the browser's document search (E3, slice S3b): the page
+ * cursor (`searchCursor.js`) and the hit view (`hitView.js` `toHitView`,
+ * `fileTypeOf`). The route test (`ifinderBrowserRoutes.search.test.js`)
+ * checks them end to end; these pin the edges.
+ */
+import {
+  MAX_SEARCH_OFFSET,
+  decodeCursor,
+  encodeCursor,
+  searchHash
+} from '../services/integrations/ifinder/searchCursor.js';
+import { FILE_TYPES, fileTypeOf, toHitView } from '../services/integrations/ifinder/hitView.js';
+
+const SEARCH = {
+  profileId: 'contracts',
+  q: 'rahmenvertrag',
+  filters: [{ facet: 'sourceName.keyword', values: ['SharePoint Einkauf'] }],
+  sort: 'relevance',
+  userId: 'user-ada'
+};
+const HASH = searchHash(SEARCH);
+const raw = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+describe('searchCursor', () => {
+  test('Given a cursor of a search, when it comes back with the same search, then its offset is read', () => {
+    expect(HASH).toMatch(/^[0-9a-f]{32}$/);
+    const cursor = encodeCursor(20, HASH);
+    expect(JSON.parse(Buffer.from(cursor, 'base64url').toString())).toEqual({
+      v: 1,
+      o: 20,
+      h: HASH
+    });
+    expect(decodeCursor(cursor, HASH)).toBe(20);
+    expect(cursor.length).toBeLessThanOrEqual(120);
+  });
+
+  test('Given the same search with its members in another order, then the hash is the same', () => {
+    const reordered = {
+      userId: 'user-ada',
+      sort: 'relevance',
+      filters: [{ values: ['SharePoint Einkauf'], facet: 'sourceName.keyword' }],
+      q: 'rahmenvertrag',
+      profileId: 'contracts'
+    };
+    expect(searchHash(reordered)).toBe(HASH);
+  });
+
+  test.each([
+    ['another profile', { profileId: 'offers' }],
+    ['another query', { q: 'angebot' }],
+    ['other filters', { filters: [] }],
+    ['another filter value', { filters: [{ facet: 'sourceName.keyword', values: ['X'] }] }],
+    ['an excluding filter', { filters: [{ ...SEARCH.filters[0], exclude: true }] }],
+    ['another sort', { sort: '-modificationDate' }],
+    ['another user', { userId: 'user-rita' }]
+  ])('Given %s, then the hash differs and the cursor is refused', (_label, change) => {
+    const other = searchHash({ ...SEARCH, ...change });
+    expect(other).not.toBe(HASH);
+    expect(() => decodeCursor(encodeCursor(20, HASH), other)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CURSOR' })
+    );
+  });
+
+  test.each([
+    ['not base64url', 'a+b/c='],
+    ['not JSON', Buffer.from('not json').toString('base64url')],
+    ['a list', raw([1, 20, HASH])],
+    ['null', raw(null)],
+    ['another version', raw({ v: 2, o: 20, h: HASH })],
+    ['offset 0', raw({ v: 1, o: 0, h: HASH })],
+    ['a negative offset', raw({ v: 1, o: -20, h: HASH })],
+    ['offset 1,000', raw({ v: 1, o: MAX_SEARCH_OFFSET, h: HASH })],
+    ['a fractional offset', raw({ v: 1, o: 20.5, h: HASH })],
+    ['an offset as text', raw({ v: 1, o: '20', h: HASH })],
+    ['a short hash', raw({ v: 1, o: 20, h: HASH.slice(0, 16) })],
+    ['no hash', raw({ v: 1, o: 20 })],
+    ['a number', 42],
+    ['empty', '']
+  ])('Given a cursor that is %s, then it is refused with INVALID_CURSOR', (_label, cursor) => {
+    expect(() => decodeCursor(cursor, HASH)).toThrow(
+      expect.objectContaining({ code: 'INVALID_CURSOR', status: 400 })
+    );
+  });
+
+  test('Given the last offset below the ceiling, then it is read', () => {
+    expect(decodeCursor(encodeCursor(MAX_SEARCH_OFFSET - 1, HASH), HASH)).toBe(999);
+  });
+});
+
+describe('fileTypeOf', () => {
+  test.each([
+    ['application/pdf', null, 'pdf'],
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', null, 'word'],
+    ['application/msword', null, 'word'],
+    ['application/vnd.ms-excel.sheet.macroEnabled.12', null, 'excel'],
+    ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, 'excel'],
+    [
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      null,
+      'powerpoint'
+    ],
+    ['message/rfc822', null, 'email'],
+    ['text/html; charset=utf-8', null, 'web'],
+    ['IMAGE/PNG', null, 'image'],
+    ['application/zip', 'Archiv.zip', 'other'],
+    ['application/octet-stream', 'Preisblatt.XLSX', 'excel'],
+    [null, 'Mail.msg', 'email'],
+    [undefined, undefined, 'other'],
+    [42, 'no-extension', 'other']
+  ])('Given %s and %s, then the file type is %s', (mediaType, fileName, expected) => {
+    expect(fileTypeOf(mediaType, fileName)).toBe(expected);
+    expect(FILE_TYPES).toContain(expected);
+  });
+});
+
+describe('toHitView', () => {
+  const hit = {
+    id: 'sp:1',
+    title: 'Rahmenvertrag',
+    filename: 'Rahmenvertrag.pdf',
+    mediaType: 'application/pdf',
+    size: '626424',
+    modificationDate: 1766908800000,
+    creators: ['Mustermann, Erika', 'Mustermann, Erika', '', 7],
+    sourceName: 'SharePoint Einkauf',
+    navigationTree: ['SharePoint', 'SharePoint\u001FEinkauf', 'SharePoint\u001FEinkauf\u001F2025'],
+    deepLink: 'javascript:alert(1)',
+    url: 'https://sharepoint.example.com/a.pdf',
+    score: 9.5,
+    content: 'the whole text',
+    teasers: [{ 'hit.teaser.content': ['Der <em>Rahmenvertrag</em> &amp; mehr'] }]
+  };
+
+  test('Given a mapped hit, then only the members of the hit view are answered', () => {
+    expect(toHitView(hit)).toEqual({
+      documentId: 'sp:1',
+      title: 'Rahmenvertrag',
+      fileName: 'Rahmenvertrag.pdf',
+      mediaType: 'application/pdf',
+      fileType: 'pdf',
+      sizeBytes: 626424,
+      modifiedAt: '2025-12-28T08:00:00.000Z',
+      creators: ['Mustermann, Erika'],
+      source: 'SharePoint Einkauf',
+      path: ['SharePoint', 'Einkauf', '2025'],
+      // The deep link is no http(s) URL: the URL takes its place.
+      deepLink: 'https://sharepoint.example.com/a.pdf',
+      snippets: [
+        [
+          { text: 'Der ', match: false },
+          { text: 'Rahmenvertrag', match: true },
+          { text: ' & mehr', match: false }
+        ]
+      ]
+    });
+  });
+
+  test('Given a hit with no fields but its id, then every member has its empty value', () => {
+    expect(toHitView({ id: 'x' })).toEqual({
+      documentId: 'x',
+      title: '',
+      fileName: null,
+      mediaType: null,
+      fileType: 'other',
+      sizeBytes: null,
+      modifiedAt: null,
+      creators: [],
+      source: null,
+      path: [],
+      deepLink: null,
+      snippets: []
+    });
+  });
+
+  test('Given a hit without navigationTree, then the path is the labels of its source locations', () => {
+    const view = toHitView({ id: 'x', sourceLocations: { label: ['bmg', 'Public'] } });
+    expect(view.path).toEqual(['bmg', 'Public']);
+  });
+
+  test.each([[null], [undefined], ['sp:1'], [{}], [{ id: '' }], [{ id: '   ' }]])(
+    'Given %p, then there is no hit view',
+    value => {
+      expect(toHitView(value)).toBeNull();
+    }
+  );
+});

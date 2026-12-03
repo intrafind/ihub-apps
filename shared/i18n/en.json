@@ -14941,5 +14941,20 @@
       "slash": "/ focuses the search field",
       "toggle": "Single-key shortcuts"
     }
+  },
+  "ifinder": {
+    "facets": {
+      "sourceName": "Source",
+      "application": "File type",
+      "creators": "Author",
+      "languages": "Language",
+      "navigationTree": "Folder",
+      "modificationDate": "Modified"
+    },
+    "sort": {
+      "relevance": "Relevance",
+      "newestFirst": "Newest first",
+      "oldestFirst": "Oldest first"
+    }
   }
 }

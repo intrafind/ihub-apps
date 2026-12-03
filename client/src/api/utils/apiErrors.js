@@ -10,6 +10,7 @@
  */
 
 import i18next from 'i18next';
+import { isCancelledRequest } from './retryPolicy';
 
 /**
  * A text of `shared/i18n` in the language of the UI. This module is no React
@@ -155,6 +156,8 @@ export function enhanceApiError(error) {
   enhancedError.isAccessDenied = error.response?.status === 403;
   enhancedError.isAuthRequired = error.response?.status === 401;
   enhancedError.isTimeout = isTimeoutError(error);
+  // The caller cancelled it (its AbortSignal fired): not an error to show.
+  enhancedError.isCancelled = isCancelledRequest(error);
   enhancedError.requestTooLarge = requestTooLargeBy(error);
   enhancedError.code = error.response?.data?.code; // Extract error code from server response
   return enhancedError;

@@ -1,0 +1,378 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The document search of the iFinder project browser (E3,
+ * `POST /api/integrations/ifinder/documents/_search`; plan 4.2–4.5, 4.7,
+ * backend.md 1.3–1.6, slice S3b). The route runs it through
+ * `runIFinderRequest`, which adds the interactive deadline, the abort on a
+ * closed connection, the error mapping and the metrics.
+ *
+ * What one search does, in this order:
+ *
+ * 1. checks the body (`ifinderSearchBodySchema`, strict) and, against the
+ *    search profile's facets (E2, fallback set included), its filters
+ *    (`resolveSearchFilters`): every issue at once, `400 VALIDATION_FAILED`;
+ * 2. resolves the profile: the one named, or the user's default, and only one
+ *    of the user's own list (`iFinderScopes.listScopes`), else
+ *    `403 INTEGRATION_SCOPE_NOT_ALLOWED`, as E2;
+ * 3. reads the cursor, which must belong to this search of this user, else
+ *    `400 INVALID_CURSOR` (`searchCursor.js`);
+ * 4. with a `projectId`, checks that the caller may use the project
+ *    (`mayUseProject`, as `projectAccessRequired('use')`), else
+ *    `404 NOT_FOUND` for the whole request and no mark at all (control C17);
+ * 5. asks `iFinderService.search` as the user, with the compiled filters
+ *    (never a raw string, `filterCompiler.js`), the sort order and the
+ *    offset; facet counts only on page 1, only for the profile's terms facets
+ *    (at most ten), and not when the request says `facets: false`;
+ * 6. answers the hits as `hitView.toHitView` builds them (text snippets, no
+ *    iFinder HTML, no other field), each marked `inProject` when its document
+ *    is already in the project, matched by document id whatever its profile.
+ *
+ * Paging: `limit` defaults to 20 and is cut to 50; no page reaches past
+ * {@link MAX_SEARCH_OFFSET} hits. The page that ends there has no
+ * `nextCursor` and `truncated: true` when iFinder has more.
+ *
+ * An empty `q` browses the profile: iFinder is asked for `*`, newest first
+ * unless the request names another order.
+ *
+ * Nothing about the search goes on a log line, a span or a metric here: no
+ * query, filter or facet value, profile, document or project id, title or
+ * user. The query reaches iFinder in the body of a POST, never in a URL, and
+ * iFinder's query log is left as `iFinderService.search` sets it (backend.md Q8).
+ *
+ * @module services/integrations/ifinder/browserSearch
+ */
+import iFinderService from '../iFinderService.js';
+import iFinderScopes, { SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } from '../scopes/iFinderScopes.js';
+import { interactiveTimeoutMs } from '../ifinderConfig.js';
+import { getProfileConfig } from './profileConfig.js';
+import { compileSearchFilters, compileSort, resolveSearchFilters } from './filterCompiler.js';
+import { toHitView } from './hitView.js';
+import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
+import { mayUseProject } from '../../projects/projectAccess.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
+import { zodIssueCode } from '../../../utils/errorResponse.js';
+import {
+  IFINDER_DEFAULT_PAGE_SIZE,
+  IFINDER_MAX_PAGE_SIZE,
+  ifinderProfileIdSchema,
+  ifinderSearchBodySchema
+} from '../../../validators/ifinderBrowserSchema.js';
+
+/** Most facets one page carries (plan 4.5). */
+export const MAX_SEARCH_FACETS = 10;
+
+/** Most values of one facet block (plan 4.5: facet sizes at most 1000). */
+export const MAX_FACET_BLOCK_VALUES = 1000;
+
+/** What iFinder is asked for when the user browses without a query. */
+export const BROWSE_QUERY = '*';
+
+/** The order of a search without a query, unless the request names one. */
+export const BROWSE_SORT = '-modificationDate';
+
+/** The order of a search with a query, unless the request names one. */
+export const QUERY_SORT = 'relevance';
+
+/**
+ * The document fields a search asks iFinder for: those `toHitView` reads, and
+ * no other (the service's default list would bring two dozen more).
+ */
+export const BROWSER_RETURN_FIELDS = Object.freeze([
+  'id',
+  'title',
+  'file.name',
+  'file.size',
+  'mediaType',
+  'modificationDate',
+  'creators',
+  'sourceName',
+  'navigationTree',
+  'sourceLocations.label',
+  'accessInfo.deepLink',
+  'url'
+]);
+
+/**
+ * Only checked for presence by `iFinderService` (`validateCommon`); with
+ * `progress: false` no event is emitted under it.
+ */
+const BROWSER_CHAT_ID = 'ifinder-browser';
+
+/** The message of a refused body; the `errors[]` entries say what and where. */
+const INVALID_BODY_MESSAGE = 'The search request is not valid';
+
+/** The message of an unknown or unusable project: the same for both (control C17). */
+const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
+
+/**
+ * The issues of a refused body, in the form `ServiceError` turns into
+ * `errors[]`: the path becomes the pointer, the code is the one the schema
+ * set or Zod's own, the message is iHub's or Zod's, which never repeat a value.
+ *
+ * @param {import('zod').ZodError} error
+ * @returns {Array<{path: Array<string|number>, code: string, message: string}>}
+ */
+function bodyIssues(error) {
+  return error.issues.map(issue => ({
+    path: issue.path,
+    code: zodIssueCode(issue),
+    message: typeof issue.message === 'string' && issue.message ? issue.message : 'Invalid value'
+  }));
+}
+
+/**
+ * The profile a search runs in and its browser configuration: the one named,
+ * or the user's default, and only one of the user's own list, as E2.
+ *
+ * @param {Object} params
+ * @param {Object} params.user
+ * @param {string|undefined} params.requested - The body's `profileId`.
+ * @param {string|undefined} params.lang
+ * @param {AbortSignal} params.signal
+ * @returns {Promise<{profile: {id: string, name: string}, config: Object}>}
+ * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
+ */
+async function resolveProfile({ user, requested, lang, signal }) {
+  const listing = await iFinderScopes.listScopes({ user, app: null, signal });
+  const wanted = requested ?? listing.defaultScope;
+  const profile = listing.scopes.find(scope => scope.id === wanted);
+  if (!profile) {
+    // Not the requested id in the detail (plan 4.8, control C21).
+    throw new ServiceError('INTEGRATION_SCOPE_NOT_ALLOWED', SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE, {
+      details: { available: listing.scopes.map(scope => scope.id) }
+    });
+  }
+  const config = await getProfileConfig({
+    user,
+    profile,
+    listing,
+    lang,
+    signal,
+    timeout: interactiveTimeoutMs(),
+    // E2 counts a fallback; a search reads the same configuration on every page.
+    countFallback: false
+  });
+  return { profile, config };
+}
+
+/**
+ * Checks the body and its filters against the profile, every issue at once,
+ * and resolves the profile. The filters can only be judged against a profile:
+ * with a `profileId` that is no profile id, the body's own issues are
+ * answered alone. When the body has issues and the profile cannot be read
+ * (refused, iFinder down), the body's issues are answered, not iFinder's.
+ *
+ * @param {Object} params
+ * @param {Object} params.user
+ * @param {unknown} params.body
+ * @param {AbortSignal} params.signal
+ * @returns {Promise<{data: Object, profile: Object, config: Object, resolved: Array<Object>}>}
+ * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue.
+ */
+async function checkRequest({ user, body, signal }) {
+  const parsed = ifinderSearchBodySchema.safeParse(body);
+  const issues = parsed.success ? [] : bodyIssues(parsed.error);
+  const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const requested = parsed.success ? parsed.data.profileId : raw.profileId;
+  const profileUsable =
+    requested === undefined || ifinderProfileIdSchema.safeParse(requested).success;
+
+  let context = null;
+  if (profileUsable) {
+    const lang = parsed.success ? parsed.data.lang : undefined;
+    try {
+      context = await resolveProfile({ user, requested, lang, signal });
+    } catch (error) {
+      if (issues.length === 0 || signal?.aborted) throw error;
+    }
+  }
+  const filters = context
+    ? resolveSearchFilters(raw.filters, { facets: context.config.facets })
+    : { issues: [], resolved: [] };
+  issues.push(...filters.issues);
+  if (issues.length > 0) {
+    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
+  }
+  return { data: parsed.data, ...context, resolved: filters.resolved };
+}
+
+/**
+ * The document ids of the project's iFinder documents, with their item ids.
+ *
+ * @param {Object} project
+ * @returns {Map<string, string>} document id → item id
+ */
+function documentItemsOf(project) {
+  const byDocument = new Map();
+  for (const item of Array.isArray(project?.items) ? project.items : []) {
+    const documentId = item?.kind === 'ifinder-document' ? item.ref?.documentId : undefined;
+    if (
+      typeof documentId === 'string' &&
+      typeof item.id === 'string' &&
+      !byDocument.has(documentId)
+    ) {
+      byDocument.set(documentId, item.id);
+    }
+  }
+  return byDocument;
+}
+
+/**
+ * The project's iFinder documents when the request names a project the caller
+ * may use; nothing when it names none.
+ *
+ * @param {Object} user
+ * @param {string|undefined} projectId
+ * @param {AbortSignal} signal
+ * @returns {Promise<Map<string, string>|null>}
+ * @throws {ServiceError} `NOT_FOUND` (404) for a project that does not exist or
+ *   that the caller may not use: one answer for both.
+ */
+async function projectDocuments(user, projectId, signal) {
+  if (projectId === undefined) return null;
+  const usable = await mayUseProject(user, projectId, 'use', { signal });
+  if (!usable) throw new ServiceError('NOT_FOUND', PROJECT_NOT_FOUND_MESSAGE);
+  return documentItemsOf(usable.project);
+}
+
+/** A facet value as text, or `null` for one that is none. */
+function facetValueText(value) {
+  if (typeof value === 'string') return value.trim() ? value : null;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+/** A facet count: a whole number of at least 0, else 0. */
+function facetCount(count) {
+  const number = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
+  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+}
+
+/**
+ * The facet blocks of page 1 (backend.md 1.3 "Facet block"): one per terms
+ * facet of the profile that iFinder answered with at least one value, in the
+ * profile's order, labelled as E2 labels it. A value is `selected` when a
+ * value filter of the request (not an excluding one) names it. iFinder's
+ * facet answer is the public API's `FacetsResult`
+ * (`{ results: [{ id, type, has_more, values: [{ value, count }] }] }`).
+ *
+ * @param {unknown} answer - `iFinderService.search(...).facets`.
+ * @param {Array<{id: string, label: string, kind: string}>} asked - The facets asked for.
+ * @param {Array<Object>} resolved - The request's resolved filters.
+ * @returns {Array<Object>}
+ */
+function facetBlocks(answer, asked, resolved) {
+  const results = Array.isArray(answer?.results) ? answer.results : [];
+  return asked.flatMap(facet => {
+    const found = results.find(result => result && result.id === facet.id);
+    const selected = new Set(
+      resolved
+        .filter(entry => entry.field === facet.id && entry.shape === 'values')
+        .filter(entry => !entry.filter.exclude)
+        .flatMap(entry => entry.filter.values)
+    );
+    const values = (Array.isArray(found?.values) ? found.values : [])
+      .map(entry => ({ value: facetValueText(entry?.value), count: facetCount(entry?.count) }))
+      .filter(entry => entry.value !== null)
+      .slice(0, MAX_FACET_BLOCK_VALUES)
+      .map(({ value, count }) => ({ value, label: value, count, selected: selected.has(value) }));
+    if (values.length === 0) return [];
+    return [
+      {
+        id: facet.id,
+        label: facet.label,
+        kind: facet.kind,
+        values,
+        hasMore: found.has_more === true
+      }
+    ];
+  });
+}
+
+/**
+ * Run one document search of the browser as `user`.
+ *
+ * @param {Object} params
+ * @param {Object} params.user - The signed-in user (`req.user`).
+ * @param {unknown} params.body - The request body (E3, plan 4.2).
+ * @param {AbortSignal} params.signal - Fires when the client leaves or the interactive deadline runs out.
+ * @returns {Promise<{body: Object, outcome: 'ok'|'empty'}>} `body` is E3's answer
+ *   (`{ items, nextCursor, total, truncated, facets, profileId }`); `outcome`
+ *   is `empty` when the page has no hit.
+ * @throws {ServiceError} `VALIDATION_FAILED`, `INVALID_CURSOR`,
+ *   `INTEGRATION_SCOPE_NOT_ALLOWED`, `NOT_FOUND`; any failure of iFinder as it
+ *   comes (an `IFinderError`), for the route to map.
+ *
+ * @example
+ * const { body } = await searchDocuments({
+ *   user: req.user,
+ *   body: { profileId: 'contracts', q: 'rahmenvertrag', limit: 20 },
+ *   signal
+ * });
+ * body.items[0]; // { documentId, title, fileType: 'pdf', snippets: [[…]], … }
+ */
+export async function searchDocuments({ user, body, signal }) {
+  const { data, profile, config, resolved } = await checkRequest({ user, body, signal });
+  const q = data.q ?? '';
+  const sort = data.sort ?? (q ? QUERY_SORT : BROWSE_SORT);
+  const hash = searchHash({
+    profileId: profile.id,
+    q,
+    filters: resolved.map(entry => entry.filter),
+    sort,
+    userId: user.id
+  });
+  const cursor = data.cursor ?? null;
+  const offset = cursor === null ? 0 : decodeCursor(cursor, hash);
+  const limit = Math.min(
+    data.limit ?? IFINDER_DEFAULT_PAGE_SIZE,
+    IFINDER_MAX_PAGE_SIZE,
+    MAX_SEARCH_OFFSET - offset
+  );
+  const inProject = await projectDocuments(user, data.projectId, signal);
+
+  const withFacets = cursor === null && data.facets !== false;
+  const asked = withFacets
+    ? config.facets.filter(facet => facet.kind === 'terms').slice(0, MAX_SEARCH_FACETS)
+    : [];
+  const results = await iFinderService.search({
+    query: q || BROWSE_QUERY,
+    chatId: BROWSER_CHAT_ID,
+    user,
+    maxResults: limit,
+    from: offset,
+    searchProfile: profile.id,
+    returnFields: [...BROWSER_RETURN_FIELDS],
+    // `[]` asks for no facets at all (the service's default list would be sent otherwise).
+    returnFacets: asked.map(facet => facet.id),
+    sort: compileSort(sort),
+    filter: compileSearchFilters(data.filters, { facets: config.facets }),
+    signal,
+    progress: false
+  });
+
+  const items = (Array.isArray(results?.results) ? results.results : [])
+    .map(toHitView)
+    .filter(Boolean)
+    .slice(0, limit)
+    .map(hit => {
+      const itemId = inProject?.get(hit.documentId);
+      return itemId ? { ...hit, inProject: { itemId } } : hit;
+    });
+  const total = Number.isSafeInteger(results?.totalFound) ? results.totalFound : items.length;
+  const end = offset + items.length;
+  const reachable = Math.min(total, MAX_SEARCH_OFFSET);
+  return {
+    body: {
+      items,
+      nextCursor: items.length > 0 && end < reachable ? encodeCursor(end, hash) : null,
+      total,
+      truncated: total > MAX_SEARCH_OFFSET && end >= MAX_SEARCH_OFFSET,
+      facets: withFacets ? facetBlocks(results?.facets, asked, resolved) : null,
+      profileId: profile.id
+    },
+    outcome: items.length === 0 ? 'empty' : 'ok'
+  };
+}

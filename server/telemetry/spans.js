@@ -97,12 +97,20 @@ export function areSpansEnabled() {
  * Whether an error is a stop: the user pressed stop, the client went away, a
  * signal aborted the work. A stop is not a failure.
  *
+ * Recognised by the error's name or code, as Node and `LLMError` set them, or
+ * by `kind: 'aborted'`, as `IFinderError` marks a caller that went away.
+ *
  * @param {unknown} err
  * @returns {boolean}
  */
 export function isAbortError(err) {
   if (!err || typeof err !== 'object') return false;
-  return err.name === 'AbortError' || err.code === 'ABORTED' || err.code === 'ABORT_ERR';
+  return (
+    err.name === 'AbortError' ||
+    err.code === 'ABORTED' ||
+    err.code === 'ABORT_ERR' ||
+    err.kind === 'aborted'
+  );
 }
 
 /**

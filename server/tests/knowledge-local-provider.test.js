@@ -25,6 +25,7 @@ import {
   evictItemText
 } from '../services/knowledge/ItemTextService.js';
 import { KnowledgeError } from '../services/knowledge/types.js';
+import { IFinderError } from '../services/integrations/ifinder/IFinderError.js';
 import { createSourceManager } from '../sources/index.js';
 import URLHandler from '../sources/URLHandler.js';
 import {
@@ -176,7 +177,8 @@ before(async () => {
         authenticated: {
           id: 'authenticated',
           name: 'Authenticated',
-          permissions: { apps: ['*'], projects: true, projectSharing: true }
+          // Reading an iFinder item needs the iFinder grant.
+          permissions: { apps: ['*'], projects: true, projectSharing: true, integrations: ['*'] }
         },
         anonymous: { id: 'anonymous', name: 'Anonymous', permissions: { apps: [] } }
       }
@@ -832,6 +834,136 @@ describe('link items their source cut short', () => {
     handler.readPage = async () => ({ content: 'start of a page', truncated: true });
     const loaded = await handler.loadContent({ url: 'https://example.com/long' });
     assert.equal(loaded.metadata.truncated, true);
+  });
+});
+
+describe('Given iFinder items that are not ready, when a reader without the iFinder grant reads or searches the project, then they are unavailable without their names', () => {
+  /** A signed-in reader whose groups grant no integration, iFinder included. */
+  const UNGRANTED = { id: 'user-ungranted', name: 'Ungranted', groups: ['anonymous'] };
+  const SECRET_TITLE = 'Abmahnung Mueller 2026';
+  const SECRET_QUERY = 'kuendigung mueller';
+  const notReady = [
+    {
+      id: 'itm_failed_doc',
+      kind: 'ifinder-document',
+      name: SECRET_TITLE,
+      ref: { documentId: 'doc-secret', searchProfile: 'default' },
+      storage: 'link',
+      pinned: false,
+      status: 'failed',
+      error: { code: 'SOURCE_GONE' },
+      provenance: { origin: 'linked', by: { id: ADA.id, name: ADA.name }, at: '2026-12-03' }
+    },
+    {
+      id: 'itm_pending_query',
+      kind: 'ifinder-query',
+      name: SECRET_QUERY,
+      ref: { query: SECRET_QUERY, searchProfile: 'default' },
+      storage: 'link',
+      pinned: false,
+      status: 'processing',
+      error: null,
+      provenance: { origin: 'linked', by: { id: ADA.id, name: ADA.name }, at: '2026-12-03' }
+    }
+  ];
+  const secrets = new RegExp(`${SECRET_TITLE}|${SECRET_QUERY}`);
+  let stored;
+
+  before(async () => {
+    const created = await repo.createUser({ owner: ADA, content: { name: 'Not ready' } });
+    stored = await repo.mutate(created.id, p => ({
+      ...p,
+      items: [textItem('itm_ready_contract', 'Lease.md', CONTRACT), ...notReady]
+    }));
+  });
+  after(() => evictProjectIndex(stored.id));
+
+  it('the texts list them by id, status and code only', async () => {
+    const provider = new LocalKnowledgeProvider();
+    const { unavailable } = await provider.texts(stored, { user: UNGRANTED, language: 'en' });
+    assert.deepEqual(unavailable, [
+      { document: 'itm_failed_doc', reason: 'failed', code: 'SOURCE_GONE' },
+      { document: 'itm_pending_query', reason: 'processing' }
+    ]);
+  });
+
+  it('a search, cold and then on the warm index of the stored texts, lists them without names', async () => {
+    const provider = new LocalKnowledgeProvider();
+    const ctx = { user: UNGRANTED, chatId: 'c-not-ready', language: 'en' };
+    const cold = await provider.search(stored, ctx, { query: 'deposit' });
+    const warm = await provider.search(stored, ctx, { query: 'deposit' });
+    for (const result of [cold, warm]) {
+      assert.equal(result.hits[0]?.docId, 'itm_ready_contract');
+      assert.deepEqual(result.unavailable.map(entry => entry.document).sort(), [
+        'itm_failed_doc',
+        'itm_pending_query'
+      ]);
+      assert.doesNotMatch(JSON.stringify(result.unavailable), secrets);
+    }
+  });
+
+  it('the control case: a granted reader is told their names', async () => {
+    const provider = new LocalKnowledgeProvider();
+    const ctx = { user: ADA, chatId: 'c-not-ready-ada', language: 'en' };
+    const { unavailable } = await provider.texts(stored, ctx);
+    assert.deepEqual(
+      unavailable.map(entry => entry.name).sort(),
+      [SECRET_TITLE, SECRET_QUERY].sort()
+    );
+    await provider.search(stored, ctx, { query: 'deposit' });
+    const warm = await provider.search(stored, ctx, { query: 'deposit' });
+    assert.deepEqual(
+      warm.unavailable.map(entry => entry.name).sort(),
+      [SECRET_TITLE, SECRET_QUERY].sort()
+    );
+  });
+});
+
+describe('a link item its source could not hand over', () => {
+  // An iFinder item is classified by the facts its error carries (status,
+  // kind), never by the message (S1b, K6/C8): a message that says "forbidden"
+  // does not make a 404 a refusal, and an error without facts is SOURCE_FAILED.
+  it('an iFinder item is classified by the status and kind of its error, never by the message', async () => {
+    const handler = createSourceManager().getHandler('ifinder');
+    const original = handler.getCachedContent;
+    const failing = await repo.createUser({ owner: ADA, content: { name: 'Failing' } });
+    const cases = [
+      [new IFinderError('404 Not Found', { status: 404 }), 'SOURCE_GONE'],
+      [new IFinderError('access forbidden', { status: 404 }), 'SOURCE_GONE'],
+      [new IFinderError('not found', { status: 403 }), 'SOURCE_FORBIDDEN'],
+      [new IFinderError('Unauthorized', { status: 401 }), 'SOURCE_FORBIDDEN'],
+      [new IFinderError('no answer', { kind: 'timeout' }), 'SOURCE_TIMEOUT'],
+      [new Error('403 Forbidden'), 'SOURCE_FAILED'],
+      [new Error('404 Not Found'), 'SOURCE_FAILED'],
+      [new Error('connection reset'), 'SOURCE_FAILED']
+    ];
+    const items = cases.map((_case, index) => ({
+      id: `itm_failing_${index}`,
+      kind: 'ifinder-document',
+      name: `Failing ${index}`,
+      ref: { documentId: `doc-failing-${index}`, searchProfile: 'default' },
+      storage: 'link',
+      pinned: false,
+      status: 'ready',
+      error: null,
+      provenance: { origin: 'linked', by: { id: ADA.id, name: ADA.name }, at: '2026-12-03' }
+    }));
+    await repo.mutate(failing.id, p => ({ ...p, items }));
+    try {
+      for (const [index, [thrown, code]] of cases.entries()) {
+        handler.getCachedContent = async () => {
+          throw thrown;
+        };
+        await assert.rejects(
+          getItemText(failing, items[index], { user: ADA, chatId: 'c-failing', language: 'en' }),
+          error => error instanceof KnowledgeError && error.code === code,
+          `${thrown.message} (status ${thrown.status ?? 'none'})`
+        );
+      }
+    } finally {
+      handler.getCachedContent = original;
+      evictProjectIndex(failing.id);
+    }
   });
 });
 

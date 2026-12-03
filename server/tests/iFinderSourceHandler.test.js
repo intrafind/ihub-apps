@@ -187,13 +187,17 @@ describe('IFinderHandler', () => {
       assert.ok(!result.content.includes('doc-broken'));
     });
 
-    it('throws when the query matches nothing', async () => {
+    it('answers an empty text when the query matches nothing (no matches now, K6)', async () => {
       iFinder.search = async () => ({ results: [], totalFound: 0 });
 
-      await assert.rejects(
-        handler.loadContent({ query: 'nothing', user, chatId }),
-        /No documents found for query/
-      );
+      const result = await handler.loadContent({ query: 'nothing', user, chatId });
+
+      assert.strictEqual(result.content, '');
+      assert.strictEqual(result.metadata.totalFound, 0);
+      assert.strictEqual(result.metadata.loadedDocuments, 0);
+      assert.deepStrictEqual(result.metadata.failedDocuments, []);
+      // Not cached: the next read asks iFinder again.
+      assert.strictEqual(handler.isCacheable(result), false);
     });
 
     it('throws when every matched document fails to load', async () => {
@@ -207,7 +211,7 @@ describe('IFinderHandler', () => {
 
       await assert.rejects(
         handler.loadContent({ query: 'manual', user, chatId }),
-        /Failed to load documents for query/
+        /Failed to load the documents of this iFinder search/
       );
     });
 
@@ -273,7 +277,18 @@ describe('iFinderService.getMetadata document ID validation', () => {
     // before any request is built.
     const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 
-    for (const bad of ['doc" OR *:*', 'a/b', '..', 'doc id with spaces']) {
+    // The one iFinder id rule (`utils/ifinderDocumentId.js`): no quote, backslash,
+    // parenthesis, `|`, whitespace or control character, at most 1024 characters.
+    for (const bad of [
+      'doc" OR *:*',
+      'a"||*:*||"b',
+      'a\\b',
+      '(a)',
+      '..',
+      'doc id with spaces',
+      'tab\there',
+      'x'.repeat(1025)
+    ]) {
       await assert.rejects(
         iFinderService.getMetadata({ documentId: bad, user, chatId }),
         /Invalid document ID format/,

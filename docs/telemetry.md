@@ -286,7 +286,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
-| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant` | `source.provider`, `ihub.result.count` |
+| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog); `facet_values`, `facet_entries` and `access_probe` come with the iFinder browser; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -438,8 +438,14 @@ Security:
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`. Derived from the audit log entries (and the tool approval answer); who and
-  what is in the audit log, never on the metric
+  `share_created`, `integration_not_granted`, `cross_origin_refused`. Derived from the audit log
+  entries (and the tool approval answer); `integration_not_granted` counts a request of a user
+  whose groups do not grant iFinder (the project pickers, the iFinder browser routes, adding or
+  changing an iFinder project item, writing to a smart collection); `cross_origin_refused` counts
+  a request to the iFinder browser routes (`/api/integrations/ifinder/profiles…`) from an origin
+  that is neither iHub's own nor one the CORS allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted: such a reader
+  sees the items as unavailable on every turn. Who and what is in the audit log, never on the
+  metric
 
 iHub product counters & gauges:
 
@@ -459,6 +465,54 @@ iHub product counters & gauges:
   working set needs, which is what the knowledge index cache has to hold. In cluster
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
+- `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
+  (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
+  user route, `admin` for the admin route; `batch`, `empty_state` and `edit_search` come with the
+  iFinder browser), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`,
+  `skipped_scope`, `skipped_not_found`, `invalid`) and `ihub.item.count_bucket` (`1`, `2-5`,
+  `6-20`, `21+`). A refusal that says nothing about the item (a lock timeout, a refused grant) is
+  not counted. File uploads are counted by `ihub.upload.requests`
+- `ihub.projects.items.unreadable` - counter of reads of project items that could not be
+  served, by `ihub.item.kind` (`ifinder-document`, `ifinder-query`, `page`, `other` for a link)
+  and `ihub.item.unreadable_reason`: `not_granted` (the reader's groups do not grant iFinder),
+  `forbidden` (iFinder or the page refused, or no signed-in reader), `gone` (iFinder answered 404,
+  the page or a link's original no longer exists), `scope` (a stored search profile the reader
+  may not use), `timeout`, `failed` (any other failure). It counts the reads of a chat, of the
+  project page and of an admin; a link whose original is gone or closed to the reader is counted
+  too. It does not count the reads of a size estimate (each estimate reads every item again), an
+  item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
+  unknown kind. A saved search that finds nothing is not unreadable
+- `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
+  (seconds) of the interactive iFinder requests of the project picker
+  (`/api/projects/pickers/ifinder/*`) and the iFinder browser
+  (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`), by
+  `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
+  and sort orders, `search` for a search of the picker or of the browser, `metadata`;
+  `facet_values` and `folder_children` come with the browser's later routes) and
+  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
+  read, the configured default is offered; or a profile's own facets could not be used, the
+  fallback facets are answered), `invalid_query` (iFinder cannot parse the
+  query), `invalid_request` (a body, filter or page cursor that is not valid, or a project the
+  browser search may not use), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
+  user), `timeout`, `upstream_error`, `unreadable`
+  (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
+  request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
+  500). The duration carries the operation
+  and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
+  iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`; the search
+  call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`. No label, span
+  attribute or log line carries the query, a filter or facet value, a profile, document or project
+  id, or a title
+- `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
+  browser (`GET /api/integrations/ifinder/profiles/{profileId}`) answered with the fallback facets
+  instead of the profile's own, by `ihub.ifinder.fallback_reason`: `forbidden` (iFinder refused
+  the configuration, a user without `fi_ifinder_allow`), `unavailable` (iFinder could not be asked,
+  or did not describe the profile's facets), `unreadable` (it described them in a form iHub cannot
+  read), `legacy_facets` (the profile uses the pre-6 `_facet.*` names, which the public API cannot
+  filter on); anything else is `other`. Never the profile, the user or the language. A rising
+  `legacy_facets` or `unreadable` count means profiles whose facet configuration an administrator
+  should look at
 - `ihub.knowledge.index.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process knowledge search-index cache. A miss is an index build; an eviction is
   an index dropped to stay within the cache's entry or character limit (not one
@@ -747,6 +801,11 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   query string and fragment, `url.query` is dropped, inbound (SERVER) spans lose the caller's IP
   address, and exception events lose message and stack trace. The OIDC callback `code` and
   `state`, signed URLs and `token` / `key` parameters therefore never reach the trace backend.
+- The same redaction replaces document and search profile ids in `url.full`, `http.url`,
+  `http.target`, `url.path` and the span name: on inbound spans of the files routes
+  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and on outbound iFinder calls
+  (`…/search-profiles/{profile}/docs/{id}`, `…/search-profiles/{profile}/_search`). The route family
+  stays readable; which document or profile it was does not reach the trace backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:

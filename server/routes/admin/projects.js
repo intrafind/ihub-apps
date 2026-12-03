@@ -22,7 +22,8 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { auditPublished } from '../../services/projects/projectAudit.js';
+import { auditItemName, auditPublished } from '../../services/projects/projectAudit.js';
+import { countedAdd } from '../../services/projects/itemLinkTelemetry.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import {
@@ -721,15 +722,15 @@ export default function registerAdminProjectsRoutes(app) {
       }
       const project = await loadAdminProject(req);
       const body = parseBody(addItemSchema, req);
-      const { item, project: stored } = await getProjectService().addItem(project.id, body, {
-        user: req.user
-      });
+      const { item, project: stored } = await countedAdd({ kind: body.kind, origin: 'admin' }, () =>
+        getProjectService().addItem(project.id, body, { user: req.user })
+      );
       logAudit({
         req,
         action: 'create',
         resource: 'projectItem',
         resourceId: project.id,
-        summary: `Added ${item.kind} item "${item.name}" to admin project "${projectName(project)}"`
+        summary: `Added ${item.kind} item "${auditItemName(item)}" to admin project "${projectName(project)}"`
       });
       sendWithLocation(
         res,
@@ -804,7 +805,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'update',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Changed ${result.item.kind} "${result.item.name || itemId}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
+      summary: `Changed ${result.item.kind} "${auditItemName(result.item, itemId)}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
     });
     res.json(serializeItem(result.item, result.project));
   });
@@ -900,7 +901,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'delete',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Removed ${before?.kind || 'item'} "${before?.name || itemId}" from admin project "${projectName(project)}"`
+      summary: `Removed ${before?.kind || 'item'} "${auditItemName(before, itemId)}" from admin project "${projectName(project)}"`
     });
     res.status(204).end();
   });

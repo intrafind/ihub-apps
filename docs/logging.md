@@ -204,17 +204,20 @@ Use descriptive component names that identify the source of the log:
 - **RequestBuilder**: Request building
 - **[RouteName]**: Route-specific logs (e.g., DataRoutes, AdminRoutes)
 
-### Automatic Request Context (`userId`, `oauthClientId`, `ip`)
+### Automatic Request Context (`requestId`, `userId`, `oauthClientId`, `ip`)
 
-Every log entry emitted while handling an HTTP request automatically carries three additional fields, so logs can be filtered by who triggered them and from where:
+Every log entry emitted while handling an HTTP request automatically carries these additional fields, so logs can be filtered by request, by who triggered them and from where:
 
 | Field | Source | Notes |
 |-------|--------|-------|
+| `requestId` | minted per request | The same id as the response header `X-Request-Id` and the `requestId` of an error body ([Error Responses](error-responses.md)). A user quotes it; the audit log holds it too. |
 | `userId` | `req.user.id` | The authenticated user. For OAuth client_credentials tokens this equals the OAuth client id (the token has no human subject). `'anonymous'` for unauthenticated traffic. |
 | `oauthClientId` | OAuth metadata on `req.user` | Set when the request was authenticated via an OAuth client — either client_credentials / static API key (`req.user.isOAuthClient`) or user-delegated authorization_code (`req.user.clientId`). Omitted for non-OAuth requests. |
 | `ip` | `req.ip` | Calling IP address, resolved via Express `trust proxy` so `X-Forwarded-For` is honoured behind a reverse proxy. |
 
 **How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in. Caller-supplied fields always win — e.g. if you explicitly log `{ userId: 'audited-subject' }` for an admin action, that value is not overwritten.
+
+So never log a `requestId` of your own: it would replace the request's id on that line, and the line would no longer turn up when you search for the id a user quoted. An id of something else goes under its own name. The LLM client, for example, logs the id of one model call as `llmRequestId` (`req-…`, also sent to the provider and kept in the usage records), next to the request's `requestId`.
 
 **Example output for an authenticated request:**
 
@@ -231,6 +234,9 @@ Every log entry emitted while handling an HTTP request automatically carries thr
 **Filtering by user / client / IP with `jq`:**
 
 ```bash
+# Everything one request logged (the id a user quoted from an error)
+cat logs/app.log | jq 'select(.requestId == "0d6c2f7e-…")'
+
 # All actions by a specific user
 cat logs/app.log | jq 'select(.userId == "alice@example.com")'
 
@@ -506,15 +512,14 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
 1. **Use structured logging with components**:
    ```javascript
    // Good: Structured with component
-   logger.info({
+   // (`requestId` and `userId` are added from the request context.)
+   logger.info('Processing request', {
      component: 'ChatService',
-     message: 'Processing request',
-     requestId: req.id,
-     userId: req.user.id
+     appId
    });
-   
+
    // Avoid: Concatenated string
-   logger.info(`Processing request ${req.id} for user ${req.user.id}`);
+   logger.info(`Processing request for app ${appId}`);
    ```
 
 2. **Use appropriate log levels**:
@@ -561,6 +566,10 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
    - Redact sensitive user information
    - Use sanitization for PII
    - Use user IDs or usernames instead of email addresses when possible
+   - Never log search terms, the body of an upstream error answer, or a full URL: a URL's query
+     string can carry search terms and its path a document id. Log a length, a status and a host
+     instead (see [What the Server Logs About Outgoing Requests and
+     iFinder](#what-the-server-logs-about-outgoing-requests-and-ifinder))
 
 6. **Production settings**:
    - Use `info` or `warn` level
@@ -574,6 +583,45 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
    - Console logging only (no file)
    - Review logs regularly
    - Use text format for readability
+
+## What the Server Logs About Outgoing Requests and iFinder
+
+Outgoing HTTP requests (`httpFetch` / `createAgent`, component `HttpConfig`) are logged with the
+host and the fixed operation label `outbound-agent` only, at every level: never the path, the query
+string or credentials in the URL. Whether a request went through the proxy, bypassed it, or skipped
+certificate verification for a whitelisted host is still logged, by host. A request that fails
+before an answer (connection refused, DNS, certificate) is reported as
+`request to <host> failed, reason: <code>`, without the URL, wherever its error is logged.
+
+The iFinder integration logs no search terms, no body of an iFinder error answer, no JWT subject
+(the user's e-mail or login name), no document id and no search profile id, at any level, and its
+progress events and error messages carry no search terms or e-mail either. A search profile the
+user may not use is refused with a message that does not name it:
+
+| Component | Entry | Fields |
+| --- | --- | --- |
+| `IFinderService` | `Searching in profile` (debug) | `queryLength` |
+| `IFinderService` | `Error fetching search results` (error) | `status` |
+| `IFinderService` | `Fetching content for document`, `Successfully fetched document content` (info) | `operation: content`, `contentLength` |
+| `IFinderService` | `Content fetch error` (error) | `operation: content`, `status`, `code`, `errorType` |
+| `IFinderService` | `Metadata fields status`, `Successfully fetched document metadata` (info) | `operation: metadata`, field names, `took`, `score` |
+| `IFinderService` | `Searching for document link`, `Resolved download link for document` (info) | `operation: document_link` |
+| `iFinder` | `iFinder document proxy …` (debug, warn) | `operation: download`, `status` |
+| `iFinderJwt` | `Generating iFinder JWT` (debug) | `userId`, `scope`, `issuer`, `expiresIn` |
+| `ItemTextService` | `Could not fetch a link item` (warn) | `projectId`, `itemId`, `kind`, `code` |
+
+Two general rules keep ids out of the log as well:
+
+- The error middleware names a failed request by its route pattern
+  (`/api/integrations/:integration/files/:id/content`), not by its path, so a document id or a
+  project id in the path is not logged. A request that matched no route, such as a write to an
+  iFinder project that is refused before any route is reached, is named `<unmatched>`.
+- With authentication debugging on (`auth.debug`), names, user names and e-mail addresses are
+  written as `[REDACTED]` and the query string of a logged URL is left out. Only
+  `auth.debug.includeRawData`, meant for a short troubleshooting session, writes them as they are.
+
+To find what a user searched for, ask them or reproduce the search in iFinder; the iHub log cannot
+tell. The chat message itself is still logged as `query` (above) where request logging is on.
 
 ## Migration Notes
 

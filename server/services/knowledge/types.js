@@ -15,6 +15,9 @@ const STATUS_BY_KNOWLEDGE_CODE = Object.freeze({
   SOURCE_FORBIDDEN: 403,
   KEY_ACCESS_DENIED: 403,
   SOURCE_GONE: 404,
+  SOURCE_TIMEOUT: 504,
+  SOURCE_FAILED: 502,
+  INTEGRATION_SCOPE_NOT_ALLOWED: 403,
   ITEM_NOT_FOUND: 404,
   PROJECT_NOT_FOUND: 404,
   STORAGE_UNAVAILABLE: 503,
@@ -69,6 +72,33 @@ export function docOf(project, item) {
     provenance: item.provenance || { origin: 'linked' },
     snapshotAt: item.snapshotAt || null,
     updatedAt: item.updatedAt || item.createdAt || null
+  };
+}
+
+/**
+ * The `KnowledgeDoc` view of an item the reader may not read, for a listing
+ * that must still show the item exists (its id, kind, status, pinning and
+ * size): its name, title, description and URL are left out, the name is the
+ * kind's name (`iFinder document`), and it is marked `unavailable`.
+ *
+ * A name of such an item is the adder's: a saved search is named after its
+ * terms and a document after its title, which the reader may not see.
+ *
+ * @param {Object} project
+ * @param {Object} item
+ * @returns {import('./KnowledgeProvider.js').KnowledgeDoc & {unavailable: true}}
+ */
+export function withheldDocOf(project, item) {
+  const doc = docOf(project, item);
+  const kindName = getItemKind(item.kind)?.name;
+  return {
+    ...doc,
+    name: (typeof kindName === 'string' ? kindName : kindName?.en) || String(item.kind || ''),
+    title: null,
+    description: null,
+    url: null,
+    provenance: { origin: doc.provenance?.origin || 'linked' },
+    unavailable: true
   };
 }
 

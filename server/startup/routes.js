@@ -59,6 +59,7 @@ import office365Routes from '../routes/integrations/office365.js';
 import googledriveRoutes from '../routes/integrations/googledrive.js';
 import nextcloudRoutes from '../routes/integrations/nextcloud.js';
 import ifinderRoutes from '../routes/integrations/ifinder.js';
+import ifinderBrowserRoutes from '../routes/integrations/ifinderBrowser.js';
 import officeAddinRoutes from '../routes/integrations/officeAddin.js';
 import browserExtensionRoutes from '../routes/integrations/browserExtension.js';
 import personalApiKeyRoutes from '../routes/integrations/personalApiKeys.js';
@@ -181,6 +182,8 @@ const ROUTE_STEPS = [
   app => app.use(buildApiPath('/integrations/googledrive'), googledriveRoutes),
   app => app.use(buildApiPath('/integrations/nextcloud'), nextcloudRoutes),
   app => app.use(buildApiPath('/integrations/ifinder'), ifinderRoutes),
+  // The iFinder project browser: the profiles a user may browse and their facets.
+  app => app.use(buildApiPath('/integrations/ifinder'), ifinderBrowserRoutes),
   // One route for every source provider's actions (preview, download, details).
   app => app.use(buildApiPath('/integrations/office-addin'), officeAddinRoutes),
   app => app.use(buildApiPath('/integrations/browser-extension'), browserExtensionRoutes),

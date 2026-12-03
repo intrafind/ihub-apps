@@ -31,6 +31,7 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   addProjectItem,
+  fetchPickerIFinderProfiles,
   fetchProjectChats,
   fetchProjectItemText,
   fetchProjects,
@@ -46,6 +47,7 @@ function captureRequests(response = { data: { id: 'i1' }, status: 202, headers: 
       url: config.url,
       method: config.method,
       params: config.params,
+      signal: config.signal,
       data: config.data,
       contentType: config.headers.getContentType()
     });
@@ -120,5 +122,38 @@ describe('user projects API', () => {
       url: '/projects/pickers/ifinder/search',
       params: { q: 'contract', limit: 5 }
     });
+  });
+
+  // CR1: closing the picker or replacing a search cancels the request, and
+  // the server then stops its iFinder request.
+  test('passes the caller’s AbortSignal to the iFinder search and the profile list', async () => {
+    const requests = captureRequests({
+      data: { items: [], profiles: [] },
+      status: 200,
+      headers: {}
+    });
+    const controller = new AbortController();
+    await searchPickerIFinder('contract', { profile: 'legal', signal: controller.signal });
+    await fetchPickerIFinderProfiles({ signal: controller.signal });
+    expect(requests[0]).toMatchObject({
+      url: '/projects/pickers/ifinder/search',
+      params: { q: 'contract', profile: 'legal' }
+    });
+    expect(requests[0].params).not.toHaveProperty('signal');
+    expect(requests[0].signal).toBe(controller.signal);
+    expect(requests[1].url).toBe('/projects/pickers/ifinder/profiles');
+    expect(requests[1].signal).toBe(controller.signal);
+  });
+
+  test('a cancelled iFinder search rejects as cancelled and is not logged as an API error', async () => {
+    captureRequests({ data: { items: [] }, status: 200, headers: {} });
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      searchPickerIFinder('contract', { signal: controller.signal })
+    ).rejects.toMatchObject({ isCancelled: true });
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

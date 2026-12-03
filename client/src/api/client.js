@@ -4,7 +4,8 @@
 import axios, { CanceledError } from 'axios';
 import { getSessionId, shouldRenewSession, renewSession } from '../utils/sessionManager';
 import { buildApiUrl } from '../utils/runtimeBasePath';
-import { expireSession, isAbort } from './utils/apiErrors';
+import { expireSession } from './utils/apiErrors';
+import { shouldRetryOnce } from './utils/retryPolicy';
 
 // Use dynamic API URL based on runtime base path detection
 const API_URL = import.meta.env.VITE_API_URL || buildApiUrl('');
@@ -144,14 +145,10 @@ const addResponseInterceptor = client => {
         return Promise.reject(error);
       }
 
-      // Only retry GET requests, and only once. A cancelled request got no
-      // response either, but its caller no longer wants the answer.
-      if (
-        originalRequest?.method === 'get' &&
-        !originalRequest._retry &&
-        !error.response &&
-        !isAbort(error)
-      ) {
+      // Only retry GET requests without a response, and only once; never a
+      // timed-out interactive iFinder request, never a request its caller
+      // cancelled (see retryPolicy.js).
+      if (shouldRetryOnce(error)) {
         // Aborted between the failure and here: no wait, no retry.
         if (originalRequest.signal?.aborted) {
           throw new CanceledError(undefined, originalRequest);

@@ -18,6 +18,13 @@ Two kinds of note for the [implementation plan](../2026-12-02%2007%20Implementat
 | [qa.md](qa.md) | Senior QA and automation engineer | Test pyramid, recordings and anonymiser, stand-in, parity harness, accessibility, performance, charters, exit criteria |
 | [product.md](product.md) | Senior product manager | Issue decision, success metrics, MVP cut line, rollout and go/no-go, release notes, docs, communication |
 | [security.md](security.md) | Security specialist | Threat model, controls by slice, GA gates |
-| [2026-12-03 S6a client contract (handover)](2026-12-03%20S6a%20client%20contract%20(handover).md) | Slice handover | What the API client, contract module, fixtures and mocks offer, how S6b uses them, and the choices S6a made where the plan was open |
-| [2026-12-03 S6b PR1 dialog groundwork](2026-12-03%20S6b%20PR1%20dialog%20groundwork.md) | Slice handover | What S6b PR 1 put in place (tab pattern, wide sheet, usage ownership, compact header, dirty and busy plumbing, preview Escape and text region, pending segment), how S6b PR 2 / S6c use it, criterion → test map, how to run the tests |
-| [2026-12-03 S6b PR2 browser core (handover)](2026-12-03%20S6b%20PR2%20browser%20core%20(handover).md) | Slice handover | What S6b PR 2 built under `features/ifinder-browser/` (modules, hooks, components, i18n), how S6c wires it, the decisions taken, criterion → test map, what is left, how to run the tests, the chunk size |
+
+Handover notes of built slices:
+
+| Note | Slice | Main content |
+| --- | --- | --- |
+| [2026-12-03 S6a client contract (handover)](2026-12-03%20S6a%20client%20contract%20(handover).md) | S6a | What the API client, contract module, fixtures and mocks offer, how S6b uses them, and the choices S6a made where the plan was open |
+| [2026-12-03 S3a filter compiler (handover)](2026-12-03%20S3a%20filter%20compiler%20(handover).md) | S3a | API of the filter compiler and the snippet builder, the iFinder query rules they rely on (with source anchors), the choices S3a made, and the AC → test map |
+| [2026-12-03 S6a client contract (handover)](2026-12-03%20S6a%20client%20contract%20(handover).md) | S6b | What the API client, contract module, fixtures and mocks offer, how S6b uses them, and the choices S6a made where the plan was open |
+| [2026-12-03 S6b PR1 dialog groundwork](2026-12-03%20S6b%20PR1%20dialog%20groundwork.md) | S6b | What S6b PR 1 put in place (tab pattern, wide sheet, usage ownership, compact header, dirty and busy plumbing, preview Escape and text region, pending segment), how S6b PR 2 / S6c use it, criterion → test map, how to run the tests |
+| [2026-12-03 S6b PR2 browser core (handover)](2026-12-03%20S6b%20PR2%20browser%20core%20(handover).md) | S6b | What S6b PR 2 built under `features/ifinder-browser/` (modules, hooks, components, i18n), how S6c wires it, the decisions taken, criterion → test map, what is left, how to run the tests, the chunk size |
