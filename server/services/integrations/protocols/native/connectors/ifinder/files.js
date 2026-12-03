@@ -180,8 +180,9 @@ function listingConfirms(listing, requested, defaultProfile) {
 
 /**
  * The profiles a refused request may ask for instead, as {@link listingConfirms}
- * accepts them: the pinned profile, the user's listed profiles, or, when the
- * list could not be read, the configured default.
+ * accepts them: the pinned profile; else the configured default and, from a
+ * list iFinder answered, the user's listed profiles. The default is accepted for
+ * every user, so naming it tells a user nothing they may not use.
  *
  * @param {{scopes: Array<{id: string}>, defaultScope: string, fixed: boolean,
  *   verified: boolean}} listing
@@ -190,8 +191,8 @@ function listingConfirms(listing, requested, defaultProfile) {
  */
 function askableProfiles(listing, defaultProfile) {
   if (listing.fixed) return [listing.defaultScope].filter(Boolean);
-  if (listing.verified === true) return listing.scopes.map(scope => scope.id);
-  return [defaultProfile].filter(Boolean);
+  const listed = listing.verified === true ? listing.scopes.map(scope => scope.id) : [];
+  return [...new Set([...listed, defaultProfile])].filter(Boolean);
 }
 
 /**
