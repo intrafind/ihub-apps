@@ -4,9 +4,12 @@
 /**
  * When the test chat of the app editor starts (`AppTestPanel`), its message box
  * takes the focus once the chat has loaded, but only while the focus is still
- * where the page put it: on the page, a heading, inside the panel, or on the
- * button that opened it. An author who went on into the form while the chat
- * loaded (after "Create and test") keeps the focus and the typing there.
+ * where the page put it: on the page, inside the panel, or on the button that
+ * opened it. An author who went on into the form while the chat loaded (after
+ * "Create and test") keeps the focus and the typing there. A heading outside the
+ * panel (the next-steps card's, focused to be announced) and anything in a
+ * dialog keep the focus too: a second move with nothing done by the author would
+ * cut the announcement off (WCAG 2.4.3).
  *
  * The panel, the chat's start (`TestChat`) and the message box (`ChatInput`)
  * are the real ones. The chat page in between is a stand-in that hands the box
@@ -133,21 +136,32 @@ function pendingApp() {
   };
 }
 
-/** The editor around the panel: a heading, a form field, a checkbox and the Test button. */
+/**
+ * The editor around the panel: its heading, the next-steps card's heading, a form field,
+ * a checkbox, the Test button, and a dialog with a heading of its own.
+ */
 function editorPage() {
   const page = document.createElement('div');
   page.innerHTML = `
     <h1 tabindex="-1">Support</h1>
+    <h2 tabindex="-1" data-id="next-steps">Your app is ready to test</h2>
     <label>Short description <input type="text" value="Before the edit." /></label>
     <label><input type="checkbox" /> Published</label>
-    <button type="button">Test</button>
+    <button type="button" data-id="test">Test</button>
+    <div role="dialog" aria-modal="true">
+      <h2 tabindex="-1" data-id="dialog-heading">Publish "Support"?</h2>
+      <button type="button" data-id="dialog-button">Publish</button>
+    </div>
   `;
   document.body.appendChild(page);
   return {
     heading: page.querySelector('h1'),
+    nextStepsHeading: page.querySelector('[data-id="next-steps"]'),
     description: page.querySelector('input[type="text"]'),
     checkbox: page.querySelector('input[type="checkbox"]'),
-    testButton: page.querySelector('button')
+    testButton: page.querySelector('[data-id="test"]'),
+    dialogHeading: page.querySelector('[data-id="dialog-heading"]'),
+    dialogButton: page.querySelector('[data-id="dialog-button"]')
   };
 }
 
@@ -223,18 +237,33 @@ describe('the test chat starting after "Create and test"', () => {
     expect(composer()).toHaveFocus();
   });
 
-  test('gives the focus to the message box while it is on a heading the page focused', async () => {
-    // Given the panel opened, and the page moved the focus to its heading
-    const { heading } = editorPage();
+  test('leaves the focus on the next-steps heading the page focused to announce it', async () => {
+    // Given the panel opened, and the page moved the focus to the next-steps card's heading
+    const { nextStepsHeading } = editorPage();
     const chatLoaded = pendingApp();
     renderPanel();
-    heading.focus();
+    nextStepsHeading.focus();
 
     // When the chat finishes loading
     await chatLoaded();
 
-    // Then the message box has the focus
-    expect(composer()).toHaveFocus();
+    // Then the heading keeps the focus; the message box does not take it
+    expect(nextStepsHeading).toHaveFocus();
+    expect(composer()).not.toHaveFocus();
+  });
+
+  test('leaves the focus on the heading of a dialog that opened over the page', async () => {
+    // Given the panel opened, and a dialog over the page has the focus on its heading
+    const { dialogHeading } = editorPage();
+    const chatLoaded = pendingApp();
+    renderPanel();
+    dialogHeading.focus();
+
+    // When the chat finishes loading
+    await chatLoaded();
+
+    // Then the dialog keeps the focus
+    expect(dialogHeading).toHaveFocus();
   });
 });
 
@@ -301,21 +330,32 @@ describe('the test chat opened or restarted by the author', () => {
 });
 
 describe('focusStillWherePlaced', () => {
-  test('is true on the page, inside the region, on a heading and on the start element', () => {
-    const { heading, testButton } = editorPage();
+  test('is true on the page, inside the region (a heading there too) and on the start button', () => {
+    const { testButton } = editorPage();
     const region = document.createElement('aside');
-    const inside = document.createElement('button');
-    region.appendChild(inside);
+    region.innerHTML = '<h2 tabindex="-1">Test app</h2><button type="button">Restart</button>';
     document.body.appendChild(region);
 
     document.body.focus();
     expect(focusStillWherePlaced({ region })).toBe(true);
-    inside.focus();
+    region.querySelector('button').focus();
     expect(focusStillWherePlaced({ region })).toBe(true);
-    heading.focus();
+    region.querySelector('h2').focus();
     expect(focusStillWherePlaced({ region })).toBe(true);
     testButton.focus();
     expect(focusStillWherePlaced({ region, startedOn: testButton })).toBe(true);
+  });
+
+  test('is false on a heading outside the region and in a dialog, even where it started', () => {
+    const { heading, nextStepsHeading, dialogHeading, dialogButton } = editorPage();
+    const region = document.createElement('aside');
+    document.body.appendChild(region);
+
+    for (const element of [heading, nextStepsHeading, dialogHeading, dialogButton]) {
+      element.focus();
+      expect(focusStillWherePlaced({ region })).toBe(false);
+      expect(focusStillWherePlaced({ region, startedOn: element })).toBe(false);
+    }
   });
 
   test('is false on another field or control, and on a text field it started on', () => {

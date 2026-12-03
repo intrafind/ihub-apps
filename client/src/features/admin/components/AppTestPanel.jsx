@@ -183,8 +183,9 @@ const isNotFound = error => (error?.status ?? error?.response?.status) === 404;
  *
  * Opened, or restarted, the chat hands its message box the focus once it has loaded, but
  * only while the focus is still where the page put it (`focusStillWherePlaced`): on the
- * page, a heading, inside the panel, or on the button that opened it. An author who went on
- * into the form meanwhile (after "Create and test", while the chat loads) keeps typing there.
+ * page, inside the panel, or on the button that opened it. An author who went on into the
+ * form meanwhile (after "Create and test", while the chat loads) keeps typing there, and a
+ * heading the page focused to announce something (the next-steps card) keeps the focus.
  */
 function AppTestPanel({
   appId,
@@ -216,13 +217,13 @@ function AppTestPanel({
 
   // Where the focus was when the current chat started: the button that opened the panel,
   // Restart, or the page. Read in a layout effect, before the author can move it.
-  const startedOn = useRef(null);
+  const startedOnRef = useRef(null);
   useLayoutEffect(() => {
-    startedOn.current = document.activeElement;
+    startedOnRef.current = document.activeElement;
   }, [reloadKey, restarts]);
   // Asked by the chat once it has loaded, at the moment its message box would take the focus.
   const focusIsStillPlaced = useCallback(
-    () => focusStillWherePlaced({ region: panelRef.current, startedOn: startedOn.current }),
+    () => focusStillWherePlaced({ region: panelRef.current, startedOn: startedOnRef.current }),
     [panelRef]
   );
 

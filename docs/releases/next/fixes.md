@@ -4,10 +4,10 @@
 
 **For:** users · admins
 
-After **Create and test**, the test chat took the keyboard focus once it had loaded. Text you had
-started to type into the form, such as **Short description**, ended up in the test chat. The focus
-now stays in the field you moved to. Opening the test with **Test** or **Restart** still moves the
-focus into the test chat.
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Test** and **Restart** still move the focus into the test chat.
 
 ## Admin: the search keeps the keys typed right after Cmd+K
 
