@@ -156,7 +156,8 @@ describe('a host that is not SSL-whitelisted', () => {
     await httpFetch(documentUrl(OTHER));
     expect(leaks(SEARCH_SENTINEL)).toEqual([]);
     expect(leaks(DOCUMENT_SENTINEL)).toEqual([]);
-    expect(records.some(entry => serialized(entry).includes(OTHER))).toBe(true);
+    // The host is logged as its own field, compared exactly (not as a substring of the record).
+    expect(records.some(entry => entry.args[1]?.host === OTHER)).toBe(true);
   });
 
   test('keeps the SSL bypass for the whitelisted host only', () => {

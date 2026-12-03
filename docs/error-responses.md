@@ -62,6 +62,45 @@ is in [Run Ledger](run-ledger.md#who-may-do-what-with-a-run).
 | `503 SERVICE_UNAVAILABLE` | `DELETE /api/runs/{runId}/human-events/{id}` while the server process that runs the answer does not answer, or while the answer is ending and what becomes of the message is being decided. Ask again. |
 | `429 RATE_LIMITED`        | More than 30 `steer` events of one caller in a minute. `Retry-After` says how long to wait.                                                      |
 
+## Codes by area
+
+Every route can return the generic codes of its status: `BAD_REQUEST` (400), `AUTH_REQUIRED` and
+`TOKEN_EXPIRED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409), `PAYLOAD_TOO_LARGE`
+(413), `RATE_LIMITED` (429, with `Retry-After`), `INTERNAL_ERROR` (500), `UPSTREAM_ERROR` (502),
+`SERVICE_UNAVAILABLE` (503) and `TIMEOUT` (504). A request body that is too large or not valid JSON
+gets the same shape. A failing model call returns the model's own code with its status
+(`AUTH_FAILED`, `RATE_LIMITED`, `TIMEOUT`, …). The table lists the codes a route family adds.
+Values a client can act on are in `details`; field problems are in `errors`.
+
+| Routes | Codes they add (status) |
+| --- | --- |
+| Route guards (sign-in, admin, content admin, app and model access, feature gate) | `APP_ACCESS_DENIED`, `MODEL_ACCESS_DENIED` (403), `FEATURE_DISABLED` (403) |
+| Sign-in: `/api/auth/*`, `/api/setup/*`, Teams exchange, reverse proxy sign-in | `TEAMS_SSO_TOKEN_REQUIRED`, `TEAMS_AUTH_NOT_ENABLED`, `TEAMS_ACCOUNT_DISABLED`, `TEAMS_INVALID_OR_EXPIRED_TOKEN`, `USER_VALIDATION_FAILED` (403). A refused or failed sign-in is 401, never 500; a locked account is `RATE_LIMITED` |
+| Chat message and stream: `/api/apps/{appId}/chat/{chatId}`, `/api/models/{modelId}/chat/test` | `AI_ACKNOWLEDGEMENT_REQUIRED` (428), `GUEST_COOKIE_MISSING`, `CHAT_STORAGE_UNAVAILABLE`, `CLIENT_HISTORY_NOT_ALLOWED`, `UNKNOWN_MESSAGE`, `CHAT_OWNER_REQUIRED`, `APP_NOT_FOUND`, `INVALID_APP` |
+| Chats and uploads: `/api/chats*`, files of chats and scheduled tasks | `CHAT_PERSISTENCE_UNAVAILABLE` (503), `CHAT_OWNER_REQUIRED`, `USER_PROJECTS_DISABLED`, `APP_PROJECTS_DISABLED` (403), `PROJECT_TEST_CHAT_NOT_KEEPABLE` (409), `ORIGINAL_DISCARDED` (410), `QUOTA_FILE_BYTES`, `QUOTA_CHAT_FILES`, `QUOTA_CHAT_BYTES`, `QUOTA_API_FILES`, `QUOTA_API_BYTES`, `QUOTA_USER_BYTES` (413), `QUOTA_SERVER_BYTES` (507), `BINARY_UPLOAD_NOT_ALLOWED`, `UNSUPPORTED_TYPE`, `SCAN_REJECTED`, `NO_TEXT`, `EXTRACTION_FAILED` (400), `SOURCE_FORBIDDEN` (403), `SOURCE_GONE` (404), `SOURCE_UNAVAILABLE`, `SOURCE_INVALID` (400), `SOURCE_FAILED` (502), `INVALID_CURSOR` (400) |
+| Chat sharing: `/api/chats/{chatId}/shares`, `/api/shares/*`, `/api/users/lookup` | `CHAT_SHARING_UNAVAILABLE`, `SHARE_MODE_DISABLED`, `CHAT_TEMPORARY`, `ORIGINAL_DISCARDED`. A ZIP of artifacts that is too big is `PAYLOAD_TOO_LARGE` with `details.reason` (`too-many-files`, `too-large`) |
+| Runs: `/api/runs*` | `JOURNAL_NOT_KEPT` (404), `EXPIRED`, `RUN_DELETED` (410), `CANCELLED`, `NOT_PENDING`, `ANSWER_IN_PROGRESS`, `ANSWER_IN_CHAT` (409), `APPROVER_REQUIRED`, `UNAUTHORIZED_APPROVER` (403), `INVALID_DECISION`, `INVALID_INPUT`, `INVALID_OPTION`, `REASON_REQUIRED`, `SKIP_NOT_ALLOWED` (400); see [Refusals of the run routes](#refusals-of-the-run-routes) |
+| Workflows: `/api/workflows*`, `/api/admin/workflows*`, webhook triggers | `EXECUTION_ACTIVE` (409, deleting a running execution), `EXECUTION_NOT_FINISHED` (409), `CHAT_STORAGE_UNAVAILABLE` (503); a webhook without a valid signature is `AUTH_REQUIRED` |
+| Agent runs: `/api/agents/profiles/{id}/runs`, `/api/agents/runs*` | `CONCURRENCY_LIMIT` (409, `details.runningRuns`) |
+| Agent profiles and inboxes: `/api/admin/agents/*` | `VERSION_CONFLICT` (409, `details.currentVersion`) |
+| Scheduled tasks: `/api/scheduled-tasks/*`, `/api/admin/scheduled-tasks/*` | `TASK_DISABLED`, `RUN_IN_PROGRESS`, `VERSION_CONFLICT`, `INVALID_TASK` |
+| Projects: `/api/projects*`, `/api/admin/projects*` | `PROJECT_NOT_FOUND`, `PROJECT_EXISTS`, `QUOTA_FILES`, `ITEM_NOT_READY`, `KIND_DISABLED`, `IFINDER_REJECTED` and the other codes of the project service; extras such as `limit`, `used` and `required` are in `details` |
+| Personal prompts: `/api/prompts*` | `USER_PROMPTS_DISABLED`, `USER_PROMPTS_UNAVAILABLE`, `PROMPT_LIMIT_REACHED`, `SHARE_TARGET_NOT_ALLOWED`, `REVISION_CONFLICT` |
+| Personal skills: `/api/user-skills*` | `USER_SKILLS_DISABLED`, `SKILL_LIMIT_REACHED`, `SKILL_TOO_LARGE`, `MARKETPLACE_SKILL_NOT_FOUND`, `REVISION_CONFLICT` |
+| Skill administration: `/api/admin/skills*`, `/api/admin/user-skills*` | `SKILL_NAME_TAKEN`, `SKILL_NAME_RESERVED` (409) |
+| Integrations for users: `/api/integrations*` | `INTEGRATION_AUTH_REQUIRED` (409, `details.integration`, `details.connectUrl`), `INTEGRATION_CONNECT_FAILED` (`details.reason`), `JSON_REQUIRED` (415), `INVALID_RETURN_URL`, `INTERACTIVE_SESSION_REQUIRED`, `INTEGRATION_NOT_FOUND`, `PREFERENCES_UNAVAILABLE`, `STORAGE_PROVIDER_REQUIRED` (400), `STORAGE_PROVIDER_NOT_FOUND` (404), `INTEGRATION_NOT_GRANTED` (403) |
+| Integration administration: `/api/admin/integrations*` | `INVALID_VALUES`, `DUPLICATE_ID`, `MIGRATION_LOCKED`, `BACKUP_REQUIRED`, `CONFIRMATION_REQUIRED`, `ALWAYS_INSTALLED`, `MIGRATION_FAILED` (422), builder and requests: `INVALID_DRAFT`, `DUPLICATE_DEFINITION`, `REQUEST_EXISTS`, `REQUEST_NOT_FOUND`, `INTEGRATION_NOT_FOUND` |
+| MCP apps: `/api/mcp-apps*` | `INTEGRATION_AUTH_REQUIRED` (409), `MCP_AUTH_REFRESH_FAILED` (503), `APPROVAL_REQUIRED_NO_USER` (403), `APPROVAL_ALREADY_ANSWERED` (409) |
+| Marketplace: `/api/admin/marketplace*` | `CONTENT_VALIDATION_FAILED` (422), `LOCAL_CONTENT_EXISTS`, `VERSION_NOT_LISTED`, `INCOMPATIBLE_IHUB_VERSION`, `UNSUPPORTED_DEFINITION_SCHEMA`, `INTEGRATION_IN_USE`, `MIGRATION_LOCKED`, `CODE_NOT_TRUSTED` (403), `CODE_INTEGRITY_REQUIRED`, `INTEGRITY_MISMATCH` (422) |
+| Models: `/api/admin/models*` | `DISCOVERY_FAILED` (`details.messageKey`, `details.remediation`, `details.upstreamStatus`), text-to-speech voices: `NOT_TTS_MODEL`, `VOICES_UNSUPPORTED`, `INVALID_AUDIO`, `NO_AUDIO`; a failed model test returns the model's code with `details.remediation` and `details.messageKey` |
+| Providers: `/api/admin/providers*` | `PROVIDER_IN_USE` (409, `details.linkedModels`) |
+| Read aloud: `/api/voice/speech`, `/api/voice/azure/token` | `INVALID_TEXT`, `TEXT_TOO_LONG`, `INVALID_MODEL`, `INVALID_LANGUAGE`, `INVALID_VOICE`, `NO_SPEAKABLE_TEXT`, `NO_AUDIO`, `TTS_NOT_CONFIGURED`, `MODEL_NOT_FOUND`, `MODEL_DISABLED`, `MODEL_ACCESS_DENIED` |
+| Backup: `/api/admin/backup/*` | `IMPORT_IN_PROGRESS` (409), `IMPORT_FAILED` (500, `details.hint`, `details.reason`) |
+| In-place update: `/api/admin/update*` | `DISK_SPACE`, `CONFIG_SNAPSHOT_FAILED` (507), `UPDATE_PENDING`, `CONFIRM_DOWNGRADE`, `CONFIRM_UNSIGNED`, `STAGED_CHANGED` (409), `UNSIGNED_NOT_ALLOWED` (403), `ARCHIVE_REJECTED` (422, `details.summary`) |
+| Users, groups and platform settings: `/api/admin/auth/users*`, `/api/admin/groups*`, `/api/admin/configs/platform` | `AUTH_LOCKOUT`, `SELF_LOCKOUT`, `LAST_ADMIN`, `GROUP_IN_USE` (409, `details.dependants`), `ADMIN_CHECK_FAILED` (503) |
+| Copilot agent administration | `COPILOT_AGENT_DISABLED`, `COPILOT_REFERENCE_ID_MISSING`, `COPILOT_PUBLIC_HTTPS_REQUIRED` |
+| Short links: `/api/shortlinks*` | `SHORT_LINK_HOST_NOT_ALLOWED`; the redirect `/s/{code}` returns plain text |
+
 ## For developers
 
 Throw, do not answer. A route handler needs no `try`/`catch` for errors: Express 5 hands a thrown error or a rejected promise to the
