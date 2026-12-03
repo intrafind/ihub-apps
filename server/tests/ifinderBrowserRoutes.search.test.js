@@ -440,6 +440,25 @@ describe('E3 paging and the cursor', () => {
     );
   });
 
+  test('Given a cursor whose hash is 32 × "é" (32 characters, 64 bytes), when it is sent, then 400 INVALID_CURSOR, iFinder is not searched and nothing is logged as an error', async () => {
+    const cursor = Buffer.from(JSON.stringify({ v: 1, o: 20, h: 'é'.repeat(32) })).toString(
+      'base64url'
+    );
+    const res = await search({ q: CONTRACT_QUERY, cursor });
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toContain(PROBLEM);
+    expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/invalid-cursor.json')));
+    expect(searches()).toEqual([]);
+    expect(aboutRequests()).toEqual([]);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      {
+        ...SEARCH_KIND,
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.outcome': 'invalid_request'
+      }
+    ]);
+  });
+
   test('Given a cursor, when the request says facets true, then no facets come and none are asked for', async () => {
     const page1 = await search({ q: CONTRACT_QUERY });
     expect(page1.body.facets).toHaveLength(3);

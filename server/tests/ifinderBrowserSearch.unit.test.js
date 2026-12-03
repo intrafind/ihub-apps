@@ -87,6 +87,10 @@ describe('searchCursor', () => {
     ['a fractional offset', raw({ v: 1, o: 20.5, h: HASH })],
     ['an offset as text', raw({ v: 1, o: '20', h: HASH })],
     ['a short hash', raw({ v: 1, o: 20, h: HASH.slice(0, 16) })],
+    // 32 characters but 64 bytes: `timingSafeEqual` would throw a RangeError (a 500).
+    ['a hash of 32 × "é"', raw({ v: 1, o: 20, h: 'é'.repeat(32) })],
+    ['a hash of 32 upper-case hex digits', raw({ v: 1, o: 20, h: HASH.toUpperCase() })],
+    ['a hash of 32 characters that are no hex digits', raw({ v: 1, o: 20, h: 'z'.repeat(32) })],
     ['no hash', raw({ v: 1, o: 20 })],
     ['a number', 42],
     ['empty', '']
