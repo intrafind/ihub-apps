@@ -146,5 +146,18 @@ Turning telemetry on could send data where nobody configured it, and expose secr
 - OTLP exporter headers, such as tokens, are now stored encrypted and shown as `***REDACTED***`.
 - Sign-in codes and `token` or `key` URL parameters no longer reach the trace backend.
 - Prometheus counters no longer seem to reset with several server processes.
-
 Metrics keep their labels when spans are off. In Docker, `service.version` is the installed version.
+
+## Copy Buttons Work When iHub Runs over Plain HTTP
+
+On an installation opened over plain HTTP by host name (such as `http://intranet-host:3000`, not
+`localhost`), Copy buttons did nothing: copying an answer, a code block, a share link, an API key,
+the Office manifest URL or the Nextcloud embed URL left the clipboard unchanged. Some buttons still
+showed "Copied", among them the Copilot agent's settings, which include a client secret shown only
+once. Browsers offer the clipboard interface only over HTTPS or on `localhost`.
+
+- Copy now falls back to the browser's older copy command where that interface is missing, so the
+  buttons work over plain HTTP too.
+- A button shows "Copied" only once something was copied; otherwise the value stays on screen to
+  select.
+

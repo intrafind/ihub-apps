@@ -17,6 +17,7 @@ import {
   sanitizeLocalized,
   starterPromptsFromServer
 } from '../utils/starterPrompts';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 function AdminNextcloudEmbedPage() {
   const { t } = useTranslation();
@@ -364,7 +365,8 @@ function AdminNextcloudEmbedPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard?.writeText(embedUrl)}
+                    // The field beside it stays selectable when nothing could be copied.
+                    onClick={() => writeClipboardText(embedUrl).catch(() => {})}
                     className="shrink-0 rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
                     {t('admin.nextcloudEmbed.copy', 'Copy')}
