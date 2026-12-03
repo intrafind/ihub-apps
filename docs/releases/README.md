@@ -30,3 +30,7 @@ entries.
 `5.4.8` through `5.5.7` were reconstructed from git history in September 2026: their entries had
 been written into a single `5.5.0/` folder while those releases were being tagged. Each entry now
 sits under the first tag that contained the commit that added it.
+
+`5.7.6` and `5.7.7` were split out of `5.7.8/` in December 2026: their release builds failed
+before the step that publishes the notes, so `5.7.8` received the entries of all three releases.
+Each entry now sits under the first tag that contained its change.
