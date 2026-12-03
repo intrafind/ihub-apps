@@ -4,7 +4,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeftIcon, ArrowRightIcon, Bars3BottomLeftIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  Bars3BottomLeftIcon,
+  SparklesIcon
+} from '@heroicons/react/24/outline';
 import { ChevronRightIcon } from '@heroicons/react/20/solid';
 import './AdminDocsPage.css';
 import { makeAdminApiCall } from '../../../api/adminApi';
@@ -64,6 +69,17 @@ const SECTIONS = [
   { key: 'fixes', file: 'fixes.md', i18nKey: 'admin.changelog.fixes', label: 'Fixes' }
 ];
 
+/**
+ * The release's summary, sent apart from the sections. It is written as the first entry of
+ * features.md, so its links resolve against that file.
+ */
+const HIGHLIGHTS = {
+  key: 'highlights',
+  file: 'features.md',
+  i18nKey: 'admin.changelog.highlights',
+  label: 'Highlights'
+};
+
 /** A DOM id from arbitrary parts: version numbers contain dots, titles anything. */
 const domId = (...parts) => parts.join('-').replace(/[^A-Za-z0-9_-]+/g, '-');
 
@@ -98,6 +114,7 @@ const compact = text =>
 function findEntryForFragment(release, fragment) {
   const wanted = compact(decodeFragment(fragment));
   if (!wanted) return null;
+  if (release.highlights && compact(release.highlights.id) === wanted) return release.highlights;
   for (const section of SECTIONS) {
     const match = (release.sections?.[section.key] ?? []).find(
       entry => compact(entry.id) === wanted
@@ -336,6 +353,7 @@ function UpgradeNotice({ previousVersion, currentVersion, newCount, t }) {
  */
 function TableOfContents({ id, release, sectionLabel, t }) {
   const groups = SECTIONS.filter(section => release.sections[section.key].length > 0);
+  const highlights = release.highlights;
   return (
     <nav
       id={id}
@@ -347,6 +365,18 @@ function TableOfContents({ id, release, sectionLabel, t }) {
         {t('admin.changelog.contents', 'In this release')}
       </p>
       <ul className="mb-4 flex flex-wrap gap-2">
+        {highlights && (
+          <li>
+            <a
+              href={`#${highlights.domId}`}
+              onClick={event => scrollToElement(event, highlights.domId)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-800 transition-colors hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-900/40"
+            >
+              <SparklesIcon className="h-4 w-4" aria-hidden="true" />
+              {sectionLabel(HIGHLIGHTS)}
+            </a>
+          </li>
+        )}
         {groups.map(section => {
           const sectionDomId = domId('release', release.version, section.key);
           const breaking = section.key === 'breakingChanges';
@@ -430,6 +460,33 @@ function ReleaseEntry({ entry }) {
         <div dangerouslySetInnerHTML={{ __html: entry.bodyHtml }} />
       )}
     </article>
+  );
+}
+
+/**
+ * The release in a few lines, above everything else: what a reader who reads nothing more should
+ * know, with links to the entries. Shown as a panel, not as a section with a count, because it
+ * summarises the entries below rather than adding one.
+ */
+function HighlightsPanel({ highlights, sectionLabel }) {
+  return (
+    <section
+      aria-labelledby={highlights.domId}
+      className="mb-12 rounded-xl border border-indigo-200 bg-indigo-50/60 px-5 py-1 sm:px-6 dark:border-indigo-900 dark:bg-indigo-950/30"
+    >
+      <h2
+        id={highlights.domId}
+        tabIndex={-1}
+        className="mt-5! flex items-center gap-2 focus:outline-hidden"
+      >
+        <SparklesIcon className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+        {sectionLabel(HIGHLIGHTS)}
+      </h2>
+      {highlights.bodyHtml && (
+        // Sanitized by renderMarkdown (DOMPurify) before it gets here.
+        <div dangerouslySetInnerHTML={{ __html: highlights.bodyHtml }} />
+      )}
+    </section>
   );
 }
 
@@ -612,34 +669,38 @@ function AdminChangelogPage() {
   // Render Markdown once per release, not on every state change.
   const prepared = useMemo(() => {
     if (!release) return null;
+    const prepareEntry = (entry, section) => ({
+      ...entry,
+      domId: domId('release', release.version, section.key, entry.id),
+      titleHtml: renderInlineMarkdown(entry.title, { t, trusted: true }),
+      // Release notes are hard-wrapped by hand; a newline inside a paragraph is wrapping,
+      // not a line break.
+      bodyHtml: entry.body
+        ? renderMarkdown(entry.body, {
+            t,
+            // Release notes ship with iHub.
+            trusted: true,
+            breaks: false,
+            transformHtml: html =>
+              rewriteDocsHtml(
+                demoteHeadings(html),
+                releaseSourcePath(release.version, section.file),
+                {
+                  docsComponents: true,
+                  tableLabel: t('admin.docs.tableLabel', 'Table')
+                }
+              )
+          })
+        : ''
+    });
     const sections = {};
     for (const section of SECTIONS) {
-      sections[section.key] = (release.sections?.[section.key] ?? []).map(entry => ({
-        ...entry,
-        domId: domId('release', release.version, section.key, entry.id),
-        titleHtml: renderInlineMarkdown(entry.title, { t, trusted: true }),
-        // Release notes are hard-wrapped by hand; a newline inside a paragraph is wrapping,
-        // not a line break.
-        bodyHtml: entry.body
-          ? renderMarkdown(entry.body, {
-              t,
-              // Release notes ship with iHub.
-              trusted: true,
-              breaks: false,
-              transformHtml: html =>
-                rewriteDocsHtml(
-                  demoteHeadings(html),
-                  releaseSourcePath(release.version, section.file),
-                  {
-                    docsComponents: true,
-                    tableLabel: t('admin.docs.tableLabel', 'Table')
-                  }
-                )
-            })
-          : ''
-      }));
+      sections[section.key] = (release.sections?.[section.key] ?? []).map(entry =>
+        prepareEntry(entry, section)
+      );
     }
-    return { ...release, sections };
+    const highlights = release.highlights ? prepareEntry(release.highlights, HIGHLIGHTS) : null;
+    return { ...release, highlights, sections };
   }, [release, t]);
 
   // A link with a fragment (`?version=5.6.4#some-entry`) scrolls to that entry once it renders.
@@ -779,6 +840,9 @@ function AdminChangelogPage() {
               className="docs-prose prose prose-gray max-w-none dark:prose-invert prose-headings:font-semibold prose-headings:tracking-tight prose-headings:text-gray-900 dark:prose-headings:text-white prose-h2:text-2xl prose-h3:text-lg prose-p:leading-7"
               onClick={event => handleDocsLinkClick(event, navigate)}
             >
+              {prepared.highlights && (
+                <HighlightsPanel highlights={prepared.highlights} sectionLabel={sectionLabel} />
+              )}
               {SECTIONS.filter(section => prepared.sections[section.key].length > 0).map(
                 (section, sectionIndex) => (
                   <ReleaseSection
@@ -786,7 +850,7 @@ function AdminChangelogPage() {
                     section={section}
                     entries={prepared.sections[section.key]}
                     release={prepared}
-                    first={sectionIndex === 0}
+                    first={sectionIndex === 0 && !prepared.highlights}
                     tocId={tocId}
                     sectionLabel={sectionLabel}
                     t={t}

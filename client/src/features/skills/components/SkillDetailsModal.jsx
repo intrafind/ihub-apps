@@ -11,6 +11,7 @@ import { buildPath } from '../../../utils/runtimeBasePath';
 import { PromptAttribution, PromptScopeBadge } from '../../prompts/components/PromptMeta';
 import { skillErrorMessage } from '../utils/skillErrors';
 import SkillFileList from './SkillFileList';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 const secondaryButton =
   'px-3 py-1.5 text-sm border border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/50 inline-flex items-center gap-1';
@@ -79,7 +80,7 @@ function SkillDetailsModal({ skill, onClose, onEdit, onShare, onDuplicate, onHis
   const handleCopyLink = async () => {
     const url = `${window.location.origin}${buildPath(`/prompts?skill=${encodeURIComponent(skill.id)}`)}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await writeClipboardText(url);
       setLinkStatus('success');
     } catch (err) {
       console.error('Failed to copy skill link:', err);

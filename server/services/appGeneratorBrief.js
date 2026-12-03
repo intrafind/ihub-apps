@@ -192,22 +192,38 @@ export const REVISE_BLOCKS = Object.freeze({
   latest: Object.freeze(['<<<LATEST_REQUEST', 'LATEST_REQUEST>>>'])
 });
 
-/** What each content key is, for the output rules of a revision. */
-const REVISION_KEY_RULES = {
-  name: '"name": string, at most 100 characters.',
-  description: '"description": string, at most 500 characters.',
-  system: '"system": string, the instructions, at most 8000 characters.',
-  prompt:
-    '"prompt": string, the message template: text that is sent with every message of the user. {{content}} stands for the message the user writes. An empty string removes it.',
-  messagePlaceholder:
-    '"messagePlaceholder": string, the hint shown in the empty message box. An empty string removes it.',
-  variables:
-    '"variables": array, at most 8 input fields, the complete new list. Each is { "name", "label", "type", "required", "defaultValue", "predefinedValues" }. "type" is one of string, text, number, boolean, date, select. "predefinedValues" lists the options of a dropdown as { "value", "label" }. Keep the "name" of a field that stays.',
-  starterPrompts:
-    '"starterPrompts": array, at most 4 conversation starters, the complete new list. Each is { "title", "message" }.',
-  icon: `"icon": string, for example one of: ${SUGGESTED_ICONS.join(', ')}.`,
-  color: '"color": string, a hex colour such as "#2563EB".'
-};
+/**
+ * The caps the output rules of a revision name when the caller passes none:
+ * those of a generated draft. A revision passes the limits of its target
+ * (`REVISE_CONTENT_LIMITS`), so the model is never told to shorten a list the
+ * app may keep: an app with six starters must not be cut to four by a change
+ * to its name.
+ */
+const DEFAULT_REVISION_RULE_LIMITS = Object.freeze({
+  name: 100,
+  description: 500,
+  system: 8000,
+  variables: 8,
+  starterPrompts: 4
+});
+
+/** What each content key is, for the output rules of a revision, with the caps of `limits`. */
+function revisionKeyRules(limits = DEFAULT_REVISION_RULE_LIMITS) {
+  const cap = key => limits[key] ?? DEFAULT_REVISION_RULE_LIMITS[key];
+  return {
+    name: `"name": string, at most ${cap('name')} characters.`,
+    description: `"description": string, at most ${cap('description')} characters.`,
+    system: `"system": string, the instructions, at most ${cap('system')} characters.`,
+    prompt:
+      '"prompt": string, the message template: text that is sent with every message of the user. {{content}} stands for the message the user writes. An empty string removes it.',
+    messagePlaceholder:
+      '"messagePlaceholder": string, the hint shown in the empty message box. An empty string removes it.',
+    variables: `"variables": array, at most ${cap('variables')} input fields, the complete new list. Each is { "name", "label", "type", "required", "defaultValue", "predefinedValues" }. "type" is one of string, text, number, boolean, date, select. "predefinedValues" lists the options of a dropdown as { "value", "label" }. Keep the "name" of a field that stays.`,
+    starterPrompts: `"starterPrompts": array, at most ${cap('starterPrompts')} conversation starters, the complete new list. Each is { "title", "message" }.`,
+    icon: `"icon": string, for example one of: ${SUGGESTED_ICONS.join(', ')}.`,
+    color: '"color": string, a hex colour such as "#2563EB".'
+  };
+}
 
 /**
  * Remove the marks of the data blocks from a text that goes into one: every
@@ -258,6 +274,8 @@ function withoutBlockMarksDeep(value) {
  *   systems precedes the rules.
  * @param {Array<{ key: string, hint: string, proposal: 'direct'|'confirm' }>} [options.settings] -
  *   The settings of the registry this turn may propose under `change.settings`.
+ * @param {object} [options.limits] - The caps of the target (`REVISE_CONTENT_LIMITS`);
+ *   without them, those of a generated draft.
  * @returns {string}
  */
 export function revisionOutputRules({
@@ -267,10 +285,12 @@ export function revisionOutputRules({
   mayAsk = true,
   mayPropose = true,
   hasIntegrations = false,
-  settings = []
+  settings = [],
+  limits
 }) {
+  const rules = revisionKeyRules(limits);
   const keyRules = keys.map(key => {
-    if (key !== 'category') return `- ${REVISION_KEY_RULES[key]}`;
+    if (key !== 'category') return `- ${rules[key]}`;
     const ids = categories.filter(id => typeof id === 'string' && id);
     return ids.length > 0
       ? `- "category": string, one of: ${ids.join(', ')}.`
@@ -348,6 +368,7 @@ export function revisionOutputRules({
  *   read only where a setting names models.
  * @param {string} [options.projectsBlock=''] - The catalogue of the projects the caller may
  *   use, read only where a setting links projects.
+ * @param {object} [options.limits] - The caps of the target; see {@link revisionOutputRules}.
  * @returns {{ messages: Array<{ role: string, content: string }> }}
  */
 export function buildRevisionMessages({
@@ -362,7 +383,8 @@ export function buildRevisionMessages({
   integrationsBlock = '',
   settings = [],
   modelsBlock = '',
-  projectsBlock = ''
+  projectsBlock = '',
+  limits
 }) {
   const catalogue = mayPropose ? integrationsBlock.trim() : '';
   // The models are listed only where a setting of this turn names a model.
@@ -379,7 +401,8 @@ export function buildRevisionMessages({
       mayAsk,
       mayPropose,
       hasIntegrations: Boolean(catalogue),
-      settings
+      settings,
+      limits
     })
   ]
     .filter(Boolean)
