@@ -259,6 +259,12 @@ export function extractMimeEssence(contentType) {
 }
 
 /**
+ * The replacement that escapes a matched `"` or `\` inside a quoted string:
+ * a backslash before the match (`$&`), an HTTP quoted-pair.
+ */
+const QUOTED_PAIR = String.raw`\$&`;
+
+/**
  * A parameter value as WHATWG MIME Sniffing serializes it: as it is when it is
  * a non-empty HTTP token, else quoted, with `"` and `\` escaped.
  *
@@ -267,7 +273,7 @@ export function extractMimeEssence(contentType) {
  */
 function serializeParameterValue(value) {
   if (value && HTTP_TOKEN.test(value)) return value;
-  return `"${value.replace(/["\\]/g, String.raw`\$&`)}"`;
+  return `"${value.replace(/["\\]/g, QUOTED_PAIR)}"`;
 }
 
 /**
