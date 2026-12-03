@@ -910,19 +910,30 @@ class IFinderService {
    * @param {string} [params.schemaType] Schema type to describe. Only `document` exists today.
    * @param {string} [params.filterPrefix] Return only fields whose name starts with this prefix.
    * @param {AbortSignal} [params.signal]
+   * @param {boolean} [params.progress=true] - Emit the `ifinder_fields` progress event. An
+   *   interactive call (the project browser) has no run to report to: `false` emits nothing.
    * @returns {Promise<Object>} { schemaType, totalFields, fields, filterable, aggregatable, sortable, fullTextSearchable }
    */
-  async getFields({ user, chatId, schemaType = 'document', filterPrefix, signal }) {
+  async getFields({
+    user,
+    chatId,
+    schemaType = 'document',
+    filterPrefix,
+    signal,
+    progress = true
+  }) {
     this.validateCommon(user, chatId);
 
     if (!isValidId(schemaType)) {
       throw new Error('Invalid schema type');
     }
 
-    emitToolProgress(chatId, {
-      phase: 'ifinder_fields',
-      data: { schemaType }
-    });
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_fields',
+        data: { schemaType }
+      });
+    }
 
     try {
       const cfg = this.getConfig();
@@ -973,7 +984,8 @@ class IFinderService {
 
       return result;
     } catch (error) {
-      logger.error('Field catalog error', { component: 'IFinderService', error });
+      // By its facts only, and a caller that went away is not an error (plan 4.4).
+      logFailure('Field catalog error', 'fields', error);
       this._handleError(error);
     }
   }
