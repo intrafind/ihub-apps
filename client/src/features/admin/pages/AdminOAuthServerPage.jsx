@@ -15,6 +15,7 @@ import OAuthTabsHeader from '../components/OAuthTabsHeader';
 import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The settings the Save of this page writes, before anything stored has loaded. */
 const DEFAULT_OAUTH_CONFIG = {
@@ -133,7 +134,7 @@ function AdminOAuthServerPage() {
   const copyToClipboard = useCallback(
     async text => {
       try {
-        await navigator.clipboard.writeText(text);
+        await writeClipboardText(text);
       } catch (error) {
         console.error('Failed to copy to clipboard:', error);
         return;

@@ -14,6 +14,7 @@ import ToolApprovalConfig from '../components/ToolApprovalConfig';
 import AdminSettingsPage from '../components/AdminSettingsPage';
 import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * The sections load, edit and save on their own and register with the page's save bar
@@ -76,7 +77,7 @@ function SecurityPageContent() {
   const handleCopyEncrypted = async () => {
     if (!encryptedResult) return;
     try {
-      await navigator.clipboard.writeText(encryptedResult);
+      await writeClipboardText(encryptedResult);
       setEncryptMessage({
         type: 'success',
         text: t('admin.system.copiedToClipboard', 'Copied to clipboard!')

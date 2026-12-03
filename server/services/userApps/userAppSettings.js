@@ -55,8 +55,9 @@ export const DEFAULT_USER_APP_SETTINGS = Object.freeze({
     upload: true,
     webSearch: false,
     skills: false,
-    // Whether an app may link projects, the documents it answers from.
-    projects: false,
+    // Whether an app may use projects: link the ones it answers from, and run its chats inside a
+    // project of the person chatting.
+    projects: true,
     integrations: Object.freeze([]),
     // How far web search may be tuned in an app of one person: the most pages the
     // page reader may open for one answer (the platform default is 5).
@@ -158,7 +159,11 @@ export function userAppSettings(platformConfig) {
       upload: readBoolean(capabilities.upload, defaults.capabilities.upload),
       webSearch: readBoolean(capabilities.webSearch, defaults.capabilities.webSearch),
       skills: readBoolean(capabilities.skills, defaults.capabilities.skills),
-      projects: readBoolean(capabilities.projects, defaults.capabilities.projects),
+      // On unless switched off; a value that is not a boolean never switches it on.
+      projects:
+        capabilities.projects === undefined
+          ? defaults.capabilities.projects
+          : capabilities.projects === true,
       integrations: readInstallations(capabilities.integrations),
       webSearchLimits: {
         maxPageReads: Math.min(

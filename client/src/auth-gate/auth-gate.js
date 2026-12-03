@@ -167,6 +167,19 @@
 
         // Show login UI
         renderAuthUI(root);
+
+        // Framed: auto-redirect means starting the popup sign-in instead. Without a click a
+        // browser usually blocks the popup (unless popups are allowed for the host site); then
+        // the login UI stays, without an error, and the button starts it.
+        if (
+          framedProviderRedirect &&
+          !isLogoutPage &&
+          !signInFailed &&
+          shouldAutoRedirect(data.autoRedirect.provider)
+        ) {
+          markAutoRedirectAttempt(data.autoRedirect.provider);
+          handleFramedOidcLogin(data.autoRedirect.provider, true);
+        }
       })
       .catch(function (err) {
         renderError(root, err.message || t('serverError'));
@@ -1063,7 +1076,7 @@
     if (root && authConfig) renderAuthUI(root);
   }
 
-  function handleFramedOidcLogin(providerName) {
+  function handleFramedOidcLogin(providerName, auto) {
     if (framedPending) {
       try {
         framedPending.popup.focus();
@@ -1077,20 +1090,20 @@
       return;
     }
     if (framedReady) {
-      openFramedPopup(framedReady, providerName);
+      openFramedPopup(framedReady, providerName, auto);
       return;
     }
     prepareFramedSignIn().then(
       function (prepared) {
-        openFramedPopup(prepared, providerName);
+        openFramedPopup(prepared, providerName, auto);
       },
       function () {
-        showFramedError(t('embedSignInUnavailable'));
+        if (!auto) showFramedError(t('embedSignInUnavailable'));
       }
     );
   }
 
-  function openFramedPopup(prepared, providerName) {
+  function openFramedPopup(prepared, providerName, auto) {
     var url =
       (window.__BASE_PATH__ || '') +
       '/embed-auth/complete?challenge=' +
@@ -1103,7 +1116,8 @@
       popup = null;
     }
     if (!popup) {
-      showFramedError(t('signInPopupBlocked'));
+      // An automatic attempt is expected to be blocked: the button is already there.
+      if (!auto) showFramedError(t('signInPopupBlocked'));
       return;
     }
 

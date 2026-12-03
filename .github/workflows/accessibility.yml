@@ -22,7 +22,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: accessibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   jsx-a11y-changed-lines:
     name: jsx-a11y (changed lines)
     if: github.event_name == 'pull_request'
@@ -52,6 +64,10 @@ jobs:
         run: node scripts/check-a11y-diff.js "origin/$BASE_REF"
 
   axe-core:
+    needs: changes
+    # Only when a rendered page can change: client/, shared/, server/defaults/. Not for
+    # docs, concepts or server code.
+    if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
     runs-on: ubuntu-latest
 
     env:

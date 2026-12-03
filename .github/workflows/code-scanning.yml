@@ -38,8 +38,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   semgrep:
     name: Semgrep (OWASP Top 10, CWE Top 25)
+    needs: changes
+    # Only when code changed. zizmor and Trivy are fast and run always.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -80,7 +91,7 @@ jobs:
 
       - name: Upload results to code scanning
         if: always() && env.FORK_PR != 'true' && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -121,7 +132,7 @@ jobs:
           persist-credentials: false
 
       - name: Run zizmor
-        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         # In annotation mode (fork PRs) zizmor exits non-zero on findings;
         # the scan stays report-only, as it is with SARIF upload.
         continue-on-error: ${{ env.FORK_PR == 'true' }}
@@ -163,7 +174,7 @@ jobs:
 
       - name: Upload results to code scanning
         if: always() && env.FORK_PR != 'true' && hashFiles('trivy-config.sarif') != ''
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: trivy-config.sarif
           category: trivy-config

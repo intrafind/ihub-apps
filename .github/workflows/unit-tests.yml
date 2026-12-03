@@ -3,6 +3,10 @@
 # Runs test:quick (test:unit + test:adapters) on every pull request to ensure
 # test scripts don't silently rot. The adapter tests validate request-building
 # logic against known fixtures and do not require live API keys.
+#
+# The same suite runs a second time on the Node.js version of the Docker image
+# (docker/Dockerfile), as its own job: `test-quick` keeps its name, which the
+# release workflow and the branch protection refer to.
 
 name: Unit Tests
 
@@ -14,8 +18,24 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: unit-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   test-quick:
+    needs: changes
+    # Never skipped: a pull request that changes no code runs the jest suite only
+    # (`npm run test:docs`), which holds the checks of docs/ and of file names.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     env:
@@ -32,6 +52,40 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Run quick test suite (unit + adapter tests)
+        if: needs.changes.outputs.code != 'false'
+        run: npm run test:quick
+
+      - name: Run the docs checks (no code changed)
+        if: needs.changes.outputs.code == 'false'
+        run: npm run test:docs
+
+  test-quick-docker-node:
+    name: test-quick (Node.js 26, as in the Docker image)
+    needs: changes
+    # Only when client or server code changed; the docs checks do not depend on the Node.js version.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+
+    env:
+      CI: 'true'
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
