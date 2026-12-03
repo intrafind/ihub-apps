@@ -22,8 +22,16 @@
  *
  * Nothing here trusts that: whatever arrives, the result is text.
  *
+ * ## The work is bounded
+ *
+ * At most {@link MAX_FRAGMENTS_READ} fragments of a hit are read, each cut to
+ * {@link MAX_FRAGMENT_INPUT} characters, and every step is linear in what is
+ * read: no regular expression here can backtrack over a run of spaces or a
+ * run of tags.
+ *
  * @module services/integrations/ifinder/hitView
  */
+import { stripHiddenCharacters } from '../../../../shared/visibleText.js';
 
 /**
  * One piece of a snippet: plain text, `match` for the words the search found
@@ -44,10 +52,18 @@ export const MAX_SNIPPET_CHARS = 300;
 const ELLIPSIS = '…';
 
 /**
- * Longest fragment read, in characters. A teaser is a few hundred characters;
- * the bound only keeps a misconfigured profile (whole-field teasers) cheap.
+ * Longest fragment read, in characters (UTF-16 code units; a cut never splits
+ * a surrogate pair). A teaser is a few hundred characters, a few more with
+ * its references (`&quot;`); the bound only keeps a misconfigured profile
+ * (whole-field teasers) cheap.
  */
-const MAX_FRAGMENT_INPUT = 20_000;
+export const MAX_FRAGMENT_INPUT = 4_000;
+
+/**
+ * Most fragments of one hit that are read. Empty fragments count too, so a
+ * hit of thousands of empty fragments costs no more than ten.
+ */
+export const MAX_FRAGMENTS_READ = 10;
 
 /**
  * Markup in a fragment: a comment, a declaration or processing instruction,
@@ -80,6 +96,8 @@ const NAMED_ENTITIES = Object.freeze({
   quot: '"',
   apos: "'",
   nbsp: '\u00A0',
+  // Decoded so that `&shy;` does not show as written; the soft hyphen itself is
+  // then removed with the other hidden characters.
   shy: '\u00AD',
   auml: 'ä',
   ouml: 'ö',
@@ -109,11 +127,18 @@ const NAMED_ENTITIES = Object.freeze({
 });
 
 /**
- * Characters a snippet never shows: control characters (`\p{Cc}`) and format
- * characters (`\p{Cf}`: zero-width characters, bidirectional overrides, the
- * soft hyphen), which could hide or reorder what the text looks like.
+ * Whitespace that `stripHiddenCharacters` would remove as a control or
+ * separator character but that separates words: tab, line feed, vertical tab,
+ * form feed, carriage return, and the line and paragraph separators.
+ * Each becomes a space before the hidden characters go.
  */
-const INVISIBLE = /[\p{Cc}\p{Cf}]/gu;
+const WORD_SEPARATORS = /[\t\n\v\f\r\u2028\u2029]/g;
+
+/**
+ * Half of a surrogate pair. With the `u` flag `\p{Cs}` matches only a lone
+ * half, never a whole pair (an emoji).
+ */
+const LONE_SURROGATE = /\p{Cs}/gu;
 
 /** A code point a character reference may not produce. */
 function isUnusableCodePoint(codePoint) {
@@ -143,13 +168,31 @@ export function decodeHtmlEntities(text) {
 }
 
 /**
- * Whitespace as one space, then control and format characters removed. Run
- * on the fragment before its tags are found (an invisible character between
- * `<` and a letter must not hide a tag that would appear once it is gone),
- * and again on decoded text (a reference such as `&#x202E;`).
+ * Text without the characters a reader cannot see, and whitespace as one
+ * space. Hidden characters are those of `shared/visibleText.js`
+ * (`stripHiddenCharacters`): control and format characters (bidirectional
+ * overrides, zero-width characters, the soft hyphen, the byte order mark),
+ * every default-ignorable code point (variation selectors including U+FE0F,
+ * the combining grapheme joiner, the Hangul fillers), private-use characters,
+ * the tag block and the Braille blank U+2800. A snippet is search text, so an
+ * emoji loses its presentation selector and keeps its picture.
+ *
+ * Hidden characters go before whitespace collapses: JavaScript's `\s`
+ * includes the byte order mark U+FEFF, which would otherwise become a space
+ * inside a word. Whitespace that separates words (`WORD_SEPARATORS`) first
+ * becomes a space, so that removing it cannot join two words.
+ *
+ * Run on the fragment before its tags are found (an invisible character
+ * between `<` and a letter must not hide a tag that would appear once it is
+ * gone), and again on decoded text (a reference such as `&#x202E;`). Lone
+ * surrogates are left to {@link tidy}, which removes them once the segments
+ * are joined, so that a pair split by a dropped tag is whole again.
+ *
+ * @param {string} text
+ * @returns {string}
  */
 function withoutInvisible(text) {
-  return text.replace(/\s+/gu, ' ').replace(INVISIBLE, '').replace(/\s+/gu, ' ');
+  return stripHiddenCharacters(text.replace(WORD_SEPARATORS, ' ')).replace(/\s+/gu, ' ');
 }
 
 /** Text as a snippet shows it: references decoded once, invisible characters gone, whitespace one space. */
@@ -158,29 +201,79 @@ function cleanText(raw) {
 }
 
 /**
- * Joins neighbouring segments of the same kind, collapses whitespace across
- * segment borders, trims the snippet and drops empty segments.
+ * Joins neighbouring segments of the same kind in one pass: a segment that
+ * follows a space (or starts the snippet) loses its leading spaces first, and
+ * a segment left empty is dropped, so two spaces never meet at a border.
+ *
+ * @param {SnippetSegment[]} segments - Each text without a run of two spaces.
+ * @returns {SnippetSegment[]} New segment objects.
+ */
+function joinSegments(segments) {
+  const joined = [];
+  let previousEndsInSpace = true; // trims the start of the snippet
+  for (const segment of segments) {
+    const text = previousEndsInSpace ? trimStartSpaces(segment.text) : segment.text;
+    if (!text) continue;
+    const last = joined.at(-1);
+    if (last && last.match === segment.match) last.text += text;
+    else joined.push({ text, match: segment.match });
+    previousEndsInSpace = text.endsWith(' ');
+  }
+  return joined;
+}
+
+/** A text without its leading spaces (linear, no regular expression). */
+function trimStartSpaces(text) {
+  let start = 0;
+  while (start < text.length && text.charCodeAt(start) === 0x20) start += 1;
+  return start === 0 ? text : text.slice(start);
+}
+
+/** A text without its trailing spaces (linear, no regular expression). */
+function trimEndSpaces(text) {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 0x20) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
+/**
+ * Joins neighbouring segments of the same kind, removes lone surrogates once
+ * the segments are joined (a pair split by a dropped tag is whole again
+ * then; a pair split by a highlight border is two halves and both go),
+ * collapses whitespace across segment borders, trims the snippet and drops
+ * empty segments. Linear in the length of the text.
  *
  * @param {SnippetSegment[]} segments
  * @returns {SnippetSegment[]}
  */
 function tidy(segments) {
-  const merged = [];
-  for (const segment of segments) {
-    const last = merged.at(-1);
-    if (last && last.match === segment.match) last.text += segment.text;
-    else merged.push({ ...segment });
+  const joined = joinSegments(segments);
+  for (const segment of joined) {
+    // Removing a lone surrogate between two spaces leaves two spaces.
+    segment.text = segment.text.replace(LONE_SURROGATE, '').replace(/ {2,}/g, ' ');
   }
-  let previousEndsInSpace = true; // trims the start of the snippet
-  for (const segment of merged) {
-    if (previousEndsInSpace) segment.text = segment.text.replace(/^ +/, '');
-    if (segment.text) previousEndsInSpace = segment.text.endsWith(' ');
+  const kept = joinSegments(joined);
+  while (kept.length > 0) {
+    const last = kept.at(-1);
+    last.text = trimEndSpaces(last.text);
+    if (last.text) break;
+    kept.pop();
   }
-  const last = merged.findLast(segment => segment.text);
-  if (last) last.text = last.text.replace(/ +$/, '');
-  const kept = merged.filter(segment => segment.text);
-  // Trimming can leave two segments of one kind side by side.
-  return kept.length === merged.length ? kept : tidy(kept);
+  return kept;
+}
+
+/**
+ * The first {@link MAX_FRAGMENT_INPUT} characters of a fragment, never ending
+ * in the first half of a surrogate pair.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+function boundedInput(html) {
+  if (html.length <= MAX_FRAGMENT_INPUT) return html;
+  const code = html.charCodeAt(MAX_FRAGMENT_INPUT - 1);
+  const end = code >= 0xd800 && code <= 0xdbff ? MAX_FRAGMENT_INPUT - 1 : MAX_FRAGMENT_INPUT;
+  return html.slice(0, end);
 }
 
 /**
@@ -214,9 +307,10 @@ function cut(segments) {
  * One teaser fragment as snippet segments. Only `<em>` counts: the text
  * inside it (nested or not, closed or not) is `match: true`; every other tag,
  * comment or declaration is dropped and the text around it kept; character
- * references are decoded once; control and format characters are removed;
- * whitespace collapses to single spaces; the snippet is trimmed and cut at
- * {@link MAX_SNIPPET_CHARS}.
+ * references are decoded once; hidden characters (see `withoutInvisible`)
+ * and lone surrogates are removed; whitespace collapses to single spaces; the
+ * snippet is trimmed and cut at {@link MAX_SNIPPET_CHARS}. Only the first
+ * {@link MAX_FRAGMENT_INPUT} characters of the fragment are read.
  *
  * @param {unknown} html - One fragment of iFinder's teaser HTML; anything but a string gives `[]`.
  * @returns {SnippetSegment[]} Text only; empty when nothing is left to show.
@@ -228,7 +322,7 @@ function cut(segments) {
  */
 export function teaserToSegments(html) {
   if (typeof html !== 'string' || html.length === 0) return [];
-  const source = withoutInvisible(html.slice(0, MAX_FRAGMENT_INPUT));
+  const source = withoutInvisible(boundedInput(html));
   const segments = [];
   let depth = 0;
   let position = 0;
@@ -246,9 +340,10 @@ export function teaserToSegments(html) {
 }
 
 /**
- * The fragments of a hit's teasers, in order: the public API's
- * `[{ "hit.teaser.<field>": [fragment, …] }]`, or plain strings. Title
- * teasers are skipped: the hit shows its title on its own.
+ * The first {@link MAX_FRAGMENTS_READ} fragments of a hit's teasers, in
+ * order: the public API's `[{ "hit.teaser.<field>": [fragment, …] }]`, or
+ * plain strings. Title teasers are skipped: the hit shows its title on its
+ * own.
  *
  * @param {unknown} teasers
  * @returns {string[]}
@@ -256,14 +351,20 @@ export function teaserToSegments(html) {
 function fragmentsOf(teasers) {
   const entries = Array.isArray(teasers) ? teasers : [teasers];
   const fragments = [];
+  const add = fragment => {
+    if (typeof fragment === 'string' && fragments.length < MAX_FRAGMENTS_READ) {
+      fragments.push(fragment);
+    }
+  };
   for (const entry of entries) {
+    if (fragments.length >= MAX_FRAGMENTS_READ) break;
     if (typeof entry === 'string') {
-      fragments.push(entry);
+      add(entry);
     } else if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
       for (const [key, value] of Object.entries(entry)) {
         if (key === 'hit.teaser.title') continue;
-        const values = Array.isArray(value) ? value : [value];
-        fragments.push(...values.filter(fragment => typeof fragment === 'string'));
+        if (!Array.isArray(value)) add(value);
+        else for (const fragment of value.slice(0, MAX_FRAGMENTS_READ)) add(fragment);
       }
     }
   }
@@ -273,7 +374,8 @@ function fragmentsOf(teasers) {
 /**
  * The snippets of a hit (E3 `items[].snippets`): at most {@link MAX_SNIPPETS}
  * non-empty snippets of at most {@link MAX_SNIPPET_CHARS} characters each,
- * as text segments. No iFinder HTML survives.
+ * as text segments, from the first {@link MAX_FRAGMENTS_READ} fragments. No
+ * iFinder HTML survives.
  *
  * @param {unknown} teasers - The hit's `teasers` as `iFinderService.search` returns them.
  * @returns {SnippetSegment[][]}

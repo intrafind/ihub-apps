@@ -93,7 +93,10 @@ describe('Given numeric references to control and bidirectional characters, when
     ['an Arabic letter mark', '&#x61C;'],
     ['a zero-width joiner', '&#x200D;'],
     ['a word joiner', '&#x2060;'],
-    // A byte order mark (U+FEFF) is left out here: see ifinderS3aDefects.test.js.
+    // JavaScript's `\s` includes the byte order mark: it is removed before
+    // whitespace collapses, so it does not become a space (tester finding D1).
+    ['a byte order mark', '&#xFEFF;'],
+    ['a byte order mark in decimal', '&#65279;'],
     ['a soft hyphen in decimal', '&#173;'],
     ['a soft hyphen by name', '&shy;'],
     ['a tag character (beyond the BMP)', '&#xE0041;']

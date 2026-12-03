@@ -12,9 +12,11 @@ import {
   teaserToSegments,
   decodeHtmlEntities,
   MAX_SNIPPETS,
-  MAX_SNIPPET_CHARS
+  MAX_SNIPPET_CHARS,
+  MAX_FRAGMENT_INPUT,
+  MAX_FRAGMENTS_READ
 } from '../services/integrations/ifinder/hitView.js';
-import { seededRandom } from './helpers/ifinderQueryReader.js';
+import { seededRandom, property, PROPERTY_SEED } from './helpers/ifinderQueryReader.js';
 
 const textOf = segments => segments.map(segment => segment.text).join('');
 
@@ -235,6 +237,109 @@ describe('Given entities and invisible characters, when a teaser becomes segment
   });
 });
 
+describe('Given a teaser with a byte order mark (U+FEFF, a format character), when it becomes segments, then the mark is removed like every other format character (tester finding D1)', () => {
+  // JavaScript's `\s` includes U+FEFF: removed after whitespace collapsed, it
+  // had already become a space inside the word.
+  test.each([
+    ['written as a character', 'Ver﻿träge'],
+    ['written as a hexadecimal reference', 'Ver&#xFEFF;träge'],
+    ['written as a decimal reference', 'Ver&#65279;träge'],
+    ['inside a highlight', '<em>Ver﻿träge</em>']
+  ])('%s', (_label, html) => {
+    expect(textOf(teaserToSegments(html))).toBe('Verträge');
+  });
+
+  test('it behaves like the zero-width space next to it', () => {
+    expect(teaserToSegments('Ver​träge')).toEqual([{ text: 'Verträge', match: false }]);
+    expect(teaserToSegments('Ver﻿träge')).toEqual(teaserToSegments('Ver​träge'));
+  });
+
+  test('whitespace that separates words still becomes one space', () => {
+    expect(textOf(teaserToSegments('a\r\nb c\td&#13;e'))).toBe('a b c d e');
+  });
+});
+
+describe('Given a teaser with characters a reader cannot see that are neither control nor format characters, when it becomes segments, then they are removed (security review H2)', () => {
+  test.each([
+    ['the combining grapheme joiner', '͏'],
+    ['the Hangul choseong filler', 'ᅟ'],
+    ['the Hangul jungseong filler', 'ᅠ'],
+    ['the Hangul filler', 'ㅤ'],
+    ['the half-width Hangul filler', 'ﾠ'],
+    ['the emoji variation selector', '️'],
+    ['the Braille blank', '⠀']
+  ])('%s, as a character and as a reference', (_label, char) => {
+    const reference = `&#x${char.codePointAt(0).toString(16)};`;
+    expect(teaserToSegments(`a${char}b`)).toEqual([{ text: 'ab', match: false }]);
+    expect(teaserToSegments(`<em>a${reference}b</em>`)).toEqual([{ text: 'ab', match: true }]);
+  });
+
+  test('an emoji keeps its picture and loses its presentation selector', () => {
+    expect(textOf(teaserToSegments('Danke ❤️'))).toBe('Danke ❤');
+  });
+});
+
+describe('Given a teaser with half of a surrogate pair, when it becomes segments, then no lone surrogate reaches a snippet', () => {
+  test('a lone surrogate in the text is removed', () => {
+    expect(teaserToSegments('a\uD800b')).toEqual([{ text: 'ab', match: false }]);
+    expect(teaserToSegments('a \uDC00 b')).toEqual([{ text: 'a b', match: false }]);
+  });
+
+  test('a pair split by a highlight border is two halves: both are removed', () => {
+    expect(teaserToSegments('x\uD83D<em>\uDE00</em>')).toEqual([{ text: 'x', match: false }]);
+  });
+
+  test('a pair split by a dropped tag is whole again', () => {
+    expect(teaserToSegments('x\uD83D<b></b>\uDE00y')).toEqual([{ text: 'x😀y', match: false }]);
+  });
+
+  test(`a fragment cut at ${MAX_FRAGMENT_INPUT} characters is cut before a pair, not inside it`, () => {
+    // The pair starts at the last character read.
+    const html = `a${' '.repeat(MAX_FRAGMENT_INPUT - 2)}😀`;
+    expect(html.charCodeAt(MAX_FRAGMENT_INPUT - 1)).toBe(0xd83d);
+    const segments = teaserToSegments(html);
+    expect(segments).toEqual([{ text: 'a', match: false }]);
+  });
+});
+
+describe('Given teasers built to make the work grow, when they become snippets, then the work stays bounded (security review L2)', () => {
+  test('a run of dropped tags with spaces between them collapses to one space', () => {
+    // 'a ' + '<b> ' * 900 + 'b': the merged text once held 901 spaces in a row,
+    // which a trailing `/ +$/` scanned again from every space.
+    const html = `a ${'<b> '.repeat(900)}b`;
+    expect(html.length).toBeLessThan(MAX_FRAGMENT_INPUT);
+    expect(teaserToSegments(html)).toEqual([{ text: 'a b', match: false }]);
+  });
+
+  test('a run of empty highlights between spaces leaves one space, not a cut snippet', () => {
+    const html = `a${' <em></em> '.repeat(300)}b`;
+    expect(teaserToSegments(html)).toEqual([{ text: 'a b', match: false }]);
+  });
+
+  test(`only the first ${MAX_FRAGMENT_INPUT} characters of a fragment are read`, () => {
+    const html = `${'<b></b>'.repeat(Math.ceil(MAX_FRAGMENT_INPUT / 7))}visible`;
+    expect(teaserToSegments(html)).toEqual([]);
+  });
+
+  test(`only the first ${MAX_FRAGMENTS_READ} fragments of a hit are read, empty ones included`, () => {
+    let reads = 0;
+    const fragments = Array.from({ length: 5000 }, (_, index) => (index === 4999 ? 'late' : ''));
+    const counted = new Proxy(fragments, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      }
+    });
+    const tooLate = Array.from({ length: MAX_FRAGMENTS_READ }, () => '<b></b>');
+    expect(teasersToSegments([{ 'hit.teaser.content': counted }])).toEqual([]);
+    expect(reads).toBeLessThanOrEqual(MAX_FRAGMENTS_READ);
+    expect(teasersToSegments([...tooLate, 'kept'])).toEqual([]);
+    expect(teasersToSegments([...tooLate.slice(1), 'kept'])).toEqual([
+      [{ text: 'kept', match: false }]
+    ]);
+  });
+});
+
 describe('Given long teasers, when they become snippets, then the limits hold', () => {
   test(`at most ${MAX_SNIPPETS} snippets per hit`, () => {
     const teasers = [{ 'hit.teaser.content': ['a', 'b', 'c', 'd', 'e'] }];
@@ -281,41 +386,58 @@ describe('Given seeded random markup, when it becomes segments, then no tag surv
     '\u202E',
     'text',
     'Verträge',
-    '😀'
+    '😀',
+    '\uD83D',
+    '\uDE00',
+    '\uFEFF',
+    '\uFE0F',
+    '\u3164',
+    '<b> '
   ];
 
   test('every segment is non-empty text, neighbours differ in match, length within bounds', () => {
-    const random = seededRandom(Number(process.env.IFINDER_FILTER_SEED ?? 20261203));
+    const random = seededRandom(PROPERTY_SEED);
     for (let run = 0; run < 2000; run++) {
       let html = '';
       const count = Math.floor(random() * 30);
       for (let i = 0; i < count; i++) html += PIECES[Math.floor(random() * PIECES.length)];
-      const segments = teaserToSegments(html);
-      expectNoMarkup(segments);
-      segments.slice(1).forEach((segment, index) => {
-        expect(segment.match).not.toBe(segments[index].match);
-      });
-      const text = textOf(segments);
-      expect(text.length).toBeLessThanOrEqual(MAX_SNIPPET_CHARS);
-      expect(text).not.toMatch(/[\p{Cc}\p{Cf}]/u);
-      // No tag of the input survives as text. (A literal "<" of the text may
-      // end up next to a letter once a tag between them is dropped, as in a
-      // browser's textContent: `<<b>x` reads "<x". Only decoded `&lt;` /
-      // `&#60;` can write a whole tag as text.)
-      if (!/&lt;|&#x3C;|&#60;/.test(html)) {
-        for (const tag of [
-          '<em',
-          '</em',
-          '<script',
-          '</script',
-          '<img',
-          '<a ',
-          '<!--',
-          'onerror='
-        ]) {
-          expect(text).not.toContain(tag);
+      property('markup', run, html, () => {
+        const segments = teaserToSegments(html);
+        expectNoMarkup(segments);
+        segments.slice(1).forEach((segment, index) => {
+          expect(segment.match).not.toBe(segments[index].match);
+        });
+        const text = textOf(segments);
+        expect(text.length).toBeLessThanOrEqual(MAX_SNIPPET_CHARS);
+        expect(text).not.toMatch(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u);
+        expect(text.isWellFormed()).toBe(true);
+        expect(text).not.toContain('  ');
+        expect(text).toBe(text.trim());
+        // No tag of the input survives as text. (A literal "<" of the text may
+        // end up next to a letter once a tag between them is dropped, as in a
+        // browser's textContent: `<<b>x` reads "<x". Only decoded `&lt;` /
+        // `&#60;` can write a whole tag as text.)
+        if (!/&lt;|&#x3C;|&#60;/.test(html)) {
+          for (const tag of [
+            '<em',
+            '</em',
+            '<script',
+            '</script',
+            '<img',
+            '<a ',
+            '<!--',
+            'onerror='
+          ]) {
+            expect(text).not.toContain(tag);
+          }
         }
-      }
+      });
     }
+  });
+
+  test('a failing case prints its seed, run, input and the command that replays it', () => {
+    expect(() => property('markup', 3, '<em>', () => expect(1).toBe(2), 7)).toThrow(
+      /seed 7, stream markup, run 3, input "<em>"; replay with IFINDER_FILTER_SEED=7 node scripts\/run-server-tests\.js ifinderHitView\)/
+    );
   });
 });

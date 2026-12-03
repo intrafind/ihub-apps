@@ -68,6 +68,8 @@ const VALUE_VECTORS = [
   ['right-to-left override hides the value', `\u202E${CANARY}`, 'refused'],
   ['zero-width space', `${CANARY}\u200B`, 'refused'],
   ['lone surrogate', `${CANARY}\uD800`, 'refused'],
+  ['a Hangul filler hides the value', `${CANARY}\u3164`, 'refused'],
+  ['a variation selector', `${CANARY}\uFE0F`, 'refused'],
   ['over-long value', `${CANARY}${'x'.repeat(600)}`, 'refused']
 ];
 
@@ -91,7 +93,8 @@ const TEASER_VECTORS = [
   ['comment hiding markup', `<!--<script>alert(1)</script>-->${CANARY}`],
   ['nested and unclosed em', `<em><em>${CANARY}</em>`],
   ['iframe', `<iframe src="//canary.invalid/${CANARY}"></iframe>`],
-  ['style', `<style>body{background:url(//canary.invalid/${CANARY})}</style>`]
+  ['style', `<style>body{background:url(//canary.invalid/${CANARY})}</style>`],
+  ['hidden characters and half a surrogate pair', `a\uFEFF\u3164\uD800<em>${CANARY}\u200F</em>`]
 ];
 
 /** The refusal of a compile, as the client would receive it. */
@@ -140,6 +143,23 @@ for (const [name, facet] of FACET_VECTORS) {
   });
 }
 
+test('facet name: a meta field the profile itself lists (_exists_) is refused and never reaches the query', () => {
+  // `_exists_:"x"` would read the value as a field name (S3a security review L1).
+  let answer = null;
+  try {
+    compileSearchFilters([{ facet: '_exists_', values: [CANARY] }], {
+      facets: [...PROFILE_FACETS, { id: '_exists_', kind: 'terms' }]
+    });
+  } catch (error) {
+    answer = toErrorResponse(error);
+  }
+  expect(answer, 'the meta field was compiled, not refused').not.toBeNull();
+  expect(answer.body.errors[0]).toEqual(
+    expect.objectContaining({ pointer: '/filters/0/facet', code: 'UNKNOWN_FACET' })
+  );
+  expect(JSON.stringify(answer.body)).not.toContain(CANARY);
+});
+
 for (const [name, html] of TEASER_VECTORS) {
   test(`snippet: ${name} becomes text segments`, () => {
     const snippets = teasersToSegments([{ 'hit.teaser.content': [html] }]);
@@ -147,6 +167,8 @@ for (const [name, html] of TEASER_VECTORS) {
       expect(Object.keys(segment).sort()).toEqual(['match', 'text']);
       expect(segment.text).not.toMatch(/<\s*\/?\s*(script|img|svg|a|iframe|style|em)\b/i);
       expect(segment.text).not.toMatch(/on(error|load)\s*=|javascript:/i);
+      expect(segment.text).not.toMatch(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u);
+      expect(segment.text.isWellFormed()).toBe(true);
     }
   });
 }
