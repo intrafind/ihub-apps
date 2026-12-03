@@ -28,6 +28,7 @@ import {
   CHAT_RUN_CLAIMS_NAMESPACE,
   ChatRunClaims,
   claimKey,
+  isClaimableChatId,
   seqOfKey
 } from '../services/chat/chatRunClaim.js';
 import { JobStore, RUN_JOBS_NAMESPACE } from '../services/run/jobs/JobStore.js';
@@ -179,6 +180,19 @@ describe('two forked workers', () => {
       page.items.map(item => item.key),
       won
     );
+  });
+});
+
+describe('a claimable chat id', () => {
+  it('is one whose claim keys the store accepts', async () => {
+    assert.equal(isClaimableChatId('a:b'), false);
+    assert.equal(isClaimableChatId('a__b'), false);
+    assert.equal(isClaimableChatId('x'.repeat(91)), false);
+    assert.equal(isClaimableChatId('x'.repeat(90)), true);
+    const longest = 'x'.repeat(90);
+    const claimed = await claimsOf(A).claim({ chatId: longest, runId: 'run-1', ownerId: 'ada' });
+    assert.equal(claimed.ok, true);
+    assert.equal(claimed.claim.key, claimKey(longest, 1));
   });
 });
 

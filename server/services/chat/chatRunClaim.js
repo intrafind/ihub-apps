@@ -51,6 +51,7 @@ import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { EtagMismatchError } from '../../storage/errors.js';
 import { getStorage } from '../../storage/bootstrap.js';
 import logger from '../../utils/logger.js';
+import { isValidId } from '../../utils/pathSecurity.js';
 
 const COMPONENT = 'ChatRunClaim';
 
@@ -95,13 +96,16 @@ export function seqOfKey(chatId, key) {
   return SEQ_SUFFIX.test(suffix) ? Number(suffix) : null;
 }
 
-/** A chat that can hold claims: an id the store keys, without the separator. */
+/**
+ * A chat that can hold claims: an id without the separator whose claim keys
+ * the store accepts (the key adds the separator and the seq to the id).
+ */
 export function isClaimableChatId(chatId) {
   return (
     typeof chatId === 'string' &&
     chatId.length > 0 &&
-    chatId.length <= 200 &&
-    !chatId.includes('__')
+    !chatId.includes('__') &&
+    isValidId(claimKey(chatId, 0))
   );
 }
 
