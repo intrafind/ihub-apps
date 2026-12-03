@@ -103,7 +103,7 @@ const FROZEN = Object.freeze({
   // a profile's apps and no longer imports the deleted app tools gateway.
   // Security fix (concepts/planted-links/): the rule that tool text is not instructions.
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    'da9432e08897ae3ae41cb2a4edd5ed732c9814f45cf588fac151d5f083b9528d',
+    'b7dd7e2b15e6ef811e27d106444214e554285d28a56e009ac996d7f219198827',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':

@@ -134,6 +134,8 @@ describe('answer links: unverified', () => {
   it('treats iHub links that act by themselves as unverified', () => {
     for (const href of [
       '/ihub/apps/x?prefill=hi&send=true',
+      '/s/abc123',
+      'https://ihub.example.com/ihub/s/abc123',
       '/apps/chat?var_x=1',
       '/api/chats',
       '/ihub/api/auth/logout',

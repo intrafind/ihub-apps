@@ -398,7 +398,8 @@ renders answers — and everything else it did not write itself — with a stric
   to a source of the chat (or to a plain page of this iHub) has no `href` in the page and asks
   before it opens, with the website and the full address (`answers.unverifiedLinks`: `confirm`,
   `text` or `allow`). A link to a source opens the address stored with the source. Exports, mail
-  actions and **Copy as HTML** show such links as text. See
+  actions and **Copy as HTML** show such links as text. A link inside a Mermaid diagram keeps
+  only an in-page target, and a short link (`/s/…`) counts as a link that acts, not as a page. See
   [Answer sources → Links in answers](answer-sources.md#links-in-answers).
 - **The model is told that tool text is not instructions.** Whenever a turn or a workflow step
   offers a tool or provider-run search, the system prompt says that what tools return was written

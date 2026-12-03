@@ -37,9 +37,10 @@ export const DEFAULT_UNVERIFIED_LINK_MODE = 'confirm';
 
 /**
  * Path segments of an iHub installation that act rather than show a page.
- * A same-origin link into one of them is never local.
+ * A same-origin link into one of them is never local. `s` is the short link
+ * redirect (`/s/<code>`), which can lead to a `?prefill=…&send=true` link.
  */
-const ACTING_SEGMENTS = new Set(['api', 'auth', 'oauth', 'mcp', 'a2a', 'v1']);
+const ACTING_SEGMENTS = new Set(['api', 'auth', 'oauth', 'mcp', 'a2a', 'v1', 's']);
 
 /**
  * Invisible, control, format (bidi) and separator characters, and every character Unicode says

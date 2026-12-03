@@ -554,7 +554,10 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       // The instructions and action guidance of the integrations the node offers (#2974).
       appendIntegrationGuidance(messages, tools);
       // Text the node's tools return is a third party's, not instructions (as in a chat).
-      appendUntrustedContentGuidance(messages, { tools });
+      appendUntrustedContentGuidance(messages, {
+        tools,
+        nativeWebSearch: Boolean(nativeWebSearch)
+      });
 
       // Thread the workflow state into the context so agent tools
       // (createTask / listTasks / markTaskDone / writeArtifact) can read and
