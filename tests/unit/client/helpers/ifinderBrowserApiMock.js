@@ -23,17 +23,21 @@
  *   `selected` from `filters`, `facets: null` for `facets: false`, sliced to `limit`,
  *   `inProject` only with a `projectId`); `search-page2.json` with `nextCursor: null`
  *   (the last page) for page 1's `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
- *   `search-empty.json` for {@link NO_HITS_QUERY}; with `documentIds`, the hits of
- *   both pages with those ids (`limit` ignored); 403 scope for a profile `profiles.json`
- *   does not list; 400 `validation-facet-kind-mismatch` for `values` or a `range` on a
- *   facet of the wrong kind, 400 `validation-invalid-sort` for a sort the profile config
- *   does not offer (not for a restore)
+ *   `search-empty.json` for {@link NO_HITS_QUERY}; page 1 led by a `selectable: false`
+ *   hit for {@link UNSELECTABLE_QUERY}; with `documentIds`, the hits of both pages with
+ *   those ids (`limit` ignored), or 400 `validation-not-with-document-ids` when the
+ *   restore also carries a `q` with text, filters, a sort or a cursor; 403 scope for a
+ *   profile `profiles.json` does not list; 400 `validation-failed` for a filter on a
+ *   facet the profile config does not list, 400 `validation-facet-kind-mismatch` for
+ *   `values` or a `range` on a facet of the wrong kind, 400 `validation-invalid-sort`
+ *   for a sort the profile config does not offer (not for a restore)
  * - `searchIFinderFacetValues` → per facet of the profile config: `facet-values.json`
  *   for `application.keyword`, page 1's block for the other terms facets,
  *   `tree-root.json` / `tree-child.json` for the tree; 404 `not-found` for an unknown
  *   facet, 400 `validation-node-not-tree` for a `node` on a facet that is no tree
  * - `addProjectItems` / `addAdminProjectItems` → every sent document added except the
- *   `alreadyMember` and `skipped` ones of `batch-partial.json`
+ *   `alreadyMember` and `skipped` ones of `batch-partial.json`; 413 `quota-files` when
+ *   none is added and one is skipped for `QUOTA_FILES`
  *
  * A path id the real function refuses (`pathSegment`: a non-string, `''`, `.`, `..`)
  * rejects with the same `TypeError` here, and so does a restore the real function
@@ -78,7 +82,11 @@ import {
   createIFinderBrowserAnswers
 } from '../../../utils/ifinderBrowserAnswers';
 
-export { NO_HITS_QUERY } from '../../../utils/ifinderBrowserAnswers';
+export {
+  NO_HITS_QUERY,
+  UNSELECTABLE_HIT,
+  UNSELECTABLE_QUERY
+} from '../../../utils/ifinderBrowserAnswers';
 
 const FIXTURES = {
   profiles: require('../../../fixtures/ifinder-browser/profiles.json'),

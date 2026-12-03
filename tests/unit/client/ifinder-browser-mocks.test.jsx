@@ -27,7 +27,13 @@ import fs from 'fs';
 import path from 'path';
 import { AxiosError } from 'axios';
 import { RETRY_AFTER_SECONDS, mockIFinderBrowser } from '../../e2e/helpers/ifinderBrowserRoutes.js';
-import { NO_HITS_QUERY, createIFinderBrowserApiMock } from './helpers/ifinderBrowserApiMock.js';
+import {
+  NO_HITS_QUERY,
+  UNSELECTABLE_HIT,
+  UNSELECTABLE_QUERY,
+  createIFinderBrowserApiMock
+} from './helpers/ifinderBrowserApiMock.js';
+import { hitSchema } from './helpers/ifinderBrowserSchemas.js';
 import {
   browserErrorOf,
   errorCodeOf,
@@ -283,6 +289,43 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
     expect(outcome.json).toEqual({ items: [], added: [], alreadyMember: [member], skipped: [] });
   });
 
+  test.each([
+    ['the quota skip alone', ['quota']],
+    ['the quota skip and a member', ['quota', 'member']]
+  ])(
+    'Given a batch of %s, then nothing is added and the project is full: 413 QUOTA_FILES with limit and used, as backend.md E5 says',
+    async (_, which) => {
+      const { page } = await playwright();
+      const fixture = readFixture('batch-partial');
+      const idOf = { quota: fixture.skipped[0].documentId, member: fixture.alreadyMember[0] };
+      const ids = which.map(name => idOf[name]);
+
+      const outcome = await page.send(`${ORIGIN}/api/projects/p1/items`, {
+        method: 'POST',
+        body: { items: ids.map(documentId => ({ kind: 'ifinder-document', ref: { documentId } })) }
+      });
+
+      expect(outcome.status).toBe(413);
+      expect(outcome.json).toEqual(readFixture('errors/quota-files'));
+    }
+  );
+
+  test('Given a batch with the quota skip and one new document, then the new one is added: 201, the skip reported, no 413', async () => {
+    const { page } = await playwright();
+    const batch = readFixture('batch-partial');
+    const newId = readFixture('search-page1').items[5].documentId;
+    const ids = [batch.skipped[0].documentId, newId];
+
+    const outcome = await page.send(`${ORIGIN}/api/projects/p1/items`, {
+      method: 'POST',
+      body: { items: ids.map(documentId => ({ kind: 'ifinder-document', ref: { documentId } })) }
+    });
+
+    expect(outcome.status).toBe(201);
+    expect(outcome.json.added).toEqual([newId]);
+    expect(outcome.json.skipped).toEqual([batch.skipped[0]]);
+  });
+
   test('Given a single item, an upload or a GET on …/items, then the real route answers', async () => {
     const { page, ifinder } = await playwright();
     const url = `${ORIGIN}/api/projects/p1/items`;
@@ -332,7 +375,11 @@ const SAME_ANSWER_TABLE = [
     { q: 'x', sort: '-modificationDate' },
     { q: 'x', sort: 'title' },
     { q: 'x', limit: 5, facets: false },
-    { q: '', documentIds: [page1.items[3].documentId, 'gone'], facets: false }
+    { q: 'x', filters: [{ facet: 'languages.keyword', values: ['de'] }] },
+    { q: UNSELECTABLE_QUERY, projectId: 'p1' },
+    { q: '', documentIds: [page1.items[3].documentId, 'gone'], facets: false },
+    { q: 'x', documentIds: [page1.items[3].documentId] },
+    { q: '', documentIds: [page1.items[3].documentId], sort: 'relevance', profileId: 'hr' }
   ].map(body => [
     `E3 ${JSON.stringify(body)}`,
     'searchIFinderDocuments',
@@ -364,7 +411,8 @@ const SAME_ANSWER_TABLE = [
   ...[
     [...batch.added, ...batch.alreadyMember, ...batch.skipped.map(entry => entry.documentId)],
     [page1.items[5].documentId, batch.alreadyMember[0]],
-    [batch.alreadyMember[0]]
+    [batch.alreadyMember[0]],
+    [batch.skipped[0].documentId, batch.alreadyMember[0]]
   ].flatMap(ids => {
     const items = ids.map(documentId => ({ kind: 'ifinder-document', ref: { documentId } }));
     return [
@@ -461,19 +509,43 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
     expect((await api.searchIFinderDocuments({ q: 'x', limit: 80 })).items).toHaveLength(20);
   });
 
-  test('Given a restore with a limit, q and filters, then the mock ignores them as backend.md E3 says: every known id comes back, in the order asked', async () => {
+  test('Given a restore with a limit, an empty q, facets and no filters, then the mock ignores limit and facets as backend.md E3 says: every known id comes back, in the order asked', async () => {
     const ids = [page1.items[4].documentId, 'gone', page1.items[2].documentId];
 
     const page = await api.searchIFinderDocuments({
       documentIds: ids,
       limit: 1,
-      q: NO_HITS_QUERY,
-      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+      q: '  ',
+      filters: [],
+      facets: true
     });
 
     expect(page.items.map(hit => hit.documentId)).toEqual([ids[0], ids[2]]);
     expect(page).toMatchObject({ nextCursor: null, total: 2, truncated: false, facets: null });
   });
+
+  test.each([
+    ['a q with text', { q: NO_HITS_QUERY }],
+    ['filters', { filters: [{ facet: 'application.keyword', values: ['PDF'] }] }],
+    ['a sort', { sort: 'relevance' }]
+  ])(
+    'Given a restore with %s, then the mock refuses it as the server does: 400 NOT_WITH_DOCUMENT_IDS, before the profile is checked',
+    async (_, extra) => {
+      const error = await api
+        .searchIFinderDocuments({
+          documentIds: [page1.items[4].documentId],
+          profileId: 'hr',
+          ...extra
+        })
+        .catch(caught => caught);
+
+      expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+      expect(browserErrorOf(error).errors).toEqual(
+        readFixture('errors/validation-not-with-document-ids').errors
+      );
+      expect(browserErrorOf(error).errors[0].code).toBe('NOT_WITH_DOCUMENT_IDS');
+    }
+  );
 
   test('Given a restore the real function refuses (no id, or with a cursor), then the mock rejects the same way', async () => {
     const empty = await api.searchIFinderDocuments({ documentIds: [] }).catch(caught => caught);
@@ -568,14 +640,53 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
     }
   });
 
-  test('Given a restore with a sort and filters the server would refuse, when E3 is searched, then the mock ignores them, as backend.md E3 says', async () => {
-    const page = await api.searchIFinderDocuments({
-      documentIds: [page1.items[0].documentId],
-      sort: 'title',
-      filters: [{ facet: 'modificationDate', values: ['2025'] }]
-    });
+  test('Given a restore with a sort and filters the search would refuse for their kind, when E3 is searched, then the 400 is the restore one (NOT_WITH_DOCUMENT_IDS), not INVALID_SORT or FACET_KIND_MISMATCH', async () => {
+    const error = await api
+      .searchIFinderDocuments({
+        documentIds: [page1.items[0].documentId],
+        sort: 'title',
+        filters: [{ facet: 'modificationDate', values: ['2025'] }]
+      })
+      .catch(caught => caught);
 
-    expect(page.items.map(hit => hit.documentId)).toEqual([page1.items[0].documentId]);
+    expect(browserErrorOf(error).errors.map(item => item.code)).toEqual(['NOT_WITH_DOCUMENT_IDS']);
+  });
+
+  test('Given a filter on a facet the profile config does not list, when E3 is searched, then 400 VALIDATION_FAILED with UNKNOWN_FACET, as the server answers it', async () => {
+    const error = await api
+      .searchIFinderDocuments({
+        q: 'x',
+        profileId: 'contracts',
+        filters: [{ facet: 'languages.keyword', values: ['de'] }]
+      })
+      .catch(caught => caught);
+
+    expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    expect(browserErrorOf(error).errors).toEqual(readFixture('errors/validation-failed').errors);
+    expect(browserErrorOf(error).errors[0].code).toBe('UNKNOWN_FACET');
+    // The fallback config of `offers` has the facet: the same filter is answered there.
+    const offers = await api.searchIFinderDocuments({
+      q: 'x',
+      profileId: 'offers',
+      filters: [{ facet: 'languages.keyword', values: ['de'] }]
+    });
+    expect(offers.items).toHaveLength(20);
+  });
+
+  test('Given the query UNSELECTABLE_QUERY, when E3 is searched, then page 1 starts with a hit that carries selectable: false and keeps its 20 hits; the other hits stay selectable', async () => {
+    const page = await api.searchIFinderDocuments({ q: UNSELECTABLE_QUERY });
+
+    expect(hitSchema.safeParse(UNSELECTABLE_HIT).success).toBe(true);
+    expect(page.items).toHaveLength(20);
+    expect(page.total).toBe(page1.total);
+    expect(page.items[0]).toMatchObject({
+      documentId: UNSELECTABLE_HIT.documentId,
+      selectable: false
+    });
+    expect(page.items.slice(1).every(hit => hit.selectable === true)).toBe(true);
+    expect(page.items.slice(1).map(hit => hit.documentId)).toEqual(
+      page1.items.slice(0, -1).map(hit => hit.documentId)
+    );
   });
 
   test('Given a load-more flow from page 1, when it follows nextCursor, then page 2 is the last page (nextCursor null) and no request fails', async () => {
