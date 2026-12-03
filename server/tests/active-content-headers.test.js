@@ -31,7 +31,10 @@ describe('isActiveDocumentType', () => {
       'text/xml',
       'Application/XML; charset=utf-8',
       'text/example+xml',
-      'application/rss+xml; charset=utf-8'
+      'application/rss+xml; charset=utf-8',
+      'text/plain, text/html',
+      'text/xsl',
+      'multipart/x-mixed-replace; boundary=frame'
     ]) {
       assert.equal(isActiveDocumentType(type), true, type);
     }

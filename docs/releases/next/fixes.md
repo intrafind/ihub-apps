@@ -206,6 +206,18 @@ offered, and a hostile document id could widen an iFinder query to other documen
 - Filters stored with a saved iFinder search refuse invisible and control characters, dates that
   do not exist or end before they start, and lists over 8 KiB.
 
+## Documents That Could Run Scripts Are Downloaded Instead of Opened
+
+A document from any connected system (iFinder or any other integration that serves documents) of
+type HTML, SVG, XML or JavaScript opened in the browser tab from a source card or a project, so a
+script inside it could run on iHub's address. Such documents now download as a file, with a
+sandbox that keeps a script from running even when the browser opens it.
+
+- Only types a browser shows without running code (images, PDF, plain text, audio and video) still
+  open in the tab.
+- A type the browser would run as a script is sent as a plain file, and a type header that lists
+  several types is read the way a browser reads it.
+
 ## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
 
 Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut
