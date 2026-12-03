@@ -197,7 +197,7 @@ export const MAX_PROFILE_NAME_LENGTH = 200;
  * bidirectional overrides and isolates (U+202A–U+202E, U+2066–U+2069), which
  * would make a name or label display as something other than it is.
  */
-const UNSAFE_TEXT = /[\p{Cc}‪-‮⁦-⁩]/gu;
+const UNSAFE_TEXT = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu;
 
 /**
  * A text from iFinder as iHub shows it: without {@link UNSAFE_TEXT}, trimmed,
