@@ -9,7 +9,7 @@
 import { logAudit } from '../AuditLogService.js';
 import { projectName } from './projectView.js';
 import { getItemKind } from './kinds/registry.js';
-import { PROJECT_ITEM_KIND } from './projectItemLinks.js';
+import { PROJECT_ITEM_KIND } from './projectItemKindId.js';
 
 /**
  * Item kinds whose name is, by default, made of what the item points at: a

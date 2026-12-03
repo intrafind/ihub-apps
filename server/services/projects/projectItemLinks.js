@@ -30,8 +30,9 @@ import { isPublished } from './projectAccess.js';
 import { getProjectRepository, isUserProjectId } from './ProjectRepository.js';
 import { isProjectsConfigured, isUserProjectsConfigured } from './projectSettings.js';
 
-/** The kind id of a linked item. */
-export const PROJECT_ITEM_KIND = 'project-item';
+import { PROJECT_ITEM_KIND } from './projectItemKindId.js';
+
+export { PROJECT_ITEM_KIND };
 
 function nameOf(project) {
   const name = project?.name;
