@@ -285,6 +285,31 @@ describe('E1 default profile: the user default, then the administrator default, 
   });
 });
 
+describe('E1 with a pinned profile', () => {
+  test('Given the installation pins a profile iFinder does not list for the user, when the user lists the profiles, then it is offered, fixed, as the configured one (configured-default, no-profiles), not as the user own', async () => {
+    configure({ allowUserSearchProfileChange: false, defaultSearchProfile: 'archive' });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      items: [{ id: 'archive', name: 'archive', isDefault: true }],
+      defaultProfile: 'archive',
+      fixed: true,
+      source: 'configured-default',
+      hint: 'no-profiles'
+    });
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'fallback' }
+    ]);
+  });
+
+  test('Given the installation pins a profile iFinder lists, when the user lists the profiles, then it is the user own (source ifinder, no hint)', async () => {
+    configure({ allowUserSearchProfileChange: false, defaultSearchProfile: 'offers' });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body).toMatchObject({ fixed: true, source: 'ifinder', hint: null });
+    expect(res.body.items.map(item => item.id)).toEqual(['offers']);
+  });
+});
+
 describe('E2 GET /api/integrations/ifinder/profiles/{profileId}', () => {
   test('Given a profile with its own facetConfig (iFinder 6.x), when the user reads it in German, then the answer is profile-config.json: facets, kinds and labels with source ifinder', async () => {
     const res = await get(app.url, '/profiles/contracts?lang=de', AS_ADA);

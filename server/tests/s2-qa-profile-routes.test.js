@@ -878,7 +878,7 @@ describe('which profile E1 names as the default', () => {
     expect(defaults(res.body)).toEqual(['contracts']);
   });
 
-  test('DEFECT: Given a pinned profile that iFinder does not list for the user, when the user lists the profiles, then it is not presented as a profile of the user own iFinder list', async () => {
+  test('Given a pinned profile that iFinder does not list for the user, when the user lists the profiles, then it is not presented as a profile of the user own iFinder list', async () => {
     configure({ allowUserSearchProfileChange: false, defaultSearchProfile: 'contracts' });
     standIn.state.configuration = configurationOf(
       [source('offers', 'Angebote', { isDefault: true }), source('intranet', 'Intranet')],

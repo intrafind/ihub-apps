@@ -187,6 +187,12 @@ const iFinderScopes = {
     const pinned = pinnedScope(cfg, app);
     if (pinned) {
       const known = scopes.find(scope => scope.id === pinned);
+      // Still offered, but iFinder does not list it for the user: the list is
+      // then the configured one, not the user's own.
+      if (source === 'ifinder' && !profiles.some(profile => profile.id === pinned)) {
+        source = 'configured-default';
+        hint = 'no-profiles';
+      }
       scopes = [{ id: pinned, name: known?.name || pinned }];
     }
 
