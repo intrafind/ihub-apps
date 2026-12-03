@@ -12,15 +12,16 @@
  * section: about 40% of the file, and every body match counted twice.
  *
  * This script rebuilds the `breadcrumbs` field from the breadcrumbs text that the index stores for
- * each section, with the elasticlunr.js copy the site ships (the same pipeline that processes a
- * query in the browser). The `title` and `body` fields stay as mdBook wrote them.
+ * each section, with elasticlunr.js 0.9.5 from npm: the version mdBook ships to the site, whose
+ * pipeline also processes a query in the browser. The `title` and `body` fields stay as mdBook
+ * wrote them.
  *
  * Usage: node scripts/mdbook-search-index.js <mdBook output directory>
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import elasticlunr from 'elasticlunr';
 
 const FIELD = 'breadcrumbs';
 /** mdBook drops longer words from the index (MAX_WORD_LENGTH_TO_INDEX). */
@@ -48,30 +49,19 @@ export function parseSearchIndexJs(source) {
 
 /** The searchindex-*.js text for `search`, written as mdBook writes it. */
 export function formatSearchIndexJs(search) {
-  const json = JSON.stringify(search).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const json = JSON.stringify(search)
+    .replaceAll('\\', String.raw`\\`)
+    .replaceAll("'", String.raw`\'`);
   return `${PREFIX}${json}${SUFFIX}`;
-}
-
-/** Load the elasticlunr.js copy of a built site. */
-export function loadElasticlunr(outputDir) {
-  const file = readdirSync(outputDir).find(name =>
-    /^elasticlunr(?:-[0-9a-f]+)?\.min\.js$/.test(name)
-  );
-  if (!file) throw new Error(`No elasticlunr.min.js in ${outputDir}`);
-  const sandbox = { module: { exports: {} } };
-  sandbox.exports = sandbox.module.exports;
-  vm.runInNewContext(readFileSync(join(outputDir, file), 'utf8'), sandbox);
-  return sandbox.module.exports;
 }
 
 /**
  * Replace the breadcrumbs field of the index with one built from the breadcrumbs alone.
  *
  * @param {object} search the parsed `window.search` data; changed in place
- * @param {object} elasticlunr the elasticlunr.js module
  * @returns {object} `search`
  */
-export function rebuildBreadcrumbsField(search, elasticlunr) {
+export function rebuildBreadcrumbsField(search) {
   const index = search.index;
   if (!index?.index?.[FIELD] || !index.documentStore?.save) return search;
   const pipeline = elasticlunr.Pipeline.load(index.pipeline);
@@ -93,7 +83,7 @@ export function findSearchIndex(dir) {
   for (const candidate of [dir, join(dir, 'html')]) {
     if (!existsSync(candidate)) continue;
     const file = readdirSync(candidate).find(name => /^searchindex(?:-[0-9a-f]+)?\.js$/.test(name));
-    if (file) return { outputDir: candidate, file: join(candidate, file) };
+    if (file) return join(candidate, file);
   }
   return null;
 }
@@ -109,13 +99,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`No search index in ${dir}; nothing to do.`);
     process.exit(0);
   }
-  const before = readFileSync(found.file, 'utf8');
-  const search = rebuildBreadcrumbsField(
-    parseSearchIndexJs(before),
-    loadElasticlunr(found.outputDir)
-  );
+  const before = readFileSync(found, 'utf8');
+  const search = rebuildBreadcrumbsField(parseSearchIndexJs(before));
   const after = formatSearchIndexJs(search);
-  writeFileSync(found.file, after);
+  writeFileSync(found, after);
   const mb = text => (Buffer.byteLength(text) / 1e6).toFixed(1);
-  console.log(`Search index: ${mb(before)} MB → ${mb(after)} MB (${found.file})`);
+  console.log(`Search index: ${mb(before)} MB → ${mb(after)} MB (${found})`);
 }

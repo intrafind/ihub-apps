@@ -5,9 +5,6 @@
  * Specs for scripts/mdbook-search-index.js — rebuilds the breadcrumbs field of the documentation
  * site's search index after `mdbook build`, so it no longer holds every word of every section.
  *
- * The real elasticlunr.js comes with an mdBook build and is not in the repository; these tests use a
- * stand-in with the same interface (Pipeline.load, InvertedIndex.addToken / toJSON).
- *
  * Run: node --test server/tests/mdbook-search-index.test.js
  */
 import { after, before, describe, test } from 'node:test';
@@ -27,31 +24,6 @@ import {
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url));
 const script = path.join(rootDir, 'scripts', 'mdbook-search-index.js');
-
-/**
- * elasticlunr.js as far as the script uses it. The pipeline drops tokens without a letter or digit
- * (as the trimmer does), drops `the` and strips a final `s`.
- */
-const ELASTICLUNR_STANDIN = `
-module.exports = {
-  Pipeline: {
-    load: () => ({
-      run: tokens =>
-        tokens.filter(t => /\\w/.test(t) && t !== 'the').map(t => t.replace(/s$/, ''))
-    })
-  },
-  InvertedIndex: class {
-    constructor() { this.root = { docs: {}, df: 0 }; }
-    addToken(token, info) {
-      let node = this.root;
-      for (const ch of token) node = node[ch] = node[ch] || { docs: {}, df: 0 };
-      if (!node.docs[info.ref]) node.df += 1;
-      node.docs[info.ref] = { tf: info.tf };
-    }
-    toJSON() { return { root: this.root }; }
-  }
-};
-`;
 
 /** A search index as mdBook 0.5 writes it, with the polluted breadcrumbs field. */
 const sampleSearch = () => ({
@@ -141,39 +113,34 @@ describe('searchindex.js format', () => {
 });
 
 describe('rebuildBreadcrumbsField', () => {
-  const elasticlunr = (() => {
-    const module = { exports: {} };
-    new Function('module', ELASTICLUNR_STANDIN)(module);
-    return module.exports;
-  })();
-
+  // Stems as elasticlunr.js makes them: `features` → `featur`; `»` and stop words are dropped.
   test('indexes only the words of each breadcrumb trail', () => {
-    const search = rebuildBreadcrumbsField(sampleSearch(), elasticlunr);
+    const search = rebuildBreadcrumbsField(sampleSearch());
     assert.deepEqual(postings(search.index.index.breadcrumbs), {
       admin: ['0'],
       ui: ['0'],
-      feature: ['0'],
-      release: ['1'],
+      featur: ['0'],
+      releas: ['1'],
       note: ['1'],
       '5.7.x': ['1'],
       version: ['1'],
       '5.7.1': ['1'],
-      fixe: ['1']
+      fix: ['1']
     });
   });
 
   test('weighs a word by how often it appears in the trail', () => {
     const search = sampleSearch();
-    search.index.documentStore.docs['1'].breadcrumbs = 'Fixes » Fixes';
-    rebuildBreadcrumbsField(search, elasticlunr);
-    const node = search.index.index.breadcrumbs.root.f.i.x.e;
+    search.index.documentStore.docs['1'].breadcrumbs = 'Fixes » the fixes';
+    rebuildBreadcrumbsField(search);
+    const node = search.index.index.breadcrumbs.root.f.i.x;
     assert.equal(node.docs['1'].tf, Math.sqrt(2));
     assert.equal(node.df, 1);
   });
 
   test('leaves the other fields and the stored text alone', () => {
     const original = sampleSearch();
-    const search = rebuildBreadcrumbsField(sampleSearch(), elasticlunr);
+    const search = rebuildBreadcrumbsField(sampleSearch());
     assert.deepEqual(search.index.index.body, original.index.index.body);
     assert.deepEqual(search.index.documentStore, original.index.documentStore);
   });
@@ -181,7 +148,7 @@ describe('rebuildBreadcrumbsField', () => {
   test('changes nothing when the index does not store the text', () => {
     const search = sampleSearch();
     search.index.documentStore.save = false;
-    rebuildBreadcrumbsField(search, elasticlunr);
+    rebuildBreadcrumbsField(search);
     assert.deepEqual(search.index.index.breadcrumbs, sampleSearch().index.index.breadcrumbs);
   });
 });
@@ -190,10 +157,9 @@ describe('the script after mdbook build', () => {
   test('rewrites the search index of an output directory with an html/ subdirectory', () => {
     const html = path.join(tmp, 'book', 'html');
     mkdirSync(html, { recursive: true });
-    writeFileSync(path.join(html, 'elasticlunr-0123abcd.min.js'), ELASTICLUNR_STANDIN);
     const file = path.join(html, 'searchindex-89abcdef.js');
     writeFileSync(file, formatSearchIndexJs(sampleSearch()));
-    assert.equal(findSearchIndex(path.join(tmp, 'book')).file, file);
+    assert.equal(findSearchIndex(path.join(tmp, 'book')), file);
 
     const result = spawnSync(process.execPath, [script, path.join(tmp, 'book')]);
     assert.equal(result.status, 0, result.stderr.toString());
