@@ -541,3 +541,25 @@ five.
   (`startPage.sidebarChatsCount` in `ui.json`), between 0 and 12.
 - With 0 the section shows only the **All chats** link.
 - Existing installations keep five.
+
+## Admin: One Page for All Running Work, with Pause Before an Upgrade
+
+**Admin → Runs** (`/admin/runs`, under **Observability**) lists every run on the server: the runs
+of scheduled tasks, and the answers of stored chats when `platform.runs.chatJobs` is on. Before, an
+administrator saw the runs of one scheduled task at a time and stopped or paused them only through
+the API.
+
+- Each row shows whom the run runs as, its chat or task, its kind, its state, when it started, how
+  long it runs and its last sign of life; never what was written. Filters for kind, state, user ID
+  and "needs attention" are kept in the address.
+- **Show details** says in plain words which server process picked the run up, until when it is
+  reserved for it, how often it was started, whom it runs as and its model.
+- **Stop run…** stops anybody's run after a confirmation, and the stop is in the audit log.
+- The **Unattended runs** card pauses the runs of scheduled tasks before an upgrade or during an
+  incident, with a drain time for the runs that are running, and resumes them. Both ask first. The
+  pause stays on after a restart, and the card shows it after a reload.
+- The **Runs** button of a task under **Admin → Scheduled Tasks** now opens this page, filtered to
+  the task's owner, instead of a window with the task's run history.
+- Workflow runs of the legacy engine keep their page, linked as **Workflow executions (legacy)**.
+
+See [Background Runs](../../background-runs.md#the-runs-page).
