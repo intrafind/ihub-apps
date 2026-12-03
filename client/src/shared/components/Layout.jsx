@@ -8,7 +8,7 @@ import LanguageSelector from './LanguageSelector';
 import DarkModeToggle from './DarkModeToggle';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../utils/localizeContent';
-import { resolveTranslationRefs } from '../../utils/translationRefs';
+import { localizeUiText, resolveTranslationRefs } from '../../utils/translationRefs';
 import DisclaimerPopup from './DisclaimerPopup';
 import SmartSearch from './SmartSearch';
 import ScheduledTaskNotifier from '../../features/tasks/components/ScheduledTaskNotifier';
@@ -62,7 +62,7 @@ function LayoutShell() {
         t,
         footerYear
       )
-    : t('footer.copyright', '© {{year}} iHub Apps', footerYear);
+    : t('footer.copyright', '© {{year}} $t(product.name)', footerYear);
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
@@ -261,7 +261,10 @@ function LayoutShell() {
                 {uiConfig?.header?.logo?.url ? (
                   <img
                     src={buildAssetUrl(uiConfig.header.logo.url)}
-                    alt={getLocalizedContent(uiConfig.header.logo.alt, currentLanguage) || 'iHub'}
+                    alt={
+                      localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
+                      t('product.name', 'iHub Apps')
+                    }
                     className="h-6 w-6 object-contain flex-none"
                   />
                 ) : (
@@ -323,7 +326,8 @@ function LayoutShell() {
                         <img
                           src={buildAssetUrl(uiConfig.header.logo.url)}
                           alt={
-                            getLocalizedContent(uiConfig.header.logo.alt, currentLanguage) || 'Logo'
+                            localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
+                            t('product.name', 'iHub Apps')
                           }
                           className="h-7 w-7 shrink-0"
                         />
@@ -332,18 +336,18 @@ function LayoutShell() {
                         <span className="text-lg tracking-tight">
                           {uiConfig?.header?.titleLight && (
                             <span className="font-light">
-                              {getLocalizedContent(uiConfig.header.titleLight, currentLanguage)}
+                              {localizeUiText(uiConfig.header.titleLight, currentLanguage, t)}
                             </span>
                           )}
                           {uiConfig?.header?.titleBold && (
                             <span className="font-bold">
-                              {getLocalizedContent(uiConfig.header.titleBold, currentLanguage)}
+                              {localizeUiText(uiConfig.header.titleBold, currentLanguage, t)}
                             </span>
                           )}
                           {!uiConfig?.header?.titleLight && !uiConfig?.header?.titleBold && (
                             <span className="font-semibold">
                               {uiConfig?.header?.title
-                                ? getLocalizedContent(uiConfig.header.title, currentLanguage)
+                                ? localizeUiText(uiConfig.header.title, currentLanguage, t)
                                 : t('product.name', 'iHub Apps')}
                             </span>
                           )}

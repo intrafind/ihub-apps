@@ -305,7 +305,7 @@ function AdminSkillsPage() {
                     )
                   : t(
                       'admin.skills.subtitle',
-                      'Install, configure, and manage skills for your iHub Apps'
+                      'Install, configure, and manage skills for your $t(product.name)'
                     )}
               </p>
             </div>

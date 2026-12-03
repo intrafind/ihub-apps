@@ -107,7 +107,7 @@ export default function AdminDocumentTemplatesPage() {
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-3xl">
             {t(
               'admin.documentTemplates.subtitle',
-              'Your corporate design for the PDF, Word and PowerPoint files iHub creates: your own Word and PowerPoint templates, the company name, the brand colours and the fields of your documents. The default template applies everywhere; an app can use a template of its own.'
+              'Your corporate design for the PDF, Word and PowerPoint files $t(product.nameShort) creates: your own Word and PowerPoint templates, the company name, the brand colours and the fields of your documents. The default template applies everywhere; an app can use a template of its own.'
             )}
           </p>
         </div>
