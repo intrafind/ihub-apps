@@ -6,7 +6,7 @@
  * what people and the AI search for, so a call that only loads documents by
  * their id (titles, existence and access checks, reading a document's
  * metadata) or probes the connection stays out of it, and a real search stays
- * in it.
+ * in it, whatever arguments the AI passes.
  *
  * iFinder's public search API logs a search whose request leaves
  * `query_logging` out, so a call that must stay out of the log sends
@@ -163,6 +163,32 @@ describe('iFinder query logging', () => {
       // When the search tool runs
       await iFinderTool.search({ query: 'report', chatId: 'c1', user: USER });
       // Then the search is logged
+      expect(queryLoggingOfTheSearch()).toEqual(['enable']);
+    });
+
+    test('the AI cannot switch the log off for its search', async () => {
+      // Given the model passes queryLogging: false among its search arguments
+      // When the search tool runs
+      await iFinderTool.search({
+        query: 'report',
+        chatId: 'c1',
+        user: USER,
+        queryLogging: false
+      });
+      // Then the argument is ignored and the search is logged
+      expect(queryLoggingOfTheSearch()).toEqual(['enable']);
+    });
+
+    test('the AI cannot switch the log off through the iFinder integration', async () => {
+      // Given the model calls the integration's search action with queryLogging: false
+      const { default: connector } =
+        await import('../services/integrations/protocols/native/connectors/ifinder/index.js');
+      // When the action runs
+      await connector.actions.search.run(
+        { query: 'report', queryLogging: false },
+        { user: USER, chatId: 'c1', params: {} }
+      );
+      // Then the argument is ignored and the search is logged
       expect(queryLoggingOfTheSearch()).toEqual(['enable']);
     });
   });
