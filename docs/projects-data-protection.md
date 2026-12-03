@@ -163,6 +163,12 @@ document. Uploading files into a smart collection is not available.
   original for that member (its project was deleted, or it is one they may not open), it cannot
   tell the original's kind and treats the link the same way: unnamed in a chat, and its details
   answer 403 `INTEGRATION_NOT_GRANTED`. A member with the grant sees such a link as before.
+- The project browser's search (`POST /api/integrations/ifinder/documents/_search`) runs with the
+  user's own iFinder token, so it finds only what the user may read in iFinder. It reads a project
+  only to mark the hits already in it, and only one the user may use; for any other project the
+  whole search answers 404. iHub writes the search terms, filter values, titles, and document,
+  profile and project ids on no log line, metric or span; iFinder records the search in its own
+  query log as it does for every search iHub makes (its query logging setting decides).
 
 ## Where project text goes
 
