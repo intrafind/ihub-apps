@@ -176,10 +176,29 @@ describe('Given the link search answers with a hit, when the hit names its id, t
   });
 
   it('a hit naming the document, or naming no id at all, is taken', async () => {
-    hit.id = 'asked';
-    await iFinderService.resolveDocumentLink({ documentId: 'doc-a', user: GRANTED });
-    hit.id = undefined;
-    await iFinderService.resolveDocumentLink({ documentId: 'doc-a', user: GRANTED });
+    for (const named of ['asked', undefined]) {
+      requests.length = 0;
+      hit.id = named;
+      await assert.doesNotReject(
+        iFinderService.resolveDocumentLink({ documentId: 'doc-a', user: GRANTED }),
+        `hit id ${named}`
+      );
+      assert.deepEqual(
+        linkSearches().map(entry => entry.query.sSearchTerm),
+        ['_id:"doc-a"'],
+        `hit id ${named}`
+      );
+      // The files connector follows the hit's access link to the document.
+      const content = await ifinderFiles.content({ ref: { id: 'doc-a' }, user: GRANTED });
+      content.stream?.resume?.();
+      assert.deepEqual(
+        requests
+          .filter(entry => entry.path === '/internal-api/v2/docs')
+          .map(entry => entry.query.id),
+        ['doc-a'],
+        `hit id ${named}`
+      );
+    }
   });
 
   it('hitIsDocument reads `id` and `document.id`, as a value or a list', () => {

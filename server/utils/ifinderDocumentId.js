@@ -33,9 +33,11 @@ export const IFINDER_DOCUMENT_ID_MAX_LENGTH = 1024;
  * Characters an id may not hold: whitespace (`\s` covers the Unicode spaces),
  * the query-syntax characters that can leave a quoted phrase or start a
  * group (`"`, `\`, `(`, `)`, `|`), and every control character
- * (C0, DEL, C1).
+ * (`\p{Cc}`: C0 U+0000-U+001F, DEL U+007F and C1 U+0080-U+009F). The control
+ * characters are a separate alternative because `\s` already holds five of
+ * them (U+0009-U+000D: tab, line feed, vertical tab, form feed, carriage return).
  */
-const FORBIDDEN_CHARACTERS = /[\s"\\()|\u0000-\u001f\u007f-\u009f]/u;
+const FORBIDDEN_CHARACTERS = /[\s"\\()|]|\p{Cc}/u;
 
 /**
  * Whether a value may be used as an iFinder document id.

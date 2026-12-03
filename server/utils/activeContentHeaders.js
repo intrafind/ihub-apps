@@ -34,6 +34,28 @@ const ACTIVE_DOCUMENT_TYPES = new Set([
 /** HTTP token code points, the characters a MIME type and subtype consist of. */
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
+/** HTTP whitespace (WHATWG Fetch): tab, line feed, carriage return and space. */
+const HTTP_WHITESPACE = new Set(['\t', '\n', '\r', ' ']);
+
+/**
+ * The value without the HTTP whitespace at its end, in one pass from the end.
+ *
+ * A regular expression such as `/[\t\n\r ]+$/` backtracks: it tries every
+ * start of a whitespace run that is not at the end, which is quadratic in the
+ * run's length, and the value comes from a header an outside system sends.
+ *
+ * @param {string} value
+ * @returns {string}
+ *
+ * @example
+ * trimTrailingHttpWhitespace('html \t'); // 'html'
+ */
+function trimTrailingHttpWhitespace(value) {
+  let end = value.length;
+  while (end > 0 && HTTP_WHITESPACE.has(value[end - 1])) end--;
+  return value.slice(0, end);
+}
+
 /**
  * The values of a header that may hold a comma-separated list, split on the
  * commas outside quoted strings (WHATWG Fetch, "get, decode, and split").
@@ -77,7 +99,7 @@ function parseMimeEssence(value) {
   const type = text.slice(0, slash);
   const rest = text.slice(slash + 1);
   const semicolon = rest.indexOf(';');
-  const subtype = (semicolon === -1 ? rest : rest.slice(0, semicolon)).replace(/[\t\n\r ]+$/, '');
+  const subtype = trimTrailingHttpWhitespace(semicolon === -1 ? rest : rest.slice(0, semicolon));
   if (!HTTP_TOKEN.test(type) || !subtype || !HTTP_TOKEN.test(subtype)) return null;
   return `${type}/${subtype}`.toLowerCase();
 }

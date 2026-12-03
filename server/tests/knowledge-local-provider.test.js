@@ -836,6 +836,51 @@ describe('link items their source cut short', () => {
   });
 });
 
+describe('a link item its source could not hand over', () => {
+  it('is SOURCE_GONE when the message says so, even if it also says forbidden; SOURCE_FORBIDDEN when it only says forbidden', async () => {
+    const handler = createSourceManager().getHandler('ifinder');
+    const original = handler.getCachedContent;
+    const failing = await repo.createUser({ owner: ADA, content: { name: 'Failing' } });
+    const cases = [
+      ['404 Not Found', 'SOURCE_GONE'],
+      ['the document is gone', 'SOURCE_GONE'],
+      ['403 Forbidden', 'SOURCE_FORBIDDEN'],
+      ['access denied', 'SOURCE_FORBIDDEN'],
+      ['401 Unauthorized', 'SOURCE_FORBIDDEN'],
+      ['not found: access forbidden', 'SOURCE_GONE'],
+      ['403 Forbidden, then 404', 'SOURCE_GONE'],
+      ['connection reset', 'SOURCE_GONE']
+    ];
+    const items = cases.map((_case, index) => ({
+      id: `itm_failing_${index}`,
+      kind: 'ifinder-document',
+      name: `Failing ${index}`,
+      ref: { documentId: `doc-failing-${index}`, searchProfile: 'default' },
+      storage: 'link',
+      pinned: false,
+      status: 'ready',
+      error: null,
+      provenance: { origin: 'linked', by: { id: ADA.id, name: ADA.name }, at: '2026-12-03' }
+    }));
+    await repo.mutate(failing.id, p => ({ ...p, items }));
+    try {
+      for (const [index, [message, code]] of cases.entries()) {
+        handler.getCachedContent = async () => {
+          throw new Error(message);
+        };
+        await assert.rejects(
+          getItemText(failing, items[index], { user: ADA, chatId: 'c-failing', language: 'en' }),
+          error => error instanceof KnowledgeError && error.code === code,
+          message
+        );
+      }
+    } finally {
+      handler.getCachedContent = original;
+      evictProjectIndex(failing.id);
+    }
+  });
+});
+
 describe('tools', () => {
   const params = (extra = {}) => ({
     user: ADA,

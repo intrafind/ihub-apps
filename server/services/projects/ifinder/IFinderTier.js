@@ -389,6 +389,28 @@ export async function availabilityFor(user) {
 // --- the list ---------------------------------------------------------------------
 
 /**
+ * Handle a failed read of the collection list: remember the reason, so the
+ * next callers do not ask iFinder again at once, log it, and say which
+ * warnings the list answers with.
+ *
+ * @param {unknown} error - What `smartCollections.list` threw.
+ * @param {string} tenant - {@link tenantKey}
+ * @param {string} principal - {@link principalOf}
+ * @returns {Object[]} `[IFINDER_UNAVAILABLE_WARNING]` when iFinder could not be
+ *   reached; none when the tier is merely not for this user.
+ */
+function listFailureWarnings(error, tenant, principal) {
+  const reason = failureOf(error);
+  recordFailure(tenant, principal, reason);
+  logger.info('The iFinder collections could not be listed', {
+    component: COMPONENT,
+    reason,
+    code: error?.code
+  });
+  return reason === TIER_REASONS.UNAVAILABLE ? [IFINDER_UNAVAILABLE_WARNING] : [];
+}
+
+/**
  * The user's collections as read-only projects, for the list: document counts
  * only, no items. Never throws. As for {@link availabilityFor}, the shared request
  * takes no caller's signal.
@@ -424,16 +446,7 @@ export async function listCollectionProjects(user) {
         return result;
       });
     } catch (error) {
-      const reason = failureOf(error);
-      recordFailure(tenant, principal, reason);
-      logger.info('The iFinder collections could not be listed', {
-        component: COMPONENT,
-        reason,
-        code: error?.code
-      });
-      return reason === TIER_REASONS.UNAVAILABLE
-        ? none(false, [IFINDER_UNAVAILABLE_WARNING])
-        : none(false);
+      return none(false, listFailureWarnings(error, tenant, principal));
     }
   }
   if (entry.forbidden) return none(false);

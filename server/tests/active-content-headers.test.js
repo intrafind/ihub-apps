@@ -8,7 +8,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isActiveDocumentType, setUserFileContentType } from '../utils/activeContentHeaders.js';
+import {
+  extractMimeEssence,
+  isActiveDocumentType,
+  setUserFileContentType
+} from '../utils/activeContentHeaders.js';
 import { servedMediaType } from '../services/artifacts/artifactPolicy.js';
 
 function fakeResponse() {
@@ -44,6 +48,32 @@ describe('isActiveDocumentType', () => {
     for (const type of ['application/pdf', 'image/png', 'text/plain; charset=utf-8', '', null]) {
       assert.equal(isActiveDocumentType(type), false, String(type));
     }
+  });
+});
+
+describe('extractMimeEssence', () => {
+  it('drops the HTTP whitespace (tab, LF, CR, space) after the subtype, and only that', () => {
+    assert.equal(extractMimeEssence('text/html \t\r\n'), 'text/html');
+    assert.equal(extractMimeEssence('TEXT/HTML \t ; charset=utf-8'), 'text/html');
+    assert.equal(extractMimeEssence('text/html\n, image/png \t'), 'image/png');
+    // Whitespace before or inside the subtype makes the type invalid.
+    assert.equal(extractMimeEssence('text/ html'), null);
+    assert.equal(extractMimeEssence('text/ht ml; charset=utf-8'), null);
+    // A vertical tab or a form feed is not HTTP whitespace: the subtype keeps it and is invalid.
+    assert.equal(extractMimeEssence('text/html\v; charset=utf-8'), null);
+    assert.equal(extractMimeEssence('text/html\f; charset=utf-8'), null);
+  });
+
+  it('reads a value with a 100,000-character run of spaces that is not at the end (no backtracking)', () => {
+    // A trailing-whitespace regex tries every start inside such a run: quadratic
+    // in its length, which this value would make take minutes. The value comes
+    // from a header an outside system sends.
+    const run = ' '.repeat(100_000);
+    assert.equal(extractMimeEssence(`text/html${run}x`), null);
+    assert.equal(extractMimeEssence(`text/html${run}x; charset=utf-8`), null);
+    assert.equal(extractMimeEssence(`${run}x`), null);
+    assert.equal(extractMimeEssence(`text/html${run}; charset=utf-8`), 'text/html');
+    assert.equal(extractMimeEssence(`text/plain${run}x, text/html`), 'text/html');
   });
 });
 
