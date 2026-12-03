@@ -21,7 +21,10 @@ import { appendIntegrationGuidance } from '../../integrations/actionGuidance.js'
 import { BaseNodeExecutor } from './BaseNodeExecutor.js';
 import { thinkingConfigToOptions } from '../thinkingOptions.js';
 import { nodeScopeError, resolveNodeScopes } from '../nodeScopes.js';
-import { applyIntegrationScopes } from '../../chat/RequestBuilder.js';
+import {
+  applyIntegrationScopes,
+  appendUntrustedContentGuidance
+} from '../../chat/RequestBuilder.js';
 import { actionTracker } from '../../../actionTracker.js';
 import { getToolsForNode } from '../../tools/appTools.js';
 import { capabilitiesOf } from '../nodeCapabilities.js';
@@ -550,6 +553,8 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       tools = applyIntegrationScopes(messages, tools, context.integrationScopes);
       // The instructions and action guidance of the integrations the node offers (#2974).
       appendIntegrationGuidance(messages, tools);
+      // Text the node's tools return is a third party's, not instructions (as in a chat).
+      appendUntrustedContentGuidance(messages, { tools });
 
       // Thread the workflow state into the context so agent tools
       // (createTask / listTasks / markTaskDone / writeArtifact) can read and
