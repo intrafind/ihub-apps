@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 
-const { createHarness } = await import('./helpers/ifinderTierHarness.js');
+const { createHarness, collectionId } = await import('./helpers/ifinderTierHarness.js');
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
 const BOB = { id: 'user-bob', name: 'Bob', email: 'bob@example.com', groups: ['noifinder'] };
 const RITA = {
@@ -50,6 +50,7 @@ const { resetFieldCatalog } = await import('../services/integrations/ifinder/pro
 const { encodeCursor, searchHash } =
   await import('../services/integrations/ifinder/searchCursor.js');
 const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
+const { ifinderProjectIdOf } = await import('../services/projects/projectConstants.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 
 const corpus = contractCorpus();
@@ -592,6 +593,33 @@ describe('E3 inProject', () => {
       expect(searches()).toEqual([]);
     }
   );
+
+  test("Given a smart collection as projectId, when the user searches, then the project check sends no _id: title search: the only iFinder search is the user's own, and the collection's documents are marked", async () => {
+    // The smart collection lives in the tier's fake iFinder, which also searches.
+    h.setPlatform({
+      iFinder: { baseUrl: h.ifinder.url, defaultSearchProfile: 'contracts', timeout: 5000 }
+    });
+    h.ifinder.setSearchProfiles(['contracts']);
+    h.ifinder.addDocument('doc-alpha', { title: 'Alpha', content: 'rahmenvertrag' });
+    h.ifinder.addDocument('doc-beta', { title: 'Beta', content: 'rahmenvertrag' });
+    h.ifinder.addDocument('doc-gamma', { title: 'Gamma', content: 'rahmenvertrag' });
+    h.collection(1, ADA.email, { documents: ['doc-alpha', 'doc-beta'] });
+
+    const res = await search({
+      q: 'rahmenvertrag',
+      projectId: ifinderProjectIdOf(collectionId(1)),
+      facets: false
+    });
+    expect(res.status).toBe(200);
+    const queries = h.ifinder.calls('search').map(call => call.body?.query?.query);
+    expect(queries).toEqual(['rahmenvertrag']);
+    expect(
+      res.body.items
+        .filter(item => item.inProject)
+        .map(item => item.documentId)
+        .sort()
+    ).toEqual(['doc-alpha', 'doc-beta']);
+  });
 });
 
 describe('E3 snippets and the hit view', () => {

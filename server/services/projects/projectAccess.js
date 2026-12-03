@@ -409,7 +409,8 @@ export function satisfiesLevel(permissions, level) {
  * @param {AbortSignal} [options.signal] - Ends the load of a smart collection.
  * @returns {Promise<{project: Object, permissions: ReturnType<typeof projectPermissions>}|null>}
  *   The project and the caller's permissions, or `null` when the caller may not
- *   use it at `level`.
+ *   use it at `level`. The items of a smart collection are named by their
+ *   document ids, not their titles: the check asks iFinder for no titles.
  * @throws {Error} `IFINDER_UNAVAILABLE` (503) when a smart collection cannot be
  *   loaded because iFinder cannot be reached, as the gate answers it. A storage
  *   failure is not caught: an authorization decision fails closed.
@@ -451,7 +452,10 @@ export async function mayUseProject(user, projectId, level = 'use', { signal } =
   if (!principal) return null;
   const loaded = await loadProjectFor(principal, projectId, {
     repository: getProjectRepository(),
-    signal
+    signal,
+    // The check needs the document ids, not their titles: no `_id:` title
+    // search per batch before the caller's own iFinder call.
+    titles: false
   });
   if (loaded.status === 'unavailable') {
     throw new ServiceError('IFINDER_UNAVAILABLE', 'iFinder could not be reached', {
