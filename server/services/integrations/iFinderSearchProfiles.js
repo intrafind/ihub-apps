@@ -179,6 +179,40 @@ const SOURCE_KEYS = new Set([
 const TOP_LEVEL_KEYS = new Set(['results', 'systemData']);
 
 /**
+ * The translation keys iHub keeps: the facet labels the searchbar reads
+ * (`ifs.filter.<field>`). The rest of the block (every other searchbar text)
+ * is not iHub's business and would only grow the per-user cache.
+ */
+export const FACET_TRANSLATION_PREFIX = 'ifs.filter.';
+
+/** A label entry of a translation: `label_<lang>_<LANG>`, as `facetLabel` reads it. */
+const LABEL_KEY = /^label_[a-z]{2}_[A-Z]{2}$/;
+
+/** Most characters a profile name keeps. */
+export const MAX_PROFILE_NAME_LENGTH = 200;
+
+/**
+ * Characters a text from iFinder never keeps: control characters, and the
+ * bidirectional overrides and isolates (U+202A–U+202E, U+2066–U+2069), which
+ * would make a name or label display as something other than it is.
+ */
+const UNSAFE_TEXT = /[\p{Cc}‪-‮⁦-⁩]/gu;
+
+/**
+ * A text from iFinder as iHub shows it: without {@link UNSAFE_TEXT}, trimmed,
+ * and at most `maxLength` characters (code points, never half of one).
+ *
+ * @param {string} text
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+function cleanText(text, maxLength = Infinity) {
+  const clean = text.replace(UNSAFE_TEXT, '').trim();
+  if (clean.length <= maxLength) return clean;
+  return Array.from(clean).slice(0, maxLength).join('').trim();
+}
+
+/**
  * The name of one facet entry: `{ name }` as iFinder writes it, or a bare
  * string as older stand-ins do; null for anything else.
  */
@@ -216,8 +250,13 @@ function readFacetConfig(raw) {
 }
 
 /**
- * The administrator's labels of a `translations` block: key → (`label_<lang>_<LANG>` → text).
- * Maps, not objects, so a key such as `__proto__` is only a key.
+ * The administrator's facet labels of a `translations` block: key →
+ * (`label_<lang>_<LANG>` → text). Only `ifs.filter.*` keys
+ * ({@link FACET_TRANSLATION_PREFIX}) and `label_xx_XX` entries are kept, each
+ * text without control or bidi characters ({@link cleanText}). Maps, not
+ * objects, so a key such as `ifs.filter.__proto__` is only a key.
+ *
+ * A label is not cut: it is plain text the client shows as it is.
  *
  * @param {*} raw
  * @returns {Map<string, Map<string, string>>}
@@ -226,10 +265,12 @@ function readTranslations(raw) {
   const translations = new Map();
   if (!isObject(raw)) return translations;
   for (const [key, labels] of Object.entries(raw)) {
-    if (!isObject(labels)) continue;
+    if (!key.startsWith(FACET_TRANSLATION_PREFIX) || !isObject(labels)) continue;
     const byLanguage = new Map();
     for (const [labelKey, text] of Object.entries(labels)) {
-      if (typeof text === 'string') byLanguage.set(labelKey, text);
+      if (!LABEL_KEY.test(labelKey) || typeof text !== 'string') continue;
+      const clean = cleanText(text);
+      if (clean) byLanguage.set(labelKey, clean);
     }
     if (byLanguage.size > 0) translations.set(key, byLanguage);
   }
@@ -330,7 +371,8 @@ export function parseSearchConfiguration(payload, { strict = false } = {}) {
     const id = decodeProfileId(source?.value);
     if (!id || facetConfigs.has(id)) continue;
     facetConfigs.set(id, readFacetConfig(source.facetConfig));
-    const name = typeof source.name === 'string' && source.name.trim() ? source.name.trim() : id;
+    const name =
+      (typeof source.name === 'string' && cleanText(source.name, MAX_PROFILE_NAME_LENGTH)) || id;
     profiles.push({
       id,
       name,
@@ -412,6 +454,21 @@ class IFinderSearchProfiles {
     this.inFlight.clear();
     this.failures.clear();
     for (const listener of this.resetListeners) listener();
+  }
+
+  /**
+   * Drop every expired list and refusal, of every user. Runs whenever an
+   * entry is written, so the per-user maps hold the users of the last TTL,
+   * not every user who ever opened the browser.
+   *
+   * @param {number} [now]
+   */
+  sweepExpired(now = Date.now()) {
+    for (const map of [this.cache, this.failures]) {
+      for (const [key, entry] of map) {
+        if (entry.expiresAt <= now) map.delete(key);
+      }
+    }
   }
 
   /**
@@ -519,6 +576,7 @@ class IFinderSearchProfiles {
     )
       .then(configuration => {
         if (current()) {
+          this.sweepExpired();
           this.cache.set(key, { value: configuration, expiresAt: Date.now() + ttlMs });
         }
         return configuration;
@@ -526,6 +584,7 @@ class IFinderSearchProfiles {
       .catch(error => {
         // iFinder's own refusal only, not a token exchange that wants a new sign-in.
         if (current() && isRefusal(error)) {
+          this.sweepExpired();
           this.failures.set(key, { error, expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS });
         }
         throw error;

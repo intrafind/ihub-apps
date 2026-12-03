@@ -41,7 +41,7 @@
  *
  * @module services/integrations/ifinder/profileConfig
  */
-import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
+import iFinderSearchProfiles, { FACET_TRANSLATION_PREFIX } from '../iFinderSearchProfiles.js';
 import iFinderService from '../iFinderService.js';
 import configCache from '../../../configCache.js';
 import { IFinderError, fromFailure } from './IFinderError.js';
@@ -89,9 +89,6 @@ const FIELD_ID = /^[A-Za-z_][A-Za-z0-9_.]{0,99}$/;
 
 /** The prefix of the pre-6 facet names (`_facet.application`). */
 const LEGACY_FACET_PREFIX = '_facet.';
-
-/** The prefix of the searchbar's facet label keys (`FACET_TRANSLATION_PREFIX`). */
-const FACET_TRANSLATION_PREFIX = 'ifs.filter.';
 
 /** The locale files the server ships, used when the cache holds none for a language. */
 const BUNDLED_LOCALES = Object.freeze({ en, de });

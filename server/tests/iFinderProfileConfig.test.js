@@ -112,15 +112,84 @@ describe('the getconfiguration fixtures', () => {
     expect(parseSearchConfiguration(payload).profiles).toHaveLength(2);
   });
 
-  test('Given a translations key such as __proto__, then it stays a key of a Map and touches no prototype', () => {
+  test('Given a translations key such as ifs.filter.__proto__, then it stays a key of a Map and touches no prototype', () => {
     const configuration = parseSearchConfiguration({
       results: [
-        { translations: JSON.parse('{"__proto__": {"label_en_EN": "x"}}') },
+        { translations: JSON.parse('{"ifs.filter.__proto__": {"label_en_EN": "x"}}') },
         { sources: [{ value: Buffer.from('p').toString('base64'), name: 'P' }] }
       ]
     });
-    expect(configuration.translations.get('__proto__').get('label_en_EN')).toBe('x');
+    expect(configuration.translations.get('ifs.filter.__proto__').get('label_en_EN')).toBe('x');
     expect({}.label_en_EN).toBeUndefined();
+  });
+});
+
+describe('what the per-user cache keeps of a getconfiguration answer', () => {
+  const B64 = id => Buffer.from(id).toString('base64');
+  const parse = (translations, name = 'Profile') =>
+    parseSearchConfiguration({
+      results: [{ translations }, { sources: [{ value: B64('p'), name }] }]
+    });
+
+  test('Given translations of every searchbar text, then only ifs.filter.* keys and label_xx_XX entries are kept', () => {
+    const { translations } = parse({
+      'ifs.filter.creators': { label_de_DE: 'Verfasser', label_de: 'x', tooltip_de_DE: 'y' },
+      'ifs.search.placeholder': { label_de_DE: 'Suchen' },
+      'ifs.filter.application': { labelDE: 'z' }
+    });
+    expect([...translations.keys()]).toEqual(['ifs.filter.creators']);
+    expect([...translations.get('ifs.filter.creators').entries()]).toEqual([
+      ['label_de_DE', 'Verfasser']
+    ]);
+  });
+
+  test('Given control and bidi override characters in a label and a profile name, then they are stripped', () => {
+    const configuration = parse(
+      { 'ifs.filter.creators': { label_en_EN: 'Au\u0007th‮or⁦\u0000' } },
+      'Ver‭trä\u0009ge⁩\u001b'
+    );
+    expect(configuration.translations.get('ifs.filter.creators').get('label_en_EN')).toBe('Author');
+    expect(configuration.profiles[0].name).toBe('Verträge');
+  });
+
+  test('Given a profile name of 5000 characters, then it is cut to 200; a name of control characters only becomes the id', () => {
+    expect(parse({}, `${'N'.repeat(4999)}😀`).profiles[0].name).toBe('N'.repeat(200));
+    expect(parse({}, `${'N'.repeat(199)}😀tail`).profiles[0].name).toBe(`${'N'.repeat(199)}😀`);
+    expect(parse({}, '\u0000‮').profiles[0].name).toBe('p');
+  });
+
+  test('Given a label of 5000 characters, then it is kept whole: labels are not cut', () => {
+    const long = 'L'.repeat(5000);
+    const { translations } = parse({ 'ifs.filter.application': { label_en_EN: long } });
+    expect(translations.get('ifs.filter.application').get('label_en_EN')).toBe(long);
+  });
+
+  test('Given expired entries of other users, when a new entry is written, then the expired ones are swept', async () => {
+    const original = iFinderSearchProfiles.fetchSearchConfiguration;
+    iFinderSearchProfiles.reset();
+    iFinderSearchProfiles.fetchSearchConfiguration = async () => ({
+      profiles: [],
+      facetConfigs: new Map(),
+      translations: new Map()
+    });
+    try {
+      const past = Date.now() - 1;
+      iFinderSearchProfiles.cache.set('old-list', { value: {}, expiresAt: past });
+      iFinderSearchProfiles.failures.set('old-refusal', { error: new Error('x'), expiresAt: past });
+      iFinderSearchProfiles.cache.set('live', { value: {}, expiresAt: Date.now() + 60000 });
+      await iFinderSearchProfiles.getUserSearchConfiguration({
+        user: { id: 'user-new' },
+        baseUrl: 'http://ifinder.test'
+      });
+      expect([...iFinderSearchProfiles.cache.keys()].sort()).toEqual([
+        'http://ifinder.test::ifinder::user-new',
+        'live'
+      ]);
+      expect(iFinderSearchProfiles.failures.size).toBe(0);
+    } finally {
+      iFinderSearchProfiles.fetchSearchConfiguration = original;
+      iFinderSearchProfiles.reset();
+    }
   });
 });
 
