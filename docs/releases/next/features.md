@@ -566,3 +566,25 @@ the API.
 - Workflow runs of the legacy engine keep their page, linked as **Workflow executions (legacy)**.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
+
+## Activity: See What Is Running and What Needs You (Preview)
+
+People see on one page what runs for them and what waits for them, across their chats and
+scheduled tasks. Before, an answer that waited for an approval or stopped and needed a decision was
+only visible in its own chat.
+
+- **Activity** in the sidebar (`/activity`) has two sections, each with its count: **Needs you**
+  (an approval, a question, a run that needs attention) and **Running**. Every row in **Needs you**
+  says why it waits and what the person can do, and opens the chat or task where it is answered;
+  the page itself answers nothing.
+- A running row can be stopped from the page, by mouse or keyboard. When the run started other
+  runs that the stop also ends, the page asks first. A run whose server process shows no progress
+  says so and offers **Check again** and **Stop**.
+- The number on the sidebar entry counts only what needs the person; a small sign shows that
+  something runs. The page asks for news every 10 seconds while it is open, the sidebar every
+  minute, and neither asks while the browser tab is hidden.
+- Each person sees only their own runs. The page is not offered to anonymous visitors or in
+  embedded views.
+- A preview feature, off by default: switch on **Activity** under **Admin → Features**.
+
+See [User Guide](../../user-guide.md#activity).

@@ -42,8 +42,10 @@ sign-in now.
 The list of every run and the admin's stop of another user's run have their own API now, under
 `/api/admin/runs`. Every admin stop is written to the audit log.
 
-- **List:** `GET /api/runs` no longer answers: it returns `404` (a later release gives the path to
-  every signed-in user for their own runs). The admin list is `GET /api/admin/runs`. It lists the
+- **List:** `GET /api/runs` no longer lists every run. With the preview feature `activity` on it
+  is every signed-in user's list of their own running and waiting runs (an admin, too, gets only
+  their own); with it off it answers `403 FEATURE_DISABLED`. The admin list is
+  `GET /api/admin/runs`. It lists the
   runs of the run service (scheduled runs, and the answers of stored chats when
   `platform.runs.chatJobs` is on) with their state, the server process that runs them, how often
   they were started, whom they run as and the model; no message text. The response is
