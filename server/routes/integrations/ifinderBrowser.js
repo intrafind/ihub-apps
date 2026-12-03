@@ -12,7 +12,8 @@
  * iFinder gate (`ifinderGate`: a request from an origin the CORS allow-list
  * does not name, or a cross-site one without `Origin`, is 403; then
  * configured, else 404; then the user's groups grant iFinder, else 403), then
- * the per-user limiter (429).
+ * the per-user limiter (429). A POST route then takes a JSON body only
+ * (`ifinderJsonBody`, 415).
  *
  * Mounted at `/api/integrations/ifinder` (`server/startup/routes.js`), next to
  * the authorization routes of `ifinder.js`.
@@ -33,16 +34,15 @@ import {
   IFINDER_NOT_GRANTED_MESSAGE,
   checkIFinderGrant
 } from '../../services/integrations/ifinderGrant.js';
-import iFinderScopes, {
-  SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE
-} from '../../services/integrations/scopes/iFinderScopes.js';
+import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
+import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
 import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
 import { recordIFinderBrowserRequest, recordSecurityEvent } from '../../telemetry/metrics.js';
 import { isSameOriginRequest } from '../../utils/embedAuth.js';
 import { isListedCorsOrigin } from '../../utils/corsOrigins.js';
 import { responseEtag, shortHash } from '../../utils/etag.js';
-import { parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
+import { isRestoreBody, parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
 import { runIFinderRequest } from './ifinderRequest.js';
 
 const router = express.Router();
@@ -164,6 +164,29 @@ export function ifinderGate(req, _res, next) {
     });
     recordIFinderBrowserRequest({ operation, outcome: 'not_granted' });
     throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  next();
+}
+
+/**
+ * The browser's POST routes take a JSON body only (plan 8.1, CSRF row: "a
+ * form-encoded POST is refused"): a request of another type is 415
+ * `JSON_REQUIRED` before any iFinder call, counted as outcome
+ * `invalid_request`. An HTML form can only send `application/x-www-form-urlencoded`,
+ * `multipart/form-data` or `text/plain` without a CORS preflight, and the
+ * server's body parsers read the first one too. Mounted after the gate and
+ * the limiter on E3, and meant for every later POST of the browser (E5, E6).
+ *
+ * @type {import('express').RequestHandler}
+ *
+ * @example
+ * router.post('/documents/_search', authenticatedOnly, ifinderGate, ifinderBrowserLimiter,
+ *   ifinderJsonBody, handler);
+ */
+export function ifinderJsonBody(req, _res, next) {
+  if (!req.is('application/json')) {
+    recordIFinderBrowserRequest({ operation: browserOperation(req), outcome: 'invalid_request' });
+    throw new ServiceError('JSON_REQUIRED', 'Send the request as a JSON body');
   }
   next();
 }
@@ -443,21 +466,13 @@ router.get(
       'profile_config',
       { target: 'profile' },
       async signal => {
-        const listing = await iFinderScopes.listScopes({ user: req.user, app: null, signal });
         // Only a profile of the user's own list: unlike a chat search, the
-        // browser shows the profile's facets and name, so a profile that could
-        // not be checked is not answered either.
-        const profile = listing.scopes.find(scope => scope.id === profileId);
-        if (!profile) {
-          // Not the requested id in the detail (plan 4.8, control C21).
-          throw new ServiceError(
-            'INTEGRATION_SCOPE_NOT_ALLOWED',
-            SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE,
-            {
-              details: { available: listing.scopes.map(scope => scope.id) }
-            }
-          );
-        }
+        // browser shows the profile's facets and name.
+        const { profile, listing } = await resolveBrowserProfile({
+          user: req.user,
+          requested: profileId,
+          signal
+        });
         const body = await getProfileConfig({
           user: req.user,
           profile,
@@ -476,12 +491,14 @@ router.get(
 /**
  * Where a query iFinder cannot read is pointed at (plan 4.4): `/q`, or
  * `/filters` when the request browses without a query (iFinder then read only
- * the filters, which iHub compiled).
+ * the filters, which iHub compiled), or `/documentIds` for a restore (iFinder
+ * then read only the `_id:(…)` lookup iHub built from them).
  *
  * @param {unknown} body - The request body.
- * @returns {'/q'|'/filters'}
+ * @returns {'/q'|'/filters'|'/documentIds'}
  */
 function queryPointerOf(body) {
+  if (isRestoreBody(body)) return '/documentIds';
   const q = body && typeof body === 'object' ? body.q : undefined;
   return typeof q === 'string' && q.trim() ? '/q' : '/filters';
 }
@@ -515,6 +532,15 @@ function queryPointerOf(body) {
  *       whole request. The request waits at most 10 seconds for iFinder. Rate
  *       limited to 120 requests a minute per user, shared with the other browser
  *       routes.
+ *
+ *       With `documentIds` the request restores a stored selection instead: it
+ *       looks those documents up as the caller and answers the ones the caller
+ *       can open now, in the order sent, with `nextCursor: null`,
+ *       `truncated: false`, `facets: null` and `total` the number of items. Ids
+ *       that do not come back are left out without a word. A restore takes no
+ *       `q` with text, `filters`, `sort` or `cursor` (400 `VALIDATION_FAILED`,
+ *       `NOT_WITH_DOCUMENT_IDS` at that member); `limit` and `facets` are
+ *       ignored, `projectId` and `lang` apply as for a search.
  *     tags:
  *       - Integrations
  *     security:
@@ -584,11 +610,19 @@ function queryPointerOf(body) {
  *                 description: Ignored with a cursor
  *               projectId:
  *                 type: string
- *                 maxLength: 100
+ *                 maxLength: 200
+ *                 pattern: '^[a-zA-Z0-9._-]+$'
  *                 description: Marks the hits already in this project
  *               lang:
  *                 type: string
  *                 description: The language of the facet labels
+ *               documentIds:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 200
+ *                 uniqueItems: true
+ *                 description: Restores a stored selection; at most 1024 characters an id, without whitespace, quotes, backslashes, parentheses, `|` or control characters
+ *                 items: { type: string, minLength: 1, maxLength: 1024 }
  *     responses:
  *       200:
  *         description: One page of hits
@@ -603,10 +637,11 @@ function queryPointerOf(body) {
  *                   items:
  *                     type: object
  *                     required: [documentId, title, fileType, creators, path, snippets]
+ *                     description: '`title`, `fileName`, `creators`, `source` and the `path` levels are plain text without invisible characters (control, format and bidirectional characters); `title` and `fileName` have at most 1,000 characters, the others at most 500 each'
  *                     properties:
  *                       documentId: { type: string }
- *                       title: { type: string }
- *                       fileName: { type: string, nullable: true }
+ *                       title: { type: string, maxLength: 1000 }
+ *                       fileName: { type: string, nullable: true, maxLength: 1000 }
  *                       mediaType: { type: string, nullable: true }
  *                       fileType:
  *                         type: string
@@ -631,6 +666,10 @@ function queryPointerOf(body) {
  *                             properties:
  *                               text: { type: string }
  *                               match: { type: boolean }
+ *                       selectable:
+ *                         type: boolean
+ *                         enum: [false]
+ *                         description: Present (and `false`) only on a hit whose `documentId` cannot be restored or added to a project (it holds whitespace, a quote, a backslash, a parenthesis, `|` or a control character, or is longer than 1024 characters); the browser shows it but does not offer it for selection
  *                       inProject:
  *                         type: object
  *                         properties:
@@ -661,7 +700,7 @@ function queryPointerOf(body) {
  *                       hasMore: { type: boolean }
  *                 profileId: { type: string }
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, or `QUERY_SYNTAX` at `/q` when iFinder cannot read the query), or the cursor belongs to another search (`INVALID_CURSOR`)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query, or `NOT_WITH_DOCUMENT_IDS` at a member a restore does not take), or the cursor belongs to another search (`INVALID_CURSOR`)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:
@@ -670,12 +709,14 @@ function queryPointerOf(body) {
  *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`), or the project does not exist or the user may not use it (`NOT_FOUND`)
  *       409:
  *         description: iHub holds no iFinder sign-in for the user (`INTEGRATION_AUTH_REQUIRED`)
+ *       415:
+ *         description: The body is not `application/json`, e.g. a form post (`JSON_REQUIRED`); iFinder is not asked
  *       429:
  *         description: Too many requests, here or at iFinder (`RATE_LIMITED`, with `Retry-After`)
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */
@@ -684,13 +725,17 @@ router.post(
   authenticatedOnly,
   ifinderGate,
   ifinderBrowserLimiter,
+  ifinderJsonBody,
   async (req, res) => {
     await runIFinderRequest(
       res,
       'search',
       { queryPointer: queryPointerOf(req.body), target: 'profile' },
       signal => searchDocuments({ user: req.user, body: req.body, signal }),
-      { component: BROWSER_COMPONENT }
+      {
+        component: BROWSER_COMPONENT,
+        searchKind: isRestoreBody(req.body) ? 'restore' : 'search'
+      }
     );
   }
 );

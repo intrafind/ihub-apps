@@ -121,7 +121,7 @@ const ISSUE_MESSAGES = Object.freeze({
   FACET_NOT_TREE: 'A folder filter needs a folder facet',
   FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet.',
   INVALID: 'The filters are not valid',
-  INVALID_SORT: 'Not a sort order of the browser'
+  INVALID_SORT: 'Not a sort order of the browser.'
 });
 
 /**
