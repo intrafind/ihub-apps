@@ -211,7 +211,8 @@ export function knownNoticeKind(kind) {
  */
 export function noticeTitleOf(kind, values, t) {
   const known = knownNoticeKind(kind);
-  if (known === 'rateLimited' && !(values?.seconds > 0)) {
+  // No `seconds` at all counts as no wait left, as 0 does.
+  if (known === 'rateLimited' && (values?.seconds ?? 0) <= 0) {
     return t('ifinderBrowser.states.rateLimitedNow');
   }
   return t(NOTICES[known].titleKey, values);

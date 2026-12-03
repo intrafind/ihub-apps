@@ -5,6 +5,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { DEFAULT_PAGE_STEP } from '../config';
 
 /**
+ * Whether a key press is Ctrl/Cmd+A, "select the page".
+ *
+ * @param {KeyboardEvent} event
+ * @returns {boolean}
+ */
+function isSelectAllKey(event) {
+  return (event.key === 'a' || event.key === 'A') && (event.ctrlKey || event.metaKey);
+}
+
+/**
  * The keyboard model of the result list (frontend.md 1.8): a multi-select
  * `listbox` with a roving `tabIndex` (one option is the Tab stop; no
  * `aria-activedescendant`).
@@ -113,13 +123,26 @@ export function useRovingListbox({
       : DEFAULT_PAGE_STEP;
   };
 
+  /** Take the key and focus `target`, kept within the options. Only while there are options. */
+  const moveTo = (event, target) => {
+    event.preventDefault();
+    focusIndex(Math.max(0, Math.min(count - 1, target)));
+  };
+
+  /** PageDown: a page further; on the last option, load more and focus the first new one. */
+  const pageDown = event => {
+    if (active !== count - 1) {
+      moveTo(event, active + pageStep());
+      return;
+    }
+    event.preventDefault();
+    if (onLoadMore()) focusAfterLoad(count);
+  };
+
   const onKeyDown = event => {
     if (count === 0) return;
     const last = count - 1;
-    const move = target => {
-      event.preventDefault();
-      focusIndex(Math.max(0, Math.min(last, target)));
-    };
+    const move = target => moveTo(event, target);
     switch (event.key) {
       case 'ArrowDown':
         if (event.shiftKey && active < last) onExtend(active + 1);
@@ -139,12 +162,7 @@ export function useRovingListbox({
         move(active - pageStep());
         break;
       case 'PageDown':
-        if (active === last) {
-          event.preventDefault();
-          if (onLoadMore()) focusAfterLoad(count);
-        } else {
-          move(active + pageStep());
-        }
+        pageDown(event);
         break;
       case ' ':
       case 'Spacebar':
@@ -156,7 +174,7 @@ export function useRovingListbox({
         onActivate(active);
         break;
       default:
-        if ((event.key === 'a' || event.key === 'A') && (event.ctrlKey || event.metaKey)) {
+        if (isSelectAllKey(event)) {
           event.preventDefault();
           onSelectAll();
         }

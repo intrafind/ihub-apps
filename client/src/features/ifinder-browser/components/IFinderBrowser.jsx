@@ -43,6 +43,62 @@ const NARROW_QUERY = '(max-width: 1023px)';
 const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
 
 /**
+ * "No results for "x" in P", or "No documents in P" for a browse without a
+ * query: the empty result, shown and announced.
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {string} query - The query searched for; `''` for a browse.
+ * @param {string} profile - The profile's name.
+ * @returns {string}
+ */
+function noResultsTextOf(t, query, profile) {
+  return query
+    ? t('ifinderBrowser.states.noResults', { query, profile })
+    : t('ifinderBrowser.states.noResultsBrowse', { profile });
+}
+
+/**
+ * The selection count after a toggle, before the hook's count catches up on
+ * the next render.
+ *
+ * @param {number} count - The count before the toggle.
+ * @param {'added'|'removed'|'refused'} outcome
+ * @returns {number}
+ */
+function countAfterToggle(count, outcome) {
+  if (outcome === 'added') return count + 1;
+  if (outcome === 'removed') return count - 1;
+  return count;
+}
+
+/**
+ * The notice that replaces the browser while the profile listing cannot be
+ * searched in (it failed, or lists nothing); `null` when it can.
+ *
+ * @param {{status: string, error: Object|null}} profiles - `useIFinderProfiles`.
+ * @param {import('../contract').IFinderProfileListing|null} listing
+ * @returns {string|null}
+ */
+function listingKindOf(profiles, listing) {
+  return profiles.status === 'error' ? noticeKindOf(profiles.error) : listingNoticeKindOf(listing);
+}
+
+/**
+ * Where the preview and the filter rail go.
+ *
+ * - `previewLayer`: below lg the preview covers the browser; everything under
+ *   it is inert.
+ * - `railShown`: the rail beside the results, on wide screens, while no
+ *   preview takes its place.
+ *
+ * @param {{narrow: boolean, previewShown: boolean, previewOpen: boolean}} state
+ * @returns {{previewLayer: boolean, railShown: boolean}}
+ */
+function layoutOf({ narrow, previewShown, previewOpen }) {
+  return { previewLayer: narrow && previewShown, railShown: !narrow && !previewOpen };
+}
+
+/**
  * @typedef {Object} BrowserDestination
  * @property {string} key - Storage namespace of the selection: `project:<id>`, `adminProject:<id>`.
  * @property {string|null} [projectId] - Sent as `projectId`: hits already in it are marked.
@@ -183,11 +239,7 @@ function IFinderBrowserForUser({
       return;
     }
     if (settled.total === 0) {
-      announce(
-        settled.q
-          ? t('ifinderBrowser.states.noResults', { query: settled.q, profile: profileName })
-          : t('ifinderBrowser.states.noResultsBrowse', { profile: profileName })
-      );
+      announce(noResultsTextOf(t, settled.q, profileName));
       return;
     }
     const text = settled.q
@@ -355,8 +407,7 @@ function IFinderBrowserForUser({
       }
       anchorRef.current = index;
       const outcome = current.toggle(hit, hitsProfileRef.current);
-      const count = current.count + (outcome === 'added' ? 1 : outcome === 'removed' ? -1 : 0);
-      announceToggle(outcome, count);
+      announceToggle(outcome, countAfterToggle(current.count, outcome));
     },
     [announceSelection, announceToggle, selectionChanged, t]
   );
@@ -534,16 +585,25 @@ function IFinderBrowserForUser({
   };
 
   // ── which state to show ──
-  const listingKind =
-    profiles.status === 'error' ? noticeKindOf(profiles.error) : listingNoticeKindOf(listing);
+  const listingKind = listingKindOf(profiles, listing);
   const searchKind = noticeKindOf(search.error);
   const querySyntax = isQuerySyntaxError(search.error);
+  const queryError = querySyntax ? t('ifinderBrowser.states.querySyntax') : null;
   const chips = chipsOf(search.filters);
   const previewHit = previewIndex !== null ? search.hits[previewIndex] : null;
-  // Below lg the preview covers the browser; everything under it is inert.
-  const previewLayer = narrow && Boolean(previewHit);
-  // The rail beside the results: wide screens, while no preview takes its place.
-  const railShown = !narrow && !previewOpen;
+  const { previewLayer, railShown } = layoutOf({
+    narrow,
+    previewShown: Boolean(previewHit),
+    previewOpen
+  });
+  /** "Upload files instead": offered only when the caller can switch tabs. */
+  const openUploadTab = () => onRequestTab('upload');
+  const requestUpload = onRequestTab ? openUploadTab : undefined;
+  /** "Review and add (n)": offered only when the caller has a review step. */
+  const reviewEntries = () => onReview(selection.entries);
+  const reviewSelection = onReview ? reviewEntries : undefined;
+  // The restore offer waits until the browser can be searched in.
+  const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
   const countText = useMemo(
     () => (search.ran ? countTextOf(t, { q: search.ran.q, total: search.total, profileName }) : ''),
@@ -607,7 +667,7 @@ function IFinderBrowserForUser({
               error={profiles.error}
               selectionCount={selection.count}
               onRetry={profiles.reload}
-              onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
+              onUploadInstead={requestUpload}
             />
           </div>
         ) : (
@@ -621,7 +681,7 @@ function IFinderBrowserForUser({
                   query={search.query}
                   onQueryChange={search.setQuery}
                   onSubmit={search.submit}
-                  queryError={querySyntax ? t('ifinderBrowser.states.querySyntax') : null}
+                  queryError={queryError}
                   selectionCount={selection.count}
                   inputRef={queryRef}
                   scopeButtonRef={scopeButtonRef}
@@ -699,18 +759,13 @@ function IFinderBrowserForUser({
                       error={search.error}
                       selectionCount={selection.count}
                       onRetry={search.retry}
-                      onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
+                      onUploadInstead={requestUpload}
                     />
                   </div>
                 )}
                 {search.ran && search.status === 'ready' && search.total === 0 && (
                   <p className="px-3 py-6 text-center font-medium text-gray-900 dark:text-gray-100">
-                    {search.ran.q
-                      ? t('ifinderBrowser.states.noResults', {
-                          query: search.ran.q,
-                          profile: profileName ?? ''
-                        })
-                      : t('ifinderBrowser.states.noResultsBrowse', { profile: profileName ?? '' })}
+                    {noResultsTextOf(t, search.ran.q, profileName ?? '')}
                   </p>
                 )}
                 <IFinderResultList
@@ -744,13 +799,13 @@ function IFinderBrowserForUser({
           onClear={handleClear}
           cleared={cleared !== null}
           onUndoClear={handleUndoClear}
-          restoreOffer={listing && !listingKind ? selection.restoreOffer : null}
+          restoreOffer={restoreOffer}
           onRestore={handleRestore}
           onDiscardRestore={handleDiscardRestore}
           restoring={restoring}
           restoreMessages={restoreMessages}
           usage={renderUsage?.(selection.count)}
-          onReview={onReview ? () => onReview(selection.entries) : undefined}
+          onReview={reviewSelection}
         />
       </div>
       {previewLayer && <div className="absolute inset-0 z-30 flex">{preview}</div>}

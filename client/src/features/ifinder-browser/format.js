@@ -34,16 +34,19 @@ export function formatBytes(bytes, locale) {
   return `${number} ${BYTE_UNITS[unit]}`;
 }
 
+/** The options of {@link formatDate} when the caller gives none. */
+const DEFAULT_DATE_OPTIONS = Object.freeze({ dateStyle: 'medium' });
+
 /**
  * A date of an ISO timestamp in the reader's language (`14.03.2024`,
  * `3/14/2024`); `''` when it does not parse.
  *
  * @param {string|null} iso
  * @param {string} [locale]
- * @param {Intl.DateTimeFormatOptions} [options]
+ * @param {Intl.DateTimeFormatOptions} [options] - Defaults to `{ dateStyle: 'medium' }`.
  * @returns {string}
  */
-export function formatDate(iso, locale, options = { dateStyle: 'medium' }) {
+export function formatDate(iso, locale, options = DEFAULT_DATE_OPTIONS) {
   if (typeof iso !== 'string') return '';
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';

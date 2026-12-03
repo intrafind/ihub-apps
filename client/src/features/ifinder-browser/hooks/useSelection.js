@@ -70,6 +70,114 @@ function chunksOf(list, size) {
   return chunks;
 }
 
+/** A restore that was dropped: a new object each time, as callers may keep it. */
+function cancelledRestore() {
+  return { ...NOTHING_RESTORED, cancelled: true };
+}
+
+/**
+ * The outcome of a restore whose E3 call failed: the error when it is one the
+ * browser shows, else `cancelled` (an abort shows nothing).
+ *
+ * @param {import('../contract').IFinderBrowserError|null} error - What `browserErrorOf` made of the thrown value.
+ * @returns {RestoreOutcome}
+ */
+function failedRestoreOf(error) {
+  return error ? { ...NOTHING_RESTORED, error } : cancelledRestore();
+}
+
+/**
+ * The stored document ids by the profile to ask for them. An entry without a
+ * profile goes to the listing's default; one whose profile the listing does not
+ * offer (or with no profile at all) is dropped and counted.
+ *
+ * @param {{documentId: string, profile: string|null}[]} storedEntries
+ * @param {import('../contract').IFinderProfileListing|null|undefined} listing
+ * @returns {{byProfile: Map<string, string[]>, droppedProfiles: number}}
+ */
+function groupStoredByProfile(storedEntries, listing) {
+  const usable = new Set((listing?.items ?? []).map(item => item.id));
+  const byProfile = new Map();
+  let droppedProfiles = 0;
+  for (const entry of storedEntries) {
+    const profile = entry.profile ?? listing?.defaultProfile ?? null;
+    if (!profile || !usable.has(profile)) {
+      droppedProfiles += 1;
+      continue;
+    }
+    if (!byProfile.has(profile)) byProfile.set(profile, []);
+    byProfile.get(profile).push(entry.documentId);
+  }
+  return { byProfile, droppedProfiles };
+}
+
+/**
+ * The E3 calls of a restore, in order: one per profile and per
+ * {@link MAX_RESTORE_DOCUMENT_IDS} ids.
+ *
+ * @param {Map<string, string[]>} byProfile
+ * @returns {{profile: string, documentIds: string[]}[]}
+ */
+function restoreRequestsOf(byProfile) {
+  const requests = [];
+  for (const [profile, ids] of byProfile) {
+    for (const documentIds of chunksOf(ids, MAX_RESTORE_DOCUMENT_IDS)) {
+      requests.push({ profile, documentIds });
+    }
+  }
+  return requests;
+}
+
+/**
+ * Sort the hits of one E3 answer: hits that were not asked for, or that an
+ * earlier answer already named, are skipped; a hit already in the project is
+ * counted; every other hit becomes an entry of `profile`. Adds each hit it
+ * takes to `seen`.
+ *
+ * @param {import('../contract').IFinderHit[]} items - The answer's hits.
+ * @param {string[]} documentIds - The ids the call asked for.
+ * @param {string} profile
+ * @param {Set<string>} seen - Ids taken from earlier answers; updated.
+ * @returns {{entries: SelectionEntry[], inProject: number}}
+ */
+function sortRestoredHits(items, documentIds, profile, seen) {
+  const asked = new Set(documentIds);
+  const entries = [];
+  let inProject = 0;
+  for (const hit of items) {
+    if (!asked.has(hit.documentId) || seen.has(hit.documentId)) continue;
+    seen.add(hit.documentId);
+    if (hit.inProject) inProject += 1;
+    else entries.push(entryOf(hit, profile));
+  }
+  return { entries, inProject };
+}
+
+/**
+ * Add entries to a selection in order, as many as `cap` allows. Entries already
+ * selected are skipped and not counted.
+ *
+ * @param {Map<string, SelectionEntry>} current - Left unchanged.
+ * @param {SelectionEntry[]} candidates
+ * @param {number} cap - The most entries the selection may hold.
+ * @returns {{next: Map<string, SelectionEntry>, added: number, refusedForRoom: number}}
+ */
+function addWithinCap(current, candidates, cap) {
+  const next = new Map(current);
+  let added = 0;
+  let refusedForRoom = 0;
+  for (const entry of candidates) {
+    if (next.has(entry.documentId)) continue;
+    if (next.size >= cap) {
+      refusedForRoom += 1;
+      continue;
+    }
+    next.set(entry.documentId, entry);
+    added += 1;
+  }
+  return { next, added, refusedForRoom };
+}
+
 /**
  * The documents the user has ticked, across pages and profiles (frontend.md
  * 1.5, plan decision 10, controls C35/C36).
@@ -334,65 +442,40 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
       const owner = ownerKeyRef.current;
       const stale = () =>
         ownerKeyRef.current !== owner || !mountedRef.current || signal?.aborted === true;
-      const usable = new Set((listing?.items ?? []).map(item => item.id));
-      const byProfile = new Map();
-      let droppedProfiles = 0;
-      for (const entry of stored.entries) {
-        const profile = entry.profile ?? listing?.defaultProfile ?? null;
-        if (!profile || !usable.has(profile)) {
-          droppedProfiles += 1;
-          continue;
-        }
-        if (!byProfile.has(profile)) byProfile.set(profile, []);
-        byProfile.get(profile).push(entry.documentId);
-      }
+      const { byProfile, droppedProfiles } = groupStoredByProfile(stored.entries, listing);
 
       const found = [];
       const seen = new Set();
       let inProject = 0;
       try {
-        for (const [profile, ids] of byProfile) {
-          for (const documentIds of chunksOf(ids, MAX_RESTORE_DOCUMENT_IDS)) {
-            const page = await searchIFinderDocuments({
-              profileId: profile,
-              q: '',
-              documentIds,
-              projectId: projectId || undefined,
-              lang,
-              signal
-            });
-            if (stale()) return { ...NOTHING_RESTORED, cancelled: true };
-            const asked = new Set(documentIds);
-            for (const hit of page.items) {
-              if (!asked.has(hit.documentId) || seen.has(hit.documentId)) continue;
-              seen.add(hit.documentId);
-              if (hit.inProject) inProject += 1;
-              else found.push(entryOf(hit, profile));
-            }
-          }
+        for (const { profile, documentIds } of restoreRequestsOf(byProfile)) {
+          const page = await searchIFinderDocuments({
+            profileId: profile,
+            q: '',
+            documentIds,
+            projectId: projectId || undefined,
+            lang,
+            signal
+          });
+          if (stale()) return cancelledRestore();
+          const answer = sortRestoredHits(page.items, documentIds, profile, seen);
+          found.push(...answer.entries);
+          inProject += answer.inProject;
         }
       } catch (caught) {
-        if (stale()) return { ...NOTHING_RESTORED, cancelled: true };
-        const error = browserErrorOf(caught);
-        return error ? { ...NOTHING_RESTORED, error } : { ...NOTHING_RESTORED, cancelled: true };
+        if (stale()) return cancelledRestore();
+        return failedRestoreOf(browserErrorOf(caught));
       }
 
       const asked = stored.entries.length - droppedProfiles;
       const unavailable = Math.max(0, asked - found.length - inProject);
       offerRef.current = null;
       setRestoreOffer(null);
-      const next = new Map(entriesRef.current);
-      let restored = 0;
-      let refusedForRoom = 0;
-      for (const entry of found) {
-        if (next.has(entry.documentId)) continue;
-        if (next.size >= capRef.current) {
-          refusedForRoom += 1;
-          continue;
-        }
-        next.set(entry.documentId, entry);
-        restored += 1;
-      }
+      const {
+        next,
+        added: restored,
+        refusedForRoom
+      } = addWithinCap(entriesRef.current, found, capRef.current);
       commit(next);
       return { ...NOTHING_RESTORED, restored, unavailable, droppedProfiles, refusedForRoom };
     },

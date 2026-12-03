@@ -142,6 +142,33 @@ describe('a browse without a query and a rate limit that is over (i18n 2, 3)', (
       'Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut.'
     );
   });
+
+  test('Given a rate limit without a wait time, when its title is read, then it says "Try again now"', () => {
+    // Given
+    const t = tIn('en');
+    const now = 'Too many searches in a short time. Try again now.';
+
+    // When
+    const titles = [
+      noticeTitleOf('rateLimited', undefined, t),
+      noticeTitleOf('rateLimited', {}, t),
+      noticeTitleOf('rateLimited', { seconds: null }, t)
+    ];
+
+    // Then
+    expect(titles).toEqual([now, now, now]);
+  });
+
+  test('Given a rate limit with seconds left, when its title is read, then it names the wait', () => {
+    // Given
+    const t = tIn('en');
+
+    // When
+    const title = noticeTitleOf('rateLimited', { seconds: 30 }, t);
+
+    // Then
+    expect(title).toBe('Too many searches in a short time. Try again in 30 s.');
+  });
 });
 
 describe('one key per variant of the count line (i18n 6)', () => {

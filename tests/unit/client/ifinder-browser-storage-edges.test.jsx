@@ -592,6 +592,65 @@ describe('a restore answer with a duplicate', () => {
   });
 });
 
+describe('a restore across profiles', () => {
+  test('Given stored documents in two profiles, when E3 answers with a hit already in the project and one nobody asked for, then each profile is asked once in order and only the asked, new hits are restored', async () => {
+    // Given
+    const [inProject, first, notAsked, second] = RAW_PAGE1.items;
+    const listing = {
+      ...LISTING,
+      items: [...LISTING.items, { id: 'wiki', name: 'Wiki', isDefault: false }]
+    };
+    writeSelection(sessionStorage, 'user-a', DESTINATION, [
+      { documentId: first.documentId, profile: 'contracts' },
+      { documentId: inProject.documentId, profile: 'contracts' },
+      { documentId: second.documentId, profile: 'wiki' }
+    ]);
+    api.__control.resolveNext('searchIFinderDocuments', {
+      ...RAW_PAGE1,
+      items: [inProject, first, notAsked],
+      nextCursor: null,
+      total: 3
+    });
+    api.__control.resolveNext('searchIFinderDocuments', {
+      ...RAW_PAGE1,
+      items: [second],
+      nextCursor: null,
+      total: 1
+    });
+    const { result } = renderSelection();
+
+    // When
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.acceptRestore({ listing, projectId: 'prj_1' });
+    });
+
+    // Then
+    expect(
+      api.searchIFinderDocuments.mock.calls.map(([request]) => [
+        request.profileId,
+        request.documentIds,
+        request.projectId
+      ])
+    ).toEqual([
+      ['contracts', [first.documentId, inProject.documentId], 'prj_1'],
+      ['wiki', [second.documentId], 'prj_1']
+    ]);
+    expect(outcome).toEqual({
+      restored: 2,
+      unavailable: 0,
+      droppedProfiles: 0,
+      refusedForRoom: 0,
+      error: null,
+      cancelled: false
+    });
+    expect(result.current.entries.map(entry => [entry.documentId, entry.profile])).toEqual([
+      [first.documentId, 'contracts'],
+      [second.documentId, 'wiki']
+    ]);
+  });
+});
+
 describe('the size limit counts UTF-8 bytes (review S11)', () => {
   /** 200 ids of 150 "€": about 39 000 UTF-16 units, but about 99 000 UTF-8 bytes. */
   const WIDE = Array.from({ length: 200 }, (_, index) => ({

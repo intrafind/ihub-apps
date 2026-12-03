@@ -154,7 +154,7 @@ const addResponseInterceptor = client => {
       ) {
         // Aborted between the failure and here: no wait, no retry.
         if (originalRequest.signal?.aborted) {
-          return Promise.reject(new CanceledError(undefined, originalRequest));
+          throw new CanceledError(undefined, originalRequest);
         }
         originalRequest._retry = true;
         console.log('Network error, retrying request once:', originalRequest.url);

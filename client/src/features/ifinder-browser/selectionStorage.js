@@ -58,7 +58,7 @@ export function getSelectionStorage() {
 function userSegment(userId) {
   return encodeURIComponent(String(userId)).replace(
     /[.!~*'()]/g,
-    char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+    char => `%${char.codePointAt(0).toString(16).toUpperCase()}`
   );
 }
 
@@ -166,8 +166,7 @@ export function readSelection(storage, userId, destinationKey, now = Date.now())
     value = null;
   }
   const valid =
-    value &&
-    value.v === 1 &&
+    value?.v === 1 &&
     value.userId === userId &&
     Number.isFinite(value.savedAt) &&
     now - value.savedAt <= SELECTION_MAX_AGE_MS &&
