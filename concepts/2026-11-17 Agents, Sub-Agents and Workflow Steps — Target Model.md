@@ -145,7 +145,7 @@ saved in a shape the trigger source does not read, so it never fires (#3742).
 
 **The closest thing to an agent is a chat app with tools**; a scheduled task is that same turn
 without a user, with an owner, a schedule, notes and run history. Scheduled tasks are on by
-default (`server/featureRegistry.js:158`) and hold live user data. Each run has its own chat.
+default (`server/featureRegistry.js:193`) and hold live user data. Each run has its own chat.
 These chats are outside the user's cap of 200, and the newest 20 per task are kept
 (`maxRunChatsPerTask`, `services/scheduler/tasks/taskPolicy.js:49`).
 
@@ -210,7 +210,9 @@ reopened. The UI word is "chat". There are three kinds:
 | Handoff | A mention of the agent in another chat | The work the agent took over |
 
 **No timed reset.** A long chat is compacted without deleting anything; a finished topic gets a
-new chat. Nothing is cleared, so a specific discussion can always be found again.
+new chat. Compaction clears nothing, so a specific discussion can be found again for as long as
+the chat exists. How long it exists is a matter of retention (see "Retention and offboarding");
+scheduled-run chats, for example, keep the newest 20 per task.
 
 **Scheduled runs** are standing jobs, each with its own goal and trigger. Every run starts a
 fresh chat. It knows what was done before through the agent's memory and the job's own
@@ -243,6 +245,11 @@ owner may steer.
 instructions; memory; open items (todo list or plan); for a scheduled run, its scratchpad; the
 chat's own history; a digest of recent activity in the agent's other chats; the new event.
 Anything else is fetched with tools that search the agent's chats and artifacts.
+
+**The digest and the search cover only what the run may read.** Both are limited to the chats
+and artifacts that the principal of the run has access to. A provided agent that a user starts
+runs as that user and sees that user's chats with the agent, never another user's. An agent
+under its own identity sees the chats of that identity.
 
 **Each run ends by writing down what it did**: result, what is open, and an end state.
 
