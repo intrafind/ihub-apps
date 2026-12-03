@@ -14780,6 +14780,7 @@
       "otherProfile": "Other profile",
       "restricted": "Restricted",
       "noRoom": "The project takes no more documents",
+      "notSelectable": "This document cannot be added to a project.",
       "preview": "Preview",
       "openInIFinder": "Open in iFinder",
       "untitled": "Untitled document",

@@ -14779,6 +14779,7 @@
       "otherProfile": "Anderes Profil",
       "restricted": "Eingeschränkt",
       "noRoom": "Das Projekt nimmt keine weiteren Dokumente auf",
+      "notSelectable": "Dieses Dokument kann keinem Projekt hinzugefügt werden.",
       "preview": "Vorschau",
       "openInIFinder": "In iFinder öffnen",
       "untitled": "Dokument ohne Titel",

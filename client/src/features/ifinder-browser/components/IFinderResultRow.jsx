@@ -50,8 +50,13 @@ export function metaLineOf(hit, locale) {
  * shortcut to the preview without a role, whose keyboard path is Enter.
  *
  * A hit already in the project is checked and `aria-disabled`, with
- * "In project" as text. A hit that does not fit any more is `aria-disabled`
- * with "The project takes no more documents".
+ * "In project" as text. A hit the server marked `selectable: false` (its
+ * document id can be neither restored nor added to a project) stays visible,
+ * unchecked and `aria-disabled`, with a dimmed checkbox and "This document
+ * cannot be added to a project." as text. A hit that does not fit any more is
+ * `aria-disabled` with "The project takes no more documents". Each reason is
+ * visible text inside the option, so it is part of the option's name and
+ * screen readers say it with the row.
  *
  * Every text comes from the server's fields and is rendered as text. The
  * document id appears nowhere in the DOM.
@@ -63,7 +68,7 @@ export function metaLineOf(hit, locale) {
  * @param {number} props.index - 0-based position in the list.
  * @param {number} props.setSize - `aria-setsize`: the search's total, at most 1000.
  * @param {boolean} props.selected
- * @param {'inProject'|'noRoom'|null} props.disabledReason
+ * @param {'inProject'|'notSelectable'|'noRoom'|null} props.disabledReason
  * @param {boolean} props.previewed - Shown in the preview pane (inset edge, not the checked look).
  * @param {boolean} props.tabbable - The roving Tab stop of the list.
  * @param {(index: number, node: HTMLElement|null) => void} props.registerOption - `useRovingListbox`.
@@ -120,7 +125,8 @@ function IFinderResultRow({
           checked
             ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500'
             : 'border-gray-500 bg-white dark:border-gray-400 dark:bg-gray-800',
-          disabledReason === 'inProject' ? 'opacity-70' : ''
+          disabledReason === 'inProject' ? 'opacity-70' : '',
+          disabledReason === 'notSelectable' ? 'border-dashed opacity-50' : ''
         ].join(' ')}
       >
         {checked && <Icon name="check" size="xs" />}
@@ -142,6 +148,11 @@ function IFinderResultRow({
           </span>
           {meta}
         </p>
+        {disabledReason === 'notSelectable' && (
+          <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+            {t('ifinderBrowser.results.notSelectable')}
+          </p>
+        )}
         {disabledReason === 'noRoom' && (
           <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
             {t('ifinderBrowser.results.noRoom')}

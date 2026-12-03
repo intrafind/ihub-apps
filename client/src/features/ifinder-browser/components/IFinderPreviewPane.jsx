@@ -68,8 +68,9 @@ export function hitSource(hit, profileId, title) {
  *   back to the row it came from (`onClose`). Its heading takes focus when it
  *   opens; moving through the list later updates it without taking focus.
  * - Select is one toggle button with a constant label and `aria-pressed`. When
- *   the project has no room left it is disabled and the reason stands next to
- *   it (`aria-describedby`).
+ *   the project has no room left, or the server marked the hit
+ *   `selectable: false`, it is disabled and the reason stands next to it
+ *   (`aria-describedby`).
  * - No "Open in iFinder" link here: S6c adds it through `openExternalUrl` (C33).
  *
  * @param {Object} props
@@ -77,7 +78,7 @@ export function hitSource(hit, profileId, title) {
  * @param {string|null} props.profileId - The profile the hit was found in.
  * @param {string|null} props.profileName
  * @param {boolean} props.selected
- * @param {'inProject'|'noRoom'|null} props.disabledReason
+ * @param {'inProject'|'notSelectable'|'noRoom'|null} props.disabledReason
  * @param {() => void} props.onToggleSelect
  * @param {() => void} props.onClose
  * @returns {JSX.Element}
@@ -94,7 +95,7 @@ export default function IFinderPreviewPane({
   const { t, i18n } = useTranslation();
   const headingRef = useRef(null);
   const headingId = useId();
-  const noRoomId = useId();
+  const blockedReasonId = useId();
   const [passage, setPassage] = useState(-1);
   const [passageFor, setPassageFor] = useState(hit.documentId);
   const [documentOpen, setDocumentOpen] = useState(false);
@@ -129,7 +130,13 @@ export default function IFinderPreviewPane({
   ].filter(([, value]) => value);
 
   const inProject = disabledReason === 'inProject';
-  const noRoom = !selected && disabledReason === 'noRoom';
+  // Why Select is disabled, as the text next to it: a hit that may not be
+  // selected at all, or one that no longer fits (an already selected hit can
+  // always be unselected).
+  let blockedReason = null;
+  if (disabledReason === 'notSelectable') blockedReason = t('ifinderBrowser.results.notSelectable');
+  else if (!selected && disabledReason === 'noRoom')
+    blockedReason = t('ifinderBrowser.results.noRoom');
 
   return (
     <section
@@ -209,18 +216,25 @@ export default function IFinderPreviewPane({
           <button
             type="button"
             aria-pressed={selected}
-            aria-describedby={noRoom ? noRoomId : undefined}
+            aria-describedby={blockedReason ? blockedReasonId : undefined}
             onClick={onToggleSelect}
-            disabled={noRoom}
+            disabled={Boolean(blockedReason)}
             className={`inline-flex items-center gap-1 px-3 py-1.5 ${PRIMARY_BUTTON_CLASS}`}
           >
             {selected && <Icon name="check" size="sm" aria-hidden="true" />}
             {t('ifinderBrowser.preview.select')}
           </button>
         )}
-        {noRoom && (
-          <p id={noRoomId} className="self-center text-sm text-amber-800 dark:text-amber-300">
-            {t('ifinderBrowser.results.noRoom')}
+        {blockedReason && (
+          <p
+            id={blockedReasonId}
+            className={`self-center text-sm ${
+              disabledReason === 'noRoom'
+                ? 'text-amber-800 dark:text-amber-300'
+                : 'text-gray-700 dark:text-gray-300'
+            }`}
+          >
+            {blockedReason}
           </p>
         )}
       </div>

@@ -18,7 +18,7 @@ import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
-import { useSelection } from '../hooks/useSelection';
+import { canSelectHit, useSelection } from '../hooks/useSelection';
 import {
   isQuerySyntaxError,
   listingNoticeKindOf,
@@ -352,6 +352,7 @@ function IFinderBrowserForUser({
   const disabledReasonOf = useCallback(
     hit => {
       if (hit.inProject) return 'inProject';
+      if (hit.selectable === false) return 'notSelectable';
       if (!selection.has(hit.documentId) && selection.remaining <= 0) return 'noRoom';
       return null;
     },
@@ -398,10 +399,15 @@ function IFinderBrowserForUser({
         announceSelection(t('ifinderBrowser.results.inProject'));
         return;
       }
+      if (hit.selectable === false) {
+        // Space or a click on a row that cannot be added: say why nothing changed.
+        announceSelection(t('ifinderBrowser.results.notSelectable'));
+        return;
+      }
       selectionChanged();
       if (shift && anchorRef.current !== null && anchorRef.current !== index) {
         const [from, to] = [Math.min(anchorRef.current, index), Math.max(anchorRef.current, index)];
-        const range = hits.slice(from, to + 1).filter(entry => !entry.inProject);
+        const range = hits.slice(from, to + 1).filter(canSelectHit);
         const { added, refusedForRoom } = current.addMany(range, hitsProfileRef.current);
         if (refusedForRoom > 0) {
           announceSelection(
@@ -426,7 +432,7 @@ function IFinderBrowserForUser({
     index => {
       const hit = hitsRef.current[index];
       const current = selectionRef.current;
-      if (!hit || hit.inProject || current.has(hit.documentId)) return;
+      if (!canSelectHit(hit) || current.has(hit.documentId)) return;
       selectionChanged();
       const outcome = current.toggle(hit, hitsProfileRef.current);
       announceToggle(outcome, current.count + (outcome === 'added' ? 1 : 0));
@@ -434,9 +440,12 @@ function IFinderBrowserForUser({
     [announceToggle, selectionChanged]
   );
 
-  /** "Select all shown" and Ctrl/Cmd+A: every hit loaded so far, as many as fit. */
+  /**
+   * "Select all shown" and Ctrl/Cmd+A: every hit loaded so far that may be
+   * selected (not in the project, not `selectable: false`), as many as fit.
+   */
   const onSelectPage = useCallback(() => {
-    const shown = hitsRef.current.filter(hit => !hit.inProject);
+    const shown = hitsRef.current.filter(canSelectHit);
     const current = selectionRef.current;
     selectionChanged();
     const { added, refusedForRoom } = current.addMany(shown, hitsProfileRef.current);
@@ -734,9 +743,7 @@ function IFinderBrowserForUser({
                     browsing={search.ran.q === ''}
                     onSortChange={search.setSort}
                     onSelectPage={onSelectPage}
-                    canSelectPage={
-                      search.hits.some(hit => !hit.inProject) && selection.remaining > 0
-                    }
+                    canSelectPage={search.hits.some(canSelectHit) && selection.remaining > 0}
                     onKeepSearch={onKeepSearch}
                     filtersButton={filtersButton}
                   />

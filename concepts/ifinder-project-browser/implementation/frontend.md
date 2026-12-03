@@ -400,6 +400,7 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.results.otherProfile` | Other profile | Anderes Profil |
 | `ifinderBrowser.results.restricted` | Restricted | Eingeschränkt |
 | `ifinderBrowser.results.noRoom` | The project takes no more documents | Das Projekt nimmt keine weiteren Dokumente auf |
+| `ifinderBrowser.results.notSelectable` | This document cannot be added to a project. | Dieses Dokument kann keinem Projekt hinzugefügt werden. |
 | `ifinderBrowser.results.preview` | Preview | Vorschau |
 | `ifinderBrowser.results.openInIFinder` | Open in iFinder | In iFinder öffnen |
 | `ifinderBrowser.facets.title` | Filters | Filter |
@@ -640,6 +641,9 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
   - Given 20 of 143 hits and focus on row 20, when `PageDown` is pressed, then page 2 is requested with the
     cursor and `facets: false`, and focus lands on row 21; announcer says "Showing 21–40 of 143".
   - Given a hit with `inProject`, then its option is `aria-disabled`, checked, and shows "In project" as text.
+  - Given a hit with `selectable: false`, then its option is `aria-disabled`, unchecked, and shows "This
+    document cannot be added to a project." as text; click, Space, Shift ranges and "Select all shown" leave
+    it out, and so do the counts.
   - Given room 2 and 3 ticks, then the third row is not selectable and its description says
     "The project takes no more documents".
   - Given 2 active filters, when the profile changes, then the query stays, filters are cleared, the

@@ -49,6 +49,24 @@ const NOTHING_RESTORED = Object.freeze({
   cancelled: false
 });
 
+/**
+ * Whether the user may tick a hit at all, whatever the room left: not when it
+ * is already in the project, and not when the server marked it
+ * `selectable: false` (its document id can be neither restored nor added to a
+ * project, as with ids from iFinder's Indexing API or Confluence Data Center).
+ * The server decides `selectable`; the client never checks the id itself.
+ *
+ * @param {import('../contract').IFinderHit} hit
+ * @returns {boolean}
+ *
+ * @example
+ * canSelectHit({ documentId: 'd1', selectable: true, inProject: null }); // → true
+ * canSelectHit({ documentId: 'd2', selectable: false, inProject: null }); // → false
+ */
+export function canSelectHit(hit) {
+  return Boolean(hit) && !hit.inProject && hit.selectable !== false;
+}
+
 /** A hit as a selection entry: only what the selection bar, popover and review show. */
 export function entryOf(hit, profile) {
   return {
@@ -131,8 +149,9 @@ function restoreRequestsOf(byProfile) {
 /**
  * Sort the hits of one E3 answer: hits that were not asked for, or that an
  * earlier answer already named, are skipped; a hit already in the project is
- * counted; every other hit becomes an entry of `profile`. Adds each hit it
- * takes to `seen`.
+ * counted; a hit marked `selectable: false` is left out (it counts as
+ * unavailable); every other hit becomes an entry of `profile`. Adds each hit
+ * it takes to `seen`.
  *
  * @param {import('../contract').IFinderHit[]} items - The answer's hits.
  * @param {string[]} documentIds - The ids the call asked for.
@@ -148,7 +167,8 @@ function sortRestoredHits(items, documentIds, profile, seen) {
     if (!asked.has(hit.documentId) || seen.has(hit.documentId)) continue;
     seen.add(hit.documentId);
     if (hit.inProject) inProject += 1;
-    else entries.push(entryOf(hit, profile));
+    // A hit that may not be selected is not restored; it counts as unavailable.
+    else if (hit.selectable !== false) entries.push(entryOf(hit, profile));
   }
   return { entries, inProject };
 }
@@ -191,6 +211,8 @@ function addWithinCap(current, candidates, cap) {
  * - Keyed by `documentId`: the first profile wins.
  * - `room`: the destination's free places. A tick beyond them is refused
  *   (`toggle` returns `'refused'`); so is one beyond {@link SELECTION_CAP}.
+ * - A hit marked `selectable: false` is never selected: `toggle` returns
+ *   `'unselectable'` and `addMany` skips it without counting it.
  * - `clear()` returns a token for `undoClear(token)`.
  * - **Restore.** When the browser opens and a stored selection of the same user
  *   younger than 8 hours exists, `restoreOffer` is `{ count }`: a number, no
@@ -319,11 +341,11 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   const has = useCallback(documentId => entries.has(documentId), [entries]);
 
   /**
-   * Tick or untick a hit.
+   * Tick or untick a hit. A hit marked `selectable: false` is never added.
    *
    * @param {import('../contract').IFinderHit} hit
    * @param {string|null} profile
-   * @returns {'added'|'removed'|'refused'}
+   * @returns {'added'|'removed'|'refused'|'unselectable'}
    */
   const toggle = useCallback(
     (hit, profile) => {
@@ -334,6 +356,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
         commit(next);
         return 'removed';
       }
+      if (hit.selectable === false) return 'unselectable';
       if (current.size >= capRef.current) return 'refused';
       next.set(hit.documentId, entryOf(hit, profile));
       commit(next);
@@ -344,6 +367,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
 
   /**
    * Select several hits (a page, a range), as many as there is room for, in order.
+   * A hit marked `selectable: false` is skipped and counted nowhere.
    *
    * @param {import('../contract').IFinderHit[]} hits
    * @param {string|null} profile
@@ -355,7 +379,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
       let added = 0;
       let refusedForRoom = 0;
       for (const hit of hits) {
-        if (next.has(hit.documentId)) continue;
+        if (hit.selectable === false || next.has(hit.documentId)) continue;
         if (next.size >= capRef.current) {
           refusedForRoom += 1;
           continue;
@@ -417,7 +441,8 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
 
   /**
    * Select the stored documents again, as the current user: E3 with
-   * `documentIds`, one call per profile (and per 200 ids). Only what iFinder
+   * `{ q: '', documentIds, facets: false }` plus `profileId`, `projectId` and
+   * `lang`, one call per profile (and per 200 ids). Only what iFinder
    * returns is selected, with the title it returns now; a document already in
    * the project is left out without counting as unavailable; a document named
    * twice in the answer counts once; what does not fit into the room left is
@@ -449,10 +474,13 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
       let inProject = 0;
       try {
         for (const { profile, documentIds } of restoreRequestsOf(byProfile)) {
+          // A restore is a lookup: exactly these members, no filters, sort or cursor
+          // (the server refuses them beside documentIds, NOT_WITH_DOCUMENT_IDS).
           const page = await searchIFinderDocuments({
             profileId: profile,
             q: '',
             documentIds,
+            facets: false,
             projectId: projectId || undefined,
             lang,
             signal

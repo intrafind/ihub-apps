@@ -37,7 +37,7 @@ const SKELETON_ROWS = 5;
  * @param {number} props.generation - Changes with every new first page.
  * @param {string} props.labelledBy - Id of the results heading (the list's name).
  * @param {(hit: import('../contract').IFinderHit) => boolean} props.isSelected
- * @param {(hit: import('../contract').IFinderHit) => 'inProject'|'noRoom'|null} props.disabledReasonOf
+ * @param {(hit: import('../contract').IFinderHit) => 'inProject'|'notSelectable'|'noRoom'|null} props.disabledReasonOf
  * @param {(index: number, modifiers: {shift: boolean}) => void} props.onToggle
  * @param {(index: number) => void} props.onExtend
  * @param {() => void} props.onSelectPage
