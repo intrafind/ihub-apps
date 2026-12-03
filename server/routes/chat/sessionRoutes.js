@@ -164,7 +164,8 @@ function answerTurnAsJson(res, chatId, outcome) {
       message: outcome.error?.message || 'The answer did not run.',
       code: outcome.error?.code || 'RUN_FAILED'
     });
-  } else {
+  } else if (outcome.status !== 'refused') {
+    // A refusal is answered by the route as problem+json once the turn let go.
     res.json({ status: 'streaming', chatId });
   }
 }
