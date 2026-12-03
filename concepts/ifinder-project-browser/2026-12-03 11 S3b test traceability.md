@@ -140,6 +140,31 @@ Notes for the next person:
   `projects-ifinder-tier.test.js:569` pins the absent parameter. Fixing it means sending
   `query_logging=disable` in `iFinderService.search` and changing that test; not done here.
 
+## Fix round after review, security review and QA
+
+Each finding has a Given/When/Then test that failed before its fix. Tests in
+`server/tests/` unless a path says otherwise.
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| 1 | A cursor hash of 32 × `é` (64 bytes) made `timingSafeEqual` throw: 500 | `searchCursor.js` checks `^[0-9a-f]{32}$` first | `ifinderBrowserSearch.unit.test.js` (cursor table), `ifinderBrowserRoutes.search.test.js` ("hash is 32 × é") |
+| 2 | The E3 project check loaded a smart collection's titles (`_id:` searches) | `loadProjectFor(…, { titles })`; `mayUseProject` passes `false` | `ifinderBrowserRoutes.search.test.js` ("smart collection as projectId") |
+| 3 | A deadline between restore batches was a 500, outcome `other` | `fromFailure('search', signal.reason, signal)` instead of `throwIfAborted()` | `ifinderBrowserRoutes.search.test.js` ("deadline runs out while the first lookup") |
+| 4 | The next cursor counted only the kept hits: a hit repeated on page 2 | advance by `min(hits returned, limit)` | `ifinderBrowserRoutes.paging-log.test.js` (test 1) |
+| 5 | A same-origin form post reached E3 | `ifinderJsonBody`: 415 `JSON_REQUIRED` | `ifinderBrowserRoutes.search.test.js` ("form post", "text/plain", "multipart") |
+| 6 | Hidden characters (U+202E) in titles, names, path levels, facet labels | `displayTextOf` in `hitView.js`; unsendable facet values dropped | `ifinderBrowserSearch.unit.test.js` (`displayTextOf`), `ifinderBrowserRoutes.search.test.js` ("display text") |
+| 7 | Hits whose id restore and add refuse were selectable | `selectable: false` on such hits only | `ifinderBrowserSearch.unit.test.js`, `ifinderBrowserRoutes.search.test.js` ("selectable") |
+| 8 | A duplicate hit took an asked id's place in a restore lookup | `maxResults = min(2 × ids, 100)` | `ifinderBrowserRoutes.search.test.js` ("one document twice") |
+| 9 | `Metadata raw doc keys` info lines on every `_id:` query | `logDocumentKeys` option, set by `getMetadata` only | `ifinderBrowserRoutes.search.test.js` ("diagnostic lines") |
+| 10 | A caller's project id on ConfigStore's debug line | the line names the directory of a per-entity file | `config-store-semantics.test.js`, `ifinderBrowserRoutes.paging-log.test.js` (test 2), `ifinderBrowser.search.metrics.test.js` (no exception any more) |
+| 11 | A restore with `sort: null` had two issues at `/sort` | schema issues at a conflicting member are dropped | `ifinderBrowserRoutes.search.test.js` ("one issue at that member") |
+| 12 | iFinder's 403 on a search had no `details.available` | `profileRefusal` with the caller's list (plan 4.4) | `ifinderBrowserRoutes.search.test.js` ("iFinder refuses the profile") |
+| 13 | E2 and E3 had two copies of the profile check; a restore read the configuration | `browserProfile.js` (`resolveBrowserProfile`, `profileRefusal`) | `ifinderBrowserRoutes.search.test.js` ("configuration (facets, field catalog) is not read") |
+| 15 | Security review asked for two cases | — | U+001F in the restore id table; same-site `Origin` outside the allow-list |
+
+The golden stand-in now also serves `_id:"a" OR _id:"b"` lookups (the title and existence checks, `getMetadata`):
+`golden/surfaces/ifinderStandIn.test.js`.
+
 ## Known limitations
 
 - `hasMore` of a facet block is iFinder's `has_more`, which iFinder computes against the hit page
