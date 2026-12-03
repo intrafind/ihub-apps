@@ -199,3 +199,29 @@ describe('answer links: text and allow modes', () => {
     expect(applyAnswerLinkPolicy('')).toBe('');
   });
 });
+
+describe('answer links: HTML that leaves the chat (Copy as HTML, canvas)', () => {
+  // Imported here: markdownUtils pulls in turndown, which the other tests do not need.
+  const { markdownToHtml } = require('../../../client/src/utils/markdownUtils');
+
+  it('markdownToHtml with text mode turns a planted link into its text and address', () => {
+    const host = parse(markdownToHtml(`[verify](${PLANTED})`, { links: { mode: 'text' } }));
+    expect(host.querySelectorAll('a').length).toBe(0);
+    expect(host.querySelector('code').textContent).toBe(PLANTED);
+  });
+
+  it('markdownToHtml keeps a source link live at its stored address', () => {
+    const host = parse(
+      markdownToHtml(`[notes](${SOURCE}?utm_source=x)`, { links: { mode: 'text', verified } })
+    );
+    expect(host.querySelector('a').getAttribute('href')).toBe(SOURCE);
+  });
+
+  it('markdownToHtml without a policy renders links as before', () => {
+    expect(
+      parse(markdownToHtml(`[verify](${PLANTED})`))
+        .querySelector('a')
+        .getAttribute('href')
+    ).toBe(PLANTED);
+  });
+});
