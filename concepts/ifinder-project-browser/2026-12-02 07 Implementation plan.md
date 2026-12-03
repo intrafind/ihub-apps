@@ -203,9 +203,9 @@ is opaque `base64url({ v: 1, o: offset, h: hash(profileId, q, filters, sort, use
 
 | Situation | Status | Code |
 | --- | --- | --- |
-| Body invalid, unknown member, facet in `filters` not in profile | 400 | `VALIDATION_FAILED` (`errors[]` with `pointer` and `code`: `UNKNOWN_FACET`) |
+| Body invalid, unknown member, facet in `filters` not in profile | 400 | `VALIDATION_FAILED` (`errors[]` with `pointer` and `code`: `UNKNOWN_FACET`; the filter item codes below) |
 | iFinder rejects the query syntax (`Vertrag (2024`) | 400 | `VALIDATION_FAILED`, `errors: [{ pointer: "/q", code: "QUERY_SYNTAX" }]` |
-| Value or folder level the internal API cannot carry (E4) | 400 | `VALIDATION_FAILED`, `code: "UNSUPPORTED_CHARACTERS"` |
+| Value or folder level iHub cannot put into a query (E3, E4, stored refs) | 400 | `VALIDATION_FAILED`, `code: "UNSUPPORTED_CHARACTERS"` at `/filters/i/values/j` or `/filters/i/node/j` |
 | Cursor of another search or user | 400 | `INVALID_CURSOR` |
 | Not signed in | 401 | `AUTH_REQUIRED` |
 | iFinder not configured | 404 | `INTEGRATION_NOT_CONFIGURED` |
@@ -221,6 +221,22 @@ is opaque `base64url({ v: 1, o: offset, h: hash(profileId, q, filters, sort, use
 | Interactive timeout | 504 | `TIMEOUT` |
 | Batch: no room at all | 413 | `QUOTA_FILES` (`details: { limit, used }`), nothing written |
 | Client went away | — | no response, metric outcome `aborted`, no error log |
+
+**Filter item codes** (amended after S3a; `errors[].code`, not registry codes; built by
+`resolveSearchFilters` in `filterCompiler.js`, the pointer moves with the body, e.g. `/ref/filters/…` for a
+stored ref):
+
+| Item code | Pointer | When |
+| --- | --- | --- |
+| `UNKNOWN_FACET` | `/filters/i/facet` | The facet is not in the profile's list, or its id cannot be written as a field (`isCompilableField`) |
+| `FACET_NOT_TREE` | `/filters/i/node` | A folder filter on a facet that is not a tree |
+| `FACET_KIND_MISMATCH` | `/filters/i/values` or `/filters/i/range` | Values on a non-terms facet, a range on a non-date facet |
+| `UNSUPPORTED_CHARACTERS` | `/filters/i/values/j` or `/filters/i/node/j` | Control, format or default-ignorable characters, U+2800, or a lone surrogate |
+| `INVALID_SORT` | `/sort` | A sort order the browser does not offer |
+| Zod's issue code (`too_big`, `invalid_type`, `unrecognized_keys`, `custom`, …) | where Zod puts it | Any other refusal of the schema, as on every other route (`classifyZod`) |
+
+All issues of a body are answered together; no message repeats a value or a member name. The client tells
+a folder level from a value by the pointer (`/node/` or `/values/`).
 
 `detail` is always ours: never iFinder's body, never the query. Reads of linked items classify by
 `error.status` / `kind` / `code`, not by message regex: 401/403 → `SOURCE_FORBIDDEN`, 404 → `SOURCE_GONE`,
@@ -259,13 +275,22 @@ raw strings:
 
 | Filter | Public API (`filters[]`, `QueryStringQuery`) | Internal `getfacetentries` (`sFilterN`) |
 | --- | --- | --- |
-| one value | `facet:"v"` (`\` and `"` escaped inside the phrase) | `++facet\|[v]` (without `++` or `--` iFinder drops the filter silently, `ParameterHelper.java:156-175`) |
-| several values | `facet:("a" OR "b")` | `++facet\|[a]\u001F[b]` (OR) |
-| `exclude` | `-facet:(…)` (verify, T2) | `--facet\|[a]\u001F[b]` (none of them) |
-| folder node | `facet:"A\u001FB"` (levels joined by the server) | `sPath` = levels joined by U+001F |
-| date range | `facet:[2025-01-01 TO 2025-12-31]`, open side `*` (verify, T2) | omitted (iFinder quotes every value, so a range cannot be expressed); `filtered: false` |
+| one value | `(facet:"v")` (`\` and `"` escaped inside the phrase) | `++facet\|[v]` (without `++` or `--` iFinder drops the filter silently, `ParameterHelper.java:156-175`) |
+| several values | `(facet:"a" OR facet:"b")` | `++facet\|[a]\u001F[b]` (OR) |
+| `exclude` | `(-facet:"a" AND -facet:"b")` (the searchbar's form, `SelectedFilterNode.java:32-42`) | `--facet\|[a]\u001F[b]` (none of them) |
+| folder node | `(facet:"A\u001FB")` (levels joined by the server) | `sPath` = levels joined by U+001F |
+| date range | `(facet:[2025-01-01 TO 2025-12-31])`, open side `*` (`DateTimes.java:65-104`; time zone open, Q-B9) | omitted (iFinder quotes every value, so a range cannot be expressed); `filtered: false` |
 
-Field names come only from the profile's facet list and match `^[A-Za-z_][A-Za-z0-9_.]{0,99}$`. Internal-API
+*Amended after S3a:* the public-API column uses the searchbar's forms, not the shorthand `facet:("a" OR "b")`
+and `-facet:(…)` this table first had. The meaning is the same, but iFinder's query interpretation reads only
+the searchbar's forms (`queryinterpretation/UserFilter.java:25-44`), and the exclude form is the one the
+searchbar runs in production, which settles the "verify (T2)" of exclude. Two filters on the same facet (two
+folder nodes, say) are two filters and so ANDed. See the
+[S3a handover](implementation/2026-12-03%20S3a%20filter%20compiler%20(handover).md).
+
+Field names come only from the profile's facet list, match `^[A-Za-z_][A-Za-z0-9_.]{0,99}$`, are never one
+of the parser's operator words (`AND`, `OR`, `NOT`, `UND`, `ODER`, `NICHT`) and never start with `_` (meta
+fields such as `_id`, and `_exists_`, which reads the value as a field name). Internal-API
 parameters are built with `URLSearchParams` only; `sName` / `hierarchicalFacets` come from the profile config;
 `profileId` is the server's Base64 of a validated id. Facets listed in `hierarchicalFacets` (U+001F-joined) get
 their values split on `]\u001F[`, the others on U+001F (`ParameterHelper.java:251-272`).
