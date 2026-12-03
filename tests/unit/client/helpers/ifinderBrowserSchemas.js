@@ -61,12 +61,24 @@ const sortId = z.enum(SORT_IDS);
 export const restoreDocumentIdsSchema = z.array(documentIdSchema).min(1).max(200);
 
 /**
- * The restore members of an E3 body: `documentIds` as above and no `cursor`.
- * The other members (`q`, `filters`, `sort`, `limit`, `facets`) may be sent
- * and the server ignores them for a restore.
+ * An E3 restore body as the server takes it (`restoreConflicts` in
+ * `server/validators/ifinderBrowserSchema.js`): `documentIds` as above; `q`
+ * empty or blank; `filters` absent, `null` or `[]`; no `sort` at all; `cursor`
+ * absent or `null`. The server refuses anything else beside `documentIds` with
+ * `NOT_WITH_DOCUMENT_IDS` at that member. `limit` and `facets` may be sent and
+ * are ignored; the other members (`profileId`, `projectId`, `lang`) apply.
  */
 export const e3RestoreBodySchema = z
-  .object({ documentIds: restoreDocumentIdsSchema, cursor: z.never().optional() })
+  .object({
+    documentIds: restoreDocumentIdsSchema,
+    q: z
+      .string()
+      .refine(q => q.trim() === '', 'a restore takes no search terms')
+      .optional(),
+    filters: z.array(z.never()).nullable().optional(),
+    sort: z.never().optional(),
+    cursor: z.null().optional()
+  })
   .loose();
 
 /**
@@ -86,16 +98,16 @@ export function decodeCursor(cursor) {
 }
 
 /**
- * The decoded cursor of the fixtures: exactly `{ v: 1, o, h }`, `o` a
- * non-negative integer ≤ 1000, `h` the HMAC-SHA-256 of backend.md 1.3 as
- * lowercase hex, truncated to at least 128 bits (32 to 64 hex digits). The
- * cursor is opaque to the client; only the server holds the key, so nothing
- * here can check the value of `h`, only its form.
+ * The decoded cursor of the fixtures: exactly `{ v: 1, o, h }`, as the server
+ * (S3b, `searchCursor.js`) reads it: `o` an integer from 1 to 999, `h` exactly
+ * 32 lower-case hex digits, the first 32 of a plain SHA-256 over the search and
+ * the user (backend.md 1.3, security.md S-D8). The cursor is opaque to the
+ * client; the fixtures' `h` values are made up, so only the form is checked.
  */
 const cursorPayloadSchema = z.strictObject({
   v: z.literal(1),
-  o: z.number().int().min(0).max(1000),
-  h: z.string().regex(/^[0-9a-f]{32,64}$/)
+  o: z.number().int().min(1).max(999),
+  h: z.string().regex(/^[0-9a-f]{32}$/)
 });
 
 /** A fixture `nextCursor`: ≤ 200 characters, `base64url({ v: 1, o, h })`. */
@@ -153,22 +165,33 @@ export const e2Schema = z.union([
 ]);
 
 const inProject = z.strictObject({ itemId: z.string().regex(/^itm_[A-Za-z0-9_-]+$/) }).optional();
-/** A hit (E3 `items[]`): every hit is one the caller may open, so it carries no access mark. */
-export const hitSchema = z.strictObject({
-  documentId: documentIdSchema,
-  title: label,
-  fileName: z.string().min(1),
-  mediaType: z.string().regex(/^[a-z]+\/[\w.+-]+$/),
-  fileType: z.enum(FILE_TYPES),
-  sizeBytes: count,
-  modifiedAt: isoDateTime,
-  creators: z.array(label),
-  source: label,
-  path: z.array(label),
-  deepLink: z.url({ protocol: /^https?$/ }),
-  snippets: z.array(snippet).max(3),
-  inProject
-});
+/**
+ * A hit (E3 `items[]`): every hit is one the caller may open, so it carries no
+ * access mark. `selectable: false` is present exactly when the `documentId`
+ * breaks the one document id rule (S3b, `toHitView`); every other hit has a
+ * valid id and no `selectable` member.
+ */
+export const hitSchema = z
+  .strictObject({
+    documentId: z.string().min(1),
+    title: label,
+    fileName: z.string().min(1),
+    mediaType: z.string().regex(/^[a-z]+\/[\w.+-]+$/),
+    fileType: z.enum(FILE_TYPES),
+    sizeBytes: count,
+    modifiedAt: isoDateTime,
+    creators: z.array(label),
+    source: label,
+    path: z.array(label),
+    deepLink: z.url({ protocol: /^https?$/ }),
+    snippets: z.array(snippet).max(3),
+    selectable: z.literal(false).optional(),
+    inProject
+  })
+  .refine(
+    hit => documentIdSchema.safeParse(hit.documentId).success === (hit.selectable !== false),
+    'selectable: false exactly when the documentId breaks the id rule'
+  );
 const facetBlock = z.strictObject({
   id: facetId,
   label,

@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "The search request is not valid",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/q",
+      "code": "NOT_WITH_DOCUMENT_IDS",
+      "message": "A restore of selected documents takes no search terms, filters, sort order or cursor"
+    }
+  ]
+}

@@ -212,15 +212,22 @@ whitespace, `"`, `\`, `(`, `)`, `|` or control characters). 200 is the restore b
 stored selection (plan decision 10), which is the batch cap. Every `filters[].facet` must be one of E2's facets for
 that profile (fallback set included), else 400.
 
-*Decided in S6a (2026-12-03):* **`documentIds` restores a stored selection** (plan decision 10). It and `cursor`
-exclude each other: both in one body → 400 `VALIDATION_FAILED` (`errors[0].pointer: "/documentIds"`). With
-`documentIds`, the server validates `q`, `filters`, `sort`, `limit` and `facets` like any body but does not use them:
-it runs one `_id:(…)` search per ≤ 50 ids (the query form of the E5 existence check, step 2a) in the request's profile
-(default profile when absent) as the caller, and answers the hits iFinder returned, in the order of `documentIds`,
-with `nextCursor: null`, `total` = the number of returned hits, `truncated: false` and `facets: null`. An id the
-caller can no longer open, or that no longer exists, is simply missing; the answer does not say which. `projectId`
-still sets `inProject`. The client refuses a restore outside 1–200 ids or with a `cursor` before sending
-(`assertSearchRequest` in `client/src/features/ifinder-browser/contract.js`).
+*Decided in S6a (2026-12-03), aligned with S3b as built:* **`documentIds` restores a stored selection** (plan
+decision 10). A restore is a lookup, not a search: a `q` with text, `filters` that are not empty, any `sort` and a
+non-null `cursor` beside `documentIds` are **refused**, not ignored: 400 `VALIDATION_FAILED` with one
+`NOT_WITH_DOCUMENT_IDS` item at each such member (`/q`, `/filters`, `/sort`, `/cursor`; so `documentIds` with a
+`cursor` points at `/cursor`). `limit` and `facets` are ignored. The server runs one `_id:(…)` search per ≤ 50 ids
+(the query form of the E5 existence check, step 2a) in the request's profile (default profile when absent) as the
+caller, and answers the hits iFinder returned, in the order of `documentIds`, with `nextCursor: null`, `total` = the
+number of returned hits, `truncated: false` and `facets: null`. An id the caller can no longer open, or that no
+longer exists, is simply missing; the answer does not say which. `projectId` still sets `inProject`. The client
+sends a restore as `{ q: '', documentIds }` (plus `profileId`, `projectId`, `lang`, `facets` as needed), which the
+server takes, and refuses a restore outside 1–200 ids or with a `cursor` before sending (`assertSearchRequest` in
+`client/src/features/ifinder-browser/contract.js`); `NOT_WITH_DOCUMENT_IDS` is in its `VALIDATION_ITEM_CODES`. A hit
+whose id breaks the one document id rule carries `selectable: false` (§1.3); the client keeps it on the hit
+(`normalizeHit`) and never sends such an id in a restore or an add. A body that is not JSON gets 415
+`JSON_REQUIRED`; the client always sends JSON (`client/src/api/client.js`), so it needs no mapping beyond the
+generic problem handling.
 
 **Restore** (`documentIds`, 1–200 ids by the one document id rule, none twice): looks the ids up again as the
 caller, one `_id:("a" OR "b" …)` search per 50 ids, each asking for `min(2 × ids, 100)` hits (iFinder can
@@ -621,10 +628,12 @@ and every other id lookup (`_id:`, the title and existence checks of project ite
   - Given `projectId` the caller may not use, then 404 and no `inProject`.
   - Given `limit: 500`, then 50 items and `nextCursor`.
   - Given `documentIds` of three documents, one the caller cannot open, and `limit: 1`, then the two readable hits in
-    the order asked, `nextCursor: null`, `facets: null`, `total: 2`; given `documentIds` with a `cursor`, or 0 or 201
-    ids, then 400 `VALIDATION_FAILED` (§1.3 E3, decided in S6a).
+    the order asked, `nextCursor: null`, `facets: null`, `total: 2`; given `documentIds` with a `cursor`, a `q` with
+    text, `filters` or a `sort`, then 400 `VALIDATION_FAILED` with `NOT_WITH_DOCUMENT_IDS` at that member; given 0
+    or 201 ids, then 400 `VALIDATION_FAILED` at `/documentIds` (§1.3 E3, decided in S6a).
   - Given a cursor whose `h` was changed, or one of another user, then 400 `INVALID_CURSOR`; given a cursor whose
-    `o` decodes to 5000, then it is clamped to 1000 − `limit`; no log line, span or metric carries a cursor (§1.3).
+    `o` decodes to 5000 (outside 1–999), then 400 `INVALID_CURSOR`; no log line, span or metric carries a cursor
+    (§1.3).
   - Given the client closes the socket, then the upstream request is aborted, `outcome=aborted`, no duration sample.
   - Given a whitelisted self-signed iFinder host, then the search succeeds; a non-whitelisted one fails with `UPSTREAM_ERROR details.reason=tls`.
 - **Tests:** `server/tests/ifinderBrowserRoutes.search.test.js`, `server/tests/ifinderBrowser.ssl-whitelist.test.js` (pattern of `httpConfig.fetch-ssl-whitelist.test.js`), golden: extend `ifinderStandIn.js` with filters and facets.

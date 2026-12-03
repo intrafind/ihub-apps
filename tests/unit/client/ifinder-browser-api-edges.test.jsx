@@ -271,13 +271,25 @@ describe('E3 body members at their edges (plan 4.2)', () => {
     expect(requests).toHaveLength(0);
   });
 
-  test('Given documentIds with a q and filters, when restoring, then the client sends them as given (the server ignores them for a restore)', async () => {
+  test('Given a restore without q, filters or sort, when restoring, then the client sends { q: "", documentIds, facets: false }, which the server takes; a q with text, filters, a sort or a cursor beside documentIds it would refuse (NOT_WITH_DOCUMENT_IDS)', async () => {
     const requests = captureRequests();
-    const filters = [{ facet: 'application.keyword', values: ['PDF'] }];
 
-    await searchIFinderDocuments({ documentIds: ['d1'], q: 'x', filters });
+    await searchIFinderDocuments({ documentIds: ['d1'], facets: false });
+    await searchIFinderDocuments({ documentIds: ['d1'], q: null, sort: null, cursor: null });
 
-    expect(requests[0].data).toEqual({ q: 'x', filters, documentIds: ['d1'] });
+    expect(requests[0].data).toEqual({ q: '', documentIds: ['d1'], facets: false });
+    expect(requests[1].data).toEqual({ q: '', documentIds: ['d1'] });
+    for (const request of requests) {
+      expect(e3RestoreBodySchema.safeParse(request.data).success).toBe(true);
+    }
+    for (const extra of [
+      { q: 'x' },
+      { filters: [{ facet: 'application.keyword', values: ['PDF'] }] },
+      { sort: 'relevance' },
+      { cursor: 'eyJ2IjoxfQ' }
+    ]) {
+      expect(e3RestoreBodySchema.safeParse({ ...requests[0].data, ...extra }).success).toBe(false);
+    }
   });
 
   test('Given a filter list, when searching, then it is sent deep-equal and the caller objects are not changed', async () => {
@@ -648,6 +660,7 @@ describe('what the hooks receive from a live search', () => {
         'mediaType',
         'modifiedAt',
         'path',
+        'selectable',
         'sizeBytes',
         'snippets',
         'source',
