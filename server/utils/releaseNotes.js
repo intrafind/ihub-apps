@@ -224,6 +224,36 @@ export function parseReleaseSections(filesByName) {
   return sections;
 }
 
+/** Entry id of a release's summary: `## Highlights`, written into `features.md` when it is cut. */
+export const HIGHLIGHTS_ENTRY_ID = 'highlights';
+
+/**
+ * Take a release's `## Highlights` entry out of its features. The file format stays as it is (the
+ * entry is the first one in `features.md`), but readers show it apart: the admin changelog above
+ * the breaking changes, the documentation export right under the release heading. Counts are
+ * taken after the split, so the summary is not counted as a feature.
+ *
+ * @param {Record<string, { entries: Array<{ id: string }> }>} sections as returned by
+ *   {@link parseReleaseSections}
+ * @returns {{ highlights: { id: string, title: string, body: string } | null, sections: typeof sections }}
+ *   `sections` is a copy without the entry; the input is left as it is
+ */
+export function splitHighlights(sections) {
+  const features = sections?.features?.entries ?? [];
+  const highlights = features.find(entry => entry.id === HIGHLIGHTS_ENTRY_ID) ?? null;
+  if (!highlights) return { highlights: null, sections };
+  return {
+    highlights,
+    sections: {
+      ...sections,
+      features: {
+        ...sections.features,
+        entries: features.filter(entry => entry !== highlights)
+      }
+    }
+  };
+}
+
 /**
  * How many entries each section has, plus the total.
  *
@@ -340,7 +370,7 @@ export function renderReleaseNotesChapter(releases, { currentVersion } = {}) {
   const withEntries = sortVersionsNewestFirst([...byVersion.keys()])
     .map(version => ({
       ...byVersion.get(version),
-      counts: countEntries(byVersion.get(version).sections)
+      counts: countEntries(splitHighlights(byVersion.get(version).sections).sections)
     }))
     .filter(release => release.counts.total > 0);
   if (withEntries.length === 0) return '';
@@ -368,8 +398,13 @@ export function renderReleaseNotesChapter(releases, { currentVersion } = {}) {
     if (release.version === UNRELEASED_VERSION) {
       blocks.push('Changes that have not shipped in a tagged release yet.');
     }
+    const { highlights, sections } = splitHighlights(release.sections);
+    if (highlights) {
+      const body = demoteHeadings((highlights.body ?? '').trim(), 1);
+      blocks.push(body ? `### ${highlights.title}\n\n${body}` : `### ${highlights.title}`);
+    }
     for (const section of RELEASE_SECTIONS) {
-      const entries = release.sections[section.key]?.entries ?? [];
+      const entries = sections[section.key]?.entries ?? [];
       if (entries.length === 0) continue;
       blocks.push(`### ${section.title}`);
       for (const entry of entries) {

@@ -3322,8 +3322,8 @@
         "filterAcknowledged": "Acknowledged",
         "filterOutdated": "Outdated",
         "filterNever": "Not acknowledged",
-        "statusAcknowledged": "Acknowledged v{{version}}",
-        "statusOutdated": "Outdated (v{{version}}, v{{required}} required)",
+        "statusAcknowledged": "Acknowledged",
+        "statusOutdated": "Outdated",
         "statusNever": "Not acknowledged",
         "anonymousNote": "Confirmations of anonymous sessions appear only in the audit log.",
         "removeRow": "Remove AI acknowledgement",
@@ -6306,7 +6306,7 @@
         "targetMissing": "Nothing selected yet — \"/\" keeps opening the start page until you choose a target.",
         "notHomeNotice": "The start page is not what \"/\" opens right now, but it stays reachable at /start — that is where the sidebar’s \"New chat\" button leads, so the settings below still apply.",
         "defaultApp": "Default chat app",
-        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used.",
+        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used. Project chats start in this app too when it allows projects and the user may use it, unless the project or the project settings name another.",
         "firstAvailable": "First available app (automatic)",
         "showDefaultApp": "Show default chat app",
         "showDefaultAppHelp": "When off, the start page shows the greeting and apps but no chat input.",
@@ -6896,6 +6896,7 @@
       "contents": "In this release",
       "backToContents": "Back to contents",
       "breakingChanges": "Breaking changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Action is needed before or after upgrading.",
       "features": "New & improved",
       "fixes": "Fixes",
@@ -7962,7 +7963,7 @@
         "category": "Category",
         "categoryPlaceholder": "Optional category",
         "defaultApp": "Default app",
-        "defaultAppNone": "No default (first available app)",
+        "defaultAppNone": "No default (the installation default)",
         "defaultAppHint": "Chats in this project start in this app, so users who add the project to theirs get the right app selected automatically. They can still pick another app.",
         "tags": "Tags",
         "tagsPlaceholder": "hr, policies",
@@ -8093,8 +8094,8 @@
       },
       "defaultApp": {
         "label": "Default app for project chats",
-        "none": "First app in the list",
-        "help": "A chat in a project starts in the default app of the project; when the project has none, it starts in this app."
+        "none": "Start page's default chat app",
+        "help": "A chat in a project starts in the default app of the project; when the project has none, or the user cannot use it, it starts in this app. Left empty, it starts in the default chat app chosen for the start page, if it allows projects, else in the first app that allows projects."
       },
       "settings": {
         "title": "Project settings"
@@ -12767,7 +12768,7 @@
     },
     "trigger": {
       "schedule": "Scheduled",
-      "manual": "Run now",
+      "manual": "Manual",
       "catchUp": "Catch-up"
     },
     "toast": {
@@ -13221,7 +13222,7 @@
       "nameRequired": "A name is required.",
       "tooLong": "At most {{max}} characters.",
       "defaultApp": "Default app",
-      "defaultAppNone": "No default (first available app)",
+      "defaultAppNone": "No default (the installation default)",
       "defaultAppHint": "New chats of this project start in this app. Anyone can still pick another app when they start a chat."
     },
     "items": {
@@ -13401,7 +13402,7 @@
       "editInstructions": "Edit instructions",
       "viewInstructions": "View instructions",
       "changeDefaultApp": "Change default app",
-      "noDefaultApp": "None — the first app is used",
+      "noDefaultApp": "None — the installation default is used",
       "editTitle": "Settings",
       "noInstructions": "No instructions.",
       "reset": "Discard changes",
@@ -14524,7 +14525,25 @@
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
       "notAllowed": "You cannot share apps. Ask an administrator.",
-      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one."
+      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one.",
+      "projects": {
+        "title": "Projects of this app",
+        "help": "People get documents from a project only if it is shared with them too. Projects are shared as \"Can use\".",
+        "loading": "Checking the projects of this app…",
+        "alsoShare": "Also share \"{{name}}\" with them",
+        "adds_one": "Adds 1 person or group from the list above.",
+        "adds_other": "Adds {{count}} people or groups from the list above.",
+        "upToDate": "Already shared with everyone above.",
+        "noEveryone": "Projects cannot be shared with everyone signed in on this installation; add people or groups instead.",
+        "failed": "The sharing of the app was not saved: \"{{name}}\" could not be shared. {{reason}} Projects shared before it stay shared. Untick it to share only the app.",
+        "blocked": {
+          "unavailable": "It could not be checked who \"{{name}}\" may be shared with, so it is not shared from here. Try again later or share it from the project.",
+          "missing": "You cannot open one of the projects of this app, so you cannot share it.",
+          "company": "\"{{name}}\" is a company project. Administrators decide who may use it.",
+          "collection": "\"{{name}}\" is an iFinder smart collection. Share it in iFinder.",
+          "notOwner": "Only the owner of \"{{name}}\" or someone who may share it can share it."
+        }
+      }
     },
     "publish": {
       "action": "Publish",

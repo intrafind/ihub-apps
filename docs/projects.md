@@ -570,10 +570,12 @@ An app that answers from a fixed knowledge set turns personal projects off:
 A [personal app](personal-apps.md#what-the-app-may-use) can link up to three projects too, when an
 administrator allows it. It is not an admin app, so it never makes a project reachable for anyone:
 a person gets documents from a linked project only if they may use that project in their own right,
-and so must the owner of the app. A chat of a personal app runs inside no project and attaches
-none, the instructions of a linked project are not added to its prompt, and the app never writes
-into a project. The `features.userProjects` switch above does not stop it from using a user
-project its owner linked; the installation-wide feature flag does.
+and so must the owner of the app. The instructions of a linked project are added to its prompt,
+as in an admin app, and the app never writes into a project. A chat of a personal app can also run inside a
+project and take attached projects, like any other app, with the projects the person chatting may
+use. Sharing a personal app offers to share its linked projects with the same people. The
+`features.userProjects` switch above does not stop it from using a user project its owner linked;
+the installation-wide feature flag does.
 
 The project page offers only apps that allow personal projects when you start a chat. The
 installation-wide feature flags `projects` and `userProjects` still have to be on; the app
@@ -918,9 +920,12 @@ A project page shows:
   to every chat in the project. The default app is where new chats of the project start; everyone
   can still pick another app above the chat input. A project without a default app starts in the
   default app an administrator set for project chats (**Admin → Projects → Project settings →
-  Default app for project chats**, `platform.projects.defaultAppId`). If you cannot use the
-  project's default app (it was removed, or it is not shared with you), that one is used, and
-  without it the first app that allows projects.
+  Default app for project chats**, `platform.projects.defaultAppId`) and, when that is empty or
+  you cannot use it, in the default chat app chosen for the start page (**Admin → UI → Start page
+  → Default chat app**, `ui.startPage.defaultAppId`) if that app allows projects. So one setting on
+  the start page covers both; the project settings and each project can still name another. Any of
+  these you cannot use (it was removed, it is not shared with you, or it does not allow projects)
+  is skipped, and without any the first app that allows projects is used.
 - **Members**: the owner, the members, **Share**, **Transfer ownership**, **Leave project** and
   **Delete project**.
 
@@ -1410,7 +1415,7 @@ would go past it.
     },
     "retentionDays": 0,
     "loadAllMaxTokens": 50000,
-    "refreshTtl": 86400,
+    "refreshTtl": 604800,
     "kinds": {},
     "encryption": { "keyProvider": "local-file" },
     "scan": { "provider": "none", "command": "", "timeoutMs": 30000, "onError": "reject" },
@@ -1454,7 +1459,7 @@ would go past it.
 | `extraction.memoryMb`       | `1024`, or half the process heap if lower | Heap limit of one extraction thread, 128 to 8192; the thread's heap comes on top of the process's own, so in a memory-limited container (small worker heap) the default is smaller. The cap holds even when the process runs with `--max-old-space-size` (iHub sets it for workers sized to a container memory limit): each process resets that flag for its threads at startup, see [Scaling](scaling.md). The two project search threads use the same cap. A file that needs more fails with `EXTRACTION_FAILED` and the thread is replaced. |
 | `search.threads`            | `2`                 | Worker threads per server process (each cluster worker has its own) that build and search the project indexes — `knowledge_search` and the excerpts of `relevant` and `auto` projects — off the event loop; 0 to 8, `0` searches on the event loop. A project always goes to the same thread, which keeps its index, so a search sends only the question and gets the hits back; the texts go to the thread once per index build. A thread's heap is capped at `extraction.memoryMb`. A thread that dies fails the searches it held and is replaced with an empty cache; when it ran out of memory the searches are retried on the event loop, and a project whose index build exhausted the thread is searched there from then on (until the process restarts, logged as a warning); after three threads in a row fail to start, the process searches on the event loop. Read on every search (a lowered value stops the threads above it once they are idle); platform.json only. Plan memory for these threads per worker, see [Scaling](scaling.md). |
 | `tierPolicy`                | `ihub`              | `ihub`: local projects only. `both` and `ifinder`: users add their iFinder smart collections to their projects from the catalog, and create, rename, configure and delete them (see [The iFinder tier](#the-ifinder-tier-smart-collections)). Local projects stay creatable under every value. |
-| `defaultAppId`              | —                   | The app a chat in a project starts in when the project has no default app of its own (or the user cannot use it). Without it, the first app that allows projects. **Admin → Projects → Project settings**. |
+| `defaultAppId`              | —                   | The app a chat in a project starts in when the project has no default app of its own (or the user cannot use it). Without it (or when the user cannot use it), the start page's default chat app (`ui.startPage.defaultAppId`) if it allows projects, then the first app that allows projects. **Admin → Projects → Project settings**. |
 | `encryption.keyProvider`    | `local-file`        | The key provider for document keys; `local-file` is the only one in this version.                        |
 
 **Extraction threads.** Reading a file (SheetJS, Word, pdfium, …) is CPU work that used to run on the
@@ -1641,6 +1646,7 @@ changing it takes a content admin.
 | `GET`    | `/api/projects/:projectId/items/:itemId/original` | member | The original file of an upload, inline, `?download=1` as an attachment; HTML, SVG and XML sandboxed. `410 ORIGINAL_DISCARDED` when only the text is kept. Items carry `hasOriginal` and `original: { name, contentType, size, storedAt }`. |
 | `POST`   | `/api/projects/:projectId/items/_import`      | editor    | Import a file: multipart field `file` (plus `pinned`), or JSON `{ "source": { "kind": "chat-artifact", "ref": { "chatId" \| "shareId", "artifactId" } } }` to copy a generated file of a chat you may read. A ZIP archive becomes one document per file. Answers `202` `{ items, skipped }`; each skipped file has `name`, `code` and `message`. `415 UNSUPPORTED_TYPE` when nothing could be added (`details.skipped` for an archive). Items record `provenance.from`. |
 | `PUT`    | `/api/projects/:projectId/members`            | editor    | Replace the member list `{ members: [{ type, id?, role }] }`.                                    |
+| `POST`   | `/api/projects/:projectId/members/_add`       | editor    | Add members `{ members: [...] }` to the list stored at that moment; existing members keep their role. |
 | `POST`   | `/api/projects/:projectId/transfer`           | owner     | Hand the project to `{ ownerId }`.                                                               |
 | `PUT`    | `/api/projects/:projectId/catalog`            | editor    | Publish a user project to the catalog or take it out: `{ published }`. Publishing needs `projectSharing` and the catalog on; a full admin may take any project out. |
 | `POST`   | `/api/projects/:projectId/subscription`       | signed in | Add a project from the catalog (or an enabled admin project for everyone) to your list; a project you are already a member of, or any other, answers `400`. |

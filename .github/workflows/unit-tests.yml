@@ -18,8 +18,24 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: unit-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   test-quick:
+    needs: changes
+    # Never skipped: a pull request that changes no code runs the jest suite only
+    # (`npm run test:docs`), which holds the checks of docs/ and of file names.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
 
     env:
@@ -42,10 +58,18 @@ jobs:
         run: npm run install:all
 
       - name: Run quick test suite (unit + adapter tests)
+        if: needs.changes.outputs.code != 'false'
         run: npm run test:quick
+
+      - name: Run the docs checks (no code changed)
+        if: needs.changes.outputs.code == 'false'
+        run: npm run test:docs
 
   test-quick-docker-node:
     name: test-quick (Node.js 26, as in the Docker image)
+    needs: changes
+    # Only when client or server code changed; the docs checks do not depend on the Node.js version.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
 
     env:

@@ -30,21 +30,21 @@ async function updateDocsVersion() {
 
     await writeFile(docsReadmePath, docsReadmeContent, 'utf-8');
 
-    // Update theme/head.hbs if it exists
-    const themeHeadPath = join(rootDir, 'docs', 'theme', 'head.hbs');
+    // The documentation site's page template carries the version in a meta tag.
+    const themeIndexPath = join(rootDir, 'docs', 'theme', 'index.hbs');
     try {
-      let themeHeadContent = await readFile(themeHeadPath, 'utf-8');
+      let themeIndexContent = await readFile(themeIndexPath, 'utf-8');
 
       // Replace version meta tag
-      themeHeadContent = themeHeadContent.replace(
+      themeIndexContent = themeIndexContent.replace(
         /<meta name="version" content=".*?">/,
         `<meta name="version" content="${version}">`
       );
 
-      await writeFile(themeHeadPath, themeHeadContent, 'utf-8');
-      console.log('Theme head.hbs version updated!');
+      await writeFile(themeIndexPath, themeIndexContent, 'utf-8');
+      console.log('Theme index.hbs version updated!');
     } catch {
-      console.log('Theme head.hbs not found, skipping');
+      console.log('Theme index.hbs not found, skipping');
     }
 
     console.log('Documentation version updated successfully!');

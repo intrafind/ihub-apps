@@ -548,7 +548,7 @@
       "upload": true,
       "webSearch": false,
       "skills": false,
-      "projects": false,
+      "projects": true,
       "integrations": [],
       "webSearchLimits": {
         "maxPageReads": 10

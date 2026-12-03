@@ -38,8 +38,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   semgrep:
     name: Semgrep (OWASP Top 10, CWE Top 25)
+    needs: changes
+    # Only when code changed. zizmor and Trivy are fast and run always.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

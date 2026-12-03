@@ -39,6 +39,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'
@@ -136,6 +144,9 @@ jobs:
 
   cross-user-authz:
     name: Cross-user authorization
+    needs: changes
+    # Only when the server changed.
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -173,6 +184,10 @@ jobs:
 
   prompt-injection:
     name: Prompt-injection blast radius
+    needs: changes
+    # Only when the client or the server changed: it checks what the server lets
+    # through and what the client renders.
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

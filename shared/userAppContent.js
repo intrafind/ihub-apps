@@ -291,8 +291,8 @@ export const USER_APP_SCHEMA_DEFAULTS = Object.freeze({
  * spread from a record or a request body.
  *
  * `allowEmptyContent` starts `false`; the server then derives it from the
- * message template. `features` keeps the person chatting from attaching a
- * project to a chat that follows another person's instructions.
+ * message template. `features` starts with projects off; the ceiling switches
+ * them on while the administrator lets personal apps use projects.
  *
  * @param {string} id - The ID of the personal app.
  * @returns {object} A new object on every call.

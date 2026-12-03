@@ -1,0 +1,262 @@
+<!DOCTYPE HTML>
+{{!--
+  The documentation site, laid out like the documentation inside iHub (Admin → Documentation,
+  client/src/features/admin/pages/AdminDocsPage.jsx): a sticky header with the breadcrumb and the
+  search, the contents on the left (a drawer on small screens), the page in a reading column with
+  previous/next, and "On this page" on wide screens. Styles: theme/docs-site.css; behaviour:
+  theme/docs-site.js; the page header (section, title, description) comes from
+  scripts/mdbook-frontmatter.js.
+--}}
+<html lang="{{ language }}" dir="{{ text_direction }}" data-theme="light">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>{{#if is_print}}{{ book_title }}{{else}}{{ chapter_title }} · {{ book_title }}{{/if}}</title>
+        {{#if is_print }}
+        <meta name="robots" content="noindex">
+        {{/if}}
+        {{#if base_url}}
+        <base href="{{ base_url }}">
+        {{/if}}
+
+        <meta name="description" content="{{ description }}">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="generator" content="mdBook">
+        <meta name="version" content="5.7.5">
+        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#101828" media="(prefers-color-scheme: dark)">
+
+        {{#if favicon_svg}}
+        <link rel="icon" href="{{ resource "favicon.svg" }}">
+        {{/if}}
+        {{#if favicon_png}}
+        <link rel="shortcut icon" href="{{ resource "favicon.png" }}">
+        {{/if}}
+
+        <!-- Light or dark before the first paint, like the iHub client: stored choice, else the OS. -->
+        <script>
+            (function () {
+                var theme = null;
+                try { theme = localStorage.getItem('ihub-docs-theme'); } catch (e) { }
+                if (theme !== 'light' && theme !== 'dark') {
+                    theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', theme);
+                document.documentElement.classList.add('js');
+            })();
+        </script>
+
+        {{#each additional_css}}
+        <link rel="stylesheet" href="{{ resource this }}">
+        {{/each}}
+
+        {{#if mathjax_support}}
+        <script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.1/MathJax.js?config=TeX-AMS-MML_HTMLorMML"></script>
+        {{/if}}
+
+        <script>
+            const path_to_root = "{{ path_to_root }}";
+        {{#if search_js}}
+            window.path_to_searchindex_js = "{{ resource "searchindex.js" }}";
+        {{/if}}
+        </script>
+        <script src="{{ resource "toc.js" }}"></script>
+    </head>
+    <body{{#if is_print}} class="docs-print"{{/if}}>
+        <a class="docs-skip-link" href="#docs-content">Skip to content</a>
+
+        {{#unless is_print}}
+        <header class="docs-topbar">
+            <div class="docs-topbar-start">
+                <button type="button" class="docs-icon-button docs-contents-button" data-docs-drawer-open aria-haspopup="dialog" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12H12m-8.25 5.25h16.5"/></svg>
+                    <span class="docs-contents-button-label">Contents</span>
+                </button>
+                <a class="docs-brand" href="{{ path_to_root }}index.html">
+                    {{#if favicon_svg}}<img src="{{ resource "favicon.svg" }}" alt="" width="28" height="28">{{/if}}
+                    <span class="docs-brand-name">iHub Apps</span>
+                    <span class="docs-brand-tag">Docs</span>
+                </a>
+            </div>
+
+            <div class="docs-topbar-main">
+                <nav class="docs-breadcrumb" aria-label="Breadcrumb">
+                    <ol id="docs-breadcrumb">
+                        <li><a href="{{ path_to_root }}index.html">Documentation</a></li>
+                    </ol>
+                </nav>
+
+                {{#if search_enabled}}
+                <div class="docs-search" id="docs-search">
+                    <label for="docs-search-input" class="docs-sr-only">Search the documentation</label>
+                    <svg class="docs-search-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd"/></svg>
+                    <input id="docs-search-input" type="search" role="combobox" autocomplete="off" spellcheck="false"
+                        aria-expanded="false" aria-controls="docs-search-results" aria-autocomplete="list"
+                        aria-keyshortcuts="/" placeholder="Search the documentation...">
+                    <kbd class="docs-search-kbd" aria-hidden="true">/</kbd>
+                    <p class="docs-sr-only" aria-live="polite" id="docs-search-status"></p>
+                    <div class="docs-search-panel" id="docs-search-panel" hidden>
+                        <ul id="docs-search-results" role="listbox" aria-label="Search results" tabindex="-1"></ul>
+                        <p class="docs-search-message" id="docs-search-message"></p>
+                    </div>
+                </div>
+                {{/if}}
+
+                <button type="button" class="docs-icon-button" id="docs-theme-toggle" aria-label="Switch to dark theme" title="Switch theme">
+                    <svg class="docs-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
+                    <svg class="docs-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/></svg>
+                </button>
+                {{#if git_repository_url}}
+                <a class="docs-icon-button docs-github-link" href="{{ git_repository_url }}" aria-label="iHub Apps on GitHub" title="iHub Apps on GitHub">
+                    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+                </a>
+                {{/if}}
+            </div>
+        </header>
+        {{/unless}}
+
+        <div class="docs-layout">
+            {{#unless is_print}}
+            <aside class="docs-sidebar" aria-label="Documentation contents">
+                <div class="docs-sidebar-scroll">
+                    <docs-nav data-instance="sidebar"></docs-nav>
+                    <noscript>
+                        <iframe class="docs-toc-iframe" src="{{ path_to_root }}toc.html" title="Contents"></iframe>
+                    </noscript>
+                </div>
+            </aside>
+            {{/unless}}
+
+            <div class="docs-main">
+                <div class="docs-column">
+                    <main id="docs-content" tabindex="-1">
+                        <article class="docs-prose" id="docs-article"{{#if (or (eq path "README.md") (eq path "index.md"))}} data-docs-home{{/if}}>
+                            {{{ content }}}
+                        </article>
+                    </main>
+
+                    {{#unless is_print}}
+                    {{#if (or (eq path "README.md") (eq path "index.md"))}}
+                    <section class="docs-browse" id="docs-browse" aria-labelledby="docs-browse-title" hidden>
+                        <h2 id="docs-browse-title">Browse the documentation</h2>
+                        <ul class="docs-browse-grid"></ul>
+                    </section>
+                    {{/if}}
+
+                    {{#if git_repository_edit_url}}
+                    <p class="docs-edit">
+                        <a href="{{ git_repository_edit_url }}" rel="edit">
+                            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5.433 13.917 1.262-3.155A4 4 0 0 1 7.58 9.42l6.92-6.918a2.121 2.121 0 0 1 3 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 0 1-.65-.65Z"/><path d="M3.5 5.75c0-.69.56-1.25 1.25-1.25H10A.75.75 0 0 0 10 3H4.75A2.75 2.75 0 0 0 2 5.75v9.5A2.75 2.75 0 0 0 4.75 18h9.5A2.75 2.75 0 0 0 17 15.25V10a.75.75 0 0 0-1.5 0v5.25c0 .69-.56 1.25-1.25 1.25h-9.5c-.69 0-1.25-.56-1.25-1.25v-9.5Z"/></svg>
+                            Edit this page on GitHub
+                        </a>
+                    </p>
+                    {{/if}}
+
+                    {{#if (or previous next)}}
+                    <nav class="docs-pager" aria-label="Previous and next page">
+                        {{#if previous}}
+                        <a class="docs-pager-link" rel="prev" href="{{ path_to_root }}{{ previous.link }}" aria-keyshortcuts="Left">
+                            <span class="docs-pager-label">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
+                                Previous
+                            </span>
+                            <span class="docs-pager-title">{{ previous.name }}</span>
+                        </a>
+                        {{else}}
+                        <span class="docs-pager-spacer"></span>
+                        {{/if}}
+                        {{#if next}}
+                        <a class="docs-pager-link docs-pager-next" rel="next prefetch" href="{{ path_to_root }}{{ next.link }}" aria-keyshortcuts="Right">
+                            <span class="docs-pager-label">
+                                Next
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+                            </span>
+                            <span class="docs-pager-title">{{ next.name }}</span>
+                        </a>
+                        {{else}}
+                        <span class="docs-pager-spacer"></span>
+                        {{/if}}
+                    </nav>
+                    {{/if}}
+                    {{/unless}}
+                </div>
+            </div>
+
+            {{#unless is_print}}
+            <aside class="docs-outline-column">
+                <nav class="docs-outline" id="docs-outline" aria-labelledby="docs-outline-title" hidden>
+                    <p class="docs-outline-title" id="docs-outline-title">On this page</p>
+                    <ul></ul>
+                </nav>
+            </aside>
+            {{/unless}}
+        </div>
+
+        {{#unless is_print}}
+        <div class="docs-drawer" id="docs-drawer" hidden>
+            <button type="button" class="docs-drawer-backdrop" tabindex="-1" aria-hidden="true" data-docs-drawer-close></button>
+            <div class="docs-drawer-panel" role="dialog" aria-modal="true" aria-label="Documentation contents">
+                <div class="docs-drawer-header">
+                    <span>Contents</span>
+                    <button type="button" class="docs-icon-button" data-docs-drawer-close aria-label="Close">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="docs-drawer-body">
+                    <docs-nav data-instance="drawer"></docs-nav>
+                </div>
+            </div>
+        </div>
+        {{/unless}}
+
+        {{#if live_reload_endpoint}}
+        <!-- Livereload script (if served using the cli tool) -->
+        <script>
+            const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsAddress = wsProtocol + "//" + location.host + "/" + "{{{live_reload_endpoint}}}";
+            const socket = new WebSocket(wsAddress);
+            socket.onmessage = function (event) {
+                if (event.data === "reload") {
+                    socket.close();
+                    location.reload();
+                }
+            };
+            window.onbeforeunload = function () {
+                socket.close();
+            };
+        </script>
+        {{/if}}
+
+        {{#if search_js}}
+        <script src="{{ resource "elasticlunr.min.js" }}"></script>
+        {{/if}}
+        <script src="{{ resource "highlight.js" }}"></script>
+
+        {{#each additional_js}}
+        <script src="{{ resource this }}"></script>
+        {{/each}}
+
+        {{#if is_print}}
+        <script>
+            window.addEventListener('load', function () {
+                window.setTimeout(window.print, 100);
+            });
+        </script>
+        {{/if}}
+
+        {{#if fragment_map}}
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const fragmentMap =
+                    {{{fragment_map}}}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
+        {{/if}}
+    </body>
+</html>
