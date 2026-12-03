@@ -436,6 +436,41 @@ describe('pools', () => {
   });
 });
 
+describe('the pump', () => {
+  beforeEach(clearRecords);
+
+  it('claims no further run of a pool and model that answered POOL_FULL in the same pass', async () => {
+    platform.runs.unattended.maxConcurrent = 1;
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const first = specOf();
+    const gate = hosts.hold(first.runId);
+    await executor.submit(first);
+    await gate.started;
+    const queued = [];
+    for (let i = 0; i < 5; i += 1) {
+      const spec = specOf();
+      queued.push(spec.runId);
+      await executor.submit(spec, { poke: false });
+    }
+    const startClaim = executor.admission.startClaim.bind(executor.admission);
+    const claimed = [];
+    executor.admission.startClaim = async (principalId, runId, options) => {
+      claimed.push(runId);
+      return startClaim(principalId, runId, options);
+    };
+    await executor._pump();
+    assert.equal(claimed.length, 1, 'one claim learns that the pool is full');
+    for (const runId of queued) assert.equal(await stateOf(executor, runId), 'queued');
+    gate.release();
+    await until(
+      async () =>
+        (await Promise.all(queued.map(id => stateOf(executor, id)))).every(s => s === 'done'),
+      'the queued runs'
+    );
+  });
+});
+
 describe('the sweep', () => {
   beforeEach(clearRecords);
 

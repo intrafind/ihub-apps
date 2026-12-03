@@ -189,6 +189,7 @@ export class RunExecutor {
     this._unsubscribe = [];
     this._sweeping = null;
     this._pumping = null;
+    this._pumpAgain = false;
   }
 
   async _stall(point, info) {
@@ -695,20 +696,25 @@ export class RunExecutor {
 
   /** Claim what is queued, oldest first (after a run ended, and at the sweep). */
   _pumpSoon() {
-    if (this._pumping) return this._pumping;
+    if (this._pumping) {
+      // A run that ended during a pass may have freed a slot that pass looked
+      // at already: one more pass follows.
+      this._pumpAgain = true;
+      return this._pumping;
+    }
     this._pumping = new Promise(resolve => {
-      setImmediate(() => {
-        this._pump()
-          .catch(error =>
+      setImmediate(async () => {
+        do {
+          this._pumpAgain = false;
+          await this._pump().catch(error =>
             logger.warn('Queued runs could not be claimed', {
               component: COMPONENT,
               error: error.message
             })
-          )
-          .finally(() => {
-            this._pumping = null;
-            resolve();
-          });
+          );
+        } while (this._pumpAgain && !this._stopping);
+        this._pumping = null;
+        resolve();
       });
     });
     return this._pumping;
@@ -743,9 +749,16 @@ export class RunExecutor {
       for (const entry of quota.entries) if (entry.state === 'queued') queued.push(entry);
     }
     queued.sort((a, b) => String(a.queuedAt).localeCompare(String(b.queuedAt)));
+    // A pool (or its share for a model) that answered POOL_FULL in this pass
+    // stays full for the rest of it: its other runs are not claimed in vain.
+    // Keyed by pool and model, since the same code covers the per-model cap.
+    const full = new Set();
     for (const entry of queued) {
       if (this._stopping) return;
-      await this.poke(entry.runId);
+      const pair = typeof entry.model === 'string' ? `${entry.pool}|${entry.model}` : null;
+      if (pair && full.has(pair)) continue;
+      const result = await this.poke(entry.runId);
+      if (pair && result?.code === CLAIM_REFUSALS.POOL_FULL) full.add(pair);
     }
   }
 
