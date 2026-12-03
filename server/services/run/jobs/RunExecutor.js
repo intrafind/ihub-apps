@@ -502,13 +502,22 @@ export class RunExecutor {
       // its epoch stays `running` and is settled on the ground `exited`.
       abandoned: this._shutDown,
       returned: false,
+      /** The heartbeat in flight, if any. */
+      beating: null,
       ended: null
     };
     this._held.set(runId, held);
     recordRunJobEvent('claimed', head.kind);
     const heartbeatMs = this._settings().heartbeatMs || 45_000;
+    // One heartbeat at a time, and the end waits for the one in flight: its
+    // write (`running`) must not land after the end's write.
     const beat = setInterval(() => {
-      this._heartbeat(held).catch(() => {});
+      if (held.beating) return;
+      held.beating = this._heartbeat(held)
+        .catch(() => {})
+        .finally(() => {
+          held.beating = null;
+        });
     }, heartbeatMs);
     beat.unref?.();
     held.ended = (async () => {
@@ -537,6 +546,7 @@ export class RunExecutor {
         clearInterval(beat);
         held.returned = true;
       }
+      if (held.beating) await held.beating;
       try {
         // The end is the last act for this run; a shutdown whose grace ended
         // before the run returned leaves it to the ground `exited`.

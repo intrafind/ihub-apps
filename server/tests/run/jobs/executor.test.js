@@ -763,6 +763,44 @@ describe('failures while ending and sweeping', () => {
   });
 });
 
+describe('the heartbeat', () => {
+  beforeEach(clearRecords);
+
+  it('a heartbeat in flight when the run returns lands before the end, never after it', async () => {
+    const hosts = probe();
+    let stalled;
+    const heartbeatStalled = new Promise(resolve => (stalled = resolve));
+    let letGo;
+    const heartbeatGoes = new Promise(resolve => (letGo = resolve));
+    let held = false;
+    const executor = executorOf(A, {
+      hosts,
+      storePause: async (point, info) => {
+        if (point !== 'holder.beforeWrite' || info.state !== 'running' || held) return;
+        held = true;
+        stalled();
+        await heartbeatGoes;
+      }
+    });
+    // A short interval, below what the settings allow, so that a beat comes during the run.
+    executor._settings = () => ({ heartbeatMs: 5 });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId);
+    await executor.submit(spec);
+    await gate.started;
+    await heartbeatStalled;
+    gate.release();
+    // Give the end every chance to write before the stalled heartbeat does.
+    for (let round = 0; round < 50; round += 1) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    letGo();
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'done');
+    assert.deepEqual(await entriesOf(executor), []);
+  });
+});
+
 describe('shutdown', () => {
   beforeEach(clearRecords);
 
