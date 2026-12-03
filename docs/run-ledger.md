@@ -138,7 +138,8 @@ name:
 
 | The call | On resume |
 | -------- | --------- |
-| its result is recorded | the result is used; nothing runs |
+| its result is recorded | the tool message the model got is used; nothing runs (the preview of `tool/result` when it holds the whole message, else the copy the loop stored as `contentSpill`: for a result over the transcript limit, that is the bounded wrapper the model saw, not the spilled original) |
+| its result is recorded, but the message the model got cannot be read back (it carried a picture, or its `contentSpill` is unreadable) | as started without a result (the next two rows) |
 | it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
 | started, no result, a trusted read | it runs again |
 | started, no result, anything else | **never repeated**: the run ends with `UNKNOWN_OUTCOME` and names the call (`needs: [{ kind: 'unknown_outcome', id: <callId> }]` on the stored run) |

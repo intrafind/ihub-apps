@@ -459,7 +459,14 @@ export const toolResultData = z.object({
   name: z.string(),
   resultPreview: z.any(),
   resultBytes: z.number().int().nonnegative().optional(),
+  /** The original result, stored when it exceeded the transcript limit. */
   spillRef: spillRefSchema.optional(),
+  /**
+   * The tool message's content as the model got it (the bounded wrapper of a
+   * spilled result, the full text otherwise), stored when `resultPreview`
+   * cuts it; a run continued after a restart hands the model this.
+   */
+  contentSpill: spillRefSchema.optional(),
   error: z
     .object({
       code: z.string().optional(),

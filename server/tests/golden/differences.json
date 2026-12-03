@@ -283,6 +283,17 @@
       "pr": "resume-after-restart",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "resume-tool-content",
+      "title": "A tool result longer than the ledger preview records the message the model got",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added field. A tool/result whose tool message is longer than the 1 KB preview gains contentSpill, a reference to a copy of that message in the run's spill store (the bounded wrapper for a result over the transcript limit, the full text otherwise). A run continued after a restart hands the model exactly this message instead of the cut preview or the spilled original. Nothing the model is sent changes, and no event is added, removed or moved.",
+      "goldens": ["chat/compaction.json", "chat/compaction-post-stream.json"],
+      "parts": ["ledger"],
+      "pr": "resume-after-restart",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

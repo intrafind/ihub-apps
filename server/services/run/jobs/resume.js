@@ -30,7 +30,8 @@
  *
  *    | The call | On resume |
  *    |---|---|
- *    | its result is recorded | the result is used, nothing runs |
+ *    | its result is recorded | the tool message the model got is used, nothing runs |
+ *    | its result is recorded, but not what the model got (a picture, an unreadable copy) | as started, no result |
  *    | it never started (no `tool/call`) | it runs |
  *    | started, no result, trusted read-only | it runs again |
  *    | started, no result, anything else | the run stops: the outcome is unknown (`UNKNOWN_OUTCOME`), and nothing is repeated |
@@ -336,22 +337,36 @@ export async function rehydrateMessages(messages, files) {
 // 4. Dispositions
 // ---------------------------------------------------------------------------
 
-/** What the model gets for a call whose result the journal recorded. */
+/** The mark `AgentLoop.previewValue` puts at the end of a preview it cut. */
+const PREVIEW_CUT = /…\[truncated \d+ chars\]$/;
+
+/**
+ * The tool message's content the model got for a call whose result the
+ * journal recorded, exactly: the preview when it holds the whole content,
+ * else the copy the loop stored beside it (`contentSpill`: the bounded wrapper
+ * of a spilled result, the full text otherwise). Never the spilled original
+ * (the model saw the wrapper) and never a text made up here (a failed call's
+ * content says it failed). Null when that content cannot be had: a result
+ * with a picture (the journal keeps none of it), a copy that cannot be read
+ * back, or a cut preview without a copy. The call then counts as one without
+ * a result.
+ *
+ * @returns {Promise<string|null>}
+ */
 async function recordedResult(result, readSpill) {
-  if (result.spillRef && typeof readSpill === 'function') {
+  if (result.hasImage) return null;
+  if (result.contentSpill) {
+    if (typeof readSpill !== 'function') return null;
     try {
-      return await readSpill(result.spillRef);
+      const content = await readSpill(result.contentSpill);
+      return typeof content === 'string' ? content : null;
     } catch {
-      /* the preview below */
+      return null;
     }
   }
-  if (result.error) {
-    return {
-      error: result.error.message,
-      ...(result.error.code ? { code: result.error.code } : {})
-    };
-  }
-  return result.resultPreview;
+  const preview = result.resultPreview;
+  if (typeof preview !== 'string' || PREVIEW_CUT.test(preview)) return null;
+  return preview;
 }
 
 /**
@@ -367,15 +382,14 @@ async function dispositionsOf(calls, journal, { toolOf, readSpill }) {
     const id = call.id;
     const name = call.function.name;
     const result = journal.results.get(id);
-    if (result) {
-      pendingCalls.push({
-        call,
-        disposition: 'result',
-        result: await recordedResult(result, readSpill)
-      });
+    const recorded = result ? await recordedResult(result, readSpill) : null;
+    if (recorded !== null) {
+      pendingCalls.push({ call, disposition: 'result', result: recorded });
       continue;
     }
-    const started = journal.calls.get(id);
+    // A result whose content cannot be handed back counts as none: the call
+    // started.
+    const started = journal.calls.get(id) || (result ? { toolId: result.toolId } : null);
     // Never started: a call that may change something is on disk before it
     // runs (the flush rule), so this one did not run.
     if (!started) {
@@ -433,7 +447,7 @@ function assistantMessageOf(assistant) {
  * @param {Object[]} params.events - The run's journal, oldest first
  * @param {{readText: Function, readImage: Function}} params.files - See {@link chatFileLookup}
  * @param {(name: string) => Object|null} params.toolOf - The tool a call names, as the run offers it
- * @param {(ref: Object) => Promise<string>} [params.readSpill] - A spilled result of the run
+ * @param {(ref: Object) => Promise<string>} [params.readSpill] - A payload the run stored (`contentSpill`)
  * @returns {Promise<Object>} One of
  *   - `{ kind: 'fresh' }`: the journal holds no model call; the turn runs from its start
  *   - `{ kind: 'ended', status }`: the journal ended; nothing continues

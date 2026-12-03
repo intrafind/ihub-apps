@@ -349,7 +349,7 @@ test('a write that had not started runs; the read before it that ran keeps its r
       ['close_ticket', { key: 'A' }, 'c2']
     ]),
     toolCall('lookup_ticket', 'c1'),
-    toolResult('lookup_ticket', 'c1', { status: 'open' })
+    toolResult('lookup_ticket', 'c1', '{"status":"open"}')
   ];
   const plan = await planResume({ events: journal, files: noFiles, toolOf });
   assert.equal(plan.kind, 'continue');
@@ -360,7 +360,117 @@ test('a write that had not started runs; the read before it that ran keeps its r
       ['c2', 'run']
     ]
   );
-  assert.deepEqual(plan.pendingCalls[0].result, { status: 'open' });
+  assert.equal(plan.pendingCalls[0].result, '{"status":"open"}');
+});
+
+/**
+ * Run a loop whose one call returns `result`, and read what is on disk right
+ * after its `tool/result` (before the next model call), as the next process
+ * would. The loop goes on, so the request after the call shows the tool
+ * message the model got.
+ */
+async function diesAfterResult(t, { tool = 'lookup_ticket', result, policies }) {
+  const { runLog, onDisk } = await ledger(t);
+  const { loop, requests } = loopWith(
+    [toolTurn([[tool, { key: 'ACME-1' }, 'call_x']]), textTurn('-')],
+    runLog
+  );
+  let events = null;
+  const append = runLog.append.bind(runLog);
+  runLog.append = (runId, type, data) => {
+    const event = append(runId, type, data);
+    if (type === RUN_LOG_EVENTS.TOOL_RESULT && !events) {
+      events = runLog.flushRun(runId).then(onDisk);
+    }
+    return event;
+  };
+  await loop.run({
+    runId: RUN_ID,
+    kind: 'chat',
+    model: MODELS.openai,
+    messages: base,
+    tools: TOOLS,
+    ...(policies ? { policies } : {}),
+    executeTool: async () => result
+  });
+  const toolMessage = requests[1].body.messages.find(message => message.role === 'tool');
+  return {
+    events: await events,
+    seen: toolMessage.content,
+    readSpill: ref => runLog.readSpill(RUN_ID, ref)
+  };
+}
+
+test('a result longer than the ledger preview comes back whole, as the model got it', async t => {
+  const result = `ACME-1 history: ${'entry; '.repeat(720)}`;
+  assert.ok(result.length > 5000);
+  const { events, seen, readSpill } = await diesAfterResult(t, { result });
+  assert.equal(seen, result);
+  const plan = await planResume({ events, files: noFiles, toolOf, readSpill });
+  assert.equal(plan.kind, 'continue');
+  assert.deepEqual(
+    plan.pendingCalls.map(pending => [pending.call.id, pending.disposition]),
+    [['call_x', 'result']]
+  );
+  const again = await continueWith(t, plan, { turns: [textTurn('Done.')], executeTool: never });
+  const toolMessage = again.requests[0].body.messages.find(message => message.role === 'tool');
+  assert.equal(toolMessage.content, result, 'the whole result, not the 1 KB preview');
+});
+
+test('a result over the transcript limit comes back as the bounded message the model got', async t => {
+  const result = `ACME-1 attachments: ${'line of a long log; '.repeat(400)}`;
+  const { events, seen, readSpill } = await diesAfterResult(t, {
+    result,
+    policies: { context: { spillThresholdBytes: 2048 } }
+  });
+  assert.equal(JSON.parse(seen).truncated, true, 'the model got the bounded wrapper');
+  const plan = await planResume({ events, files: noFiles, toolOf, readSpill });
+  assert.equal(plan.kind, 'continue');
+  const again = await continueWith(t, plan, { turns: [textTurn('Done.')], executeTool: never });
+  const toolMessage = again.requests[0].body.messages.find(message => message.role === 'tool');
+  assert.equal(toolMessage.content, seen, 'the wrapper, not the spilled original');
+});
+
+test('a recorded result that cannot be read back counts as none: a write stops the run', async t => {
+  const { events } = await diesAfterResult(t, {
+    tool: 'close_ticket',
+    result: `Closed. ${'note '.repeat(400)}`
+  });
+  const unreadable = async () => {
+    throw new Error('gone');
+  };
+  const write = await planResume({ events, files: noFiles, toolOf, readSpill: unreadable });
+  assert.equal(write.kind, 'stop');
+  assert.equal(write.code, RESUME_CODES.UNKNOWN_OUTCOME);
+  assert.deepEqual(write.needs, [{ kind: 'unknown_outcome', id: 'call_x' }]);
+  // A trusted read runs again instead.
+  const asRead = await planResume({
+    events,
+    files: noFiles,
+    toolOf: name => (name === 'close_ticket' ? READ_TOOL : toolOf(name)),
+    readSpill: unreadable
+  });
+  assert.equal(asRead.kind, 'continue');
+  assert.equal(asRead.pendingCalls[0].disposition, 'run');
+});
+
+test('a failed call gets its own recorded message; a result with a picture counts as none', async () => {
+  const failed = '{"error":true,"message":"Tool execution failed: timeout"}';
+  const journal = result => [
+    header({ messages: base, step: 1 }),
+    assistant([['close_ticket', { key: 'A' }, 'c1']]),
+    toolCall('close_ticket', 'c1'),
+    result
+  ];
+  const withError = toolResult('close_ticket', 'c1', failed);
+  withError.data.error = { message: 'Tool execution failed: timeout', rateLimited: false };
+  const plan = await planResume({ events: journal(withError), files: noFiles, toolOf });
+  assert.equal(plan.pendingCalls[0].result, failed);
+  const withImage = toolResult('close_ticket', 'c1', 'Here is the screenshot.');
+  withImage.data.hasImage = true;
+  const image = await planResume({ events: journal(withImage), files: noFiles, toolOf });
+  assert.equal(image.kind, 'stop');
+  assert.equal(image.code, RESUME_CODES.UNKNOWN_OUTCOME);
 });
 
 test('a tool named app__… is judged by the tool the run offered, never by its name', async () => {
