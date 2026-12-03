@@ -850,7 +850,8 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     expect(asked.body.query.query).toBe(
       '_id:("offers:ada-only" OR "offers:gone" OR "offers:open-1")'
     );
-    expect(asked.query.size).toBe('3');
+    // Room for duplicates: twice the ids, at most 100 (restoreLookupSize).
+    expect(asked.query.size).toBe('6');
     // What the service sends for `queryLogging: false` (see restoreDocuments).
     expect(asked.query.query_logging).toBeUndefined();
     expect(asked.query.return_facets).toBeUndefined();
@@ -888,7 +889,7 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     });
     expect(lookups().map(batch => batch.length)).toEqual([50, 50, 20]);
     expect(lookups().flat()).toEqual(ids);
-    expect(searches().map(request => request.query.size)).toEqual(['50', '50', '20']);
+    expect(searches().map(request => request.query.size)).toEqual(['100', '100', '40']);
   });
 
   test('Given a usable projectId, when the user restores ids of which one is in the project (added from another profile), then that hit carries inProject.itemId and no other does', async () => {
@@ -1025,6 +1026,31 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     await standIn.hangUp('search');
     expect(standIn.count('search')).toBe(2);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
+  });
+
+  test('Given iFinder fills its page of a lookup of 50 ids with one document twice, when the user restores them, then all 50 still come back, once each', async () => {
+    standIn.useResultSet(deepCorpus(150));
+    const ids = Array.from(
+      { length: 50 },
+      (_, index) => `deep:doc-${String(index + 1).padStart(4, '0')}`
+    );
+    const original = iFinderService.search.bind(iFinderService);
+    // As iFinder with two indexed copies of the first document: it repeats
+    // that hit and still answers no more hits than it was asked for.
+    const spy = jest.spyOn(iFinderService, 'search').mockImplementationOnce(async params => {
+      const answered = await original(params);
+      const results = [answered.results[0], ...answered.results].slice(0, params.maxResults);
+      return { ...answered, results };
+    });
+    try {
+      const res = await search({ documentIds: ids }, freshUser('restoretwice'));
+      expect(res.status).toBe(200);
+      expect(res.body.items.map(item => item.documentId)).toEqual(ids);
+      expect(res.body.total).toBe(50);
+      expect(searches().map(request => request.query.size)).toEqual(['100']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('Given the deadline runs out while the first lookup of 120 ids is answered, when the restore would start the second, then 504 TIMEOUT counted as timeout, not a 500 counted as other, and the second lookup is never sent', async () => {

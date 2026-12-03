@@ -81,6 +81,20 @@ import {
  */
 export const RESTORE_BATCH_SIZE = 50;
 
+/**
+ * Most hits one restore lookup asks for: twice the ids it names, at most the
+ * service's page cap of 100. iFinder can answer one document more than once
+ * (one hit per indexed copy); asked for exactly as many hits as ids, a
+ * duplicate would take the place of an id asked for, which would then not be
+ * restored. The duplicates are dropped after the answer.
+ *
+ * @param {number} ids - The ids of the lookup.
+ * @returns {number}
+ */
+export function restoreLookupSize(ids) {
+  return Math.min(ids * 2, 100);
+}
+
 /** Most facets one page carries (plan 4.5). */
 export const MAX_SEARCH_FACETS = 10;
 
@@ -394,7 +408,7 @@ async function restoreDocuments({ user, profile, ids, inProject, signal }) {
       query: restoreQuery(batch),
       chatId: BROWSER_CHAT_ID,
       user,
-      maxResults: batch.length,
+      maxResults: restoreLookupSize(batch.length),
       from: 0,
       searchProfile: profile.id,
       returnFields: [...BROWSER_RETURN_FIELDS],
