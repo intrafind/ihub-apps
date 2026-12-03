@@ -9,6 +9,7 @@ import AdminLoadGate from './AdminLoadGate';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import { useDirtyReport } from '../hooks/useDirtyReport';
 import { useSaveSection } from './SaveSections';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import {
   UNVERIFIED_LINK_MODES,
   unverifiedLinkMode
@@ -60,6 +61,7 @@ function modeOptions(t) {
  */
 function AnswerLinksConfig({ onDirtyChange }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const groupName = useId();
   const [mode, setMode] = useState('confirm');
   // The mode as last loaded or saved; null until it loaded.
@@ -95,17 +97,16 @@ function AnswerLinksConfig({ onDirtyChange }) {
         body: { answers: { unverifiedLinks: mode } }
       });
       setSavedMode(mode);
-      setMessage({
-        type: 'success',
-        text: t('admin.answerLinks.saved', 'Link settings saved.')
-      });
+      const text = t('admin.answerLinks.saved', 'Link settings saved.');
+      setMessage({ type: 'success', text });
+      // Heard through the page's one live region; the message below is only seen.
+      announce(text);
       return true;
     } catch (error) {
-      setMessage({
-        type: 'error',
-        text:
-          error.message || t('admin.answerLinks.saveError', 'The link settings could not be saved.')
-      });
+      const text =
+        error.message || t('admin.answerLinks.saveError', 'The link settings could not be saved.');
+      setMessage({ type: 'error', text });
+      announce(text);
       return false;
     } finally {
       setSaving(false);
@@ -165,7 +166,7 @@ function AnswerLinksConfig({ onDirtyChange }) {
 
       {message && (
         <div
-          role={message.type === 'error' ? 'alert' : 'status'}
+          data-testid="answer-links-message"
           className={`rounded-md p-3 text-sm ${
             message.type === 'success'
               ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300'
