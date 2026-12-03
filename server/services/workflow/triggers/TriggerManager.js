@@ -16,6 +16,12 @@
  *
  * Uses a singleton pattern via getTriggerManager() / resetTriggerManager().
  *
+ * While an admin has paused unattended runs (`services/run/unattendedPause.js`)
+ * no trigger that fires without a person starts a run: a schedule trigger is
+ * held (one per trigger; it fires once when the runs are resumed, unless the
+ * server restarted in between) and a webhook is refused, so the sender sends it
+ * again later. A manual trigger, which a person starts, is not held.
+ *
  * @module services/workflow/triggers/TriggerManager
  */
 
@@ -27,6 +33,10 @@ import {
 } from './schedulerLock.js';
 import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
+import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
+
+/** Trigger types that fire without a person: held while unattended runs are paused. */
+const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook']);
 
 /** @type {TriggerManager|null} */
 let triggerManagerInstance = null;
@@ -92,6 +102,74 @@ export class TriggerManager {
     this.workflowLoader = null;
     /** @type {{activeTriggers: () => Object[]}|null} The scheduler's workflow trigger source. */
     this.scheduleSource = null;
+    /**
+     * Schedule triggers that came due while unattended runs were paused, one
+     * per trigger: they fire once at the resume.
+     * @type {Map<string, {workflowId: string, trigger: Object}>}
+     */
+    this.heldTriggers = new Map();
+    /** @type {() => Promise<{paused: boolean}>} The pause of unattended runs as it stands. */
+    this.readPause = () => readUnattendedPause();
+    /** @type {(() => void)|null} */
+    this._offPause = null;
+  }
+
+  /**
+   * Whether unattended runs are paused. A pause that cannot be read does not
+   * hold a legacy trigger: it is logged, and the trigger fires as before.
+   *
+   * @returns {Promise<boolean>}
+   */
+  async isUnattendedPaused() {
+    try {
+      return (await this.readPause()).paused === true;
+    } catch (error) {
+      logger.warn({
+        component: 'TriggerManager',
+        message: 'The pause of unattended runs could not be read; triggers fire',
+        error: error.message
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Listen for the resume of unattended runs: the held schedule triggers fire
+   * then. Called once the engine is set.
+   */
+  listenForResume() {
+    if (this._offPause) return;
+    this._offPause = onUnattendedPauseChange(view => {
+      if (view?.paused === false) {
+        this.fireHeldTriggers().catch(error =>
+          logger.error({
+            component: 'TriggerManager',
+            message: 'Held workflow triggers could not be fired',
+            error: error.message
+          })
+        );
+      }
+    });
+  }
+
+  /**
+   * Fire the schedule triggers held during a pause, each once.
+   *
+   * @returns {Promise<number>} How many were fired
+   */
+  async fireHeldTriggers() {
+    const held = [...this.heldTriggers.values()];
+    this.heldTriggers.clear();
+    for (const { workflowId, trigger } of held) {
+      await this.fireTrigger(workflowId, trigger);
+    }
+    if (held.length > 0) {
+      logger.info({
+        component: 'TriggerManager',
+        message: `Fired ${held.length} workflow schedule triggers held while unattended runs were paused`
+      });
+    }
+    return held.length;
   }
 
   /**
@@ -102,6 +180,7 @@ export class TriggerManager {
    */
   setEngine(engine) {
     this.engine = engine;
+    this.listenForResume();
     // Start the cross-process scheduler lock heartbeat once an engine is
     // attached. Only the lock owner will fire schedule triggers, so multiple
     // instances registering the same cron schedules won't double-fire.
@@ -194,6 +273,9 @@ export class TriggerManager {
     for (const [workflowId] of this.triggers) {
       this.unregisterWorkflowTriggers(workflowId);
     }
+    this._offPause?.();
+    this._offPause = null;
+    this.heldTriggers.clear();
     // Release the scheduler lock so another instance can take over promptly
     // rather than waiting for the TTL to lapse.
     stopSchedulerLockHeartbeat();
@@ -214,6 +296,8 @@ export class TriggerManager {
    * @param {Object} [trigger.initialData] - Data to pass as initial workflow input
    * @param {Object} [options] - Execution options
    * @param {Object} [options.user] - User to run the workflow as (defaults to system)
+   * @returns {Promise<{held: true}|undefined>} `held` while unattended runs are paused: a
+   *   schedule trigger fires at the resume, a webhook is refused by its route
    */
   async fireTrigger(workflowId, trigger, options = {}) {
     if (!this.engine) {
@@ -237,6 +321,24 @@ export class TriggerManager {
         workflowId
       });
       return;
+    }
+
+    // Paused by an admin: nothing that fires without a person starts now.
+    if (
+      UNATTENDED_TRIGGER_TYPES.has(trigger.type) &&
+      !options.user &&
+      (await this.isUnattendedPaused())
+    ) {
+      if (trigger.type === 'schedule') {
+        this.heldTriggers.set(webhookKey(workflowId, trigger.id), { workflowId, trigger });
+      }
+      logger.info({
+        component: 'TriggerManager',
+        message: `Trigger for workflow '${workflowId}' held: unattended runs are paused`,
+        triggerId: trigger.id,
+        triggerType: trigger.type
+      });
+      return { held: true };
     }
 
     try {

@@ -571,6 +571,9 @@ async function recoverWorkflowsAndStartScheduler() {
         import('../services/loop/RunLog.js')
       ]);
       logChatJobSwitches({ ledgerOn: () => runLog.isEnabled() });
+      // A pause of unattended runs outlives a restart: said at every start.
+      const { logUnattendedPauseAtBoot } = await import('../services/run/unattendedPause.js');
+      await logUnattendedPauseAtBoot();
     }
   } catch (error) {
     logger.error({
