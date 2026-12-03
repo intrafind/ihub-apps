@@ -1,5 +1,27 @@
 # Fixes — Unreleased
 
+## Personal apps: copying a company app no longer fails
+
+**For:** users
+
+**Copy an existing app** offered company apps that a personal app could not hold, and creating the
+copy ended with this message:
+
+> The app could not be created
+
+A personal app now holds the company apps in use, for example 10 conversation starters and
+instructions of up to 32,000 characters. Before you create a copy or a template, the screen lists
+what the new app leaves out of its source.
+
+**Learn more:** [Personal apps → What a personal app can contain](../../personal-apps.md#what-a-personal-app-can-contain)
+
+## Personal apps: changing an app in the builder keeps its conversation starters
+
+**For:** users
+
+Changing an app in the builder's conversation could drop conversation starters from an app with
+more than four. The builder now keeps the number of starters and input fields the app may have.
+
 ## Chat: long answers no longer end in an error after one failed check
 
 **For:** users

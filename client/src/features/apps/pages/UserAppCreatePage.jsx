@@ -32,7 +32,8 @@ import { useScreenTitle } from '../../admin/components/app-create/useScreenTitle
 import { CALLOUT_CLASS } from '../../admin/components/formStyles';
 import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
 import { contentLanguage } from '../../admin/utils/appDraft';
-import { userAppSource } from '../builder/userAppSource';
+import { pickUserAppContent } from '../../../../../shared/userAppContent.js';
+import { capabilitiesLeftOut, userAppSource } from '../builder/userAppSource';
 import {
   CONVERSATION_VIEW,
   VIEW_PARAM,
@@ -63,6 +64,21 @@ const neverTaken = () => false;
 const nothing = () => {};
 // The UI holds its own language; "(copy)" in another language of a name is loaded.
 const loadLanguage = language => i18nService.loadFullTranslations(language);
+
+/**
+ * One entry per setting and system. A system the copy cannot take at all is
+ * named once, not again for its functions.
+ */
+function uniqueLeftOut(entries) {
+  const gone = new Set(entries.filter(e => e.code === 'integration').map(e => e.id));
+  const seen = new Set();
+  return entries.filter(({ code, id }) => {
+    const key = `${code}:${id ?? ''}`;
+    if (seen.has(key) || (code === 'integrationActions' && gone.has(id))) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /**
  * "New app" for a person's own app (`/apps/new`): the two screens of the admin
@@ -146,7 +162,17 @@ function UserAppCreatePage({ source = userAppSource }) {
   const labelOf = useCallback(field => t(FIELD_LABEL_KEYS[field]), [t]);
   const detailOf = useCallback(error => apiErrorMessage(error, t, ''), [t]);
 
-  const allowed = config?.capabilities ?? null;
+  const configured = config?.capabilities ?? null;
+  // The chat models the person may use, once loaded: a preferred model of a
+  // template or copy that is not among them is left out and named, as the
+  // server would refuse the app for it.
+  const allowed = useMemo(() => {
+    if (!configured || !Array.isArray(resources.models)) return configured;
+    const models = resources.models
+      .filter(model => model?.enabled !== false && (model?.modelType || 'chat') === 'chat')
+      .map(model => model.id);
+    return { ...configured, models };
+  }, [configured, resources.models]);
   const { createApp: sendApp } = source;
   const createApp = useCallback(
     (payload, { origin } = {}) =>
@@ -248,6 +274,17 @@ function UserAppCreatePage({ source = userAppSource }) {
   const handleDraft = (result, description) =>
     open(beginGenerated(result, { description, language }));
 
+  // What the new app will not have of its template or copy source, named
+  // before it is created: what no personal app can hold (a copy only), and
+  // what this person may not use (removed on create by `limitToAllowed`).
+  const leftOut =
+    state.start === 'copy' || state.start === 'template'
+      ? uniqueLeftOut([
+          ...(state.start === 'copy' ? state.source?.notCopied || [] : []),
+          ...capabilitiesLeftOut(pickUserAppContent(state.draft), allowed)
+        ])
+      : [];
+
   const maxApps = Number(config?.maxApps) || 0;
   const atLimit = maxApps > 0 && Number(config?.used) >= maxApps;
 
@@ -286,6 +323,7 @@ function UserAppCreatePage({ source = userAppSource }) {
             onDraft={handleDraft}
             creating={form.submitting}
             onStartOver={startOver}
+            leftOut={leftOut}
           />
         }
         isTaken={neverTaken}
