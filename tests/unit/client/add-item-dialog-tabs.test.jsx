@@ -21,7 +21,7 @@
  * active and calls the layout callbacks; their own behaviour is covered
  * in project-item-pickers.test.jsx and project-page.test.jsx.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 jest.mock('react-i18next', () => {
@@ -410,9 +410,7 @@ describe('Add item dialog: unsaved input of the active tab', () => {
   test('Given the active tab reports isDirty with a title, when Escape is pressed, then the dialog asks before discarding, naming that title', async () => {
     const { onClose, unmount } = renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Select documents' }));
-    act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' });
-    });
+    fireEvent.keyDown(window, { key: 'Escape' });
     const question = screen.getByRole('alertdialog', { name: 'Discard changes?' });
     expect(question).toHaveAccessibleDescription(
       'What you entered in "12 selected documents" will be lost.'
@@ -434,9 +432,7 @@ describe('Add item dialog: unsaved input of the active tab', () => {
   test('Given the active tab reports isDirty with a message, when Escape is pressed, then the question says that message instead of the default sentence, as text', () => {
     const { onClose, unmount } = renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Select with message' }));
-    act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' });
-    });
+    fireEvent.keyDown(window, { key: 'Escape' });
     const question = screen.getByRole('alertdialog', { name: 'Discard changes?' });
     expect(question).toHaveAccessibleDescription('Discard 12 selected documents?');
     expect(within(question).queryByText(/will be lost/)).not.toBeInTheDocument();
@@ -467,9 +463,7 @@ describe('Add item dialog: unsaved input of the active tab', () => {
     const { onClose, unmount } = renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Select documents' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start adding' }));
-    act(() => {
-      fireEvent.keyDown(window, { key: 'Escape' });
-    });
+    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(within(screen.getByTestId('tab-body')).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();

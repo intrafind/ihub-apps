@@ -144,9 +144,9 @@ export function nextItemDialogTab(tabs, currentId, key) {
   const list = tabs || [];
   if (list.length === 0) return null;
   if (key === 'Home') return list[0].id;
-  if (key === 'End') return list[list.length - 1].id;
+  if (key === 'End') return list.at(-1).id;
   const start = list.findIndex(tab => tab.id === currentId);
-  if (start === -1) return key === 'ArrowRight' ? list[0].id : list[list.length - 1].id;
+  if (start === -1) return key === 'ArrowRight' ? list[0].id : list.at(-1).id;
   const step = key === 'ArrowRight' ? 1 : -1;
   return list[(start + step + list.length) % list.length].id;
 }

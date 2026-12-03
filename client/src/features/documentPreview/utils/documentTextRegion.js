@@ -65,6 +65,8 @@ export function assignRef(ref, node) {
  * nextMatchIndex(0, 12, -1); // => 11
  */
 export function nextMatchIndex(current, total, delta) {
-  if (!(total > 0)) return -1;
-  return (((current + delta) % total) + total) % total;
+  // `total > 0` rather than `total <= 0`, so a missing or NaN total also
+  // yields -1.
+  if (total > 0) return (((current + delta) % total) + total) % total;
+  return -1;
 }

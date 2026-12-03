@@ -8,6 +8,30 @@ import useOverlayStack, { OverlayOwner } from '../hooks/useOverlayStack';
 import ConfirmDialog from './ConfirmDialog';
 
 /**
+ * The sentence of the "Discard changes?" question: the modal's own
+ * `dirtyMessage` when it gives one (as plain text), else the default sentence
+ * naming `dirtyTitle`, else the default sentence without a name.
+ *
+ * @param {Function} t - The i18next translation function.
+ * @param {string} [dirtyMessage] - Replaces the sentence altogether.
+ * @param {string} [dirtyTitle] - Name of the modal used in the sentence.
+ * @returns {string} The sentence the discard question shows.
+ *
+ * @example
+ * discardDialogMessage(t, undefined, 'New prompt'); // => 'What you entered in "New prompt" will be lost.'
+ */
+function discardDialogMessage(t, dirtyMessage, dirtyTitle) {
+  if (dirtyMessage) return String(dirtyMessage);
+  if (dirtyTitle) {
+    return t('common.discardDialog.bodyNamed', {
+      title: dirtyTitle,
+      defaultValue: 'What you entered in "{{title}}" will be lost.'
+    });
+  }
+  return t('common.discardDialog.body', 'What you entered will be lost.');
+}
+
+/**
  * Shared overlay dialog primitive: backdrop, focus trap, Escape-to-close and
  * `aria-modal`. Renders nothing while closed so callers can keep an
  * `if (!data) return null;` guard above it for their own data dependencies.
@@ -119,16 +143,7 @@ function ModalPanel({
           // raised above z-50).
           zIndexClassName={zIndexClassName}
           title={t('common.discardDialog.title', 'Discard changes?')}
-          message={
-            dirtyMessage
-              ? String(dirtyMessage)
-              : dirtyTitle
-                ? t('common.discardDialog.bodyNamed', {
-                    title: dirtyTitle,
-                    defaultValue: 'What you entered in "{{title}}" will be lost.'
-                  })
-                : t('common.discardDialog.body', 'What you entered will be lost.')
-          }
+          message={discardDialogMessage(t, dirtyMessage, dirtyTitle)}
           denyLabel={t('common.discardDialog.keepEditing', 'Keep editing')}
           confirmLabel={t('common.discardDialog.discard', 'Discard')}
           danger

@@ -204,7 +204,7 @@ function AddProjectItemDialog({
     Boolean(project && (config?.limits || allowedKinds)) && !itemDialogTabOwnsUsage(tab);
   // A disabled tab (its notice) and the "nothing to add" text hold nothing to
   // focus: the panel itself is then a Tab stop, so the text can be reached.
-  const panelIsTabStop = !tab || !tab.enabled;
+  const panelIsTabStop = !tab?.enabled;
 
   // The tab list, to find a tab button by its `data-tab-id`; the selected
   // tab's button, which the Modal focuses when it opens.

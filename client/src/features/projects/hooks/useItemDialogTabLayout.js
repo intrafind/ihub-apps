@@ -25,7 +25,8 @@ const DEFAULT_LAYOUT = Object.freeze({
  * from the cleanup of the tab being left) can neither collapse the header
  * nor arm the discard question of the tab the user is on now.
  *
- * @param {string|null|undefined} activeTabId - The id of the tab shown now.
+ * @param {string|null} [tabId=null] - The id of the tab shown now (`undefined`
+ *   counts as `null`).
  * @returns {{compact: boolean, isDirty: boolean, dirtyTitle: (string|undefined),
  *   dirtyMessage: (string|undefined),
  *   onCompactChange: (compact: boolean) => void,
@@ -39,8 +40,7 @@ const DEFAULT_LAYOUT = Object.freeze({
  *   <BrowserTab onCompactChange={layout.onCompactChange} onDirtyChange={layout.onDirtyChange} />
  * </Modal>
  */
-export function useItemDialogTabLayout(activeTabId) {
-  const tabId = activeTabId ?? null;
+export function useItemDialogTabLayout(tabId = null) {
   /** @type {[Record<string, typeof DEFAULT_LAYOUT>, Function]} */
   const [reports, setReports] = useState({});
   const [shownTabId, setShownTabId] = useState(tabId);
