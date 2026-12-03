@@ -605,7 +605,7 @@ export default function SetupWizard() {
                       <span className="block text-xs text-gray-600 dark:text-gray-300 mt-0.5">
                         {t(
                           'setup.finish.addModelsDesc',
-                          'No model is set up yet. Pick the models of {{provider}} to use in iHub.',
+                          'No model is set up yet. Pick the models of {{provider}} to use in $t(product.nameShort).',
                           { provider: selectedProvider.name }
                         )}
                       </span>

@@ -32,7 +32,7 @@ function markingText(watermark, t) {
   }
   const parts = [
     watermark.by === 'ihub'
-      ? t('admin.euAiAct.record.markingIhub', 'iHub watermark')
+      ? t('admin.euAiAct.record.markingIhub', '$t(product.nameShort) watermark')
       : t('admin.euAiAct.record.markingProvider', 'Provider (declared)')
   ];
   if (watermark.scheme) parts.push(watermark.scheme);
