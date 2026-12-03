@@ -187,7 +187,7 @@ describe('where the browser limiter counts', () => {
 });
 
 describe('what the limiter counts as rate_limited', () => {
-  test('DEFECT: Given the limiter store fails, when a user lists the profiles, then the request is not counted as rate_limited (only a refusal of the limiter is)', async () => {
+  test('Given the limiter store fails, when a user lists the profiles, then the request is not counted as rate_limited (only a refusal of the limiter is)', async () => {
     failing.on = true;
     const res = await get(app.url, '/profiles', { 'x-test-user': 'ada' });
     expect(res.status).not.toBe(429);

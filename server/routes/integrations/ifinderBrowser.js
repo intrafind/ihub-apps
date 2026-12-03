@@ -144,13 +144,15 @@ export function ifinderGate(req, _res, next) {
 const browserLimiter = createIFinderBrowserLimiter();
 
 /**
- * The browser limiter, counting a refusal as outcome `rate_limited`.
+ * The browser limiter, counting its refusal (`RATE_LIMITED`) as outcome
+ * `rate_limited`. Any other error it passes on (a failing store) is not a
+ * refusal and is not counted as one.
  *
  * @type {import('express').RequestHandler}
  */
 export function ifinderBrowserLimiter(req, res, next) {
   return browserLimiter(req, res, error => {
-    if (error)
+    if (error?.code === 'RATE_LIMITED')
       recordIFinderBrowserRequest({ operation: browserOperation(req), outcome: 'rate_limited' });
     next(error);
   });
