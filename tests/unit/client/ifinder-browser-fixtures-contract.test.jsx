@@ -27,7 +27,8 @@ import {
   e3Schema,
   e5Schema,
   hitSchema,
-  problemSchema
+  problemSchema,
+  restoreDocumentIdsSchema
 } from './helpers/ifinderBrowserSchemas.js';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
@@ -136,6 +137,20 @@ describe('the strict schemas reject a fixture with one field outside plan 4.3', 
 
       expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
     }
+  });
+
+  test('Given a document id with any one character of the BMP, then the id schema refuses exactly the characters of the plan 4.5 id rule', () => {
+    const refusedByRule = char =>
+      /\s/.test(char) || '"\\()|'.includes(char) || char <= '\u001f' || char === '\u007f';
+    const disagreements = [];
+    for (let code = 0; code <= 0xffff; code += 1) {
+      if (code >= 0xd800 && code <= 0xdfff) continue; // lone surrogates are no characters
+      const char = String.fromCharCode(code);
+      const refused = !restoreDocumentIdsSchema.safeParse([`doc${char}1`]).success;
+      if (refused !== refusedByRule(char)) disagreements.push(code.toString(16));
+    }
+
+    expect(disagreements).toEqual([]);
   });
 
   test('Given page 1, when nextCursor is not base64url({ v: 1, o, h }), then E3 fails', () => {

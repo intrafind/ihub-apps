@@ -48,7 +48,8 @@ const documentIdSchema = z
   .string()
   .min(1)
   .max(1024)
-  .regex(/^[^\s"\\()|\u0000-\u001f\u007f]+$/);
+  // \s already holds U+0009–U+000D, so the control range leaves them out (same set as before).
+  .regex(/^[^\s"\\()|\u0000-\u0008\u000e-\u001f\u007f]+$/);
 
 const sortId = z.enum(SORT_IDS);
 

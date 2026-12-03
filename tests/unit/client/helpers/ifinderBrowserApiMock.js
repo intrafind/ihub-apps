@@ -72,12 +72,11 @@ import {
   normalizeSearchPage
 } from '../../../../client/src/features/ifinder-browser/contract';
 import {
-  NO_HITS_QUERY,
   RETRY_AFTER_SECONDS,
   createIFinderBrowserAnswers
 } from '../../../utils/ifinderBrowserAnswers';
 
-export { NO_HITS_QUERY };
+export { NO_HITS_QUERY } from '../../../utils/ifinderBrowserAnswers';
 
 const FIXTURES = {
   profiles: require('../../../fixtures/ifinder-browser/profiles.json'),
@@ -106,7 +105,7 @@ export const MOCKED_FUNCTIONS = Object.freeze([
 const RAW_ERRORS = new Set(['addAdminProjectItems']);
 
 /** A deep copy, so a test that changes an answer cannot change the next one. */
-const copy = value => JSON.parse(JSON.stringify(value));
+const copy = value => structuredClone(value);
 
 /**
  * A fixture by its file name without `.json` (`search-page1`,

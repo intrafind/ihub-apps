@@ -29,12 +29,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IFINDER_BROWSER_FIXTURE_DIR } from './ifinderBrowserFixtureDir.js';
 import {
-  NO_HITS_QUERY,
   RETRY_AFTER_SECONDS,
   createIFinderBrowserAnswers
 } from '../../utils/ifinderBrowserAnswers.js';
 
-export { NO_HITS_QUERY, RETRY_AFTER_SECONDS };
+export { NO_HITS_QUERY, RETRY_AFTER_SECONDS } from '../../utils/ifinderBrowserAnswers.js';
 
 /**
  * A fixture by its file name without `.json` (`search-page1`, `errors/timeout`),

@@ -68,6 +68,28 @@ function hashOf(text) {
 const fold = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase();
 
 /**
+ * Page 1's facet blocks with `selected` set for the values the filters name.
+ *
+ * @param {Object[]} facets - The facet blocks of a page.
+ * @param {unknown} filters - The request's `filters`.
+ * @returns {Object[]} New blocks; the given ones are not changed.
+ */
+function withSelection(facets, filters) {
+  const chosen = new Map(
+    listOf(filters)
+      .filter(filter => filter && Array.isArray(filter.values))
+      .map(filter => [filter.facet, new Set(filter.values)])
+  );
+  return facets.map(block => ({
+    ...block,
+    values: block.values.map(value => ({
+      ...value,
+      selected: chosen.get(block.id)?.has(value.value) === true
+    }))
+  }));
+}
+
+/**
  * The answer table.
  *
  * @param {(name: string) => Object} loadFixture - A fresh copy of a fixture, by its
@@ -100,22 +122,6 @@ export function createIFinderBrowserAnswers(loadFixture) {
     const known = [...loadFixture('search-page1').items, ...loadFixture('search-page2').items];
     const items = documentIds.map(id => known.find(hit => hit.documentId === id)).filter(Boolean);
     return { items, nextCursor: null, total: items.length, truncated: false, facets: null };
-  }
-
-  /** Page 1's facet blocks with `selected` set for the values the filters name. */
-  function withSelection(facets, filters) {
-    const chosen = new Map(
-      listOf(filters)
-        .filter(filter => filter && Array.isArray(filter.values))
-        .map(filter => [filter.facet, new Set(filter.values)])
-    );
-    return facets.map(block => ({
-      ...block,
-      values: block.values.map(value => ({
-        ...value,
-        selected: chosen.get(block.id)?.has(value.value) === true
-      }))
-    }));
   }
 
   return {
