@@ -77,6 +77,27 @@ export function evictProjectIndex(projectId) {
  */
 const TEXT_CONCURRENCY = 6;
 
+/**
+ * What an item that cannot be read now (`isUsable` false: still processing,
+ * failed, ...) is reported as. A reader who may not use the item's source
+ * (an iFinder item, without the grant) is not told its name, as for a read
+ * that is refused: the name is the adder's and can be a document title or
+ * search terms. Import and migration can store any status, so this holds for
+ * every status, not only the ones a writer sets today.
+ *
+ * @param {Object} item - A stored item.
+ * @param {Object|undefined} user - The reader.
+ * @returns {{document: string, name?: string, reason: string, code?: string}}
+ */
+function notReadyEntry(item, user) {
+  return {
+    document: item.id,
+    ...(mayReadItemOf(item, user) ? { name: item.name } : {}),
+    reason: item.status,
+    ...(item.error?.code ? { code: item.error.code } : {})
+  };
+}
+
 /** Bytes a text takes inside a JSON document: UTF-8, quotes and escapes included. */
 function serializedBytes(text) {
   return Buffer.byteLength(JSON.stringify(text), 'utf8');
@@ -157,16 +178,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
 
   /** One item as a text, or as the reason it has none. Never throws. */
   async _textOf(project, item, ctx) {
-    if (!isUsable(item)) {
-      return {
-        unavailable: {
-          document: item.id,
-          name: item.name,
-          reason: item.status,
-          ...(item.error?.code ? { code: item.error.code } : {})
-        }
-      };
-    }
+    if (!isUsable(item)) return { unavailable: notReadyEntry(item, ctx?.user) };
     try {
       const { text, truncated, failed = [] } = await getItemText(project, item, ctx);
       return { text: { item, text, truncated: truncated === true, failed } };
@@ -201,20 +213,20 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    * The usable items of a project when they are all stored texts with a
    * recorded hash: their index key is known without decrypting a single text.
    * Null when a link item has to be fetched or a hash is missing.
+   *
+   * @param {Object} project
+   * @param {string[]|undefined} itemIds
+   * @param {Object|undefined} user - The reader: an item they may not read is
+   *   listed unavailable without its name ({@link notReadyEntry}).
    */
-  _storedEntries(project, itemIds) {
+  _storedEntries(project, itemIds, user) {
     const wanted = itemIds ? new Set(itemIds) : null;
     const usable = [];
     const unavailable = [];
     for (const item of project.items || []) {
       if (wanted && !wanted.has(item.id)) continue;
       if (!isUsable(item)) {
-        unavailable.push({
-          document: item.id,
-          name: item.name,
-          reason: item.status,
-          ...(item.error?.code ? { code: item.error.code } : {})
-        });
+        unavailable.push(notReadyEntry(item, user));
         continue;
       }
       if (item.storage !== 'text' || !item.text?.sha256) return null;
@@ -233,7 +245,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    */
   async _rank(project, ctx, itemIds, request) {
     const limits = indexCacheLimits();
-    const stored = this._storedEntries(project, itemIds);
+    const stored = this._storedEntries(project, itemIds, ctx?.user);
     let warmKey = null;
     if (stored) {
       warmKey = this._indexKey(project, ctx, stored.texts);
