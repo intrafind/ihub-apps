@@ -73,9 +73,10 @@ export const MAX_FILTERS_JSON_BYTES = 8192;
  * stays `VALIDATION_FAILED`. Any other refusal of the schema carries Zod's own
  * issue code (`invalid_type`, `too_big`, `unrecognized_keys`, `custom`, …),
  * as every other route's validation error does (`utils/errorResponse.js`,
- * `classifyZod`). The client knows `UNKNOWN_FACET`, `FACET_NOT_TREE` and
- * `UNSUPPORTED_CHARACTERS` (`VALIDATION_ITEM_CODES` of the S6a contract);
- * `FACET_KIND_MISMATCH` and `INVALID_SORT` are read like any other code.
+ * `classifyZod`). The client knows all five codes below, `UNKNOWN_FACET`,
+ * `FACET_NOT_TREE`, `FACET_KIND_MISMATCH`, `UNSUPPORTED_CHARACTERS` and
+ * `INVALID_SORT`, plus `QUERY_SYNTAX` (`VALIDATION_ITEM_CODES` of the S6a
+ * contract).
  */
 export const IFINDER_FILTER_ISSUE_CODES = Object.freeze({
   /** The filter names a facet the search profile does not have. */

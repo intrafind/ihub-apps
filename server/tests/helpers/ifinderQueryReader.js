@@ -76,7 +76,7 @@ export function discardEscapes(input) {
     if (next === 'u') {
       const hex = input.slice(i + 1, i + 5);
       if (!/^[0-9A-Fa-f]{4}$/.test(hex)) throw new Error('Truncated unicode escape sequence');
-      output += String.fromCharCode(Number.parseInt(hex, 16));
+      output += String.fromCodePoint(Number.parseInt(hex, 16));
       i += 4;
     } else {
       output += next;
@@ -103,91 +103,150 @@ function readTerm(source, start) {
 }
 
 /**
+ * The state of one tokenizer pass: the query, the position of the next
+ * character, the lexical state (`DEFAULT` or `Range`) and the tokens so far.
+ *
+ * @typedef {Object} Lexer
+ * @property {string} source
+ * @property {number} at
+ * @property {'DEFAULT'|'Range'} state
+ * @property {Array<{kind: string, image: string}>} tokens
+ */
+
+/** Adds a token and moves past its image. */
+function emit(lexer, kind, image) {
+  lexer.tokens.push({ kind, image });
+  lexer.at += image.length;
+}
+
+/** The token kinds of the single characters that are a token of their own. */
+const PUNCTUATION = { '(': 'LPAREN', ')': 'RPAREN', ':': 'COLON' };
+
+/** The prefix operators, as a token when a term follows (`:172-173`). */
+const PREFIX_OPERATORS = { '-': 'MINUS', '+': 'PLUS', '!': 'NOT' };
+
+/** The starts of a range, inclusive and exclusive (`:185`). */
+const RANGE_STARTS = { '[': 'RANGEIN_START', '{': 'RANGEEX_START' };
+
+/** The ends of a range, inclusive and exclusive (`:212-217`). */
+const RANGE_ENDS = { ']': 'RANGEIN_END', '}': 'RANGEEX_END' };
+
+/** Characters that end a token of the Range state. */
+const RANGE_GOOP_END = ' ]}';
+
+/** Reads one token of the Range state: an end of the range, `TO` or goop. */
+function readRangeToken(lexer) {
+  const { source, at } = lexer;
+  const char = source[at];
+  if (Object.hasOwn(RANGE_ENDS, char)) {
+    emit(lexer, RANGE_ENDS[char], char);
+    lexer.state = 'DEFAULT';
+    return;
+  }
+  let end = at;
+  while (end < source.length && !RANGE_GOOP_END.includes(source[end])) end += 1;
+  const image = source.slice(at, end);
+  emit(lexer, image === 'TO' ? 'RANGE_TO' : 'RANGE_GOOP', image);
+}
+
+/** A quoted phrase up to its unescaped closing quote. */
+function readPhrase(lexer) {
+  const { source, at } = lexer;
+  if (source[at] !== '"') return false;
+  let end = at + 1;
+  while (end < source.length && source[end] !== '"') {
+    end += source[end] === '\\' ? 2 : 1;
+  }
+  if (end >= source.length) throw new Error('Unterminated phrase');
+  emit(lexer, 'QUOTED', source.slice(at, end + 1));
+  return true;
+}
+
+/** `(`, `)` or `:`. */
+function readPunctuation(lexer) {
+  const char = lexer.source[lexer.at];
+  if (!Object.hasOwn(PUNCTUATION, char)) return false;
+  emit(lexer, PUNCTUATION[char], char);
+  return true;
+}
+
+/** `-`, `+` or `!`: a prefix operator, or a bare operator before whitespace. */
+function readPrefixOperator(lexer) {
+  const { source, at } = lexer;
+  const char = source[at];
+  if (!Object.hasOwn(PREFIX_OPERATORS, char)) return false;
+  const bare = WHITESPACE.has(source[at + 1]);
+  emit(lexer, bare ? 'BAREOPER' : PREFIX_OPERATORS[char], char);
+  return true;
+}
+
+/** `[` or `{`: the start of a range, which switches to the Range state. */
+function readRangeStart(lexer) {
+  const char = lexer.source[lexer.at];
+  if (!Object.hasOwn(RANGE_STARTS, char)) return false;
+  emit(lexer, RANGE_STARTS[char], char);
+  lexer.state = 'Range';
+  return true;
+}
+
+/**
+ * A term, an operator word, or a term followed by `*`, `?` or `/` (a prefix,
+ * wildcard or regular expression term, read as `OTHER`).
+ */
+function readTermOrWord(lexer) {
+  const { source, at } = lexer;
+  const char = source[at];
+  if (NOT_TERM_START.has(char) && char !== '\\') return false;
+  const end = readTerm(source, at);
+  if (source[end] === '*' || source[end] === '?' || source[end] === '/') {
+    emit(lexer, 'OTHER', source.slice(at, end + 1));
+    return true;
+  }
+  const image = source.slice(at, end);
+  emit(lexer, Object.hasOwn(WORDS, image) ? WORDS[image] : 'TERM', image);
+  return true;
+}
+
+/** `&&` or `||` written without a term around them. */
+function readDoubleOperator(lexer) {
+  const pair = lexer.source.slice(lexer.at, lexer.at + 2);
+  if (pair !== '&&' && pair !== '||') return false;
+  emit(lexer, pair === '&&' ? 'AND' : 'OR', pair);
+  return true;
+}
+
+/** Any other character, one token of its own. */
+function readOther(lexer) {
+  emit(lexer, 'OTHER', lexer.source[lexer.at]);
+  return true;
+}
+
+/** The readers of the DEFAULT state, tried in this order; the first that reads a token wins. */
+const DEFAULT_STATE_READERS = [
+  readPhrase,
+  readPunctuation,
+  readPrefixOperator,
+  readRangeStart,
+  readTermOrWord,
+  readDoubleOperator,
+  readOther
+];
+
+/**
  * Splits a query into tokens of the DEFAULT and Range lexical states.
  *
  * @param {string} source
  * @returns {Array<{kind: string, image: string}>}
  */
 export function tokenize(source) {
-  const tokens = [];
-  let state = 'DEFAULT';
-  let i = 0;
-  while (i < source.length) {
-    const char = source[i];
-    if (WHITESPACE.has(char)) {
-      i += 1;
-      continue;
-    }
-    if (state === 'Range') {
-      if (char === ']' || char === '}') {
-        tokens.push({ kind: char === ']' ? 'RANGEIN_END' : 'RANGEEX_END', image: char });
-        state = 'DEFAULT';
-        i += 1;
-        continue;
-      }
-      let end = i;
-      while (end < source.length && !' ]}'.includes(source[end])) end += 1;
-      const image = source.slice(i, end);
-      tokens.push({ kind: image === 'TO' ? 'RANGE_TO' : 'RANGE_GOOP', image });
-      i = end;
-      continue;
-    }
-    if (char === '"') {
-      let end = i + 1;
-      while (end < source.length && source[end] !== '"') {
-        end += source[end] === '\\' ? 2 : 1;
-      }
-      if (end >= source.length) throw new Error('Unterminated phrase');
-      tokens.push({ kind: 'QUOTED', image: source.slice(i, end + 1) });
-      i = end + 1;
-      continue;
-    }
-    if ('():'.includes(char)) {
-      tokens.push({ kind: { '(': 'LPAREN', ')': 'RPAREN', ':': 'COLON' }[char], image: char });
-      i += 1;
-      continue;
-    }
-    if (char === '-' || char === '+' || char === '!') {
-      const bare = WHITESPACE.has(source[i + 1]);
-      tokens.push({
-        kind: bare ? 'BAREOPER' : { '-': 'MINUS', '+': 'PLUS', '!': 'NOT' }[char],
-        image: char
-      });
-      i += 1;
-      continue;
-    }
-    if (char === '[' || char === '{') {
-      tokens.push({ kind: char === '[' ? 'RANGEIN_START' : 'RANGEEX_START', image: char });
-      state = 'Range';
-      i += 1;
-      continue;
-    }
-    if (!NOT_TERM_START.has(char) || char === '\\') {
-      const end = readTerm(source, i);
-      const image = source.slice(i, end);
-      if (source[end] === '*' || source[end] === '?' || source[end] === '/') {
-        tokens.push({ kind: 'OTHER', image: source.slice(i, end + 1) });
-        i = end + 1;
-        continue;
-      }
-      tokens.push({ kind: Object.hasOwn(WORDS, image) ? WORDS[image] : 'TERM', image });
-      i = end;
-      continue;
-    }
-    if (char === '&' && source[i + 1] === '&') {
-      tokens.push({ kind: 'AND', image: '&&' });
-      i += 2;
-      continue;
-    }
-    if (char === '|' && source[i + 1] === '|') {
-      tokens.push({ kind: 'OR', image: '||' });
-      i += 2;
-      continue;
-    }
-    tokens.push({ kind: 'OTHER', image: char });
-    i += 1;
+  /** @type {Lexer} */
+  const lexer = { source, at: 0, state: 'DEFAULT', tokens: [] };
+  while (lexer.at < source.length) {
+    if (WHITESPACE.has(source[lexer.at])) lexer.at += 1;
+    else if (lexer.state === 'Range') readRangeToken(lexer);
+    else DEFAULT_STATE_READERS.some(read => read(lexer));
   }
-  return tokens;
+  return lexer.tokens;
 }
 
 /**
@@ -336,8 +395,8 @@ export const HOSTILE_PIECES = Object.freeze([
   ' TO ',
   'NEAR/3',
   '*:*',
-  '\\u0022',
-  '\\"',
+  String.raw`\u0022`,
+  String.raw`\"`,
   '#structured-filter:v1#',
   '\u001F',
   '\u0000',

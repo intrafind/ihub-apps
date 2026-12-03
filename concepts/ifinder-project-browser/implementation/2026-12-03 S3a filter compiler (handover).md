@@ -165,6 +165,8 @@ Smaller ones: the facet list is needed only when there is a filter (N8); exports
 ### Left as it is
 
 - **The injection Playwright config** (`tests/config/playwright.injection.config.js`) starts the injection web server (`injection-server.mjs`) for every spec, although `ifinder-filters.spec.js` runs against the modules and needs no server. Not changed in S3a: the config serves the whole injection suite, and S3b's E3 run of the table will need the server.
+- **`charCodeAt` in `hitView.js` `boundedInput` and `cut`** (SonarCloud S7758, rejected on the PR). Both ask whether the code unit before a cut is the first half of a surrogate pair. `codePointAt` returns the whole code point there (above U+FFFF), the range test fails and the cut splits the pair. `trimStartSpaces` and `trimEndSpaces` use `codePointAt`: it equals U+0020 exactly where the code unit does.
+- **`MARKUP` is built from named parts** (SonarCloud S5843). Change a part only together with the literal in `ifinderHitViewEdges.test.js` "Given the markup pattern built from named parts…", which checks the built pattern against it for every code point. Raw invisible characters in tests are written as `\u` escapes (SonarCloud S6389).
 
 ## Acceptance criteria and their tests
 

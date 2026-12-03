@@ -674,3 +674,187 @@ describe(`Given seeded random filter lists of every shape (seed ${SEED}), when c
     }
   });
 });
+
+describe('Given every token form of the query grammar, when the test reader tokenizes it, then the tokens are pinned exactly (the reader is the oracle of the quoting tests)', () => {
+  test.each([
+    [
+      'a phrase with escaped quotes',
+      String.raw`(field:"a \"b\" c")`,
+      [
+        ['LPAREN', '('],
+        ['TERM', 'field'],
+        ['COLON', ':'],
+        ['QUOTED', String.raw`"a \"b\" c"`],
+        ['RPAREN', ')']
+      ]
+    ],
+    [
+      'prefix operators and connectives',
+      '(-field:"x" AND +other:"y" OR !n:"z")',
+      [
+        ['LPAREN', '('],
+        ['MINUS', '-'],
+        ['TERM', 'field'],
+        ['COLON', ':'],
+        ['QUOTED', '"x"'],
+        ['AND', 'AND'],
+        ['PLUS', '+'],
+        ['TERM', 'other'],
+        ['COLON', ':'],
+        ['QUOTED', '"y"'],
+        ['OR', 'OR'],
+        ['NOT', '!'],
+        ['TERM', 'n'],
+        ['COLON', ':'],
+        ['QUOTED', '"z"'],
+        ['RPAREN', ')']
+      ]
+    ],
+    [
+      'an inclusive range with an open end',
+      '(d:[2024-01-01 TO *])',
+      [
+        ['LPAREN', '('],
+        ['TERM', 'd'],
+        ['COLON', ':'],
+        ['RANGEIN_START', '['],
+        ['RANGE_GOOP', '2024-01-01'],
+        ['RANGE_TO', 'TO'],
+        ['RANGE_GOOP', '*'],
+        ['RANGEIN_END', ']'],
+        ['RPAREN', ')']
+      ]
+    ],
+    [
+      'an exclusive range whose goop holds a tab',
+      '(d:{a\tb TO c})',
+      [
+        ['LPAREN', '('],
+        ['TERM', 'd'],
+        ['COLON', ':'],
+        ['RANGEEX_START', '{'],
+        ['RANGE_GOOP', 'a\tb'],
+        ['RANGE_TO', 'TO'],
+        ['RANGE_GOOP', 'c'],
+        ['RANGEEX_END', '}'],
+        ['RPAREN', ')']
+      ]
+    ],
+    [
+      'a term after a range',
+      '(a:[x TO y]) b',
+      [
+        ['LPAREN', '('],
+        ['TERM', 'a'],
+        ['COLON', ':'],
+        ['RANGEIN_START', '['],
+        ['RANGE_GOOP', 'x'],
+        ['RANGE_TO', 'TO'],
+        ['RANGE_GOOP', 'y'],
+        ['RANGEIN_END', ']'],
+        ['RPAREN', ')'],
+        ['TERM', 'b']
+      ]
+    ],
+    [
+      'bare operators before whitespace',
+      'a - b + c ! d',
+      [
+        ['TERM', 'a'],
+        ['BAREOPER', '-'],
+        ['TERM', 'b'],
+        ['BAREOPER', '+'],
+        ['TERM', 'c'],
+        ['BAREOPER', '!'],
+        ['TERM', 'd']
+      ]
+    ],
+    [
+      'a minus at the end of the query',
+      'x -',
+      [
+        ['TERM', 'x'],
+        ['MINUS', '-']
+      ]
+    ],
+    [
+      'the operator words, && and a lone & or |',
+      'AND UND OR ODER NOT NICHT || && & |',
+      [
+        ['AND', 'AND'],
+        ['AND', 'UND'],
+        ['OR', 'OR'],
+        ['OR', 'ODER'],
+        ['NOT', 'NOT'],
+        ['NOT', 'NICHT'],
+        ['OR', '||'],
+        ['AND', '&&'],
+        ['OTHER', '&'],
+        ['TERM', '|']
+      ]
+    ],
+    [
+      'prefix, wildcard and regex terms, escapes and inner term characters',
+      String.raw`pre* wild? re/gex/ \:escaped te-rm+x a&b`,
+      [
+        ['OTHER', 'pre*'],
+        ['OTHER', 'wild?'],
+        ['OTHER', 're/'],
+        ['OTHER', 'gex/'],
+        ['TERM', String.raw`\:escaped`],
+        ['TERM', 'te-rm+x'],
+        ['TERM', 'a&b']
+      ]
+    ],
+    [
+      'stray syntax characters and every kind of whitespace',
+      '~ ^ ] } * ? / \u3000x\ty\nz\r',
+      [
+        ['OTHER', '~'],
+        ['OTHER', '^'],
+        ['OTHER', ']'],
+        ['OTHER', '}'],
+        ['OTHER', '*'],
+        ['OTHER', '?'],
+        ['OTHER', '/'],
+        ['TERM', 'x'],
+        ['TERM', 'y'],
+        ['TERM', 'z']
+      ]
+    ],
+    [
+      'grammar keywords that are no literal',
+      'NEAR/3 *:*',
+      [
+        ['OTHER', 'NEAR/'],
+        ['TERM', '3'],
+        ['OTHER', '*'],
+        ['COLON', ':'],
+        ['OTHER', '*']
+      ]
+    ]
+  ])('%s', (_label, query, expected) => {
+    expect(tokenize(query).map(token => [token.kind, token.image])).toEqual(expected);
+  });
+
+  test.each([
+    ['an unterminated phrase', '"unterminated', /Unterminated phrase/],
+    ['a dangling escape', 'a\\', /Dangling escape/]
+  ])('%s throws', (_label, query, message) => {
+    expect(() => tokenize(query)).toThrow(message);
+  });
+});
+
+describe('Given \\u escapes in a phrase, when the test reader removes the escapes, then each escape is one UTF-16 code unit, a lone surrogate included', () => {
+  test.each([
+    ['a pair written as two escapes', String.raw`\uD83D\uDE00`, '\u{1F600}'],
+    ['a lone high surrogate', String.raw`\uD800`, '\uD800'],
+    ['a lone low surrogate before text', String.raw`\uDC00x`, '\uDC00x'],
+    ['U+0000', String.raw`\u0000`, '\u0000'],
+    ['U+FFFF', String.raw`\uFFFF`, '\uFFFF'],
+    ['a lower-case hex digit', String.raw`\u00e4`, 'ä'],
+    ['an escaped backslash before u', String.raw`\\u0041`, String.raw`\u0041`]
+  ])('%s', (_label, escaped, expected) => {
+    expect(discardEscapes(escaped)).toBe(expected);
+  });
+});

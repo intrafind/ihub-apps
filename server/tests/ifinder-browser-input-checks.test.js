@@ -156,6 +156,31 @@ describe('Given a stored iFinder ref, when it holds an unknown member or a value
     ]);
     expect(JSON.stringify(answer)).not.toContain(CANARY);
   });
+
+  test.each([
+    [
+      'one issue, named by its path',
+      'ifinder-document',
+      {},
+      'Invalid reference for ifinder-document: documentId: Invalid input: expected string, received undefined'
+    ],
+    [
+      'an issue without a path, named "ref"',
+      'ifinder-query',
+      'x',
+      'Invalid reference for ifinder-query: ref: Invalid input: expected object, received string'
+    ],
+    [
+      'two issues, joined with "; "',
+      'ifinder-query',
+      { query: 5, filters: 'no' },
+      'Invalid reference for ifinder-query: query: Invalid input: expected string, received number; filters: Invalid input: expected array, received string'
+    ]
+  ])('the INVALID_REF message lists %s', (_label, kind, ref, message) => {
+    expect(() => service._checkKindRef(kind, ref, { admin: true })).toThrow(
+      expect.objectContaining({ code: 'INVALID_REF', message })
+    );
+  });
 });
 
 describe('Given a filters list, when its size is counted, then UTF-8 bytes count, not characters', () => {

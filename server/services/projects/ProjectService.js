@@ -529,17 +529,16 @@ export class ProjectService {
     if (!parsed.success) {
       // The issues also become the answer's `errors[]`, each with the code
       // the schema set (`params.code`, e.g. UNSUPPORTED_CHARACTERS) or Zod's.
-      throw new ProjectError(
-        'INVALID_REF',
-        `Invalid reference for ${kindId}: ${parsed.error.issues.map(i => `${i.path.join('.') || 'ref'}: ${i.message}`).join('; ')}`,
-        {
-          issues: parsed.error.issues.map(issue => ({
-            path: ['ref', ...issue.path],
-            code: zodIssueCode(issue),
-            message: issue.message
-          }))
-        }
-      );
+      const issueList = parsed.error.issues
+        .map(issue => `${issue.path.join('.') || 'ref'}: ${issue.message}`)
+        .join('; ');
+      throw new ProjectError('INVALID_REF', `Invalid reference for ${kindId}: ${issueList}`, {
+        issues: parsed.error.issues.map(issue => ({
+          path: ['ref', ...issue.path],
+          code: zodIssueCode(issue),
+          message: issue.message
+        }))
+      });
     }
     return { kind, ref: parsed.data };
   }

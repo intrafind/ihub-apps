@@ -164,7 +164,8 @@ export function isCompilableField(id) {
  * quotePhrase('C:\\Temp');          // '"C:\\\\Temp"'
  */
 export function quotePhrase(value) {
-  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+  const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', String.raw`\"`);
+  return `"${escaped}"`;
 }
 
 /**
@@ -339,7 +340,8 @@ function compileOne({ filter, field, shape }) {
   if (shape === 'values') {
     const operator = filter.exclude ? ' AND ' : ' OR ';
     const sign = filter.exclude ? '-' : '';
-    return `(${filter.values.map(value => `${sign}${field}:${quotePhrase(value)}`).join(operator)})`;
+    const clauses = filter.values.map(value => `${sign}${field}:${quotePhrase(value)}`);
+    return `(${clauses.join(operator)})`;
   }
   if (shape === 'node') {
     return `(${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;

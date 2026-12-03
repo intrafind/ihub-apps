@@ -241,33 +241,33 @@ describe('Given a teaser with a byte order mark (U+FEFF, a format character), wh
   // JavaScript's `\s` includes U+FEFF: removed after whitespace collapsed, it
   // had already become a space inside the word.
   test.each([
-    ['written as a character', 'Ver﻿träge'],
+    ['written as a character', 'Ver\uFEFFträge'],
     ['written as a hexadecimal reference', 'Ver&#xFEFF;träge'],
     ['written as a decimal reference', 'Ver&#65279;träge'],
-    ['inside a highlight', '<em>Ver﻿träge</em>']
+    ['inside a highlight', '<em>Ver\uFEFFträge</em>']
   ])('%s', (_label, html) => {
     expect(textOf(teaserToSegments(html))).toBe('Verträge');
   });
 
   test('it behaves like the zero-width space next to it', () => {
-    expect(teaserToSegments('Ver​träge')).toEqual([{ text: 'Verträge', match: false }]);
-    expect(teaserToSegments('Ver﻿träge')).toEqual(teaserToSegments('Ver​träge'));
+    expect(teaserToSegments('Ver\u200Bträge')).toEqual([{ text: 'Verträge', match: false }]);
+    expect(teaserToSegments('Ver\uFEFFträge')).toEqual(teaserToSegments('Ver\u200Bträge'));
   });
 
   test('whitespace that separates words still becomes one space', () => {
-    expect(textOf(teaserToSegments('a\r\nb c\td&#13;e'))).toBe('a b c d e');
+    expect(textOf(teaserToSegments('a\r\nb\u2028c\td&#13;e'))).toBe('a b c d e');
   });
 });
 
 describe('Given a teaser with characters a reader cannot see that are neither control nor format characters, when it becomes segments, then they are removed (security review H2)', () => {
   test.each([
-    ['the combining grapheme joiner', '͏'],
-    ['the Hangul choseong filler', 'ᅟ'],
-    ['the Hangul jungseong filler', 'ᅠ'],
-    ['the Hangul filler', 'ㅤ'],
-    ['the half-width Hangul filler', 'ﾠ'],
-    ['the emoji variation selector', '️'],
-    ['the Braille blank', '⠀']
+    ['the combining grapheme joiner', '\u034F'],
+    ['the Hangul choseong filler', '\u115F'],
+    ['the Hangul jungseong filler', '\u1160'],
+    ['the Hangul filler', '\u3164'],
+    ['the half-width Hangul filler', '\uFFA0'],
+    ['the emoji variation selector', '\uFE0F'],
+    ['the Braille blank', '\u2800']
   ])('%s, as a character and as a reference', (_label, char) => {
     const reference = `&#x${char.codePointAt(0).toString(16)};`;
     expect(teaserToSegments(`a${char}b`)).toEqual([{ text: 'ab', match: false }]);
@@ -275,7 +275,7 @@ describe('Given a teaser with characters a reader cannot see that are neither co
   });
 
   test('an emoji keeps its picture and loses its presentation selector', () => {
-    expect(textOf(teaserToSegments('Danke ❤️'))).toBe('Danke ❤');
+    expect(textOf(teaserToSegments('Danke ❤\uFE0F'))).toBe('Danke ❤');
   });
 });
 

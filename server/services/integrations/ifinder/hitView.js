@@ -65,15 +65,53 @@ export const MAX_FRAGMENT_INPUT = 4_000;
  */
 export const MAX_FRAGMENTS_READ = 10;
 
+/** A comment, up to its `-->` or, unclosed, to the end of the fragment. */
+const COMMENT = /<!--[\s\S]*?(?:-->|$)/;
+
+/**
+ * A declaration (`<!DOCTYPE …>`) or processing instruction (`<?xml …?>`), up
+ * to its `>` or the end of the fragment.
+ */
+const DECLARATION = /<[!?][^>]*(?:>|$)/;
+
+/** The start of a start or end tag: `<`, an optional `/`, a letter. */
+const TAG_OPEN = /<\/?[A-Za-z]/;
+
+/** A double-quoted attribute value, which may hold `>`, up to its quote or the end. */
+const DOUBLE_QUOTED_VALUE = /"[^"]*(?:"|$)/;
+
+/** A single-quoted attribute value, which may hold `>`, up to its quote or the end. */
+const SINGLE_QUOTED_VALUE = /'[^']*(?:'|$)/;
+
+/** Any other character inside a tag: neither a quote nor the closing `>`. */
+const OTHER_TAG_CHARACTER = /[^'">]/;
+
+/** The end of a tag: its `>`, or the end of the fragment. */
+const TAG_CLOSE = /(?:>|$)/;
+
+/** A start or end tag: its start, then quoted values or other characters, then its end. */
+const TAG_SOURCE = [
+  TAG_OPEN.source,
+  '(?:',
+  [DOUBLE_QUOTED_VALUE, SINGLE_QUOTED_VALUE, OTHER_TAG_CHARACTER]
+    .map(part => part.source)
+    .join('|'),
+  ')*',
+  TAG_CLOSE.source
+].join('');
+
 /**
  * Markup in a fragment: a comment, a declaration or processing instruction,
  * or a start or end tag whose quoted attribute values may hold `>`. A tag
  * without its closing `>` runs to the end of the fragment, as in an HTML
  * parser, so `<img src=x onerror=…` at the end is dropped, not shown. The
  * alternatives start with different characters, so matching stays linear.
+ *
+ * Built from the named parts above, in this order; the pattern is the same
+ * as the single literal it replaced (`ifinderHitViewEdges.test.js` checks it
+ * against that literal for every code point).
  */
-const MARKUP =
-  /<!--[\s\S]*?(?:-->|$)|<[!?][^>]*(?:>|$)|<\/?[A-Za-z](?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^'">])*(?:>|$)/g;
+export const MARKUP = new RegExp([COMMENT.source, DECLARATION.source, TAG_SOURCE].join('|'), 'g');
 
 /** A highlight start tag, `<em>` (attributes ignored). */
 const EM_START = /^<em(?=[\s/>]|$)/i;
@@ -215,24 +253,33 @@ function joinSegments(segments) {
     const text = previousEndsInSpace ? trimStartSpaces(segment.text) : segment.text;
     if (!text) continue;
     const last = joined.at(-1);
-    if (last && last.match === segment.match) last.text += text;
+    // `match` is always a boolean, so no segment matches a missing `last`.
+    if (last?.match === segment.match) last.text += text;
     else joined.push({ text, match: segment.match });
     previousEndsInSpace = text.endsWith(' ');
   }
   return joined;
 }
 
-/** A text without its leading spaces (linear, no regular expression). */
+/**
+ * A text without its leading spaces (linear, no regular expression).
+ * `codePointAt` is U+0020 exactly where the code unit is, so the loop stops
+ * at the first non-space unit, a surrogate included.
+ */
 function trimStartSpaces(text) {
   let start = 0;
-  while (start < text.length && text.charCodeAt(start) === 0x20) start += 1;
+  while (start < text.length && text.codePointAt(start) === 0x20) start += 1;
   return start === 0 ? text : text.slice(start);
 }
 
-/** A text without its trailing spaces (linear, no regular expression). */
+/**
+ * A text without its trailing spaces (linear, no regular expression).
+ * `codePointAt` is U+0020 exactly where the code unit is (at a low surrogate
+ * it returns that unit), so the loop stops at the first non-space unit.
+ */
 function trimEndSpaces(text) {
   let end = text.length;
-  while (end > 0 && text.charCodeAt(end - 1) === 0x20) end -= 1;
+  while (end > 0 && text.codePointAt(end - 1) === 0x20) end -= 1;
   return end === text.length ? text : text.slice(0, end);
 }
 
@@ -271,6 +318,8 @@ function tidy(segments) {
  */
 function boundedInput(html) {
   if (html.length <= MAX_FRAGMENT_INPUT) return html;
+  // The code unit, not the code point: at the first half of a pair
+  // `codePointAt` returns the whole emoji and the cut would split it.
   const code = html.charCodeAt(MAX_FRAGMENT_INPUT - 1);
   const end = code >= 0xd800 && code <= 0xdbff ? MAX_FRAGMENT_INPUT - 1 : MAX_FRAGMENT_INPUT;
   return html.slice(0, end);
@@ -291,6 +340,7 @@ function cut(segments) {
   for (const segment of segments) {
     if (room <= 0) break;
     let end = Math.min(segment.text.length, room);
+    // The code unit, not the code point: see `boundedInput`.
     const code = segment.text.charCodeAt(end - 1);
     if (end < segment.text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
     kept.push({ text: segment.text.slice(0, end), match: segment.match });
@@ -339,11 +389,37 @@ export function teaserToSegments(html) {
   return cut(tidy(segments));
 }
 
+/** The key of the title teasers in a teaser map; skipped, the hit shows its title on its own. */
+const TITLE_TEASER_KEY = 'hit.teaser.title';
+
+/** Whether a teaser entry is a map of fields (`{ "hit.teaser.<field>": … }`), not a list. */
+function isTeaserMap(entry) {
+  return entry !== null && typeof entry === 'object' && !Array.isArray(entry);
+}
+
+/**
+ * The string fragments of one teaser entry, in order: a plain string is one
+ * fragment; a map gives the first {@link MAX_FRAGMENTS_READ} values of each
+ * field but the title (a field that is no list is one value). Values that
+ * are no string take no place. Anything else gives none.
+ *
+ * @param {unknown} entry
+ * @returns {string[]}
+ */
+function fragmentsOfEntry(entry) {
+  if (typeof entry === 'string') return [entry];
+  if (!isTeaserMap(entry)) return [];
+  return Object.entries(entry)
+    .filter(([key]) => key !== TITLE_TEASER_KEY)
+    .flatMap(([, value]) => (Array.isArray(value) ? value.slice(0, MAX_FRAGMENTS_READ) : [value]))
+    .filter(fragment => typeof fragment === 'string');
+}
+
 /**
  * The first {@link MAX_FRAGMENTS_READ} fragments of a hit's teasers, in
  * order: the public API's `[{ "hit.teaser.<field>": [fragment, …] }]`, or
  * plain strings. Title teasers are skipped: the hit shows its title on its
- * own.
+ * own. No entry is looked at once the limit is reached.
  *
  * @param {unknown} teasers
  * @returns {string[]}
@@ -351,22 +427,10 @@ export function teaserToSegments(html) {
 function fragmentsOf(teasers) {
   const entries = Array.isArray(teasers) ? teasers : [teasers];
   const fragments = [];
-  const add = fragment => {
-    if (typeof fragment === 'string' && fragments.length < MAX_FRAGMENTS_READ) {
-      fragments.push(fragment);
-    }
-  };
   for (const entry of entries) {
     if (fragments.length >= MAX_FRAGMENTS_READ) break;
-    if (typeof entry === 'string') {
-      add(entry);
-    } else if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
-      for (const [key, value] of Object.entries(entry)) {
-        if (key === 'hit.teaser.title') continue;
-        if (!Array.isArray(value)) add(value);
-        else for (const fragment of value.slice(0, MAX_FRAGMENTS_READ)) add(fragment);
-      }
-    }
+    const room = MAX_FRAGMENTS_READ - fragments.length;
+    fragments.push(...fragmentsOfEntry(entry).slice(0, room));
   }
   return fragments;
 }

@@ -16,7 +16,8 @@ import {
   teaserToSegments,
   decodeHtmlEntities,
   MAX_SNIPPETS,
-  MAX_SNIPPET_CHARS
+  MAX_SNIPPET_CHARS,
+  MARKUP
 } from '../services/integrations/ifinder/hitView.js';
 import { seededRandom, property } from './helpers/ifinderQueryReader.js';
 
@@ -124,7 +125,9 @@ describe('Given numeric references to control and bidirectional characters, when
   });
 
   test('raw bidirectional and control characters are removed as well', () => {
-    expect(textOf(teaserToSegments('a‎b‏c⁦d⁩e؜f\u0007g\u009Fh⁠i'))).toBe('abcdefghi');
+    expect(
+      textOf(teaserToSegments('a\u200Eb\u200Fc\u2066d\u2069e\u061Cf\u0007g\u009Fh\u2060i'))
+    ).toBe('abcdefghi');
   });
 });
 
@@ -138,7 +141,7 @@ describe('Given <em> in any spelling, when a teaser becomes segments, then exact
     ['a line feed inside the tag', 'a <em\n>b</em\n> c'],
     ['a space before the end of the end tag', 'a <em>b</em > c'],
     ['an end tag with attributes', 'a <em>b</em class="x"> c'],
-    ['an invisible character inside the tag', 'a <e​m>b</e​m> c']
+    ['an invisible character inside the tag', 'a <e\u200Bm>b</e\u200Bm> c']
   ])('%s', (_label, html) => {
     expect(teaserToSegments(html)).toEqual([
       { text: 'a ', match: false },
@@ -265,8 +268,8 @@ describe(`Given seeded random teasers with entities, bidi characters and em vari
     '&#x1F600;',
     '&nbsp;',
     '&bogus;',
-    '‮',
-    '⁦',
+    '\u202E',
+    '\u2066',
     '\u0000',
     ' ',
     '\n',
@@ -310,5 +313,140 @@ describe(`Given seeded random teasers with entities, bidi characters and em vari
         5
       )
     ).toThrow(/seed 5, stream demo, run 9, input \["<em>"\]; replay with IFINDER_FILTER_SEED=5/);
+  });
+});
+
+describe('Given teasers of every shape, when the fragments of a hit are read, then the order and the read limit are pinned', () => {
+  const empties = count => Array.from({ length: count }, () => '');
+  const shown = snippets => snippets.map(textOf);
+
+  test.each([
+    [
+      'nine empty fragments leave room for one more',
+      [{ 'hit.teaser.content': empties(9) }, 'tenth', 'eleventh'],
+      ['tenth']
+    ],
+    ['ten empty fragments fill the hit', [{ 'hit.teaser.content': empties(10) }, 'eleventh'], []],
+    [
+      'a value that is no string takes no place',
+      [{ 'hit.teaser.content': [...new Array(9).fill(1), 'x'] }],
+      ['x']
+    ],
+    [
+      'only the first ten values of one field are looked at',
+      [{ 'hit.teaser.content': [...new Array(10).fill(1), 'x'] }],
+      []
+    ],
+    [
+      'fields in their order, a plain string value read, the title skipped',
+      [{ k1: empties(5), k2: 'plain', 'hit.teaser.title': 'T', k3: ['a', 'b'] }, 'c'],
+      ['plain', 'a', 'b']
+    ],
+    [
+      'a title in the middle of a map',
+      [{ k1: ['one'], 'hit.teaser.title': ['T'], k2: 'two', k3: [null, 'three'] }],
+      ['one', 'two', 'three']
+    ],
+    [
+      'a full first field leaves no room for the next',
+      [{ k1: [...empties(10), 'late'], k2: ['next'] }],
+      []
+    ],
+    [
+      'a full hit after the first map',
+      [{ a: empties(4), b: empties(4), c: ['', '', 'late'] }, 'later'],
+      []
+    ],
+    [
+      'the room runs out inside the second field',
+      [{ a: empties(8), b: ['x', 'y', 'z'] }, 'after'],
+      ['x', 'y']
+    ],
+    [
+      'null, numbers, nested lists and nested maps are skipped',
+      [null, 7, ['nested'], { k: { x: 'y' } }, 'kept'],
+      ['kept']
+    ],
+    [
+      'one map without a list around it',
+      { 'hit.teaser.content': ['a'], 'hit.teaser.title': ['t'] },
+      ['a']
+    ]
+  ])('%s', (_label, teasers, expected) => {
+    expect(shown(teasersToSegments(teasers))).toEqual(expected);
+  });
+});
+
+describe('Given spaces next to surrogates, when a teaser becomes segments, then the snippet is trimmed and no half of a pair survives', () => {
+  const emoji = String.fromCodePoint(0x1f600);
+  const high = String.fromCodePoint(0xd83d);
+  const low = String.fromCodePoint(0xde00);
+
+  test.each([
+    ['spaces around an emoji', ` ${emoji} `, [{ text: emoji, match: false }]],
+    ['spaces inside and around a highlight', '  <em> x </em>  ', [{ text: 'x', match: true }]],
+    ['a lone high surrogate between spaces', `a ${high} b`, [{ text: 'a b', match: false }]],
+    ['a lone low surrogate before a trailing space', `x${low} `, [{ text: 'x', match: false }]],
+    [
+      'a pair split by a highlight, between spaces',
+      ` ${high}<em>${low}</em> y `,
+      [{ text: 'y', match: false }]
+    ]
+  ])('%s', (_label, html, expected) => {
+    expect(teaserToSegments(html)).toEqual(expected);
+  });
+});
+
+describe('Given the markup pattern built from named parts, when it runs over every code point, then it matches exactly as the single literal it replaced (SonarCloud S5843)', () => {
+  /**
+   * The pattern as it was written before it was split into named parts. Kept
+   * as a string, so that it is compared and not used.
+   */
+  const LEGACY_MARKUP = new RegExp(
+    String.raw`<!--[\s\S]*?(?:-->|$)|<[!?][^>]*(?:>|$)|<\/?[A-Za-z](?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^'">])*(?:>|$)`,
+    'g'
+  );
+
+  /** Code points per probe string; every code point of a block is in each probe. */
+  const BLOCK = 256;
+  const LAST_CODE_POINT = 0x10ffff;
+  const MARK = String.fromCodePoint(1);
+
+  /** Every match of a pattern, framed by a mark, so that two runs compare as strings. */
+  const framed = (pattern, text) => text.replace(pattern, `${MARK}$&${MARK}`);
+
+  /** A character in every closed position: as text, in tags, comments, declarations and quoted values. */
+  const inClosedMarkup = char =>
+    `${char}<${char}><${char}a><a${char}><!${char}><?${char}><!--${char}--><a "${char}" '${char}' ${char}>` +
+    `x${char}<em>${char}</em>${char}<a${char}"x>"${char}></${char}>`;
+
+  /** A character right after the start of each construct, which only a later character (or the end) closes. */
+  const OPENERS = ['<!--', '<?', '<!', '<a x="', "<a x='", '<a ', '</', '<'];
+
+  test('the pattern has the same source and flags as the literal', () => {
+    expect(MARKUP.source).toBe(LEGACY_MARKUP.source);
+    expect(MARKUP.flags).toBe(LEGACY_MARKUP.flags);
+  });
+
+  test('every code point from U+0000 to U+10FFFF, lone surrogates included, gives the same matches', () => {
+    const differences = [];
+    for (let start = 0; start <= LAST_CODE_POINT; start += BLOCK) {
+      const chars = [];
+      for (
+        let codePoint = start;
+        codePoint < start + BLOCK && codePoint <= LAST_CODE_POINT;
+        codePoint++
+      ) {
+        chars.push(String.fromCodePoint(codePoint));
+      }
+      const probes = [
+        chars.map(inClosedMarkup).join(''),
+        ...OPENERS.map(opener => chars.map(char => opener + char).join(''))
+      ];
+      for (const probe of probes) {
+        if (framed(MARKUP, probe) !== framed(LEGACY_MARKUP, probe)) differences.push(start);
+      }
+    }
+    expect(differences).toEqual([]);
   });
 });
