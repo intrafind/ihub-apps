@@ -662,6 +662,67 @@ describe('E3 snippets and the hit view', () => {
   });
 });
 
+describe('E3 display text: hidden characters in titles, names and facet values', () => {
+  /** One page of iFinder with one hit and a creators facet, as the public API answers it. */
+  const hostilePage = () => ({
+    metadata: { total_hits: 1, took: 1 },
+    results: [
+      {
+        document: {
+          id: ['sp:hostile-1'],
+          title: ['Rechnung\u202Efdp.exe'],
+          'file.name': ['Rechnung\u202Efdp.exe'],
+          creators: ['Ada\u200B Lovelace', 'Grace\u2066 Hopper'],
+          sourceName: ['Share\u202DPoint'],
+          navigationTree: ['Ein\u200Bkauf', 'Ein\u200Bkauf\u001FVer\u202Eträge']
+        },
+        metadata: { score: 1 }
+      }
+    ],
+    facets: {
+      metadata: { took: 1 },
+      results: [
+        {
+          id: 'creators.keyword',
+          type: 'TERMS',
+          has_more: false,
+          values: [
+            { value: 'Ada\u200BLovelace', count: 2 },
+            { value: 'Grace Hopper', count: 1 },
+            { value: 'x'.repeat(501), count: 1 }
+          ]
+        }
+      ]
+    }
+  });
+
+  test('Given a title Rechnung U+202E fdp.exe and hidden characters in the names, when the hit is answered, then title, fileName, creators, source and path come without them', async () => {
+    standIn.inject({ status: 200, body: hostilePage() });
+    const res = await search({ q: 'rechnung' });
+    expect(res.status).toBe(200);
+    const [hit] = res.body.items;
+    expect(hit).toMatchObject({
+      documentId: 'sp:hostile-1',
+      title: 'Rechnungfdp.exe',
+      fileName: 'Rechnungfdp.exe',
+      creators: ['Ada Lovelace', 'Grace Hopper'],
+      source: 'SharePoint',
+      path: ['Einkauf', 'Verträge']
+    });
+    expect(JSON.stringify(hit)).not.toMatch(/[\u200B\u202D\u202E\u2066]/);
+  });
+
+  test('Given a creator facet value with U+200B and one of 501 characters, when page 1 is answered, then neither is offered: a filter could not send them back; the others keep their raw value', async () => {
+    standIn.inject({ status: 200, body: hostilePage() });
+    const res = await search({ q: 'rechnung' });
+    expect(res.status).toBe(200);
+    const creators = res.body.facets.find(facet => facet.id === 'creators.keyword');
+    expect(creators.values).toEqual([
+      { value: 'Grace Hopper', label: 'Grace Hopper', count: 1, selected: false }
+    ]);
+  });
+});
+
 describe('E3 failures, timeout and abort', () => {
   test.each([
     ['500', { status: 500 }, 502, 'UPSTREAM_ERROR', 'upstream_error'],

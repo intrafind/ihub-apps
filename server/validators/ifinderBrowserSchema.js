@@ -171,6 +171,22 @@ const valueSchema = z
     params: { code: IFINDER_FILTER_ISSUE_CODES.UNSUPPORTED_CHARACTERS }
   });
 
+/**
+ * Whether a facet value can be sent back as a filter value: what a value
+ * filter takes (1 to 500 characters, no character {@link hasUnsupportedCharacters}
+ * refuses). E3 offers no facet value it would refuse when the user picks it.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ *
+ * @example
+ * isIFinderFilterValue('Rahmenvertrag'); // true
+ * isIFinderFilterValue('Ada\u200BLovelace'); // false (a zero-width space)
+ */
+export function isIFinderFilterValue(value) {
+  return valueSchema.safeParse(value).success;
+}
+
 /** One folder level of a folder filter. */
 const levelSchema = z
   .string()

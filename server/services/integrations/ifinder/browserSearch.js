@@ -60,7 +60,7 @@ import {
   resolveSearchFilters
 } from './filterCompiler.js';
 import { fromFailure } from './IFinderError.js';
-import { toHitView } from './hitView.js';
+import { MAX_HIT_LABEL_LENGTH, displayTextOf, toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -70,6 +70,7 @@ import {
   IFINDER_MAX_PAGE_SIZE,
   ifinderProfileIdSchema,
   ifinderSearchBodySchema,
+  isIFinderFilterValue,
   isRestoreBody,
   restoreConflicts
 } from '../../../validators/ifinderBrowserSchema.js';
@@ -278,7 +279,9 @@ function facetCount(count) {
 /**
  * The facet blocks of page 1 (backend.md 1.3 "Facet block"): one per terms
  * facet of the profile that iFinder answered with at least one value, in the
- * profile's order, labelled as E2 labels it. A value is `selected` when a
+ * profile's order, labelled as E2 labels it. A value's `label` is display text
+ * (`displayTextOf`); its `value` is iFinder's, and a value a filter would
+ * refuse (`isIFinderFilterValue`) is left out. A value is `selected` when a
  * value filter of the request (not an excluding one) names it. iFinder's
  * facet answer is the public API's `FacetsResult`
  * (`{ results: [{ id, type, has_more, values: [{ value, count }] }] }`).
@@ -300,9 +303,17 @@ function facetBlocks(answer, asked, resolved) {
     );
     const values = (Array.isArray(found?.values) ? found.values : [])
       .map(entry => ({ value: facetValueText(entry?.value), count: facetCount(entry?.count) }))
-      .filter(entry => entry.value !== null)
+      // `value` stays as iFinder sent it, for the round trip into a filter; a
+      // value the filter would refuse (a zero-width or bidi character, more
+      // than 500 characters) cannot be picked, so it is not offered.
+      .filter(entry => entry.value !== null && isIFinderFilterValue(entry.value))
       .slice(0, MAX_FACET_BLOCK_VALUES)
-      .map(({ value, count }) => ({ value, label: value, count, selected: selected.has(value) }));
+      .map(({ value, count }) => ({
+        value,
+        label: displayTextOf(value, MAX_HIT_LABEL_LENGTH) ?? value,
+        count,
+        selected: selected.has(value)
+      }));
     if (values.length === 0) return [];
     return [
       {

@@ -15,7 +15,14 @@ import {
   encodeCursor,
   searchHash
 } from '../services/integrations/ifinder/searchCursor.js';
-import { FILE_TYPES, fileTypeOf, toHitView } from '../services/integrations/ifinder/hitView.js';
+import {
+  FILE_TYPES,
+  MAX_HIT_LABEL_LENGTH,
+  MAX_HIT_TITLE_LENGTH,
+  displayTextOf,
+  fileTypeOf,
+  toHitView
+} from '../services/integrations/ifinder/hitView.js';
 import {
   IFINDER_MAX_RESTORE_IDS,
   NOT_WITH_DOCUMENT_IDS_MESSAGE,
@@ -201,6 +208,44 @@ describe('toHitView', () => {
       expect(toHitView(value)).toBeNull();
     }
   );
+});
+
+describe('displayTextOf and the display members of toHitView', () => {
+  test.each([
+    ['a right-to-left override', 'Rechnung\u202Efdp.exe', 'Rechnungfdp.exe'],
+    ['a left-to-right isolate', 'A\u2066B', 'AB'],
+    ['a zero-width space', 'Ver\u200Btrag', 'Vertrag'],
+    ['a variation selector', '\u2764\uFE0F Liebe', '\u2764 Liebe'],
+    ['a line feed and a tab', 'Zeile\neins\tzwei', 'Zeile eins zwei'],
+    ['a lone surrogate', 'A\uD800B', 'AB'],
+    ['only hidden characters', '\u200B\u202E', null],
+    ['no string', 42, null]
+  ])('Given a text with %s, then it is shown without it', (_label, raw, expected) => {
+    expect(displayTextOf(raw, 1000)).toBe(expected);
+  });
+
+  test('Given a text longer than the cap, then it is cut at the cap in code points, never half of a pair', () => {
+    expect(displayTextOf('a'.repeat(1001), 1000)).toBe('a'.repeat(1000));
+    expect(Array.from(displayTextOf('😀'.repeat(600), 500))).toHaveLength(500);
+    expect(displayTextOf('😀'.repeat(600), 500)).not.toMatch(/\p{Cs}/u);
+  });
+
+  test('Given a hit whose display members carry hidden characters and are too long, then each is cleaned and capped, and the documentId is left as it is', () => {
+    const view = toHitView({
+      id: 'sp:\u200B1',
+      title: 'T'.repeat(1200),
+      filename: 'Rechnung\u202Efdp.exe',
+      creators: ['\u200B', 'Ada\u200B', 'Ada', 'B'.repeat(600)],
+      sourceName: ['\u202E', 'Share\u202DPoint'],
+      navigationTree: ['Ein\u200Bkauf\u001F\u200B\u001F2025']
+    });
+    expect(view.documentId).toBe('sp:\u200B1');
+    expect(view.title).toHaveLength(MAX_HIT_TITLE_LENGTH);
+    expect(view.fileName).toBe('Rechnungfdp.exe');
+    expect(view.creators).toEqual(['Ada', 'B'.repeat(MAX_HIT_LABEL_LENGTH)]);
+    expect(view.source).toBe('SharePoint');
+    expect(view.path).toEqual(['Einkauf', '2025']);
+  });
 });
 
 describe('the restore rules of E3 (documentIds)', () => {
