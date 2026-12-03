@@ -480,7 +480,7 @@ function failureMessage(t, action, reason) {
       ? t('sources.openUnavailable', 'This source has no link to open.')
       : t(
           'sources.openBlocked',
-          'The link could not be opened — this window blocked it. Try opening it from iHub in your browser.'
+          'The link could not be opened — this window blocked it. Try opening it from $t(product.nameShort) in your browser.'
         );
   }
   if (action === 'attach') {

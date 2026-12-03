@@ -567,7 +567,7 @@ export function ProvenanceSettingsForm({
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {t(
                   'admin.euAiAct.settings.detectionIntro',
-                  'How iHub decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.'
+                  'How $t(product.nameShort) decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.'
                 )}
               </p>
               {gatewayActive && (
