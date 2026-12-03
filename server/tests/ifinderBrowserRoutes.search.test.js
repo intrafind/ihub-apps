@@ -723,6 +723,31 @@ describe('E3 display text: hidden characters in titles, names and facet values',
   });
 });
 
+describe('E3 selectable: hits whose id cannot be restored or added', () => {
+  test('Given iFinder answers hits whose ids hold a space and a parenthesis, when the user searches, then those carry selectable: false and the other hit carries no such member', async () => {
+    const hit = (id, title) => ({ document: { id: [id], title: [title] }, metadata: { score: 1 } });
+    standIn.inject({
+      status: 200,
+      body: {
+        metadata: { total_hits: 3, took: 1 },
+        results: [
+          hit('confluence:Space Page 12', 'Mit Leerzeichen'),
+          hit('indexing-api:report(2025)', 'Mit Klammer'),
+          hit('sharepoint:8798f082', 'Gewöhnlich')
+        ]
+      }
+    });
+    const res = await search({ q: 'bericht', facets: false });
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => [item.documentId, item.selectable])).toEqual([
+      ['confluence:Space Page 12', false],
+      ['indexing-api:report(2025)', false],
+      ['sharepoint:8798f082', undefined]
+    ]);
+    expect(Object.hasOwn(res.body.items[2], 'selectable')).toBe(false);
+  });
+});
+
 describe('E3 failures, timeout and abort', () => {
   test.each([
     ['500', { status: 500 }, 502, 'UPSTREAM_ERROR', 'upstream_error'],

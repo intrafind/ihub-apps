@@ -32,6 +32,7 @@
  * @module services/integrations/ifinder/hitView
  */
 import { stripHiddenCharacters } from '../../../../shared/visibleText.js';
+import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
 
 /**
  * One piece of a snippet: plain text, `match` for the words the search found
@@ -753,6 +754,11 @@ function httpLinkOf(...candidates) {
  * - `deepLink`, an absolute `http(s)` URL (the hit's deep link, else its URL);
  * - `snippets` from the teasers ({@link teasersToSegments}).
  *
+ * `selectable: false` marks a hit whose `documentId` breaks the one document
+ * id rule (`isIFinderDocumentId`): restore and add-to-project refuse such an
+ * id, so the browser shows the hit but does not let the user select it. Other
+ * hits carry no `selectable` member.
+ *
  * `inProject` is the search's to add.
  *
  * @param {Object} hit - One entry of `iFinderService.search(...).results`.
@@ -783,6 +789,11 @@ export function toHitView(hit) {
     source: firstDisplayText(MAX_HIT_LABEL_LENGTH, hit.sourceName),
     path: pathOf(hit),
     deepLink: httpLinkOf(hit.deepLink, hit.accessInfo?.deepLink, hit.url),
-    snippets: teasersToSegments(hit.teasers)
+    snippets: teasersToSegments(hit.teasers),
+    // An id outside the one document id rule (a space, a parenthesis, …, as
+    // the Indexing API or Confluence Data Center can produce) cannot be
+    // restored or added to a project: the browser must not offer the hit for
+    // selection. Every other hit carries no such member.
+    ...(isIFinderDocumentId(documentId) ? {} : { selectable: false })
   };
 }

@@ -645,10 +645,11 @@ function queryPointerOf(body) {
  *                   items:
  *                     type: object
  *                     required: [documentId, title, fileType, creators, path, snippets]
+ *                     description: '`title`, `fileName`, `creators`, `source` and the `path` levels are plain text without invisible characters (control, format and bidirectional characters); `title` and `fileName` have at most 1,000 characters, the others at most 500 each'
  *                     properties:
  *                       documentId: { type: string }
- *                       title: { type: string }
- *                       fileName: { type: string, nullable: true }
+ *                       title: { type: string, maxLength: 1000 }
+ *                       fileName: { type: string, nullable: true, maxLength: 1000 }
  *                       mediaType: { type: string, nullable: true }
  *                       fileType:
  *                         type: string
@@ -673,6 +674,10 @@ function queryPointerOf(body) {
  *                             properties:
  *                               text: { type: string }
  *                               match: { type: boolean }
+ *                       selectable:
+ *                         type: boolean
+ *                         enum: [false]
+ *                         description: Present (and `false`) only on a hit whose `documentId` cannot be restored or added to a project (it holds whitespace, a quote, a backslash, a parenthesis, `|` or a control character, or is longer than 1024 characters); the browser shows it but does not offer it for selection
  *                       inProject:
  *                         type: object
  *                         properties:

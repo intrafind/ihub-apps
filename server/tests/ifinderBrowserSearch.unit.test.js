@@ -210,6 +210,28 @@ describe('toHitView', () => {
   );
 });
 
+describe('selectable: false for a document id restore and add refuse', () => {
+  test.each([
+    ['a space', 'confluence:Space Page 12'],
+    ['a parenthesis', 'indexing-api:report(2025)'],
+    ['a quote', 'a"b'],
+    ['1025 characters', 'x'.repeat(1025)]
+  ])(
+    'Given a hit whose id holds %s, then it carries selectable: false and is still shown',
+    (_label, id) => {
+      const view = toHitView({ id, title: 'Bericht' });
+      expect(view).toMatchObject({ documentId: id, title: 'Bericht', selectable: false });
+    }
+  );
+
+  test.each([['sharepoint:8798f082'], ['fs:a/b+c=d'], ['onedrive-d4HF8X5AZOWTbeGW']])(
+    'Given a hit whose id follows the rule (%s), then it carries no selectable member',
+    id => {
+      expect(toHitView({ id, title: 'Bericht' })).not.toHaveProperty('selectable');
+    }
+  );
+});
+
 describe('displayTextOf and the display members of toHitView', () => {
   test.each([
     ['a right-to-left override', 'Rechnung\u202Efdp.exe', 'Rechnungfdp.exe'],
