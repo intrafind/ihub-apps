@@ -3222,7 +3222,8 @@
         "proxy": "Outbound Proxy",
         "encryption": "Value Encryption",
         "rateLimits": "Rate Limits",
-        "toolApproval": "Tool approval"
+        "toolApproval": "Tool approval",
+        "answerLinks": "Links in answers"
       },
       "rateLimits": {
         "title": "Rate limits",
@@ -10104,6 +10105,22 @@
     },
     "restoreDeleted": {
       "action": "Restore from History"
+    },
+    "answerLinks": {
+      "title": "Links in answers",
+      "description": "A web page or document the assistant reads can ask it to add a link to an answer. Such a link can lead to a fake website or send data from the chat. Links to a source of the chat and to pages of $t(product.nameShort) always open. Choose what happens with every other link. Exported chats and emails always show these links as text.",
+      "legend": "Links that do not lead to a source",
+      "mode": {
+        "confirm": "Ask before opening (recommended)",
+        "confirmHelp": "The link is marked. A click shows the website and the full address, and the user decides whether to open it.",
+        "text": "Show as text",
+        "textHelp": "The link is shown as its text and its address. Users copy the address to open it.",
+        "allow": "Open without asking (not recommended)",
+        "allowHelp": "Every link opens with one click, as before. A link a web page asked for looks like any other link."
+      },
+      "saved": "Link settings saved.",
+      "saveError": "The link settings could not be saved.",
+      "resource": "link settings"
     }
   },
   "cloudStorage": {

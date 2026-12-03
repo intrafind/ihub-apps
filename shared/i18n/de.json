@@ -3748,7 +3748,8 @@
         "proxy": "Ausgehender Proxy",
         "encryption": "Wert-Verschlüsselung",
         "rateLimits": "Ratenbegrenzung",
-        "toolApproval": "Tool-Freigabe"
+        "toolApproval": "Tool-Freigabe",
+        "answerLinks": "Links in Antworten"
       },
       "rateLimits": {
         "title": "Ratenbegrenzung",
@@ -10630,6 +10631,22 @@
     },
     "restoreDeleted": {
       "action": "Aus dem Verlauf wiederherstellen"
+    },
+    "answerLinks": {
+      "title": "Links in Antworten",
+      "description": "Eine Webseite oder ein Dokument, das der Assistent liest, kann ihn auffordern, einen Link in eine Antwort zu schreiben. Ein solcher Link kann zu einer gefälschten Website führen oder Daten aus dem Chat senden. Links zu einer Quelle des Chats und zu Seiten von $t(product.nameShort) öffnen sich immer. Wählen Sie, was mit allen anderen Links geschieht. Exportierte Chats und E-Mails zeigen diese Links immer als Text.",
+      "legend": "Links, die nicht zu einer Quelle führen",
+      "mode": {
+        "confirm": "Vor dem Öffnen fragen (empfohlen)",
+        "confirmHelp": "Der Link wird markiert. Ein Klick zeigt die Website und die vollständige Adresse, und die Person entscheidet, ob sie ihn öffnet.",
+        "text": "Als Text anzeigen",
+        "textHelp": "Der Link wird als Text mit seiner Adresse angezeigt. Zum Öffnen kopiert man die Adresse.",
+        "allow": "Ohne Nachfrage öffnen (nicht empfohlen)",
+        "allowHelp": "Jeder Link öffnet sich mit einem Klick, wie bisher. Ein Link, den eine Webseite verlangt hat, sieht aus wie jeder andere Link."
+      },
+      "saved": "Link-Einstellungen gespeichert.",
+      "saveError": "Die Link-Einstellungen konnten nicht gespeichert werden.",
+      "resource": "Link-Einstellungen"
     }
   },
   "cloudStorage": {
