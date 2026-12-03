@@ -27,6 +27,7 @@ import {
 } from '../../services/integrations/scopes/index.js';
 import { isValidId, sanitizeLanguageCode } from '../../utils/pathSecurity.js';
 import { findByIdCaseInsensitive, hasIdCaseInsensitive } from '../../utils/resourceLookup.js';
+import { requestSignal } from '../../utils/requestSignal.js';
 
 const router = express.Router();
 
@@ -92,15 +93,6 @@ async function describe(provider, { req, app, model, language, signal }) {
     source: listing.source,
     ...(listing.hint ? { hint: listing.hint } : {})
   };
-}
-
-/** An AbortSignal that fires when the client goes away before the answer. */
-function requestSignal(res) {
-  const controller = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) controller.abort();
-  });
-  return controller.signal;
 }
 
 /**

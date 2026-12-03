@@ -228,24 +228,36 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     }
   );
 
-  test.each([
-    ['finds nothing', 'empty', 'SOURCE_GONE'],
-    ['is answered with 500', 500, null]
-  ])('a saved search that %s, read for a chat', async (_label, mode, code) => {
+  test('a saved search that finds nothing, read for a chat, reads as an empty text (no matches now)', async () => {
     const { project, item } = await projectWithSavedSearch();
-    searchMode = mode;
-    let thrown;
-    try {
-      await getItemText(project, item, { user: ADA, chatId: 'chat-privacy', language: 'en' });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(Error);
-    if (code) expect(thrown.code).toBe(code);
-    expect(sentinelsIn({ message: thrown.message, code: thrown.code })).toEqual([]);
-    expect(records.some(entry => entry.level === 'warn')).toBe(true);
+    searchMode = 'empty';
+    const read = await getItemText(project, item, {
+      user: ADA,
+      chatId: 'chat-privacy',
+      language: 'en'
+    });
+    expect(read.text).toBe('');
     expect(leaks()).toEqual([]);
   });
+
+  test.each([['is answered with 500', 500, 'SOURCE_FAILED']])(
+    'a saved search that %s, read for a chat',
+    async (_label, mode, code) => {
+      const { project, item } = await projectWithSavedSearch();
+      searchMode = mode;
+      let thrown;
+      try {
+        await getItemText(project, item, { user: ADA, chatId: 'chat-privacy', language: 'en' });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown.code).toBe(code);
+      expect(sentinelsIn({ message: thrown.message, code: thrown.code })).toEqual([]);
+      expect(records.some(entry => entry.level === 'warn')).toBe(true);
+      expect(leaks()).toEqual([]);
+    }
+  );
 
   test('a saved search added to a project is audited by its kind, not by its terms', async () => {
     const created = await h.drive(route.create, {

@@ -13,6 +13,7 @@ import authDebugService from '../../utils/authDebugService.js';
 import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
+import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -49,18 +50,56 @@ export function looksLikeDocumentId(value) {
 
 /**
  * The error an iFinder HTTP call that answered with a non-2xx status is
- * thrown as. The message names the operation and the status only: iFinder's
- * response body can echo the search terms (a query syntax error quotes the
- * query), so it is never put into a message, a log line or an answer.
+ * thrown as: an {@link IFinderError} of kind `http` with the status and
+ * iFinder's `Retry-After`. The message names the call and the status only:
+ * iFinder's response body can echo the search terms (a query syntax error
+ * quotes the query), so it is never put into a message, a log line or an
+ * answer.
  *
- * @param {string} operation - What failed, for the message (`iFinder search`).
- * @param {number} status - The HTTP status iFinder answered with.
- * @returns {Error} with `status` set
+ * @param {string} label - What failed, for the message (`iFinder search`).
+ * @param {Object} response - The fetch response.
+ * @param {string} operation - The operation (`search`, `content`, …).
+ * @returns {IFinderError}
  */
-function upstreamError(operation, status) {
-  const error = new Error(`${operation} failed with status ${status}`);
-  error.status = status;
-  return error;
+function upstreamError(label, response, operation) {
+  return fromResponse(operation, response, label);
+}
+
+/**
+ * One request to iFinder through the throttler (and so through `httpFetch`,
+ * the proxy and the SSL whitelist). A request that gets no answer is thrown as
+ * an {@link IFinderError} (`timeout`, `aborted`, `network`, `tls`).
+ *
+ * @param {string} operation - The operation, for the error.
+ * @param {string} bucket - The throttle bucket.
+ * @param {string} url
+ * @param {Object} options - fetch options; `signal` is the caller's.
+ * @returns {Promise<Object>} the response
+ */
+async function fetchIFinder(operation, bucket, url, options) {
+  try {
+    return await throttledFetch(bucket, url, options);
+  } catch (error) {
+    throw fromFailure(operation, error, options?.signal);
+  }
+}
+
+/**
+ * The JSON body of a 2xx answer. A body that cannot be read is an
+ * {@link IFinderError} of kind `shape`; a body cut off by the deadline or the
+ * caller is `timeout` or `aborted`.
+ *
+ * @param {string} operation
+ * @param {Object} response
+ * @param {AbortSignal} [signal] - The caller's signal.
+ * @returns {Promise<unknown>}
+ */
+async function readJson(operation, response, signal) {
+  try {
+    return await response.json();
+  } catch (error) {
+    throw fromFailure(operation, error, signal);
+  }
 }
 
 /**
@@ -89,8 +128,23 @@ function errorFacts(error) {
   return {
     ...(Number.isInteger(error?.status) ? { status: error.status } : {}),
     ...(typeof error?.code === 'string' ? { code: error.code } : {}),
+    ...(typeof error?.kind === 'string' ? { kind: error.kind } : {}),
     errorType: typeof error?.name === 'string' ? error.name : 'Error'
   };
+}
+
+/**
+ * Log a failed iFinder call by its facts ({@link errorFacts}). A caller that
+ * went away is not a failure: it is logged at debug, never as an error
+ * (plan 4.4, "Client went away").
+ *
+ * @param {string} message
+ * @param {string} operation
+ * @param {unknown} error
+ */
+function logFailure(message, operation, error) {
+  const level = error instanceof IFinderError && error.kind === 'aborted' ? 'debug' : 'error';
+  logger[level](message, { component: 'IFinderService', operation, ...errorFacts(error) });
 }
 
 /**
@@ -263,7 +317,8 @@ class IFinderService {
     sort,
     filter,
     queryLogging = true,
-    signal
+    signal,
+    progress = true
   }) {
     if (!query) {
       throw new Error('Query parameter is required');
@@ -282,11 +337,14 @@ class IFinderService {
       profileId
     });
 
-    // Track the action
-    emitToolProgress(chatId, {
-      phase: 'ifinder_search',
-      data: { searchProfile: profileId }
-    });
+    // Track the action. An interactive call (the project picker) has no run
+    // to report to: `progress: false` emits nothing (control C9).
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_search',
+        data: { searchProfile: profileId }
+      });
+    }
 
     try {
       // Generate JWT token for the user
@@ -355,7 +413,7 @@ class IFinderService {
         filterCount: requestBody.filters?.length || 0
       });
       // Make API request — POST with JSON body so we can apply filters.
-      const response = await throttledFetch('iFinderSearch', searchUrl, {
+      const response = await fetchIFinder('search', 'iFinderSearch', searchUrl, {
         method: 'POST',
         headers: {
           Authorization: authHeader,
@@ -374,10 +432,10 @@ class IFinderService {
           profileId,
           status: response.status
         });
-        throw upstreamError('iFinder search', response.status);
+        throw upstreamError('iFinder search', response, 'search');
       }
 
-      const data = await response.json();
+      const data = await readJson('search', response, signal);
 
       // Diagnostic logging for metadata queries (_id: lookups)
       if (query.startsWith('_id:') && data.results?.length > 0) {
@@ -523,7 +581,7 @@ class IFinderService {
       });
       return results;
     } catch (error) {
-      logger.error('Search error', { component: 'IFinderService', error });
+      logFailure('Search error', 'search', error);
       this._handleError(error);
     }
   }
@@ -533,7 +591,15 @@ class IFinderService {
    * @param {Object} params - Content fetch parameters
    * @returns {Object} Document content and metadata
    */
-  async getContent({ documentId, chatId, user, searchProfile, maxLength = 50000, signal }) {
+  async getContent({
+    documentId,
+    chatId,
+    user,
+    searchProfile,
+    maxLength = 50000,
+    signal,
+    progress = true
+  }) {
     if (!documentId) {
       throw new Error('Document ID parameter is required');
     }
@@ -545,11 +611,14 @@ class IFinderService {
     const config = this.getConfig();
     const profileId = searchProfile || config.defaultSearchProfile;
 
-    // Track the action
-    emitToolProgress(chatId, {
-      phase: 'ifinder_content',
-      data: { documentId, searchProfile: profileId }
-    });
+    // Track the action. Not the document id: a progress event goes to every
+    // listener of the run's bus, and the id names a document of this user's.
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_content',
+        data: { searchProfile: profileId }
+      });
+    }
 
     try {
       // Generate JWT token for the user
@@ -570,7 +639,7 @@ class IFinderService {
       });
 
       // Make API request
-      const response = await throttledFetch('iFinderContent', documentUrl, {
+      const response = await fetchIFinder('content', 'iFinderContent', documentUrl, {
         method: 'GET',
         headers: {
           Authorization: authHeader,
@@ -582,17 +651,21 @@ class IFinderService {
 
       if (!response.ok) {
         await discardBody(response);
+        // The messages below go to the model of the user who asked for this
+        // document (the tool result); the status, kind and Retry-After travel
+        // with them so nobody has to read the text.
+        const typed = upstreamError('iFinder content fetch', response, 'content');
         if (response.status === 404) {
-          throw new Error(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`);
+          typed.message = `Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`;
+        } else if (response.status === 403) {
+          typed.message = `Access denied to document content: ${documentId}`;
+        } else if (response.status === 413) {
+          typed.message = 'Document content too large. Try reducing maxLength.';
         }
-        if (response.status === 403)
-          throw new Error(`Access denied to document content: ${documentId}`);
-        if (response.status === 413)
-          throw new Error(`Document content too large. Try reducing maxLength.`);
-        throw upstreamError('iFinder content fetch', response.status);
+        throw typed;
       }
 
-      const data = await response.json();
+      const data = await readJson('content', response, signal);
       const doc = data.document || {};
       const apiMetadata = data.metadata || {};
       const content = doc.content || '';
@@ -658,11 +731,7 @@ class IFinderService {
     } catch (error) {
       // Not the error itself: a "not found" or "access denied" message names
       // the document. Its status, code and kind are enough to tell what failed.
-      logger.error('Content fetch error', {
-        component: 'IFinderService',
-        operation: 'content',
-        ...errorFacts(error)
-      });
+      logFailure('Content fetch error', 'content', error);
       this._handleError(error);
     }
   }
@@ -677,7 +746,9 @@ class IFinderService {
     chatId,
     user,
     searchProfile,
-    returnFields = DEFAULT_METADATA_FIELDS
+    returnFields = DEFAULT_METADATA_FIELDS,
+    signal,
+    progress = true
   }) {
     if (!documentId) {
       throw new Error('Document ID parameter is required');
@@ -708,7 +779,9 @@ class IFinderService {
       user,
       maxResults: 1,
       searchProfile,
-      returnFields: projectedFields
+      returnFields: projectedFields,
+      signal,
+      progress
     });
 
     // The single hit, if it is the requested document. A hit whose id differs
@@ -719,7 +792,13 @@ class IFinderService {
     const isOtherDocument =
       (typeof hitId === 'string' || typeof hitId === 'number') && String(hitId) !== documentId;
     if (!result || isOtherDocument) {
-      throw new Error(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`);
+      // A 404 by its facts, so a reader classifies it as "gone" without
+      // reading the message (which goes to the model of the user who asked).
+      throw new IFinderError(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`, {
+        kind: 'http',
+        status: 404,
+        operation: 'metadata'
+      });
     }
 
     // Diagnostic logging: which metadata fields survived normalization
@@ -797,7 +876,7 @@ class IFinderService {
     const headers = { Authorization: authHeader, Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-    const response = await throttledFetch(label, url, {
+    const response = await fetchIFinder(label, label, url, {
       method,
       headers,
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -812,10 +891,10 @@ class IFinderService {
         label,
         status: response.status
       });
-      throw upstreamError(label, response.status);
+      throw upstreamError(label, response, label);
     }
 
-    return response.json();
+    return readJson(label, response, signal);
   }
 
   /**
@@ -1406,7 +1485,7 @@ class IFinderService {
       operation: 'document_link'
     });
 
-    const response = await throttledFetch('iFinderDocLink', searchUrl, {
+    const response = await fetchIFinder('document_link', 'iFinderDocLink', searchUrl, {
       method: 'GET',
       headers: { Authorization: authHeader, Accept: 'application/json' },
       timeout: config.timeout
@@ -1414,10 +1493,10 @@ class IFinderService {
 
     if (!response.ok) {
       await discardBody(response);
-      throw upstreamError('iFinder document link search', response.status);
+      throw upstreamError('iFinder document link search', response, 'document_link');
     }
 
-    const data = await response.json();
+    const data = await readJson('document_link', response);
 
     // The internal search API may return results under various keys — log for debugging
     logger.debug('Document link search response keys', {
@@ -1427,7 +1506,11 @@ class IFinderService {
 
     const result = data.documents?.[0] || data.results?.[0] || data[0];
     if (!result || !hitIsDocument(result, documentId)) {
-      throw new Error(`Document not found: ${documentId}`);
+      throw new IFinderError(`Document not found: ${documentId}`, {
+        kind: 'http',
+        status: 404,
+        operation: 'document_link'
+      });
     }
 
     const links = result.links || result.document?.links || [];
@@ -1450,10 +1533,19 @@ class IFinderService {
   }
 
   /**
-   * Handle errors consistently across all methods
+   * Handle errors consistently across all methods.
+   *
+   * An {@link IFinderError} (thrown at the HTTP edge) is rethrown unchanged:
+   * its `status`, `kind` and `Retry-After` are what every caller classifies
+   * by (plan 4.4). Anything else (the token exchange, a programming error) is
+   * wrapped into a message of ours that keeps the original as `cause` and
+   * carries its `status` and `code` on.
+   *
    * @param {Error} error - The error to handle
+   * @throws {Error} always
    */
   _handleError(error) {
+    if (error instanceof IFinderError) throw error;
     const message = String(error?.message || '');
     let rethrown;
     if (message.includes('JWT') || message.includes('authentication')) {
@@ -1466,6 +1558,10 @@ class IFinderService {
     // The HTTP status iFinder answered with stays on the error, so a caller
     // tells a refusal (4xx) from an iFinder failure (5xx) by status, not by text.
     if (Number.isInteger(error?.status)) rethrown.status = error.status;
+    // The token provider's code (`ifinder_reauthorization_required`, …) says
+    // what the user has to do; the original stays as the cause for the log.
+    if (typeof error?.code === 'string') rethrown.code = error.code;
+    if (error instanceof Error) rethrown.cause = error;
     throw rethrown;
   }
 }

@@ -31,16 +31,25 @@ import { PROJECT_ITEM_KIND, loadLinkedItem } from '../projects/projectItemLinks.
 import { projectSettings } from '../projects/projectSettings.js';
 import { itemTextCacheBytes } from '../../utils/cacheBudgets.js';
 import { mayUseIFinder } from '../integrations/ifinderGrant.js';
+import { knowledgeCodeOf, unreadableReasonOf } from '../integrations/ifinder/IFinderError.js';
+import { recordProjectItemUnreadable } from '../../telemetry/metrics.js';
 
 const COMPONENT = 'ItemTextService';
 
 /** What a reader whose groups do not grant iFinder is told about an iFinder item. */
 const UNREADABLE_IFINDER_MESSAGE = 'You may not read iFinder documents';
 
-/** What a failed read of an iFinder item is told as, by code. */
+/**
+ * What a failed read of an iFinder item is told as, by code. Ours, never the
+ * handler's message (which can name the search), and never the item's name.
+ */
 const IFINDER_READ_MESSAGES = Object.freeze({
   SOURCE_GONE: 'The iFinder document or search could not be read; it may be gone',
-  SOURCE_FORBIDDEN: 'iFinder refused to read the document or search for this user'
+  SOURCE_FORBIDDEN: 'iFinder refused to read the document or search for this user',
+  INTEGRATION_SCOPE_NOT_ALLOWED:
+    'The iFinder search profile of this item is not available to this user',
+  SOURCE_TIMEOUT: 'iFinder did not answer in time',
+  SOURCE_FAILED: 'iFinder could not be read right now'
 });
 
 /**
@@ -283,8 +292,11 @@ function assertPageReadable(pageId, user, where) {
  *   `failed` lists the documents an iFinder search found but could not fetch: they are
  *   missing from the text.
  * @throws {KnowledgeError} `ITEM_NOT_READY`, `TEXT_UNAVAILABLE`, `SOURCE_FORBIDDEN`,
- *   `SOURCE_GONE`, `KIND_UNKNOWN`. A `SOURCE_FORBIDDEN` for a reader whose groups do
- *   not grant iFinder carries `unnamed: true`: the item is listed without its name.
+ *   `SOURCE_GONE`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `SOURCE_TIMEOUT`, `SOURCE_FAILED`,
+ *   `KIND_UNKNOWN`. A `SOURCE_FORBIDDEN` for a reader whose groups do not grant iFinder
+ *   carries `unnamed: true`: the item is listed without its name. A saved search that
+ *   finds nothing now is not an error: its text is empty. Every refused or failed read
+ *   of a link item is counted in `ihub.projects.items.unreadable`.
  */
 export async function getItemText(project, item, ctx = {}) {
   const where = { projectId: project?.id, itemId: item?.id };
@@ -317,6 +329,7 @@ export async function getItemText(project, item, ctx = {}) {
   if (!call) throw new KnowledgeError('KIND_UNKNOWN', `Unknown item kind ${item.kind}`, where);
   if (call.type === 'page') assertPageReadable(call.config.pageId, ctx.user, where);
   if (call.type === 'ifinder' && !ctx.user) {
+    recordProjectItemUnreadable(item.kind, 'forbidden');
     throw new KnowledgeError('SOURCE_FORBIDDEN', 'iFinder items need a signed-in reader', where);
   }
   // The reader's groups must grant iFinder (the O5 default: reading needs the
@@ -326,6 +339,9 @@ export async function getItemText(project, item, ctx = {}) {
   // a shared project is read many times a turn (`mayUseIFinder`, not
   // `checkIFinderGrant`).
   if (call.type === 'ifinder' && !mayUseIFinder(ctx.user)) {
+    // Not a security event, but counted: an operator sees how many reads the
+    // grant refuses (`ihub.projects.items.unreadable{reason=not_granted}`).
+    recordProjectItemUnreadable(item.kind, 'not_granted');
     const refused = new KnowledgeError('SOURCE_FORBIDDEN', UNREADABLE_IFINDER_MESSAGE, where);
     // The item's name is the adder's (a saved search is named after its terms
     // by default): whoever lists what could not be read leaves it out.
@@ -344,11 +360,13 @@ export async function getItemText(project, item, ctx = {}) {
     return { text, cached: false, ...completenessOf(result?.metadata) };
   } catch (error) {
     const message = String(error?.message || 'fetch failed');
-    const code = /not found|404|gone/i.test(message)
-      ? 'SOURCE_GONE'
-      : /denied|forbidden|401|403/i.test(message)
-        ? 'SOURCE_FORBIDDEN'
-        : 'SOURCE_GONE';
+    // By the facts the handler carries on (`status`, `kind`, `code`), never
+    // by the message: a document titled "Forbidden" is not a refusal (C8).
+    // 401/403 → SOURCE_FORBIDDEN, 404 → SOURCE_GONE, a profile the reader may
+    // not use → INTEGRATION_SCOPE_NOT_ALLOWED, a deadline → SOURCE_TIMEOUT,
+    // anything else → SOURCE_FAILED.
+    const code = knowledgeCodeOf(error);
+    recordProjectItemUnreadable(item.kind, unreadableReasonOf(code));
     // The handler's message can name what was searched for (an iFinder
     // search's terms); the log line carries the outcome only.
     logger.warn('Could not fetch a link item', {
