@@ -458,6 +458,18 @@ describe.each([
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 
+  test('a turn without a claim (a chat id the claims cannot key) names its run at once', async () => {
+    const chatId = `${newChat()}__b`;
+    const res = await send(chatId, 'hello');
+    expect(res.status).toBe(202);
+    const { runId } = JSON.parse(res.text);
+    expect(runId).toMatch(/^chat-[0-9a-f-]{36}$/);
+    expect(res.headers.location).toBe(`/api/runs/${runId}`);
+    await waitFor(() => turn.calls.length === 1, 'the turn');
+    expect(turn.calls[0].runId).toBe(runId);
+    expect(await claimsOf(chatId)).toEqual([]);
+  });
+
   test('a guest gets its turn, and no stored job', async () => {
     const guest = {
       id: 'anonymous',

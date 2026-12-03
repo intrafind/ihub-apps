@@ -398,11 +398,14 @@ async function chatExists(chatId) {
   }
 }
 
-/** Prepare a turn that takes no run claim, and run it in memory (`runInMemory`). */
+/**
+ * Prepare a turn that takes no run claim, and run it in memory (`runInMemory`).
+ * Its run id is minted here, so the caller can name the run at once.
+ */
 async function startUnclaimed(request, ctx, prepareHost) {
   const prepared = await prepareTurn(request, prepareHost);
   if (prepared.refusal || prepared.answer) return prepared;
-  return runInMemory(prepared.turn, { ...ctx, runId: null, endClaim: null });
+  return runInMemory(prepared.turn, { ...ctx, runId: newRunId('chat'), endClaim: null });
 }
 
 /**
