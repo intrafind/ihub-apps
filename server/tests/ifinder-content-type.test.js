@@ -313,6 +313,23 @@ describe('Given any connected system sends a type that is not on the passive all
     }
   });
 
+  it('Given `text/plain;charset=gbk, text/plain` with `inline`, when it is served, then it stays inline as plain text in `gbk`; the same list of HTML stays an attachment', () => {
+    const text = served({
+      contentType: 'text/plain;charset=gbk, text/plain',
+      contentDisposition: 'inline'
+    });
+    assert.equal(text['content-type'], 'text/plain;charset=gbk');
+    assert.equal(text['content-disposition'], 'inline');
+    assert.equal(text['content-security-policy'], undefined);
+    const html = served({
+      contentType: 'text/html;charset=gbk, text/html',
+      contentDisposition: 'inline'
+    });
+    assert.equal(html['content-type'], 'text/html');
+    assert.equal(html['content-disposition'], 'attachment');
+    assert.match(html['content-security-policy'], /\bsandbox\b/);
+  });
+
   it('`text/plain, text/html` with `inline` is an attachment with the sandbox, served as HTML', () => {
     const headers = served({ contentType: 'text/plain, text/html', contentDisposition: 'inline' });
     assert.equal(headers['content-type'], 'text/html');
