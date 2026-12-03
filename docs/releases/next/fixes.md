@@ -224,3 +224,17 @@ Under a one- or two-word answer, such as "OK", the badge saying what the answer 
 down to its sparkle icon, and the name of the model and the other sources could not be seen. The
 answer's bubble now leaves room for the badge, however short the answer; in a narrow pane such as
 the Outlook add-in, the badge still shortens to "AI" as before.
+
+## Admin: Creating Users Works When iHub Runs over Plain HTTP
+
+On an installation opened over plain HTTP by host name (such as `http://intranet-host:3000`, not
+`localhost`), **Admin → Users → Add User** stopped with an error page instead of showing the form:
+
+> TypeError: crypto.randomUUID is not a function
+
+Browsers offer that function only over HTTPS or on `localhost`. The form now opens, and the server
+assigns the new user's ID when the user is saved.
+
+- The same error also hit the browser extension, Nextcloud embed, Office integration and Copilot
+  agent settings when they loaded or when a starter prompt was added. Those pages now work over
+  plain HTTP too.
