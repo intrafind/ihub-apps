@@ -608,7 +608,8 @@ Two general rules keep ids out of the log as well:
 
 - The error middleware names a failed request by its route pattern
   (`/api/integrations/:integration/files/:id/content`), not by its path, so a document id or a
-  project id in the path is not logged. A request that matched no route is named by its path.
+  project id in the path is not logged. A request that matched no route, such as a write to an
+  iFinder project that is refused before any route is reached, is named `<unmatched>`.
 - With authentication debugging on (`auth.debug`), names, user names and e-mail addresses are
   written as `[REDACTED]` and the query string of a logged URL is left out. Only
   `auth.debug.includeRawData`, meant for a short troubleshooting session, writes them as they are.
