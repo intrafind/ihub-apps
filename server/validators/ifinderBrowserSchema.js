@@ -77,9 +77,10 @@ export const MAX_FILTERS_JSON_BYTES = 8192;
  * stays `VALIDATION_FAILED`. Any other refusal of the schema carries Zod's own
  * issue code (`invalid_type`, `too_big`, `unrecognized_keys`, `custom`, …),
  * as every other route's validation error does (`utils/errorResponse.js`,
- * `classifyZod`). The client knows all five codes below, `UNKNOWN_FACET`,
- * `FACET_NOT_TREE`, `FACET_KIND_MISMATCH`, `UNSUPPORTED_CHARACTERS` and
- * `INVALID_SORT`, plus `QUERY_SYNTAX` (`VALIDATION_ITEM_CODES` of the S6a
+ * `classifyZod`). The client knows all six codes below, `UNKNOWN_FACET`,
+ * `FACET_NOT_TREE`, `FACET_KIND_MISMATCH`, `UNSUPPORTED_CHARACTERS`,
+ * `INVALID_SORT` and `NOT_WITH_DOCUMENT_IDS` (the selection restore, S3b
+ * follow-up), plus `QUERY_SYNTAX` (`VALIDATION_ITEM_CODES` of the S6a
  * contract).
  */
 export const IFINDER_FILTER_ISSUE_CODES = Object.freeze({
@@ -92,7 +93,12 @@ export const IFINDER_FILTER_ISSUE_CODES = Object.freeze({
   /** A value or folder level with a character no literal phrase may carry. */
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS',
   /** A sort order the browser does not offer. */
-  INVALID_SORT: 'INVALID_SORT'
+  INVALID_SORT: 'INVALID_SORT',
+  /**
+   * A member a restore does not take: `q` with text, `filters`, `sort` or a
+   * `cursor` next to `documentIds` (a restore is a lookup, not a search).
+   */
+  NOT_WITH_DOCUMENT_IDS: 'NOT_WITH_DOCUMENT_IDS'
 });
 
 /**
@@ -164,6 +170,22 @@ const valueSchema = z
     error: 'A filter value may not hold characters that cannot be searched for',
     params: { code: IFINDER_FILTER_ISSUE_CODES.UNSUPPORTED_CHARACTERS }
   });
+
+/**
+ * Whether a facet value can be sent back as a filter value: what a value
+ * filter takes (1 to 500 characters, no character {@link hasUnsupportedCharacters}
+ * refuses). E3 offers no facet value it would refuse when the user picks it.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ *
+ * @example
+ * isIFinderFilterValue('Rahmenvertrag'); // true
+ * isIFinderFilterValue('Ada\u200BLovelace'); // false (a zero-width space)
+ */
+export function isIFinderFilterValue(value) {
+  return valueSchema.safeParse(value).success;
+}
 
 /** One folder level of a folder filter. */
 const levelSchema = z
@@ -329,6 +351,95 @@ const PROJECT_ID = /^[a-zA-Z0-9._-]+$/;
 /** A language tag such as `de`, `en-GB`. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
+/** Most document ids one restore names: the cap of the stored selection, which is the batch cap. */
+export const IFINDER_MAX_RESTORE_IDS = 200;
+
+/** The message of an id that a restore names twice; it does not repeat the id. */
+const DUPLICATE_RESTORE_ID_MESSAGE = 'This document id is listed more than once';
+
+/** The message of a member a restore does not take; it names no value. */
+export const NOT_WITH_DOCUMENT_IDS_MESSAGE =
+  'A restore of selected documents takes no search terms, filters, sort order or cursor';
+
+/**
+ * The `documentIds` of E3 (plan 4.2, backend.md E3, security C35): the ids of
+ * a stored selection to look up again as the caller. 1 to
+ * {@link IFINDER_MAX_RESTORE_IDS} ids, each by the one document id rule
+ * ({@link ifinderDocumentIdSchema}, as stored refs and E5 use it), none twice.
+ * A bad or repeated id is reported at its own index (`/documentIds/3`), every
+ * one at once; too many or none at `/documentIds`.
+ */
+export const ifinderRestoreIdsSchema = z
+  .array(ifinderDocumentIdSchema)
+  .min(1)
+  .max(IFINDER_MAX_RESTORE_IDS)
+  .superRefine((ids, context) => {
+    const seen = new Set();
+    ids.forEach((id, index) => {
+      if (seen.has(id)) {
+        context.addIssue({ code: 'custom', path: [index], message: DUPLICATE_RESTORE_ID_MESSAGE });
+      }
+      seen.add(id);
+    });
+  });
+
+/**
+ * The members of an E3 body that a restore (`documentIds`) does not take:
+ * a restore is a lookup of known documents, not a search, so a `q` with text,
+ * `filters`, `sort` or a `cursor` beside it is refused rather than silently
+ * dropped. Their harmless empty forms pass: `q` empty or blank (the S6a
+ * client always sends `q`, `''` for none), `filters` `[]` or `null`, `cursor`
+ * `null`. `limit` and `facets` pass too and are ignored (a restore answers
+ * every id it finds, without facets). Values of the wrong type are left to
+ * {@link ifinderSearchBodySchema}, which reports them anyway.
+ *
+ * @param {unknown} body - The raw request body.
+ * @returns {Array<{path: string[], code: string, message: string}>} One issue
+ *   per offending member, empty when the body is no restore or has none.
+ *
+ * @example
+ * restoreConflicts({ documentIds: ['d1'], q: '', facets: false }); // []
+ * restoreConflicts({ documentIds: ['d1'], q: 'x', cursor: 'eyJ…' });
+ * // → issues at ['q'] and ['cursor'], code NOT_WITH_DOCUMENT_IDS
+ */
+export function restoreConflicts(body) {
+  if (!isRestoreBody(body)) return [];
+  const offending = [];
+  if (typeof body.q === 'string' && body.q.trim() !== '') offending.push('q');
+  const filters = body.filters;
+  if (
+    filters !== undefined &&
+    filters !== null &&
+    !(Array.isArray(filters) && filters.length === 0)
+  ) {
+    offending.push('filters');
+  }
+  if (body.sort !== undefined) offending.push('sort');
+  if (body.cursor !== undefined && body.cursor !== null) offending.push('cursor');
+  return offending.map(member => ({
+    path: [member],
+    code: IFINDER_FILTER_ISSUE_CODES.NOT_WITH_DOCUMENT_IDS,
+    message: NOT_WITH_DOCUMENT_IDS_MESSAGE
+  }));
+}
+
+/**
+ * Whether an E3 body asks for a restore: it carries a `documentIds` member,
+ * valid or not.
+ *
+ * @param {unknown} body
+ * @returns {boolean}
+ */
+export function isRestoreBody(body) {
+  return (
+    Boolean(body) &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    Object.hasOwn(body, 'documentIds') &&
+    body.documentIds !== undefined
+  );
+}
+
 /**
  * The body of E3 (`POST /api/integrations/ifinder/documents/_search`, plan 4.2),
  * strict: an unknown member is refused without its name in the message.
@@ -345,10 +456,9 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
  * - `cursor`: the opaque `nextCursor` of the previous page (`null` is none);
  * - `facets`: whether page 1 carries facet counts (default `true`; ignored with a cursor);
  * - `projectId`: marks the hits already in that project (`inProject`);
- * - `lang`: the language of the facet labels.
- *
- * `documentIds` (plan 4.2, restoring a stored selection) is not part of the
- * body yet: a request with it is refused as an unknown member.
+ * - `lang`: the language of the facet labels;
+ * - `documentIds`: restores a stored selection ({@link ifinderRestoreIdsSchema});
+ *   which other members it may come with is {@link restoreConflicts}' rule.
  */
 export const ifinderSearchBodySchema = strictObject({
   profileId: ifinderProfileIdSchema.optional(),
@@ -357,7 +467,7 @@ export const ifinderSearchBodySchema = strictObject({
   sort: z
     .unknown()
     .refine(value => value === undefined || ifinderSortSchema.safeParse(value).success, {
-      error: 'Not a sort order of the browser',
+      error: 'Not a sort order of the browser.',
       params: { code: IFINDER_FILTER_ISSUE_CODES.INVALID_SORT }
     })
     .optional(),
@@ -370,5 +480,6 @@ export const ifinderSearchBodySchema = strictObject({
     .max(IFINDER_MAX_PROJECT_ID_LENGTH)
     .regex(PROJECT_ID, 'Not a project id')
     .optional(),
-  lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional()
+  lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional(),
+  documentIds: ifinderRestoreIdsSchema.optional()
 });

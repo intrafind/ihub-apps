@@ -405,6 +405,7 @@ describe('the hook-facing search page', () => {
         path: [],
         deepLink: null,
         snippets: [],
+        selectable: true,
         inProject: { itemId: hit.inProject.itemId }
       });
     }
@@ -448,8 +449,24 @@ describe('the hook-facing search page', () => {
       path: [],
       deepLink: null,
       snippets: [],
+      selectable: true,
       inProject: null
     });
+  });
+
+  test('a hit with selectable: false keeps it; any other value or none reads as selectable', () => {
+    const hit = readFixture('search-page1').items[1];
+    const id = 'indexing-api:Angebot (final).pdf';
+
+    expect(normalizeHit({ ...hit, documentId: id, selectable: false })).toEqual({
+      ...normalizeHit(hit),
+      documentId: id,
+      selectable: false
+    });
+    for (const selectable of [undefined, true, 'false', 0, null]) {
+      expect(normalizeHit({ ...hit, selectable }).selectable).toBe(true);
+    }
+    expect(normalizeHit({ ...hit, access: 'denied', selectable: false }).selectable).toBe(false);
   });
 
   test('snippets stay segments of text: markup is text, malformed segments are dropped', () => {
@@ -718,6 +735,7 @@ describe('problem+json errors (plan 4.4)', () => {
         'FACET_KIND_MISMATCH',
         'UNSUPPORTED_CHARACTERS',
         'INVALID_SORT',
+        'NOT_WITH_DOCUMENT_IDS',
         'QUERY_SYNTAX'
       ])
     );
@@ -771,6 +789,48 @@ describe('the validation item codes plan 4.4 added after S3a', () => {
     expect(browserErrorOf(error).errors).toEqual([
       { pointer: '/sort', code: VALIDATION_ITEM_CODES.INVALID_SORT, message: expect.any(String) }
     ]);
+  });
+});
+
+describe('the validation item code of the restore (S3b)', () => {
+  test('Given the NOT_WITH_DOCUMENT_IDS fixture, when a restore is answered with it, then the API client rejects with VALIDATION_FAILED and the item at the member a restore does not take', async () => {
+    const problem = answerWithProblem('validation-not-with-document-ids');
+
+    const error = await searchIFinderDocuments({ documentIds: ['d1'], q: 'x' }).catch(
+      caught => caught
+    );
+
+    expect(VALIDATION_ITEM_CODES.NOT_WITH_DOCUMENT_IDS).toBe('NOT_WITH_DOCUMENT_IDS');
+    expect(problem.errors.map(item => item.code)).toEqual(['NOT_WITH_DOCUMENT_IDS']);
+    expect(isAbort(error)).toBe(false);
+    expect(browserErrorOf(error)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+    expect(browserErrorOf(error).errors).toEqual([
+      {
+        pointer: '/q',
+        code: VALIDATION_ITEM_CODES.NOT_WITH_DOCUMENT_IDS,
+        message: expect.any(String)
+      }
+    ]);
+  });
+});
+
+describe('INTEGRATION_SCOPE_NOT_ALLOWED on a search (iFinder refused the profile)', () => {
+  test('Given the scope problem on E3, then the hook reads it exactly as on E2: code, 403 and details.available', async () => {
+    const problem = answerWithProblem('integration-scope-not-allowed');
+    const onSearch = await searchIFinderDocuments({ q: 'x', profileId: 'archive' }).catch(
+      caught => caught
+    );
+    answerWithProblem('integration-scope-not-allowed');
+    const onConfig = await fetchIFinderProfileConfig({ profileId: 'archive' }).catch(
+      caught => caught
+    );
+
+    expect(browserErrorOf(onSearch)).toEqual(browserErrorOf(onConfig));
+    expect(browserErrorOf(onSearch)).toMatchObject({
+      code: 'INTEGRATION_SCOPE_NOT_ALLOWED',
+      status: 403,
+      details: { available: problem.details.available }
+    });
   });
 });
 

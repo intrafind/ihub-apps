@@ -127,6 +127,8 @@ export const fetchIFinderProfileConfig = async ({ profileId, lang, signal } = {}
  * An empty `q` browses the profile newest first; the client never sends `*`.
  * With `documentIds` it restores a stored selection: 1–200 ids, never with a
  * `cursor`; anything else rejects (`assertSearchRequest`) and sends nothing.
+ * A restore leaves `q` empty and sends no `filters` or `sort`: the server
+ * refuses them beside `documentIds` (`NOT_WITH_DOCUMENT_IDS`).
  *
  * @param {import('../../features/ifinder-browser/contract').IFinderSearchRequest
  *   & {signal?: AbortSignal}} request - The body members of plan 4.2 plus the signal;

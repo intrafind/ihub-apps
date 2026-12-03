@@ -32,6 +32,7 @@
  * @module services/integrations/ifinder/hitView
  */
 import { stripHiddenCharacters } from '../../../../shared/visibleText.js';
+import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
 
 /**
  * One piece of a snippet: plain text, `match` for the words the search found
@@ -595,9 +596,66 @@ function firstText(...candidates) {
   return null;
 }
 
-/** The strings of a field that are not empty, in order and without repeats. */
-function textsOf(value) {
-  return [...new Set(valuesOf(value).filter(entry => typeof entry === 'string' && entry.trim()))];
+/** Longest `title` and `fileName` of a hit, in characters (code points). */
+export const MAX_HIT_TITLE_LENGTH = 1_000;
+
+/**
+ * Longest creator, source name and folder level of a hit, and longest facet
+ * value label, in characters (code points): the longest filter value or folder
+ * level a request may send back (`ifinderBrowserSchema.js`, 500).
+ */
+export const MAX_HIT_LABEL_LENGTH = 500;
+
+/**
+ * A text from iFinder as the browser shows it, or `null` when nothing visible
+ * is left: the invisible characters of {@link withoutInvisible} gone (control
+ * and format characters, bidirectional overrides such as U+202E, zero-width
+ * characters, variation selectors), lone surrogates gone, whitespace one
+ * space, trimmed, and cut at `maxLength` code points (never half of a pair).
+ * `Rechnung\u202Efdp.exe` becomes `Rechnungfdp.exe`: what it really is, not
+ * `Rechnungexe.pdf`.
+ *
+ * The one display cleaner of E3: the hit's `title`, `fileName`, `creators`,
+ * `source` and `path` levels, and the labels of the facet values.
+ *
+ * @param {unknown} value
+ * @param {number} maxLength
+ * @returns {string|null}
+ *
+ * @example
+ * displayTextOf('Rechnung\u202Efdp.exe', 1000); // 'Rechnungfdp.exe'
+ * displayTextOf('\u200B', 1000);                // null
+ */
+export function displayTextOf(value, maxLength) {
+  if (typeof value !== 'string') return null;
+  const clean = withoutInvisible(value).replace(LONE_SURROGATE, '').trim();
+  if (!clean) return null;
+  if (clean.length <= maxLength) return clean;
+  return Array.from(clean).slice(0, maxLength).join('').trimEnd();
+}
+
+/**
+ * The first value of a field that is visible text once cleaned
+ * ({@link displayTextOf}), or `null`.
+ *
+ * @param {number} maxLength
+ * @param {...unknown} candidates - Fields to try, in order.
+ * @returns {string|null}
+ */
+function firstDisplayText(maxLength, ...candidates) {
+  for (const candidate of candidates) {
+    for (const value of valuesOf(candidate)) {
+      const text = displayTextOf(value, maxLength);
+      if (text !== null) return text;
+    }
+  }
+  return null;
+}
+
+/** The visible texts of a field ({@link displayTextOf}), in order and without repeats. */
+function textsOf(value, maxLength = MAX_HIT_LABEL_LENGTH) {
+  const texts = valuesOf(value).map(entry => displayTextOf(entry, maxLength));
+  return [...new Set(texts.filter(text => text !== null))];
 }
 
 /**
@@ -639,7 +697,12 @@ function isoDateOf(value) {
  * @returns {string[]}
  */
 function pathOf(hit) {
-  const levelsOf = entry => entry.split('\u001F').filter(level => level.trim());
+  // Split before cleaning: U+001F joins the levels, and the cleaner removes it.
+  const levelsOf = entry =>
+    entry
+      .split('\u001F')
+      .map(level => displayTextOf(level, MAX_HIT_LABEL_LENGTH))
+      .filter(level => level !== null);
   const entries = valuesOf(hit.navigationTree).filter(entry => typeof entry === 'string');
   let deepest = [];
   for (const entry of entries) {
@@ -680,8 +743,21 @@ function httpLinkOf(...candidates) {
  * - `fileType` ({@link fileTypeOf});
  * - `sizeBytes` from the file size (not the text length), `modifiedAt` as ISO 8601;
  * - `creators`, `source` (the iFinder source name), `path` (the folder levels);
+ *
+ * `title`, `fileName`, `creators`, `source` and the `path` levels are display
+ * text ({@link displayTextOf}): without invisible characters such as a
+ * right-to-left override, `title` and `fileName` at most
+ * {@link MAX_HIT_TITLE_LENGTH} characters, the others at most
+ * {@link MAX_HIT_LABEL_LENGTH} each. `documentId` is passed on as iFinder sent
+ * it: it is the key a restore and an add send back.
+ *
  * - `deepLink`, an absolute `http(s)` URL (the hit's deep link, else its URL);
  * - `snippets` from the teasers ({@link teasersToSegments}).
+ *
+ * `selectable: false` marks a hit whose `documentId` breaks the one document
+ * id rule (`isIFinderDocumentId`): restore and add-to-project refuse such an
+ * id, so the browser shows the hit but does not let the user select it. Other
+ * hits carry no `selectable` member.
  *
  * `inProject` is the search's to add.
  *
@@ -699,20 +775,25 @@ export function toHitView(hit) {
   if (!hit || typeof hit !== 'object') return null;
   const documentId = firstText(hit.id);
   if (!documentId) return null;
-  const fileName = firstText(hit.filename, hit.file?.name);
+  const fileName = firstDisplayText(MAX_HIT_TITLE_LENGTH, hit.filename, hit.file?.name);
   const mediaType = firstText(hit.mediaType);
   return {
     documentId,
-    title: firstText(hit.title) ?? '',
+    title: firstDisplayText(MAX_HIT_TITLE_LENGTH, hit.title) ?? '',
     fileName,
     mediaType,
     fileType: fileTypeOf(mediaType, fileName),
     sizeBytes: sizeOf(hit.size ?? hit.file?.size),
     modifiedAt: isoDateOf(hit.modificationDate),
     creators: textsOf(hit.creators),
-    source: firstText(hit.sourceName),
+    source: firstDisplayText(MAX_HIT_LABEL_LENGTH, hit.sourceName),
     path: pathOf(hit),
     deepLink: httpLinkOf(hit.deepLink, hit.accessInfo?.deepLink, hit.url),
-    snippets: teasersToSegments(hit.teasers)
+    snippets: teasersToSegments(hit.teasers),
+    // An id outside the one document id rule (a space, a parenthesis, …, as
+    // the Indexing API or Confluence Data Center can produce) cannot be
+    // restored or added to a project: the browser must not offer the hit for
+    // selection. Every other hit carries no such member.
+    ...(isIFinderDocumentId(documentId) ? {} : { selectable: false })
   };
 }

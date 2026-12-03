@@ -117,28 +117,36 @@ The same schema validates E3/E4 bodies and the stored `ifinder-query` ref (§1.7
 hold what the browser could not send.
 
 **Hit** (E3 `items[]`): `{ documentId, title, fileName, mediaType, sizeBytes, modifiedAt, creators: string[],
-source, path: string[], deepLink, snippets: [[{ text, match }]], inProject?: { itemId } }`. Built from the
-mapped hit (`iFinderService.js:385-455`): `path` = deepest `navigationTree` entry split on U+001F, else
-`sourceLocations.label`; `snippets` from `teasers` (≤ 3 × 300 chars, §1.8.3). No raw iFinder HTML or fields
-leave the server.
+source, path: string[], deepLink, snippets: [[{ text, match }]], selectable?: false, inProject?: { itemId } }`.
+Built from the mapped hit (`iFinderService.js:385-455`): `path` = deepest `navigationTree` entry split on
+U+001F, else `sourceLocations.label`; `snippets` from `teasers` (≤ 3 × 300 chars, §1.8.3). No raw iFinder HTML
+or fields leave the server. `title`, `fileName`, `creators`, `source` and the `path` levels are display text
+(`displayTextOf` in `hitView.js`: no control, format or bidirectional characters, so `Rechnung‮fdp.exe` shows as
+what it is); `title` and `fileName` at most 1,000 characters, the others at most 500. `selectable: false` marks a
+hit whose `documentId` breaks the one document id rule (`isIFinderDocumentId`: a space, a parenthesis, …, as the
+Indexing API or Confluence Data Center can produce): restore and add-to-project refuse such an id, so the browser
+does not offer the hit for selection; other hits carry no `selectable` member.
 *Decided in S6a (2026-12-03):* `source` is a string (iFinder's source name); the hit also carries `fileType ∈ pdf |
 word | excel | powerpoint | email | web | image | other` (closed set, decided by the server); `deepLink` is an
 absolute `http(s)` URL; a hit has no `access` member (E3).
 
 **Facet block** (E3 `facets[]`): `{ id, label, kind: 'terms'|'tree'|'date', values: [{ value, label, count,
-selected }], hasMore }`. *Decided in S6a (2026-12-03):* confirmed as the shape of E3 `facets[]`; `selected` marks the
-values the request's `filters` name.
+selected }], hasMore }`. A value's `label` is display text as above; its `value` is iFinder's, for the round
+trip into a filter, and a value a value filter would refuse (`isIFinderFilterValue`: a hidden character, more
+than 500 characters) is not offered. *Decided in S6a (2026-12-03):* confirmed as the shape of E3 `facets[]`;
+`selected` marks the values the request's `filters` name.
 
-**Cursor:** *Decided in S6a (2026-12-03), built in S3b; supersedes security.md S-D8 ("no HMAC").* Opaque
-`base64url(JSON.stringify({ v: 1, o: <offset>, h }))`, ≤ 200 chars. `h` is HMAC-SHA-256 with a key only the server
-holds, over the canonical JSON of `{ v, profileId, q, filters, sort, userId }`, as lowercase hex truncated to at
-least 128 bits (the first 32 hex digits). Decoded, `v === 1`, integer `o ≥ 0`, and `h` equal to the `h` the server
-computes for this request, compared in constant time (`crypto.timingSafeEqual`), else `400 INVALID_CURSOR`
-(`apiErrors.js:46`). The decoded `o` is clamped to ≤ 1000 − `limit`, so no page reaches past result 1000; past that
-`nextCursor: null, truncated: true`. A cursor is never logged: not in a log line, a span or a metric. The cursor stays
-opaque to the client (the client sends `nextCursor` back unchanged and never reads it) and carries no authority: it
-only says where the next page starts, the HMAC binds it to its search and user, and the profile check and the
-caller's iFinder rights apply to every request as without a cursor.
+**Cursor:** opaque `base64url(JSON.stringify({ v: 1, o: <offset>, h: <first 32 hex of sha256(canonical
+{ profileId, q, filters, sort, userId })> }))`, ≤ 200 chars. Decoded, `v === 1`, integer `o ≥ 1`, `h` exactly 32
+lower-case hex digits (checked before the constant-time comparison) and equal to the request's hash, else
+`400 INVALID_CURSOR` (`apiErrors.js:46`). `o + limit ≤ 1000`; past that `nextCursor: null, truncated: true`. The
+next offset counts every hit iFinder returned for the page, also one dropped for having no document id, so no hit
+repeats on the next page. The hash binds the cursor to its search; no secret in it, nothing reversible.
+*Decided in S6a (2026-12-03):* the cursor stays opaque to the client (the client sends `nextCursor` back unchanged
+and never reads it) and carries no authority: it only says where the next page starts, and the profile check and the
+caller's iFinder rights apply to every request as without a cursor. A cursor is never logged: not in a log line, a
+span or a metric. The hash is plain SHA-256, as security.md S-D8 decides; an earlier S6a draft asked for an
+HMAC-SHA-256 with a server key, which S3b did not build.
 
 ### 1.4 Endpoints
 
@@ -204,15 +212,31 @@ whitespace, `"`, `\`, `(`, `)`, `|` or control characters). 200 is the restore b
 stored selection (plan decision 10), which is the batch cap. Every `filters[].facet` must be one of E2's facets for
 that profile (fallback set included), else 400.
 
-*Decided in S6a (2026-12-03):* **`documentIds` restores a stored selection** (plan decision 10). It and `cursor`
-exclude each other: both in one body → 400 `VALIDATION_FAILED` (`errors[0].pointer: "/documentIds"`). With
-`documentIds`, the server validates `q`, `filters`, `sort`, `limit` and `facets` like any body but does not use them:
-it runs one `_id:(…)` search per ≤ 50 ids (the query form of the E5 existence check, step 2a) in the request's profile
-(default profile when absent) as the caller, and answers the hits iFinder returned, in the order of `documentIds`,
-with `nextCursor: null`, `total` = the number of returned hits, `truncated: false` and `facets: null`. An id the
-caller can no longer open, or that no longer exists, is simply missing; the answer does not say which. `projectId`
-still sets `inProject`. The client refuses a restore outside 1–200 ids or with a `cursor` before sending
-(`assertSearchRequest` in `client/src/features/ifinder-browser/contract.js`).
+*Decided in S6a (2026-12-03), aligned with S3b as built:* **`documentIds` restores a stored selection** (plan
+decision 10). A restore is a lookup, not a search: a `q` with text, `filters` that are not empty, any `sort` and a
+non-null `cursor` beside `documentIds` are **refused**, not ignored: 400 `VALIDATION_FAILED` with one
+`NOT_WITH_DOCUMENT_IDS` item at each such member (`/q`, `/filters`, `/sort`, `/cursor`; so `documentIds` with a
+`cursor` points at `/cursor`). `limit` and `facets` are ignored. The server runs one `_id:(…)` search per ≤ 50 ids
+(the query form of the E5 existence check, step 2a) in the request's profile (default profile when absent) as the
+caller, and answers the hits iFinder returned, in the order of `documentIds`, with `nextCursor: null`, `total` = the
+number of returned hits, `truncated: false` and `facets: null`. An id the caller can no longer open, or that no
+longer exists, is simply missing; the answer does not say which. `projectId` still sets `inProject`. The client
+sends a restore as `{ q: '', documentIds }` (plus `profileId`, `projectId`, `lang`, `facets` as needed), which the
+server takes, and refuses a restore outside 1–200 ids or with a `cursor` before sending (`assertSearchRequest` in
+`client/src/features/ifinder-browser/contract.js`); `NOT_WITH_DOCUMENT_IDS` is in its `VALIDATION_ITEM_CODES`. A hit
+whose id breaks the one document id rule carries `selectable: false` (§1.3); the client keeps it on the hit
+(`normalizeHit`) and never sends such an id in a restore or an add. A body that is not JSON gets 415
+`JSON_REQUIRED`; the client always sends JSON (`client/src/api/client.js`), so it needs no mapping beyond the
+generic problem handling.
+
+**Restore** (`documentIds`, 1–200 ids by the one document id rule, none twice): looks the ids up again as the
+caller, one `_id:("a" OR "b" …)` search per 50 ids, each asking for `min(2 × ids, 100)` hits (iFinder can
+answer a document twice), and answers the hits in the order sent, with `nextCursor: null`, `truncated: false`,
+`facets: null` and `total` the number of items. The profile is checked as for a search, its configuration is
+not read. `documentIds` together with a `q` with text, `filters`, `sort` or `cursor` is refused: 400
+`VALIDATION_FAILED` with one `NOT_WITH_DOCUMENT_IDS` issue at that member (`/q`, `/filters`, `/sort`,
+`/cursor`), whatever its value (`sort: null` included). `limit` and `facets` are ignored; `projectId` and
+`lang` apply as for a search.
 
 Response `200`: `{ "items": [Hit], "nextCursor": "…" | null, "total": 143, "truncated": false,
 "facets": [FacetBlock] | null, "profileId": "contracts" }`. `inProject` is set when `projectId` is sent and the
@@ -225,10 +249,12 @@ items" is about project items, S9b).
 | Error | Status | Code |
 | --- | --- | --- |
 | body invalid, unknown member, facet not in profile | 400 | `VALIDATION_FAILED`, `errors[]` (`/filters/1/facet` `UNKNOWN_FACET`) |
+| body not `application/json` (a form post: `x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) | 415 | `JSON_REQUIRED`, before any iFinder call (`ifinderJsonBody`, plan §8.1 CSRF row; E5 and E6 use the same middleware) |
 | iFinder rejects the query syntax (upstream 400) | 400 | `VALIDATION_FAILED`, `errors: [{ pointer: "/q", code: "QUERY_SYNTAX" }]` (`/filters` when `q` is empty) |
 | cursor of another search | 400 | `INVALID_CURSOR` |
-| profile not allowed (iHub check or upstream 403/404 on the profile) | 403 | `INTEGRATION_SCOPE_NOT_ALLOWED` |
+| profile not allowed (iHub check or upstream 403/404 on the profile) | 403 | `INTEGRATION_SCOPE_NOT_ALLOWED`, `details.available` from the caller's own list either way |
 | `projectId` unknown or no `use` | 404 | `NOT_FOUND` (same as the project routes) |
+| `projectId` of a smart collection while iFinder cannot be reached | 503 | `IFINDER_UNAVAILABLE` (as `projectAccessRequired` answers it) |
 | token exchange has no stored sign-in | 409 | `INTEGRATION_AUTH_REQUIRED` |
 | upstream 401 | 403 | `FORBIDDEN` (`details.reason: "upstream"`; never 401, which the client reads as an expired iHub session, as `routes/integrations/files.js:107-110`) |
 | upstream 429 | 429 | `RATE_LIMITED` (`Retry-After` passed on) |
@@ -592,17 +618,22 @@ e2e in `tests/e2e/`. Each slice: `npm run lint:fix && npm run format:fix`, SPDX 
 ### Slice 3b: E3 `documents/_search` (M; after 2, 3a)
 
 - **Scope:** route, cursor, facets on page 1, hit view, `inProject`, interactive timeout, abort, metrics, swagger.
-- **Files:** `server/routes/integrations/ifinder.js`; new `server/services/integrations/ifinder/browserSearch.js` (calls `iFinderService.search` with `filter`, `sort`, `from`, `returnFacets` = profile facets, `queryLogging: true` unchanged since iFinder logs by its own flag, Q8); `server/services/projects/projectAccess.js` helper `mayUseProject(user, projectId, 'use')`.
+- **Files:** `server/routes/integrations/ifinder.js`; new `server/services/integrations/ifinder/browserSearch.js` (calls `iFinderService.search` with `filter`, `sort`, `from`, `returnFacets` = profile facets, `queryLogging: true` unchanged since iFinder logs by its own flag, Q8; a restore
+and every other id lookup (`_id:`, the title and existence checks of project items) send `queryLogging: false`, which
+`iFinderService.search` leaves out today, so iFinder still logs them by default; a separate fix on main makes
+`false` send `query_logging=disable`); `server/services/projects/projectAccess.js` helper `mayUseProject(user, projectId, 'use')`.
 - **AC:**
   - Given profile P and query Q, when E3 is called, then items, order and `total` equal the iFinder public API for P/Q (parity test against the stand-in recording; the searchbar parity test runs at pilots, qa.md).
   - Given a cursor from search A sent with search B, then 400 `INVALID_CURSOR`.
   - Given `projectId` the caller may not use, then 404 and no `inProject`.
   - Given `limit: 500`, then 50 items and `nextCursor`.
   - Given `documentIds` of three documents, one the caller cannot open, and `limit: 1`, then the two readable hits in
-    the order asked, `nextCursor: null`, `facets: null`, `total: 2`; given `documentIds` with a `cursor`, or 0 or 201
-    ids, then 400 `VALIDATION_FAILED` (§1.3 E3, decided in S6a).
+    the order asked, `nextCursor: null`, `facets: null`, `total: 2`; given `documentIds` with a `cursor`, a `q` with
+    text, `filters` or a `sort`, then 400 `VALIDATION_FAILED` with `NOT_WITH_DOCUMENT_IDS` at that member; given 0
+    or 201 ids, then 400 `VALIDATION_FAILED` at `/documentIds` (§1.3 E3, decided in S6a).
   - Given a cursor whose `h` was changed, or one of another user, then 400 `INVALID_CURSOR`; given a cursor whose
-    `o` decodes to 5000, then it is clamped to 1000 − `limit`; no log line, span or metric carries a cursor (§1.3).
+    `o` decodes to 5000 (outside 1–999), then 400 `INVALID_CURSOR`; no log line, span or metric carries a cursor
+    (§1.3).
   - Given the client closes the socket, then the upstream request is aborted, `outcome=aborted`, no duration sample.
   - Given a whitelisted self-signed iFinder host, then the search succeeds; a non-whitelisted one fails with `UPSTREAM_ERROR details.reason=tls`.
 - **Tests:** `server/tests/ifinderBrowserRoutes.search.test.js`, `server/tests/ifinderBrowser.ssl-whitelist.test.js` (pattern of `httpConfig.fetch-ssl-whitelist.test.js`), golden: extend `ifinderStandIn.js` with filters and facets.

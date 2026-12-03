@@ -79,12 +79,17 @@ export const FALLBACK_REASONS = Object.freeze([
  * 4.4 added after S3a: `FACET_KIND_MISMATCH` (values on a facet that is no
  * terms facet, or a range on one that is no date facet; pointer
  * `/filters/i/values` or `/filters/i/range`) and `INVALID_SORT` (a sort order
- * the browser does not offer; pointer `/sort`).
+ * the browser does not offer; pointer `/sort`). `NOT_WITH_DOCUMENT_IDS` came
+ * with the restore (S3b): a restore (`documentIds`) that also carries a `q`
+ * with text, `filters` that are not empty, a `sort` or a `cursor` is refused
+ * with one item at each such member (`/q`, `/filters`, `/sort`, `/cursor`).
+ * The client never sends one: a restore body is `{ q: '', documentIds, … }`.
  */
 export const VALIDATION_ITEM_CODES = Object.freeze({
   FACET_KIND_MISMATCH: 'FACET_KIND_MISMATCH',
   FACET_NOT_TREE: 'FACET_NOT_TREE',
   INVALID_SORT: 'INVALID_SORT',
+  NOT_WITH_DOCUMENT_IDS: 'NOT_WITH_DOCUMENT_IDS',
   QUERY_SYNTAX: 'QUERY_SYNTAX',
   UNKNOWN_FACET: 'UNKNOWN_FACET',
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS'
@@ -150,10 +155,14 @@ export const MAX_TREE_DEPTH = 32;
  * @property {string} [projectId] - Marks hits already in this project (`inProject`).
  * @property {string} [lang]
  * @property {string[]} [documentIds] - 1–{@link MAX_RESTORE_DOCUMENT_IDS} ids; restores a
- *   stored selection. Never together with `cursor` (see {@link assertSearchRequest}). With
- *   `documentIds` the server ignores `q`, `filters`, `sort`, `limit` and `facets`: it answers
- *   the hits of those ids the caller can open now, in the order asked, `nextCursor: null`,
- *   `facets: null`. Ids the caller can no longer open are simply missing (backend.md E3).
+ *   stored selection. Never together with `cursor` (see {@link assertSearchRequest}). A
+ *   restore is a lookup, not a search: the server refuses a `q` with text, `filters` that are
+ *   not empty, any `sort` and a `cursor` beside `documentIds` (400 `VALIDATION_FAILED`, one
+ *   `NOT_WITH_DOCUMENT_IDS` item at each such member), and ignores `limit` and `facets`. So a
+ *   restore sends `{ q: '', documentIds }` plus `profileId`, `projectId`, `lang` as needed. The
+ *   server answers the hits of those ids the caller can open now, in the order asked,
+ *   `nextCursor: null`, `facets: null`. Ids the caller can no longer open are simply missing
+ *   (backend.md E3).
  */
 
 /**
@@ -293,6 +302,11 @@ export function assertBatchItems(items) {
  * @property {string[]} [path] - Folder levels, outermost first.
  * @property {string|null} [deepLink] - An absolute `http:` or `https:` URL.
  * @property {IFinderSnippetSegment[][]} [snippets] - At most 3.
+ * @property {false} [selectable] - Present only as `false`: the hit's `documentId` breaks the
+ *   one document id rule (a space, a parenthesis, …, as iFinder's Indexing API or Confluence
+ *   Data Center can produce), so the server would refuse it in a restore and in a project add.
+ *   The browser shows such a hit but does not let the user select it. Other hits carry no
+ *   `selectable` member.
  * @property {{itemId: string}} [inProject] - Only when the request named a project.
  */
 
@@ -312,6 +326,8 @@ export function assertBatchItems(items) {
  * @property {string[]} path
  * @property {string|null} deepLink - `null` unless an absolute `http:`/`https:` URL.
  * @property {IFinderSnippetSegment[][]} snippets - Empty snippets dropped.
+ * @property {boolean} selectable - `false` only when the server sent `selectable: false`: the
+ *   hit may be shown but not selected, restored or added to a project.
  * @property {{itemId: string}|null} inProject
  */
 
@@ -490,7 +506,9 @@ function snippetsOf(snippets) {
 /**
  * A hit as the hooks hold it. Missing optional fields become `null` or `[]`;
  * an unknown `fileType` becomes `other`; a `deepLink` that is not an absolute
- * `http:`/`https:` URL becomes `null`.
+ * `http:`/`https:` URL becomes `null`. `selectable` is `false` exactly when the
+ * server sent `selectable: false`, else `true`; the server decides it, the
+ * client never checks the id itself.
  *
  * Defence in depth, failing closed: E3 hits carry no access mark (the server
  * searches as the caller). Should one arrive with an `access` member that is
@@ -503,8 +521,8 @@ function snippetsOf(snippets) {
  *
  * @example
  * normalizeHit({ documentId: 'd1', title: 'Rahmenvertrag', fileType: 'pdf' });
- * // → { documentId: 'd1', title: 'Rahmenvertrag', fileType: 'pdf',
- * //     fileName: null, …, creators: [], path: [], snippets: [], inProject: null }
+ * // → { documentId: 'd1', title: 'Rahmenvertrag', fileType: 'pdf', fileName: null, …,
+ * //     creators: [], path: [], snippets: [], selectable: true, inProject: null }
  */
 export function normalizeHit(hit) {
   if (!isPlainObject(hit) || !isNonEmptyString(hit.documentId)) return null;
@@ -525,6 +543,7 @@ export function normalizeHit(hit) {
     path: [],
     deepLink: null,
     snippets: [],
+    selectable: hit.selectable !== false,
     inProject
   };
   if (Object.hasOwn(hit, 'access') && hit.access !== 'granted') return blank;

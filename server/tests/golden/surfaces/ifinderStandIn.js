@@ -31,7 +31,9 @@
  * - several search profiles, each with its own documents; an unknown one is 404;
  * - per-user ACL: a document with `readers` is found only by a token whose
  *   `sub` is one of them (iHub signs the e-mail address as `sub` in the tests);
- * - the query: one the result set lists under `queries`, `*` for all, else
+ * - the query: one the result set lists under `queries`, `*` for all, an
+ *   `_id:("a" OR "b" …)` or `_id:"a" OR _id:"b" …` lookup for exactly those ids (still under the ACL
+ *   and the profile), else
  *   every word of it in the title, the content or a teaser; a query with an
  *   unbalanced `(` or `"` is refused with 400 and a message that repeats the
  *   query (`InvalidQuerySyntax`, `openapi.yaml:1781`), which iHub must not pass on;
@@ -203,15 +205,58 @@ function searchableText(document) {
   return `${document.title ?? ''}\n${contentOf(document)}\n${teasers}`.toLowerCase();
 }
 
+/** One quoted phrase of an `_id:(…)` lookup: `\\` and `\"` are escapes. */
+const ID_PHRASE = String.raw`"((?:[^"\\]|\\.)*)"`;
+
+/** An `_id:(…)` lookup: phrases joined with ` OR `, nothing else (the restore of the browser). */
+const ID_LOOKUP = new RegExp(String.raw`^_id:\((${ID_PHRASE}(?: OR ${ID_PHRASE})*)\)$`);
+
+/**
+ * An `_id:"a" OR _id:"b"` lookup: one `_id:` phrase per id, joined with ` OR `
+ * (the title and existence checks of project items, `getMetadata` with one id).
+ */
+const ID_TERMS_LOOKUP = new RegExp(`^(_id:${ID_PHRASE}(?: OR _id:${ID_PHRASE})*)$`);
+
+/** A word without the quotes and parentheses around it, without a backtracking regex. */
+function trimQuotesAndParentheses(word) {
+  let start = 0;
+  let end = word.length;
+  while (start < end && (word[start] === '"' || word[start] === '(')) start += 1;
+  while (end > start && (word[end - 1] === '"' || word[end - 1] === ')')) end -= 1;
+  return word.slice(start, end);
+}
+
+/**
+ * The ids an id lookup names, unescaped; `null` for any other query. Both
+ * forms iHub sends are served: `_id:("a" OR "b" …)` (the restore of the
+ * project browser) and `_id:"a" OR _id:"b" …` (the title and existence checks
+ * of project items, `getMetadata`).
+ *
+ * @param {string} query
+ * @returns {Set<string>|null}
+ */
+export function idsOfLookup(query) {
+  const lookup = ID_LOOKUP.exec(query) ?? ID_TERMS_LOOKUP.exec(query);
+  if (!lookup) return null;
+  const ids = new Set();
+  for (const [, phrase] of lookup[1].matchAll(new RegExp(ID_PHRASE, 'g'))) {
+    ids.add(phrase.replace(/\\(.)/g, '$1'));
+  }
+  return ids;
+}
+
 /** The document ids a query finds, in the result set's order. */
 function idsOfQuery(resultSet, query) {
   if (Object.hasOwn(resultSet.queries ?? {}, query)) return resultSet.queries[query];
   const all = resultSet.documents.map(document => document.id);
   if (query === '*') return all;
+  // In the result set's order, not the order asked: iFinder ranks the hits.
+  const named = idsOfLookup(query);
+  if (named) return all.filter(id => named.has(id));
   const words = query
     .toLowerCase()
     .split(/\s+/)
-    .map(word => word.replace(/^["(]+|[")]+$/g, ''))
+    .map(word => trimQuotesAndParentheses(word))
     .filter(Boolean);
   const byId = new Map(resultSet.documents.map(document => [document.id, document]));
   return all.filter(id => words.every(word => searchableText(byId.get(id)).includes(word)));

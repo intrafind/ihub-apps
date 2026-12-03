@@ -169,6 +169,12 @@ document. Uploading files into a smart collection is not available.
   whole search answers 404. iHub writes the search terms, filter values, titles, and document,
   profile and project ids on no log line, metric or span; iFinder records the search in its own
   query log as it does for every search iHub makes (its query logging setting decides).
+- The browser keeps a selection in the tab's session storage as document ids and profiles, without
+  titles. Restoring it asks the same search route with those ids (`documentIds`), again with the
+  user's own token: titles come back only for the documents the user can open now, and the answer
+  does not say which ids are missing. iHub asks iFinder not to log these lookups; iFinder still
+  records them in its query log today, because iHub leaves the setting out and iFinder then logs
+  by default.
 
 ## Where project text goes
 

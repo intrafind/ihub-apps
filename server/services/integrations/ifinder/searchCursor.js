@@ -33,6 +33,14 @@ export const MAX_SEARCH_OFFSET = 1000;
 /** How many hex digits of the hash a cursor keeps (128 bits). */
 const HASH_HEX_DIGITS = 32;
 
+/**
+ * The shape of a cursor's hash: exactly {@link HASH_HEX_DIGITS} lower-case hex
+ * digits. Checked before the constant-time comparison, which compares bytes:
+ * 32 characters such as `é` are 64 bytes in UTF-8, and `timingSafeEqual`
+ * throws a `RangeError` on buffers of different lengths.
+ */
+const HASH_SHAPE = new RegExp(`^[0-9a-f]{${HASH_HEX_DIGITS}}$`);
+
 /** The message of every refused cursor: it never says which part did not fit. */
 export const INVALID_CURSOR_MESSAGE = 'The page position belongs to another search.';
 
@@ -43,13 +51,19 @@ export const INVALID_CURSOR_MESSAGE = 'The page position belongs to another sear
  * @param {unknown} value
  * @returns {string}
  */
+function byCodeUnits(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
     const keys = Object.keys(value)
       .filter(key => value[key] !== undefined)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+      .sort(byCodeUnits);
+    const members = keys.map(key => JSON.stringify(key) + ':' + canonicalJson(value[key]));
+    return `{${members.join(',')}}`;
   }
   return JSON.stringify(value ?? null);
 }
@@ -105,7 +119,8 @@ function invalidCursor() {
  * @param {string} hash - {@link searchHash} of the request's search.
  * @returns {number} An integer from 1 to {@link MAX_SEARCH_OFFSET} − 1.
  * @throws {ServiceError} `INVALID_CURSOR` (400) for a cursor that cannot be read,
- *   has another version, an offset outside the range, or another search's hash.
+ *   has another version, a hash that is not 32 hex digits, an offset outside
+ *   the range, or another search's hash.
  *
  * @example
  * decodeCursor(encodeCursor(20, hash), hash); // 20
@@ -121,7 +136,7 @@ export function decodeCursor(cursor, hash) {
   }
   if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw invalidCursor();
   const { v, o, h } = decoded;
-  if (v !== CURSOR_VERSION || typeof h !== 'string' || h.length !== hash.length) {
+  if (v !== CURSOR_VERSION || typeof h !== 'string' || !HASH_SHAPE.test(h)) {
     throw invalidCursor();
   }
   if (!Number.isSafeInteger(o) || o < 1 || o >= MAX_SEARCH_OFFSET) throw invalidCursor();

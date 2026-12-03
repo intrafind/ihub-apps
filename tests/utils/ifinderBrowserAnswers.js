@@ -19,27 +19,73 @@
  * - E3 echoes the profile that ran; marks `selected` the facet values named in
  *   `filters`; answers `facets: null` for `facets: false`, on page 2 and for a
  *   restore; slices to `limit` (capped at 50); sends `inProject` only when the
- *   request names a `projectId`; answers 400 `VALIDATION_FAILED` for `values` on a
- *   facet of the profile config that is no terms facet or a `range` on one that is
- *   no date facet (`validation-facet-kind-mismatch`: `FACET_KIND_MISMATCH`) and for a
- *   `sort` the profile config does not offer (`validation-invalid-sort`: `/sort`,
- *   `INVALID_SORT`), the fixture's pointer as it is; answers 400 `INVALID_CURSOR` for any cursor but
- *   page 1's `nextCursor`. Page 2 is the last page: its answer has
- *   `nextCursor: null` (the fixture's cursor for page 3 is not handed out), so a
- *   load-more flow ends there. A restore (`documentIds`) ignores `q`, `filters`,
- *   `sort`, `limit` and `facets`, as backend.md E3 says: the known hits of those
- *   ids in the order asked, unknown ids left out.
+ *   request names a `projectId`; answers 400 `VALIDATION_FAILED` for a filter on a
+ *   facet the profile config does not list (`validation-failed`: `UNKNOWN_FACET`),
+ *   for `values` on a facet of the profile config that is no terms facet or a
+ *   `range` on one that is no date facet (`validation-facet-kind-mismatch`:
+ *   `FACET_KIND_MISMATCH`) and for a `sort` the profile config does not offer
+ *   (`validation-invalid-sort`: `/sort`, `INVALID_SORT`), the fixture's pointer as
+ *   it is; answers 400 `INVALID_CURSOR` for any cursor but page 1's `nextCursor`.
+ *   Page 2 is the last page: its answer has `nextCursor: null` (the fixture's
+ *   cursor for page 3 is not handed out), so a load-more flow ends there. For
+ *   {@link UNSELECTABLE_QUERY}, page 1 starts with {@link UNSELECTABLE_HIT}, a hit
+ *   with `selectable: false`.
+ * - A restore (`documentIds`) is a lookup, as backend.md E3 says: a `q` with text,
+ *   `filters` that are not empty, a `sort` or a `cursor` beside it is refused with
+ *   400 `validation-not-with-document-ids` (`NOT_WITH_DOCUMENT_IDS`, the fixture's
+ *   pointer as it is), before the profile is checked; `limit` and `facets` are
+ *   ignored. Otherwise the answer is the known hits of those ids in the order
+ *   asked, unknown ids left out.
  * - E4 answers 404 `NOT_FOUND` for a facet the profile config does not list and
  *   400 `VALIDATION_FAILED` (`validation-node-not-tree`: `/node`, `FACET_NOT_TREE`)
  *   for a `node` on a facet that is no tree.
  * - E5/E6 add every sent document except the fixture's `alreadyMember` and
- *   `skipped` ones; `items` are the items of `added` only.
+ *   `skipped` ones; `items` are the items of `added` only. A batch that adds
+ *   nothing while a document is skipped for `QUOTA_FILES` (the project is full)
+ *   answers 413 `quota-files`, as backend.md E5 says.
  *
  * @module tests/utils/ifinderBrowserAnswers
  */
 
 /** A query the search answers with `search-empty.json`. */
 export const NO_HITS_QUERY = 'keine-treffer';
+
+/**
+ * A query whose page 1 starts with {@link UNSELECTABLE_HIT} (in place of the
+ * page's last hit, so the page keeps its 20 hits and its `total`).
+ */
+export const UNSELECTABLE_QUERY = 'nicht-auswaehlbar';
+
+/**
+ * A hit as E3 sends one whose `documentId` breaks the one document id rule
+ * (here: spaces and parentheses, as iFinder's Indexing API can produce):
+ * `selectable: false`, so the browser shows it but does not offer it for
+ * selection. No fixture holds such a hit (the server's tests read the
+ * fixtures), so the mocks add this one for {@link UNSELECTABLE_QUERY}. It is
+ * not in the restore or batch tables: the server would refuse its id there,
+ * and the browser never sends it.
+ */
+export const UNSELECTABLE_HIT = Object.freeze({
+  documentId: 'indexing-api:Angebot Muster GmbH (final).pdf',
+  title: 'Angebot Muster GmbH (final)',
+  fileName: 'Angebot Muster GmbH (final).pdf',
+  mediaType: 'application/pdf',
+  fileType: 'pdf',
+  sizeBytes: 284211,
+  modifiedAt: '2025-10-14T08:30:00.000Z',
+  creators: ['Doe, Jane'],
+  source: 'Indexing API',
+  path: ['Indexing API', 'Angebote'],
+  deepLink: 'https://files.example.com/angebote/Angebot%20Muster%20GmbH%20(final).pdf',
+  snippets: [
+    [
+      { text: 'Angebot zum ', match: false },
+      { text: 'Rahmenvertrag', match: true },
+      { text: ' Rechenzentrumsbetrieb.', match: false }
+    ]
+  ],
+  selectable: false
+});
 
 /** Seconds of the `Retry-After` header that comes with a 429 problem fixture. */
 export const RETRY_AFTER_SECONDS = 30;
@@ -71,9 +117,11 @@ const KIND_OF_SHAPE = Object.freeze({ values: 'terms', range: 'date' });
 
 /**
  * The validation problem the server sends for an E3 body that does not fit the
- * profile config, or `null`: values or a range on a facet of the wrong kind
- * (`FACET_KIND_MISMATCH`), then a sort order the profile does not offer
- * (`INVALID_SORT`). A facet the config does not list is not refused here.
+ * profile config, or `null`: a filter on a facet the config does not list
+ * (`UNKNOWN_FACET`, `validation-failed`), then values or a range on a facet of
+ * the wrong kind (`FACET_KIND_MISMATCH`), then a sort order the profile does not
+ * offer (`INVALID_SORT`). Each answer is the fixture as it is, its pointer
+ * included.
  *
  * @param {Object} body - The E3 body (not a restore).
  * @param {Object} config - The E2 config of the profile that runs.
@@ -81,9 +129,10 @@ const KIND_OF_SHAPE = Object.freeze({ values: 'terms', range: 'date' });
  */
 function searchProblemOf(body, config) {
   const kinds = new Map(listOf(config.facets).map(facet => [facet.id, facet.kind]));
-  const mismatch = listOf(body.filters).some(filter => {
-    const kind = filter ? kinds.get(filter.facet) : undefined;
-    if (kind === undefined) return false;
+  const filters = listOf(body.filters).filter(Boolean);
+  if (filters.some(filter => !kinds.has(filter.facet))) return 'validation-failed';
+  const mismatch = filters.some(filter => {
+    const kind = kinds.get(filter.facet);
     return Object.entries(KIND_OF_SHAPE).some(
       ([shape, needed]) => filter[shape] !== undefined && filter[shape] !== null && kind !== needed
     );
@@ -96,16 +145,36 @@ function searchProblemOf(body, config) {
 }
 
 /**
- * A short stable hash of a string (FNV-1a, 32 bit, hex), for the item ids of
- * documents the batch fixture does not name.
+ * Whether an E3 body is a restore that carries a member a restore does not
+ * take, as the server's `restoreConflicts` judges it: a `q` with text,
+ * `filters` that are not empty, a `sort` or a `cursor`. `null` counts as
+ * absent, since the client drops `null` members before sending.
+ *
+ * @param {Object} body - An E3 body with `documentIds`.
+ * @returns {boolean}
+ */
+function restoreConflicts(body) {
+  const present = value => value !== undefined && value !== null;
+  return (
+    (typeof body.q === 'string' && body.q.trim() !== '') ||
+    listOf(body.filters).length > 0 ||
+    (present(body.filters) && !Array.isArray(body.filters)) ||
+    present(body.sort) ||
+    present(body.cursor)
+  );
+}
+
+/**
+ * A short stable hash of a string (FNV-1a over its code points, 32 bit, hex),
+ * for the item ids of documents the batch fixture does not name.
  *
  * @param {string} text
  * @returns {string}
  */
 function hashOf(text) {
   let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
+  for (const character of text) {
+    hash ^= character.codePointAt(0);
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return hash.toString(16).padStart(8, '0');
@@ -174,6 +243,9 @@ export function createIFinderBrowserAnswers(loadFixture) {
   /** Page 1 of a new search (or the empty page), its facets as the body asks. */
   function firstPage(body) {
     const page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
+    if (body.q === UNSELECTABLE_QUERY) {
+      page.items = [structuredClone(UNSELECTABLE_HIT), ...page.items.slice(0, -1)];
+    }
     page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
     return page;
   }
@@ -194,16 +266,20 @@ export function createIFinderBrowserAnswers(loadFixture) {
 
     /** E3 `POST …/documents/_search`. */
     search(body = {}) {
+      const restore = Array.isArray(body.documentIds);
+      // The server answers the body's own issues before it checks the profile.
+      if (restore && restoreConflicts(body)) return { problem: 'validation-not-with-document-ids' };
+
       const profileId = profileIdOf(body);
       if (!listed(profileId)) return { problem: 'integration-scope-not-allowed' };
 
-      if (!Array.isArray(body.documentIds)) {
+      if (!restore) {
         const problem = searchProblemOf(body, profileConfigOf(profileId));
         if (problem) return { problem };
       }
 
       let page;
-      if (Array.isArray(body.documentIds)) {
+      if (restore) {
         page = restoredPage(body.documentIds);
       } else if (body.cursor) {
         if (body.cursor !== loadFixture('search-page1').nextCursor) {
@@ -216,7 +292,6 @@ export function createIFinderBrowserAnswers(loadFixture) {
         page = firstPage(body);
       }
 
-      const restore = Array.isArray(body.documentIds);
       if (!restore) page.items = itemsWithinLimit(page.items, body.limit);
       if (!body.projectId) page.items = page.items.map(({ inProject: _, ...hit }) => hit);
       return { json: { ...page, profileId } };
@@ -274,6 +349,10 @@ export function createIFinderBrowserAnswers(loadFixture) {
       const added = ids.filter(
         id => !alreadyMember.includes(id) && !skipped.some(entry => entry.documentId === id)
       );
+      // backend.md E5: nothing added because the project is full → 413, nothing written.
+      if (added.length === 0 && skipped.some(entry => entry.code === 'QUOTA_FILES')) {
+        return { problem: 'quota-files' };
+      }
       const [model] = template.items;
       const items = added.map(
         id =>
