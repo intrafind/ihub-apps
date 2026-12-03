@@ -90,8 +90,7 @@ npm run test:server -- ifinder          # every iFinder file, the earlier slices
 
 - The cursor hash is plain SHA-256 over profile, query, filters, sort and user id, 32 hex digits, no key:
   `implementation/security.md` S-D8 says the cursor carries no authority (the search runs as the caller
-  anyway). The S6a fixture README (decision 8) says HMAC with a key; the fixtures only need 32 hex
-  digits, so they match either way.
+  anyway). The S6a fixture README (decision 8) now says the same.
 - `truncated` is true on the page that reaches hit 1,000 while iFinder found more; the pages before say
   false.
 - Facets: the profile's terms facets only (at most ten), in the profile's order, blocks without values
@@ -127,12 +126,9 @@ Notes for the next person:
 
 - The S6a client (`client/src/api/endpoints/ifinderBrowser.js` `searchIFinderDocuments`) sends a
   restore as `{ q: '', documentIds, facets: false }`, plus `profileId`, `projectId` and `lang` when
-  set. All of that is accepted. S6a's own notes (backend.md E3 "Decided in S6a", the fixture README
-  item 9, `ifinder-browser-api-edges.test.jsx` "sends them as given (the server ignores them)") say
-  the server *ignores* `q`, `filters` and `sort` on a restore; the server now refuses them instead.
-  The client test only checks what the client sends, so it still passes; S6a's wording should follow.
-- S6a's backend.md puts the pointer of `documentIds` + `cursor` at `/documentIds`; the server points
-  at `/cursor`, the offending member, as for `q`, `filters` and `sort`.
+  set. All of that is accepted. S6a's notes and tests (backend.md E3 "Decided in S6a", the fixture
+  README item 9, `ifinder-browser-api-edges.test.jsx`) now say the server refuses `q` with text,
+  `filters`, `sort` and a `cursor` on a restore, each at its own member (`/cursor` for a cursor).
 - The lookups ask for no query logging (`queryLogging: false`), but `iFinderService.search` only
   leaves `query_logging` out for `false`, and iFinder logs by default when it is absent (iFinder
   `publicapi/SearchController.java:188`, `openapi.yaml:1676`). The title and existence checks of
