@@ -36,6 +36,12 @@
  * An empty `q` browses the profile: iFinder is asked for `*`, newest first
  * unless the request names another order.
  *
+ * A body with `documentIds` restores a stored selection instead (plan 4.2,
+ * security C35, {@link restoreDocuments}): steps 1, 2 and 4 as above, then one
+ * `_id:(…)` lookup per {@link RESTORE_BATCH_SIZE} ids as the caller, and the
+ * hits in the order of `documentIds`. Ids iFinder does not return are left
+ * out; the answer does not say which.
+ *
  * Nothing about the search goes on a log line, a span or a metric here: no
  * query, filter or facet value, profile, document or project id, title or
  * user. The query reaches iFinder in the body of a POST, never in a URL, and
@@ -47,7 +53,12 @@ import iFinderService from '../iFinderService.js';
 import iFinderScopes, { SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } from '../scopes/iFinderScopes.js';
 import { interactiveTimeoutMs } from '../ifinderConfig.js';
 import { getProfileConfig } from './profileConfig.js';
-import { compileSearchFilters, compileSort, resolveSearchFilters } from './filterCompiler.js';
+import {
+  compileSearchFilters,
+  compileSort,
+  quotePhrase,
+  resolveSearchFilters
+} from './filterCompiler.js';
 import { toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
@@ -57,8 +68,16 @@ import {
   IFINDER_DEFAULT_PAGE_SIZE,
   IFINDER_MAX_PAGE_SIZE,
   ifinderProfileIdSchema,
-  ifinderSearchBodySchema
+  ifinderSearchBodySchema,
+  isRestoreBody,
+  restoreConflicts
 } from '../../../validators/ifinderBrowserSchema.js';
+
+/**
+ * Most ids one restore lookup names (plan G12, backend.md 2.3 step 2a: one
+ * `_id:(…)` search per ≤ 50 ids). A restore of 200 ids makes four calls.
+ */
+export const RESTORE_BATCH_SIZE = 50;
 
 /** Most facets one page carries (plan 4.5). */
 export const MAX_SEARCH_FACETS = 10;
@@ -169,11 +188,14 @@ async function resolveProfile({ user, requested, lang, signal }) {
  * @param {unknown} params.body
  * @param {AbortSignal} params.signal
  * @returns {Promise<{data: Object, profile: Object, config: Object, resolved: Array<Object>}>}
- * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue.
+ * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue,
+ *   the members a restore does not take (`restoreConflicts`) among them.
  */
 async function checkRequest({ user, body, signal }) {
   const parsed = ifinderSearchBodySchema.safeParse(body);
   const issues = parsed.success ? [] : bodyIssues(parsed.error);
+  const restore = isRestoreBody(body);
+  issues.push(...restoreConflicts(body));
   const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   const requested = parsed.success ? parsed.data.profileId : raw.profileId;
   const profileUsable =
@@ -188,9 +210,11 @@ async function checkRequest({ user, body, signal }) {
       if (issues.length === 0 || signal?.aborted) throw error;
     }
   }
-  const filters = context
-    ? resolveSearchFilters(raw.filters, { facets: context.config.facets })
-    : { issues: [], resolved: [] };
+  // A restore takes no filters (`restoreConflicts`): none to judge against the profile.
+  const filters =
+    context && !restore
+      ? resolveSearchFilters(raw.filters, { facets: context.config.facets })
+      : { issues: [], resolved: [] };
   issues.push(...filters.issues);
   if (issues.length > 0) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
@@ -285,6 +309,12 @@ function facetBlocks(answer, asked, resolved) {
         label: facet.label,
         kind: facet.kind,
         values,
+        // Passed on as iFinder says it, but iFinder compares the number of
+        // values with the hit page size, not the facet size (iFinder
+        // `ifinder/webapp/app/src/main/java/com/intrafind/ifinder/publicapi/
+        // SearchController.java:42-65`: `new Facet(facetId, TERMS, facetTerms.size() > size)`):
+        // with ten values and 20 hits a page it reads false while more values
+        // exist. Do not build "show more" on it (traceability note, known limitations).
         hasMore: found.has_more === true
       }
     ];
@@ -292,11 +322,104 @@ function facetBlocks(answer, asked, resolved) {
 }
 
 /**
+ * The `_id:(…)` query of one restore lookup: each id as one quoted phrase
+ * (`quotePhrase`, the filter compiler's quoting), never a raw string. The ids
+ * have passed the one document id rule, so they hold no quote, backslash,
+ * parenthesis, `|` or whitespace; the quoting is the second line of defence.
+ *
+ * @param {string[]} ids - At most {@link RESTORE_BATCH_SIZE}.
+ * @returns {string}
+ *
+ * @example
+ * restoreQuery(['sharepoint:8798f082', 'fs:a/b']); // '_id:("sharepoint:8798f082" OR "fs:a/b")'
+ */
+export function restoreQuery(ids) {
+  return `_id:(${ids.map(quotePhrase).join(' OR ')})`;
+}
+
+/**
+ * Look up a stored selection again as `user` (plan 4.2 `documentIds`,
+ * frontend.md "Restore", security C35): one `_id:(…)` search per
+ * {@link RESTORE_BATCH_SIZE} ids, one after another, each under the request's
+ * signal (the interactive deadline and the client's disconnect), in the
+ * request's profile. iFinder searches as the caller, so it returns only what
+ * the caller may open now; the titles come from that answer, never from
+ * storage.
+ *
+ * The answer keeps the order of `ids`. An id iFinder does not return (gone, or
+ * no longer readable) is simply absent, and nothing says which: the client
+ * counts what is missing. A hit whose id was not asked for is dropped. No
+ * cursor, no facets, never truncated; `total` is the number of items.
+ *
+ * The lookups ask for no query logging (`queryLogging: false`), as the title
+ * and existence checks of project items do: a restore is no search the user
+ * typed. Note that `iFinderService.search` leaves the `query_logging`
+ * parameter out for `false`, and iFinder logs by default when it is absent
+ * (iFinder `publicapi/SearchController.java:188`, `openapi.yaml:1676`): until
+ * the service sends `disable`, iFinder still logs these lookups.
+ *
+ * @param {Object} params
+ * @param {Object} params.user
+ * @param {{id: string}} params.profile - The resolved search profile.
+ * @param {string[]} params.ids - The checked, distinct `documentIds`.
+ * @param {Map<string, string>|null} params.inProject - document id → item id.
+ * @param {AbortSignal} params.signal
+ * @returns {Promise<{body: Object, outcome: 'ok'|'empty'}>}
+ * @throws Any failure of iFinder as it comes, for the route to map; a later
+ *   batch is not asked once one failed or the signal fired.
+ */
+async function restoreDocuments({ user, profile, ids, inProject, signal }) {
+  const found = new Map();
+  for (let start = 0; start < ids.length; start += RESTORE_BATCH_SIZE) {
+    signal?.throwIfAborted();
+    const batch = ids.slice(start, start + RESTORE_BATCH_SIZE);
+    const asked = new Set(batch);
+    const results = await iFinderService.search({
+      query: restoreQuery(batch),
+      chatId: BROWSER_CHAT_ID,
+      user,
+      maxResults: batch.length,
+      from: 0,
+      searchProfile: profile.id,
+      returnFields: [...BROWSER_RETURN_FIELDS],
+      returnFacets: [],
+      queryLogging: false,
+      signal,
+      progress: false
+    });
+    for (const hit of (Array.isArray(results?.results) ? results.results : []).map(toHitView)) {
+      if (hit && asked.has(hit.documentId) && !found.has(hit.documentId)) {
+        found.set(hit.documentId, hit);
+      }
+    }
+  }
+  const items = ids
+    .filter(id => found.has(id))
+    .map(id => {
+      const hit = found.get(id);
+      const itemId = inProject?.get(id);
+      return itemId ? { ...hit, inProject: { itemId } } : hit;
+    });
+  return {
+    body: {
+      items,
+      nextCursor: null,
+      total: items.length,
+      truncated: false,
+      facets: null,
+      profileId: profile.id
+    },
+    outcome: items.length === 0 ? 'empty' : 'ok'
+  };
+}
+
+/**
  * Run one document search of the browser as `user`.
  *
  * @param {Object} params
  * @param {Object} params.user - The signed-in user (`req.user`).
- * @param {unknown} params.body - The request body (E3, plan 4.2).
+ * @param {unknown} params.body - The request body (E3, plan 4.2); with
+ *   `documentIds` a restore of a stored selection ({@link restoreDocuments}).
  * @param {AbortSignal} params.signal - Fires when the client leaves or the interactive deadline runs out.
  * @returns {Promise<{body: Object, outcome: 'ok'|'empty'}>} `body` is E3's answer
  *   (`{ items, nextCursor, total, truncated, facets, profileId }`); `outcome`
@@ -315,6 +438,10 @@ function facetBlocks(answer, asked, resolved) {
  */
 export async function searchDocuments({ user, body, signal }) {
   const { data, profile, config, resolved } = await checkRequest({ user, body, signal });
+  if (data.documentIds !== undefined) {
+    const inProject = await projectDocuments(user, data.projectId, signal);
+    return restoreDocuments({ user, profile, ids: data.documentIds, inProject, signal });
+  }
   const q = data.q ?? '';
   const sort = data.sort ?? (q ? QUERY_SORT : BROWSE_SORT);
   const hash = searchHash({

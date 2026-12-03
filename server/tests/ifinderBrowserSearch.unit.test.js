@@ -4,8 +4,10 @@
 /**
  * The pure parts of the browser's document search (E3, slice S3b): the page
  * cursor (`searchCursor.js`) and the hit view (`hitView.js` `toHitView`,
- * `fileTypeOf`). The route test (`ifinderBrowserRoutes.search.test.js`)
- * checks them end to end; these pin the edges.
+ * `fileTypeOf`), and the restore rules of the body (`ifinderBrowserSchema.js`
+ * `ifinderRestoreIdsSchema`, `restoreConflicts`). The route test
+ * (`ifinderBrowserRoutes.search.test.js`) checks them end to end; these pin
+ * the edges.
  */
 import {
   MAX_SEARCH_OFFSET,
@@ -14,6 +16,14 @@ import {
   searchHash
 } from '../services/integrations/ifinder/searchCursor.js';
 import { FILE_TYPES, fileTypeOf, toHitView } from '../services/integrations/ifinder/hitView.js';
+import {
+  IFINDER_MAX_RESTORE_IDS,
+  NOT_WITH_DOCUMENT_IDS_MESSAGE,
+  ifinderRestoreIdsSchema,
+  ifinderSearchBodySchema,
+  isRestoreBody,
+  restoreConflicts
+} from '../validators/ifinderBrowserSchema.js';
 
 const SEARCH = {
   profileId: 'contracts',
@@ -187,4 +197,132 @@ describe('toHitView', () => {
       expect(toHitView(value)).toBeNull();
     }
   );
+});
+
+describe('the restore rules of E3 (documentIds)', () => {
+  const ids = count => Array.from({ length: count }, (_, index) => `doc-${index}`);
+  const pathsOf = result => (result.success ? [] : result.error.issues.map(issue => issue.path));
+
+  test.each([
+    ['one id', ['sharepoint:8798f082']],
+    ['200 ids', ids(IFINDER_MAX_RESTORE_IDS)],
+    [
+      'ids with "/", "%", ":", "+", "=" and umlauts',
+      ['share/point:Verträge/2025', '100%-Ziel', 'a+b=']
+    ]
+  ])('Given %s, when the ids are checked, then they pass', (_label, documentIds) => {
+    expect(pathsOf(ifinderRestoreIdsSchema.safeParse(documentIds))).toEqual([]);
+  });
+
+  test.each([
+    ['no id', [], [[]]],
+    ['201 ids', ids(201), [[]]],
+    ['no list', 'doc-1', [[]]]
+  ])(
+    'Given %s, when the ids are checked, then the list itself is refused',
+    (_label, value, paths) => {
+      expect(pathsOf(ifinderRestoreIdsSchema.safeParse(value))).toEqual(paths);
+    }
+  );
+
+  test.each([
+    ['a quote', 'a"b'],
+    ['a backslash', 'a\\b'],
+    ['a parenthesis', 'a(b'],
+    ['"|"', 'a|b'],
+    ['"||"', 'a||b'],
+    ['a space inside', 'a b'],
+    ['a tab', 'a\tb'],
+    ['NUL', 'a\u0000b'],
+    ['DEL', 'a\u007Fb'],
+    ['a C1 control character', 'a\u0085b'],
+    ['1025 characters', 'x'.repeat(1025)],
+    ['an empty id', ''],
+    ['"."', '.'],
+    ['".."', '..'],
+    ['no string', 42]
+  ])(
+    'Given an id with %s among good ones, when the ids are checked, then only its index is refused',
+    (_label, bad) => {
+      const paths = pathsOf(ifinderRestoreIdsSchema.safeParse(['good-1', bad, 'good-2']));
+      // An empty or too long id breaks a length limit and the id rule: two issues, one index.
+      expect([...new Set(paths.map(path => path.join('/')))]).toEqual(['1']);
+    }
+  );
+
+  test('Given two bad ids and a repeated one, when the ids are checked, then every one is reported at its index at once, and no message repeats an id', () => {
+    const result = ifinderRestoreIdsSchema.safeParse(['ok-1', 'a"b', 'ok-1', 'c d']);
+    expect(pathsOf(result)).toEqual([[1], [3], [2]]);
+    expect(JSON.stringify(result.error.issues.map(issue => issue.message))).not.toMatch(
+      /ok-1|a"b|c d/
+    );
+  });
+
+  test('Given an id that repeats another once trimmed, when the ids are checked, then it is refused as a repeat', () => {
+    expect(pathsOf(ifinderRestoreIdsSchema.safeParse(['doc-1', ' doc-1 ']))).toEqual([[1]]);
+  });
+
+  test('Given a body without documentIds, then it is no restore and has no conflicts', () => {
+    const body = {
+      q: 'x',
+      filters: [{ facet: 'a', values: ['b'] }],
+      cursor: 'c',
+      sort: 'relevance'
+    };
+    expect(isRestoreBody(body)).toBe(false);
+    expect(isRestoreBody({ documentIds: undefined })).toBe(false);
+    expect(isRestoreBody(null)).toBe(false);
+    expect(isRestoreBody(['documentIds'])).toBe(false);
+    expect(restoreConflicts(body)).toEqual([]);
+  });
+
+  test.each([
+    ['the S6a client body', { q: '', facets: false }],
+    ['a blank q', { q: '   ' }],
+    ['empty or null filters and a null cursor', { filters: [], cursor: null }],
+    ['a null filters list', { filters: null }],
+    [
+      'limit, facets, profileId, projectId and lang',
+      { limit: 80, facets: true, profileId: 'p', projectId: 'q', lang: 'de' }
+    ],
+    ['a q of the wrong type (the schema reports it)', { q: 5 }]
+  ])('Given a restore with %s, then nothing conflicts', (_label, extra) => {
+    expect(restoreConflicts({ documentIds: ['d1'], ...extra })).toEqual([]);
+  });
+
+  test('Given a restore with q, filters, sort and cursor, then each is one NOT_WITH_DOCUMENT_IDS issue at its member, without its value', () => {
+    const issues = restoreConflicts({
+      documentIds: ['d1'],
+      q: 'secret words',
+      filters: [{ facet: 'a', values: ['secret value'] }],
+      sort: 'relevance',
+      cursor: 'secret-cursor'
+    });
+    expect(issues.map(issue => [issue.path, issue.code])).toEqual([
+      [['q'], 'NOT_WITH_DOCUMENT_IDS'],
+      [['filters'], 'NOT_WITH_DOCUMENT_IDS'],
+      [['sort'], 'NOT_WITH_DOCUMENT_IDS'],
+      [['cursor'], 'NOT_WITH_DOCUMENT_IDS']
+    ]);
+    expect(issues.every(issue => issue.message === NOT_WITH_DOCUMENT_IDS_MESSAGE)).toBe(true);
+    expect(JSON.stringify(issues)).not.toContain('secret');
+  });
+
+  test('Given an invalid documentIds next to a q, then it is still a restore, so the conflict is reported with the id issue', () => {
+    const body = { documentIds: ['a"b'], q: 'x' };
+    expect(isRestoreBody(body)).toBe(true);
+    expect(restoreConflicts(body).map(issue => issue.path)).toEqual([['q']]);
+    const parsed = ifinderSearchBodySchema.safeParse(body);
+    expect(parsed.error.issues.map(issue => issue.path)).toEqual([['documentIds', 0]]);
+  });
+
+  test('Given a body with documentIds, then the strict body schema takes it as a member', () => {
+    const parsed = ifinderSearchBodySchema.safeParse({
+      q: '',
+      documentIds: ['d1', 'd2'],
+      facets: false
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data.documentIds).toEqual(['d1', 'd2']);
+  });
 });

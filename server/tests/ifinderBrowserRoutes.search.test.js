@@ -11,6 +11,10 @@
  * the facets and each user's read rights. Its index is built from the S6a
  * contract fixtures (`helpers/ifinderSearchCorpus.js`), and the answers are
  * compared with those fixtures in `tests/fixtures/ifinder-browser/`.
+ *
+ * The restore of a stored selection (`documentIds`, plan 4.2, security C35)
+ * runs against the same stand-in, which answers `_id:(…)` lookups under each
+ * user's read rights.
  */
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -27,7 +31,8 @@ const RITA = {
 const h = await createHarness({ users: [ADA, BOB, RITA] });
 
 const { startBrowserApp, get, post, MOUNT } = await import('./helpers/ifinderBrowserApp.js');
-const { startIFinderStandIn, answer } = await import('./golden/surfaces/ifinderStandIn.js');
+const { startIFinderStandIn, answer, idsOfLookup } =
+  await import('./golden/surfaces/ifinderStandIn.js');
 const {
   contractCorpus,
   contractFixture: fixture,
@@ -93,6 +98,8 @@ function fakeMeter() {
   return byName;
 }
 const labelsOf = name => (recorded[name] || []).map(([, labels]) => labels);
+/** The label E3 adds to its metrics for a search (not a restore). */
+const SEARCH_KIND = { 'ihub.ifinder.search_kind': 'search' };
 
 const LEVELS = ['error', 'warn'];
 const records = [];
@@ -195,7 +202,7 @@ describe('E3 against the S6a contract', () => {
     });
     expect({ ...res.body, nextCursor: 'cursor' }).toEqual({ ...PAGE1, nextCursor: 'cursor' });
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'ok' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'ok' }
     ]);
     expect(recorded['ihub.ifinder.browser.duration']).toHaveLength(1);
   });
@@ -218,7 +225,7 @@ describe('E3 against the S6a contract', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(EMPTY);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'empty' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'empty' }
     ]);
   });
 
@@ -426,6 +433,7 @@ describe('E3 paging and the cursor', () => {
     expect(searches()).toEqual([]);
     expect(labelsOf('ihub.ifinder.browser.requests').slice(1)).toEqual(
       answers.map(() => ({
+        ...SEARCH_KIND,
         'ihub.ifinder.operation': 'search',
         'ihub.ifinder.outcome': 'invalid_request'
       }))
@@ -457,7 +465,11 @@ describe('E3 validation', () => {
     expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/validation-failed.json')));
     expect(searches()).toEqual([]);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'invalid_request' }
+      {
+        ...SEARCH_KIND,
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.outcome': 'invalid_request'
+      }
     ]);
   });
 
@@ -466,7 +478,8 @@ describe('E3 validation', () => {
       q: CONTRACT_QUERY,
       limit: 0,
       facets: 'yes',
-      documentIds: ['a'],
+      // No member of E3 (`documentIds` is one since the restore).
+      documentId: 'a',
       filters: [{ facet: 'secret.keyword', values: ['x'] }]
     });
     expect(res.status).toBe(400);
@@ -476,6 +489,13 @@ describe('E3 validation', () => {
     expect(res.body.errors.find(error => error.pointer === '/filters/0/facet').code).toBe(
       'UNKNOWN_FACET'
     );
+    expect(searches()).toEqual([]);
+  });
+
+  test('Given a sort order the browser does not offer, when the user searches, then 400 VALIDATION_FAILED with INVALID_SORT at /sort (validation-invalid-sort.json) and iFinder is not searched', async () => {
+    const res = await search({ q: CONTRACT_QUERY, sort: 'title' });
+    expect(res.status).toBe(400);
+    expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/validation-invalid-sort.json')));
     expect(searches()).toEqual([]);
   });
 
@@ -496,7 +516,11 @@ describe('E3 validation', () => {
     expect(JSON.stringify(res.body)).not.toContain('2024');
     expect(JSON.stringify(res.body)).not.toContain('could not be parsed');
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'invalid_query' }
+      {
+        ...SEARCH_KIND,
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.outcome': 'invalid_query'
+      }
     ]);
   });
 
@@ -605,7 +629,7 @@ describe('E3 failures, timeout and abort', () => {
       expect(res.body.code).toBe(code);
       if (outcome) {
         expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-          { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': outcome }
+          { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': outcome }
         ]);
       }
     }
@@ -619,7 +643,7 @@ describe('E3 failures, timeout and abort', () => {
     expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/timeout.json')));
     await standIn.hangUp('search');
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'timeout' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'timeout' }
     ]);
   });
 
@@ -639,7 +663,7 @@ describe('E3 failures, timeout and abort', () => {
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'aborted' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'aborted' }
     ]);
     expect(recorded['ihub.ifinder.browser.duration']).toEqual([]);
     expect(aboutRequests()).toEqual([]);
@@ -650,6 +674,225 @@ describe('E3 failures, timeout and abort', () => {
  * The browser routes share one gate (Origin, then configured, then granted)
  * and one limiter: E3 answers every refusal as E1 and E2 do.
  */
+/** The ids of each `_id:(…)` lookup the stand-in answered, in order. */
+const lookups = () =>
+  searches().map(request => [...(idsOfLookup(request.body?.query?.query ?? '') ?? [])]);
+
+/** A problem's `errors[]` as `[pointer, code]` pairs. */
+const issuesOf = body => (body.errors ?? []).map(({ pointer, code }) => [pointer, code]);
+
+/** The labels of one restore with this outcome. */
+const restoreLabels = outcome => ({
+  'ihub.ifinder.operation': 'search',
+  'ihub.ifinder.outcome': outcome,
+  'ihub.ifinder.search_kind': 'restore'
+});
+
+describe('E3 restore of a stored selection (documentIds)', () => {
+  test('Given 3 stored ids of which Ada can open 2, when Ada restores them, then exactly those 2 come back in the order sent, with titles, as one page without cursor or facets', async () => {
+    const res = await search({
+      profileId: 'offers',
+      documentIds: ['offers:ada-only', 'offers:gone', 'offers:open-1']
+    });
+    expect(res.status).toBe(200);
+    // The stand-in ranks open-1 first: the answer keeps the order sent.
+    expect(res.body.items.map(item => [item.documentId, item.title])).toEqual([
+      ['offers:ada-only', 'Angebot Vertraulich'],
+      ['offers:open-1', 'Angebot Wartung']
+    ]);
+    expect(res.body).toMatchObject({
+      nextCursor: null,
+      total: 2,
+      truncated: false,
+      facets: null,
+      profileId: 'offers'
+    });
+    // Nothing names the id that did not come back.
+    expect(JSON.stringify(res.body)).not.toContain('offers:gone');
+    expect(searches()).toHaveLength(1);
+    const [asked] = searches();
+    expect(asked.path).toBe('/public-api/retrieval/api/v1/search-profiles/offers/_search');
+    expect(asked.body.query.query).toBe(
+      '_id:("offers:ada-only" OR "offers:gone" OR "offers:open-1")'
+    );
+    expect(asked.query.size).toBe('3');
+    // What the service sends for `queryLogging: false` (see restoreDocuments).
+    expect(asked.query.query_logging).toBeUndefined();
+    expect(asked.query.return_facets).toBeUndefined();
+    expect(asked.query.sort).toBeUndefined();
+    expect(asked.bearer.claims.sub).toBe('ada@example.com');
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('ok')]);
+  });
+
+  test('Given the same 3 stored ids, when Rita restores them, then only the one she can open comes back (iFinder is asked as the caller)', async () => {
+    const res = await search(
+      { profileId: 'offers', documentIds: ['offers:ada-only', 'offers:gone', 'offers:open-1'] },
+      AS_RITA
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => item.documentId)).toEqual(['offers:open-1']);
+    expect(res.body.total).toBe(1);
+    expect(searches()[0].bearer.claims.sub).toBe('rita@example.com');
+  });
+
+  test('Given 120 ids, when the user restores them, then iFinder gets 3 lookups of at most 50 ids and the answer holds every id in the order sent; limit and facets are ignored', async () => {
+    standIn.useResultSet(deepCorpus(150));
+    // The reverse of the stand-in's own order.
+    const ids = Array.from(
+      { length: 120 },
+      (_, index) => `deep:doc-${String(120 - index).padStart(4, '0')}`
+    );
+    const res = await search({ documentIds: ids, limit: 5, facets: true });
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => item.documentId)).toEqual(ids);
+    expect(res.body).toMatchObject({
+      total: 120,
+      nextCursor: null,
+      truncated: false,
+      facets: null
+    });
+    expect(lookups().map(batch => batch.length)).toEqual([50, 50, 20]);
+    expect(lookups().flat()).toEqual(ids);
+    expect(searches().map(request => request.query.size)).toEqual(['50', '50', '20']);
+  });
+
+  test('Given a usable projectId, when the user restores ids of which one is in the project (added from another profile), then that hit carries inProject.itemId and no other does', async () => {
+    const [inside, outside] = [PAGE1.items[0].documentId, PAGE1.items[1].documentId];
+    const res = await search({ profileId: 'contracts', documentIds: [outside, inside], projectId });
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => [item.documentId, item.inProject ?? null])).toEqual([
+      [outside, null],
+      [inside, { itemId: PROJECT_ITEM_ID }]
+    ]);
+  });
+
+  test('Given a project the caller may not use, when Rita restores with it, then 404 NOT_FOUND and iFinder is not asked', async () => {
+    const res = await search(
+      { profileId: 'contracts', documentIds: [PAGE1.items[0].documentId], projectId },
+      AS_RITA
+    );
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+    expect(searches()).toEqual([]);
+  });
+
+  test.each([
+    [
+      '201 ids',
+      Array.from({ length: 201 }, (_, index) => `doc-${index}`),
+      [['/documentIds', 'too_big']]
+    ],
+    ['no id', [], [['/documentIds', 'too_small']]],
+    ['ids that are no list', 'doc-1', [['/documentIds', 'invalid_type']]],
+    [
+      'a quote, "||", a control character and a repeated id',
+      ['ok-1', 'a"b', 'a||b', 'a\u0007b', 'ok-1'],
+      [
+        ['/documentIds/1', 'custom'],
+        ['/documentIds/2', 'custom'],
+        ['/documentIds/3', 'custom'],
+        ['/documentIds/4', 'custom']
+      ]
+    ]
+  ])(
+    'Given %s, when the user restores, then 400 VALIDATION_FAILED with every issue at its pointer, no id in the answer, and iFinder is not asked',
+    async (_label, documentIds, expected) => {
+      const res = await search({ documentIds });
+      expect(res.status).toBe(400);
+      expect(res.headers.get('content-type')).toContain(PROBLEM);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(issuesOf(res.body)).toEqual(expected);
+      expect(JSON.stringify([res.body.detail, res.body.errors])).not.toMatch(/a"b|a\|\|b|ok-1/);
+      expect(searches()).toEqual([]);
+    }
+  );
+
+  test('Given documentIds with a q, filters, a sort and a cursor, when the user restores, then 400 VALIDATION_FAILED with NOT_WITH_DOCUMENT_IDS at each of them, all at once, and iFinder is not asked', async () => {
+    const res = await search({
+      documentIds: ['offers:open-1'],
+      q: CONTRACT_QUERY,
+      filters: [{ facet: 'sourceName.keyword', values: ['Intranet'] }],
+      sort: 'relevance',
+      cursor: 'eyJ2IjoxfQ'
+    });
+    expect(res.status).toBe(400);
+    expect(issuesOf(res.body)).toEqual([
+      ['/q', 'NOT_WITH_DOCUMENT_IDS'],
+      ['/filters', 'NOT_WITH_DOCUMENT_IDS'],
+      ['/sort', 'NOT_WITH_DOCUMENT_IDS'],
+      ['/cursor', 'NOT_WITH_DOCUMENT_IDS']
+    ]);
+    expect(searches()).toEqual([]);
+  });
+
+  test.each([
+    ['q', { q: CONTRACT_QUERY }, '/q'],
+    ['filters', { filters: [{ facet: 'sourceName.keyword', values: ['Intranet'] }] }, '/filters'],
+    ['cursor', { cursor: 'eyJ2IjoxfQ' }, '/cursor']
+  ])(
+    'Given documentIds with %s alone, when the user restores, then 400 with the pointer at that member',
+    async (_label, extra, pointer) => {
+      const res = await search({ documentIds: ['offers:open-1'], ...extra });
+      expect(res.status).toBe(400);
+      expect(issuesOf(res.body)).toEqual([[pointer, 'NOT_WITH_DOCUMENT_IDS']]);
+      expect(searches()).toEqual([]);
+    }
+  );
+
+  test("Given the body S6a's client sends for a restore ({ q: '', documentIds, facets: false }) and the other harmless empty forms, when the user restores, then each is accepted", async () => {
+    // `searchIFinderDocuments` (S6a `client/src/api/endpoints/ifinderBrowser.js`)
+    // always sends `q`, `''` when none, and drops null members.
+    const ids = ['offers:open-1'];
+    const bodies = [
+      { q: '', documentIds: ids, facets: false },
+      { q: '', documentIds: ids, projectId, lang: 'de' },
+      { q: '   ', documentIds: ids, filters: [], cursor: null, limit: 80 }
+    ];
+    for (const body of bodies) {
+      const res = await search({ profileId: 'offers', ...body });
+      expect([res.status, res.body.items?.map(item => item.documentId)]).toEqual([200, ids]);
+    }
+  });
+
+  test("Given ids with '/', '%', umlauts and a colon (S6a's client test), when the user restores, then they pass the id rule and reach iFinder quoted, as they are", async () => {
+    const ids = [
+      'sharepoint-einkauf:8798f082-5bac-dd3c-d061-14840e95b866',
+      'share/point:Verträge/2025',
+      '100%-Ziel',
+      'a%2Fb'
+    ];
+    const res = await search({ q: '', documentIds: ids, facets: false });
+    expect(res.status).toBe(200);
+    expect(lookups()).toEqual([ids]);
+  });
+
+  test('Given iFinder refuses the lookup with 400, when the user restores, then QUERY_SYNTAX points at /documentIds and nothing of iFinder message comes back', async () => {
+    standIn.inject({ status: 400, body: { message: 'could not parse _id:("offers:open-1")' } });
+    const res = await search({ documentIds: ['offers:open-1'] });
+    expect(res.status).toBe(400);
+    expect(issuesOf(res.body)).toEqual([['/documentIds', 'QUERY_SYNTAX']]);
+    expect(JSON.stringify(res.body)).not.toContain('offers:open-1');
+  });
+
+  test('Given iFinder holds the second lookup of 120 ids beyond the interactive timeout, when the user restores, then 504 TIMEOUT and the third lookup is never sent', async () => {
+    standIn.useResultSet(deepCorpus(150));
+    configure({ timeout: 300 });
+    // The first lookup is answered as it is, the second never.
+    standIn.inject({ delayMs: 0 });
+    standIn.inject({ hold: true });
+    const ids = Array.from(
+      { length: 120 },
+      (_, index) => `deep:doc-${String(index + 1).padStart(4, '0')}`
+    );
+    const res = await search({ documentIds: ids }, freshUser('restoretimeout'));
+    expect(res.status).toBe(504);
+    expect(res.body.code).toBe('TIMEOUT');
+    await standIn.hangUp('search');
+    expect(standIn.count('search')).toBe(2);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
+  });
+});
+
 describe('gate parity of E1, E2 and E3', () => {
   const ROUTES = [
     ['E1', 'profiles', headers => get(app.url, '/profiles', headers)],

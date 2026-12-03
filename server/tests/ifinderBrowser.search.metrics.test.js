@@ -10,7 +10,11 @@
  * - the `retrieval ifinder` span `iFinderService.search` opens around the call;
  * - privacy: a sentinel in the query, in a filter value, in a title iFinder
  *   serves, in iFinder's own error message, and in a project id asked for ends
- *   up in no label, no span, no log line and no problem `detail`.
+ *   up in no label, no span, no log line and no problem `detail`;
+ * - the restore of a stored selection (`documentIds`): the same metrics with
+ *   `ihub.ifinder.search_kind` `restore`, one retrieval span per lookup of at
+ *   most 50 ids, and a sentinel document id (found, missing or refused) in no
+ *   label, span attribute, log line or problem `detail`.
  */
 import crypto from 'node:crypto';
 import { context, trace } from '@opentelemetry/api';
@@ -25,6 +29,10 @@ const QUERY_SENTINEL = 'zqsentinelquery7a1c';
 const FILTER_SENTINEL = 'zq-sentinel-filter-value-2b9e';
 const TITLE_SENTINEL = 'zq-sentinel-title-61f0';
 const PROJECT_SENTINEL = 'zq-sentinel-project-5d2e';
+/** A document id: one the index holds, one it does not, one the id rule refuses. */
+const DOCUMENT_SENTINEL = 'zq-sentinel-document:3e8a';
+const MISSING_DOCUMENT_SENTINEL = 'zq-sentinel-missing-document:7b41';
+const BAD_DOCUMENT_SENTINEL = 'zq-sentinel-bad"document||4c02';
 const SENTINELS = [QUERY_SENTINEL, FILTER_SENTINEL, TITLE_SENTINEL, PROJECT_SENTINEL];
 
 const { createHarness } = await import('./helpers/ifinderTierHarness.js');
@@ -57,6 +65,10 @@ function corpusWithSentinelTitle() {
   corpus.documents.push(sentinel);
   corpus.profileDocuments.contracts.push(sentinel.id);
   corpus.queries[CONTRACT_QUERY].push(sentinel.id);
+  // Found only by a restore that names it: in no query the tests type.
+  const restorable = { ...template, id: DOCUMENT_SENTINEL, title: 'Wiederhergestellt' };
+  corpus.documents.push(restorable);
+  corpus.profileDocuments.contracts.push(restorable.id);
   return corpus;
 }
 
@@ -146,7 +158,8 @@ describe('label sets', () => {
 
     const outcome = value => ({
       'ihub.ifinder.operation': 'search',
-      'ihub.ifinder.outcome': value
+      'ihub.ifinder.outcome': value,
+      'ihub.ifinder.search_kind': 'search'
     });
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       outcome('ok'),
@@ -157,12 +170,28 @@ describe('label sets', () => {
       outcome('upstream_error')
     ]);
     expect(labelsOf('ihub.ifinder.browser.duration')).toEqual([
-      { 'ihub.ifinder.operation': 'search' },
-      { 'ihub.ifinder.operation': 'search' },
-      { 'ihub.ifinder.operation': 'search', 'error.type': 'invalid_query' },
-      { 'ihub.ifinder.operation': 'search', 'error.type': 'invalid_request' },
-      { 'ihub.ifinder.operation': 'search', 'error.type': 'scope_denied' },
-      { 'ihub.ifinder.operation': 'search', 'error.type': 'upstream_error' }
+      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.search_kind': 'search' },
+      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.search_kind': 'search' },
+      {
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.search_kind': 'search',
+        'error.type': 'invalid_query'
+      },
+      {
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.search_kind': 'search',
+        'error.type': 'invalid_request'
+      },
+      {
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.search_kind': 'search',
+        'error.type': 'scope_denied'
+      },
+      {
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.search_kind': 'search',
+        'error.type': 'upstream_error'
+      }
     ]);
     for (const name of ['ihub.ifinder.browser.requests', 'ihub.ifinder.browser.duration']) {
       for (const labels of labelsOf(name)) {
@@ -261,5 +290,90 @@ describe('privacy', () => {
     // Nor the project id of a real project, nor a document id.
     expect(logText).not.toContain('sharepoint-einkauf:');
     expect(spanText).not.toContain('sharepoint-einkauf:');
+  });
+});
+
+describe('restore of a stored selection', () => {
+  test('Given restores that answer, find nothing and are refused, then each is counted under operation search with search_kind restore, and a search keeps search_kind search', async () => {
+    const page1Id = (await search({ q: CONTRACT_QUERY, limit: 1 })).body.items[0].documentId;
+    recorded = fakeMeter();
+    await search({ documentIds: [page1Id] });
+    await search({ documentIds: [MISSING_DOCUMENT_SENTINEL] });
+    await search({ documentIds: [page1Id], q: CONTRACT_QUERY });
+    await search({ documentIds: [BAD_DOCUMENT_SENTINEL] });
+    await search({ q: CONTRACT_QUERY });
+
+    const restore = value => ({
+      'ihub.ifinder.operation': 'search',
+      'ihub.ifinder.outcome': value,
+      'ihub.ifinder.search_kind': 'restore'
+    });
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      restore('ok'),
+      restore('empty'),
+      restore('invalid_request'),
+      restore('invalid_request'),
+      { ...restore('ok'), 'ihub.ifinder.search_kind': 'search' }
+    ]);
+    expect(
+      labelsOf('ihub.ifinder.browser.duration').map(l => l['ihub.ifinder.search_kind'])
+    ).toEqual(['restore', 'restore', 'restore', 'restore', 'search']);
+    for (const labels of labelsOf('ihub.ifinder.browser.requests')) {
+      for (const key of Object.keys(labels)) expect(allowed.has(key)).toBe(true);
+    }
+  });
+
+  test('Given a restore of 120 ids, then iFinder is called in three retrieval ifinder spans, each counting the hits it found, and no span carries an id', async () => {
+    const ids = Array.from({ length: 119 }, (_, index) => `fileshare-recht:absent-${index}`);
+    await search({ documentIds: [...ids, DOCUMENT_SENTINEL] });
+    // The configuration and field catalog reads name their operation; the lookups do not.
+    const spans = retrievalSpans().filter(
+      span => span.attributes['ihub.retrieval.operation'] === undefined
+    );
+    expect(spans).toHaveLength(3);
+    expect(spans.map(span => span.attributes['ihub.result.count'])).toEqual([0, 0, 1]);
+    expect(JSON.stringify(spans.map(span => span.attributes))).not.toContain('absent-');
+  });
+
+  test('Given sentinel document ids (one found, one missing, one the id rule refuses), when E3 restores them, then none is in a label, a span, a log line or a problem detail', async () => {
+    const answers = [
+      await search({ documentIds: [DOCUMENT_SENTINEL, MISSING_DOCUMENT_SENTINEL] }),
+      await search({ documentIds: [MISSING_DOCUMENT_SENTINEL, BAD_DOCUMENT_SENTINEL] }),
+      await search({ documentIds: [DOCUMENT_SENTINEL, DOCUMENT_SENTINEL] }),
+      await search({ documentIds: [DOCUMENT_SENTINEL], cursor: 'x', q: QUERY_SENTINEL })
+    ];
+    standIn.inject({ status: 500, body: { error: `failed on _id:("${DOCUMENT_SENTINEL}")` } });
+    answers.push(await search({ documentIds: [DOCUMENT_SENTINEL] }));
+
+    expect(answers.map(res => res.status)).toEqual([200, 400, 400, 400, 502]);
+    // The found document is in the answer the user gets, and only there.
+    expect(answers[0].body.items.map(item => item.documentId)).toEqual([DOCUMENT_SENTINEL]);
+
+    const details = JSON.stringify(
+      answers.filter(res => res.status >= 400).map(res => [res.body.detail, res.body.errors])
+    );
+    const metricText = JSON.stringify(recorded);
+    const spanText = JSON.stringify(
+      exporter.getFinishedSpans().map(span => ({
+        name: span.name,
+        attributes: span.attributes,
+        events: span.events,
+        status: span.status
+      }))
+    );
+    const logText = JSON.stringify(records.map(({ args }) => args));
+    expect(exporter.getFinishedSpans().length).toBeGreaterThan(0);
+    expect(records.length).toBeGreaterThan(0);
+    for (const sentinel of [
+      'zq-sentinel-document',
+      'zq-sentinel-missing',
+      'zq-sentinel-bad',
+      QUERY_SENTINEL
+    ]) {
+      expect(details).not.toContain(sentinel);
+      expect(metricText).not.toContain(sentinel);
+      expect(spanText).not.toContain(sentinel);
+      expect(logText).not.toContain(sentinel);
+    }
   });
 });

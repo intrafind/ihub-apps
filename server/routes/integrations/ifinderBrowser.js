@@ -42,7 +42,7 @@ import { recordIFinderBrowserRequest, recordSecurityEvent } from '../../telemetr
 import { isSameOriginRequest } from '../../utils/embedAuth.js';
 import { isListedCorsOrigin } from '../../utils/corsOrigins.js';
 import { responseEtag, shortHash } from '../../utils/etag.js';
-import { parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
+import { isRestoreBody, parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
 import { runIFinderRequest } from './ifinderRequest.js';
 
 const router = express.Router();
@@ -476,12 +476,14 @@ router.get(
 /**
  * Where a query iFinder cannot read is pointed at (plan 4.4): `/q`, or
  * `/filters` when the request browses without a query (iFinder then read only
- * the filters, which iHub compiled).
+ * the filters, which iHub compiled), or `/documentIds` for a restore (iFinder
+ * then read only the `_id:(…)` lookup iHub built from them).
  *
  * @param {unknown} body - The request body.
- * @returns {'/q'|'/filters'}
+ * @returns {'/q'|'/filters'|'/documentIds'}
  */
 function queryPointerOf(body) {
+  if (isRestoreBody(body)) return '/documentIds';
   const q = body && typeof body === 'object' ? body.q : undefined;
   return typeof q === 'string' && q.trim() ? '/q' : '/filters';
 }
@@ -515,6 +517,15 @@ function queryPointerOf(body) {
  *       whole request. The request waits at most 10 seconds for iFinder. Rate
  *       limited to 120 requests a minute per user, shared with the other browser
  *       routes.
+ *
+ *       With `documentIds` the request restores a stored selection instead: it
+ *       looks those documents up as the caller and answers the ones the caller
+ *       can open now, in the order sent, with `nextCursor: null`,
+ *       `truncated: false`, `facets: null` and `total` the number of items. Ids
+ *       that do not come back are left out without a word. A restore takes no
+ *       `q` with text, `filters`, `sort` or `cursor` (400 `VALIDATION_FAILED`,
+ *       `NOT_WITH_DOCUMENT_IDS` at that member); `limit` and `facets` are
+ *       ignored, `projectId` and `lang` apply as for a search.
  *     tags:
  *       - Integrations
  *     security:
@@ -589,6 +600,13 @@ function queryPointerOf(body) {
  *               lang:
  *                 type: string
  *                 description: The language of the facet labels
+ *               documentIds:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 200
+ *                 uniqueItems: true
+ *                 description: Restores a stored selection; at most 1024 characters an id, without whitespace, quotes, backslashes, parentheses, `|` or control characters
+ *                 items: { type: string, minLength: 1, maxLength: 1024 }
  *     responses:
  *       200:
  *         description: One page of hits
@@ -661,7 +679,7 @@ function queryPointerOf(body) {
  *                       hasMore: { type: boolean }
  *                 profileId: { type: string }
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, or `QUERY_SYNTAX` at `/q` when iFinder cannot read the query), or the cursor belongs to another search (`INVALID_CURSOR`)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query, or `NOT_WITH_DOCUMENT_IDS` at a member a restore does not take), or the cursor belongs to another search (`INVALID_CURSOR`)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:
@@ -690,7 +708,10 @@ router.post(
       'search',
       { queryPointer: queryPointerOf(req.body), target: 'profile' },
       signal => searchDocuments({ user: req.user, body: req.body, signal }),
-      { component: BROWSER_COMPONENT }
+      {
+        component: BROWSER_COMPONENT,
+        searchKind: isRestoreBody(req.body) ? 'restore' : 'search'
+      }
     );
   }
 );
