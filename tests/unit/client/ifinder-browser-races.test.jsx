@@ -285,6 +285,84 @@ describe('Cancel and the debounce', () => {
   });
 });
 
+describe('"Load more" after a cancelled search (review of PR 4122)', () => {
+  /**
+   * 20 of 143 for "rahmenvertrag" in `contracts` without filters, then a facet
+   * tick whose filtered search is slow and cancelled: the list on screen is
+   * still the unfiltered one, with its cursor.
+   */
+  async function cancelledFilteredSearch() {
+    const view = renderSearch();
+    act(() => view.result.current.setQuery('rahmenvertrag'));
+    act(() => view.result.current.submit());
+    await flush();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => view.result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => jest.advanceTimersByTime(300));
+    expect(searchCalls()[1].filters).toHaveLength(1);
+    act(() => jest.advanceTimersByTime(5000));
+    expect(view.result.current.slow).toBe(true);
+    act(() => view.result.current.cancel());
+    await flush();
+    expect(view.result.current.status).toBe('ready');
+    expect(view.result.current.hits).toHaveLength(20);
+    return view;
+  }
+
+  test('Given a filtered search cancelled while the unfiltered list is shown, when loadMore runs, then page 2 of the shown list is asked with its own filters and appended', async () => {
+    const { result } = await cancelledFilteredSearch();
+    let asked;
+    act(() => {
+      asked = result.current.loadMore();
+    });
+    await flush();
+
+    expect(asked).toBe(true);
+    const more = searchCalls()[2];
+    expect(more).toMatchObject({ q: 'rahmenvertrag', profileId: 'contracts', filters: [] });
+    expect(more.cursor).toBeTruthy();
+    expect(more.facets).toBe(false);
+    expect(result.current.hits).toHaveLength(40);
+    expect(result.current.error).toBeNull();
+  });
+
+  test('Given a filtered search cancelled while the unfiltered list is shown, when loadMore meets an expired cursor, then the shown list is searched again, not the cancelled one', async () => {
+    const { result } = await cancelledFilteredSearch();
+    api.__control.rejectNext('searchIFinderDocuments', 'invalid-cursor');
+    act(() => {
+      result.current.loadMore();
+    });
+    await flush();
+    await flush();
+
+    const restart = searchCalls()[3];
+    expect(restart.cursor).toBeUndefined();
+    expect(restart).toMatchObject({ q: 'rahmenvertrag', profileId: 'contracts', filters: [] });
+    expect(result.current.hits).toHaveLength(20);
+    expect(result.current.error).toBeNull();
+  });
+
+  test('Given a filtered search that failed while the unfiltered list is shown, when Try again runs, then the failed filtered search is sent again', async () => {
+    const { result } = renderSearch();
+    act(() => result.current.setQuery('rahmenvertrag'));
+    act(() => result.current.submit());
+    await flush();
+    api.__control.rejectNext('searchIFinderDocuments', 'upstream-error');
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(result.current.error).not.toBeNull();
+
+    act(() => result.current.retry());
+    await flush();
+    expect(searchCalls()[2]).toMatchObject({
+      q: 'rahmenvertrag',
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    });
+    expect(searchCalls()[2].cursor).toBeUndefined();
+  });
+});
+
 describe('the browser unmounts mid-request', () => {
   test('Given the browser searches, when it unmounts before the answer, then the request is aborted and nothing is announced afterwards', async () => {
     const view = render(

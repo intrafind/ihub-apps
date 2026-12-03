@@ -57,7 +57,8 @@ const EMPTY_RESULT = Object.freeze({
  * - **Facets on page 1 only.** A first page asks `facets: true`; "Load more"
  *   sends the cursor with `facets: false` and keeps page 1's facet blocks.
  * - **Errors** keep only `browserErrorOf(error)`; an abort sets nothing.
- *   `INVALID_CURSOR` on "Load more" restarts at page 1 without a notice.
+ *   `INVALID_CURSOR` on "Load more" restarts the shown list at page 1 without
+ *   a notice.
  * - **Profile switch** keeps the query, drops the filters and returns them, so
  *   the browser can offer "Switch back" (`restoreProfile`).
  * - **Remedies** of a search the server refused for a filter or sort the
@@ -113,11 +114,19 @@ export function useIFinderSearch({
   const debounceRef = useRef(null);
   const slowRef = useRef(null);
   /**
-   * The last first page: `body` as sent (without a cursor) and the browser
-   * `filters` it was made from. "Load more" repeats `body` with the cursor;
-   * "Try again" and the restart after an expired cursor repeat it as it is.
+   * The last first page asked for: `body` as sent (without a cursor) and the
+   * browser `filters` it was made from. "Try again" repeats it as it is, and a
+   * refused filter is looked up in it. It is set when the request starts, so
+   * after a cancelled search it no longer belongs to the shown list.
    */
   const ranBodyRef = useRef(null);
+  /**
+   * The first page of the shown list, in the same shape: set only when a first
+   * page arrives. "Load more" repeats it with the list's cursor, and the
+   * restart after an expired cursor repeats it as it is, so neither sends the
+   * inputs of a search that was cancelled or is still waiting.
+   */
+  const shownBodyRef = useRef(null);
   /** What `retry()` repeats: `{ kind, overrides }`. */
   const lastRunRef = useRef(null);
   const resultRef = useRef(result);
@@ -149,12 +158,14 @@ export function useIFinderSearch({
   /**
    * Send one request. `kind` is `'page'` (a first page) or `'more'` (the next
    * page of the shown list). `overrides` change the inputs of a first page
-   * (`profileId`, `filters`); `{ repeat: true }` sends the last first page again.
+   * (`profileId`, `filters`, `sort`); `{ repeat: 'requested' }` sends the last
+   * first page asked for again, `{ repeat: 'shown' }` the first page of the
+   * shown list.
    */
   const run = useCallback(
     (kind, overrides = {}) => {
       // Nothing to add to: leave the running request and its state alone.
-      if (kind === 'more' && (!ranBodyRef.current || !resultRef.current.nextCursor)) return;
+      if (kind === 'more' && (!shownBodyRef.current || !resultRef.current.nextCursor)) return;
       stopTimers();
       invalidate();
       const seq = seqRef.current;
@@ -162,14 +173,20 @@ export function useIFinderSearch({
       controllerRef.current = controller;
       lastRunRef.current = { kind, overrides };
 
+      const repeated = overrides.repeat === 'shown' ? shownBodyRef.current : ranBodyRef.current;
       let body;
       let ranFilters;
       if (kind === 'more') {
-        body = { ...ranBodyRef.current.body, cursor: resultRef.current.nextCursor, facets: false };
-        ranFilters = ranBodyRef.current.filters;
-      } else if (overrides.repeat && ranBodyRef.current) {
-        body = { ...ranBodyRef.current.body };
-        ranFilters = ranBodyRef.current.filters;
+        body = {
+          ...shownBodyRef.current.body,
+          cursor: resultRef.current.nextCursor,
+          facets: false
+        };
+        ranFilters = shownBodyRef.current.filters;
+      } else if (overrides.repeat && repeated) {
+        body = { ...repeated.body };
+        ranFilters = repeated.filters;
+        ranBodyRef.current = repeated;
       } else {
         const input = { ...latestRef.current, ...overrides };
         body = {
@@ -221,7 +238,10 @@ export function useIFinderSearch({
           setResult(next);
           changeStatus('ready');
           setSlow(false);
-          if (kind !== 'more') setRan({ q: body.q, profileId: pageProfileId });
+          if (kind !== 'more') {
+            shownBodyRef.current = { body, filters: ranFilters };
+            setRan({ q: body.q, profileId: pageProfileId });
+          }
           onSettledRef.current?.({
             kind: kind === 'more' ? 'more' : 'page',
             q: body.q,
@@ -240,7 +260,7 @@ export function useIFinderSearch({
           if (!failure) return;
           if (kind === 'more' && failure.code === 'INVALID_CURSOR') {
             // The list is too old to go on: its first page again, silently.
-            run('page', { repeat: true });
+            run('page', { repeat: 'shown' });
             return;
           }
           setError(failure);
@@ -381,7 +401,7 @@ export function useIFinderSearch({
    */
   const loadMore = useCallback(() => {
     const { nextCursor, hits } = resultRef.current;
-    if (!nextCursor || hits.length >= MAX_RESULTS || !ranBodyRef.current) return false;
+    if (!nextCursor || hits.length >= MAX_RESULTS || !shownBodyRef.current) return false;
     if (debounceRef.current || controllerRef.current || statusRef.current !== 'ready') {
       return false;
     }
@@ -394,10 +414,15 @@ export function useIFinderSearch({
     const last = lastRunRef.current;
     if (!last) return;
     if (last.kind === 'more') run('more');
-    else run('page', { repeat: true });
+    else run('page', { repeat: 'requested' });
   }, [run]);
 
-  /** Stop the running search; the previous hits stay. */
+  /**
+   * Stop the running search; the previous hits stay, and "Load more" goes on
+   * with them (the shown list's own first page, not the cancelled one). The
+   * filters, sort and profile chosen for the cancelled search stay chosen:
+   * the next change or submit searches with them.
+   */
   const cancel = useCallback(() => {
     stopTimers();
     invalidate();
