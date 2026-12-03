@@ -1,0 +1,518 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The shared fixtures in `tests/fixtures/ifinder-browser/` as a contract
+ * (plan 4.3/4.4, backend.md 1.3–1.6), checked from the other side:
+ *
+ * 1. The strict schemas of `helpers/ifinderBrowserSchemas.js` really reject a
+ *    fixture with one field outside the plan (a schema that accepts anything
+ *    would let every fixture pass).
+ * 2. Rules the schemas cannot express: the cursor's hash, the denied hit, the
+ *    facet blocks of an unfiltered search, the batch's partition, the problem
+ *    bodies against `shared/apiErrors.js` and `shared/i18n/en.json`, the
+ *    sample-data rule of the fixture README.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { API_ERROR_CODES } from '../../../shared/apiErrors.js';
+import { projectItemSchema } from '../../../server/validators/projectSchema.js';
+import {
+  RESPONSE_SCHEMAS,
+  cursorHashOf,
+  decodeCursor,
+  deniedHitSchema,
+  e1Schema,
+  e2Schema,
+  e3Schema,
+  e5Schema,
+  grantedHitSchema,
+  problemSchema
+} from './helpers/ifinderBrowserSchemas.js';
+
+const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
+const readFixture = name =>
+  JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, `${name}.json`), 'utf8'));
+const ERROR_FIXTURES = fs
+  .readdirSync(path.join(FIXTURE_DIR, 'errors'))
+  .filter(file => file.endsWith('.json'))
+  .map(file => file.replace(/\.json$/, ''))
+  .sort();
+const EN = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../../../shared/i18n/en.json'), 'utf8')
+);
+
+const issuesOf = (schema, value) => {
+  const result = schema.safeParse(value);
+  return result.success ? [] : result.error.issues;
+};
+const encodeCursor = payload => Buffer.from(JSON.stringify(payload)).toString('base64url');
+
+/** The search the fixture cursors are bound to (fixture README, "Cursors"). */
+const FIXTURE_SEARCH = {
+  profileId: 'contracts',
+  q: 'rahmenvertrag',
+  filters: [],
+  sort: 'relevance',
+  userId: 'fixture-user'
+};
+
+describe('the strict schemas reject a fixture with one field outside plan 4.3', () => {
+  const page1 = () => readFixture('search-page1');
+  const grantedOf = page => page.items.find(hit => hit.access === undefined);
+  const deniedOf = page => page.items.find(hit => hit.access === 'denied');
+
+  test('Given every response fixture, when one unknown top-level member is added, then its schema fails', () => {
+    for (const [name, schema] of Object.entries(RESPONSE_SCHEMAS)) {
+      const fixture = readFixture(name);
+
+      expect(issuesOf(schema, fixture)).toEqual([]);
+      expect(issuesOf(schema, { ...fixture, debug: true }).length).toBeGreaterThan(0);
+    }
+  });
+
+  test('Given a readable hit, when it carries a field iFinder sends but the plan does not (score, teasers, html), then E3 fails', () => {
+    for (const extra of [{ score: 1.2 }, { teasers: ['<em>x</em>'] }, { html: '<b>x</b>' }]) {
+      const page = page1();
+      Object.assign(grantedOf(page), extra);
+
+      expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
+    }
+  });
+
+  test('Given a denied hit, when it carries a title (or any other descriptive field), then E3 fails', () => {
+    const leaks = [
+      { title: 'Gehaltsliste 2026' },
+      { fileName: 'gehalt.xlsx' },
+      { path: ['HR'] },
+      { snippets: [[{ text: 'x', match: false }]] },
+      { deepLink: 'https://sharepoint.example.com/x' },
+      { creators: ['Doe, Jane'] }
+    ];
+    for (const leak of leaks) {
+      const page = page1();
+      Object.assign(deniedOf(page), leak);
+
+      expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
+      expect(issuesOf(deniedHitSchema, { ...deniedOf(page1()), ...leak }).length).toBeGreaterThan(
+        0
+      );
+    }
+  });
+
+  test('Given a readable hit, when access is written out as "granted" it passes, and any other access value fails', () => {
+    const hit = grantedOf(page1());
+
+    expect(issuesOf(grantedHitSchema, { ...hit, access: 'granted' })).toEqual([]);
+    expect(issuesOf(grantedHitSchema, { ...hit, access: 'restricted' }).length).toBeGreaterThan(0);
+  });
+
+  test('Given a hit, when fileType is outside the closed set or a snippet still holds <em> or an entity, then E3 fails', () => {
+    const mutations = [
+      hit => {
+        hit.fileType = 'cad';
+      },
+      hit => {
+        hit.snippets = [[{ text: 'der <em>Rahmenvertrag</em>', match: false }]];
+      },
+      hit => {
+        hit.snippets = [[{ text: 'Muster &amp; Co', match: false }]];
+      },
+      hit => {
+        hit.snippets = [[{ text: 'x'.repeat(301), match: false }]];
+      },
+      hit => {
+        hit.snippets = [1, 2, 3, 4].map(() => [{ text: 'x', match: false }]);
+      },
+      hit => {
+        hit.snippets = [[{ text: 'x', match: false, html: '<em>x</em>' }]];
+      },
+      hit => {
+        hit.documentId = 'id with space';
+      },
+      hit => {
+        hit.documentId = 'a|b';
+      },
+      hit => {
+        hit.documentId = 'x'.repeat(1025);
+      }
+    ];
+    for (const mutate of mutations) {
+      const page = page1();
+      mutate(grantedOf(page));
+
+      expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
+    }
+  });
+
+  test('Given page 1, when nextCursor is not base64url({ v: 1, o, h }), then E3 fails', () => {
+    const bad = [
+      'not-a-cursor',
+      encodeCursor({ v: 2, o: 20, h: '16166ae29f54f00d' }),
+      encodeCursor({ v: 1, o: -1, h: '16166ae29f54f00d' }),
+      encodeCursor({ v: 1, o: 20.5, h: '16166ae29f54f00d' }),
+      encodeCursor({ v: 1, o: 1020, h: '16166ae29f54f00d' }),
+      encodeCursor({ v: 1, o: 20, h: 'nothex' }),
+      encodeCursor({ v: 1, o: 20, h: '16166ae29f54f00d', userId: 'fixture-user' }),
+      Buffer.from(JSON.stringify({ v: 1, o: 20, h: '16166ae29f54f00d' })).toString('base64'),
+      encodeCursor({ v: 1, o: 20, h: '16166ae29f54f00d' }) + '='.repeat(2),
+      'x'.repeat(201)
+    ];
+    for (const cursor of bad) {
+      expect(issuesOf(e3Schema, { ...page1(), nextCursor: cursor }).length).toBeGreaterThan(0);
+    }
+    expect(issuesOf(e3Schema, { ...page1(), nextCursor: null })).toEqual([]);
+  });
+
+  test('Given the profile listing, when hint or source is outside its set, then E1 fails', () => {
+    const profiles = readFixture('profiles');
+
+    expect(issuesOf(e1Schema, { ...profiles, hint: 'offline' }).length).toBeGreaterThan(0);
+    expect(issuesOf(e1Schema, { ...profiles, source: 'cache' }).length).toBeGreaterThan(0);
+    expect(issuesOf(e1Schema, { ...profiles, hint: 'no-profiles' })).toEqual([]);
+  });
+
+  test('Given a profile config, when a facet kind is unknown, fallbackReason is set without fallback, or frontend.md members are added, then E2 fails', () => {
+    const config = readFixture('profile-config');
+    const withFacet = facet => ({ ...config, facets: [...config.facets.slice(1), facet] });
+
+    expect(
+      issuesOf(e2Schema, withFacet({ id: 'x', label: 'X', kind: 'range' })).length
+    ).toBeGreaterThan(0);
+    expect(
+      issuesOf(e2Schema, withFacet({ id: 'x', label: 'X', kind: 'terms', multi: true })).length
+    ).toBeGreaterThan(0);
+    expect(issuesOf(e2Schema, { ...config, fallbackReason: 'unavailable' }).length).toBeGreaterThan(
+      0
+    );
+    expect(
+      issuesOf(e2Schema, { ...readFixture('profile-config-fallback'), fallbackReason: 'oops' })
+        .length
+    ).toBeGreaterThan(0);
+  });
+
+  test('Given the batch answer, when skipped carries a title or added holds an object, then E5 fails', () => {
+    const batch = readFixture('batch-partial');
+
+    expect(
+      issuesOf(e5Schema, {
+        ...batch,
+        skipped: [{ ...batch.skipped[0], title: 'leaked' }]
+      }).length
+    ).toBeGreaterThan(0);
+    expect(
+      issuesOf(e5Schema, { ...batch, added: [{ documentId: batch.added[0] }] }).length
+    ).toBeGreaterThan(0);
+  });
+
+  test('Given a problem fixture, when it has an extra member or a status outside 4xx/5xx, then the problem schema fails', () => {
+    const problem = readFixture('errors/rate-limited');
+
+    expect(
+      issuesOf(problemSchema, { ...problem, error: 'Too many requests' }).length
+    ).toBeGreaterThan(0);
+    expect(issuesOf(problemSchema, { ...problem, status: 200 }).length).toBeGreaterThan(0);
+    expect(issuesOf(problemSchema, { ...problem, type: 'about:blank' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('cursors (plan 4.3, backend.md 1.3)', () => {
+  test('Given the fixture search, when its hash is computed as the README states, then both cursors carry it', () => {
+    const h = cursorHashOf(FIXTURE_SEARCH);
+
+    expect(decodeCursor(readFixture('search-page1').nextCursor)).toEqual({ v: 1, o: 20, h });
+    expect(decodeCursor(readFixture('search-page2').nextCursor)).toEqual({ v: 1, o: 40, h });
+  });
+
+  test('Given each cursor, then it is unpadded base64url and its offset is where the next page starts', () => {
+    const page1 = readFixture('search-page1');
+    const page2 = readFixture('search-page2');
+
+    for (const cursor of [page1.nextCursor, page2.nextCursor]) {
+      expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    }
+    expect(decodeCursor(page1.nextCursor).o).toBe(page1.items.length);
+    expect(decodeCursor(page2.nextCursor).o).toBe(page1.items.length + page2.items.length);
+    expect(decodeCursor(page2.nextCursor).o).toBeLessThan(page1.total);
+  });
+
+  test('Given a hash, when the user differs, then the hash differs (the cursor is bound to the user, plan 2.3)', () => {
+    expect(cursorHashOf({ ...FIXTURE_SEARCH, userId: 'someone-else' })).not.toBe(
+      cursorHashOf(FIXTURE_SEARCH)
+    );
+  });
+
+  test('Given an empty search, then it has no cursor', () => {
+    expect(readFixture('search-empty').nextCursor).toBeNull();
+  });
+});
+
+describe('search pages', () => {
+  test('Given the readable hits, then none writes access out (absent means granted)', () => {
+    const hits = [...readFixture('search-page1').items, ...readFixture('search-page2').items];
+
+    expect(hits.filter(hit => 'access' in hit && hit.access !== 'denied')).toEqual([]);
+  });
+
+  test('Given the denied hit, then it keeps its document id and nothing that names the document', () => {
+    const denied = readFixture('search-page1').items.filter(hit => hit.access === 'denied');
+
+    expect(denied).toHaveLength(1);
+    expect(denied[0].documentId).toEqual(expect.any(String));
+    expect(denied[0].title).toBeNull();
+    expect(JSON.stringify(denied[0])).not.toMatch(/example\.com|\.pdf|\.docx/);
+  });
+
+  test('Given page 1 of an unfiltered search, then no facet value is selected and only terms facets carry counts', () => {
+    const { facets } = readFixture('search-page1');
+
+    expect(FIXTURE_SEARCH.filters).toEqual([]);
+    expect(facets.flatMap(block => block.values.filter(value => value.selected))).toEqual([]);
+    expect(new Set(facets.map(block => block.kind))).toEqual(new Set(['terms']));
+  });
+
+  test('Given a page, then it holds at most the default page size of 20 and total covers both pages', () => {
+    const page1 = readFixture('search-page1');
+    const page2 = readFixture('search-page2');
+
+    expect(page1.items.length).toBeLessThanOrEqual(20);
+    expect(page2.items.length).toBeLessThanOrEqual(20);
+    expect(page1.total).toBeGreaterThanOrEqual(page1.items.length + page2.items.length);
+    expect(page1.truncated).toBe(false);
+    expect(page2.profileId).toBe(page1.profileId);
+  });
+
+  test('Given the empty search, then it has no hits, a zero total and an empty facet list', () => {
+    expect(readFixture('search-empty')).toMatchObject({
+      items: [],
+      total: 0,
+      truncated: false,
+      facets: []
+    });
+  });
+});
+
+describe('profiles and profile configs', () => {
+  test('Given the listing, then the default profile is listed exactly once and marked isDefault', () => {
+    const profiles = readFixture('profiles');
+    const defaults = profiles.items.filter(profile => profile.isDefault);
+
+    expect(defaults.map(profile => profile.id)).toEqual([profiles.defaultProfile]);
+    expect(new Set(profiles.items.map(profile => profile.id)).size).toBe(profiles.items.length);
+  });
+
+  test('Given both configs, then each is a profile the listing names', () => {
+    const ids = readFixture('profiles').items.map(profile => profile.id);
+
+    expect(ids).toContain(readFixture('profile-config').id);
+    expect(ids).toContain(readFixture('profile-config-fallback').id);
+  });
+
+  test('Given the fallback config, then its facets are a subset of backend.md E2 fallback set, in that order', () => {
+    const FALLBACK_SET = [
+      'sourceName.keyword',
+      'application.keyword',
+      'creators.keyword',
+      'languages.keyword',
+      'navigationTree',
+      'modificationDate'
+    ];
+    const ids = readFixture('profile-config-fallback').facets.map(facet => facet.id);
+
+    expect(ids.every(facetId => FALLBACK_SET.includes(facetId))).toBe(true);
+    expect(ids).toEqual(FALLBACK_SET.filter(facetId => ids.includes(facetId)));
+  });
+
+  test('Given each config, then facet ids are unique and only a date facet has presets', () => {
+    for (const name of ['profile-config', 'profile-config-fallback']) {
+      const { facets } = readFixture(name);
+
+      expect(new Set(facets.map(facet => facet.id)).size).toBe(facets.length);
+      expect(facets.filter(facet => facet.presets && facet.kind !== 'date')).toEqual([]);
+    }
+  });
+});
+
+describe('facet values (E4)', () => {
+  test('Given the terms values, then they carry no tree members', () => {
+    for (const item of readFixture('facet-values').items) {
+      expect(item).not.toHaveProperty('node');
+      expect(item).not.toHaveProperty('hasChildren');
+    }
+  });
+
+  test('Given tree values, then every level is a LEVEL of plan 4.2 (1..500 chars, no control character, no U+001F)', () => {
+    for (const name of ['tree-root', 'tree-child']) {
+      for (const item of readFixture(name).items) {
+        for (const level of item.node) {
+          expect(level.length).toBeGreaterThan(0);
+          expect(level.length).toBeLessThanOrEqual(500);
+          expect(level).not.toMatch(/[\u0000-\u001f\u007f]/);
+        }
+      }
+    }
+  });
+
+  test('Given tree values, then value and label are the last level and the node is unique', () => {
+    for (const name of ['tree-root', 'tree-child']) {
+      const { items } = readFixture(name);
+
+      for (const item of items) expect(item.node.at(-1)).toBe(item.value);
+      expect(new Set(items.map(item => JSON.stringify(item.node))).size).toBe(items.length);
+    }
+  });
+});
+
+describe('batch add (E5/E6)', () => {
+  const batch = readFixture('batch-partial');
+  const REASON_KEYS = [
+    'QUOTA_FILES',
+    'QUOTA_COLLECTION_DOCUMENTS',
+    'NOT_FOUND',
+    'DOCUMENT_NOT_READABLE',
+    'IFINDER_FORBIDDEN',
+    'INTEGRATION_SCOPE_NOT_ALLOWED',
+    'UPSTREAM_ERROR',
+    'TIMEOUT',
+    'COLLECTION_BUSY',
+    'IFINDER_WRITE_FAILED'
+  ];
+
+  test('Given the batch answer, then added, alreadyMember and skipped are disjoint and name each asked document once', () => {
+    const all = [
+      ...batch.added,
+      ...batch.alreadyMember,
+      ...batch.skipped.map(entry => entry.documentId)
+    ];
+
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toHaveLength(5);
+  });
+
+  test('Given each skipped entry, then its code is one the client maps to a reason (frontend.md 1.11)', () => {
+    for (const entry of batch.skipped) expect(REASON_KEYS).toContain(entry.code);
+  });
+
+  test('Given the items, then each is a stored project item of the server schema once its view-only fields are removed', () => {
+    for (const item of batch.items) {
+      // serializeItem (server/services/projects/projectView.js) adds hasOriginal and turns
+      // text into its summary; everything else is the stored item.
+      const { hasOriginal, text, ...stored } = item;
+      const result = projectItemSchema.safeParse(stored);
+
+      expect(typeof hasOriginal).toBe('boolean');
+      expect(text).toBeNull();
+      expect(result.success ? [] : result.error.issues).toEqual([]);
+    }
+  });
+
+  test('Given the items, then each is linked, named from iFinder, and carries no item text', () => {
+    for (const item of batch.items) {
+      expect(item.provenance.origin).toBe('linked');
+      expect(item.storage).toBe('link');
+      expect(item.text).toBeNull();
+    }
+  });
+});
+
+describe('problem fixtures (plan 4.4)', () => {
+  test.each(ERROR_FIXTURES)(
+    'Given errors/%s.json, then status, type and title agree with the registry and en.json',
+    name => {
+      const problem = readFixture(`errors/${name}`);
+
+      expect(issuesOf(problemSchema, problem)).toEqual([]);
+      expect(problem.type).toBe(`urn:ihub:problem:${problem.code}`);
+      if (problem.code === 'IFINDER_FACET_UNAVAILABLE') {
+        // The one new code (plan 2.4.6); S4b registers it and its text. Until then it must not
+        // collide with an existing one.
+        expect(API_ERROR_CODES[problem.code]).toBeUndefined();
+        expect(problem.status).toBe(502);
+      } else {
+        expect(API_ERROR_CODES[problem.code]).toBe(problem.status);
+        expect(problem.title).toBe(EN.apiErrors[problem.code]);
+      }
+    }
+  );
+
+  test.each(ERROR_FIXTURES)(
+    'Given errors/%s.json, then detail never carries the query or iFinder markup',
+    name => {
+      const { detail } = readFixture(`errors/${name}`);
+
+      expect(detail.toLowerCase()).not.toContain('rahmenvertrag');
+      expect(detail).not.toContain('Vertrag (2024');
+      expect(detail).not.toMatch(/<[a-z/]/i);
+    }
+  );
+
+  test('Given an upstream 401, then the fixture answers 403 FORBIDDEN, never 401', () => {
+    const problem = readFixture('errors/forbidden-upstream');
+
+    expect(problem).toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+      details: { reason: 'upstream' }
+    });
+  });
+
+  test('Given the reasons, then each details.reason is from the set plan 4.4 names', () => {
+    expect(['upstream', 'unreachable', 'tls', 'unreadable']).toContain(
+      readFixture('errors/upstream-error').details.reason
+    );
+    expect(['unsupported', 'forbidden', 'unreadable']).toContain(
+      readFixture('errors/ifinder-facet-unavailable').details.reason
+    );
+  });
+
+  test('Given the quota problem, then details are { limit, used } with numbers and nothing more', () => {
+    const { details } = readFixture('errors/quota-files');
+
+    expect(Object.keys(details).sort()).toEqual(['limit', 'used']);
+    expect(Number.isInteger(details.limit)).toBe(true);
+    expect(Number.isInteger(details.used)).toBe(true);
+  });
+
+  test('Given the scope problem, then details.available lists profile ids of the listing', () => {
+    const { available } = readFixture('errors/integration-scope-not-allowed').details;
+
+    expect(available).toEqual(readFixture('profiles').items.map(profile => profile.id));
+  });
+
+  test('Given the validation problems, then each error points into the body and names a validation item code', () => {
+    const expected = {
+      'validation-failed': 'UNKNOWN_FACET',
+      'validation-query-syntax': 'QUERY_SYNTAX',
+      'validation-unsupported-characters': 'UNSUPPORTED_CHARACTERS'
+    };
+    for (const [name, code] of Object.entries(expected)) {
+      const problem = readFixture(`errors/${name}`);
+
+      expect(problem.errors.map(error => error.code)).toEqual([code]);
+      expect(problem.errors[0].pointer).toMatch(/^\/(q|filters|node|items)(\/|$)/);
+    }
+    expect(readFixture('errors/validation-query-syntax').errors[0].pointer).toBe('/q');
+  });
+});
+
+describe('sample data (fixture README)', () => {
+  const ALL = fs
+    .readdirSync(FIXTURE_DIR)
+    .filter(file => file.endsWith('.json'))
+    .map(file => fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf8'))
+    .join('\n');
+
+  test('Given every response fixture, then every URL is on an example.com host', () => {
+    const hosts = [...ALL.matchAll(/https?:\/\/([^/"]+)/g)].map(match => match[1]);
+
+    expect(hosts.length).toBeGreaterThan(0);
+    for (const host of hosts) expect(host).toMatch(/(^|\.)example\.com$/);
+  });
+
+  test('Given every response fixture, then every e-mail address is on an example.com host', () => {
+    for (const [address] of ALL.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)) {
+      expect(address).toMatch(/@([\w-]+\.)*example\.com$/);
+    }
+  });
+});

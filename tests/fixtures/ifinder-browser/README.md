@@ -11,8 +11,11 @@ owners of the routes it touches first, then change the client, the server and th
 request. Keep the files pure JSON (no comments, no generated values): the server tests import them as
 they are.
 
-The shapes are checked by `tests/unit/client/ifinder-browser-api.test.jsx` ("fixture shapes"): a file
-that no longer matches plan 4.3 fails there before it misleads anyone.
+The shapes are checked by `tests/unit/client/ifinder-browser-api.test.jsx` ("fixture shapes") against the
+strict schemas in `tests/unit/client/helpers/ifinderBrowserSchemas.js`, and the rules a schema cannot
+express (cursor hash, denied hit, batch partition, problem titles against `shared/i18n/en.json`, sample
+data) by `tests/unit/client/ifinder-browser-fixtures-contract.test.jsx`: a file that no longer matches
+plan 4.3 fails there before it misleads anyone.
 
 ## Who reads them
 

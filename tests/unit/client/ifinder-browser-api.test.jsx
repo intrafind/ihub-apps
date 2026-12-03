@@ -34,7 +34,6 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 import fs from 'fs';
 import path from 'path';
 import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
-import { z } from 'zod';
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   fetchIFinderProfileConfig,
@@ -57,6 +56,7 @@ import {
 } from '../../../client/src/features/ifinder-browser/contract.js';
 import { API_ERROR_CODES } from '../../../shared/apiErrors.js';
 import { NO_HITS_QUERY, createIFinderBrowserApiMock } from './helpers/ifinderBrowserApiMock.js';
+import { RESPONSE_SCHEMAS, problemSchema } from './helpers/ifinderBrowserSchemas.js';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
 const readFixture = name =>
@@ -621,170 +621,9 @@ describe('problem+json errors (plan 4.4)', () => {
   });
 });
 
-// ─────────────────────────── fixture shapes (plan 4.3/4.4, written by hand) ───────────────────────────
-
-const id = z.string().min(1).max(200);
-const label = z.string().min(1);
-const FIELD = /^[A-Za-z_][A-Za-z0-9_.]{0,99}$/;
-const facetId = z.string().regex(FIELD);
-const count = z.number().int().nonnegative();
-const isoDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/);
-// The documentId rule of plan 4.5: ≤ 1024, no whitespace, ", \, (, ), | or control characters.
-const documentId = z
-  .string()
-  .min(1)
-  .max(1024)
-  .regex(/^[^\s"\\()|\u0000-\u001f\u007f]+$/);
-const sortId = z.enum(['relevance', '-modificationDate', 'modificationDate']);
-const segment = z.strictObject({ text: z.string().min(1), match: z.boolean() });
-const snippet = z
-  .array(segment)
-  .min(1)
-  .refine(parts => parts.map(part => part.text).join('').length <= 300, 'snippet over 300 chars')
-  .refine(
-    parts => parts.every(part => !/<\/?em\b/i.test(part.text)),
-    'iFinder markup left in a snippet'
-  );
-
-const e1Schema = z.strictObject({
-  items: z.array(z.strictObject({ id, name: label, isDefault: z.boolean() })),
-  defaultProfile: id.nullable(),
-  fixed: z.boolean(),
-  hint: z.enum(['forbidden', 'unavailable', 'no-profiles']).nullable(),
-  capabilities: z.strictObject({ tree: z.boolean() }),
-  source: z.enum(['ifinder', 'configured-default'])
-});
-
-const facetConfig = z.strictObject({
-  id: facetId,
-  label,
-  kind: z.enum(['terms', 'tree', 'date']),
-  expanded: z.boolean().optional(),
-  presets: z.array(z.string().regex(/^\d+[dm]$/)).optional()
-});
-const e2Base = {
-  id,
-  name: label,
-  facets: z.array(facetConfig).max(10),
-  sortOptions: z.array(z.strictObject({ id: sortId, label })).min(1)
-};
-const e2Schema = z.union([
-  z.strictObject({ ...e2Base, source: z.literal('ifinder') }),
-  z.strictObject({
-    ...e2Base,
-    source: z.literal('fallback'),
-    fallbackReason: z.enum(['forbidden', 'unavailable', 'unreadable', 'legacy_facets'])
-  })
-]);
-
-const inProject = z.strictObject({ itemId: z.string().regex(/^itm_[A-Za-z0-9_-]+$/) }).optional();
-const grantedHit = z.strictObject({
-  documentId,
-  access: z.literal('granted').optional(),
-  title: label,
-  fileName: z.string().min(1),
-  mediaType: z.string().regex(/^[a-z]+\/[\w.+-]+$/),
-  fileType: z.enum(FILE_TYPES),
-  sizeBytes: count,
-  modifiedAt: isoDateTime,
-  creators: z.array(label),
-  source: label,
-  path: z.array(label),
-  deepLink: z.url(),
-  snippets: z.array(snippet).max(3),
-  inProject
-});
-const deniedHit = z.strictObject({
-  documentId,
-  access: z.literal('denied'),
-  title: z.null(),
-  fileName: z.null(),
-  mediaType: z.null(),
-  fileType: z.null(),
-  sizeBytes: z.null(),
-  modifiedAt: z.null(),
-  creators: z.array(z.never()),
-  source: z.null(),
-  path: z.array(z.never()),
-  deepLink: z.null(),
-  snippets: z.array(z.never()),
-  inProject
-});
-const facetBlock = z.strictObject({
-  id: facetId,
-  label,
-  kind: z.enum(['terms', 'tree', 'date']),
-  values: z.array(z.strictObject({ value: label, label, count, selected: z.boolean() })),
-  hasMore: z.boolean()
-});
-const e3Schema = z.strictObject({
-  items: z.array(z.union([grantedHit, deniedHit])).max(50),
-  nextCursor: z.string().max(200).nullable(),
-  total: count,
-  truncated: z.boolean(),
-  facets: z.array(facetBlock).max(10).nullable(),
-  profileId: id
-});
-
-const termsValue = z.strictObject({ value: label, label, count });
-const treeValue = z.strictObject({
-  value: label,
-  label,
-  count,
-  hasChildren: z.boolean(),
-  node: z.array(z.string().min(1).max(500)).min(1).max(32)
-});
-const e4Schema = items =>
-  z.strictObject({
-    items: z.array(items).max(1000),
-    nextCursor: z.null(),
-    complete: z.boolean(),
-    filtered: z.boolean()
-  });
-
-const projectItem = z.object({
-  id: z.string().regex(/^itm_[A-Za-z0-9_-]+$/),
-  kind: z.literal('ifinder-document'),
-  name: label,
-  ref: z.strictObject({ documentId, searchProfile: id.optional() }),
-  status: z.string()
-});
-const e5Schema = z.strictObject({
-  items: z.array(projectItem),
-  added: z.array(documentId),
-  alreadyMember: z.array(documentId),
-  skipped: z.array(z.strictObject({ documentId, code: z.string().regex(/^[A-Z][A-Z0-9_]+$/) }))
-});
-
-const problemSchema = z.strictObject({
-  type: z.string().regex(/^urn:ihub:problem:[A-Z][A-Z0-9_]+$/),
-  title: label,
-  status: z.number().int().min(400).max(599),
-  detail: label,
-  code: z.string().regex(/^[A-Z][A-Z0-9_]+$/),
-  details: z.record(z.string(), z.unknown()).optional(),
-  errors: z
-    .array(
-      z.strictObject({ pointer: z.string().regex(/^(\/[^/]+)+$/), code: label, message: label })
-    )
-    .min(1)
-    .optional()
-});
+// ─────────────────────────── fixture shapes (plan 4.3/4.4; schemas in helpers/ifinderBrowserSchemas.js) ─────────────
 
 describe('fixture shapes', () => {
-  const RESPONSE_SCHEMAS = {
-    profiles: e1Schema,
-    'profile-config': e2Schema,
-    'profile-config-fallback': e2Schema,
-    'search-page1': e3Schema,
-    'search-page2': e3Schema,
-    'search-empty': e3Schema,
-    'facet-values': e4Schema(termsValue),
-    'tree-root': e4Schema(treeValue),
-    'tree-child': e4Schema(treeValue),
-    'batch-partial': e5Schema
-  };
-
   test('the folder holds exactly the files the README lists', () => {
     const readme = fs.readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8');
     const files = [
