@@ -543,6 +543,34 @@ describe('with platform.runs.chatJobs on', () => {
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 
+  test("the app chat POST that supersedes a queued turn answers that turn's question", async () => {
+    const chatId = newChat();
+    const poke = executor.poke;
+    executor.poke = async () => ({ ok: false, code: 'POOL_FULL' });
+    let first;
+    try {
+      first = await appPost(chatId, 'first');
+    } finally {
+      executor.poke = poke;
+    }
+    expect(first.status).toBe(200);
+    const { messages: before } = await getChatRepository().getMessages(chatId);
+    const firstRunId = before.find(message => message.role === 'user').runId;
+    expect((await executor.store.read(firstRunId)).state).toBe('queued');
+
+    const second = await appPost(chatId, 'second');
+    expect(second.status).toBe(200);
+    expect((await executor.store.read(firstRunId)).state).toBe('cancelled');
+    await waitFor(() => turn.calls.length === 1, 'the second turn');
+    expect(turn.calls[0].runId).not.toBe(firstRunId);
+    const { messages } = await getChatRepository().getMessages(chatId);
+    const answer = messages.find(
+      message => message.role === 'assistant' && message.runId === firstRunId
+    );
+    expect(answer?.error?.code).toBe('SUPERSEDED');
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+
   test('Stop cancels a queued turn also while the chat has an open stream', async () => {
     const chatId = newChat();
     const poke = executor.poke;

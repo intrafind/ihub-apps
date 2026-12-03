@@ -354,11 +354,29 @@ async function stopHolder(chatId, holder, runId, { cancelJob }) {
   });
   abortChatRequest(chatId, cause, { before: Date.now() });
   if (cancelJob && holder?.runId && !holder.inMemory) {
-    const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
-    await getRunExecutor()
-      ?.cancel(holder.runId, { by: 'owner', code: 'SUPERSEDED' })
-      .catch(() => null);
+    await cancelChatJob(chatId, holder.runId, 'SUPERSEDED').catch(() => false);
   }
+}
+
+/**
+ * Cancel the stored job of a chat's run. A queued job ends without its host,
+ * so its question gets the answer that says it was stopped and the claim ends
+ * here; a running one does both itself.
+ *
+ * @returns {Promise<boolean>} Whether a job was asked to stop
+ */
+async function cancelChatJob(chatId, runId, code) {
+  const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
+  const executor = getRunExecutor();
+  if (!executor) return false;
+  const result = await executor.cancel(runId, { by: 'owner', code });
+  if (result?.settled) {
+    await chatTurnJobEnded(
+      { runId, recipe: { chatId } },
+      { state: 'cancelled', code, message: 'The answer was stopped before it started.' }
+    );
+  }
+  return true;
 }
 
 /**
@@ -1026,20 +1044,7 @@ export async function stopChatJob(chatId, { code = 'CANCELLED' } = {}) {
   try {
     const { busy, claim } = await getChatRunClaims().state(chatId);
     if (!busy || !claim?.data || claim.data.inMemory) return false;
-    const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
-    const executor = getRunExecutor();
-    if (!executor) return false;
-    const runId = claim.data.runId;
-    const result = await executor.cancel(runId, { by: 'owner', code });
-    // A queued job ended without its host: its question gets the answer that
-    // says so, and the chat's claim ends (a running one does both itself).
-    if (result?.settled) {
-      await chatTurnJobEnded(
-        { runId, recipe: { chatId } },
-        { state: 'cancelled', code, message: 'The answer was stopped before it started.' }
-      );
-    }
-    return true;
+    return await cancelChatJob(chatId, claim.data.runId, code);
   } catch (error) {
     logger.warn('The job of a chat could not be stopped', {
       component: COMPONENT,
