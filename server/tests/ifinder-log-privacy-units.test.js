@@ -61,6 +61,14 @@ describe('Given a captured record that holds an Error, when `logged()` serialize
     records.push({ level: 'error', args: ['failed', { error: new Error(DOC) }] });
     expect(logged()).toContain(DOC);
   });
+
+  test('an Error whose cause alone names the document is caught', () => {
+    records.push({
+      level: 'error',
+      args: ['failed', { error: new Error('outer', { cause: DOC }) }]
+    });
+    expect(logged()).toContain(DOC);
+  });
 });
 
 describe('Given an iFinder document item, when an audit summary names it, then neither its id nor its title appears', () => {

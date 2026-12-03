@@ -15,7 +15,7 @@
 import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 
@@ -42,6 +42,8 @@ const {
 } = await import('../services/chatFiles/fileSources.js');
 const { chatFilePolicy } = await import('../services/chatFiles/chatFilePolicy.js');
 const { openaiText } = await import('./loop/helpers/llmFixtures.js');
+const { default: logger } = await import('../utils/logger.js');
+const { serializeLogRecords } = await import('./helpers/serializeLogRecords.js');
 
 const {
   principal,
@@ -644,6 +646,39 @@ describe('task files from a connected system', () => {
     const gone = await attach(user, task.id, { source: SOURCE });
     assert.equal(gone.statusCode, 404);
     assert.equal(gone.body.code, 'SOURCE_GONE');
+    await cleanup(user);
+  });
+
+  it('Given a kept-fresh file whose source refuses with a message naming the document, when the refresh fails, then the log line holds the code but not the message', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const taskScope = { type: 'task', id: task.id };
+    await ingestFromSource({
+      source: { ...SOURCE, refreshOnRun: true },
+      user,
+      scope: taskScope,
+      ownerId: task.ownerId
+    });
+    const SENTINEL = 'doc-sentinel-4116';
+    remote.fail = new ProjectError(
+      'SOURCE_FORBIDDEN',
+      `Access denied to document content: ${SENTINEL}`
+    );
+    const records = [];
+    const warn = mock.method(logger, 'warn', (...args) => {
+      records.push({ level: 'warn', args });
+    });
+    try {
+      const results = await refreshTaskFiles(task.id, user, { ownerId: task.ownerId });
+      assert.equal(results[0].status, 'failed');
+      assert.equal(results[0].code, 'SOURCE_FORBIDDEN');
+    } finally {
+      warn.mock.restore();
+      remote.fail = null;
+    }
+    const logged = serializeLogRecords(records);
+    assert.ok(logged.includes('SOURCE_FORBIDDEN'), logged);
+    assert.ok(!logged.includes(SENTINEL), logged);
     await cleanup(user);
   });
 

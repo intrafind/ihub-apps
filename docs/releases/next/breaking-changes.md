@@ -57,8 +57,9 @@ A document's preview, download and details could open in a search profile the us
 They now open only in a profile iHub knows the user may use. This closes a gap, but some requests
 that worked before are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`.
 
-- A document opens in the installation's default profile, or in one of the user's own profiles on
-  the allow-list.
+- A document opens in the installation's default profile. When **Users may change the search
+  profile** is on, it also opens in one of the user's own profiles on the allow-list; when it is
+  off, granting `fi_ifinder_allow` does not open another profile.
 - The profile an app pins or starts in also opens, but only when the request names that app and the
   user may use it. Attaching a document to a chat or a scheduled task of the app names the app, and
   so does refreshing the task's file before a run. iHub's previews, downloads and details do not
