@@ -31,8 +31,9 @@ iFinder documents and saved iFinder searches in projects now need the iFinder gr
 tools in a chat already did. The **Integrations** permission must hold `*`, `ifinder` or
 `com.intrafind/ifinder`.
 
-- Without the grant, a project's iFinder pickers, adding or changing an iFinder item, and changing
-  a smart collection return 403 `INTEGRATION_NOT_GRANTED`. Such a user sees no smart collections.
+- Without the grant, a project's iFinder pickers, adding or changing an iFinder item, and creating
+  a smart collection return 403 `INTEGRATION_NOT_GRANTED`. Such a user sees no smart collections,
+  so changing one answers 404, as for any project the user cannot see.
 - A member without the grant can open a shared project, but its iFinder items are unavailable and
   iHub sends iFinder no request. A chat answers without them and does not name them. The project
   page still lists them by name.
