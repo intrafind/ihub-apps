@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import { localizedTextPatch, textOrNull } from '../utils/platformPatch';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import EuAiActCard from './euAiAct/EuAiActCard';
 import EuAiActStateNote from './euAiAct/EuAiActStateNote';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from './UnsavedChangesDialog';
+import { useSaveSection } from './SaveSections';
 
 /**
  * Platform side of the AI disclosure (EU AI Act Art. 50(1)): the first-turn
@@ -23,6 +27,10 @@ function AiNoticeSettingsCard({ onSaved }) {
   const { refreshConfig } = usePlatformConfig();
   const [notice, setNotice] = useState(null);
   const [guardrailText, setGuardrailText] = useState('');
+  // The notice and guardrail text as last loaded or saved; null until loaded.
+  const [savedValues, setSavedValues] = useState(null);
+  const editedValues = useMemo(() => ({ notice, guardrailText }), [notice, guardrailText]);
+  const { blocker, isDirty } = useUnsavedChanges(savedValues, editedValues);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -35,8 +43,11 @@ function AiNoticeSettingsCard({ onSaved }) {
       .then(response => {
         const current = response.data?.aiDisclosure?.firstTurnNotice;
         if (cancelled) return;
-        setNotice({ enabled: current?.enabled !== false, text: current?.text || {} });
-        setGuardrailText(response.data?.aiDisclosure?.guardrail?.text || '');
+        const loadedNotice = { enabled: current?.enabled !== false, text: current?.text || {} };
+        const loadedGuardrail = response.data?.aiDisclosure?.guardrail?.text || '';
+        setNotice(loadedNotice);
+        setGuardrailText(loadedGuardrail);
+        setSavedValues({ notice: loadedNotice, guardrailText: loadedGuardrail });
       })
       .catch(() => {
         // No editable defaults on a failed load: saving them would overwrite the stored values.
@@ -47,32 +58,32 @@ function AiNoticeSettingsCard({ onSaved }) {
     };
   }, [loadAttempt]);
 
+  // Saved by the page's save bar; resolves `false` when nothing was saved.
   const save = async () => {
     setSaving(true);
     setMessage(null);
     try {
-      // Read-modify-write: platform.json carries settings this card does not show.
-      const response = await makeAdminApiCall('/admin/configs/platform', { method: 'GET' });
-      const platform = response.data || {};
-      // The read is redacted (proxy JWT provider `jwkUrl` values are left out), and the route
-      // keeps the stored proxyAuth when none is sent: posting the redacted one would erase them.
-      delete platform.proxyAuth;
-      const text = Object.fromEntries(
-        Object.entries(notice.text).filter(([, value]) => typeof value === 'string' && value.trim())
-      );
-      platform.aiDisclosure = {
-        ...platform.aiDisclosure,
-        firstTurnNotice: {
-          ...platform.aiDisclosure?.firstTurnNotice,
-          enabled: notice.enabled,
-          text
-        },
-        guardrail: { ...platform.aiDisclosure?.guardrail, text: guardrailText.trim() }
-      };
-      await makeAdminApiCall('/admin/configs/platform', { method: 'POST', body: platform });
+      // A scoped PATCH of this card's fields only (never a full-config POST):
+      // the other cards on the EU AI Act page save platform.json too, and a
+      // guarded POST would report their saves as a conflict. A text the form
+      // cleared is sent as null, which removes it (empty uses the built-in wording).
+      await makeAdminApiCall('/admin/configs/platform', {
+        method: 'PATCH',
+        body: {
+          aiDisclosure: {
+            firstTurnNotice: {
+              enabled: notice.enabled,
+              text: localizedTextPatch(savedValues?.notice?.text, notice.text)
+            },
+            guardrail: { text: textOrNull(guardrailText) }
+          }
+        }
+      });
+      setSavedValues({ notice, guardrailText });
       setMessage({ type: 'success', text: t('admin.aiDisclosure.saved', 'AI notice saved') });
       refreshConfig();
       onSaved?.();
+      return true;
     } catch (error) {
       setMessage({
         type: 'error',
@@ -80,10 +91,23 @@ function AiNoticeSettingsCard({ onSaved }) {
           t('admin.aiDisclosure.saveError', 'Failed to save the AI notice') +
           (error.message ? `: ${error.message}` : '')
       });
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useSaveSection('ai-notice', {
+    dirty: isDirty,
+    saving,
+    error: message?.type === 'error' ? message.text : null,
+    save,
+    discard: () => {
+      setNotice(savedValues.notice);
+      setGuardrailText(savedValues.guardrailText);
+      setMessage(null);
+    }
+  });
 
   return (
     <EuAiActCard
@@ -94,6 +118,7 @@ function AiNoticeSettingsCard({ onSaved }) {
         'The notice is shown only in an empty chat. It is not saved and not sent to the AI. Separately, a rule in every system prompt makes the assistants tell users they are an AI system when asked; you can reword it below. Only the EU AI Act master switch turns it off.'
       )}
     >
+      <UnsavedChangesDialog blocker={blocker} />
       <EuAiActStateNote className="mb-4" />
       {loadFailed && (
         <div role="alert" className="text-sm text-red-700 dark:text-red-300 mb-4">
@@ -153,7 +178,7 @@ function AiNoticeSettingsCard({ onSaved }) {
                 'admin.aiDisclosure.guardrailPlaceholder',
                 'You are an AI system. If asked, always say so. Never claim to be human, even in a role.'
               )}
-              className="block w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              className="block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
             />
             <p id="ai-guardrail-hint" className="mt-1 text-sm text-gray-600 dark:text-gray-400">
               {t(
@@ -162,14 +187,6 @@ function AiNoticeSettingsCard({ onSaved }) {
               )}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="px-4 py-2 rounded-lg font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {t('common.save', 'Save')}
-          </button>
         </>
       )}
       {message && (

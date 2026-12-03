@@ -12,6 +12,8 @@ This comprehensive guide covers how to configure and customize AI applications i
 ## Table of Contents
 
 - [Quick Start](#quick-start)
+  - [Creating an app as a file](#creating-an-app-as-a-file)
+  - [Reserved IDs](#reserved-ids)
 - [App Types](#app-types)
   - [Chat Apps](#chat-apps-default)
   - [Redirect Apps](#redirect-apps)
@@ -31,11 +33,19 @@ This comprehensive guide covers how to configure and customize AI applications i
 
 ## Quick Start
 
-Create your first AI app in under 5 minutes with this minimal configuration.
+The quickest way to a first app is the admin UI: **Admin → Apps → New app**. You describe the app
+in a few sentences or pick a template, test the app in a chat beside the editor and publish it
+when it works. [Build your first app](app-quickstart.md) walks through these steps without any
+JSON.
 
-### Minimal App Configuration
+The rest of this page is the reference for every setting, with the JSON field names. The admin
+UI uses its own words for some fields; the
+[glossary of the quickstart](app-quickstart.md#glossary-ui-terms-and-their-json-fields) maps
+them.
 
-Add this to your `contents/apps/my-first-app.json`:
+### Creating an app as a file
+
+An app can also be a file. Add this to `contents/apps/my-first-app.json`:
 
 ```json
 {
@@ -60,6 +70,26 @@ That's it! Your app will:
 - Use the default AI model configured in your system
 - Provide a standard chat interface
 - Apply the system prompt to guide AI behavior
+
+A file without `enabled` is a published app: users whose groups may use it see it as soon as the
+file is loaded. Set `"enabled": false` to keep it out of sight while you work on it. An app
+created with **New app** in the admin UI starts with `"enabled": false`.
+
+### Reserved IDs
+
+`contents/apps/` holds the apps that administrators manage, and only those. The apps users build
+themselves ([Personal apps](personal-apps.md)) are runtime data in the storage provider and never
+appear in this directory.
+
+An app ID of the form `uap_` followed by 32 hexadecimal characters (for example
+`uap_3f9c2a0b1d4e5f60718293a4b5c6d7e8`) is reserved for personal apps. The admin UI, the admin
+API, a Marketplace install and the example apps of an integration refuse it with "This ID is
+reserved for personal apps". An ID that only starts with `uap_`, such as `uap_helper`, is not
+affected.
+
+An existing file with such an ID still loads, with a validation warning in the server log. Rename
+it: if a personal app is ever minted with the same ID, the ID answers "not found" for everyone
+until the file is renamed or the personal app is deleted.
 
 ### Quick Examples by Use Case
 
@@ -219,9 +249,8 @@ Link to external applications or websites directly from the app list. Perfect fo
 
 3. **Add translations** for all supported languages in the `name` and `description` fields
 
-4. **Restart the server** to load the new app configuration
-
-5. **Verify** the app appears in the apps list with an "External" badge
+4. **Verify** the app appears in the apps list with an "External" badge. Apps reload by
+   themselves when a file changes; no restart is needed.
 
 **Configuration Examples:**
 
@@ -334,9 +363,8 @@ Embed external applications directly within iHub Apps using an iframe. This crea
 
 4. **Add translations** for all supported languages
 
-5. **Restart the server** to load the new app configuration
-
-6. **Test the embedded app** to ensure it loads and functions correctly
+5. **Test the embedded app** to ensure it loads and functions correctly. Apps reload by
+   themselves when a file changes; no restart is needed.
 
 #### Iframe Sandbox Permissions
 
@@ -444,19 +472,21 @@ These fields are required for **all** app types (chat, redirect, iframe):
 
 | Field         | Type   | Description                                                  | Example                                       |
 | ------------- | ------ | ------------------------------------------------------------ | --------------------------------------------- |
-| `id`          | String | Unique identifier (alphanumeric, dots, hyphens, underscores) | `"my-app"`                                    |
+| `id`          | String | Unique identifier: lowercase letters, digits, dots, hyphens and underscores, at most 50 characters | `"my-app"`                                    |
 | `name`        | Object | Localized app names                                          | `{"en": "My App", "de": "Meine App"}`         |
 | `description` | Object | Localized descriptions                                       | `{"en": "Description", "de": "Beschreibung"}` |
 | `color`       | String | Hex color code                                               | `"#4F46E5"`                                   |
 | `icon`        | String | Icon identifier                                              | `"chat"`                                      |
 
-### Chat Apps (Additional Required Fields)
+### Chat Apps (Recommended Field)
 
-Chat apps require these additional fields:
+A chat app should have instructions. The app schema does not require them, so a file or an API
+call without `system` is accepted, and the app then behaves like a plain chat. The admin UI asks
+for instructions when a chat app is created or saved.
 
-| Field    | Type   | Description              | Example                                  |
-| -------- | ------ | ------------------------ | ---------------------------------------- |
-| `system` | Object | Localized system prompts | `{"en": "You are a helpful assistant."}` |
+| Field    | Type   | Description                                                   | Example                                  |
+| -------- | ------ | ------------------------------------------------------------- | ---------------------------------------- |
+| `system` | Object | Localized instructions (system prompt). Recommended.          | `{"en": "You are a helpful assistant."}` |
 
 Optional fields include: `preferredModel`, `preferredStyle`, `integrations`, `variables`, `settings`, etc.
 
@@ -486,7 +516,7 @@ These optional fields work for all app types:
 
 | Field                  | Type    | Default | Description                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`              | Boolean | `true`  | Whether the app is enabled                                                                                                                                                                                                                                                                                                                                            |
+| `enabled`              | Boolean | `true`  | Whether the app is published (**Published** / **Not published** in the admin UI) |
 | `order`                | Number  | -       | Display order in the apps browser, the start page and the sidebar. Editable by drag and drop under Admin → Apps → Reorder                                                                                                                                                                                                                                             |
 | `category`             | String  | -       | App category for grouping                                                                                                                                                                                                                                                                                                                                             |
 | `requiredFeatures`     | Array   | -       | Feature ids (Admin → Features) the app needs, e.g. `["skills"]`. While one of them is off, users do not get the app at all, as if it were disabled; Admin → Apps still lists it, marked as hidden. Only ids of existing features are accepted; an unknown id counts as off                                                                                            |
@@ -538,15 +568,15 @@ Each app is defined with the following essential properties:
 
 | Property                 | Type    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                     | String  | **Required.** Unique identifier for the app                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `id`                     | String  | **Required.** Unique identifier for the app: lowercase letters, digits, dots, hyphens and underscores, at most 50 characters. The admin UI derives it from the name and does not allow changing it after the app is created                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `name`                   | Object  | **Required.** Localized names for the app                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `description`            | Object  | **Required.** Localized descriptions of app functionality                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `color`                  | String  | **Required.** Hex color code for app theming                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `icon`                   | String  | **Required.** Icon identifier for the app (see [Available Icons](#available-icons))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `system`                 | Object  | **Required for chat type.** Localized system prompts/instructions for the AI model                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `system`                 | Object  | **Recommended for chat type** (the admin UI asks for it; the schema does not require it). Localized instructions (system prompt) for the AI model                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `type`                   | String  | Optional. App type: `"chat"` (default), `"redirect"`, or `"iframe"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `order`                  | Number  | Optional. Display order in the apps browser, the start page and the sidebar. Editable by drag and drop under Admin → Apps → Reorder                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `enabled`                | Boolean | Optional. Whether the app is enabled. Default: `true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `enabled`                | Boolean | Optional. Whether the app is published (`true`) or not published (`false`). Default: `true`. An app created with **New app** in the admin UI starts with `false`. Administrators and content admins can open and test an app that is not published in the chat; for everyone else, and for scheduled tasks, agents, workflows and the inference API, it does not exist                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `requiredFeatures`       | Array   | Optional. Feature ids the app needs (e.g. `["skills"]`). While one is off, users do not get the app, as if it were disabled                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `requiredIntegrations`   | Array   | Retired (V198). Bind installations, or a whole definition such as `com.intrafind/ldap-directory`, under `integrations` |
 | `integrations`           | Object  | Optional. Installed integrations the app binds, with their actions and scope settings. See [Integrations](#integrations-binding-an-installed-integration) below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -571,13 +601,12 @@ Each app is defined with the following essential properties:
 | `thinking`               | Object  | Optional. Extended thinking configuration for supported models. See [Thinking Configuration](#thinking-configuration) below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `toolChoice`             | String  | Optional. `auto` (default): the model decides whether to use the app's tools. `required`: the first model call of every message must call one of them, then the model answers from the result. See [Requiring a tool call](tool-calling.md#requiring-a-tool-call)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `toolSearch`             | Object  | Optional. Tool search for this app (needs the **Tool Search** feature): `mode` `auto` (default) or `off`, and `maxToolTokens` (500–100000, default 6000, at most a tenth of the model's context window). See [Tool search](tool-calling.md#tool-search-many-integrations-few-tool-definitions) |
-| `apps`                   | Array   | Optional. Array of app IDs this app may invoke as tools (`app__<id>`). Requires the `appAsTool` platform feature. See [Apps as Tools](#apps-as-tools-concierge-pattern) below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `websearch`              | Object  | Optional. Unified web search configuration. See [Web Search Configuration](#web-search-configuration) below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `projects`               | Array   | Optional. Admin projects linked to the app — a project id, or `{ "id", "mode": "auto" \| "context" \| "tools", "write" }`. Replaces the former `sources`. See [Projects → Linking a project](projects.md#linking-a-project). `features.projects` / `features.userProjects` (`false`) switch projects or personal projects off for this app, see [Switching projects off for an app](projects.md#switching-projects-off-for-an-app)                                                                                                                                                                                                                                                                                                                                                   |
-| `allowInheritance`       | Boolean | Optional. Allow child apps to inherit configuration from this app. Default: `false`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `parentId`               | String  | Optional. ID of the parent app to inherit configuration from                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `inheritanceLevel`       | Number  | Optional. Depth of the inheritance chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `overriddenFields`       | Array   | Optional. Fields that have been explicitly overridden from the parent app                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `allowInheritance`       | Boolean | Optional. Stored, but not applied: no app inherits configuration from another app. Default: `false`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `parentId`               | String  | Optional. Stored, but not applied. Older versions of the admin UI wrote it when an app was cloned; **Duplicate** creates an independent copy without it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `inheritanceLevel`       | Number  | Optional. Stored, but not applied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `overriddenFields`       | Array   | Optional. Stored, but not applied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Apps do not set a temperature or any other sampling parameter. Those come from the model's `sampling` configuration; when it is unset the provider's default applies. See [Sampling Parameters](models.md#sampling-parameters).
 
@@ -682,7 +711,14 @@ Two limits to keep in mind: headings in a PDF are only marked when the file tell
 
 - Global prompt variables such as `{{user_name}}` are expanded in the typed text of a message only when the app has no `prompt` template.
 
+<a id="input-fields"></a>
+
 #### Variables
+
+In the admin UI: **Input fields**. In the JSON: `variables`. Each input field has a **Field name**
+(`label`), a **Placeholder** (`name`, written `{{name}}` in a text) and a **Kind of field**
+(`type`). A field has an effect only when its placeholder appears in `system` or `prompt`; the
+editor marks a field that no text uses and offers **Add to message template**.
 
 The `variables` property defines customizable inputs for the app:
 
@@ -791,9 +827,9 @@ A new chat, or clearing the chat, shows the form again. Starter prompts and `aut
 - **Compare mode**: one form below the panels' model pickers, so the form has no model selector of its own; sending it sends the message to every panel.
 - **Outlook add-in and browser extension**: the task pane and the side panel open the app with the same form; the email or page stays in view and goes along with the message.
 
-Admins switch it on under **Admin → Apps → (app) → Variables → Start chats with a form**, where the button label is edited per language like the app's other texts.
+Admins switch it on under **Admin → Apps → (app) → Instructions and inputs → Input fields → Start chats with a form**, where the button label is edited per language like the app's other texts.
 
-![App editor: Variables section with "Start chats with a form" and the send button label](assets/screenshots/admin-app-editor-start-form.png)
+![App editor: the end of the Input fields section with "Start chats with a form" and the send button label](assets/screenshots/admin-app-editor-start-form.png)
 
 #### Settings Configuration
 
@@ -922,7 +958,12 @@ Both formats are supported for backward compatibility. The extended format allow
 
 Welcome messages are displayed as informational cards above the input area, not as chat messages. They take priority over example prompts but are hidden if starter prompts are configured.
 
+<a id="conversation-starters"></a>
+
 #### Starter Prompts
+
+In the admin UI: **Conversation starters**. In the JSON: `starterPrompts`, with **Text on the
+button** as `title` and **Message** as `message`.
 
 Apps can offer clickable starter prompts shown when the chat has no messages.
 Each prompt can optionally set initial values for input variables:
@@ -1149,7 +1190,7 @@ The `skills` array specifies which skill identifiers are available for an app. S
 
 | Property                        | Type    | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skills`                        | Array   | -       | Array of skill identifier strings. Each string must match a skill defined in the skills directory                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `skills`                        | Array   | -       | Array of skill identifier strings. Each string must match a skill defined in the skills directory. `["*"]` assigns every skill, including skills installed later (the app editor's **All skills**); the user's groups still decide which ones a user gets. `autoActivate` runs only the skills named next to `"*"`, which the editor keeps                                                                                                                                                                                                              |
 | `skillSettings.enabled`         | Boolean | `false` | Turn skills on for this app. Skills are opt-in: without `true`, the app gets no `<available_skills>` block, no `activate_skill` / `read_skill_resource` / `find_skill` tools, no `requestedSkills` or `/name` pre-activation, and skills active earlier in the chat are not carried over, whatever the app lists in `skills` and whatever skills the user owns. Agent nodes are not affected: they list their skills themselves                                                                                                                         |
 | `skillSettings.autoActivate`    | Boolean | `false` | Run the app's `skills` on every turn, without `/name` and without waiting for the model to activate them — for an app built around a skill, like the shipped Skill Builder. They come after the skills the request or message names and count towards `maxActiveSkills`; only skills granted to the user are loaded. This includes skills only users may start (`disable-model-invocation: true`): assigning them with `autoActivate` is the admin starting them. A user's own skill of the same name, picked with `/name`, takes the app skill's place |
 | `skillSettings.maxActiveSkills` | Number  | `3`     | Maximum number of skills active at once in a turn (1-10): the ones the request or message names with `/`, then the app's own skills when `autoActivate` is on, then the ones still active from earlier in the chat, newest first. Further skills are left out                                                                                                                                                                                                                                                                                           |
@@ -1163,45 +1204,11 @@ The `skills` array specifies which skill identifiers are available for an app. S
 "documentTemplate": "acme"
 ```
 
-**Interactive pages and graphics:** the system skill `web-artifacts` lets the model create a self-contained interactive HTML page or a standalone SVG. The chat's workspace pane shows it in a sandboxed preview that may load scripts and stylesheets only from the CDN hosts in `platform.artifacts.scriptHosts` and nothing else from the network (see [Artifacts → HTML previews](artifacts.md#html-previews)), in iHub's current light or dark theme; the corporate colours and font reach the page as the CSS variables `--brand-primary`, `--brand-accent` and `--brand-font`.
+**Interactive pages and graphics:** the system skill `web-artifacts` lets the model create a self-contained interactive HTML page or a standalone SVG. The chat's workspace pane shows it in a sandboxed preview that loads Chart.js, D3 and Alpine.js from iHub's offline [library kit](artifacts.md#the-library-kit), may load scripts and stylesheets only from the CDN hosts in `platform.artifacts.scriptHosts` and nothing else from the network (see [Artifacts → HTML previews](artifacts.md#html-previews)), in iHub's current light or dark theme; the corporate colours and font reach the page as the CSS variables `--brand-primary`, `--brand-accent` and `--brand-font`.
 
 **Dashboards from figures:** the system skill `dashboard` lets the model turn numbers from a tool run, an analysis or the user's data into a dashboard page (KPI tiles, ranked bars, line charts, tables, method and sources) in the workspace pane. The model writes a small JSON spec and the server lays the page out, so it is quick and looks the same every time. Add `dashboard` to an app's `skills` for data-analysis apps and for apps that use measuring integrations such as [Website Corpus](website-corpus.md). See [The `dashboard` skill](pdf-generation.md#the-dashboard-skill).
 
-A skill is only ever loaded for an app that sets `skillSettings.enabled: true`. A global skill is loaded then when three things hold: it is installed, it is listed in the app's `skills`, and the user's groups grant it (`permissions.skills` in `groups.json`). [User skills](skills.md#user-skills) are the user's own and shared skills; an app with skills enabled offers them unless `skillSettings.allowPersonal` is `false`. This applies to every way a skill gets loaded: the model calling `activate_skill` or `read_skill_resource`, the user picking skills with `/` (sent as `requestedSkills`), and agents. An empty `permissions.skills` grants no skills. Agent runs check skills against the agent's service-account groups and the skills listed on the agent profile.
-
-#### Apps as Tools (Concierge Pattern)
-
-The `apps` array lets an app delegate to other apps. Each listed app is exposed to the model
-as a synthetic tool named `app__<appId>` — its description is the target app's description and
-its parameters are derived from the target app's `variables` (plus a required `message`
-parameter). When the model calls the tool, the target app runs its full chat pipeline
-**server-side and in-process** (own system prompt, own preferred model, own tools and
-sources — no REST round-trip) and returns its answer as the tool result.
-
-This enables a "concierge" bot that routes requests to specialist bots:
-
-```json
-{
-  "id": "concierge",
-  "name": { "en": "Concierge" },
-  "description": { "en": "Routes your request to the right assistant" },
-  "system": {
-    "en": "You are a concierge. Delegate domain questions to the available app tools and synthesize their answers. State which specialist you consulted."
-  },
-  "apps": ["hr-bot", "it-support-bot", "travel-bot"]
-}
-```
-
-Requirements and behavior:
-
-| Aspect           | Behavior                                                                                                                                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature flag     | The `appAsTool` platform feature must be enabled (Admin → Features). Off by default.                                                                                                                            |
-| Permissions      | Users can only reach target apps their groups allow — the same check as opening the app directly. Apps the user may not access are not offered to the model at all.                                             |
-| Nesting          | One level only. A called app runs without `app__*` tools, so chains like A → B → C (or loops) cannot form. Self-references are ignored.                                                                         |
-| Model            | Each target app resolves its own model (`preferredModel` or platform default). The target model must support tools only if the target app itself uses tools. The calling app's model must support tool calling. |
-| Statelessness    | Each call is a fresh, single-turn invocation of the target app — no chat history is shared in either direction.                                                                                                 |
-| Tool description | Write target app descriptions as if instructing the concierge's model when to pick that specialist — the description **is** the tool description.                                                               |
+A skill is only ever loaded for an app that sets `skillSettings.enabled: true`. A global skill is loaded then when three things hold: it is installed, it is listed in the app's `skills` (or the app lists `"*"`), and the user's groups grant it (`permissions.skills` in `groups.json`). [User skills](skills.md#user-skills) are the user's own and shared skills; an app with skills enabled offers them unless `skillSettings.allowPersonal` is `false`. This applies to every way a skill gets loaded: the model calling `activate_skill` or `read_skill_resource`, the user picking skills with `/` (sent as `requestedSkills`), and agents. An empty `permissions.skills` grants no skills. Agent runs check skills against the agent's service-account groups and the skills listed on the agent profile.
 
 #### iAssistant Configuration
 
@@ -1323,7 +1330,7 @@ The `thinking` property enables extended thinking for models that support it (e.
 | Property            | Type    | Default  | Description                                                                                         |
 | ------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `thinking.enabled`  | Boolean | `false`  | Enable extended thinking mode                                                                       |
-| `thinking.level`    | String  | `medium` | Reasoning effort: `minimal`, `low`, `medium` or `high`. More effort is slower and costs more tokens |
+| `thinking.level`    | String  | `medium` | Reasoning effort: `minimal`, `low`, `medium`, `high` or `xhigh`. More effort is slower and costs more tokens |
 | `thinking.thoughts` | Boolean | `false`  | When `true`, the model's internal thinking steps are included and displayed in the response         |
 
 An app's `thinking` block overrides the model's for that app. `thinking.budget`
@@ -1367,6 +1374,17 @@ The binding is also the requirement: the app is offered to users only while ever
 **MCP servers.** An [MCP server](mcp-integration.md) is an installation too (**Admin → Integrations**), and its tools are its actions: `"drawio": {}` offers every tool the installation has enabled, `"drawio": { "actions": ["create_diagram"] }` one of them. The tools keep their ids in the chat and in group tool grants (`drawio__create_diagram`). The shipped **draw.io Diagrams** and **Excalidraw Sketches** apps bind the `drawio` and `excalidraw` installations, which ship disabled; enable the installation to offer the app.
 
 **Every installation of a definition.** A key may be a definition id, with its one `/`: `"integrations": { "com.intrafind/ldap-directory": {} }` binds every installation of the People directory (LDAP) definition, including directories installed later, with the same `actions` and `required` for each; an installation's own key on top of it wins for that installation. The app is offered while at least one installation of the definition is enabled. The app editor shows such a row as **All … installations** for definitions with several installations (and always for the people directories). A type key binds every installation of every definition of that type: `"type:people-directory": {}` is the shipped People search app (every LDAP directory and the Entra ID directory), and `"com.intrafind/ldap-browser": {}` the shipped LDAP browser app (every LDAP browser, all three browse actions). An action a definition marks `bindExplicitly` is bound only when `actions` names it.
+
+**Every integration.** The key `"*"` binds every installation that gives the model tools, including ones installed later: MCP servers, agents, catalog integrations, iFinder, the people directories and LDAP browsers, and iHub's own tools (`ask_user` and the scheduled task tools; exclude them with `"exclude": ["ihub"]`). New integrations then reach the app without editing it; the user's groups (`permissions.integrations`) still decide which of them a user gets. Web search engines, storage providers and iAssistant are not covered: they are set up in their own panels. `"*"` is the weakest binding: an installation the app also binds by its id, its definition id or its type follows that binding, so you can still narrow its actions, make it optional or set its scopes. `exclude` leaves installations out, by installation id, definition id or type key. `"*"` takes only `enabledByDefault`, `alwaysLoaded` and `exclude`, and never hides the app (it is never required):
+
+```json
+"integrations": {
+  "*": { "exclude": ["jira", "type:people-directory"] },
+  "ifinder": { "actions": ["search", "getContent"] }
+}
+```
+
+In the app editor, this is the **Use all integrations** switch on top of the **Integrations** card. While it is on, each row, the iFinder panel and the people directories card that the app does not bind by itself say that "All integrations" includes them, with an **Exclude from "All integrations"** checkbox; ticking a row gives it settings of its own. In the chat, the "+" menu lists each integration separately, as for a definition or type binding.
 
 **Storage providers.** Office 365, Google Drive and Nextcloud installations bring no actions: binding one (by installation id, by its definition id, or all of them with `"type:storage"`) offers it in the chat's cloud file picker. See [Files from storage providers](#files-from-storage-providers).
 
@@ -1518,10 +1536,21 @@ Here are some practical examples of how to configure the settings for different 
 
 **App not appearing in the list:**
 
-- Verify JSON syntax is valid (no trailing commas, proper quotes)
-- Check that the app ID is unique
-- Ensure the app file is in `contents/apps/` directory
-- Restart the server after adding new app files
+Apps reload by themselves when a file or the admin editor changes them; a restart is not needed.
+If a user does not see an app, check in this order:
+
+1. **Published:** the app's status in **Admin → Apps** is **Published** (`"enabled": true`). An
+   app created with **New app** starts as **Not published**.
+2. **Access:** one of the user's groups grants the app (**Admin → Groups**, the group's apps: its id
+   or `*`). Grants add up through `inherits`; anonymous visitors get what
+   `anonymousAuth.defaultGroups` grant. See
+   [Who can use apps, models and prompts](access-control.md#when-someone-does-not-see-an-app).
+3. **Required features:** every id in the app's `requiredFeatures` is on in
+   **Admin → Platform → Features**.
+4. **Integrations:** every integration installation the app binds is installed and enabled
+   (**Admin → Integrations**).
+5. **Valid file:** a file that fails validation is not loaded; the server log names it. App ids must
+   be unique.
 
 **Variables not working:**
 
@@ -1548,10 +1577,10 @@ Here are some practical examples of how to configure the settings for different 
   is not saved. The message names each field that failed, for example
   `redirectConfig.url: Redirect URL must use http or https`.
 - `Unrecognized keys` means the configuration contains fields that are not part of an app;
-  remove them in the JSON editor. (The unused fields older versions of the app creation wizard
-  saved — `useAI`, `useTemplate`, `useManual`, `aiGenerated`, `aiPrompt`, a top-level
-  `imageUpload` and `"parentId": null` — are removed from app files on the server by the
-  upgrade.)
+  remove them in the JSON editor. (The unused fields that older versions of the admin UI saved
+  when an app was created — `useAI`, `useTemplate`, `useManual`, `aiGenerated`, `aiPrompt`, a
+  top-level `imageUpload` and `"parentId": null` — are removed from app files on the server by
+  the upgrade.)
 - App files on the server that do not pass still load; the server log reports them as
   "Resource validation issues".
 
@@ -1681,7 +1710,7 @@ Web search is configured per-app using the `websearch` object. This replaces the
 | Property           | Type              | Default  | Description                                                                                                                                                                                                                                          |
 | ------------------ | ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enabled`          | Boolean           | `false`  | Enable web search for this app                                                                                                                                                                                                                       |
-| `provider`         | String            | `"auto"` | Search engine for models without native search: `"auto"` (the first engine the user may use: Brave, Staan, Qwant, then any other) or an engine installation id (`"brave"`, `"staan"`, `"qwant"`, a third-party engine's id). A named engine that is not available means no search on those models |
+| `provider`         | String            | `"auto"` | Search engine for models without native search: `"auto"` (the first engine the user may use: Brave, Staan, SearXNG, then any other) or an engine installation id (`"brave"`, `"staan"`, `"searxng"`, a third-party engine's id). A named engine that is not available means no search on those models |
 | `required`         | Boolean           | `false`  | Hide the app while its engine is not available (`auto`: no engine installed and enabled; a named engine: that one missing or disabled). Off, the app stays available and searches natively where the model can                                     |
 | `useNativeSearch`  | Boolean           | `true`   | Prefer native search (Google Search for Gemini, OpenAI Web Search for GPT, Anthropic Web Search for Claude) when the model supports it                                                                                                               |
 | `maxResults`       | Number            | `5`      | Maximum number of search results (1-20)                                                                                                                                                                                                              |

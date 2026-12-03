@@ -65,6 +65,7 @@ import projectActivityTracker from '../../telemetry/ProjectActivityTracker.js';
 import { isRefreshExpired } from '../projects/refreshTtl.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { docOf } from './types.js';
+import { renderExcerptSection } from './corpusSearch.js';
 import { DEFAULT_KNOWLEDGE_MODE, KNOWLEDGE_MODES } from '../../../shared/knowledgeModes.js';
 
 export const CONTEXT_SHARE = 0.4;
@@ -92,6 +93,26 @@ const EXCERPT_NOTE =
 /** The same for a project the model has no tools for: there is nothing to read the rest with. */
 const EXCERPT_NOTE_NO_TOOLS =
   'Excerpt: the sections of this document that best match the question, not the whole document.';
+
+/**
+ * What the model is told the projects are for: the context of the user's
+ * requests. Without it, "summarize the documents" got a question back about
+ * which documents were meant, although the chat had a project attached.
+ */
+const SCOPE_NOTE =
+  'These projects are part of this conversation: their documents are what the user is working with. ' +
+  'When the user refers to "the documents", "the files" or the like without naming other ' +
+  'documents or attaching files to the message, they mean the documents of these projects. ' +
+  'Use them instead of asking which documents are meant.';
+
+/**
+ * Added when a project is left to the knowledge tools: a search returns
+ * passages, so a request about all of its documents lists and reads them.
+ */
+const SCOPE_NOTE_TOOLS =
+  "For a request about all of a project's documents, such as summarizing or comparing them, " +
+  'take them from its document list (knowledge_list for the complete one) and read them with ' +
+  'knowledge_read; knowledge_search returns only the passages that match a query.';
 
 /**
  * The load-all budget of a request.
@@ -218,21 +239,6 @@ function pinnedFirst(docs) {
   return [...docs.filter(({ doc }) => doc.pinned), ...docs.filter(({ doc }) => !doc.pinned)];
 }
 
-function escapeXmlAttribute(value) {
-  return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-}
-
-/** One hit as the text of an excerpt: its section, with the id the model reads it by. */
-function renderExcerptSection(hit) {
-  const attributes = [
-    `id="${escapeXmlAttribute(hit.sectionId)}"`,
-    `path="${escapeXmlAttribute(hit.path.join(' › '))}"`
-  ];
-  const [part, partCount] = String(hit.part).split('/');
-  if (Number(partCount) > 1) attributes.push(`part="${part}/${partCount}"`);
-  return `<section ${attributes.join(' ')}>\n${hit.text}\n</section>`;
-}
-
 /**
  * The sections of a project's unpinned documents that best match the question,
  * verbatim, one excerpt per document (the best document first), within
@@ -259,7 +265,7 @@ async function excerptsFor(provider, project, ctx, { question, roomTokens, loade
     found = await provider.search(
       project,
       { ...ctx, query: question },
-      { query: question, limit: EXCERPT_HITS, docIds, budgetChars: roomTokens * 4 }
+      { query: question, limit: EXCERPT_HITS, docIds, budgetChars: roomTokens * 4, sections: true }
     );
   } catch (error) {
     logger.warn('Project excerpts could not be searched', {
@@ -272,8 +278,9 @@ async function excerptsFor(provider, project, ctx, { question, roomTokens, loade
   const byDoc = new Map();
   let used = 0;
   for (const hit of found.hits || []) {
-    const section = renderExcerptSection(hit);
-    const tokens = estimateTokens(section);
+    // The local provider renders and counts the sections on its search thread.
+    const section = hit.section ?? renderExcerptSection(hit);
+    const tokens = hit.sectionTokens ?? estimateTokens(section);
     if (used + tokens > roomTokens) continue;
     used += tokens;
     if (!byDoc.has(hit.docId)) byDoc.set(hit.docId, []);
@@ -710,14 +717,22 @@ function documentListLines(project, budgetTokens = MAX_LIST_TOKENS) {
 }
 
 /**
- * The `<projects>` block a plan puts into the system prompt.
+ * The `<projects>` block a plan puts into the system prompt. It opens with what
+ * the projects are to the conversation ({@link SCOPE_NOTE}), so a request about
+ * "the documents" is read as one about theirs.
  *
  * @param {Awaited<ReturnType<typeof planKnowledgeScope>>} plan
+ * @param {Array<{text: string, tokens: number}>|null} [knownParts] - receives
+ *   each document text of the block with its stored count, so the prompt's
+ *   context figure adds the counts instead of counting the text again
  * @returns {string} Empty when the scope is empty.
  */
-export function renderProjectsBlock(plan) {
+export function renderProjectsBlock(plan, knownParts = null) {
   if (!plan?.projects?.length) return '';
-  const lines = ['<projects>'];
+  const lines = ['<projects>', SCOPE_NOTE];
+  if (!plan.toolless && plan.projects.some(project => project.mode === 'searched')) {
+    lines.push(SCOPE_NOTE_TOOLS);
+  }
   for (const project of plan.projects) {
     const attrs = [
       `id="${escapeAttribute(project.id)}"`,
@@ -752,7 +767,7 @@ export function renderProjectsBlock(plan) {
       continue;
     }
     lines.push(`  <project ${attrs.join(' ')}>`);
-    for (const { doc, text, truncated, sourceFailed, excerpt } of project.injected) {
+    for (const { doc, text, tokens, truncated, sourceFailed, excerpt } of project.injected) {
       const docAttrs = [
         `id="${escapeAttribute(doc.id)}"`,
         `name="${escapeAttribute(doc.name)}"`,
@@ -762,12 +777,14 @@ export function renderProjectsBlock(plan) {
       if (truncated) docAttrs.push('truncated="true"');
       if (excerpt) docAttrs.push('excerpt="true"');
       if (sourceFailed) docAttrs.push('incomplete="true"');
+      const body = neutralizeProjectText(text);
+      if (knownParts && Number.isFinite(tokens) && body) knownParts.push({ text: body, tokens });
       lines.push(
         `    <document ${docAttrs.join(' ')}>`,
         ...(excerpt
           ? [plan.toolless || project.mode === 'pinned' ? EXCERPT_NOTE_NO_TOOLS : EXCERPT_NOTE]
           : []),
-        neutralizeProjectText(text),
+        body,
         '    </document>'
       );
     }

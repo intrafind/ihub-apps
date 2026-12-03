@@ -212,6 +212,107 @@ describe('recording what a turn did', () => {
     assert.equal(isRecordingRunActivity(RUN_ID), false, 'taking the activity ends the recording');
   });
 
+  it('keeps the step of each call for a turn that read a message at a step, and only then', () => {
+    const turn = readMessage => {
+      recordRunActivity(RUN_ID);
+      const stream = emitter();
+      stream.emit(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+      for (const [step, callId] of [
+        [1, 'call-a'],
+        [2, 'call-b']
+      ]) {
+        if (step === 2 && readMessage) {
+          stream.emit(SSE_V2_EVENTS.STEER_APPLIED, {
+            id: 'steer-1',
+            kind: 'steer',
+            text: 'Use the 2025 numbers',
+            step: 2,
+            activityKind: 'user_message'
+          });
+        }
+        stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+          step,
+          callId,
+          toolId: 'lookup',
+          name: 'lookup',
+          args: {}
+        });
+        stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+          step,
+          callId,
+          toolId: 'lookup',
+          name: 'lookup'
+        });
+      }
+      stream.emit(SSE_V2_EVENTS.RUN_ENDED, { status: 'completed', finishReason: 'stop' });
+      return boundStoredActivity(takeRunActivity(RUN_ID)).toolActivity.items;
+    };
+
+    // Where the chat places the stored message: before the first call of its step.
+    assert.deepEqual(
+      turn(true).map(item => [item.id, item.step]),
+      [
+        ['call-a', 1],
+        ['call-b', 2]
+      ]
+    );
+    // The message's text is stored as the message, not in the activity.
+    assert.equal(JSON.stringify(turn(true)).includes('2025'), false);
+    // A turn that read none stores its activity as before.
+    assert.equal(
+      turn(false).some(item => 'step' in item),
+      false
+    );
+  });
+
+  it('keeps the step of each call in a share, so a shared chat places a read message', () => {
+    recordRunActivity(RUN_ID);
+    const stream = emitter();
+    stream.emit(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 1,
+      callId: 'call-a',
+      toolId: 'lookup',
+      name: 'lookup',
+      args: {}
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 1,
+      callId: 'call-a',
+      toolId: 'lookup',
+      name: 'lookup'
+    });
+    stream.emit(SSE_V2_EVENTS.STEER_APPLIED, {
+      id: 'steer-1',
+      kind: 'steer',
+      text: 'Use the 2025 numbers',
+      step: 2,
+      activityKind: 'user_message'
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 2,
+      callId: 'call-b',
+      toolId: 'lookup',
+      name: 'lookup',
+      args: {}
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 2,
+      callId: 'call-b',
+      toolId: 'lookup',
+      name: 'lookup'
+    });
+    stream.emit(SSE_V2_EVENTS.RUN_ENDED, { status: 'completed', finishReason: 'stop' });
+    const shared = shareableActivity(boundStoredActivity(takeRunActivity(RUN_ID)));
+    assert.deepEqual(
+      shared.toolActivity.items.map(item => [item.id, item.step]),
+      [
+        ['call-a', 1],
+        ['call-b', 2]
+      ]
+    );
+  });
+
   it('records nothing for a run nobody asked to record', () => {
     emitSearchingTurn(emitter());
     assert.equal(takeRunActivity(RUN_ID), null);
@@ -470,14 +571,12 @@ describe('the stored form of the activity', () => {
     assert.deepEqual(first.sources, [
       { id: 'url:a', provider: 'web', kind: 'page', url: 'https://a', title: 't', private: false }
     ]);
-    // A hundred calls with long arguments are past the size bound: the full
-    // text of the arguments goes first, the calls themselves stay.
-    assert.equal(first.details[0].values[0].full, undefined);
-    assert.equal(first.details[0].values[0].text, 'short');
+    // The uncut text of an argument is never kept, only what the row shows.
+    assert.deepEqual(first.details[0].values[0], { text: 'short' });
     assert.ok(Buffer.byteLength(JSON.stringify(stored)) <= 256 * 1024);
   });
 
-  it('cuts the full text of a long argument to the string bound', () => {
+  it('drops the uncut text of a long argument', () => {
     const long = 'y'.repeat(5000);
     const stored = boundStoredActivity({
       toolActivity: {
@@ -494,9 +593,7 @@ describe('the stored form of the activity', () => {
         ]
       }
     });
-    const value = stored.toolActivity.items[0].details[0].values[0];
-    assert.equal(value.full.length, 2001);
-    assert.ok(value.full.endsWith('…'));
+    assert.deepEqual(stored.toolActivity.items[0].details[0].values, [{ text: 'y…' }]);
   });
 
   it('keeps the end of a long workflow', () => {

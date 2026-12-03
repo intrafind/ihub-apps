@@ -7,3 +7,33 @@ c3986d01bb25d1088497ca1d17ce5038987b7e4e:server/tests/integrations/actionTester.
 # in a sentence of an analysis document as a generic API key. The commit is
 # already pushed and cannot be rewritten (the stack is merged as pushed).
 28c267673bbe272fdd04bac87faa8f43160ed2fa:concepts/2026-11-11 EU AI Act Art 50 focused scope/integrations-acknowledgement.md:generic-api-key:11
+
+# A test fixture, not a secret: the value shown by the SecretRevealDialog test
+# (secret-reveal-dialog.test.jsx) of a commit already pushed, which cannot be
+# rewritten. The line itself now uses a stopword value (.gitleaks.toml).
+fcc8cbb9fc944177758eb3358fb86700cfc4229e:tests/unit/client/secret-reveal-dialog.test.jsx:generic-api-key:25
+
+# A test fixture, not a secret: the canary the cross-user authorization suite
+# (tests/security/authz/resources.js) plants in alice's resources, in a commit
+# already pushed. The line itself now uses a stopword value (.gitleaks.toml).
+c437a8d91b353d6f17cf96279d851943ea486c9e:tests/security/authz/resources.js:generic-api-key:44
+
+# A test fixture, not a secret: the marker the unpublished-app access test
+# (app-unpublished-access.test.js) plants in an app's texts, in a commit already
+# pushed. The line itself now uses a stopword value (.gitleaks.toml).
+c8d7622c449445d778c9fd2c62be3ac52a469084:server/tests/app-unpublished-access.test.js:generic-api-key:83
+
+# A test fixture, not a secret: the model API key of the watermark detection
+# tests (watermarkServiceDetection.test.js) in a commit already pushed. The line
+# itself now uses a stopword value (.gitleaks.toml).
+6a6d21e130325abd7b88b7c24d218c3b4be15b4a:server/tests/watermarkServiceDetection.test.js:generic-api-key:50
+
+# A test fixture, not a secret: the fake AWS key format in the content-capture
+# redaction test (telemetry-privacy.test.js) of a commit already pushed. The
+# line itself now carries a `gitleaks:allow` comment.
+379012d5cb77d56575f9d54e96a11ccd625d800b:server/tests/telemetry-privacy.test.js:aws-access-token:298
+
+# A test fixture, not a secret: the fake model API key of the EU AI Act e2e spec
+# (admin-eu-ai-act.spec.js) in a commit already pushed. The line itself now uses
+# a stopword value (.gitleaks.toml).
+649915f6a618aa385c84ee55282dbac986686f47:tests/e2e/admin-eu-ai-act.spec.js:generic-api-key:23

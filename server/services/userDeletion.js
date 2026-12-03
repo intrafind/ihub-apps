@@ -196,6 +196,16 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's AI-use acknowledgements (the audit log keeps the record of them).
+    name: 'aiAcknowledgements',
+    kind: 'content',
+    run: async userId => {
+      const { getAiAcknowledgementRepository } =
+        await import('./aiAcknowledgement/AiAcknowledgementRepository.js');
+      return { removed: (await getAiAcknowledgementRepository().delete(userId)) ? 1 : 0 };
+    }
+  },
+  {
     // What the user's new chats start with, per app (#2923).
     name: 'integrationPreferences',
     kind: 'content',
@@ -213,6 +223,16 @@ export const USER_CLEANUP_STEPS = [
     run: async userId => {
       const { cleanUpProjectsOfUser } = await import('./projects/projectUserCleanup.js');
       return cleanUpProjectsOfUser(userId);
+    }
+  },
+  {
+    // Owned personal apps go with the user, with their stored content states;
+    // memberships in the apps of others and offers to the user are dropped.
+    name: 'userApps',
+    kind: 'content',
+    run: async userId => {
+      const { cleanUpUserAppsOfUser } = await import('./userApps/userAppUserCleanup.js');
+      return cleanUpUserAppsOfUser(userId);
     }
   },
   {

@@ -17,6 +17,13 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import { createPresenceMap, hasRemote, publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
 import { actorSnapshot } from './executionActor.js';
+import interactionService from '../loop/InteractionService.js';
+import {
+  endWorkflowRunSpan,
+  startWorkflowRunSpan,
+  withWorkflowNodeSpan
+} from '../../telemetry/traces.js';
+import { getLocalizedString } from '../../utils/localize.js';
 
 /** Presence kind announcing which worker holds a running execution's abort controller. */
 export const EXECUTION_PRESENCE_KIND = 'execution';
@@ -130,6 +137,17 @@ export function getWorkflowEngine(options) {
 }
 
 /**
+ * A step's name for messages people read: its localized name, else its id.
+ *
+ * @param {Object} node - The workflow node.
+ * @param {string} [language] - The run's language.
+ * @returns {string}
+ */
+function stepDisplayName(node, language = 'en') {
+  return getLocalizedString(node?.name, language, 'en', '') || node?.id || 'unnamed';
+}
+
+/**
  * Resets the singleton instance (for testing purposes only).
  */
 export function resetWorkflowEngine() {
@@ -152,6 +170,13 @@ export class WorkflowEngine {
      * @type {StateManager}
      */
     this.stateManager = options.stateManager || getStateManager();
+
+    /**
+     * Interaction service (questions, approvals); its pending interactions of
+     * a run are cancelled with the run.
+     * @type {import('../loop/InteractionService.js').InteractionService}
+     */
+    this.interactions = options.interactions || interactionService;
 
     /**
      * DAG scheduler for dependency resolution
@@ -451,15 +476,15 @@ export class WorkflowEngine {
     });
 
     // 7. Begin execution loop (non-blocking)
-    this._runExecutionLoop(workflowDefinition, executionId, options, abortController.signal).catch(
-      error => {
-        logger.error('Workflow execution failed', {
-          component: 'WorkflowEngine',
-          executionId,
-          error
-        });
-      }
-    );
+    this._runExecutionLoop(workflowDefinition, executionId, options, abortController.signal, {
+      resumed: false
+    }).catch(error => {
+      logger.error('Workflow execution failed', {
+        component: 'WorkflowEngine',
+        executionId,
+        error
+      });
+    });
 
     // 8. Return initial state (execution continues in background)
     return state;
@@ -570,15 +595,15 @@ export class WorkflowEngine {
     });
 
     // Re-enter the same loop; it reads currentNodes/completedNodes from state.
-    this._runExecutionLoop(workflowDefinition, executionId, options, abortController.signal).catch(
-      error => {
-        logger.error('Resumed workflow execution failed', {
-          component: 'WorkflowEngine',
-          executionId,
-          error
-        });
-      }
-    );
+    this._runExecutionLoop(workflowDefinition, executionId, options, abortController.signal, {
+      resumed: true
+    }).catch(error => {
+      logger.error('Resumed workflow execution failed', {
+        component: 'WorkflowEngine',
+        executionId,
+        error
+      });
+    });
 
     return this.stateManager.get(executionId);
   }
@@ -589,9 +614,39 @@ export class WorkflowEngine {
    * @param {string} executionId - The execution identifier
    * @param {Object} options - Execution options
    * @param {AbortSignal} signal - Abort signal for cancellation
+   * @param {Object} [trace]
+   * @param {boolean} [trace.resumed] - The run continues (after a human
+   *   decision, a checkpoint, a restart): a new trace linked to the last one
    * @private
    */
-  async _runExecutionLoop(workflow, executionId, options, signal) {
+  async _runExecutionLoop(workflow, executionId, options, signal, { resumed = false } = {}) {
+    const span = startWorkflowRunSpan({
+      executionId,
+      workflowId: workflow?.id,
+      userId: options?.user?.id,
+      resumed,
+      depth: options?.depth
+    });
+    try {
+      await span.run(() => this._runExecutionLoopTraced(workflow, executionId, options, signal));
+    } finally {
+      let status = 'unknown';
+      try {
+        status = (await this.stateManager.get(executionId))?.status ?? 'unknown';
+      } catch {
+        /* the status is only for the span */
+      }
+      endWorkflowRunSpan(span, status, executionId);
+      if (status === 'failed') span.fail({ code: 'WORKFLOW_FAILED' });
+      span.end();
+    }
+  }
+
+  /**
+   * The execution loop itself; see {@link WorkflowEngine#_runExecutionLoop}.
+   * @private
+   */
+  async _runExecutionLoopTraced(workflow, executionId, options, signal) {
     let iterationCount = 0;
 
     try {
@@ -759,7 +814,9 @@ export class WorkflowEngine {
 
             while (true) {
               try {
-                result = await this.executeNode(node, workflow, executionId, options);
+                result = await withWorkflowNodeSpan({ type: node.type, id: node.id, attempt }, () =>
+                  this.executeNode(node, workflow, executionId, options)
+                );
                 break; // Success - exit retry loop
               } catch (executeError) {
                 attempt++;
@@ -808,6 +865,13 @@ export class WorkflowEngine {
 
             // Check if the node returned a paused status (e.g., human checkpoint)
             if (result && result.status === 'paused') {
+              // The run was cancelled while the node was deciding to ask: what
+              // it raised came after cancel()'s sweep. Cancel that too, and
+              // keep the run cancelled instead of marking it paused (AX-B16).
+              if (await this._wasCancelledDuringNode(executionId, signal)) {
+                return;
+              }
+
               logger.info('Workflow paused by node', {
                 component: 'WorkflowEngine',
                 executionId,
@@ -1168,7 +1232,7 @@ export class WorkflowEngine {
    * @param {Object} options - Execution options
    * @private
    */
-  async _handleNodeError(executionId, node, error, _options) {
+  async _handleNodeError(executionId, node, error, options) {
     const { id: nodeId, type: _nodeType } = node;
 
     logger.error('Node execution failed', {
@@ -1226,7 +1290,8 @@ export class WorkflowEngine {
       this._emitEvent('workflow.failed', {
         executionId,
         error: {
-          message: `Node ${nodeId} failed: ${error.message}`,
+          // The step's name, as the editor shows it, not its internal id (AX-B32).
+          message: `Step "${stepDisplayName(node, options?.language)}" failed: ${error.message}`,
           nodeId,
           code: error.code
         }
@@ -1367,7 +1432,9 @@ export class WorkflowEngine {
     }
 
     // Continue execution loop
-    this._runExecutionLoop(workflow, executionId, options, abortController.signal).catch(error => {
+    this._runExecutionLoop(workflow, executionId, options, abortController.signal, {
+      resumed: true
+    }).catch(error => {
       logger.error('Resumed workflow execution failed', {
         component: 'WorkflowEngine',
         executionId,
@@ -1570,7 +1637,9 @@ export class WorkflowEngine {
     const abortController = new AbortController();
     this.abortControllers.set(executionId, abortController);
 
-    this._runExecutionLoop(workflow, executionId, options, abortController.signal).catch(error => {
+    this._runExecutionLoop(workflow, executionId, options, abortController.signal, {
+      resumed: true
+    }).catch(error => {
       logger.error('Resumed workflow execution failed', {
         component: 'WorkflowEngine',
         executionId,
@@ -1692,6 +1761,10 @@ export class WorkflowEngine {
       data: { reason }
     });
 
+    // A question or approval the run was waiting on can no longer be
+    // answered: take it out of the approvals queue (AX-B16).
+    await this._cancelPendingInteractions(executionId);
+
     // Emit cancelled event
     this._emitEvent('workflow.cancelled', {
       executionId,
@@ -1699,6 +1772,63 @@ export class WorkflowEngine {
     });
 
     return this.stateManager.get(executionId);
+  }
+
+  /**
+   * Whether the run was cancelled while a node ran that has now returned
+   * `paused`. If so, the interactions the node raised after `cancel()` listed
+   * the pending ones are cancelled now, so none is left in the approvals queue
+   * for a run that can no longer resume.
+   *
+   * @param {string} executionId - The run.
+   * @param {AbortSignal} signal - The run's abort signal.
+   * @returns {Promise<boolean>} True when the run is cancelled.
+   * @private
+   */
+  async _wasCancelledDuringNode(executionId, signal) {
+    let cancelled = signal?.aborted === true;
+    if (!cancelled) {
+      const current = await this.stateManager.get(executionId);
+      cancelled = current?.status === WorkflowStatus.CANCELLED;
+    }
+    if (!cancelled) return false;
+    logger.info('Node paused a run that was cancelled meanwhile; cancelling what it raised', {
+      component: 'WorkflowEngine',
+      executionId
+    });
+    await this._cancelPendingInteractions(executionId);
+    return true;
+  }
+
+  /**
+   * Cancels the pending interactions (Ask a Person checkpoints, tool
+   * approvals, questions) of a cancelled run, so they leave the approvals
+   * queue. A failure is logged and does not undo the cancellation.
+   *
+   * The whole pending list is read (not the run-scoped mirror): an
+   * interaction may have been raised on another worker.
+   *
+   * @param {string} executionId - The cancelled run.
+   * @returns {Promise<number>} How many interactions were cancelled.
+   * @private
+   */
+  async _cancelPendingInteractions(executionId) {
+    try {
+      const pending = (await this.interactions.listPending()).filter(
+        interaction => interaction.runId === executionId
+      );
+      for (const interaction of pending) {
+        await this.interactions.cancel(interaction.id, 'run_cancelled');
+      }
+      return pending.length;
+    } catch (error) {
+      logger.warn('Could not cancel the interactions of a cancelled run', {
+        component: 'WorkflowEngine',
+        executionId,
+        error: error.message
+      });
+      return 0;
+    }
   }
 
   /**

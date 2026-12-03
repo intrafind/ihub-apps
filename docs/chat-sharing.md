@@ -46,11 +46,11 @@ read any chat. Neither of those opens counts as a view. A delegated
 principal — a personal API key, an Outlook add-in token — carries its owner's
 groups but not their admin rights, here as everywhere else.
 
-**Installations whose only sign-in is NTLM or an upstream proxy** challenge
-every page request before the application sees it, so a public link cannot
-reach a visitor from outside that domain. The link works for everyone the
-proxy or domain lets through; document it as internal there, or add a second
-sign-in method.
+**Installations whose only sign-in is an upstream proxy** challenge every
+page request before the application sees it, so a public link cannot reach a
+visitor the proxy does not let through; document it as internal there, or add
+a second sign-in method. Windows sign-in (NTLM) runs only on its login
+endpoint, not on page requests, so it does not block public links.
 
 **Pseudonymized identity mode** (`platform.runLog.identityMode`) records no
 names against a chat, and a share written in that mode carries none either:
@@ -98,7 +98,7 @@ and what the answer did (see
 public sources — the pages a web search returned — so the viewer sees them in
 the sources panel with their citation badges. It carries the activity without anything a call found or read with the
 owner's permissions, for the reason below. In the activity, only the public
-web searches (Brave, Qwant, Staan and a model's own web search) keep their
+web searches (Brave, Staan and a model's own web search) keep their
 hits, arguments and errors; every other call — iFinder and configured sources,
 MCP and intranet tools, metadata lookups, and pages read by the page reader,
 which can reach intranet hosts on the SSL whitelist — keeps its name, query and
@@ -146,7 +146,8 @@ not count.
 
 **Revoking** is immediate: `DELETE /api/shares/:shareId` by the owner (or an
 administrator from Admin → Chat History) closes the link, and the record stays
-in the owner's list marked _Revoked_. Deleting the chat deletes its shares and
+in the owner's list marked _Revoked_. The call answers `204 No Content`, also
+when the share was already revoked. Deleting the chat deletes its shares and
 their snapshots, as does the retention sweep.
 
 A viewer cannot tell the reasons apart. Unknown, revoked, expired and used-up

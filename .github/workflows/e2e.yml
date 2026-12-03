@@ -1,0 +1,280 @@
+# End-to-end gate
+#
+# Runs the agents end-to-end suite (tests/e2e-agents/) and the chat spec in a real
+# browser against the real server. The model is a local stub that follows markers
+# in the message (tests/config/e2e-llm-stub.mjs), so the run needs no model key and
+# no network.
+#
+# - gate (every pull request): the tests tagged @gate, plus every test of a spec
+#   that tests/config/agents-spec-map.json maps to a path the pull request touches
+#   (tests/config/agents-run.mjs), and tests/e2e/chat.spec.js. Chromium only, one
+#   worker, no retries: a retry would hide the flakiness the gate is there to
+#   surface. The budget is 10 minutes; a test that needs longer is tagged @slow and
+#   runs in the full job.
+# - full (every night, called by nightly.yml; also started by hand with "Run
+#   workflow" and before a slice of the agents epic is merged): every test of the
+#   suite, then the tests tagged @matrix once per overlay of the spec map, each on
+#   a server started with that overlay (platform settings are read once at
+#   startup).
+# - faults-smoke (every pull request): the fault tests that are tagged smoke by
+#   their file name, `*.smoke.fault.test.js` under server/tests/faults
+#   (`npm run test:faults:smoke`). They kill and restart a real server, so only
+#   the few that guard a pull request against the worst regressions carry the
+#   tag; the whole fault tier runs in nightly.yml. No file carries the tag yet:
+#   the job then says so and passes.
+# - difference-list (every pull request): the two checks of the golden tests that
+#   need the history of the target branch and the reviews of the pull request,
+#   which the unit test workflow has not (docs/run-testing.md). Every golden file
+#   that changed is named by a row of server/tests/golden/differences.json, and a
+#   signature in that list has the approving review of the list's owner
+#   (scripts/check-difference-signatures.js). No review event starts this
+#   workflow: a run started by a review would report the gate job as skipped, and
+#   a skipped job counts as passed. After the owner approved, re-run this job.
+#   The job also holds a pull request that records goldens to its title: when
+#   the title has the type test, docs or ci and the diff touches a file under
+#   server/tests/golden/__goldens__, a file in production code (server outside
+#   server/tests, shared, client) fails it (scripts/check-test-only-diff.js).
+#   The goldens are recorded in such a pull request, before the code they pin
+#   is changed. The script reads the title from GitHub when it runs, because a
+#   job that is run again replays its event with the title of then. A changed
+#   title does not start the workflow; re-run the job after changing it.
+#   For the same reason the workflow does not start on `edited` (a new target
+#   branch, a new title, a new description): the gate job would have to be
+#   skipped on such a run, and with the concurrency group below the run would
+#   first cancel a gate that is still running. So after a pull request was
+#   given another target branch, this job still shows the result against the
+#   old one, and a re-run does too (it repeats the event it was started by).
+#   The next push compares with the new target branch; without one, close and
+#   reopen the pull request.
+#
+# There is deliberately no `paths:` filter, for the reason given in
+# api-guidelines-check.yml: a required check that a PR never triggers would block it.
+
+name: End-to-end
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      suite:
+        description: 'What to run: "full" (every test and the transport matrix).'
+        type: string
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  gate:
+    name: Agents and chat (gate)
+    needs: changes
+    # Not when another workflow calls this one for the full suite from a pull request,
+    # and only when the client or the server changed.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
+      needs.changes.outputs.app != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      CI: 'true'
+      # Required by the server to boot in CI.
+      JWT_SECRET: ci-e2e-gate-test-secret
+      NODE_ENV: development
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge base with the target branch is needed to map the changed paths.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Install Playwright browsers
+        # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Agents suite (@gate and the specs mapped to the changed paths)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        # The Playwright config starts the stack on its own contents directory first
+        # (tests/config/agents-server.mjs).
+        run: E2E_AGENTS_BASE="origin/$BASE_REF" npm run test:e2e:agents:gate
+
+      - name: Chat spec
+        # The default suite's chat turn, on the same stub: its default reply must
+        # not change when the stub learns a new marker.
+        run: npx --no-install playwright test --config tests/config/playwright.config.js tests/e2e/chat.spec.js --project=chromium --retries=0
+
+      - name: Upload Playwright reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-gate-playwright-report
+          path: |
+            tests/e2e-agents/playwright-report/
+            tests/e2e-agents/test-results/
+            playwright-report/
+          retention-days: 14
+
+  faults-smoke:
+    name: Fault tests (smoke)
+    needs: changes
+    # Only when the server changed.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
+      needs.changes.outputs.server != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      CI: 'true'
+      # Required by the server to boot in CI.
+      JWT_SECRET: ci-e2e-faults-smoke-test-secret
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Fault tests tagged smoke
+        # Each starts its own server. The whole tier is `npm run test:faults` (nightly.yml).
+        run: npm run test:faults:smoke
+
+  difference-list:
+    name: Golden difference list
+    if: github.event_name == 'pull_request' && inputs.suite != 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      # The reviews of the pull request.
+      pull-requests: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The head of the pull request, not the merge commit GitHub offers: for a pull
+          # request in a stack that commit is the merge into the bottom of the stack, and
+          # what main gained since would count as a change of this pull request.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The target branch and the commits the reviews were given for.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      # The checks use only what Node ships with: no install step.
+      - name: A test-only pull request that records goldens changes no production code
+        env:
+          # The script asks GitHub for the title the pull request has now. The title of the
+          # event is the one of the time the workflow started, also when the job is run again.
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # The branch this pull request is opened against (see the next step).
+          TEST_ONLY_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
+        run: node scripts/check-test-only-diff.js
+
+      - name: Every changed golden is named by a row
+        env:
+          # The branch this pull request is opened against, not github.base_ref: for a pull
+          # request in a stack GitHub starts the workflow as if it targeted the bottom of the
+          # stack, and the changes of the pull requests below would count as its own.
+          GOLDEN_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
+          GOLDEN_REQUIRE_BASE: '1'
+        run: node --test server/tests/golden/differenceList.test.js
+
+      - name: A signature has the approving review of the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIFFERENCES_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
+          DIFFERENCES_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/check-difference-signatures.js
+
+  full:
+    name: Agents (full suite and transport matrix)
+    if: github.event_name != 'pull_request' || inputs.suite == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      CI: 'true'
+      # Required by the server to boot in CI.
+      JWT_SECRET: ci-e2e-full-test-secret
+      NODE_ENV: development
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Install Playwright browsers
+        # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Agents suite (every test, seeded settings)
+        run: npm run test:e2e:agents
+
+      - name: Transport matrix (@matrix, one server start per overlay)
+        # Also when the full run failed: the matrix result is its own evidence.
+        if: success() || failure()
+        run: npm run test:e2e:agents:matrix
+
+      - name: Upload Playwright reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-full-playwright-report
+          path: |
+            tests/e2e-agents/playwright-report/
+            tests/e2e-agents/test-results/
+          retention-days: 14

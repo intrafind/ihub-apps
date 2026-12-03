@@ -240,6 +240,21 @@ describe('ProjectsPage', () => {
     );
   });
 
+  test('opens the create dialog when the sidebar\'s "Create" menu asks for it', async () => {
+    renderPage({ pathname: '/projects', state: { create: 'project' } });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  test('does not open the create dialog at the quota', async () => {
+    mockApi.fetchProjectsConfig.mockResolvedValue({
+      ...CONFIG,
+      userProjects: { ...CONFIG.userProjects, used: 20 }
+    });
+    renderPage({ pathname: '/projects', state: { create: 'project' } });
+    expect(await screen.findByRole('button', { name: 'New project' })).toBeDisabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   test('shows the message the previous page left once, and closes it', async () => {
     renderPage({ pathname: '/projects', state: { notice: '“Old case” now belongs to Ben.' } });
     expect(await screen.findByRole('status')).toHaveTextContent('“Old case” now belongs to Ben.');
@@ -303,12 +318,12 @@ describe('ProjectsPage', () => {
     expect(within(dialog).getByText('In your projects')).toBeInTheDocument();
     // An admin project available to everyone is added to the list the same way.
     const faq = within(dialog).getByText('Company FAQ').closest('li');
-    expect(faq).toHaveTextContent('From the administrators');
+    expect(faq).toHaveTextContent('Administrators');
     mockApi.addCatalogProject.mockResolvedValueOnce({ id: 'company-faq', subscribed: true });
     fireEvent.click(within(faq).getByRole('button', { name: 'Add Company FAQ to my projects' }));
     await waitFor(() => expect(mockApi.addCatalogProject).toHaveBeenCalledWith('company-faq'));
     expect(
-      await within(faq).findByRole('button', { name: 'Remove Company FAQ from my projects' })
+      await within(faq).findByRole('button', { name: 'Added: remove Company FAQ from my projects' })
     ).toBeInTheDocument();
 
     fireEvent.click(
@@ -316,7 +331,9 @@ describe('ProjectsPage', () => {
     );
     await waitFor(() => expect(mockApi.addCatalogProject).toHaveBeenCalledWith('prj_docs'));
     expect(
-      await within(dialog).findByRole('button', { name: 'Remove iHub knowledge from my projects' })
+      await within(dialog).findByRole('button', {
+        name: 'Added: remove iHub knowledge from my projects'
+      })
     ).toBeInTheDocument();
   });
 

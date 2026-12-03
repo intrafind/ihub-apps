@@ -5,8 +5,9 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 import useChatMessages from './useChatMessages';
-import useEventSource from '../../../shared/hooks/useEventSource';
-import { sendAppChatMessage, checkAppChatStatus } from '../../../api';
+import useEventSource, { TURN_END_HOLD_MS } from '../../../shared/hooks/useEventSource';
+import { sendAppChatMessage, checkAppChatStatus, fetchChat } from '../../../api';
+import { enhanceApiError, expireSession } from '../../../api/utils/apiErrors';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import { setConversationId } from '../../../utils/chatId';
 import { debugLog } from '../../../utils/debugLog';
@@ -19,14 +20,87 @@ import {
   continuesRun
 } from '../../../../../shared/run/runReducer.js';
 import { projectMessageRuns } from '../runToMessage';
+import { failureCauseMessage } from '../utils/failureCause';
 import { toolApprovalAnswer } from '../toolApprovalAnswer';
 import { fetchAllLedgerEvents, lastLifecycleType } from '../../../shared/run/ledgerPages';
-import { fetchWithAuthRetry } from '../../../shared/utils/openSseStream';
+import { fetchWithAuthRetry, hasSseAuthProvider } from '../../../shared/utils/openSseStream';
+import { invalidateChatsCache } from '../../../shared/hooks/chatListStore';
 import { takeMcpAppModelContext } from '../mcpApps/modelContextStore';
 import { splitFilesForWire } from '../utils/chatFileUpload';
 import { refreshMyUsage } from '../../../shared/hooks/useMyUsage';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { setConnectResumeStatus } from '../../integrations/connect/connectResumeStatus';
+import useRunSteering, { isSteerFrame } from './useRunSteering';
+
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+
+/** Feature flag: send a turn and read its frames on one POST (`featureRegistry`). */
+export const CHAT_POST_STREAM_FEATURE = 'chatPostStream';
+
+/**
+ * A refused POST stream (`SseHttpError`: status and problem body) in the shape
+ * the JSON path's errors have, so both share one handler: the same friendly
+ * texts (`enhanceApiError`), and a 401 expires the session as the API client's
+ * interceptor does. A request that never reached the server (the browser's
+ * "Failed to fetch") carries no text, so the handler's generic one is shown.
+ *
+ * @param {Error} error
+ * @returns {Error}
+ */
+function sendErrorOf(error) {
+  if (!error?.status) {
+    const failed = new Error('');
+    failed.originalError = error;
+    return failed;
+  }
+  // A host with its own sign-in (the Office add-in) already refreshed or
+  // expired its session on the 401 (`setSseAuthProvider`), as its axios
+  // interceptor does for `_isOfficeRequest`: the main app's session is not it.
+  if (error.status === 401 && !hasSseAuthProvider()) expireSession();
+  return enhanceApiError({
+    message: error.message,
+    response: { status: error.status, data: error.body }
+  });
+}
+
+/**
+ * How long to wait before asking again whether a turn is running, after the
+ * check itself failed: three more attempts, seven seconds of waiting in all.
+ */
+export const LOST_REPLY_STATUS_RETRY_MS = [1000, 2000, 4000];
+
+/**
+ * How long one such check may take before it counts as failed. The API
+ * client's own limit is 30 seconds: four checks that all hang would keep the
+ * answer waiting for two minutes. With this limit the search for a lost turn
+ * ends after 27 seconds at the latest (four checks, and the waits between them).
+ */
+export const LOST_REPLY_STATUS_TIMEOUT_MS = 5000;
+
+/**
+ * Whether a failed status check is worth repeating: it got no answer (the
+ * network, a timeout; the API client reports those as 500), a server or proxy
+ * error, or "try again later". Any other 4xx is the server's answer.
+ *
+ * @param {Error} error - As the API client throws it (`status`)
+ * @returns {boolean}
+ */
+function isPassingStatusFailure(error) {
+  const status = error?.status;
+  return !status || status >= 500 || status === 408 || status === 429;
+}
+
+/** Resolves after `ms` milliseconds. */
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The exchange id a prepared send carries: the `messageId` of its new message.
+ * The server names it on the turn's `run/started` (`refs.messageId`).
+ *
+ * @param {Object} pending - A prepared send (`pendingMessageDataRef`)
+ * @returns {string|undefined}
+ */
+const exchangeIdOf = pending => pending?.messages?.at(-1)?.messageId;
 
 /**
  * Refusals of the chat request the user can do something about, by the code
@@ -41,6 +115,13 @@ const APPROVAL_USED_EVENTS = new Set([
 
 /** Refusals after which an approval card must not ask again: the decision is final. */
 const APPROVAL_FINAL_CODES = new Set(['APPROVAL_ALREADY_ANSWERED', 'APPROVAL_NOT_PENDING']);
+
+/**
+ * Past the end of the hold of the chat's GET stream (`TURN_END_HOLD_MS`), how
+ * long a next turn followed on that stream may still take to start before it is
+ * re-attached to instead.
+ */
+const NEXT_TURN_GRACE_MS = 500;
 
 /** Refusals of a continuation after a connect (#3752): the Connect card says what happened. */
 const CONNECT_RESUME_CODES = new Set([
@@ -69,6 +150,22 @@ const CHAT_REFUSAL_MESSAGES = {
   GUEST_COOKIE_MISSING: [
     'error.guestCookieMissing',
     'This chat cannot be continued because your browser does not keep cookies for this site. Allow cookies for this site to continue chats here.'
+  ]
+};
+
+/**
+ * What the chat says when the message with its attachments was refused for its size, by who
+ * refused it (`requestTooLargeBy`). The attachments are what makes a message large, and the
+ * user can remove or shrink them; only a proxy's limit is the administrator's to change.
+ */
+const REQUEST_TOO_LARGE_MESSAGES = {
+  proxy: [
+    'error.requestTooLargeProxy',
+    'Your message with its attachments was too large and was refused before it reached $t(product.nameShort). Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of $t(product.nameShort) limits the size of a request.'
+  ],
+  server: [
+    'error.requestTooLargeServer',
+    'Your message with its attachments is larger than $t(product.nameShort) accepts. Remove or shrink an attachment and try again.'
   ]
 };
 
@@ -126,7 +223,17 @@ function useAppChat({
   const acknowledgement = useAiAcknowledgement();
   // The last send, to roll back and retry once when the server answers 428.
   const lastSendRef = useRef(null);
-  const initEventSourceRef = useRef(null);
+  // Sends the queued turn: on its own POST stream, or GET-then-POST (`openTurn`).
+  const openTurnRef = useRef(null);
+  // Re-attach after a dropped POST stream; `reattachToRun` is declared below.
+  const reattachToRunRef = useRef(null);
+  // Read when a turn is sent, so switching the flag takes effect on the next send.
+  const postStreamEnabled = useFeatureFlags().isEnabled(CHAT_POST_STREAM_FEATURE, false);
+  const postStreamEnabledRef = useRef(postStreamEnabled);
+  postStreamEnabledRef.current = postStreamEnabled;
+  // Whether the stream open now is a turn's own POST stream (it ends with its
+  // turn) rather than the chat's GET stream (it carries every run of the chat).
+  const onPostStreamRef = useRef(false);
   const onSendRefusedRef = useRef(onSendRefused);
   onSendRefusedRef.current = onSendRefused;
   // Use the chatId directly instead of storing it in a ref
@@ -143,6 +250,41 @@ function useAppChat({
   // Clarification state - tracks when a clarification question is pending
   const [clarificationPending, setClarificationPending] = useState(false);
   const activeClarificationRef = useRef(null); // Store active clarification data
+  // The turn's own run while it runs (not a workflow a tool started inside it):
+  // where a message for the running answer goes.
+  const [runningRunId, setRunningRunId] = useState(null);
+  const runningRunIdRef = useRef(null);
+  const markRunningRun = useCallback(runId => {
+    runningRunIdRef.current = runId;
+    setRunningRunId(runId);
+  }, []);
+  // Messages the person sends into the running answer (#3191).
+  const steering = useRunSteering({ chatId });
+  const steeringRef = useRef(steering);
+  steeringRef.current = steering;
+  // The next turn the server made of messages the answer did not read
+  // (`steer/applied` with `nextRunId`): `{ runId, chatId, texts, userMessageId,
+  // placeholderId, scheduled }`. `scheduled` while the switch to its stream waits.
+  const nextTurnRef = useRef(null);
+  // The next turn whose stream was just opened: asked about once it is connected.
+  const followCheckRef = useRef(null);
+  // The re-attach to the next turn should its start not come on the held stream.
+  const followTimerRef = useRef(null);
+  // `rereadStoredChat`, declared below the event handler that needs it.
+  const rereadStoredChatRef = useRef(null);
+  useEffect(() => () => clearTimeout(followTimerRef.current), []);
+  // Counts each turn this page sends and each Stop: a follow of an earlier
+  // turn (its re-attach, the read that checks it) that started before one is
+  // no longer this surface's and changes nothing.
+  const takeoverCountRef = useRef(0);
+  /** A new turn or a Stop takes the stream: no earlier turn is followed any more. */
+  const takeOverStream = useCallback(() => {
+    takeoverCountRef.current += 1;
+    nextTurnRef.current = null;
+    followCheckRef.current = null;
+    clearTimeout(followTimerRef.current);
+    followTimerRef.current = null;
+  }, []);
 
   // Refs to keep mutable values between renders without relying on window
   const lastMessageIdRef = useRef(null);
@@ -157,6 +299,9 @@ function useAppChat({
   const pendingMessageDataRef = useRef(null);
   const lastUserMessageRef = useRef(null);
   const isCancellingRef = useRef(false);
+  // How often a person pressed Stop: `isCancellingRef` falls back after 100 ms,
+  // and the search for a lost turn (`findLostTurn`) runs for seconds.
+  const stopCountRef = useRef(0);
   const messageMetadataRef = useRef(null); // Store metadata for the current message
   // Stored id of the message an edit, a regenerate or a delete replaces.
   // Latched by `deleteFromMessage`, consumed by the next send. It survives an
@@ -237,6 +382,11 @@ function useAppChat({
     setProcessing(false);
     setClarificationPending(false);
     activeClarificationRef.current = null;
+    markRunningRun(null);
+    nextTurnRef.current = null;
+    followCheckRef.current = null;
+    clearTimeout(followTimerRef.current);
+    followTimerRef.current = null;
     lastMessageIdRef.current = null;
     // The prompt of the chat being left. It used to survive the switch, and
     // `reattachToRun` folds a ledger replay through the *live* `handleEvent` —
@@ -248,7 +398,7 @@ function useAppChat({
     lastUserMessageRef.current = null;
     pendingMessageDataRef.current = null;
     isCancellingRef.current = false;
-  }, [chatId]);
+  }, [chatId, markRunningRun]);
 
   /**
    * The protocol fields every send shares, consumed once per request.
@@ -347,37 +497,15 @@ function useAppChat({
   );
 
   /**
-   * Send the message queued by sendMessage / submitClarificationResponse once
-   * the stream is connected. On failure the error is rendered into the
-   * assistant placeholder (401 → session expired) and the stream is closed.
+   * Answer a send the server refused or that failed before its turn started:
+   * the AI-use acknowledgement asks and retries once, a tool approval card asks
+   * again, anything else is rendered into the assistant placeholder (401 →
+   * session expired). Shared by both ways a turn is sent (`openTurn`).
+   *
+   * @param {Error} error - `code`, `status`, `isAuthRequired`, `userFriendlyMessage`
    */
-  const sendPendingMessage = useCallback(async () => {
-    if (!pendingMessageDataRef.current) return;
-    const { appId, chatId, messages, params } = pendingMessageDataRef.current;
-    try {
-      await sendAppChatMessage(
-        appId,
-        chatId,
-        messages,
-        toolApprovals ? { ...params, toolApprovalCapable: true } : params
-      );
-      pendingMessageDataRef.current = null;
-      // The server has the turn — the chat is in the store from here on.
-      onMessageAcceptedRef.current?.(chatId);
-    } catch (error) {
-      // The POST is answered when the turn ends, so a turn longer than the
-      // request timeout (axios, the ingress's proxy-read-timeout) loses the
-      // reply, not the turn: the server keeps running it and the open stream
-      // still carries every frame. Keep listening instead of reporting a failure.
-      const lostReply = error?.isTimeout || error?.status === 502 || error?.status === 504;
-      if (lostReply && !isCancellingRef.current) {
-        const status = await checkAppChatStatus(appId, chatId).catch(() => null);
-        if (status?.processing) {
-          pendingMessageDataRef.current = null;
-          onMessageAcceptedRef.current?.(chatId);
-          return;
-        }
-      }
+  const handleSendError = useCallback(
+    error => {
       const pendingSend = pendingMessageDataRef.current;
       if (
         error?.code === 'AI_ACKNOWLEDGEMENT_REQUIRED' &&
@@ -400,9 +528,7 @@ function useAppChat({
             pendingSend.acknowledgementRetried = true;
             pendingMessageDataRef.current = pendingSend;
             setProcessing(true);
-            initEventSourceRef.current?.(
-              buildApiUrl(`apps/${pendingSend.appId}/chat/${pendingSend.chatId}`)
-            );
+            openTurnRef.current?.();
             return;
           }
           // Declined, or the user moved to another chat meanwhile: take the turn back.
@@ -465,6 +591,9 @@ function useAppChat({
           // English reason would tell the user nothing they can act on.
           const [key, fallback] = CHAT_REFUSAL_MESSAGES[error.code];
           errorMessage = t(key, fallback);
+        } else if (REQUEST_TOO_LARGE_MESSAGES[error.requestTooLarge]) {
+          const [key, fallback] = REQUEST_TOO_LARGE_MESSAGES[error.requestTooLarge];
+          errorMessage = t(key, fallback);
         } else {
           // Use the userFriendlyMessage from the enhanced error, or fall back to a generic message
           errorMessage =
@@ -487,17 +616,101 @@ function useAppChat({
       detachEventSourceRef.current?.();
       setProcessing(false);
       reopenToolApproval(error?.code);
+    },
+    [t, messagesRef, updateAssistantMessage, reopenToolApproval, acknowledgement, removeMessage]
+  );
+
+  /**
+   * What became of a turn whose POST reply was lost (`sendPendingMessage`).
+   *
+   * The server is asked whether the chat is producing. Its answer decides; a
+   * check that fails for a reason that may pass (`isPassingStatusFailure`) is
+   * repeated after {@link LOST_REPLY_STATUS_RETRY_MS}, because one lost status
+   * request says nothing about the turn. A check that gets no answer within
+   * {@link LOST_REPLY_STATUS_TIMEOUT_MS} is such a failure, so the search has an
+   * end when requests hang instead of failing. The stream is the second witness: once
+   * it has shown the run of this send (`runStarted`, set by `handleEvent`), the
+   * server has the turn, whatever the check says or however often it fails
+   * (the turn may have ended while the check was on its way).
+   *
+   * @param {Object} pending - The send whose reply was lost
+   * @returns {Promise<'running'|'missing'|'left'>} `running`: the server has
+   *   the turn. `missing`: nothing shows it; the lost reply is a failure.
+   *   `left`: this surface no longer waits for the turn, because the user
+   *   opened another chat, sent again or stopped it.
+   */
+  const findLostTurn = useCallback(async pending => {
+    const stopsBefore = stopCountRef.current;
+    const replaced = () => pendingMessageDataRef.current !== pending;
+    // One check, then one more after each wait; `null` marks the last one.
+    for (const retryIn of [...LOST_REPLY_STATUS_RETRY_MS, null]) {
+      let failure = null;
+      let status = null;
+      try {
+        status = await checkAppChatStatus(pending.appId, pending.chatId, {
+          timeout: LOST_REPLY_STATUS_TIMEOUT_MS
+        });
+      } catch (error) {
+        failure = error;
+      }
+      if (replaced()) return 'left';
+      if (status?.processing || pending.runStarted) return 'running';
+      // Stopped by the user while it was looked for: the turn is over, and
+      // what Stop wrote under the answer is all there is to say.
+      if (stopCountRef.current !== stopsBefore) return 'left';
+      // An answer is final, and so is a refusal.
+      const again = failure && retryIn !== null && isPassingStatusFailure(failure);
+      if (!again) return 'missing';
+      await wait(retryIn);
+      if (replaced()) return 'left';
     }
-  }, [
-    t,
-    messagesRef,
-    updateAssistantMessage,
-    toolApprovals,
-    reopenToolApproval,
-    acknowledgement,
-    removeMessage,
-    reopenToolApproval
-  ]);
+    return 'missing';
+  }, []);
+
+  /**
+   * Send the message queued by sendMessage / submitClarificationResponse once
+   * the stream is connected (GET-then-POST). On failure the error is rendered
+   * into the assistant placeholder (401 → session expired) and the stream is
+   * closed.
+   *
+   * A lost reply is not a failure and never stops the turn: the client asks
+   * whether the turn is running (`findLostTurn`) and keeps listening.
+   */
+  const sendPendingMessage = useCallback(async () => {
+    const pending = pendingMessageDataRef.current;
+    if (!pending) return;
+    const { appId, chatId, messages, params } = pending;
+    try {
+      await sendAppChatMessage(
+        appId,
+        chatId,
+        messages,
+        toolApprovals ? { ...params, toolApprovalCapable: true } : params
+      );
+      pendingMessageDataRef.current = null;
+      // The server has the turn — the chat is in the store from here on.
+      onMessageAcceptedRef.current?.(chatId);
+    } catch (error) {
+      // The POST is answered when the turn ends, so a turn longer than the
+      // request timeout (axios, the ingress's proxy-read-timeout) loses the
+      // reply, not the turn: the server keeps running it and the open stream
+      // still carries every frame. Keep listening instead of reporting a failure.
+      const lostReply = error?.isTimeout || error?.status === 502 || error?.status === 504;
+      if (lostReply && !isCancellingRef.current) {
+        const turn = await findLostTurn(pending);
+        if (turn === 'running') {
+          pendingMessageDataRef.current = null;
+          onMessageAcceptedRef.current?.(chatId);
+          return;
+        }
+        // Stopped, or the chat now open (or the send made since) owns the
+        // placeholder and the stream: reporting this reply there would write
+        // into the wrong answer and close a stream that is not this turn's.
+        if (turn === 'left') return;
+      }
+      handleSendError(error);
+    }
+  }, [toolApprovals, handleSendError, findLostTurn]);
 
   /**
    * Resolve the assistant message a run belongs to. `run/started` binds the
@@ -554,6 +767,251 @@ function useAppChat({
     pending.onSettled?.();
   }, []);
 
+  /**
+   * Follow the next turn the server made of messages the answer did not read,
+   * once the frames that announce it are in: its stream is opened like the one
+   * of a turn re-attached to (the ledger first, then the chat's stream), drawn
+   * into the answer already placed for it, and what waits behind it is read
+   * from the chat again. The transcript is read once the turn ends.
+   *
+   * @param {string} runId - The next turn's run
+   */
+  const reattachNextTurn = useCallback(runId => {
+    const next = nextTurnRef.current;
+    if (!next || next.runId !== runId || !next.scheduled) return;
+    nextTurnRef.current = { ...next, scheduled: false };
+    if (currentChatIdRef.current !== next.chatId) return;
+    // Its frames that came on the ended answer's stream are drawn again from the ledger.
+    const runs = { ...streamStateRef.current.runs };
+    delete runs[runId];
+    streamStateRef.current = { ...streamStateRef.current, runs };
+    followCheckRef.current = runId;
+    void reattachToRunRef.current?.(runId, {
+      replaceMessageId: next.placeholderId,
+      onSettled: () => rereadStoredChatRef.current?.()
+    });
+  }, []);
+
+  /**
+   * Follow the next turn the server made of messages the answer did not read.
+   *
+   * On the chat's GET stream, the stream itself carries it: the stream stays
+   * open past the answer's end while the switch waits (`holdAfterTurnEnd`) and
+   * follows the next turn's `run/started` like any turn's, into the answer
+   * already placed for it. Opening a second stream there would draw the frames
+   * that already arrived twice. Only should that `run/started` not come before
+   * the hold ends is the turn re-attached to.
+   *
+   * A turn's own POST stream ends with its turn, so the next turn is re-attached
+   * to: the ledger first, then the chat's stream.
+   *
+   * @param {string} runId - The next turn's run
+   */
+  const followNextTurn = useCallback(
+    runId => {
+      const next = nextTurnRef.current;
+      if (!next || next.runId !== runId || !next.scheduled) return;
+      void steeringRef.current.refresh();
+      if (onPostStreamRef.current) {
+        reattachNextTurn(runId);
+        return;
+      }
+      nextTurnRef.current = { ...next, onStream: true };
+      // The answer that ended said so; the next one is on its way.
+      setProcessing(true);
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = setTimeout(() => {
+        followTimerRef.current = null;
+        reattachNextTurn(runId);
+      }, TURN_END_HOLD_MS + NEXT_TURN_GRACE_MS);
+    },
+    [reattachNextTurn]
+  );
+
+  /**
+   * A message the person sent into the answer is the question of the next turn
+   * (`steer/applied` with `nextRunId`). The server started that turn on its own;
+   * it has no request of this page. Its question and an answer to draw into are
+   * placed at once, bound to its run, so a frame of it that arrives before the
+   * switch lands there and never in the answer that ended. Several messages
+   * that make one question arrive as one frame each: they are joined as the
+   * server joins them.
+   *
+   * @param {Object} envelope - The `steer/applied` frame
+   */
+  const prepareNextTurn = useCallback(
+    envelope => {
+      const { nextRunId, id, text } = envelope.data || {};
+      const content = typeof text === 'string' ? text : '';
+      const next = nextTurnRef.current;
+      if (next?.runId === nextRunId) {
+        // One frame per message: two messages with the same text are both in
+        // the question, as the server joins them.
+        if (!next.ids.includes(id)) {
+          next.ids = [...next.ids, id];
+          next.texts = [...next.texts, content];
+          const question = next.texts.join('\n\n');
+          editMessage(next.userMessageId, question);
+          // The question its completion is told is the one on screen.
+          if (lastMessageIdRef.current === next.placeholderId)
+            lastUserMessageRef.current = question;
+        }
+        return;
+      }
+      const userMessageId = addUserMessage(content, { clientMessageId: id });
+      // The server names the next turn's message by the first message's id.
+      const placeholderId = addAssistantMessage(id);
+      runMessageMapRef.current.set(nextRunId, placeholderId);
+      lastMessageIdRef.current = placeholderId;
+      lastUserMessageRef.current = content;
+      nextTurnRef.current = {
+        runId: nextRunId,
+        chatId,
+        ids: [id],
+        texts: [content],
+        userMessageId,
+        placeholderId,
+        scheduled: true
+      };
+      // After the frames of this read: the ones behind it may belong to the same turn.
+      setTimeout(() => followNextTurn(nextRunId), 0);
+    },
+    [addUserMessage, addAssistantMessage, editMessage, chatId, followNextTurn]
+  );
+
+  /**
+   * A message the next turn was to be made of was dropped after all
+   * (`steer/dropped` after its `steer/applied` with `nextRunId`: the turn could
+   * not start, or a newer message took the chat). It leaves the question placed
+   * for that turn; a question left with nothing goes with its answer, and the
+   * turn is no longer followed. A turn whose run this page saw start keeps what
+   * it drew (its failure is shown there).
+   *
+   * @param {string} id - The dropped message
+   */
+  const dropFromNextTurn = useCallback(
+    id => {
+      const next = nextTurnRef.current;
+      if (!next || !next.ids.includes(id)) return;
+      if (getRun(streamStateRef.current, next.runId)) return;
+      const at = next.ids.indexOf(id);
+      next.ids = next.ids.filter((_, index) => index !== at);
+      next.texts = next.texts.filter((_, index) => index !== at);
+      if (next.ids.length > 0) {
+        editMessage(next.userMessageId, next.texts.join('\n\n'));
+        return;
+      }
+      nextTurnRef.current = null;
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = null;
+      if (followCheckRef.current === next.runId) followCheckRef.current = null;
+      runMessageMapRef.current.delete(next.runId);
+      removeMessage(next.userMessageId);
+      removeMessage(next.placeholderId);
+      if (lastMessageIdRef.current === next.placeholderId) lastMessageIdRef.current = null;
+      if (reattachedRunRef.current?.runId === next.runId) {
+        reattachedRunRef.current = null;
+        detachEventSourceRef.current?.();
+      }
+      // Nothing else runs here: the turn that ended handed over to this one.
+      if (!runningRunIdRef.current || runningRunIdRef.current === next.runId) {
+        markRunningRun(null);
+        setProcessing(false);
+      }
+    },
+    [editMessage, removeMessage, markRunningRun]
+  );
+
+  /**
+   * Once the stream of a followed next turn is open: a turn that ended before
+   * that (the stub of a model can be that fast) sends nothing more on it, so the
+   * chat is asked. Not running that turn any more, and nothing of it arrived:
+   * the store has it.
+   *
+   * @param {string} runId - The followed turn's run
+   */
+  const verifyFollowedTurn = useCallback(
+    async runId => {
+      let body = null;
+      // What was listed while the read was out stays (see `useRunSteering.adopt`).
+      const since = steeringRef.current.revision?.() ?? null;
+      const takeovers = takeoverCountRef.current;
+      try {
+        body = await fetchChat(chatId);
+      } catch {
+        return;
+      }
+      // A turn sent or a Stop since: the stream is no longer the followed run's.
+      if (
+        currentChatIdRef.current !== chatId ||
+        takeoverCountRef.current !== takeovers ||
+        reattachedRunRef.current?.runId !== runId
+      ) {
+        return;
+      }
+      steeringRef.current.adopt(body, { since });
+      // The chat read decides: a resumed stream of a turn that ended in the
+      // meantime may carry its start (replayed) and never its end.
+      const running = body?.chat?.status === 'running' && body.chat.activeRunId === runId;
+      if (running) return;
+      detachEventSourceRef.current?.();
+      setProcessing(false);
+      markRunningRun(null);
+      const pending = reattachedRunRef.current;
+      reattachedRunRef.current = null;
+      pending?.onSettled?.();
+    },
+    [chatId, markRunningRun]
+  );
+
+  /**
+   * The run a message for the running answer goes to (`runningRunId`), and the
+   * next turn made of messages the answer did not read, as the frames of the
+   * chat's stream move them: a turn's own run that starts or goes on after a
+   * pause is it; one that pauses, ends or whose stream breaks is not.
+   *
+   * @param {Object} envelope - SSE v2 envelope
+   * @param {Object|null} run - Its run as folded
+   */
+  const trackRunToSendInto = useCallback(
+    (envelope, run) => {
+      const { type, runId, data } = envelope;
+      const topLevel = !data?.parentRunId && !run?.parentRunId;
+      const next = nextTurnRef.current;
+      if (type === RUN_EVENTS.RUN_STARTED && !data?.parentRunId) {
+        markRunningRun(runId);
+        // The next turn, followed on this stream: the switch is done. Its start
+        // can come in the same read as the frame that announced it, before the
+        // follow was scheduled: what waits behind it is read here then, and its
+        // end reads the transcript.
+        if (next?.runId === runId && next.scheduled) {
+          nextTurnRef.current = { ...next, scheduled: false, onStream: true };
+          setProcessing(true);
+          if (!next.onStream) void steeringRef.current.refresh();
+        }
+      } else if (type === RUN_EVENTS.RUN_RESUMED && run && topLevel) {
+        // A turn continued after a pause keeps its run.
+        markRunningRun(runId);
+      } else if (type === RUN_EVENTS.RUN_PAUSED && runningRunIdRef.current === runId) {
+        // Paused for the person: nothing to send into until it goes on.
+        markRunningRun(null);
+      } else if (type === RUN_EVENTS.STREAM_ERROR) {
+        // The stream broke without the turn's end: its run is not the one to send into.
+        markRunningRun(null);
+      } else if (type === RUN_EVENTS.RUN_ENDED && run && topLevel) {
+        if (runningRunIdRef.current === runId) markRunningRun(null);
+        // Messages sent into it that no frame settled: the chat is asked a moment later.
+        steeringRef.current.checkAfterEnd(runId);
+        // A next turn followed on this stream: once it ends, the store has it.
+        if (next?.runId === runId && next.onStream && !next.scheduled) {
+          nextTurnRef.current = null;
+          void rereadStoredChatRef.current?.();
+        }
+      }
+    },
+    [markRunningRun]
+  );
+
   const handleEvent = useCallback(
     async event => {
       const envelope = event?.envelope;
@@ -574,7 +1032,27 @@ function useAppChat({
       const streamState = { ...reduceRunEvent(streamStateRef.current, envelope), gap: null };
       streamStateRef.current = streamState;
 
+      // A message the person sent into the answer (#3191): what became of it is
+      // the server's frame. A replayed one (the ledger of a turn re-attached to)
+      // only redraws the answer.
+      if (isSteerFrame(envelope)) {
+        if (!event.replay) {
+          steeringRef.current.onFrame(envelope);
+          if (type === RUN_EVENTS.STEER_APPLIED && typeof data?.nextRunId === 'string') {
+            prepareNextTurn(envelope);
+          } else if (type === RUN_EVENTS.STEER_DROPPED && typeof data?.id === 'string') {
+            dropFromNextTurn(data.id);
+          }
+        }
+        // A frame of a run this page does not show (one queued again in the next
+        // turn's run) changes no message.
+        if (!runMessageMapRef.current.has(runId)) return;
+      }
+
       if (type === RUN_EVENTS.STREAM_CONNECTED) {
+        const followed = followCheckRef.current;
+        followCheckRef.current = null;
+        if (followed) void verifyFollowedTurn(followed);
         await sendPendingMessage();
         return;
       }
@@ -596,8 +1074,16 @@ function useAppChat({
       // A turn's own run (not a workflow a tool started inside it) is under way,
       // and its question is stored.
       if (type === RUN_EVENTS.RUN_STARTED && !data?.parentRunId) {
+        // The run of the send that still waits for its POST reply: proof that
+        // the server has the turn, should that reply be lost (`findLostTurn`).
+        const pending = pendingMessageDataRef.current;
+        const exchangeId = data?.refs?.messageId;
+        if (pending && typeof exchangeId === 'string' && exchangeId === exchangeIdOf(pending)) {
+          pending.runStarted = true;
+        }
         onRunStartedRef.current?.(chatId);
       }
+      trackRunToSendInto(envelope, run);
 
       if (type === RUN_EVENTS.META) {
         if (data?.title) setConversationTitle(data.title);
@@ -616,7 +1102,9 @@ function useAppChat({
         if (messageId && !isCancellingRef.current) {
           const currentMessage = messagesRef.current.find(m => m.id === messageId);
           const errorMessage =
-            data?.message || t('error.streamingError', 'An error occurred during streaming');
+            failureCauseMessage(t, data) ||
+            data?.message ||
+            t('error.streamingError', 'An error occurred during streaming');
           updateAssistantMessage(
             messageId,
             (currentMessage?.content || '') + '\n\n' + errorMessage,
@@ -647,7 +1135,8 @@ function useAppChat({
       const isChildFrame = rootRun !== run;
       const childRuns = getRuns(streamState).filter(r => r.parentRunId === rootRun.runId);
       const { content, loading, extras } = projectMessageRuns(rootRun, childRuns, {
-        fallbackErrorMessage: t('error.streamingError', 'An error occurred during streaming')
+        fallbackErrorMessage: t('error.streamingError', 'An error occurred during streaming'),
+        errorMessageFor: error => failureCauseMessage(t, error)
       });
 
       switch (isChildFrame ? 'child-frame' : type) {
@@ -735,6 +1224,10 @@ function useAppChat({
       chatId,
       bindRunToMessage,
       sendPendingMessage,
+      prepareNextTurn,
+      dropFromNextTurn,
+      verifyFollowedTurn,
+      trackRunToSendInto,
       reopenToolApproval,
       settleReattachedRun,
       updateAssistantMessage,
@@ -745,7 +1238,12 @@ function useAppChat({
     ]
   );
 
-  const { initEventSource, detachEventSource, stopEventSource } = useEventSource({
+  const holdAfterTurnEnd = useCallback(
+    runId => steeringRef.current.hasWaitingFor(runId) || nextTurnRef.current?.scheduled === true,
+    []
+  );
+
+  const { initEventSource, startTurn, detachEventSource, stopEventSource } = useEventSource({
     appId,
     chatId: chatId,
     onEvent: handleEvent,
@@ -754,12 +1252,193 @@ function useAppChat({
     // is what makes the heartbeat's "nothing is running on this chat" answer
     // safe to act on. A turn this surface sent itself is briefly connected
     // before its POST lands, and acting on it there would cancel it.
-    isFollowingExistingRun: () => reattachedRunRef.current !== null
+    isFollowingExistingRun: () => reattachedRunRef.current !== null,
+    // Open past the turn's end while messages sent into it wait for their frame,
+    // or while the switch to the next turn made of them waits.
+    holdAfterTurnEnd: holdAfterTurnEnd
   });
 
   // Store the detach function in a ref for access in callbacks
   detachEventSourceRef.current = detachEventSource;
-  initEventSourceRef.current = initEventSource;
+
+  /**
+   * Keep the drawn answer of a turn whose stream broke with nothing coming
+   * back to replace it: the error goes under what was drawn, and the turn no
+   * longer shows as running.
+   *
+   * @param {string|null} messageId
+   * @param {string} drawn - What the message showed when the stream broke
+   */
+  const keepDroppedAnswer = useCallback(
+    (messageId, drawn) => {
+      if (messageId) {
+        updateAssistantMessage(
+          messageId,
+          drawn +
+            '\n\n' +
+            t('error.connectionLost', 'The connection was lost before the answer was complete.'),
+          false
+        );
+      }
+      setProcessing(false);
+    },
+    [updateAssistantMessage, t]
+  );
+
+  /**
+   * Re-read the stored transcript of this chat once a re-attached turn has
+   * settled: the store is the authority on what the answer finally was, and
+   * fills what a re-attach could not (a resume that timed out, a gap).
+   */
+  const rereadStoredChat = useCallback(async () => {
+    const stillCurrent = () => currentChatIdRef.current === chatId;
+    if (!chatId || !stillCurrent()) return;
+    const before = new Set(messagesRef.current.map(message => message.id));
+    try {
+      const settled = await fetchChat(chatId);
+      if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
+      // A turn sent while the read was out may not be in it: replacing would
+      // take it off the screen while its stream goes on. A message deleted
+      // meanwhile is still stored: replacing would bring it back. What is drawn stays.
+      const now = messagesRef.current;
+      if (now.length !== before.size || now.some(message => !before.has(message.id))) return;
+      loadServerMessages(settled.messages);
+      invalidateChatsCache();
+    } catch (err) {
+      // The live projection stays on screen; it is very probably right.
+      console.warn('Could not re-read the settled chat:', err.message);
+    }
+  }, [chatId, loadServerMessages, messagesRef]);
+  rereadStoredChatRef.current = rereadStoredChat;
+
+  /**
+   * Re-attach to a turn whose POST stream broke before its end. The turn may
+   * still be running (a kept chat's turn outlives its connection; a temporary
+   * one was stopped by the server, so its drawn answer is kept as it is). The
+   * same message is redrawn from the ledger plus the server's snapshot of the
+   * step in progress, so nothing is doubled; when the replay has nothing, what
+   * was drawn is put back. Once the turn has settled the stored transcript is
+   * re-read.
+   *
+   * @param {string} runId - The turn's run
+   * @param {Object} [options]
+   * @param {boolean} [options.durable] - What the server said on the stream's
+   *   `stream/connected`: whether the turn outlives its connection. Unknown
+   *   (an older server) falls back to whether this surface asked for a
+   *   temporary chat.
+   */
+  const resumeDroppedTurn = useCallback(
+    (runId, { durable } = {}) => {
+      const messageId = runMessageMapRef.current.get(runId) || lastMessageIdRef.current;
+      const drawn = messagesRef.current.find(m => m.id === messageId)?.content || '';
+      // The server stopped a temporary chat's turn when its stream closed:
+      // there is nothing to re-attach to, and what was drawn is all there is.
+      if (typeof durable === 'boolean' ? !durable : ephemeral) {
+        keepDroppedAnswer(messageId, drawn);
+        return;
+      }
+      const runs = { ...streamStateRef.current.runs };
+      for (const [id, run] of Object.entries(runs)) {
+        if (id === runId || run.parentRunId === runId) {
+          delete runs[id];
+          runMessageMapRef.current.delete(id);
+        }
+      }
+      streamStateRef.current = { ...streamStateRef.current, runs };
+      // The replay redraws the same message; when it has nothing, what was
+      // drawn is put back, with the error under it.
+      void reattachToRunRef.current?.(runId, {
+        replaceMessageId: messageId,
+        onNothing: () => keepDroppedAnswer(messageId, drawn),
+        onSettled: rereadStoredChat
+      });
+    },
+    [ephemeral, keepDroppedAnswer, messagesRef, rereadStoredChat]
+  );
+
+  /**
+   * A turn whose POST got no answer at all (a proxy's 502/504 while the server
+   * was still preparing it, a network failure, the accept timeout) may have
+   * been committed all the same. As the JSON path does for a lost reply: ask,
+   * and follow the chat's running turn instead of reporting a failure (a
+   * retry would run it twice).
+   *
+   * @param {Object} pending - The send this was
+   * @param {Function} refuse - Reports the failure as it is
+   */
+  const followLostTurn = useCallback(
+    async (pending, refuse) => {
+      const stored = isCancellingRef.current
+        ? null
+        : await fetchChat(pending.chatId).catch(() => null);
+      const runId = stored?.chat?.status === 'running' ? stored.chat.activeRunId : null;
+      if (!runId || currentChatIdRef.current !== pending.chatId) {
+        refuse();
+        return;
+      }
+      if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+      onMessageAcceptedRef.current?.(pending.chatId);
+      void reattachToRunRef.current?.(runId, {
+        replaceMessageId: lastMessageIdRef.current,
+        onSettled: rereadStoredChat
+      });
+    },
+    [rereadStoredChat]
+  );
+
+  /**
+   * Send the turn queued in `pendingMessageDataRef`.
+   *
+   * With the `chatPostStream` flag the POST itself streams the turn
+   * (`Accept: text/event-stream`, one connection). Without it the chat's GET
+   * stream is opened first and the POST goes out on its `stream/connected`
+   * (`sendPendingMessage`). Both paths answer refusals with `handleSendError`.
+   */
+  const openTurn = useCallback(() => {
+    const pending = pendingMessageDataRef.current;
+    if (!pending) return;
+    const url = buildApiUrl(`apps/${pending.appId}/chat/${pending.chatId}`);
+    if (!postStreamEnabledRef.current) {
+      onPostStreamRef.current = false;
+      initEventSource(url);
+      return;
+    }
+    onPostStreamRef.current = true;
+    const params = toolApprovals
+      ? { ...pending.params, toolApprovalCapable: true }
+      : pending.params;
+    void startTurn(
+      url,
+      { messages: pending.messages, ...params },
+      {
+        // The turn is the server's from here (the chat is in the store); a
+        // refusal can no longer happen.
+        onAccepted: () => {
+          if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+          onMessageAcceptedRef.current?.(pending.chatId);
+        },
+        onRefused: error => handleSendError(sendErrorOf(error)),
+        // JSON instead of a stream: an @workflow mention, whose frames come
+        // over the GET (it backfills what it missed on connect).
+        onAnswer: () => {
+          if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+          onMessageAcceptedRef.current?.(pending.chatId);
+          onPostStreamRef.current = false;
+          initEventSource(url);
+        },
+        onDropped: resumeDroppedTurn,
+        onLost: refuse => void followLostTurn(pending, refuse)
+      }
+    );
+  }, [
+    initEventSource,
+    startTurn,
+    toolApprovals,
+    handleSendError,
+    resumeDroppedTurn,
+    followLostTurn
+  ]);
+  openTurnRef.current = openTurn;
 
   /**
    * Send a chat message and start streaming the response.
@@ -788,7 +1467,11 @@ function useAppChat({
         // Detach only: the server supersedes a turn still running on this chat
         // when the new message arrives, and says so in what it records.
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
+        // The run of an earlier turn is not the one to send into: this turn's
+        // `run/started` names its own.
+        markRunningRun(null);
         const exchangeId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         lastMessageIdRef.current = exchangeId;
 
@@ -851,7 +1534,7 @@ function useAppChat({
 
         lastSendRef.current = { args, userMessageId, pending: pendingMessageDataRef.current };
 
-        initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
+        openTurn();
       } catch (err) {
         console.error('Error sending message:', err);
         addSystemMessage(
@@ -865,12 +1548,14 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       addUserMessage,
       addAssistantMessage,
       getMessagesForApi,
-      initEventSource,
+      openTurn,
       addSystemMessage,
       takeProtocolParams,
+      markRunningRun,
       t,
       appId,
       chatId
@@ -959,6 +1644,7 @@ function useAppChat({
     source => {
       // Set flag to prevent error messages during manual cancellation
       isCancellingRef.current = true;
+      stopCountRef.current += 1;
 
       // Not awaited: it reports its own failure, and the UI must not wait on the network.
       stopEventSource({
@@ -984,13 +1670,22 @@ function useAppChat({
       setProcessing(false);
       setClarificationPending(false);
       activeClarificationRef.current = null;
+      // Messages that waited for the stopped answer: its stream is closed, so
+      // the chat is asked what became of them.
+      if (runningRunIdRef.current) {
+        steeringRef.current.checkAfterEnd(runningRunIdRef.current, { reason: 'run_stopped' });
+      }
+      markRunningRun(null);
+      // A next turn this page was about to follow is not followed any more: Stop
+      // ends what runs here, and a re-attach to it would draw it running again.
+      takeOverStream();
 
       // Reset the cancellation flag after a short delay to allow cleanup to complete
       setTimeout(() => {
         isCancellingRef.current = false;
       }, 100);
     },
-    [stopEventSource, appendToAssistantMessage, t]
+    [stopEventSource, appendToAssistantMessage, t, markRunningRun, takeOverStream]
   );
 
   /**
@@ -1064,6 +1759,7 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
 
         const exchangeId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -1114,7 +1810,7 @@ function useAppChat({
           }
         };
 
-        initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
+        openTurn();
       } catch (err) {
         console.error('Error submitting clarification response:', err);
         addSystemMessage(
@@ -1129,11 +1825,12 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       updateAssistantMessage,
       addUserMessage,
       addAssistantMessage,
       getMessagesForApi,
-      initEventSource,
+      openTurn,
       addSystemMessage,
       messagesRef,
       takeProtocolParams,
@@ -1185,7 +1882,11 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
+        // The run of an earlier turn is not the one to send into: this turn's
+        // `run/started` names its own.
+        markRunningRun(null);
         const exchangeId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         lastMessageIdRef.current = exchangeId;
         addUserMessage(displayText, {
@@ -1205,7 +1906,7 @@ function useAppChat({
           }),
           params: { ...params, ...takeProtocolParams() }
         };
-        initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
+        openTurn();
       } catch (err) {
         console.error('Error submitting tool approval:', err);
         addSystemMessage(
@@ -1219,14 +1920,16 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       updateAssistantMessage,
       addUserMessage,
       addAssistantMessage,
       getMessagesForApi,
-      initEventSource,
+      openTurn,
       addSystemMessage,
       messagesRef,
       takeProtocolParams,
+      markRunningRun,
       t,
       appId,
       chatId
@@ -1249,7 +1952,11 @@ function useAppChat({
       try {
         isCancellingRef.current = false;
         detachEventSource();
+        takeOverStream();
         setProcessing(true);
+        // The run of an earlier turn is not the one to send into: this turn's
+        // `run/started` names its own.
+        markRunningRun(null);
         const exchangeId = `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         lastMessageIdRef.current = exchangeId;
         addAssistantMessage(exchangeId);
@@ -1267,6 +1974,7 @@ function useAppChat({
           // `true` would be stored over a chat that opted out.
           params: { ...params, ...takeProtocolParams(params.sendChatHistory) }
         };
+        onPostStreamRef.current = false;
         initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
         return true;
       } catch (err) {
@@ -1278,10 +1986,12 @@ function useAppChat({
     },
     [
       detachEventSource,
+      takeOverStream,
       addAssistantMessage,
       getMessagesForApi,
       initEventSource,
       takeProtocolParams,
+      markRunningRun,
       appId,
       chatId
     ]
@@ -1312,34 +2022,51 @@ function useAppChat({
    *    replayed ones out of order. This way every live frame folds on top of a
    *    finished replay.
    *
-   * The window between the two is a fetch apart, and a delta emitted inside it
-   * is not in the replay and not yet on the stream. `onSettled` is the answer
-   * to that: the caller re-reads the stored transcript when the turn ends, and
-   * the store is the authority on what the answer finally was.
+   * The ledger has no text deltas and no thinking, and the window between the
+   * two steps is a fetch apart. The stream closes both gaps: it is opened with
+   * `resumeRun` and the last ledger seq replayed, and the server starts it with
+   * the step in progress and the ledger events after that seq
+   * (`server/services/chat/chatResume.js`). `onSettled` stays the backstop: the
+   * caller re-reads the stored transcript when the turn ends, and the store is
+   * the authority on what the answer finally was.
    *
    * @param {string} runId - The run the chat document reports as active
    * @param {Object} [options]
+   * @param {string} [options.replaceMessageId] - A message already showing this
+   *   run (a dropped POST stream): the replay redraws it instead of a new one.
+   * @param {Function} [options.onNothing] - Called, and nothing re-attached,
+   *   when the replay has no such run or the server stopped it because its
+   *   client left (a temporary chat): there is nothing to come back.
    * @param {Function} [options.onSettled] - Called once the turn is no longer running
    * @returns {Promise<boolean>} Whether the surface attached to a live turn
    */
   const reattachToRun = useCallback(
-    async (runId, { onSettled } = {}) => {
+    async (runId, { onSettled, replaceMessageId, onNothing } = {}) => {
       if (!runId || !appId || !chatId) return false;
 
       // The replay needs somewhere to write. `bindRunToMessage` falls back to
       // `lastMessageIdRef` for a run whose `run/started` names no message id —
       // which is every run replayed from the ledger, since the message id it
       // referenced belongs to the browser session that started the turn.
-      const placeholderId = addAssistantMessage();
+      const placeholderId = replaceMessageId || addAssistantMessage();
       lastMessageIdRef.current = placeholderId;
       setProcessing(true);
 
       // Still the chat this replay was started for? The chat switch itself has
       // already reset the stream state and the busy flag for the new chat.
-      const stillCurrent = () => currentChatIdRef.current === chatId;
+      // A Stop pressed while it waits on the ledger cancels it as well.
+      // A turn sent while it waits takes the stream as well.
+      const stopsAtStart = stopCountRef.current;
+      const takeoversAtStart = takeoverCountRef.current;
+      const stillCurrent = () =>
+        currentChatIdRef.current === chatId &&
+        stopCountRef.current === stopsAtStart &&
+        takeoverCountRef.current === takeoversAtStart;
 
       let ended = false;
       let pausedAgain = false;
+      // The last ledger seq replayed: the server resumes the stream after it.
+      let lastLedgerSeq = 0;
       try {
         const { events } = await fetchAllLedgerEvents(async (cursor, limit) => {
           const cursorParam = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
@@ -1358,8 +2085,9 @@ function useAppChat({
           // The ledger numbers a run's own events; the live stream numbers the
           // chat's. Folding a ledger seq would poison gap detection with a
           // counter from the wrong space.
-          const { seq: _ledgerSeq, ...live } = envelope;
-          await handleEvent({ envelope: live });
+          const { seq: ledgerSeq, ...live } = envelope;
+          if (Number.isInteger(ledgerSeq) && ledgerSeq > lastLedgerSeq) lastLedgerSeq = ledgerSeq;
+          await handleEvent({ envelope: live, replay: true });
         }
         // The last lifecycle frame says where the run is: a turn continued
         // after a pause keeps its id, so the replay may pass a pause.
@@ -1371,6 +2099,14 @@ function useAppChat({
       }
 
       if (!stillCurrent()) return false;
+
+      if (onNothing) {
+        const replayed = getRun(streamStateRef.current, runId);
+        if (!replayed || replayed.cause?.kind === 'client_disconnected') {
+          onNothing();
+          return false;
+        }
+      }
 
       if (ended) {
         // It finished between the chat document being read and this replay.
@@ -1390,11 +2126,20 @@ function useAppChat({
         activeClarificationRef.current = null;
       }
       reattachedRunRef.current = { runId, onSettled };
-      initEventSource(buildApiUrl(`apps/${appId}/chat/${chatId}`));
+      // The stream starts with what the ledger does not have: the text and
+      // thinking of the step in progress, then the ledger past what was
+      // replayed here, then the live frames.
+      onPostStreamRef.current = false;
+      initEventSource(
+        buildApiUrl(
+          `apps/${appId}/chat/${chatId}?resumeRun=${encodeURIComponent(runId)}&afterLedgerSeq=${lastLedgerSeq}`
+        )
+      );
       return true;
     },
     [appId, chatId, addAssistantMessage, handleEvent, initEventSource]
   );
+  reattachToRunRef.current = reattachToRun;
 
   return {
     chatId: chatId,
@@ -1406,6 +2151,9 @@ function useAppChat({
     finishHydration,
     clarificationPending,
     conversationTitle,
+    // The run of the turn that runs now, or null; and the messages for it (#3191).
+    runningRunId,
+    steering,
     sendMessage,
     resendMessage,
     deleteMessage: deleteFromMessage,

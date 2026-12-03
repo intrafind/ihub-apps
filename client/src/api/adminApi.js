@@ -4,6 +4,7 @@
 import { apiClient } from './client.js';
 import { CRAWL_REQUEST_TIMEOUT_MS } from './endpoints/projects.js';
 import { buildApiUrl } from '../utils/runtimeBasePath';
+import { captureRevision, reportConfigConflict, withIfMatch } from './adminConfigRevision.js';
 
 const isPlainObjectForBody = value =>
   value !== null &&
@@ -15,12 +16,22 @@ const isPlainObjectForBody = value =>
 export const getAdminApiErrorMessage = err =>
   err?.response?.data?.detail || err?.message || 'An unexpected error occurred';
 
-// Utility function to make authenticated API calls to admin endpoints
+/**
+ * Make an authenticated call to an admin endpoint.
+ *
+ * @param {string} url - Admin API path (`/admin/...`)
+ * @param {Object} [options] - `method`, `headers`, `body` and other axios options
+ * @param {{current: string|null}} [options.revision] - The revision holder of the
+ *   form this call loads or saves (platform or UI config only; see
+ *   `api/adminConfigRevision.js`). A `GET` or `POST` stores the response `ETag`
+ *   in it; a `POST` sends the held revision as `If-Match`.
+ * @returns {Promise<Object>} The axios response
+ */
 export const makeAdminApiCall = async (url, options = {}) => {
   // Handle admin token for anonymous mode
   const adminToken = localStorage.getItem('adminToken');
 
-  const { method = 'GET', headers = {}, ...axiosOptions } = options;
+  const { method = 'GET', headers = {}, revision, ...axiosOptions } = options;
 
   // Create axios config from supported options
   const axiosConfig = {
@@ -86,11 +97,17 @@ export const makeAdminApiCall = async (url, options = {}) => {
     axiosConfig.headers.Authorization = `Bearer ${adminToken}`;
   }
 
+  // Platform and UI config saves carry the revision their own form loaded, so a
+  // save over someone else's newer change is refused (412) instead of erasing it.
+  axiosConfig.headers = withIfMatch(axiosConfig.url, method, axiosConfig.headers, revision);
+
   try {
     const response = await apiClient(axiosConfig);
+    captureRevision(axiosConfig.url, response, method, revision);
     return response;
   } catch (error) {
     const status = error.response?.status;
+    reportConfigConflict(axiosConfig.url, error, revision);
 
     // Handle admin-specific auth failures
     if (status === 401 || status === 403) {
@@ -169,6 +186,130 @@ export const fetchAdminAppTemplates = async () => {
   const response = await makeAdminApiCall('/admin/apps/templates');
   return response.data?.items ?? [];
 };
+
+/**
+ * One app's configuration as it is stored (`GET /api/admin/apps/{id}`).
+ *
+ * @param {string} appId
+ * @returns {Promise<Object>}
+ */
+export const fetchAdminApp = async appId => {
+  const response = await makeAdminApiCall(`/admin/apps/${encodeURIComponent(appId)}`);
+  return response.data;
+};
+
+/**
+ * The templates the "New app" page offers (`GET /api/admin/app-templates`):
+ * `{ id, name, description, icon, color, category, hasInputFields, app }`.
+ * Not to be confused with {@link fetchAdminAppTemplates}, which lists the
+ * existing apps a new app can be copied from.
+ *
+ * @returns {Promise<Object[]>}
+ */
+export const fetchAppStartTemplates = async () => {
+  const response = await makeAdminApiCall('/admin/app-templates');
+  return response.data?.items ?? [];
+};
+
+/**
+ * How long the browser waits for an app draft. Above the server's own limit
+ * for the model call (80 seconds), and well above the 30 seconds of other
+ * admin calls.
+ */
+export const APP_DRAFT_TIMEOUT_MS = 90000;
+
+/**
+ * Have an AI model prepare an app draft from a description
+ * (`POST /api/admin/apps/_generate`). Nothing is stored.
+ *
+ * @param {Object} request
+ * @param {string} request.description - What the app should do, 1 to 2,000 characters.
+ * @param {string} [request.language] - The language of the draft's texts; the
+ *   platform's default language when absent.
+ * @param {AbortSignal} [request.signal] - Aborting it cancels the request; the
+ *   server then stops the model call.
+ * @returns {Promise<{ app: Object, suggestions: Object, warnings: Object[], model: Object }>}
+ */
+export const generateAppDraft = async ({ description, language, signal }) => {
+  const response = await makeAdminApiCall('/admin/apps/_generate', {
+    method: 'POST',
+    body: { description, ...(language ? { language } : {}) },
+    timeout: APP_DRAFT_TIMEOUT_MS,
+    signal
+  });
+  return response.data;
+};
+
+/**
+ * Ask an AI model for one change to an app, or one question about it
+ * (`POST /api/admin/apps/_revise`). Nothing is stored: the editor applies
+ * the answer's `patch` itself and saves through its normal save.
+ *
+ * @param {Object} request
+ * @param {Object} request.draft - The app's content as the editor holds it.
+ * @param {Array<{role: 'author'|'builder', kind?: string, text: string}>} request.conversation -
+ *   1 to 12 entries; the last one is the author's.
+ * @param {string} [request.language] - The content language of the app.
+ * @param {string[]} [request.fields] - Restrict the change to these content keys.
+ * @param {boolean} [request.allowQuestions] - `false`: the answer is never a question.
+ * @param {AbortSignal} [request.signal] - Aborting it cancels the request; the
+ *   server then stops the model call.
+ * @returns {Promise<{ reply: 'question'|'change'|'message', text: string, question: Object|null,
+ *   patch: Object, changed: string[], suggestions: Object, warnings: Object[], model: Object }>}
+ */
+export const reviseAdminApp = async ({
+  draft,
+  conversation,
+  language,
+  fields,
+  allowQuestions,
+  signal
+}) => {
+  const response = await makeAdminApiCall('/admin/apps/_revise', {
+    method: 'POST',
+    body: reviseBody({ draft, conversation, language, fields, allowQuestions }),
+    timeout: APP_DRAFT_TIMEOUT_MS,
+    signal
+  });
+  return response.data;
+};
+
+/**
+ * The body of a `_revise` request: the members that are set, nothing else.
+ * (`endpoints/userApps.js` builds the same body for the personal route; it
+ * must not import this module, which a person without admin rights never loads.)
+ *
+ * @param {Object} request
+ * @returns {Object}
+ */
+function reviseBody({ draft, conversation, language, fields, allowQuestions }) {
+  return {
+    draft,
+    conversation,
+    ...(language ? { language } : {}),
+    ...(Array.isArray(fields) && fields.length > 0 ? { fields } : {}),
+    ...(typeof allowQuestions === 'boolean' ? { allowQuestions } : {})
+  };
+}
+
+/**
+ * Create an app (`POST /api/admin/apps`).
+ *
+ * @param {Object} app - The app configuration; stored as sent.
+ * @param {{ origin?: string }} [options] - How the app was started, one of
+ *   `APP_CREATE_ORIGINS` (`shared/appGenerator.js`). It goes into the audit
+ *   entry and changes nothing about the app.
+ * @returns {Promise<Object>} The created app.
+ */
+export const createAdminApp = async (app, { origin } = {}) => {
+  const response = await makeAdminApiCall('/admin/apps', {
+    method: 'POST',
+    body: app,
+    ...(origin ? { params: { origin } } : {})
+  });
+  return response.data;
+};
+
 export const createPrompt = async promptData => {
   const response = await makeAdminApiCall('/admin/prompts', {
     method: 'POST',
@@ -218,6 +359,25 @@ export const toggleApps = async (ids, enabled) => {
 };
 
 /**
+ * Publishes or unpublishes one app (`POST /api/admin/apps/{appId}/_toggle`).
+ * Unlike {@link toggleApps} it answers the whole response: for one app the
+ * server sends the app's new revision as `ETag`, and with `ifMatch` it refuses
+ * the toggle (412 `PRECONDITION_FAILED`) when the app changed since that
+ * revision was read.
+ *
+ * @param {string} appId
+ * @param {boolean} enabled
+ * @param {{ ifMatch?: string|null }} [options] - The `ETag` the toggle is based on.
+ * @returns {Promise<object>} The response, with `data` and `headers`.
+ */
+export const toggleApp = (appId, enabled, { ifMatch } = {}) =>
+  makeAdminApiCall(`/admin/apps/${encodeURIComponent(appId)}/_toggle`, {
+    method: 'POST',
+    ...(ifMatch ? { headers: { 'If-Match': ifMatch } } : {}),
+    body: { enabled }
+  });
+
+/**
  * Save the display order of apps: the first id becomes `order: 1`, the second
  * `order: 2`, and so on. Apps left out of `ids` keep the order they have.
  */
@@ -247,12 +407,81 @@ export const createPage = async pageData => {
   return response.data;
 };
 
+/**
+ * The model the server made the platform default on its own while handling a
+ * request (create, update, `_toggle`, delete of a model), read from the
+ * `Default-Model-Assigned` response header. The admin is told, because every
+ * app that names no model now answers with it.
+ *
+ * @param {{headers?: Object}|undefined} response - An axios response.
+ * @returns {string|null} The model id, or null when the default did not move on its own.
+ */
+export const assignedDefaultModelId = response => {
+  const headers = response?.headers;
+  const value =
+    typeof headers?.get === 'function'
+      ? headers.get('default-model-assigned')
+      : headers?.['default-model-assigned'];
+  if (!value) return null;
+  try {
+    return decodeURIComponent(String(value));
+  } catch {
+    return String(value);
+  }
+};
+
+/**
+ * Enables or disables models.
+ *
+ * @param {string|string[]} ids - Model ids, or `'*'` for all.
+ * @param {boolean} enabled
+ * @returns {Promise<{enabled: boolean, ids: string[], assignedDefaultModelId: string|null}>}
+ *   The server's answer plus the model it made the default on its own, if any.
+ */
 export const toggleModels = async (ids, enabled) => {
   const idParam = Array.isArray(ids) ? ids.join(',') : ids;
   const response = await makeAdminApiCall(`/admin/models/${idParam}/_toggle`, {
     method: 'POST',
     body: { enabled }
   });
+  return { ...response.data, assignedDefaultModelId: assignedDefaultModelId(response) };
+};
+
+/**
+ * Makes an enabled chat model the platform default.
+ *
+ * @param {string} modelId
+ * @returns {Promise<Object>} The model as stored now.
+ */
+export const makeDefaultModel = async modelId => {
+  const response = await makeAdminApiCall(
+    `/admin/models/${encodeURIComponent(modelId)}/_make-default`,
+    { method: 'POST' }
+  );
+  return response.data;
+};
+
+/**
+ * What names a model: `{ apps, workflows, groups, isDefault, nextDefaultModelId? }`.
+ *
+ * @param {string} modelId
+ * @returns {Promise<Object>}
+ */
+export const fetchModelDependants = async modelId => {
+  const response = await makeAdminApiCall(
+    `/admin/models/${encodeURIComponent(modelId)}/_dependants`
+  );
+  return response.data;
+};
+
+/**
+ * What names an app: `{ prompts, apps, workflows, groups }`.
+ *
+ * @param {string} appId
+ * @returns {Promise<Object>}
+ */
+export const fetchAppDependants = async appId => {
+  const response = await makeAdminApiCall(`/admin/apps/${encodeURIComponent(appId)}/_dependants`);
   return response.data;
 };
 
@@ -577,6 +806,51 @@ export const uploadAdminProjectItem = async (projectId, { file, name, pinned = f
 };
 
 /**
+ * Upload a ZIP archive into an admin project
+ * (`POST /api/admin/projects/{projectId}/items/_import`, multipart, field `file`):
+ * one item per supported entry, the others listed as skipped.
+ *
+ * @param {string} projectId
+ * @param {{file: File|Blob, pinned?: boolean}} upload
+ * @returns {Promise<{items: Array<Object>, skipped: Array<{name: string, code: string,
+ *   message: string}>}>} The server answers `202`; the items are `pending`.
+ */
+export const importAdminProjectItems = async (projectId, { file, pinned = false }) => {
+  const formData = new FormData();
+  formData.append('pinned', pinned ? 'true' : 'false');
+  formData.append('file', file);
+  const response = await makeAdminApiCall(`${adminProjectPath(projectId)}/items/_import`, {
+    method: 'POST',
+    body: formData,
+    // A large archive must not hit the default request timeout.
+    timeout: 0
+  });
+  const data = response.data || {};
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    skipped: Array.isArray(data.skipped) ? data.skipped : []
+  };
+};
+
+/**
+ * The original file of an admin project item that kept one (`item.hasOriginal`).
+ *
+ * @param {string} projectId
+ * @param {string} itemId
+ * @returns {Promise<{blob: Blob, contentDisposition: string|null}>}
+ */
+export const fetchAdminProjectItemOriginal = async (projectId, itemId) => {
+  const response = await makeAdminApiCall(
+    `${adminProjectItemPath(projectId, itemId)}/original?download=1`,
+    { responseType: 'blob' }
+  );
+  return {
+    blob: response.data,
+    contentDisposition: response.headers?.['content-disposition'] || null
+  };
+};
+
+/**
  * Rename an item, change whether it is pinned, or change what a link item
  * (URL, page, iFinder document or search) points at.
  *
@@ -817,6 +1091,73 @@ export const updateContentAccess = async (type, id, { grant = [], revoke = [] } 
       body: { grant, revoke }
     }
   );
+  return response.data;
+};
+
+// Item access (full admins): who can use an app, model, prompt, … and why,
+// the access check, and replacing wildcards so that one item is no longer
+// granted to everyone. See server/routes/admin/itemAccess.js.
+
+const itemAccessUrl = (type, id) =>
+  `/admin/access/${encodeURIComponent(type)}/${encodeURIComponent(id)}`;
+
+/**
+ * Every group with the routes by which its members get the item.
+ *
+ * @param {'apps'|'models'|'prompts'|'skills'|'workflows'} type
+ * @param {string} id
+ * @returns {Promise<{type: string, id: string, groups: object[], audience: object,
+ *   wildcardGroups: string[], restrictable: boolean}>}
+ */
+export const fetchItemAccess = async (type, id) => {
+  const response = await makeAdminApiCall(itemAccessUrl(type, id));
+  return response.data;
+};
+
+/**
+ * Whether a group or a user can use an app or a model, with the reasons.
+ *
+ * @param {'apps'|'models'} type
+ * @param {string} id
+ * @param {{groupId?: string, userId?: string}} subject - Exactly one of the two
+ * @returns {Promise<{subject: object, verdict: 'available'|'unavailable', reasons: object[]}>}
+ */
+export const fetchAccessVerdict = async (type, id, { groupId, userId } = {}) => {
+  const query = new URLSearchParams(groupId ? { groupId } : { userId: userId || '' });
+  const response = await makeAdminApiCall(`${itemAccessUrl(type, id)}/verdict?${query}`);
+  return response.data;
+};
+
+/**
+ * What restricting the item would change, without writing.
+ *
+ * @param {'apps'|'models'|'prompts'} type
+ * @param {string} id
+ * @param {{groupIds?: string[], grantGroupIds?: string[]}} [body]
+ * @returns {Promise<object>} The restriction plan
+ */
+export const previewAccessRestriction = async (type, id, body = {}) => {
+  const response = await makeAdminApiCall(`${itemAccessUrl(type, id)}/_preview-restrict`, {
+    method: 'POST',
+    body
+  });
+  return response.data;
+};
+
+/**
+ * Replaces `*` in the chosen groups with an explicit list without the item,
+ * then grants it to `grantGroupIds`.
+ *
+ * @param {'apps'|'models'|'prompts'} type
+ * @param {string} id
+ * @param {{groupIds?: string[], grantGroupIds?: string[]}} body
+ * @returns {Promise<object>} The access view after the change, with `changed`
+ */
+export const restrictItemAccess = async (type, id, body) => {
+  const response = await makeAdminApiCall(`${itemAccessUrl(type, id)}/_restrict`, {
+    method: 'POST',
+    body
+  });
   return response.data;
 };
 
@@ -1156,18 +1497,20 @@ export const installMarketplaceItem = async (registryId, type, name, { replaceLo
 };
 
 /**
- * Fetches a Markdown companion file of an integration catalog item (a
- * release's notes) from its registry, without installing the item.
+ * Fetches one text file of a catalog item from its registry, without
+ * installing the item: a Markdown companion of an integration (a release's
+ * notes) or any file of a skill's folder, `SKILL.md` included.
  *
  * @param {string} registryId - The registry ID the item belongs to
+ * @param {'integration'|'skill'} type - The item type
  * @param {string} name - The item name identifier
- * @param {string} path - The companion path as the catalog lists it
+ * @param {string} path - The file path as the catalog lists it
  * @returns {Promise<string>} The file's text
  */
-export const fetchMarketplaceItemFile = async (registryId, name, path) => {
+export const fetchMarketplaceItemFile = async (registryId, type, name, path) => {
   const query = new URLSearchParams({ path });
   const response = await makeAdminApiCall(
-    `/admin/marketplace/registries/${registryId}/items/integration/${name}/_file?${query}`,
+    `/admin/marketplace/registries/${registryId}/items/${type}/${name}/_file?${query}`,
     { responseType: 'text' }
   );
   return typeof response.data === 'string' ? response.data : String(response.data ?? '');
@@ -1301,5 +1644,200 @@ export const fetchAdminFeedbackEntries = async (limit = 100, cursor = null) => {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set('cursor', cursor);
   const response = await makeAdminApiCall(`/admin/usage/feedback?${params}`);
+  return response.data;
+};
+
+// --- Personal apps (feature `userApps`) ---------------------------------------
+// The routes of `server/routes/admin/userApps.js`. Full admins only; they work
+// with the feature off.
+
+const ADMIN_USER_APPS_PATH = '/admin/user-apps';
+
+const adminUserAppPath = appId => `${ADMIN_USER_APPS_PATH}/${encodeURIComponent(appId)}`;
+
+/**
+ * Every personal app the filters match. The list answers one page at a time
+ * and a page can hold fewer items than its limit, so this follows `nextCursor`
+ * until it is null.
+ *
+ * @param {Object} [filters] - `q`, `ownerId`, `state` (`active` or `promoted`),
+ *   and the flags `waiting`, `everyone`, `ownerActive`, `ownerStale`, `clash`
+ *   as booleans. An empty or missing value is not sent.
+ * @returns {Promise<Array<Object>>} The items of `GET /api/admin/user-apps`.
+ *
+ * @example
+ * await fetchAdminUserApps({ ownerId: 'anna' });
+ * await fetchAdminUserApps({ waiting: true });
+ */
+export const fetchAdminUserApps = async (filters = {}) => {
+  const items = [];
+  let cursor = null;
+  do {
+    const params = new URLSearchParams({ limit: '200' });
+    for (const [name, value] of Object.entries(filters)) {
+      if (value === undefined || value === null || value === '') continue;
+      params.set(name, String(value));
+    }
+    if (cursor) params.set('cursor', cursor);
+    const response = await makeAdminApiCall(`${ADMIN_USER_APPS_PATH}?${params}`);
+    if (Array.isArray(response.data?.items)) items.push(...response.data.items);
+    cursor = response.data?.nextCursor || null;
+  } while (cursor);
+  return items;
+};
+
+/**
+ * The admin view of one personal app: the list item plus `content`, `members`,
+ * `language`, `origin` and `revision`. A read by an admin who is neither owner
+ * nor member is written to the audit log.
+ *
+ * @param {string} appId
+ * @returns {Promise<Object>}
+ */
+export const fetchAdminUserApp = async appId => {
+  const response = await makeAdminApiCall(adminUserAppPath(appId));
+  return response.data;
+};
+
+/**
+ * The stored content states of a personal app, newest first.
+ *
+ * @param {string} appId
+ * @returns {Promise<Array<{revision: number, contentHash: string, content: Object,
+ *   savedAt: string|null, savedBy: {id: string, name: string}|null}>>}
+ */
+export const fetchAdminUserAppRevisions = async appId => {
+  const response = await makeAdminApiCall(`${adminUserAppPath(appId)}/revisions`);
+  return Array.isArray(response.data?.items) ? response.data.items : [];
+};
+
+/**
+ * Switch a personal app off. Nobody but a full admin can use it then; owner
+ * and members see the reason.
+ *
+ * @param {string} appId
+ * @param {string} [reason] - At most 500 characters.
+ * @returns {Promise<Object>} The admin view, with `disabled`.
+ */
+export const disableAdminUserApp = async (appId, reason = '') => {
+  const text = String(reason).trim();
+  const response = await makeAdminApiCall(`${adminUserAppPath(appId)}/_disable`, {
+    method: 'POST',
+    body: text ? { reason: text } : {}
+  });
+  return response.data;
+};
+
+/**
+ * Switch a personal app on again.
+ *
+ * @param {string} appId
+ * @returns {Promise<Object>} The admin view.
+ */
+export const enableAdminUserApp = async appId => {
+  const response = await makeAdminApiCall(`${adminUserAppPath(appId)}/_enable`, {
+    method: 'POST'
+  });
+  return response.data;
+};
+
+/**
+ * Delete a personal app with its shares.
+ *
+ * @param {string} appId
+ * @returns {Promise<void>}
+ */
+export const deleteAdminUserApp = async appId => {
+  await makeAdminApiCall(adminUserAppPath(appId), { method: 'DELETE' });
+};
+
+/**
+ * Give a promoted personal app back to its owner. Answers 409 `CONFLICT` with
+ * `details.reason: 'published'` while the company app is visible.
+ *
+ * @param {string} appId
+ * @returns {Promise<Object>} The admin view.
+ */
+export const releaseAdminUserApp = async appId => {
+  const response = await makeAdminApiCall(`${adminUserAppPath(appId)}/_release`, {
+    method: 'POST'
+  });
+  return response.data;
+};
+
+/**
+ * The people a personal app can be offered to. The route is the user route
+ * `GET /api/apps/_share-targets` with `purpose=offer`: a full admin may offer
+ * any app, and the answer holds users only.
+ *
+ * @param {string} [q] - Search text.
+ * @returns {Promise<Array<{id: string, name: string, email: string|null}>>}
+ */
+export const fetchUserAppOfferTargets = async (q = '') => {
+  const params = new URLSearchParams({ purpose: 'offer', q });
+  const response = await makeAdminApiCall(`/apps/_share-targets?${params}`);
+  return Array.isArray(response.data?.users) ? response.data.users : [];
+};
+
+/**
+ * Offer a personal app to a new owner (`PUT /api/apps/{appId}/owner-offer`).
+ * Nothing changes until that person accepts.
+ *
+ * @param {string} appId
+ * @param {string} ownerId - The user asked to take the app over.
+ * @param {number} [revision] - The revision the admin read; a newer stored
+ *   state answers 409 `ETAG_MISMATCH`.
+ * @returns {Promise<Object>} The app, with `pendingOwner`.
+ */
+export const offerAdminUserApp = async (appId, ownerId, revision) => {
+  const response = await makeAdminApiCall(`/apps/${encodeURIComponent(appId)}/owner-offer`, {
+    method: 'PUT',
+    body: { ownerId },
+    ...(Number.isInteger(revision) && revision > 0
+      ? { headers: { 'If-Match': `"${revision}"` } }
+      : {})
+  });
+  return response.data;
+};
+
+/**
+ * Withdraw the open offer of a personal app
+ * (`DELETE /api/apps/{appId}/owner-offer`).
+ *
+ * @param {string} appId
+ * @returns {Promise<void>}
+ */
+export const withdrawAdminUserAppOffer = async appId => {
+  await makeAdminApiCall(`/apps/${encodeURIComponent(appId)}/owner-offer`, { method: 'DELETE' });
+};
+
+/**
+ * The settings of personal apps (`platform.userApps`).
+ *
+ * @returns {Promise<{limits: {maxAppsPerUser: number, maxOpenOffersPerUser: number,
+ *   ownerSnapshotMaxAgeDays: number}, sharing: {allowUsers: boolean, allowGroups: boolean,
+ *   allowEveryone: boolean, allowPublish: boolean}, capabilities: {modelChoice: boolean,
+ *   upload: boolean, webSearch: boolean, skills: boolean,
+ *   integrations: Array<{id: string, actions: string[]}>},
+ *   publishing: {adminEnables: 'withTools'|'always'}, blockedOwners: string[]}>}
+ */
+export const fetchUserAppSettings = async () => {
+  const response = await makeAdminApiCall(`${ADMIN_USER_APPS_PATH}/_settings`);
+  return response.data;
+};
+
+/**
+ * Change the settings of personal apps. Only the keys sent change; the lists
+ * `capabilities.integrations` and `blockedOwners` are replaced as a whole. A
+ * change applies at once.
+ *
+ * @param {Object} settings - A partial block of {@link fetchUserAppSettings}.
+ * @returns {Promise<Object>} The settings after the change.
+ */
+export const saveUserAppSettings = async settings => {
+  const response = await makeAdminApiCall(`${ADMIN_USER_APPS_PATH}/_settings`, {
+    method: 'PUT',
+    body: settings
+  });
   return response.data;
 };

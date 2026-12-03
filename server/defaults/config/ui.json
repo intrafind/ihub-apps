@@ -5,20 +5,20 @@
   },
   "header": {
     "titleLight": {
-      "en": "iHub",
-      "de": "iHub"
+      "en": "$t(product.nameShort)",
+      "de": "$t(product.nameShort)"
     },
     "titleBold": {
-      "en": " Apps",
-      "de": " Apps"
+      "en": " $t(product.nameAdditive)",
+      "de": " $t(product.nameAdditive)"
     },
     "defaultColor": "rgb(0, 53, 87)",
     "favicon": "/favicon.ico",
     "logo": {
       "url": "/icons/apps-svg-logo.svg",
       "alt": {
-        "en": "iHub Apps Logo",
-        "de": "iHub Apps Logo"
+        "en": "$t(product.name)",
+        "de": "$t(product.name)"
       }
     },
     "tagline": {
@@ -173,8 +173,8 @@
   },
   "appsList": {
     "title": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "subtitle": {
       "en": "Choose an application to start a conversation",
@@ -266,6 +266,7 @@
     "appsMode": "order",
     "appsCount": 4,
     "sidebarAppsCount": 5,
+    "sidebarChatsCount": 5,
     "featuredAppIds": []
   },
   "promptsList": {
@@ -373,7 +374,7 @@
   "pwa": {
     "enabled": false,
     "name": "$t(product.name)",
-    "shortName": "iHub",
+    "shortName": "$t(product.nameShort)",
     "description": "AI-powered applications platform",
     "themeColor": "#003557",
     "backgroundColor": "#ffffff",

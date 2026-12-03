@@ -13,6 +13,7 @@ import {
   APP_SHORTCUT_MODES,
   DEFAULT_APP_SHORTCUT_MODE,
   DEFAULT_SIDEBAR_APPS_COUNT,
+  DEFAULT_SIDEBAR_CHATS_COUNT,
   DEFAULT_START_PAGE_APPS_COUNT,
   MAX_APP_SHORTCUTS
 } from '../../../utils/appShortcuts';
@@ -71,7 +72,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
     (defaultPage === 'page' && !defaultPageId) || (defaultPage === 'app' && !defaultPageAppId);
 
   const selectClass =
-    'block w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 dark:text-gray-100 px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed';
+    'block w-full rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 dark:text-gray-100 px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed';
   const labelClass = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
   const helpClass = 'mt-2 text-xs text-gray-500 dark:text-gray-400';
 
@@ -353,7 +354,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
           <select
             id="startPage-defaultApp"
             value={defaultAppId}
-            disabled={loading || !showDefaultApp}
+            disabled={loading}
             onChange={e => onUpdate({ defaultAppId: e.target.value || undefined })}
             className={selectClass}
           >
@@ -375,7 +376,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
           <p className={helpClass}>
             {t(
               'admin.ui.startPage.defaultAppHelp',
-              'The app whose chat input is shown on the start page. When unset, the first app the user can access is used.'
+              'The app whose chat input is shown on the start page. When unset, the first app the user can access is used. Project chats start in this app too when it allows projects and the user may use it, unless the project or the project settings name another.'
             )}
           </p>
         </div>
@@ -462,6 +463,29 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
           )}
         </p>
 
+        {/* The sidebar's other short list: the user's recent chats */}
+        <div>
+          <label htmlFor="startPage-sidebarChatsCount" className={labelClass}>
+            {t('admin.ui.startPage.sidebarChatsCount', 'Recent chats in the sidebar')}
+          </label>
+          <input
+            id="startPage-sidebarChatsCount"
+            type="number"
+            min="0"
+            max={MAX_APP_SHORTCUTS}
+            value={countValue(config?.sidebarChatsCount, DEFAULT_SIDEBAR_CHATS_COUNT)}
+            onChange={e => handleCountChange('sidebarChatsCount', e.target.value)}
+            className={selectClass}
+          />
+          <p className={helpClass}>
+            {t(
+              'admin.ui.startPage.sidebarChatsCountHelp',
+              'Between 0 and {{max}}. With 0 the Recents section shows only the "All chats" link. Applies when chat history is switched on.',
+              { max: MAX_APP_SHORTCUTS }
+            )}
+          </p>
+        </div>
+
         {/* The curated default apps, in the order they should appear */}
         <div>
           <span className={labelClass}>{t('admin.ui.startPage.featuredApps', 'Default apps')}</span>
@@ -500,7 +524,7 @@ function StartPageCustomization({ config, pages, onUpdate, t }) {
                     )}
                     {item.app?.enabled === false && (
                       <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
-                        ({t('admin.apps.status.disabled', 'Disabled')})
+                        ({t('admin.apps.status.notPublished', 'Not published')})
                       </span>
                     )}
                   </span>

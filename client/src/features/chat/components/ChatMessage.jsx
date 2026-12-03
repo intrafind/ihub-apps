@@ -20,6 +20,7 @@ import {
 import CustomResponseRenderer from '../../../shared/components/CustomResponseRenderer';
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
+import McpElicitationCard from './McpElicitationCard';
 import GeneratedImage from './GeneratedImage';
 import AnswerSources, { CitedSources, ReadSources, hasAnswerResults } from './AnswerSources';
 import { findTrailingSourceList, resolveCitations } from '../../../../../shared/sources/index.js';
@@ -80,10 +81,14 @@ import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
+import { useChatDiagnostics } from '../contexts/ChatDiagnosticsContext';
+import { failureCauseMessage } from '../utils/failureCause';
+import ConnectionErrorDetails from '../../admin/components/ConnectionErrorDetails';
 import MessageAttachments from './MessageAttachments';
 import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
+import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** How an answer ends when it stopped before it was complete. */
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
@@ -152,6 +157,8 @@ function ChatMessage({
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
   const auth = useOptionalAuth();
+  // The admin test panel shows what to check below a failed model call.
+  const showFailureDiagnostics = useChatDiagnostics();
   const featureFlags = useFeatureFlags();
   // Response feedback is off when either the platform flag or this app's
   // `features.feedback` says so. One check for every surface: ChatMessage is
@@ -238,9 +245,12 @@ function ChatMessage({
   const showSourcesBlock = !isUser && finished && (hasList || hasResults);
   const showFooterRow = !isUser && finished && (hasResults || showAnswerBasis);
   // `@container`: the basis chip drops its nouns when the row is narrow (the Office taskpane).
-  const footerRowClass = hasList
-    ? '@container mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5'
-    : '@container flex flex-wrap items-center gap-x-2 gap-y-1.5';
+  // A size container adds no width to the bubble around it, so a one-word answer ("OK")
+  // would squeeze the chip down to its icon; the intrinsic width stands in for the row's
+  // content, and the bubble's max-width still caps it on a narrow pane.
+  const footerRowBase =
+    '@container [contain-intrinsic-inline-size:16rem] flex flex-wrap items-center gap-x-2 gap-y-1.5';
+  const footerRowClass = hasList ? `${footerRowBase} mt-2` : footerRowBase;
   const citations = useMemo(
     () =>
       citationView?.cited.length
@@ -261,16 +271,32 @@ function ChatMessage({
     message.cancelled === true || INTERRUPTED_FINISH_REASONS.has(message.finishReason);
   // The model finished normally but wrote nothing — a reasoning model can end
   // its turn right after thinking. Without a notice the bubble is just blank.
+  const nothingWritten =
+    !answerText.trim() &&
+    !message.images?.length &&
+    !message.generatedFiles?.length &&
+    !message.artifacts?.length;
   const emptyAnswer =
     !isUser &&
     !isError &&
     !message.loading &&
     !message.cancelled &&
     message.finishReason === 'stop' &&
-    !answerText.trim() &&
-    !message.images?.length &&
-    !message.generatedFiles?.length &&
-    !message.artifacts?.length;
+    nothingWritten;
+  // The answer hit the model's output limit. The server says whether the
+  // thinking used it all up (`limitReachedIn`); an answer stored before it
+  // did falls back to whether anything was written. A turn that produced a
+  // file or an image has an answer, so it is never "no answer".
+  const outputLimit =
+    message.finishReason !== 'length'
+      ? null
+      : !nothingWritten
+        ? 'cutOff'
+        : message.limitReachedIn === 'reasoning'
+          ? 'reasoning'
+          : 'noAnswer';
+  // Retry needs a place that can resend: not a shared, read-only transcript.
+  const canRetry = !readOnly && typeof onResend === 'function';
   const skillDraft = useMemo(
     () =>
       onSaveAsSkill && !isUser && !isError && !readOnly && !message.loading && !interrupted
@@ -388,18 +414,8 @@ function ChatMessage({
         data = raw;
     }
 
-    const hasClipboardWrite = navigator.clipboard && navigator.clipboard.write;
-    let copyPromise;
-
-    if (format === 'html' && hasClipboardWrite) {
-      const item = new ClipboardItem({
-        'text/html': new Blob([data], { type: 'text/html' }),
-        'text/plain': new Blob([raw], { type: 'text/plain' })
-      });
-      copyPromise = navigator.clipboard.write([item]);
-    } else {
-      copyPromise = navigator.clipboard.writeText(data);
-    }
+    const copyPromise =
+      format === 'html' ? writeClipboardHtml(data, raw) : writeClipboardText(data);
 
     copyPromise
       .then(() => {
@@ -484,8 +500,7 @@ function ChatMessage({
     const shareableLink = `${baseUrl}?${params.toString()}`;
 
     // Copy to clipboard
-    navigator.clipboard
-      .writeText(shareableLink)
+    writeClipboardText(shareableLink)
       .then(() => {
         setLinkCopied(true);
         setTimeout(() => setLinkCopied(false), 2000);
@@ -658,7 +673,9 @@ function ChatMessage({
               'error.runInterrupted',
               'This answer was interrupted: the server stopped while it was being produced.'
             )
-          : message.errorMessage || t('error.streamingError', 'An error occurred during streaming');
+          : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
+            message.errorMessage ||
+            t('error.streamingError', 'An error occurred during streaming');
     }
 
     if (isEditing) {
@@ -959,6 +976,14 @@ function ChatMessage({
             checkpoint={message.workflowCheckpoint.checkpoint}
           />
         )}
+        {/* A question an MCP server asked in the middle of a tool call */}
+        {!isUser && message.mcpElicitation?.interaction && (
+          <McpElicitationCard
+            key={message.mcpElicitation.interaction.id}
+            interaction={message.mcpElicitation.interaction}
+            runId={message.mcpElicitation.runId}
+          />
+        )}
         {/* Show just the question for answered clarifications (at top of bubble) */}
         {!isUser && message.clarification && message.clarificationAnswered && (
           <div className="flex items-start gap-2">
@@ -1013,8 +1038,14 @@ function ChatMessage({
         )}
         {/* Searches, sources and other tool calls behind the answer. Above it,
             like the thoughts, so it stays put while the answer streams. */}
-        {!isUser && toolActivity && (
-          <ToolActivity activity={toolActivity} loading={!!message.loading} />
+        {/* With the activity: the messages the person sent while the answer was
+            written, each a row at the step where it was read, live and reopened. */}
+        {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
+          <ToolActivity
+            activity={toolActivity}
+            loading={!!message.loading}
+            applied={message.appliedMessages}
+          />
         )}
         {/* Interactive MCP App views the answer's tool calls rendered. */}
         {!isUser && message.mcpApps?.length > 0 && (
@@ -1038,6 +1069,14 @@ function ChatMessage({
           <ConnectCards prompts={message.integrationAuthRequired} readOnly={readOnly} />
         )}
         {renderContent()}
+        {/* A failed model call in the admin test panel: status, host, what to check. */}
+        {!isUser && showFailureDiagnostics && message.failureDiagnostics && (
+          <ConnectionErrorDetails
+            details={message.failureDiagnostics}
+            className="mt-2"
+            textClassName="text-sm text-gray-700 dark:text-gray-300"
+          />
+        )}
         {/* Files the answer's tools generated (a PDF from the pdf skill). */}
         {!isUser && message.generatedFiles?.length > 0 && (
           <GeneratedFiles files={message.generatedFiles} chatId={chatId} />
@@ -1236,18 +1275,41 @@ function ChatMessage({
 
       {/* Info about finish reason and retry options */}
       {!isUser && !isError && !message.loading && message.finishReason && (
-        <div className="flex items-center gap-2 text-xs text-gray-600 mb-1">
-          {message.finishReason === 'length' && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-              title={t(
-                'pages.appChat.truncatedHint',
-                'The model reached its output limit before it finished. Reasoning models spend the same limit on their thinking, so a long thought can use it up before the answer starts. Raise "Max Output Tokens" of the model, or lower its reasoning effort.'
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 mb-1">
+          {outputLimit && (
+            <>
+              <Icon
+                name="exclamation-triangle"
+                size="sm"
+                className="shrink-0 text-amber-500"
+                aria-hidden="true"
+              />
+              <span className="text-amber-800 dark:text-amber-300">
+                {outputLimit === 'reasoning'
+                  ? t(
+                      'pages.appChat.outputLimit.reasoning',
+                      'The model used its whole output limit for thinking and never got to the answer. Try again, or ask for something smaller, such as one change at a time.'
+                    )
+                  : outputLimit === 'noAnswer'
+                    ? t(
+                        'pages.appChat.outputLimit.noAnswer',
+                        'The model reached its output limit before it wrote an answer. Try again, or ask for something smaller.'
+                      )
+                    : t(
+                        'pages.appChat.outputLimit.cutOff',
+                        'The answer is incomplete: the model reached its output limit. Ask it to continue, or for a shorter answer.'
+                      )}
+              </span>
+              {outputLimit !== 'cutOff' && canRetry && (
+                <button
+                  type="button"
+                  onClick={() => handleResend()}
+                  className="underline text-amber-700 dark:text-amber-300"
+                >
+                  {t('common.retry', 'Retry')}
+                </button>
               )}
-            >
-              <Icon name="exclamation-triangle" size="sm" />
-              {t('pages.appChat.truncated', 'Truncated')}
-            </span>
+            </>
           )}
           {emptyAnswer && (
             <>

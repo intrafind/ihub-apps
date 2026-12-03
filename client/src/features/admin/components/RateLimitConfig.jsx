@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import AdminLoadGate from './AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
+import { useDirtyReport } from '../hooks/useDirtyReport';
+import { useSaveSection } from './SaveSections';
 
 /** The limiters, in the order the server lists them (`RATE_LIMITER_KEYS`). */
 export const RATE_LIMITERS = [
@@ -18,6 +22,11 @@ export const RATE_LIMITERS = [
 ];
 
 const COUNT_MODES = ['all', 'failed', 'successful'];
+
+const KEY_BY_MODES = ['user', 'ip'];
+
+/** Limits beyond `limit` that some limiters have (see describeRateLimits on the server). */
+const EXTRA_LIMITS = ['anonymousLimit', 'perIpLimit'];
 
 /** Same bounds as the server: a second to a day, one request to a million. */
 const MAX_WINDOW_MINUTES = 24 * 60;
@@ -33,11 +42,20 @@ function toForm(limiters) {
       {
         limit: String(limiters[key].limit),
         minutes: String(toMinutes(limiters[key].windowMs)),
-        counts: limiters[key].counts
+        counts: limiters[key].counts,
+        ...(limiters[key].keyBy ? { keyBy: limiters[key].keyBy } : {}),
+        ...Object.fromEntries(
+          EXTRA_LIMITS.filter(field => limiters[key][field] !== undefined).map(field => [
+            field,
+            String(limiters[key][field])
+          ])
+        )
       }
     ])
   );
 }
+
+const isValidLimit = limit => Number.isInteger(limit) && limit >= 1 && limit <= MAX_LIMIT;
 
 /**
  * Form values → the PUT body, or the key of the first invalid limiter.
@@ -50,17 +68,28 @@ export function toRequest(form) {
     const limit = Number(value.limit);
     const minutes = Number(value.minutes);
     const windowMs = Math.round(minutes * 60000);
+    const extra = Object.fromEntries(
+      EXTRA_LIMITS.filter(field => value[field] !== undefined).map(field => [
+        field,
+        Number(value[field])
+      ])
+    );
     if (
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > MAX_LIMIT ||
+      !isValidLimit(limit) ||
+      !Object.values(extra).every(isValidLimit) ||
       !Number.isFinite(minutes) ||
       windowMs < 1000 ||
       minutes > MAX_WINDOW_MINUTES
     ) {
       return { invalid: key };
     }
-    limiters[key] = { windowMs, limit, counts: value.counts };
+    limiters[key] = {
+      windowMs,
+      limit,
+      counts: value.counts,
+      ...(value.keyBy ? { keyBy: value.keyBy } : {}),
+      ...extra
+    };
   }
   return { limiters };
 }
@@ -69,45 +98,42 @@ export function toRequest(form) {
  * Admin → Security → Rate limits. Edits `rateLimit` in platform.json through
  * `/api/admin/rate-limits`; the limits apply after a restart, so the section
  * also shows what the server is running with until then.
+ *
+ * @param {Object} props
+ * @param {(dirty: boolean) => void} [props.onDirtyChange] - Reports unsaved edits to the page.
  */
-function RateLimitConfig() {
+function RateLimitConfig({ onDirtyChange }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({});
   const [saved, setSaved] = useState({});
+  // The form as last loaded or saved; null until it loaded.
+  const [savedForm, setSavedForm] = useState(null);
+  const dirty = useDirtyReport(savedForm, form, onDirtyChange);
   const [running, setRunning] = useState({});
   const [restartRequired, setRestartRequired] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
   const apply = data => {
-    setForm(toForm(data?.limiters));
+    const loadedForm = toForm(data?.limiters);
+    setForm(loadedForm);
+    setSavedForm(loadedForm);
     setSaved(data?.limiters || {});
     setRunning(data?.running || {});
     setRestartRequired(Boolean(data?.restartRequired));
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    makeAdminApiCall('/admin/rate-limits', { method: 'GET' })
-      .then(response => {
-        if (!cancelled) apply(response.data);
-      })
-      .catch(error => {
-        if (!cancelled) {
-          setMessage({
-            type: 'error',
-            text: error.message || t('admin.security.rateLimits.loadError')
-          });
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
+  // No form and no Save until the limits loaded: saving the empty form after a
+  // failed load would send no limiters at all.
+  const load = useAdminConfigLoad({
+    sources: {
+      limits: {
+        load: async () => (await makeAdminApiCall('/admin/rate-limits', { method: 'GET' })).data,
+        onLoad: apply
+      }
+    }
+  });
+  const ready = load.status === 'ready';
 
   const update = (key, field, value) => {
     setForm(prev => ({ ...prev, [key]: { ...prev[key], [field]: value } }));
@@ -115,7 +141,9 @@ function RateLimitConfig() {
 
   const countsLabel = counts => t(`admin.security.rateLimits.counts.${counts}`);
 
+  /** Saves the limits. Resolves `false` when nothing was saved, so the page's bar stops. */
   const handleSave = async () => {
+    if (!ready) return;
     const { limiters, invalid } = toRequest(form);
     if (invalid) {
       setMessage({
@@ -124,7 +152,7 @@ function RateLimitConfig() {
           name: t(`admin.security.rateLimits.limiters.${invalid}.name`)
         })
       });
-      return;
+      return false;
     }
     setSaving(true);
     setMessage(null);
@@ -135,18 +163,35 @@ function RateLimitConfig() {
       });
       apply(response.data);
       setMessage({ type: 'success', text: t('admin.security.rateLimits.saved') });
+      return true;
     } catch (error) {
       setMessage({
         type: 'error',
         text: error.message || t('admin.security.rateLimits.saveError')
       });
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
+  /** Back to the limits as last loaded or saved, without the last message. */
+  const handleDiscard = () => {
+    if (savedForm) setForm(savedForm);
+    setMessage(null);
+  };
+
+  // The page's save bar saves and discards this section; no Save button of its own.
+  useSaveSection('rate-limits', {
+    dirty,
+    saving,
+    error: message?.type === 'error' ? message.text : null,
+    save: handleSave,
+    discard: handleDiscard
+  });
+
   const inputClass =
-    'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm';
+    'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm';
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
@@ -162,8 +207,14 @@ function RateLimitConfig() {
         </div>
       </div>
 
-      {loading ? (
-        <p className="text-gray-600 dark:text-gray-400">{t('common.loading', 'Loading...')}</p>
+      {!ready ? (
+        <AdminLoadGate
+          load={load}
+          resourceLabel={t('admin.security.rateLimits.title')}
+          loadingFallback={
+            <p className="text-gray-600 dark:text-gray-400">{t('common.loading', 'Loading...')}</p>
+          }
+        />
       ) : (
         <>
           {restartRequired && (
@@ -203,9 +254,9 @@ function RateLimitConfig() {
                 restartRequired &&
                 now &&
                 saved[key] &&
-                (now.limit !== saved[key].limit ||
-                  now.windowMs !== saved[key].windowMs ||
-                  now.counts !== saved[key].counts);
+                ['limit', 'windowMs', 'counts', 'keyBy', ...EXTRA_LIMITS].some(
+                  field => now[field] !== saved[key][field]
+                );
               const id = `rate-limit-${key}`;
               return (
                 <fieldset
@@ -280,6 +331,55 @@ function RateLimitConfig() {
                       </select>
                     </div>
                   </div>
+                  {(value.keyBy !== undefined ||
+                    EXTRA_LIMITS.some(f => value[f] !== undefined)) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+                      {value.keyBy !== undefined && (
+                        <div>
+                          <label
+                            htmlFor={`${id}-keyBy`}
+                            className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1"
+                          >
+                            {t('admin.security.rateLimits.keyByLabel')}
+                          </label>
+                          <select
+                            id={`${id}-keyBy`}
+                            value={value.keyBy}
+                            onChange={e => update(key, 'keyBy', e.target.value)}
+                            className={inputClass}
+                          >
+                            {KEY_BY_MODES.map(mode => (
+                              <option key={mode} value={mode}>
+                                {t(`admin.security.rateLimits.keyBy.${mode}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {EXTRA_LIMITS.filter(field => value[field] !== undefined).map(field => (
+                        <div key={field}>
+                          <label
+                            htmlFor={`${id}-${field}`}
+                            className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1"
+                          >
+                            {t(`admin.security.rateLimits.${field}`)}
+                          </label>
+                          <input
+                            id={`${id}-${field}`}
+                            type="number"
+                            min="1"
+                            max={MAX_LIMIT}
+                            step="1"
+                            value={value[field]}
+                            // Anonymous requests count per user only in "user" mode.
+                            disabled={field === 'anonymousLimit' && value.keyBy === 'ip'}
+                            onChange={e => update(key, field, e.target.value)}
+                            className={`${inputClass} disabled:opacity-50`}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {pending && (
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
                       {t('admin.security.rateLimits.runningNow', {
@@ -297,18 +397,6 @@ function RateLimitConfig() {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-4">
             {t('admin.security.rateLimits.perAddress')}
           </p>
-
-          <div className="flex justify-end mt-4">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400 disabled:cursor-not-allowed"
-            >
-              <Icon name="CheckIcon" className="w-4 h-4 mr-2" />
-              {saving ? t('admin.security.rateLimits.saving') : t('admin.security.rateLimits.save')}
-            </button>
-          </div>
         </>
       )}
     </div>

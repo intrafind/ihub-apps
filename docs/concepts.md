@@ -52,7 +52,7 @@ Model selection can be narrowed or fully predetermined:
 | `preferredModel`          | The model an app starts with                               |
 | `allowedModels`           | Restricts the selectable models for that app               |
 | `disallowModelSelection`  | Hides the model selector entirely — the app decides        |
-| Group `models` permission | Restricts which models a user group may use at all         |
+| Group `models` permission | Restricts which models a user group may use at all ([how](access-control.md#limit-a-model-to-some-groups)) |
 
 ---
 
@@ -72,7 +72,7 @@ An existing app is portable. Download it as JSON from the app editor and re-crea
 
 The [prompt library](prompts.md) offers the opposite trade-off: maximum flexibility inside the general chat. A prompt is a reusable piece of text the user inserts into the input field and then edits freely.
 
-The trade-off is discoverability — beyond a few dozen entries, a flat prompt library becomes hard to navigate. Mitigate that with categories and by scoping prompts to a single app (`appId`), or promote a frequently used prompt into a proper app.
+The trade-off is discoverability — beyond a few dozen entries, a flat prompt library becomes hard to navigate. Mitigate that with categories, by limiting prompts to the groups that need them, and by letting a prompt open in the app it belongs to (**Opens in app**, `appId`; this does not hide it elsewhere). Or promote a frequently used prompt into a proper app.
 
 ### Skills
 
@@ -92,6 +92,32 @@ iHub also ships **system skills**: read-only skills delivered with iHub that bri
 | Ad-hoc support in general chat, user wants to edit before sending  | **Prompt library** |
 | Multi-step procedure, or rules reused across several apps          | **Skill**          |
 | Needs to be visible only to one department                         | **App** + group    |
+
+---
+
+## App, workflow or scheduled task: when to use which
+
+All three get work done with a model. The difference is **who starts the work and who decides what happens next**. The words are defined in the [Glossary](glossary.md).
+
+|                             | App                                       | Workflow                                                                                                                                                                                      | Scheduled task                                                                                 |
+| --------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **What it is**              | A fixed use case that a person chats with | A sequence of steps that an admin defines once                                                                                                                                                | A saved prompt for one app that runs by itself                                                 |
+| **Starts when**             | A person sends a message                  | A person starts it on the Workflows page or with `@` in a chat; the model of an app or an MCP or A2A client calls it; its schedule trigger fires; or another system calls its webhook trigger | The time its owner set has come, or the owner presses **Run now**                              |
+| **What happens next**       | The person decides, message by message    | The definition decides: its steps, branches and checks, as the admin laid them out                                                                                                                           | The prompt is all there is: the app's model works through it alone                             |
+| **A person takes part**     | The whole time                            | Only where a step asks a person                                                                                                                                                               | Not during the run. The result waits as a chat; a tool that needs approval waits for the owner |
+| **Acts with the rights of** | The person who chats                      | The person or API client that started it (an MCP or A2A client that signs in with client credentials or a static key acts with the groups of its OAuth client); a schedule or webhook trigger runs as the non-privileged `system` principal                                                                                        | Its owner                                                                                      |
+| **Set up by**               | An admin, under Admin → Apps              | An admin, under Admin → Workflows                                                                                                                                                             | Each user for themselves, on the Scheduled tasks page                                          |
+| **Available**               | Always                                    | Preview feature, off until switched on under Admin → Features                                                                                                                                 | On by default; needs chat history and the group permission for scheduled tasks                 |
+
+| Situation                                                                                             | Use                                               |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| People bring a question or material and want an answer now                                            | **App**                                           |
+| A procedure is laid down in advance: several steps, checks, branches, a person's decision in between | **Workflow**                                      |
+| The same request should be answered every morning, week or month without anyone asking                | **Scheduled task**                                |
+| A fixed procedure should be at hand inside a chat                                                     | **Workflow** with chat integration, in an **app** |
+| A fixed procedure should run at set times for everyone, not as one person                             | **Workflow** with a schedule trigger              |
+
+The three build on each other. A [workflow](workflows.md) can be offered in the chat of an app, where a person starts it with `@` or the app's model calls it. A [scheduled task](scheduled-tasks.md) runs with one app and with everything that app may use, a workflow included. So start with an app; move to a workflow when the order of the steps matters more than the conversation; add a scheduled task when the clock should start the work and not a person.
 
 ---
 
@@ -156,6 +182,9 @@ Note that tool calling requires a model that supports it — check the model's `
 - [Projects](projects.md)
 - [Tool Calling](tool-calling.md)
 - [Prompts Library](prompts.md)
+- [Workflows](workflows.md)
+- [Scheduled Tasks](scheduled-tasks.md)
+- [Glossary](glossary.md)
 - [Architecture Overview](architecture.md)
 - [Admin UI Guide](admin-ui.md)
 - [User Guide](user-guide.md)

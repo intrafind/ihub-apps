@@ -12,7 +12,6 @@
  * - notice: `platform.aiDisclosure.firstTurnNotice.enabled`
  * - acknowledgements: `aiAcknowledgementService.summary()`
  * - provenance: `provenanceSettings()`
- * - key: `getActiveKeyId()` (id snapshot, no key material)
  * - detector: `detectorConfigOf` + `checkDetectorUrl` + `probeDetector`
  *   (`pingDetector` of #3331, through `httpFetch`)
  * - self-test: the last stored result of `POST /api/admin/eu-ai-act/watermark-detectors/{id}/_self-test`
@@ -23,7 +22,6 @@ import configCache from '../../configCache.js';
 import { getConformity } from './conformity.js';
 import { summary as acknowledgementSummary } from '../aiAcknowledgement/aiAcknowledgementService.js';
 import { provenanceSettings } from '../provenance/provenanceSettings.js';
-import { getActiveKeyId } from '../provenance/watermark/activeKeySnapshot.js';
 import { detectorConfigOf } from '../provenance/watermark/detect.js';
 import { checkDetectorUrl } from '../provenance/watermark/detectorUrlPolicy.js';
 import { LEVEL, kindsOf, markingOf, modelChecks, platformChecks, worstLevel } from './checks.js';
@@ -50,8 +48,9 @@ export async function buildStatus({ refresh = false, deps = {} } = {}) {
   );
   const enabled = allModels.filter(model => model.enabled !== false);
   const skippedDisabled = allModels.length - enabled.length;
-  const activeKeyId = deps.activeKeyId !== undefined ? deps.activeKeyId : getActiveKeyId() || null;
-  const acknowledgements = (deps.acknowledgementSummary || acknowledgementSummary)({ platform });
+  const acknowledgements = await (deps.acknowledgementSummary || acknowledgementSummary)({
+    platform
+  });
   const provenance = provenanceSettings(platform);
   const conformity = deps.conformity || getConformity();
   const acknowledgementsView = {
@@ -93,12 +92,12 @@ export async function buildStatus({ refresh = false, deps = {} } = {}) {
   const ihubModels = enabled.filter(model => markingOf(model, 'text').by === 'ihub');
   const probeable = ihubModels.filter(model => {
     const config = detectorConfigOf(model);
-    return config?.detectorUrl && config?.credentialRef;
+    return Boolean(config?.detectorUrl);
   });
   const urlPolicy = new Map();
   await Promise.all(
     probeable.map(async model => {
-      const url = model.contentMarking.text.detectorUrl;
+      const url = detectorConfigOf(model).detectorUrl;
       urlPolicy.set(model.id, await (deps.checkUrl || checkDetectorUrl)(url));
     })
   );
@@ -109,11 +108,14 @@ export async function buildStatus({ refresh = false, deps = {} } = {}) {
   const checks = platformChecks({ platform, acknowledgements, provenance });
   const models = [];
   for (const model of enabled) {
-    const selfTest = selfTestSummary(selfTests[model.id], activeKeyId);
+    const route = detectorConfigOf(model);
+    const selfTest = selfTestSummary(
+      selfTests[model.id],
+      route ? { api: route.api, url: route.detectorUrl } : null
+    );
     const probe = probes.get(model.id);
     checks.push(
       ...modelChecks(model, {
-        activeKeyId,
         probe,
         urlPolicy: urlPolicy.get(model.id),
         selfTest,
@@ -142,8 +144,8 @@ export async function buildStatus({ refresh = false, deps = {} } = {}) {
       detector:
         text.by === 'ihub'
           ? {
-              configured: Boolean(text.detectorUrl && text.detectorCredentialRef),
-              hasCredential: Boolean(text.detectorCredentialRef),
+              configured: Boolean(route?.detectorUrl),
+              api: route?.api ?? null,
               urlOk: urlPolicy.get(model.id)?.ok !== false,
               reachable: probe
                 ? probe.reachable && probe.authenticated && probe.contractValid
@@ -152,7 +154,6 @@ export async function buildStatus({ refresh = false, deps = {} } = {}) {
               checkedAt: probe?.checkedAt ?? null
             }
           : null,
-      activeKeyId: text.by === 'ihub' ? activeKeyId : null,
       selfTest: text.by === 'ihub' ? selfTest : null
     });
   }

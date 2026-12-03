@@ -13,8 +13,12 @@ import logger from './logger.js';
 
 /**
  * Decrypt a single value if it has the ENC[...] format.
+ *
+ * @param {*} value - The stored value
+ * @param {Object} [context] - Names the secret in the error log when it cannot
+ *   be decrypted (for example `{ credentialId, field }`); never the value itself
  */
-export function decryptIfEncrypted(value) {
+export function decryptIfEncrypted(value, context = {}) {
   if (!value || typeof value !== 'string') return value;
   if (tokenStorageService.isEncrypted(value)) {
     try {
@@ -22,6 +26,7 @@ export function decryptIfEncrypted(value) {
     } catch (error) {
       logger.error('Failed to decrypt config secret', {
         component: 'ConfigCache',
+        ...context,
         keySource: tokenStorageService.keySource,
         keyFingerprint: tokenStorageService.getKeyFingerprint(),
         error
@@ -38,12 +43,16 @@ export function decryptIfEncrypted(value) {
  */
 export function decryptCredentials(config) {
   if (!config || typeof config !== 'object' || !config.credentials) return config;
-  for (const profile of Object.values(config.credentials)) {
+  for (const [credentialId, profile] of Object.entries(config.credentials)) {
     if (!profile || typeof profile !== 'object') continue;
     const secretFields = SECRET_FIELDS_BY_TYPE[profile.type] || [];
     for (const field of secretFields) {
       if (profile[field]) {
-        profile[field] = decryptIfEncrypted(profile[field]);
+        profile[field] = decryptIfEncrypted(profile[field], {
+          configPath: 'config/credentials.json',
+          credentialId,
+          field
+        });
       }
     }
   }
@@ -51,10 +60,11 @@ export function decryptCredentials(config) {
 }
 
 /**
- * Decrypt the speech secret platform.json stores encrypted at rest, in place.
+ * Decrypt the secrets platform.json stores encrypted at rest, in place: the
+ * Azure Speech key and the OTLP exporter headers.
  *
- * The Azure token broker (`/api/voice/azure/token`) reads it from the cache and
- * expects plaintext. Env-var placeholders are resolved later, when the entry is
+ * The Azure token broker (`/api/voice/azure/token`) reads the key from the
+ * cache and expects plaintext. Env-var placeholders are resolved later, when the entry is
  * stored. Transcription and TTS endpoints keep their keys on their models.
  *
  * @param {Object} platformData - Parsed platform.json
@@ -63,8 +73,18 @@ export function decryptCredentials(config) {
 export function decryptPlatformSecrets(platformData) {
   if (platformData.speech?.azure?.subscriptionKey) {
     platformData.speech.azure.subscriptionKey = decryptIfEncrypted(
-      platformData.speech.azure.subscriptionKey
+      platformData.speech.azure.subscriptionKey,
+      { configPath: 'config/platform.json', setting: 'speech.azure.subscriptionKey' }
     );
+  }
+  const otlpHeaders = platformData.telemetry?.exporters?.otlp?.headers;
+  if (otlpHeaders && typeof otlpHeaders === 'object' && !Array.isArray(otlpHeaders)) {
+    for (const [name, value] of Object.entries(otlpHeaders)) {
+      otlpHeaders[name] = decryptIfEncrypted(value, {
+        configPath: 'config/platform.json',
+        setting: 'telemetry.exporters.otlp.headers'
+      });
+    }
   }
   return platformData;
 }
@@ -72,9 +92,9 @@ export function decryptPlatformSecrets(platformData) {
 /**
  * The inverse of {@link decryptPlatformSecrets}, for the way back to disk.
  *
- * The runtime cache holds the Azure Speech subscription key decrypted, so a
- * route that builds the file it saves from the cache would store the key in
- * plain text. This encrypts it again; an environment variable placeholder
+ * The runtime cache holds the Azure Speech subscription key and the OTLP
+ * exporter headers decrypted, and an admin save sends new values in plain
+ * text, so a write would store them in plain text. This encrypts them; an environment variable placeholder
  * (`${NAME}`) and a value that is already encrypted stay as they are, so
  * calling it twice is harmless.
  *
@@ -84,20 +104,61 @@ export function decryptPlatformSecrets(platformData) {
  */
 export async function encryptPlatformSecrets(platformData) {
   const key = platformData?.speech?.azure?.subscriptionKey;
-  if (!key || typeof key !== 'string') return platformData;
-  if (/^\$\{[A-Z_][A-Z0-9_]*\}$/i.test(key)) return platformData;
-  if (tokenStorageService.isEncrypted(key)) return platformData;
+  const otlpHeaders = platformData?.telemetry?.exporters?.otlp?.headers;
+  const headerNeedsEncryption =
+    otlpHeaders && typeof otlpHeaders === 'object' && !Array.isArray(otlpHeaders)
+      ? Object.values(otlpHeaders).some(needsEncryption)
+      : false;
+  const keyNeedsEncryption = needsEncryption(key);
+  if (!keyNeedsEncryption && !headerNeedsEncryption) return platformData;
   // The file is also saved early in startup (migrations), before the server
   // has set the key up.
   if (!tokenStorageService.encryptionKey) await tokenStorageService.initializeEncryptionKey();
-  return {
-    ...platformData,
-    speech: {
-      ...platformData.speech,
-      azure: {
-        ...platformData.speech.azure,
-        subscriptionKey: tokenStorageService.encryptString(key)
+  let next = platformData;
+  if (keyNeedsEncryption) {
+    next = {
+      ...next,
+      speech: {
+        ...next.speech,
+        azure: {
+          ...next.speech.azure,
+          subscriptionKey: tokenStorageService.encryptString(key)
+        }
       }
-    }
-  };
+    };
+  }
+  if (headerNeedsEncryption) {
+    next = {
+      ...next,
+      telemetry: {
+        ...next.telemetry,
+        exporters: {
+          ...next.telemetry.exporters,
+          otlp: {
+            ...next.telemetry.exporters.otlp,
+            headers: Object.fromEntries(
+              Object.entries(otlpHeaders).map(([name, value]) => [
+                name,
+                needsEncryption(value) ? tokenStorageService.encryptString(value) : value
+              ])
+            )
+          }
+        }
+      }
+    };
+  }
+  return next;
+}
+
+/**
+ * Whether a stored secret value is plain text that belongs encrypted: a
+ * non-empty string that is neither an `${ENV}` placeholder nor already `ENC[...]`.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function needsEncryption(value) {
+  if (!value || typeof value !== 'string') return false;
+  if (/^\$\{[A-Z_][A-Z0-9_]*\}$/i.test(value)) return false;
+  return !tokenStorageService.isEncrypted(value);
 }

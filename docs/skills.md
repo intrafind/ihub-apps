@@ -32,10 +32,14 @@ There are two kinds:
   in one message; at most `skillSettings.maxActiveSkills` (default 3) are loaded. Typing `/` at
   the start of a word opens a picker that lists the skills next to the prompts; picking a skill
   inserts its `/name` and you keep typing. When your own skill, a skill shared with you and a
-  global skill have the same name, your own is used, then the shared one.
+  global skill have the same name, your own is used, then the shared one. A skill an MCP server
+  ships is listed under **Skills of connected servers** and inserted as
+  `/<installation>:<name>`; its bare `/name` picks it only when no other skill has that name
+  and one server alone offers it.
 - **Scheduled tasks and the API** work the same way: put `/skill-name` in a scheduled task's
   instructions, or in a message sent to the chat API, and the skill is loaded for that run. The
-  chat API also accepts `requestedSkills`, a list of global skill names or user skill ids.
+  chat API also accepts `requestedSkills`, a list of global skill names, user skill ids or
+  server skill ids (`<installation>:<name>`).
 
 A skill that shaped an answer shows once, in the answer's activity block (never as a chip above it):
 as the first segment of the collapsed line and as a row in the list, always with why it is there:
@@ -48,10 +52,14 @@ Skills are opt-in per app: an app offers none until it sets `skillSettings.enabl
 and no skill tools to the model, ignores `/name`, and does not carry skills over in the chat.
 
 A skill is loaded only when the current app and user may use it. For a global skill that means:
-the app enables skills, the skill is installed, listed in the app's `skills`, and granted to the
-user's groups. For a user skill: the app enables skills, the user owns the skill or it is shared
-with them, and the app does not set `skillSettings.allowPersonal: false`. Agents use only the
-global skills on their profile.
+the app enables skills, the skill is installed, listed in the app's `skills` — or the app lists
+`"*"` (**All skills** in the app editor), which assigns every skill, including ones installed
+later — and granted to the user's groups. For a user skill: the app enables skills, the user owns the skill or it is shared
+with them, and the app does not set `skillSettings.allowPersonal: false`. For a skill an MCP
+server ships (`<installation>:<name>`): the app enables skills and binds the installation, the
+installation is granted to the user, and an admin approved the skill on the installation's
+**Skills** tab (see [MCP Integration → Skills from the server](mcp-integration.md#skills-from-the-server)).
+Agents use only the global skills on their profile.
 
 ## How skills reach the model
 
@@ -71,6 +79,12 @@ does not need to load them again; asking for an active skill again returns a sho
 checked again on every turn: a skill whose grant, assignment or share was removed is no longer
 active. At most `skillSettings.maxActiveSkills` (default 3) skills are active at once — the ones
 named in the current message first, then the most recently activated ones.
+
+A system skill that points the model to another skill does so only in an app that has that skill:
+its `SKILL.md` marks such text with `<!-- if-skill name -->…<!-- else -->…<!-- /if-skill -->`
+blocks, which are resolved against the app's skills when the instructions are loaded
+(`web-artifacts` sends dashboards of figures to `dashboard` only where `dashboard` is enabled).
+Only system skills use these blocks.
 
 Limits in `platform.json` (see [Skills configuration](platform.md#skills-configuration)):
 
@@ -239,6 +253,13 @@ does — for example a regulated app that must only use reviewed skills — set:
 
 **Admin → Skills** manages the global skills (import, export, delete, group access) and has a
 **User skills** tab.
+
+**Import Skill (.zip)** installs a skill from a zip of up to 10 MB that holds one folder: the skill
+folder, named like the skill, with its `SKILL.md` and files. The `__MACOSX` folder and `.DS_Store`
+files a macOS zip adds are ignored. If a skill of that name is installed, the page asks whether to
+replace it; replacing swaps its files for the zip's and ends its tracking as a marketplace install. The API takes the zip as
+`multipart/form-data` in the field `skill` (`POST /api/admin/skills/_import`, `overwrite=true` to
+replace). A system skill's name cannot be imported.
 
 Open a global skill to **switch it off** or to change the **description** shown for it. A skill that
 is off is offered to no app, user, agent or MCP client; its files stay installed and you switch it

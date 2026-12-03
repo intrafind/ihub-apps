@@ -22,7 +22,7 @@ The optional `platform.json` file controls global platform behavior and is locat
     "defaultTemplate": "default",
     "watermark": {
       "enabled": true,
-      "text": "iHub Apps",
+      "text": "$t(product.name)",
       "position": "bottom-right",
       "opacity": 0.5
     },
@@ -35,7 +35,7 @@ The optional `platform.json` file controls global platform behavior and is locat
   },
   "defaultLanguage": "en",
   "requestBodyLimitMB": 50,
-  "requestConcurrency": 5,
+  "requestConcurrency": 25,
   "requestDelayMs": 0,
   "telemetry": {
     "enabled": false,
@@ -358,10 +358,31 @@ Defaults for PDF exports. PDFs are rendered on the server (see [PDF Generation &
 - **defaultTemplate** (string) – Built-in design the export dialog starts with: `"default"`, `"professional"` or `"minimal"`. Default: `"default"`. A [document template](document-templates.md) marked as default, or the one an app pins, takes precedence
 - **watermark** (object) – The export dialog's default watermark, also applied when a request sends none
   - **enabled** (boolean) – Start with a watermark (`false` starts with an empty text)
-  - **text** (string) – Watermark text
+  - **text** (string) – Watermark text. The shipped `$t(product.name)` follows the product name; see [Localization → The product name and tagline](localization.md#the-product-name-and-tagline)
   - **position** (string) – `"bottom-right"`, `"bottom-left"` or `"bottom-center"`
   - **opacity** (number) – Opacity level (0.0-1.0)
 - **templates** (object) – Names and descriptions of the available templates
+
+### **appGenerator**
+The AI model that prepares app drafts (feature **App Drafts with AI**; **New app** in the admin
+area and the personal **New app** page). Edited under **Admin → Platform → Features**, below the
+switch **App Drafts with AI**.
+
+```json
+{
+  "appGenerator": {
+    "modelId": "gpt-4o-mini"
+  }
+}
+```
+
+- **modelId** (string, optional) – ID of a chat model. Unset or empty: the automatic choice, the
+  standard chat model among the models the author may use (the behaviour before this setting).
+  The configured model is used only when it is enabled, is a chat model (no image model, no
+  iAssistant conversation) and the author's groups may use it. Otherwise the draft falls back to
+  the automatic choice, so authors who may not use the configured model can still prepare drafts
+  with a model they may use. A configured model that is missing or disabled is logged as a
+  warning on each draft. The draft's answer and its audit entry name the model that was used.
 
 ### **shortLinks**
 A short link (feature `shortLinks`) may redirect to a path on this server (`/apps/chat`) or to an
@@ -384,11 +405,24 @@ Short links belong to the signed-in user who creates them. Only that user and ad
 list, change or delete them; links saved before links had owners can be managed by administrators
 only.
 
+A link's target (`url`) is either built from its `appId` or `path` plus `params`, or a custom
+target. A built target follows the link: changing the app, path or params rebuilds it. The params
+are added only with `includeParams: true`; a request that leaves `includeParams` out keeps them
+off the target, as before (the admin editor and the share dialog always send it, ticked by
+default). A custom target stays until it is replaced; an empty `url` turns it back into a built
+one. Under a base path (`X-Forwarded-Prefix: /ihub`), `/s/<code>` redirects a path on this server
+to `/ihub/apps/…`; a target that already starts with the base path, or names another host, is
+redirected as stored. A prefix of `/` counts as no base path.
+
+Do not run iHub under a base path that is also an iHub route, such as `/apps`, `/s` or `/pages`:
+a link to `/apps/chat` would then look as if it already had the base path and redirect outside
+the installation.
+
 ### **Request Configuration**
 
 - **defaultLanguage** (string) – Fallback language code when requested language is unavailable. Default: `"en"`
 - **requestBodyLimitMB** (number) – Maximum size of JSON request bodies in megabytes. Default: `50`
-- **requestConcurrency** (number) – Default concurrency level for outbound requests. If omitted or below `1`, concurrency is unlimited. Default: `5`
+- **requestConcurrency** (number) – How many calls to one model run at once, across all workers, unless the model sets its own `concurrency`. It also applies to every other throttled id without its own setting: tools, page reads (`read_url`), project website crawls (`project_crawl`), the HTTP workflow node and marketplace downloads, so up to 25 page reads or crawl fetches run at once. If omitted or below `1`, concurrency is unlimited. Default: `25` (5 before migration `V254`). For a small backend (LM Studio or Ollama on one machine) or a cloud API key with a low rate limit, set `concurrency` on that model. A call that waits 2 seconds or more for a slot is logged (`Request throttle: calls waited for a free slot`, at most once a minute per model) — the sign to raise the model's `concurrency`
 - **requestDelayMs** (number) – Default delay in milliseconds between outbound requests. Default: `0`
 
 ### llm
@@ -411,13 +445,11 @@ built-in default.
 }
 ```
 
-- **connectTimeoutMs** (number) – Longest a provider call waits for the
-  response headers, per attempt, before failing as unreachable. Every provider
-  call streams, so those headers arrive as soon as the request is accepted;
-  time spent queued in the per-model throttle does not count. Default: `30000`.
-  Image models are the exception to "headers arrive on accept" — they withhold
-  them until the render is ready — so they carry a longer `connectTimeoutMs` of
-  their own (see [Models](models.md#connect-ceiling-and-image-models))
+- **connectTimeoutMs** (number) – Longest a provider call waits for its
+  connection (DNS, TCP, TLS, or the proxy tunnel), per attempt, before failing
+  as unreachable. The time the model then takes to send its headers and first
+  chunk does not count, and neither does time queued in the per-model throttle.
+  Default: `30000`.
 - **streamIdleTimeoutMs** (number) – Longest gap between two chunks of a
   stream that has already produced one. Armed only after the first chunk, so a
   model that thinks for minutes before answering is not cut off.
@@ -542,6 +574,71 @@ The three OpenAPI documents (`/api/docs/{normal,admin,openai}/swagger.json`) are
 files by the production build (`npm run build:api-docs`, part of `build:server`, the Docker image and the
 binary) into `server/generated/openapi/`, and read on the first `/api/docs` request. Without those files —
 a development checkout — the first request builds them, once per process. Nothing is built at startup.
+
+### Changing platform.json through the admin API
+
+Scripts and the admin pages change `platform.json` through `/api/admin/configs/platform`. Each
+section that has its own admin page with its own checks (`ssl`, `ssrf`, `cors`, `rateLimit`,
+`proxy`, `logging`) is changed through that page's route instead
+(`/api/admin/ssl/config`, `/api/admin/ssrf/config`, `/api/admin/cors/config`,
+`/api/admin/rate-limits`, `/api/admin/proxy/config`, `/api/admin/logging/config`).
+
+- **`GET`** returns the file with secrets redacted: `auth.jwtSecret`, `localAuth.jwtSecret` and
+  `speech.azure.subscriptionKey` read as `***REDACTED***` (a `${ENV_VAR}` placeholder is shown as
+  it is), and each `proxyAuth.jwtProviders[].jwkUrl` with user name, password and credential query
+  parameters (`token`, `key`, `code`, `sig`, `subscription-key`, `X-Amz-Signature`, `apiKey`, …)
+  replaced by `REDACTED`. The response carries an `ETag` (the revision of the stored file, keyed
+  with the server's encryption key so it reveals nothing about the secrets) and
+  `Cache-Control: no-store`.
+- **`POST`** replaces each section the body names, from a fixed list (`auth`, `anonymousAuth`,
+  `localAuth`, `oidcAuth`, `ldapAuth`, `ntlmAuth`, `proxyAuth`, `authorization`, `oauth`,
+  `defaultLanguage`, `setup`, `aiDisclosure`, `aiAcknowledgement`, `provenance`, `mcpServer`,
+  `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`,
+  `appGenerator`); every other
+  key keeps its stored value. The body of a `GET` can be sent back unchanged: it leaves the file as
+  it was.
+- **`PATCH`** is a JSON Merge Patch (RFC 7396) over the same sections and changes only the fields
+  it names, for example `{ "setup": { "disabled": true } }`. Any other key, including the
+  sections listed at the top, is refused with `400` and an `errors[].pointer` naming it. `null`
+  removes a field; it cannot remove a whole section (except `toolApproval: null`, which turns
+  tool approval off) or an object that holds a secret. `provenance` is merged by its own rules, as
+  in the `POST`. Of the `features` switches, which the `POST` never changes, a `PATCH` may set
+  `features.feedbackTracking` (a boolean); any other switch is refused. It answers with the
+  configuration as the `GET` shows it.
+
+Secrets in a `POST` or `PATCH` body:
+
+| You send | Result |
+| --- | --- |
+| the field left out | the stored value is kept |
+| `***REDACTED***`, or the masked `jwkUrl` from the `GET` | the stored value is kept |
+| `null` | the secret is removed |
+| a new value or `${ENV_VAR}` | stored (the speech key encrypted) |
+
+A redaction marker that has no stored value behind it (for example in a provider that was renamed)
+is refused with `400` `VALIDATION_FAILED` and the field's pointer, so the word "REDACTED" is never
+saved as a secret. Only the sections the request can change, and only values that differ from the
+stored ones, are checked: a marker-like value already stored elsewhere does not block a save. JWKS URLs are matched to the stored provider by `name`, not by position.
+
+**Concurrent changes.** Send the `ETag` of your `GET` as `If-Match` on the `POST` or `PATCH`. When
+the file changed since (another admin, another script, a hand edit), the answer is `412`
+`PRECONDITION_FAILED` and nothing is written; read again and reapply your change. A successful
+write answers with the new `ETag`. `If-Match: *` only requires the file to exist. A weak tag
+(`W/"…"`, as a compressing proxy may turn the `ETag` into) is compared by its value. Without
+`If-Match` a write behaves as before. The same applies to `GET` and `POST /api/admin/ui/config`;
+that `POST` never changes `pages`, which belong to `/api/admin/pages`, so its `ETag` leaves `pages`
+out: creating or editing a page does not make a UI save fail.
+
+```bash
+ETAG=$(curl -sI -b cookies.txt https://ihub.example.com/api/admin/configs/platform | awk -F': ' 'tolower($1)=="etag"{print $2}' | tr -d '\r')
+curl -X PATCH -b cookies.txt -H 'Content-Type: application/json' -H "If-Match: $ETAG" \
+  -d '{"telemetry":{"enabled":true}}' https://ihub.example.com/api/admin/configs/platform
+```
+
+The change history of `platform.json` (**History**, and
+`GET /api/admin/changes/platform/platform/{snapshot}`) shows secrets redacted as well. Rolling back
+to an older snapshot restores every setting except secrets: the current JWT secrets and speech key
+stay, so a rollback cannot bring back a secret that was rotated.
 
 ### **refreshSalt**
 Cache invalidation mechanism (automatically managed).
@@ -765,6 +862,11 @@ LDAP directory authentication configuration. Allows users to log in using their 
 - **enabled** (boolean) – Enable LDAP authentication. Default: `false`
 - **allowSelfSignup** (boolean) – Automatically create user accounts on first login. Default: `true`
 - **providers** (array) – One or more LDAP provider configurations
+- **lockout** (object) – Same fields and defaults as `localAuth.lockout`. Failed LDAP sign-ins count
+  per username (trimmed, lower-cased) from any address; after `maxAttempts` failures within
+  `durationMinutes`, `POST /api/auth/ldap/login` answers `429` without binding to the directory.
+  Keep `maxAttempts` below the directory's own lockout threshold, so an attacker cannot lock the
+  account in Active Directory through iHub. Default: enabled, 5 attempts, 15 minutes
 
 #### LDAP Provider Configuration
 
@@ -792,6 +894,8 @@ For detailed setup instructions see [LDAP/NTLM Authentication](ldap-ntlm-authent
 ### **ntlmAuth**
 Windows NTLM authentication for domain-joined environments. iHub checks the NTLM sign-in by relaying it to the domain controller; Kerberos (`Negotiate`) is not supported — see [LDAP/NTLM Authentication](ldap-ntlm-authentication.md#kerberos).
 
+The NTLM handshake runs only on the sign-in endpoint `/api/auth/ntlm/login`. A successful sign-in sets iHub's session cookie, and every other request is signed in by that cookie, as with the other sign-in methods.
+
 ```json
 {
   "ntlmAuth": {
@@ -801,8 +905,7 @@ Windows NTLM authentication for domain-joined environments. iHub checks the NTLM
     "debug": false,
     "ldapGroupLookupProvider": "corporate-ldap",
     "defaultGroups": ["users"],
-    "sessionTimeoutMinutes": 480,
-    "generateJwtToken": true
+    "sessionTimeoutMinutes": 480
   }
 }
 ```
@@ -815,11 +918,33 @@ Windows NTLM authentication for domain-joined environments. iHub checks the NTLM
 | `debug`                     | Boolean | `false`  | Enable verbose NTLM debugging output                                                                 |
 | `ldapGroupLookupProvider`   | String  | -        | Name of an entry in `ldapAuth.providers` that supplies the user's groups at sign-in. NTLM itself returns none |
 | `defaultGroups`             | Array   | `[]`     | Groups automatically assigned to all NTLM-authenticated users                                       |
-| `sessionTimeoutMinutes`     | Number  | `480`    | Session lifetime in minutes                                                                          |
-| `generateJwtToken`          | Boolean | `true`   | Issue a JWT token after successful NTLM authentication so subsequent requests use standard auth      |
+| `sessionTimeoutMinutes`     | Number  | `480`    | Lifetime of the session cookie issued at sign-in, in minutes                                         |
 | `options`                   | Object  | -        | Additional options passed directly to the underlying NTLM library                                   |
 
 For detailed setup instructions see [LDAP/NTLM Authentication](ldap-ntlm-authentication.md).
+
+### **embedAuth**
+
+Lets iHub show its OpenID Connect sign-in inside a frame of another site, such as iFinder. Identity
+providers refuse to be framed, so the sign-in runs in a popup. Not set by default: the feature is
+off. Edited in **Admin → Integrations → iHub in another site**; saved settings apply at once.
+
+```json
+{
+  "embedAuth": {
+    "enabled": true,
+    "allowedHostOrigins": ["https://ifinder.example.com"]
+  }
+}
+```
+
+- `enabled`: the switch. Anything but `true` turns the feature off and keeps the list.
+- `allowedHostOrigins`: the origins of the sites that may show iHub in a frame (at most 50). While the
+  switch is on and the list is not empty, iHub's pages carry
+  `Content-Security-Policy: frame-ancestors 'self'` plus these origins.
+
+The flow, the cookie and its limits are described in
+[Embed Mode](embed-mode.md#signing-in-inside-a-frame).
 
 ### **auth.debug**
 Authentication debug logging configuration. This lives under the `auth` block
@@ -947,7 +1072,9 @@ iHub Apps enforces rate limits per route category to protect against abuse and e
   "rateLimit": {
     "default": {
       "windowMs": 60000,
-      "limit": 100,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "standardHeaders": true,
       "legacyHeaders": false,
       "skipSuccessfulRequests": false,
@@ -955,17 +1082,22 @@ iHub Apps enforces rate limits per route category to protect against abuse and e
     },
     "adminApi": {
       "windowMs": 60000,
-      "limit": 100,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "skipFailedRequests": true
     },
     "publicApi": {
       "windowMs": 60000,
-      "limit": 500,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "skipFailedRequests": true
     },
     "authApi": {
       "windowMs": 900000,
       "limit": 30,
+      "perIpLimit": 300,
       "skipFailedRequests": false
     },
     "oauthApi": {
@@ -981,7 +1113,9 @@ iHub Apps enforces rate limits per route category to protect against abuse and e
     },
     "inferenceApi": {
       "windowMs": 60000,
-      "limit": 500
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500
     }
   }
 }
@@ -989,15 +1123,15 @@ iHub Apps enforces rate limits per route category to protect against abuse and e
 
 ### Rate Limit Categories
 
-| Category       | Applies To                             | Default Window | Default Limit |
-| -------------- | -------------------------------------- | -------------- | ------------- |
-| `default`      | All routes not covered by other groups | 60 s           | 100           |
-| `adminApi`     | `/api/admin/**` admin endpoints        | 60 s           | 100           |
-| `publicApi`    | Public read-only endpoints             | 60 s           | 500           |
-| `authApi`      | `/api/auth/**` login/logout/token      | 900 s (15 min) | 30            |
-| `oauthApi`     | `/api/oauth/**` OAuth server endpoints | 60 s           | 300           |
-| `oauthTokenApi` | `POST /api/oauth/token` and `/introspect`, failed requests only | 900 s (15 min) | 30 |
-| `inferenceApi` | `/api/inference/**` and read aloud     | 60 s           | 500           |
+| Category        | Applies To                                                      | Default Window | Default Limit                                     |
+| --------------- | --------------------------------------------------------------- | -------------- | ------------------------------------------------- |
+| `default`       | Base the other categories inherit from                          | 60 s           | 300 per user, 500 per IP without sign-in          |
+| `adminApi`      | `/api/admin/**` admin endpoints                                 | 60 s           | 300 per user or API client, 500 per IP without sign-in |
+| `publicApi`     | The web app's API                                               | 60 s           | 300 per user, 500 per IP without sign-in          |
+| `authApi`       | `/api/auth/**` endpoints that check credentials                 | 900 s (15 min) | 30 per IP and username, 300 failed per IP         |
+| `oauthApi`      | `/api/oauth/**` OAuth server endpoints                          | 60 s           | 300 per IP                                        |
+| `oauthTokenApi` | `POST /api/oauth/token` and `/introspect`, failed requests only | 900 s (15 min) | 30 per IP                                         |
+| `inferenceApi`  | `/api/inference/**` and read aloud                              | 60 s           | 300 per user, 500 per IP without sign-in          |
 
 ### Rate Limit Configuration Fields
 
@@ -1006,7 +1140,10 @@ Each category accepts the following fields. Partial overrides inherit unset valu
 | Field                    | Type    | Default | Description                                                                     |
 | ------------------------ | ------- | ------- | ------------------------------------------------------------------------------- |
 | `windowMs`               | Number  | 900000  | Time window in milliseconds. Minimum: `1000`                                    |
-| `limit`                  | Number  | 100     | Maximum requests allowed per window per IP. Minimum: `1`                        |
+| `limit`                  | Number  | 100     | Maximum requests allowed per window per key (user, IP, or IP and username). Minimum: `1` |
+| `keyBy`                  | String  | `"user"` | `adminApi`, `publicApi`, `inferenceApi`: `"user"` counts a signed-in request per user and an anonymous one per IP; `"ip"` counts every request per IP |
+| `anonymousLimit`         | Number  | `limit` | With `keyBy: "user"`: the limit of a request without a sign-in, per IP           |
+| `perIpLimit`             | Number  | 300     | `authApi` only: failed sign-ins per IP over all usernames; successful sign-ins never count |
 | `message`                | String  | -       | Custom error message returned when the limit is exceeded                        |
 | `standardHeaders`        | Boolean | `true`  | Include `RateLimit-*` headers in responses                                      |
 | `legacyHeaders`          | Boolean | `false` | Include legacy `X-RateLimit-*` headers                                          |

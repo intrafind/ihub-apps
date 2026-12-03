@@ -72,9 +72,7 @@ import { workflowProjectLinks } from '../projectNodes.js';
 import logger from '../../../utils/logger.js';
 import { getAgentToolIds } from '../../../agents/runtime/agentToolRegistrar.js';
 import { readMemoryBodyForPrompt } from '../../../agents/memory/memoryFile.js';
-import { getAppAsTools, stripAppToolsForAgent } from '../../chat/appToolsGateway.js';
 import { writeArtifactDirect } from '../../../agents/runtime/artifactStore.js';
-import { isFeatureEnabled } from '../../../featureRegistry.js';
 import { describeSkillCatalog, renderActiveSkillBlock } from '../../skillAccess.js';
 import { resolveMaxOutputTokens } from '../../../../shared/outputTokens.js';
 import { isCitationProducing } from '../../tools/toolCategory.js';
@@ -466,7 +464,7 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       // Responses, Anthropic) it resolves to that native capability, passed
       // straight to the adapter as `nativeWebSearch`. For everything else it
       // falls back to the search tool of the first web search engine the
-      // user may use (`auto`: Brave, Staan, Qwant, then any other engine),
+      // user may use (`auto`: Brave, Staan, SearXNG, then any other engine),
       // and to no search at all while no engine is available.
       //
       // Gemini API limitation: google_search CANNOT be combined with
@@ -547,92 +545,6 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
         );
       }
 
-      // Append App-as-tool synthetic tools when enabled — BUT NOT when native
-      // Google Search grounding is active. Gemini cannot combine native
-      // grounding with function calling; if we re-add the app__* tools here,
-      // the Google adapter silently drops them anyway, the model never sees
-      // them, and operators are left wondering why their apps were never
-      // invoked. Skip the append, record the dropped apps on the step
-      // log, and surface a clear warning in the UI.
-      const droppedApps = [];
-      // Per-app status for the step log: every app the profile/node
-      // configured gets a row, even when it never got registered. Without
-      // this the UI shows "no apps used" and the operator has no idea
-      // whether (a) apps weren't configured, (b) the feature flag is off,
-      // (c) the grounding swap stripped them, or (d) the model just chose
-      // not to call them. Each row tells them exactly which case applies.
-      const appsMetadata = [];
-      if (agentProfile) {
-        const appsForNode = Array.isArray(config.apps) ? config.apps : [];
-        if (appsForNode.length > 0) {
-          // Feature flag lives in features.json (configCache.getFeatures),
-          // NOT in platform.json — the stale `platform.features.appAsTool`
-          // entry was a leftover that never tracked the canonical state.
-          const appAsToolEnabled = isFeatureEnabled('appAsTool', configCache.getFeatures());
-          if (!appAsToolEnabled) {
-            this.logger.warn(
-              'App-as-tool feature flag is OFF — configured apps will NOT be registered as tools',
-              {
-                component: 'PromptNodeExecutor',
-                nodeId: node.id,
-                requestedApps: appsForNode
-              }
-            );
-            for (const id of appsForNode) {
-              appsMetadata.push({ id, registered: false, reason: 'feature-flag-off' });
-            }
-          } else if (groundingSwapDropped) {
-            // Apps configured but the grounding swap means they can't
-            // co-exist with native search on this model. Don't register
-            // them — they would be silently dropped downstream anyway.
-            droppedApps.push(...appsForNode.map(a => `app__${a}`));
-            this.logger.warn(
-              'Apps not registered: Google native grounding is mutually exclusive with function tools',
-              {
-                component: 'PromptNodeExecutor',
-                modelId: model.id,
-                nodeId: node.id,
-                requestedApps: appsForNode
-              }
-            );
-            for (const id of appsForNode) {
-              appsMetadata.push({ id, registered: false, reason: 'grounding-swap' });
-            }
-          } else {
-            const appTools = await getAppAsTools(appsForNode, language);
-            const registeredAppToolIds = new Set(
-              appTools.map(t => t?.id || t?.function?.name).filter(Boolean)
-            );
-            tools = tools.concat(appTools);
-            for (const id of appsForNode) {
-              const registered = registeredAppToolIds.has(`app__${id}`);
-              appsMetadata.push(
-                registered
-                  ? { id, registered: true }
-                  : { id, registered: false, reason: 'resolve-failed' }
-              );
-            }
-          }
-        }
-        // App→App nesting guard: when an agent calls an app internally, strip
-        // any synthetic `app__*` tools that would otherwise be forwarded. If
-        // the guard dropped any apps we already registered, downgrade their
-        // status to reflect that.
-        const toolsBeforeNestingStrip = tools;
-        tools = stripAppToolsForAgent(tools, context?.user);
-        if (tools !== toolsBeforeNestingStrip && tools.length < toolsBeforeNestingStrip.length) {
-          const survivingAppToolIds = new Set(
-            tools.map(t => t?.id || t?.function?.name).filter(Boolean)
-          );
-          for (const row of appsMetadata) {
-            if (row.registered && !survivingAppToolIds.has(`app__${row.id}`)) {
-              row.registered = false;
-              row.reason = 'app-in-app-guard';
-            }
-          }
-        }
-      }
-
       // A node bound to a scope does not offer the tools that look for
       // another one, and tells the model the scope is fixed, as a chat does.
       tools = applyIntegrationScopes(messages, tools, context.integrationScopes);
@@ -700,11 +612,9 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
         // blocks. Recording them here is the only way the operator can see
         // which configured sources the agent actually saw.
         projects: stepProjectMetadata,
-        // Apps the profile/node configured, with per-app registration
-        // status. Apps that were registered show up as available tools
-        // above; the value of THIS field is making the *missing* ones
-        // visible — feature-flag-off, grounding-swap stripped, etc.
-        apps: appsMetadata,
+        // Apps are no longer offered as tools (#4024); the field stays, empty,
+        // so the step log keeps its shape.
+        apps: [],
         toolCalls: []
       };
       // Record any tools that got dropped before the LLM call so operators
@@ -720,9 +630,6 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
           reason:
             'Google models cannot combine native Google Search grounding with function calling — function tools were not registered for this call.'
         };
-      }
-      if (droppedApps && droppedApps.length > 0) {
-        stepLog.droppedApps = droppedApps;
       }
       contextForLLM._stepLog = stepLog;
 
@@ -2096,77 +2003,6 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       }
     }
 
-    // App-as-tool synthetic dispatch: handled by gateway, not by global runTool.
-    if (typeof toolId === 'string' && toolId.startsWith('app__')) {
-      const appCallStartMs = Date.now();
-      try {
-        const { invokeAppTool } = await import('../../chat/appToolsGateway.js');
-        // Propagate the calling node's model to the app so the operator's
-        // model choice flows down. Without this every app silently runs on
-        // whatever bedrock-nova-* it was configured with, regardless of
-        // the agent's preferredModel.
-        const callerModelId = context?.model?.id || context?.modelId || null;
-        const result = await invokeAppTool({
-          toolId,
-          args,
-          user,
-          chatId,
-          executionId: context.executionId,
-          abortSignal: context.abortSignal,
-          ...(callerModelId ? { modelOverride: callerModelId } : {})
-        });
-        const appCallDurationMs = Date.now() - appCallStartMs;
-        // CRITICAL: previously the app__* branch returned BEFORE the step
-        // log push below, so app invocations executed correctly but never
-        // showed up in the transcript — operators saw "Apps available" but
-        // empty Tool calls. Record the call here with the resolved app id,
-        // args, response preview, and duration so the audit trail matches
-        // what actually happened.
-        const appId = toolId.slice('app__'.length);
-        if (context._stepLog && Array.isArray(context._stepLog.toolCalls)) {
-          context._stepLog.toolCalls.push({
-            name: toolCall.function.name,
-            toolId,
-            appId,
-            modelOverride: callerModelId,
-            args: this._previewToolValue(args),
-            result: this._previewToolValue(result),
-            durationMs: appCallDurationMs
-          });
-        }
-        return {
-          role: 'tool',
-          tool_call_id: toolCall.id,
-          name: toolCall.function.name,
-          content: JSON.stringify(result)
-        };
-      } catch (error) {
-        const appCallDurationMs = Date.now() - appCallStartMs;
-        this.logger.error('App-as-tool invocation failed', {
-          component: 'PromptNodeExecutor',
-          toolId,
-          error
-        });
-        if (context._stepLog && Array.isArray(context._stepLog.toolCalls)) {
-          context._stepLog.toolCalls.push({
-            name: toolCall.function.name,
-            toolId,
-            appId: toolId.slice('app__'.length),
-            error: 'app_invocation_failed',
-            message: error.message,
-            args: this._previewToolValue(args),
-            durationMs: appCallDurationMs
-          });
-        }
-        return {
-          role: 'tool',
-          tool_call_id: toolCall.id,
-          name: toolCall.function.name,
-          content: JSON.stringify({ error: true, message: error.message })
-        };
-      }
-    }
-
     try {
       // Make workflow state visible to agent tools that need to mutate it
       // (createTask / listTasks / markTaskDone / writeArtifact).
@@ -2217,14 +2053,11 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       }
 
       // Record on the step transcript so operators can audit every tool
-      // call the agent made: name, args, a result preview, duration. App
-      // invocations (synthetic `app__*` tools) carry their app id.
+      // call the agent made: name, args, a result preview, duration.
       if (context._stepLog && Array.isArray(context._stepLog.toolCalls)) {
-        const isApp = typeof toolId === 'string' && toolId.startsWith('app__');
         context._stepLog.toolCalls.push({
           name: toolCall.function.name,
           toolId,
-          ...(isApp ? { appId: toolId.slice('app__'.length) } : {}),
           args: this._previewToolValue(args),
           result: this._previewToolValue(result),
           durationMs: toolCallDurationMs

@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAdminResourceEditor } from '../hooks/useAdminResourceEditor';
-import AdminEditPageShell, {
-  AdminSaveCancelButtons
-} from '../../../shared/components/AdminEditPageShell';
+import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
+import AdminSaveBar from '../components/AdminSaveBar';
+import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import DualModeEditor from '../../../shared/components/DualModeEditor';
 import UserFormEditor from '../components/UserFormEditor';
@@ -20,9 +20,14 @@ import {
 } from '../../../api/adminApi';
 import { getSchemaByType } from '../../../utils/schemaService';
 import AdminLoadError from '../components/AdminLoadError';
-import UsageLimitsEditor, { normalizeUsageLimits } from '../components/UsageLimitsEditor';
+import UsageLimitsEditor from '../components/UsageLimitsEditor';
+import { buildUserSavePayload } from '../utils/userSavePayload';
+import { FIELD_KEYS } from '../utils/fieldErrors';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import QuotaBar from '../../../shared/components/QuotaBar';
 import { windowLabel, localizedName } from '../../../shared/utils/usageFormat';
+import useSaveAttempts from '../hooks/useSaveAttempts';
 
 /**
  * Bytes as "12.3 MB" for the file storage bar.
@@ -220,9 +225,23 @@ function AdminUserEditPage() {
   const [saveError, setSaveError] = useState(null);
   const [jsonSchema, setJsonSchema] = useState(null);
   const [availableGroups, setAvailableGroups] = useState([]);
-
-  // Generate a unique ID for new users
-  const generateUserId = () => `user_${crypto.randomUUID().replaceAll('-', '_')}`;
+  const { user: currentUser } = useAuth();
+  // The id of the user whose update that sent `active` failed: the server may
+  // or may not have stored it, so that user's next save sends the admin's
+  // status choice even when it matches the loaded user. Keyed by user, so a
+  // save that fails after the editor moved on to another user does not force
+  // `active` into that user's save (and one that succeeds does not clear it).
+  const activeUncertainRef = useRef(null);
+  // The same flag as state, so the save bar stays while a failed save left the server's
+  // `active` unknown: reverting the field to the loaded value must still be savable.
+  const [uncertainFor, setUncertainFor] = useState(null);
+  // What the form reports (`{ isValid, errors }`) and in which mode the editor is: a save
+  // from the form waits until the form is valid.
+  const [formValidation, setFormValidation] = useState({ isValid: true, errors: [] });
+  const [editorMode, setEditorMode] = useState('form');
+  // Save attempts that the form refused; from the first one on every error shows.
+  // Counted per resource: another resource or a blank "new" form opens without errors.
+  const [saveAttempts, countSaveAttempt] = useSaveAttempts(userId);
 
   const {
     data: user,
@@ -230,29 +249,26 @@ function AdminUserEditPage() {
     loading,
     error,
     isNew: isNewUser,
+    initialData: acceptedUser,
+    isDirty,
     save,
     blocker
   } = useAdminResourceEditor({
     resourceId: userId,
     loadResource: async id => {
-      try {
-        const response = await makeAdminApiCall('/admin/auth/users');
-        const data = response.data;
+      const response = await makeAdminApiCall('/admin/auth/users');
+      const data = response.data;
 
-        // Find the user by ID in the users object
-        const userData = Object.values(data.users || {}).find(u => u.id === id);
-        if (!userData) {
-          throw new Error('User not found');
-        }
-
-        return { ...userData, password: '' };
-      } catch (err) {
-        throw new Error(getAdminApiErrorMessage(err));
+      // Find the user by ID in the users object
+      const userData = Object.values(data.users || {}).find(u => u.id === id);
+      if (!userData) {
+        throw new Error('User not found');
       }
+
+      return { ...userData, password: '' };
     },
-    // Initialize new user with generated ID
+    // A new user has no id: the server assigns it on create.
     makeDefault: () => ({
-      id: generateUserId(),
       username: '',
       email: null,
       fullName: '',
@@ -272,42 +288,44 @@ function AdminUserEditPage() {
       const isLocalAuth =
         !data.authMethods || data.authMethods.length === 0 || data.authMethods.includes('local');
 
-      // Prepare the data for API call
-      const apiData = {
-        username: data.username,
-        email: data.email || null,
-        name: data.fullName || data.name || '',
-        // Use internalGroups, with fallback to groups for backward compatibility
-        internalGroups: data.internalGroups || data.groups || [],
-        active: data.enabled !== false,
-        authMethods: data.authMethods || ['local']
-      };
-
-      // Personal usage limits (only the update route accepts them); `null`
-      // clears limits saved before.
-      if (!isNew) {
-        apiData.usageLimits = normalizeUsageLimits(data.usageLimits);
-      }
-
-      // Only include password if it's provided
-      if (data.password) {
-        apiData.password = data.password;
-      }
+      // The baseline is the hook's accepted load (or last successful save),
+      // never a response it discarded: `active` is sent only when it changed.
+      const apiData = buildUserSavePayload(data, {
+        isNew,
+        initial: acceptedUser,
+        forceActive: !isNew && activeUncertainRef.current === id
+      });
 
       // For new local auth users, ensure password is provided
       if (isNew && isLocalAuth && !data.password) {
         throw new Error('Password is required for local authentication users');
       }
 
-      await makeAdminApiCall(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: apiData
-      });
+      try {
+        await makeAdminApiCall(url, {
+          method,
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: apiData
+        });
+      } catch (err) {
+        if (!isNew && 'active' in apiData) {
+          activeUncertainRef.current = id;
+          setUncertainFor(id);
+        }
+        throw err;
+      }
+      if (activeUncertainRef.current === id) {
+        activeUncertainRef.current = null;
+        setUncertainFor(null);
+      }
     }
   });
+
+  useEffect(() => {
+    activeUncertainRef.current = null;
+  }, [userId]);
 
   useEffect(() => {
     void loadSchema();
@@ -334,8 +352,14 @@ function AdminUserEditPage() {
   };
 
   const handleSave = async () => {
+    // The form names what is missing at its fields and in its summary.
+    if (editorMode === 'form' && !formValidation.isValid) {
+      countSaveAttempt();
+      return;
+    }
+
     if (!user.username) {
-      setSaveError('Username is required');
+      setSaveError(t(FIELD_KEYS.usernameRequired));
       return;
     }
 
@@ -346,7 +370,9 @@ function AdminUserEditPage() {
       // Success - navigate back to users list
       navigate('/admin/users');
     } catch (err) {
-      setSaveError(getAdminApiErrorMessage(err));
+      // The form and every edit stay; a refusal (LAST_ADMIN, SELF_LOCKOUT) is shown
+      // in the admin's language from its code.
+      setSaveError(apiErrorMessage(err, t, getAdminApiErrorMessage(err)));
     } finally {
       setSaving(false);
     }
@@ -361,8 +387,14 @@ function AdminUserEditPage() {
     await handleSave();
   };
 
+  const formRef = useRef(null);
+  const handleDiscard = () => {
+    setUser(acceptedUser);
+    setSaveError(null);
+  };
+
   if (!loading && error) {
-    return <AdminLoadError title="Error" message={error} action={null} />;
+    return <AdminLoadError title={t('common.error', 'Error')} message={error} action={null} />;
   }
 
   return (
@@ -370,9 +402,11 @@ function AdminUserEditPage() {
       loading={loading}
       outerClassName="min-h-screen bg-gray-50 dark:bg-gray-900"
       breadcrumbs={[
-        { label: 'Admin', href: '/admin' },
-        { label: 'Users', href: '/admin/users' },
-        { label: isNewUser ? 'New User' : (user?.username ?? userId) }
+        { label: t('documentTitle.admin', 'Admin'), href: '/admin' },
+        { label: t('admin.nav.users', 'Users'), href: '/admin/users' },
+        {
+          label: isNewUser ? t('admin.breadcrumbs.newUser', 'New User') : (user?.username ?? userId)
+        }
       ]}
       blocker={blocker}
     >
@@ -425,26 +459,39 @@ function AdminUserEditPage() {
       </div>
 
       {saveError && (
-        <div className="mb-6 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-md p-4">
+        <div
+          role="alert"
+          className="mb-6 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-md p-4"
+        >
           <div className="flex">
             <div className="shrink-0">
               <Icon name="warning" size="md" className="text-red-400" />
             </div>
             <div className="ml-3">
-              <h3 className="text-sm font-medium text-red-800 dark:text-red-200">Error</h3>
+              <h3 className="text-sm font-medium text-red-800 dark:text-red-200">
+                {t('admin.users.edit.saveFailedTitle', 'Could not save the user')}
+              </h3>
               <div className="mt-2 text-sm text-red-700 dark:text-red-300">{saveError}</div>
             </div>
           </div>
         </div>
       )}
 
-      <form onSubmit={handleFormSubmit} className="space-y-8">
+      {/* noValidate: the form's own messages come first (see handleSave). */}
+      <form ref={formRef} onSubmit={handleFormSubmit} noValidate className="space-y-8">
+        <ImplicitSubmit disabled={saving} />
         <DualModeEditor
           value={user}
+          savedValue={acceptedUser}
           onChange={handleDataChange}
           formComponent={UserFormEditor}
+          onValidationChange={setFormValidation}
+          onModeChange={setEditorMode}
           formProps={{
             isNewUser,
+            showAllErrors: saveAttempts > 0,
+            summaryFocusKey: saveAttempts,
+            isSelf: !isNewUser && Boolean(currentUser?.id) && currentUser.id === user?.id,
             jsonSchema,
             availableGroups
           }}
@@ -481,18 +528,15 @@ function AdminUserEditPage() {
             />
           </>
         )}
-
-        {/* Save buttons */}
-        <AdminSaveCancelButtons
-          onCancel={() => navigate('/admin/users')}
-          cancelLabel={t('admin.users.edit.cancel', 'Cancel')}
-          saving={saving}
-          saveLabel={t('admin.users.edit.save', isNewUser ? 'Create User' : 'Save User')}
-          savingLabel={t('admin.users.edit.saving', 'Saving...')}
-          cancelClassName="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          saveClassName="px-4 py-2 border border-transparent rounded-md shadow-xs text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
-        />
       </form>
+
+      <AdminSaveBar
+        dirty={isDirty || uncertainFor === userId}
+        saving={saving}
+        saveLabel={isNewUser ? t('admin.ui.saveBar.create', 'Create') : undefined}
+        onSave={() => formRef.current?.requestSubmit()}
+        onDiscard={handleDiscard}
+      />
     </AdminEditPageShell>
   );
 }

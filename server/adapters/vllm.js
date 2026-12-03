@@ -16,6 +16,75 @@ import { BaseAdapter } from './BaseAdapter.js';
 import { formatOpenAICompatibleMessages } from './openaiCompatibleMessages.js';
 import logger from '../utils/logger.js';
 
+/**
+ * Reasoning tokens per `thinking.level`, sent as vLLM's `thinking_token_budget`.
+ * vLLM ends the reasoning when the budget is spent and the model goes on to the
+ * answer, so this is what makes the level do something on models whose chat
+ * template ignores `reasoning_effort` (Qwen3).
+ *
+ * One table for every model. Qwen3.6 almost always thinks until the budget is
+ * spent, so each level is in effect a latency setting. Measured on Qwen3.6 and
+ * Gemma 4 on vLLM: structured steps (classification, extraction) gained
+ * nothing beyond about 256 tokens, answers with source citations needed about
+ * 2,000, and the longest reasoning seen was about 4,700 tokens (99th
+ * percentile), which `high` stays above. `xhigh` is for the rare task that
+ * needs more; it only reaches its budget when `max_tokens` is at least twice
+ * that (see {@link THINKING_MAX_SHARE}).
+ */
+export const THINKING_LEVEL_BUDGETS = Object.freeze({
+  minimal: 512,
+  low: 1024,
+  medium: 2048,
+  high: 8192,
+  xhigh: 16384
+});
+
+/** Level whose budget applies when none is set; matches `resolveReasoningEffort`'s default. */
+export const DEFAULT_THINKING_LEVEL = 'medium';
+
+/** Share of `max_tokens` the reasoning may use at most; the rest is the answer's. */
+export const THINKING_MAX_SHARE = 0.5;
+
+/**
+ * Whether the model config asks for `thinking_token_budget`.
+ *
+ * Opt-in: vLLM rejects the field with HTTP 400 unless the server has a
+ * reasoning config (a `--reasoning-parser` with start/end strings, such as
+ * Qwen3's, or `--reasoning-config`), and iHub cannot see how the server was
+ * started. `thinking.tokenBudget: true` turns it on; a `budgetTokens` number
+ * does too.
+ *
+ * @param {Object} model - Model config
+ * @returns {boolean}
+ */
+export function usesThinkingTokenBudget(model) {
+  return model.thinking?.tokenBudget === true || Number.isInteger(model.thinking?.budgetTokens);
+}
+
+/**
+ * The reasoning budget for one request.
+ *
+ * `thinking.budgetTokens` wins over the level; with neither, the
+ * {@link DEFAULT_THINKING_LEVEL}'s budget applies, the same level
+ * `reasoning_effort` falls back to. Whatever the source, the budget never
+ * exceeds {@link THINKING_MAX_SHARE} of `max_tokens`, so an answer always has
+ * at least the other half.
+ *
+ * @param {Object} model - Model config (`thinking.budgetTokens`)
+ * @param {string|undefined} level - Resolved reasoning level (request or model)
+ * @param {number} maxTokens - `max_tokens` of the request
+ * @returns {number} Reasoning tokens
+ */
+export function resolveThinkingTokenBudget(model, level, maxTokens) {
+  const ceiling = Math.max(1, Math.floor(maxTokens * THINKING_MAX_SHARE));
+  const configured = model.thinking?.budgetTokens;
+  const wanted = Number.isInteger(configured)
+    ? configured
+    : (THINKING_LEVEL_BUDGETS[String(level || '').toLowerCase()] ??
+      THINKING_LEVEL_BUDGETS[DEFAULT_THINKING_LEVEL]);
+  return Math.min(wanted, ceiling);
+}
+
 class VLLMAdapterClass extends BaseAdapter {
   /**
    * Format messages for vLLM API (same as OpenAI, including audio support —
@@ -87,6 +156,12 @@ class VLLMAdapterClass extends BaseAdapter {
       if (thinkingEnabled && level) {
         body.reasoning_effort = this.resolveReasoningEffort(options, model);
       }
+      // A hard cap on the reasoning, in tokens. Qwen's chat template ignores
+      // `reasoning_effort`, so without it a model can think through its whole
+      // `max_tokens` and end with `finish_reason: length` and no answer.
+      if (thinkingEnabled && usesThinkingTokenBudget(model)) {
+        body.thinking_token_budget = resolveThinkingTokenBudget(model, level, maxTokens);
+      }
       // Hide the reasoning text: vLLM still generates the reasoning tokens (so
       // answer quality is unchanged) but leaves them out of the response. The
       // user/app setting wins over the model default; only sent when false so
@@ -106,7 +181,7 @@ class VLLMAdapterClass extends BaseAdapter {
       if (toolChoice) {
         body.tool_choice = toolChoice;
       }
-      logger.info('Converted tools with schema sanitization', {
+      logger.debug('Converted tools with schema sanitization', {
         component: 'VLLMAdapter',
         toolCount: tools.length
       });

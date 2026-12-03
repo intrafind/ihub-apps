@@ -38,7 +38,7 @@
     "defaultTemplate": "default",
     "watermark": {
       "enabled": true,
-      "text": "iHub Apps",
+      "text": "$t(product.name)",
       "position": "bottom-right",
       "opacity": 0.5
     },
@@ -70,13 +70,14 @@
       },
       "prometheus": {
         "port": 9464,
-        "host": "0.0.0.0"
+        "host": "127.0.0.1"
       }
     },
     "spans": {
       "enabled": true,
-      "sampleRate": 1.0,
-      "includeOptInAttributes": false
+      "sampleRate": 1,
+      "includeOptInAttributes": false,
+      "userIdMode": "pseudonymised"
     },
     "events": {
       "enabled": true,
@@ -101,10 +102,14 @@
     "resource": {
       "service.name": "ihub-apps",
       "service.version": "auto",
-      "deployment.environment": "${NODE_ENV:-production}"
+      "service": {
+        "name": "ihub-apps",
+        "version": "auto"
+      },
+      "deployment.environment.name": "${NODE_ENV:-production}"
     }
   },
-  "requestConcurrency": 5,
+  "requestConcurrency": 25,
   "llm": {
     "connectTimeoutMs": 30000,
     "streamIdleTimeoutMs": 60000
@@ -229,7 +234,9 @@
   "rateLimit": {
     "default": {
       "windowMs": 60000,
-      "limit": 100,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "standardHeaders": true,
       "legacyHeaders": false,
       "skipSuccessfulRequests": false,
@@ -237,17 +244,22 @@
     },
     "adminApi": {
       "windowMs": 60000,
-      "limit": 100,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "skipFailedRequests": true
     },
     "publicApi": {
       "windowMs": 60000,
-      "limit": 500,
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500,
       "skipFailedRequests": true
     },
     "authApi": {
       "windowMs": 900000,
       "limit": 30,
+      "perIpLimit": 300,
       "skipFailedRequests": false
     },
     "oauthApi": {
@@ -263,7 +275,9 @@
     },
     "inferenceApi": {
       "windowMs": 60000,
-      "limit": 500
+      "limit": 300,
+      "keyBy": "user",
+      "anonymousLimit": 500
     }
   },
   "ssl": {
@@ -333,8 +347,8 @@
     "appId": "",
     "oauthClientId": "",
     "oauthReferenceId": "",
-    "name": "iHub Apps",
-    "description": "Use your organization's iHub apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
+    "name": "$t(product.name)",
+    "description": "Use your organization's $t(product.nameShort) apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
     "instructions": "",
     "conversationStarters": []
   },
@@ -342,8 +356,8 @@
     "enabled": false,
     "oauthClientId": "",
     "displayName": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "description": {
       "en": "AI-powered assistant for Outlook",
@@ -419,7 +433,8 @@
     },
     "officeJsMode": "cdn",
     "officeJsCdnUrl": "https://officeapis.public.onecdn.static.microsoft/1/office.js",
-    "officeJsCustomUrl": ""
+    "officeJsCustomUrl": "",
+    "defaultMailAction": "auto"
   },
   "runLog": {
     "enabled": true,
@@ -471,6 +486,9 @@
       "enabled": false,
       "modelId": ""
     },
+    "compaction": {
+      "modelId": ""
+    },
     "evidence": {
       "enabled": true,
       "maxContentBytes": 10485760
@@ -513,13 +531,44 @@
       "restrictToGroups": []
     }
   },
+  "userApps": {
+    "limits": {
+      "maxAppsPerUser": 20,
+      "maxOpenOffersPerUser": 5,
+      "ownerSnapshotMaxAgeDays": 30
+    },
+    "sharing": {
+      "allowUsers": true,
+      "allowGroups": true,
+      "allowEveryone": false,
+      "allowPublish": false
+    },
+    "capabilities": {
+      "modelChoice": true,
+      "upload": true,
+      "webSearch": false,
+      "skills": false,
+      "projects": true,
+      "integrations": [],
+      "webSearchLimits": {
+        "maxPageReads": 10
+      }
+    },
+    "publishing": {
+      "adminEnables": "withTools"
+    },
+    "blockedOwners": []
+  },
   "artifacts": {
     "enabled": true,
     "maxBytes": 10485760,
     "maxPerBatch": 8,
     "maxZipFiles": 200,
     "maxZipBytes": 104857600,
-    "scriptHosts": ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"]
+    "scriptHosts": ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"],
+    "libraryKit": {
+      "enabled": true
+    }
   },
   "workflowState": {
     "retentionDays": 30,
@@ -577,5 +626,111 @@
     "allowUnsigned": false,
     "trustedPublicKeys": [],
     "maxUploadSizeMB": 1024
+  },
+  "browserExtension": {
+    "enabled": false,
+    "oauthClientId": "",
+    "displayName": {
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
+    },
+    "description": {
+      "en": "AI-powered assistant for the browser",
+      "de": "KI-gestützter Assistent für den Browser"
+    },
+    "starterPrompts": [
+      {
+        "title": {
+          "en": "Summarize this page",
+          "de": "Fasse diese Seite zusammen"
+        },
+        "message": {
+          "en": "Summarize this page",
+          "de": "Fasse diese Seite zusammen"
+        }
+      },
+      {
+        "title": {
+          "en": "Extract key action items",
+          "de": "Extrahiere die wichtigsten Handlungsschritte"
+        },
+        "message": {
+          "en": "Extract key action items from this page",
+          "de": "Extrahiere die wichtigsten Handlungsschritte aus dieser Seite"
+        }
+      },
+      {
+        "title": {
+          "en": "Translate to German",
+          "de": "Ins Deutsche übersetzen"
+        },
+        "message": {
+          "en": "Translate the content of this page to German",
+          "de": "Übersetze den Inhalt dieser Seite ins Deutsche"
+        }
+      }
+    ]
+  },
+  "nextcloudEmbed": {
+    "enabled": false,
+    "oauthClientId": "",
+    "displayName": {
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
+    },
+    "description": {
+      "en": "AI-powered assistant for Nextcloud",
+      "de": "KI-gestützter Assistent für Nextcloud"
+    },
+    "starterPrompts": [
+      {
+        "title": {
+          "en": "Summarize these documents",
+          "de": "Fasse diese Dokumente zusammen"
+        },
+        "message": {
+          "en": "Summarize the attached documents in three bullet points each",
+          "de": "Fasse die angehängten Dokumente in jeweils drei Stichpunkten zusammen"
+        }
+      },
+      {
+        "title": {
+          "en": "Extract action items",
+          "de": "Extrahiere Handlungsschritte"
+        },
+        "message": {
+          "en": "Extract action items and deadlines from these documents",
+          "de": "Extrahiere Handlungsschritte und Fristen aus diesen Dokumenten"
+        }
+      },
+      {
+        "title": {
+          "en": "Translate to German",
+          "de": "Ins Deutsche übersetzen"
+        },
+        "message": {
+          "en": "Translate the attached documents to German",
+          "de": "Übersetze die angehängten Dokumente ins Deutsche"
+        }
+      }
+    ],
+    "allowedHostOrigins": []
+  },
+  "ssrf": {
+    "allowedHosts": []
+  },
+  "setup": {
+    "configured": false,
+    "disabled": false
+  },
+  "ocr": {
+    "engine": "model",
+    "modelId": null,
+    "maxPages": 50,
+    "pages": "smart",
+    "minFigurePercent": 20
+  },
+  "uploads": {
+    "recognizeText": false
   }
 }

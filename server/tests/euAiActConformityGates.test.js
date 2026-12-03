@@ -35,20 +35,17 @@ const { recordTextOutput } = await import('../services/provenance/turnProvenance
 const { stampGeneratedImage, recordGeneratedImage } =
   await import('../services/provenance/mediaMarking.js');
 const { BaseAdapter } = await import('../adapters/BaseAdapter.js');
-const { setActiveKeyIdSnapshot } =
-  await import('../services/provenance/watermark/activeKeySnapshot.js');
 const { detectWatermark } = await import('../services/provenance/watermark/detect.js');
 const { aiAcknowledgementRequired } = await import('../middleware/aiAcknowledgementRequired.js');
 const { getSettings } = await import('../services/aiAcknowledgement/aiAcknowledgementService.js');
 const { buildStatus } = await import('../services/euAiAct/statusService.js');
+const { startMockModelDetector } = await import('./helpers/mockModelDetector.js');
 
 beforeEach(() => {
   setSwitch(true);
-  setActiveKeyIdSnapshot('wm-2026-1');
 });
 afterAll(() => {
   setSwitch(true);
-  setActiveKeyIdSnapshot(null);
 });
 
 const MESSAGES = [{ role: 'user', content: 'Hello' }];
@@ -112,7 +109,9 @@ describe('with the switch off every entry point is a silent no-op', () => {
   test('the watermark request flag, plan and claim', () => {
     const adapter = new BaseAdapter();
     const on = adapter.applyTextWatermark({}, VLLM, {}, { temperature: 0.8 });
-    expect(on?.text).toMatchObject({ applied: true, keyId: 'wm-2026-1' });
+    expect(on?.text).toMatchObject({ applied: true });
+    // The vLLM server holds the key: the claim names none.
+    expect(on.text.keyId).toBeUndefined();
     setSwitch(false);
     const body = {};
     expect(adapter.applyTextWatermark(body, VLLM, {}, { temperature: 0.8 })).toBeUndefined();
@@ -133,12 +132,23 @@ describe('with the switch off every entry point is a silent no-op', () => {
   });
 
   test('the detector client sends nothing', async () => {
-    setSwitch(false);
-    const result = await detectWatermark('Some text to look at.');
-    expect(result.status).toBe('not_configured');
+    const image = await startMockModelDetector();
+    try {
+      configCache.setCacheEntry('config/models.json', [{ ...VLLM, url: image.chatUrl }]);
+      // Switched on, the model's image is asked.
+      await detectWatermark('Some text to look at.');
+      expect(image.calls).toHaveLength(1);
+      setSwitch(false);
+      const result = await detectWatermark('Some text to look at.');
+      expect(result.status).toBe('not_configured');
+      expect(image.calls).toHaveLength(1);
+    } finally {
+      configCache.setCacheEntry('config/models.json', []);
+      await image.close();
+    }
   });
 
-  test('acknowledgement: the guard calls next() without a users read; configuredEnabled stays', async () => {
+  test('acknowledgement: the guard calls next() without a store read; configuredEnabled stays', async () => {
     const platform = { aiAcknowledgement: { enabled: true, enforce: true } };
     expect(getSettings(platform)).toMatchObject({ enabled: true, configuredEnabled: true });
     setSwitch(false);
@@ -155,7 +165,7 @@ describe('with the switch off every entry point is a silent no-op', () => {
       platform,
       models: [],
       probe,
-      acknowledgementSummary: () => ({
+      acknowledgementSummary: async () => ({
         enabled: false,
         configuredEnabled: true,
         enforce: true,
@@ -255,14 +265,13 @@ describe('static invariants', () => {
     );
   });
 
-  test('the retention sweep and key management are not gated (data is kept and manageable)', () => {
-    for (const rel of [
-      'services/provenance/provenanceRetention.js',
-      'services/provenance/watermark/WatermarkKeyStore.js',
-      'routes/admin/watermarkKeys.js'
-    ]) {
-      const source = sources.find(s => s.rel === rel);
-      if (source) expect(source.code).not.toMatch(/isEuAiActEnabled|requireEuAiActEnabled/);
-    }
+  test('the retention sweep is not gated (data is kept and manageable)', () => {
+    const source = sources.find(s => s.rel === 'services/provenance/provenanceRetention.js');
+    expect(source).toBeDefined();
+    expect(source.code).not.toMatch(/isEuAiActEnabled|requireEuAiActEnabled/);
+  });
+
+  test('nothing refers to the removed iHub watermark key store any more', () => {
+    expect(referencing(/WatermarkKeyStore|activeKeySnapshot|admin\/watermarkKeys/)).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import {
   toDictationValue
 } from '../../../voice/utils/speechService';
 import { VOICE_LISTENING_STYLES, withVoiceModeSettings } from '../../utils/voiceMode';
+import { CHECKBOX_CLASS, INPUT_CLASS } from '../formStyles';
 
 /** The microphone switch and, when it is on, its mode and transcript options. */
 function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
@@ -20,6 +21,7 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
     <div>
       <div className="flex items-center mb-2">
         <input
+          id="app-enable-microphone"
           type="checkbox"
           checked={app.inputMode?.microphone?.enabled !== false}
           onChange={e =>
@@ -31,9 +33,12 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
               }
             })
           }
-          className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded-sm"
+          className={CHECKBOX_CLASS}
         />
-        <label className="ml-2 block text-sm font-medium text-gray-900">
+        <label
+          htmlFor="app-enable-microphone"
+          className="ml-2 block text-sm font-medium text-gray-900 dark:text-gray-100"
+        >
           {t('admin.apps.edit.enableMicrophone', 'Enable Microphone')}
         </label>
       </div>
@@ -41,10 +46,14 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
       {app.inputMode?.microphone?.enabled && (
         <div className="space-y-3 pl-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor="app-microphone-mode"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
               {t('admin.apps.edit.microphoneMode', 'Microphone Mode')}
             </label>
             <select
+              id="app-microphone-mode"
               value={app.inputMode?.microphone?.mode || 'manual'}
               onChange={e =>
                 handleInputChange('inputMode', {
@@ -52,7 +61,7 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
                   microphone: { ...app.inputMode?.microphone, mode: e.target.value }
                 })
               }
-              className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+              className={`${INPUT_CLASS} mt-1 block`}
             >
               <option value="manual">
                 {t('admin.apps.edit.manualMode', 'Manual (Click to Record)')}
@@ -65,6 +74,7 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
 
           <div className="flex items-center">
             <input
+              id="app-show-transcript"
               type="checkbox"
               checked={app.inputMode?.microphone?.showTranscript !== false}
               onChange={e =>
@@ -76,9 +86,12 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
                   }
                 })
               }
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded-sm"
+              className={CHECKBOX_CLASS}
             />
-            <label className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+            <label
+              htmlFor="app-show-transcript"
+              className="ml-2 block text-sm text-gray-900 dark:text-gray-100"
+            >
               {t('admin.apps.edit.showTranscript', 'Show Transcript')}
             </label>
           </div>
@@ -166,7 +179,7 @@ function SpeechServiceHint({ speechService, selectedModelMissing, t }) {
     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
       {t(
         'admin.apps.edit.dictationModelHint',
-        'The microphone streams through the iHub server to this transcription model. Users need access to the model through their groups.'
+        'The microphone streams through the $t(product.nameShort) server to this transcription model. Users need access to the model through their groups.'
       )}
     </p>
   );
@@ -206,13 +219,17 @@ function SpeechServiceField({
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+      <label
+        htmlFor="app-speech-recognition-service"
+        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+      >
         {t('admin.apps.edit.speechRecognitionService', 'Speech Recognition Service')}
       </label>
       <select
+        id="app-speech-recognition-service"
         value={pickerValue(speechService, selectedModelId)}
         onChange={e => handleServiceChange(e.target.value)}
-        className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+        className={`${INPUT_CLASS} mt-1 block`}
       >
         <option value="default">
           {t('admin.apps.edit.platformDefaultService', 'Platform default ({{service}})', {
@@ -269,7 +286,7 @@ function TextareaRowsField({ app, onInputChange: handleInputChange, t }) {
             rows: parseNumberOrUndefined(e.target.value, Number.parseInt)
           })
         }
-        className="mt-1 block w-20 rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+        className={`${INPUT_CLASS} mt-1 max-w-28`}
       />
       <p id={`${fieldId}-hint`} className="mt-1 text-xs text-gray-500 dark:text-gray-400">
         {t(
@@ -287,10 +304,14 @@ function ServiceHostField({ app, onInputChange: handleInputChange, t }) {
   if (recognition?.service !== 'custom' && recognition?.service !== 'azure') return null;
   return (
     <div className="pl-6">
-      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+      <label
+        htmlFor="app-custom-service-host"
+        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+      >
         {t('admin.apps.edit.customServiceHost', 'Custom Service Host')}
       </label>
       <input
+        id="app-custom-service-host"
         type="url"
         value={recognition.host || ''}
         onChange={e =>
@@ -300,7 +321,7 @@ function ServiceHostField({ app, onInputChange: handleInputChange, t }) {
           })
         }
         placeholder="https://your-speech-service.com"
-        className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+        className={`${INPUT_CLASS} mt-1 block`}
       />
     </div>
   );
@@ -312,8 +333,7 @@ const voiceSuggestionsOf = model => {
   return [...new Set(ids.filter(id => typeof id === 'string' && id))];
 };
 
-const selectClass =
-  'mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm disabled:cursor-not-allowed';
+const selectClass = `${INPUT_CLASS} mt-1 block`;
 
 /**
  * Whether this app offers the spoken conversation (voice mode), and what it
@@ -582,8 +602,8 @@ function InputModeSection({
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
-      <div className="md:grid md:grid-cols-3 md:gap-6">
-        <div className="md:col-span-1">
+      <div className="md:form-cols:grid md:form-cols:grid-cols-3 md:form-cols:gap-6">
+        <div className="md:form-cols:col-span-1">
           <h3 className="text-lg font-medium leading-6 text-gray-900 dark:text-gray-100">
             {t('admin.apps.edit.inputMode', 'Input Mode & Microphone')}
           </h3>
@@ -591,18 +611,22 @@ function InputModeSection({
             {t('admin.apps.edit.inputModeDesc', 'Configure input methods and voice recognition')}
           </p>
         </div>
-        <div className="mt-5 md:col-span-2 md:mt-0">
+        <div className="mt-5 md:form-cols:col-span-2 md:form-cols:mt-0">
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              <label
+                htmlFor="app-input-type"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
                 {t('admin.apps.edit.inputType', 'Input Type')}
               </label>
               <select
+                id="app-input-type"
                 value={app.inputMode?.type || 'multiline'}
                 onChange={e =>
                   handleInputChange('inputMode', { ...app.inputMode, type: e.target.value })
                 }
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                className={`${INPUT_CLASS} mt-1 block`}
               >
                 <option value="singleline">{t('admin.apps.edit.singleLine', 'Single Line')}</option>
                 <option value="multiline">{t('admin.apps.edit.multiLine', 'Multi Line')}</option>

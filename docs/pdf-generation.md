@@ -11,7 +11,7 @@ iHub generates PDF files, Word documents, PowerPoint presentations and Excel wor
 1. **On demand by the model.** The **`pdf`**, **`docx`**, **`pptx`** and **`xlsx` system skills** let the model create a document in a chat — a report, an invoice, a letter, a proposal, a slide deck, a financial model. The **`web-artifacts`** skill builds interactive HTML pages and SVG graphics. The user gets a download card below the answer.
 2. **Exports.** Chat export, the Markdown download menus (workflow output) and agent artifacts produce a real `.pdf` file. They used to open the browser's print dialog, which printed blank pages in the Outlook task pane, the browser extension and some browsers.
 
-The office formats follow the company's **[document template](document-templates.md)**: colours, fonts, logo, letterhead, and the company's own Word and PowerPoint templates.
+The office formats follow the company's **[document template](document-templates.md)**: the company's own Word and PowerPoint templates, the brand colours read from them, and the fields of its documents.
 
 ## System skills
 
@@ -43,7 +43,7 @@ The shipped system skills:
 | `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
 | `xlsx` | `create_xlsx`, `edit_xlsx` | Create formatted Excel workbooks with live formulas on request, and change cells, rows and sheets |
 | `web-artifacts` | `create_web_artifact`, `edit_web_artifact` | Build interactive HTML pages (calculators, simulators, prototypes) and SVG graphics that run in the chat's workspace pane, and change them in place |
-| `dashboard` | `create_web_artifact` | Turn figures from tools or from the user into a dashboard page (headline, KPI tiles, bar and line charts, tables, method and sources) in the chat's workspace pane |
+| `dashboard` | `create_dashboard`, `edit_dashboard` | Turn figures from tools or from the user into a dashboard page (headline, KPI tiles, bar and line charts, tables, method and sources) in the chat's workspace pane |
 | `files` | `create_file`, `create_zip` | Create source code, JSON, YAML, CSV, Markdown and text files, and ZIP archives, on request |
 
 ### Skill access checks
@@ -54,7 +54,7 @@ System skills go through the same access check as every other skill (`server/ser
 
 The document tools follow the app's [document template](document-templates.md):
 
-- When the app **pins** a template, the tools do not offer the colour, theme and font parameters, and their description tells the model that the corporate design is applied automatically.
+- When the app **pins** a template, the tools do not offer the colour, theme and font parameters, and their description tells the model that the corporate design is applied automatically. The model is also told the template's colours, palette, font names and fields (read-only).
 - Otherwise, when templates exist, the tools offer a `template` parameter: `default` (the default template, or the built-in design) or one of the enabled templates. The skills tell the model to keep `default` unless the user asks for another one.
 - Where a template sets something, it wins over the model's arguments.
 
@@ -77,7 +77,7 @@ The model then sees the skill in `<available_skills>`, can load its instructions
 - **Layout blocks:** columns, callouts (info/success/warning/danger/note), boxes, tables with merged cells and custom widths, SVG charts and diagrams, canvas shapes, QR codes, named styles. The tool takes `blocks`, `styles` and `images` as JSON text, so the schema works with providers that enforce strict tool schemas.
 - **Document settings:**
   - title, subtitle, author, language
-  - theme (`default`, `professional`, `minimal`) and brand colour
+  - theme (`default`, `professional`, `minimal`) and brand colour (a document template's colours win)
   - font family and size, page size and orientation, margins
   - running header and footer, page numbers
   - cover page, table of contents, watermark
@@ -109,7 +109,7 @@ The skill's instructions and references are in `server/systemSkills/pdf/`:
 - Markdown headings become Word headings (Heading 1–6), so the navigation pane and the table of contents work and the user can restyle the document.
 - Bulleted, numbered (each list restarts at 1) and task lists, GFM tables with column alignment and a repeated header row, code blocks, quotes, GitHub alerts as shaded callouts, horizontal rules, page breaks (`\pagebreak`), links, `<sub>`/`<sup>`, and PNG/JPEG images as `data:` URIs.
 - Document settings: title, subtitle, author, language, cover page, table of contents (updated by Word when the file is opened), header, footer, page numbers, page size and orientation; without a document template also a primary colour and body font.
-- With a document template, the brand's styles, logo, header and footer — or the company's Word template, which the content is merged into (see [Document templates](document-templates.md#word)).
+- With a document template, the brand's styles and a footer — or the company's Word template, which the content is merged into, with its placeholders and **fields** (see [Document templates](document-templates.md#word)). The model passes the values of a template's fields in `fields`; when a required field has no value, no file is created and the model is told to ask the user.
 
 - `showTitle`, `date` and `accentColor` work as for PDFs; with `templateFileId` the model builds on a Word file the user uploaded (`styles_only`, `fill_placeholders` or `append`, see [Document templates](document-templates.md#word)).
 
@@ -158,19 +158,20 @@ Use the `files` skill for a plain `.csv` instead. Enable it like the other skill
 
 ## The `web-artifacts` skill
 
-`create_web_artifact` creates a single-file interactive page (`format: "html"`, the default) or a standalone vector graphic (`format: "svg"`) — a dashboard, calculator, simulator, clickable prototype, canvas visualization or diagram. The user gets a download card, and the file opens in the chat's [workspace pane](artifacts.md#the-workspace-pane) with a **Preview | Code** toggle: HTML runs in a sandboxed frame, SVG renders as a picture. The server still stores and serves both as `text/plain` (see [Artifacts](artifacts.md#kinds)), so a downloaded file is never executed by iHub itself. Enable it by adding `web-artifacts` to the app's skills.
+`create_web_artifact` creates a single-file interactive page (`format: "html"`, the default) or a standalone vector graphic (`format: "svg"`) — a calculator, simulator, data explorer, clickable prototype, canvas visualization or diagram, written as HTML or SVG by hand. A dashboard of figures is not made here but with the [`dashboard` skill](#the-dashboard-skill). The user gets a download card, and the file opens in the chat's [workspace pane](artifacts.md#the-workspace-pane) with a **Preview | Code** toggle: HTML runs in a sandboxed frame, SVG renders as a picture. The server still stores and serves both as `text/plain` (see [Artifacts](artifacts.md#kinds)), so a downloaded file is never executed by iHub itself. Enable it by adding `web-artifacts` to the app's skills.
 
 `edit_web_artifact` changes an artifact the chat already has instead of writing it again: the model names the file and sends exact replacements (`edits: [{ oldText, newText }]`). It works on the newest version of that file in the chat (one this turn made, or a stored one), applies every edit or none — each `oldText` must occur exactly once — runs the same checks as a new file, and stores the result as the file's new version under the same name; the earlier version stays. A fix or a small change then costs a few hundred output tokens instead of the whole file, which on a self-hosted model is the difference between seconds and a minute or more. When the model lacks the current text (the file was made in an earlier turn), it reads it with `chat_artifacts_read` first.
 
 ## The `dashboard` skill
 
-`dashboard` turns figures into a finished page without the model writing any HTML. The model describes the page as JSON and calls `create_web_artifact` with `preset: "dashboard"` and that JSON as `data`; the server checks it and lays it out in a fixed design (`server/systemSkills/dashboard/assets/dashboard.html`). The skill's instructions tell the model to build one **as soon as a tool run or an analysis has produced numbers worth looking at**, without being asked, and also when the user asks for a dashboard or charts of their data.
+`dashboard` turns figures into a finished page without the model writing any HTML. The model describes the page as JSON and calls its own tool, `create_dashboard`, with that JSON as `data`; the server checks it and lays it out in a fixed design (`server/systemSkills/dashboard/assets/dashboard.html`). The tool has its own name, description and result, so the run activity reads **Create dashboard** (German: **Dashboard erstellen**), not "web artifact". The file is stored like a web artifact (`text/plain`, shown in the Artifacts panel with a Preview | Code toggle). `edit_dashboard` changes one by exact replacements in its spec (the JSON `chat_artifacts_read` returns for the dashboard) and lays the page out again. The skill's instructions tell the model to build one **as soon as a tool run or an analysis has produced numbers worth looking at**, without being asked, and also when the user asks for a dashboard or charts of their data.
 
 - **What the page holds:** a headline sentence, up to eight KPI tiles, up to 20 blocks (ranked horizontal bars with optional limit lines, line charts of up to eight series, sortable tables with status cells, short texts), a "How these numbers were made" section and a collapsed "Sources and formulas" section that each block can open from its **Source** button. Every chart has a **Table view** with the same numbers, a tooltip on hover and focus, and keyboard access.
-- **Numbers come from the data.** The skill tells the model to copy every figure from a tool result or from the user's data. The page works out shares, order, the sum of a folded tail of small bars and table sorting itself, so the model does not add anything up.
+- **Numbers come from the data.** The skill tells the model to copy every figure from a tool result or from the user's data. The page works out shares, order, the sum of a folded tail of small bars and table sorting itself, so the model does not add anything up. Bars may be negative (growth, change, margin): they run left of a zero line in their own colour; `share` is refused for negative values.
+- **The server holds the rules.** Skill instructions are a tool result and do not reach a later turn, so the tool checks them itself. `create_dashboard` in a turn where the skill was neither active in the chat nor loaded with `activate_skill` is refused with guidance (nothing is created). `asOf` (the date of the data, `YYYY-MM-DD`) and at least one entry in `sources` are required. An `asOf` more than three months before today, or in the future, comes back as a `warnings` entry the model has to answer. A source can carry `ref` (document, table or tool call) and `url`, shown as text under **Sources and formulas**.
 - **Looks:** light and dark colours from a validated chart palette, a phone layout, `--brand-primary` for the header rule and the app's `documentTemplate` brand colours and font through the same tokens as other web artifacts. Interface texts are built in for English and German (`lang`); the spec can carry `labels` for another language.
-- **Safe by construction:** the spec is checked field by field (a bad value comes back as a message naming the field, such as `blocks[1].items[3].value must be a number`), at most 1 MB, and nothing in it is read as markup: the page writes every text with `textContent`, and the JSON is escaped so it cannot close its own `<script>`. The page never fetches anything and carries the same sandbox and `text/plain` storage as every web artifact.
-- **Enable it** by adding `dashboard` to the app's skills (`"skills": ["dashboard"]`, `skillSettings.enabled: true`). It brings `create_web_artifact` itself, so `web-artifacts` need not be enabled as well; with both, the tool is offered once. A rebuilt dashboard with the same file name replaces the earlier one.
+- **Safe by construction:** the spec is checked by one Zod schema (`server/services/documents/webArtifacts/dashboardSpec.js`) and a bad spec comes back as one message that names every field at fault (such as `blocks[1].items[3].value must be a number`), so the model fixes them in one call; at most 1 MB, and nothing in it is read as markup: the page writes every text with `textContent`, and the JSON is escaped so it cannot close its own `<script>`. The page never fetches anything and carries the same sandbox and `text/plain` storage as every web artifact.
+- **Enable it** by adding `dashboard` to the app's skills (`"skills": ["dashboard"]`, `skillSettings.enabled: true`). It brings `create_dashboard` and `edit_dashboard` itself, so `web-artifacts` need not be enabled as well. With both, the `web-artifacts` skill and `create_web_artifact` send dashboards of figures to `dashboard`; in an app without it, neither mentions it. A rebuilt dashboard with the same file name replaces the earlier one.
 
 The full field list the model reads is `server/systemSkills/dashboard/references/spec.md`.
 
@@ -216,9 +217,9 @@ Every edit works on the newest version of the file in the chat, applies all its 
 
 A file the model created takes the path a generated picture takes. There is no download route of its own:
 
-- **While the answer streams:** `create_pdf` keeps the PDF in server memory and returns only a descriptor, so the model never sees the bytes. The bytes reach the chat with the tool's `tool/completed` event, and the download card below the answer saves them.
-- **Stored with the answer:** in a stored chat (every chat is), the file is stored as an [artifact](artifacts.md) of the chat: kind `document` for PDF, Word, PowerPoint and Excel, `code` for a text file (HTML and SVG included), `archive` for a ZIP. After a reload, the card downloads it from `GET /api/chats/:chatId/artifacts/:artifactId`. It is deleted with the chat, and a [share](chat-sharing.md) of the chat includes it.
-- **Chats that are not stored:** the file lives as long as the page, like a generated picture. After a reload, the card says it is no longer available.
+- **While the answer streams:** `create_pdf` keeps the PDF in server memory and returns only a descriptor, so the model never sees the bytes. As soon as the tool finishes, the file is stored as an [artifact](artifacts.md) of the chat: kind `document` for PDF, Word, PowerPoint and Excel, `code` for a text file (HTML and SVG included), `archive` for a ZIP. The tool's `tool/completed` event carries only the download card — name, type, size, pages or slides — and the card fetches the file from `GET /api/chats/:chatId/artifacts/:artifactId` when it is opened or downloaded. A file the model writes again under the same name replaces the earlier one when the answer is stored.
+- **Stored with the answer:** in a stored chat (every chat is), the answer names the file's artifact, so the card works the same after a reload. It is deleted with the chat, and a [share](chat-sharing.md) of the chat includes it.
+- **Files that cannot be stored:** in a chat that is not stored, with artifacts turned off (`platform.artifacts.enabled: false`) or over the artifact size cap, the bytes still reach the card with `tool/completed`. The file then lives as long as the page, like a generated picture; after a reload the card says it is no longer available.
 - **Limits:**
   - 25 MB per file.
   - Storing follows the artifact settings (`platform.artifacts`: `maxBytes`, default 10 MB, and `maxPerBatch`). A file over the cap is still downloadable while the answer is on screen; its stored card says it was not kept.
@@ -277,4 +278,4 @@ The PDF export is the base the planned signed exports build on (EU AI Act conten
 1. Create `server/systemSkills/<name>/SKILL.md` (frontmatter `name`, `description`, `allowed-tools`), plus `references/` as needed.
 2. Define the tools as plain data (compare `server/services/documents/pdf/pdfToolDefinitions.js`) and register them in `server/services/systemSkillTools.js`, with a handler that is loaded when the tool runs. A tool that renders in a document template sets `usesDocumentTemplate: true` and lists its `brandParameters`, which are dropped when an app pins a template.
 3. Render in the worker: add the format to `server/services/documents/documentWorker.js` and call `renderInWorker(format, { spec, assets })` (`server/services/documents/renderService.js`).
-4. A tool that produces a file holds it with `holdGeneratedFile()` (`server/services/documents/generatedFiles.js`) and returns the descriptor in `files`. The chat streams the bytes to the download card and stores the file as a `document` artifact with the answer. Add the file's media type to `GENERATED_FILE_TYPES`, to `shared/generatedFiles.js` and, if it is new, to the `document` kind in `server/services/artifacts/artifactPolicy.js`.
+4. A tool that produces a file holds it with `holdGeneratedFile()` (`server/services/documents/generatedFiles.js`) and returns the descriptor in `files`. The chat stores the file as an artifact of the chat when the tool finishes and sends the download card its descriptor; the card fetches the bytes when it is opened. Add the file's media type to `GENERATED_FILE_TYPES`, to `shared/generatedFiles.js` and, if it is new, to the `document` kind in `server/services/artifacts/artifactPolicy.js`.

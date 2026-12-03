@@ -15,7 +15,9 @@ import {
   STEP_DELTA_KINDS,
   RUN_STATUSES,
   RUN_KINDS,
-  ACTIVITY_ORIGINS
+  ACTIVITY_ORIGINS,
+  PENDING_MESSAGE_KINDS,
+  STEER_DROP_REASONS
 } from '../../../../shared/runEvents.js';
 import {
   usageSchema,
@@ -23,8 +25,10 @@ import {
   sourcesAddedData,
   knowledgeScopeData,
   answerBasisSchema,
+  limitReachedInSchema,
   abortCauseSchema,
-  placeSchema
+  placeSchema,
+  compactionKindsSchema
 } from './runLogEvents.js';
 import { MAX_PLACES } from '../../../../shared/run/places.js';
 import { interactionSchema, interactionAnswerSchema } from './interaction.js';
@@ -36,8 +40,30 @@ export const streamConnectedData = z.object({
   runId: z.string().optional(),
   /** Last sequence number the server has for this run (0 when new). */
   lastSeq: z.number().int().nonnegative().prefault(0),
-  protocol: z.literal(2).prefault(2)
+  protocol: z.literal(2).prefault(2),
+  /**
+   * On a chat turn's own POST stream: whether the turn outlives the connection
+   * (a kept chat) or ends with it (a temporary one). Decided by the server.
+   */
+  durable: z.boolean().optional()
 });
+
+/**
+ * The cause of a failed model call, decided on the server
+ * (`services/chat/chatErrors.js`) with the keys of the admin model test
+ * (`certificateUntrusted`, `serverError`, `apiKeyRequired`, …). The client
+ * translates `failureCause`; it never infers one. `host` and `errorCode` are
+ * sent to an administrator only.
+ */
+export const failureCauseFields = {
+  failureCause: z.string().max(64).optional(),
+  /** HTTP status the model endpoint answered with. */
+  upstreamStatus: z.number().int().optional(),
+  /** Host (and port) that was called; administrators only. */
+  host: z.string().max(255).optional(),
+  /** Socket or certificate code (e.g. `SELF_SIGNED_CERT_IN_CHAIN`); administrators only. */
+  errorCode: z.string().max(64).optional()
+};
 
 export const streamErrorData = z.object({
   code: z.string(),
@@ -45,7 +71,8 @@ export const streamErrorData = z.object({
   details: z.any().optional(),
   /** True when the client may retry the whole turn. */
   retryable: z.boolean().prefault(false),
-  isContextWindowError: z.boolean().optional()
+  isContextWindowError: z.boolean().optional(),
+  ...failureCauseFields
 });
 
 export const runStartedData = z.object({
@@ -66,8 +93,94 @@ export const contextUsageData = z.object({
   maxOutputTokens: z.number().int().nonnegative().prefault(0),
   /** `provider`: anchored on the provider's count; `estimate`: counted by the server. */
   source: z.enum(['provider', 'estimate']).prefault('estimate'),
+  /** The system prompt's share of `inputTokens` (a turn's end only): the next turn replaces it. */
+  systemTokens: z.number().int().nonnegative().optional(),
+  /** The model the figure was counted for (a turn's end only). */
+  modelId: z.string().optional(),
   step: z.number().int().nonnegative().optional()
 });
+
+/** Characters of a digest a `context/compacted` frame carries (the activity row shows it). */
+export const MAX_COMPACTION_DIGEST_CHARS = 8000;
+
+/**
+ * Earlier tool results were condensed (a findings digest) or shortened (lossy)
+ * to free context (#3819). The server says what happened; the chat renders it.
+ */
+export const contextCompactedData = z.object({
+  compactionId: z.string().min(1),
+  step: z.number().int().nonnegative().prefault(0),
+  status: z.enum(['running', 'completed']),
+  trigger: z.enum(['proactive', 'overflow', 'manual']).prefault('proactive'),
+  /** `digest`: condensed into notes; `elide`: collapsed to previews. */
+  strategy: z.enum(['digest', 'elide']).optional(),
+  /** Data was dropped rather than condensed. */
+  lossy: z.boolean().prefault(false),
+  fallbackReason: z.string().max(200).optional(),
+  /** Still near the window after condensing: the turn stops searching and answers from the notes. */
+  wrapUp: z.boolean().optional(),
+  tokensBefore: z.number().int().nonnegative().optional(),
+  tokensAfter: z.number().int().nonnegative().optional(),
+  /** Tool results condensed or shortened. */
+  itemsSummarised: z.number().int().nonnegative().prefault(0),
+  kinds: compactionKindsSchema.optional(),
+  /** The digest (bounded to {@link MAX_COMPACTION_DIGEST_CHARS}). */
+  digest: z
+    .string()
+    .max(MAX_COMPACTION_DIGEST_CHARS + 20)
+    .optional(),
+  digestTruncated: z.boolean().optional(),
+  facts: z.number().int().nonnegative().optional(),
+  durationMs: z.number().int().nonnegative().optional()
+});
+
+/**
+ * The `context/compacted` frame of a compaction: from the ledger's
+ * `context/compaction` data (re-sync) or the loop's `onCompaction` info (live),
+ * which carry the same fields. `status` defaults to `completed`.
+ *
+ * @param {Object} info
+ * @param {'running'|'completed'} [status='completed']
+ * @returns {Object}
+ */
+export function compactedFrameOf(info, status = 'completed') {
+  const d = info || {};
+  const digest = typeof d.digest === 'string' ? d.digest : undefined;
+  const truncated = digest !== undefined && digest.length > MAX_COMPACTION_DIGEST_CHARS;
+  const int = value => (Number.isInteger(value) && value >= 0 ? value : undefined);
+  return {
+    compactionId: String(d.compactionId),
+    step: int(d.step) ?? 0,
+    status,
+    trigger: ['proactive', 'overflow', 'manual'].includes(d.trigger) ? d.trigger : 'proactive',
+    ...(d.strategy === 'digest' || d.strategy === 'elide' ? { strategy: d.strategy } : {}),
+    lossy: d.lossy === true,
+    ...(typeof d.fallbackReason === 'string' && d.fallbackReason
+      ? { fallbackReason: d.fallbackReason.slice(0, 200) }
+      : {}),
+    ...(d.wrapUp === true ? { wrapUp: true } : {}),
+    ...(int(d.tokensBefore) !== undefined ? { tokensBefore: int(d.tokensBefore) } : {}),
+    ...(int(d.tokensAfter) !== undefined ? { tokensAfter: int(d.tokensAfter) } : {}),
+    itemsSummarised: int(d.itemsSummarised) ?? int(d.collapsed) ?? 0,
+    ...(d.kinds && typeof d.kinds === 'object'
+      ? {
+          kinds: {
+            search: int(d.kinds.search) ?? 0,
+            fetch: int(d.kinds.fetch) ?? 0,
+            tool: int(d.kinds.tool) ?? 0
+          }
+        }
+      : {}),
+    ...(digest !== undefined
+      ? {
+          digest: truncated ? `${digest.slice(0, MAX_COMPACTION_DIGEST_CHARS)}…` : digest,
+          ...(truncated || d.digestTruncated === true ? { digestTruncated: true } : {})
+        }
+      : {}),
+    ...(int(d.facts) !== undefined ? { facts: int(d.facts) } : {}),
+    ...(int(d.durationMs) !== undefined ? { durationMs: int(d.durationMs) } : {})
+  };
+}
 
 export const runEndedData = z.object({
   status: z.enum(RUN_STATUSES),
@@ -80,13 +193,17 @@ export const runEndedData = z.object({
   knowledgeSources: z.array(z.string()).optional(),
   /** What the answer is based on: the kinds of source it used (chat turns). */
   answerBasis: answerBasisSchema.optional(),
+  /** Where the answer ran out when it hit the output limit (chat turns). */
+  limitReachedIn: limitReachedInSchema.optional(),
   /** Provenance of the answer (EU AI Act Art. 50(2)); chat turns with text. */
   provenance: provenanceContractSchema.optional(),
   /** Workflow output (chat-visible result) when the run produced one. */
   output: z.any().optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */
   cause: abortCauseSchema.optional(),
-  error: z.object({ code: z.string().optional(), message: z.string() }).optional()
+  error: z
+    .object({ code: z.string().optional(), message: z.string(), ...failureCauseFields })
+    .optional()
 });
 
 export const runPausedData = z.object({
@@ -182,6 +299,14 @@ export const toolStartedData = z.object({
   publicHits: z.literal(true).optional(),
   args: z.any(),
   execution: z.enum(['server', 'caller', 'clarification', 'passthrough']).prefault('server'),
+  /**
+   * Set together, and only on a call that runs side by side with other calls
+   * of its step: the batch (`parallelGroup`, per step) and the call's place in
+   * the model's order (`callIndex`). The client orders the rows of one batch by
+   * `callIndex`; it never works out a batch or an order from anything else.
+   */
+  parallelGroup: z.number().int().nonnegative().optional(),
+  callIndex: z.number().int().nonnegative().optional(),
   mcpApp: mcpAppRefSchema.optional()
 });
 
@@ -244,8 +369,12 @@ export const toolCompletedData = z.object({
   /**
    * Files a system skill tool generated for the user (a PDF, Word document
    * or presentation from `create_pdf`, `create_docx`, `create_pptx`): the
-   * chat shows a download card for each. `data` is the file, base64 — the
-   * model's tool result never carries it.
+   * chat shows a download card for each. In a stored chat the file is an
+   * artifact of the chat already (`stored: true`, `id` is the artifact's), and
+   * the card fetches it from the artifact route when it is opened. Only a file
+   * that could not be stored (no chat store, artifacts turned off, over the
+   * size cap) carries its bytes, base64, in `data`. The model's tool result
+   * never carries them.
    */
   files: z
     .array(
@@ -256,7 +385,9 @@ export const toolCompletedData = z.object({
         bytes: z.number().int().nonnegative(),
         pages: z.number().int().positive().optional(),
         slides: z.number().int().positive().optional(),
-        data: z.string()
+        sheets: z.number().int().positive().optional(),
+        stored: z.literal(true).optional(),
+        data: z.string().optional()
       })
     )
     .optional()
@@ -295,6 +426,34 @@ export const metaData = z.object({
   extra: z.record(z.any()).optional()
 });
 
+/** What every frame about a queued message says: which one, of what kind, and its text. */
+const steerFrame = {
+  id: z.string().min(1),
+  kind: z.enum(PENDING_MESSAGE_KINDS),
+  text: z.string()
+};
+
+export const steerQueuedData = z.object({ ...steerFrame, at: ts.optional() });
+
+export const steerAppliedData = z
+  .object({
+    ...steerFrame,
+    /** Read at this step of the run (the step of `step/delta`). */
+    step: z.number().int().nonnegative().optional(),
+    /** Sent as the question of the next turn, which runs as this run. */
+    nextRunId: z.string().min(1).optional(),
+    /** The row it makes in the chat's activity list, decided by the server (`toolDisplay.js`). */
+    activityKind: z.literal('user_message').optional()
+  })
+  .refine(data => (data.step === undefined) !== (data.nextRunId === undefined), {
+    message: 'steer/applied names either the step or the next run'
+  });
+
+export const steerDroppedData = z.object({
+  ...steerFrame,
+  reason: z.enum(STEER_DROP_REASONS)
+});
+
 const base = {
   v: z.literal(2),
   seq: z.number().int().nonnegative(),
@@ -319,6 +478,11 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.CONTEXT_USAGE), data: contextUsageData }),
   z.object({
     ...base,
+    type: z.literal(SSE_V2_EVENTS.CONTEXT_COMPACTED),
+    data: contextCompactedData
+  }),
+  z.object({
+    ...base,
     type: z.literal(SSE_V2_EVENTS.INTERACTION_RAISED),
     data: interactionRaisedData
   }),
@@ -328,7 +492,10 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
     data: interactionAnsweredData
   }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.PROGRESS_NODE), data: progressNodeData }),
-  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.META), data: metaData })
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.META), data: metaData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.STEER_QUEUED), data: steerQueuedData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.STEER_APPLIED), data: steerAppliedData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.STEER_DROPPED), data: steerDroppedData })
 ]);
 
 export const sseV2EventDataSchemas = Object.freeze({
@@ -346,10 +513,14 @@ export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [SSE_V2_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,
   [SSE_V2_EVENTS.CONTEXT_USAGE]: contextUsageData,
+  [SSE_V2_EVENTS.CONTEXT_COMPACTED]: contextCompactedData,
   [SSE_V2_EVENTS.INTERACTION_RAISED]: interactionRaisedData,
   [SSE_V2_EVENTS.INTERACTION_ANSWERED]: interactionAnsweredData,
   [SSE_V2_EVENTS.PROGRESS_NODE]: progressNodeData,
-  [SSE_V2_EVENTS.META]: metaData
+  [SSE_V2_EVENTS.META]: metaData,
+  [SSE_V2_EVENTS.STEER_QUEUED]: steerQueuedData,
+  [SSE_V2_EVENTS.STEER_APPLIED]: steerAppliedData,
+  [SSE_V2_EVENTS.STEER_DROPPED]: steerDroppedData
 });
 
 /**

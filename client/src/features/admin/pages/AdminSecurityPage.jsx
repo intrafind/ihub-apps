@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import SSLConfig from '../components/SSLConfig';
@@ -12,14 +12,30 @@ import CookieSettingsConfig from '../components/CookieSettingsConfig';
 import RateLimitConfig from '../components/RateLimitConfig';
 import ToolApprovalConfig from '../components/ToolApprovalConfig';
 import AdminSettingsPage from '../components/AdminSettingsPage';
+import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
-function AdminSecurityPage() {
+/**
+ * The sections load, edit and save on their own and register with the page's save bar
+ * (`useSaveSection`): one bar shows while any of them has unsaved edits and saves them in the
+ * order of the page. The frame is given no `onSave`, so it draws no bar of its own; it still
+ * marks the dirty sections in its nav and guards leaving the page.
+ */
+function SecurityPageContent() {
   const { t } = useTranslation();
   const [encryptValue, setEncryptValue] = useState('');
   const [encryptedResult, setEncryptedResult] = useState('');
   const [encryptLoading, setEncryptLoading] = useState(false);
   const [encryptMessage, setEncryptMessage] = useState('');
+  // Which sections hold unsaved edits. Each section loads and saves on its own
+  // and reports here; AdminSettingsPage marks them in its nav and guards the page.
+  const [dirtySections, setDirtySections] = useState({});
+  const reportDirty = useCallback(
+    id => dirty =>
+      setDirtySections(prev => (Boolean(prev[id]) === dirty ? prev : { ...prev, [id]: dirty })),
+    []
+  );
 
   const handleEncryptValue = async () => {
     if (!encryptValue || encryptValue.trim() === '') {
@@ -61,7 +77,7 @@ function AdminSecurityPage() {
   const handleCopyEncrypted = async () => {
     if (!encryptedResult) return;
     try {
-      await navigator.clipboard.writeText(encryptedResult);
+      await writeClipboardText(encryptedResult);
       setEncryptMessage({
         type: 'success',
         text: t('admin.system.copiedToClipboard', 'Copied to clipboard!')
@@ -177,7 +193,7 @@ function AdminSecurityPage() {
                   onKeyDown={e => {
                     if (e.key === 'Enter' && !encryptLoading) void handleEncryptValue();
                   }}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className="block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-md shadow-xs focus:ring-admin-accent focus:border-admin-accent sm:text-sm"
                   placeholder={t(
                     'admin.system.encryptInputPlaceholder',
                     'Enter value to encrypt (password, API key, etc.)'
@@ -236,7 +252,7 @@ function AdminSecurityPage() {
                     <textarea
                       readOnly
                       value={encryptedResult}
-                      className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-xs sm:text-sm"
+                      className="block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-xs sm:text-sm"
                       rows={4}
                       onClick={e => e.target.select()}
                     />
@@ -264,55 +280,73 @@ function AdminSecurityPage() {
   );
 
   return (
-    <AdminSettingsPage
-      title={t('admin.nav.security', 'Security')}
-      description={t(
-        'admin.security.description',
-        'SSL, CORS, cookie settings, rate limits, outbound proxy, and encryption configuration'
-      )}
-      sections={[
-        {
-          id: 'ssl',
-          label: t('admin.security.sections.ssl', 'SSL / TLS'),
-          children: <SSLConfig />
-        },
-        {
-          id: 'cookies',
-          label: t('admin.security.sections.cookies', 'Cookies'),
-          children: <CookieSettingsConfig />
-        },
-        {
-          id: 'cors',
-          label: t('admin.security.sections.cors', 'CORS'),
-          children: <CorsConfig />
-        },
-        {
-          id: 'rateLimits',
-          label: t('admin.security.sections.rateLimits', 'Rate Limits'),
-          children: <RateLimitConfig />
-        },
-        {
-          id: 'ssrf',
-          label: t('admin.security.sections.ssrf', 'SSRF Allowlist'),
-          children: <SsrfConfig />
-        },
-        {
-          id: 'toolApproval',
-          label: t('admin.security.sections.toolApproval', 'Tool approval'),
-          children: <ToolApprovalConfig />
-        },
-        {
-          id: 'proxy',
-          label: t('admin.security.sections.proxy', 'Outbound Proxy'),
-          children: <ProxyConfig />
-        },
-        {
-          id: 'encryption',
-          label: t('admin.security.sections.encryption', 'Value Encryption'),
-          children: encryptionSection
-        }
-      ]}
-    />
+    <>
+      <AdminSettingsPage
+        title={t('admin.nav.security', 'Security')}
+        description={t(
+          'admin.security.description',
+          'SSL, CORS, cookie settings, rate limits, outbound proxy, and encryption configuration'
+        )}
+        sections={[
+          {
+            id: 'ssl',
+            label: t('admin.security.sections.ssl', 'SSL / TLS'),
+            dirty: dirtySections.ssl,
+            children: <SSLConfig onDirtyChange={reportDirty('ssl')} />
+          },
+          {
+            id: 'cookies',
+            label: t('admin.security.sections.cookies', 'Cookies'),
+            dirty: dirtySections.cookies,
+            children: <CookieSettingsConfig onDirtyChange={reportDirty('cookies')} />
+          },
+          {
+            id: 'cors',
+            label: t('admin.security.sections.cors', 'CORS'),
+            dirty: dirtySections.cors,
+            children: <CorsConfig onDirtyChange={reportDirty('cors')} />
+          },
+          {
+            id: 'rateLimits',
+            label: t('admin.security.sections.rateLimits', 'Rate Limits'),
+            dirty: dirtySections.rateLimits,
+            children: <RateLimitConfig onDirtyChange={reportDirty('rateLimits')} />
+          },
+          {
+            id: 'ssrf',
+            label: t('admin.security.sections.ssrf', 'SSRF Allowlist'),
+            dirty: dirtySections.ssrf,
+            children: <SsrfConfig onDirtyChange={reportDirty('ssrf')} />
+          },
+          {
+            id: 'toolApproval',
+            label: t('admin.security.sections.toolApproval', 'Tool approval'),
+            dirty: dirtySections.toolApproval,
+            children: <ToolApprovalConfig onDirtyChange={reportDirty('toolApproval')} />
+          },
+          {
+            id: 'proxy',
+            label: t('admin.security.sections.proxy', 'Outbound Proxy'),
+            dirty: dirtySections.proxy,
+            children: <ProxyConfig onDirtyChange={reportDirty('proxy')} />
+          },
+          {
+            id: 'encryption',
+            label: t('admin.security.sections.encryption', 'Value Encryption'),
+            children: encryptionSection
+          }
+        ]}
+      />
+      <SaveSectionsBar />
+    </>
+  );
+}
+
+function AdminSecurityPage() {
+  return (
+    <SaveSectionsProvider>
+      <SecurityPageContent />
+    </SaveSectionsProvider>
   );
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { Worker } from 'node:worker_threads';
+import { threadResourceLimits } from '../../utils/workerSizing.js';
 
 /**
  * Renders documents (PDF, Word, PowerPoint) in worker threads.
@@ -30,12 +31,14 @@ const FORMAT_LABELS = {
 export class DocumentGenerationError extends Error {
   /**
    * @param {string} message
-   * @param {string} code - `invalid`, `timeout`, `busy`, `failed`
+   * @param {string} code - `invalid`, `missing_fields`, `timeout`, `busy`, `failed`
+   * @param {Object} [details] - What a caller can act on, e.g. the missing fields.
    */
-  constructor(message, code = 'failed') {
+  constructor(message, code = 'failed', details = undefined) {
     super(message);
     this.name = 'DocumentGenerationError';
     this.code = code;
+    if (details) this.details = details;
   }
 }
 
@@ -65,7 +68,7 @@ function runWorker(format, payload, timeoutMs) {
   const label = FORMAT_LABELS[format] || 'document';
   return new Promise((resolve, reject) => {
     const worker = new Worker(WORKER_URL, {
-      resourceLimits: { maxOldGenerationSizeMb: WORKER_MEMORY_MB }
+      resourceLimits: threadResourceLimits(WORKER_MEMORY_MB)
     });
     let settled = false;
     const finish = (fn, value) => {

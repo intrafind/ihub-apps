@@ -7,6 +7,7 @@ import Icon from '../../../../shared/components/Icon';
 import Modal from '../../../../shared/components/Modal';
 import { disableConformity, enableConformity } from '../../../../api/euAiActAdminApi';
 import { formatWho } from './ConformityHistory';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 export const MIN_REASON = 20;
 export const MAX_REASON = 1000;
@@ -31,7 +32,7 @@ function writeDraft(value) {
 }
 
 const FIELD =
-  'w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-indigo-500 focus:outline-hidden';
+  'w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-indigo-500 focus:outline-hidden';
 
 /**
  * The dialog of the EU AI Act master switch. `mode="off"` demands the reason
@@ -112,7 +113,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
 
   const copyReason = async () => {
     try {
-      await navigator.clipboard.writeText(reason);
+      await writeClipboardText(reason);
     } catch {
       /* clipboard unavailable */
     }
@@ -196,7 +197,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
                   <p>
                     {t(
                       'admin.euAiAct.master.vllm',
-                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of iHub. Restart vLLM without that option to stop marking at the source.'
+                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of $t(product.nameShort). Restart vLLM without that option to stop marking at the source.'
                     )}
                   </p>
                 </div>

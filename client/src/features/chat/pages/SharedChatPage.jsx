@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ChatMessageList from '../components/ChatMessageList';
+import { AnnouncerProvider } from '../../../shared/announce/AnnouncerProvider';
 import { ArtifactFetchContext } from '../contexts/ArtifactFetchContext';
 import { ArtifactProvenanceFetchContext } from '../contexts/ArtifactProvenanceFetchContext';
-import { transformStoredMessage } from '../hooks/useChatMessages';
+import { transformStoredMessages } from '../hooks/useChatMessages';
 import {
   downloadSharedArtifactsZip,
   fetchSharedArtifact,
@@ -28,6 +29,7 @@ import ChatFilesContext from '../contexts/ChatFilesContext';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { useAuth } from '../../../shared/contexts/AuthContext';
+import useArtifactReuse from '../hooks/useArtifactReuse';
 
 // The tile colour a shared chat falls back to when its app is gone.
 const DEFAULT_APP_COLOR = '#4f46e5';
@@ -35,15 +37,16 @@ const DEFAULT_APP_ICON = 'chat-bubble';
 
 /**
  * The snapshot messages as the chat bubbles render them: the mapping a reopened
- * chat uses. A user turn's attachments come out as the same views, each also
- * saying whether this viewer may open the file (`shared`), so the share and the
- * owner's chat show a file the same way.
+ * chat uses (a message sent while an answer was written is drawn inside it). A
+ * user turn's attachments come out as the same views, each also saying whether
+ * this viewer may open the file (`shared`), so the share and the owner's chat
+ * show a file the same way.
  *
  * @param {Object[]} messages - Snapshot messages from the share.
  * @returns {Object[]}
  */
 function toViewerMessages(messages) {
-  return (messages || []).map(stored => transformStoredMessage(stored));
+  return transformStoredMessages(messages);
 }
 
 function formatBytes(bytes) {
@@ -204,7 +207,7 @@ function ArtifactRow({ artifact, fetchBlob, onPreview }) {
 export default function SharedChatPage() {
   const { shareId } = useParams();
   const { t, i18n } = useTranslation();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const [status, setStatus] = useState('loading');
   const [data, setData] = useState(null);
   const [artifacts, setArtifacts] = useState([]);
@@ -331,6 +334,14 @@ export default function SharedChatPage() {
     [artifactSource, uploadedSource, uploadedAccess, title]
   );
 
+  // "Use in app…" and "Copy to project…" of a shared file: a copy through the share
+  // (`{ shareId, artifactId }`), for a signed-in viewer only.
+  const signedIn = isAuthenticated === true && Boolean(user?.id) && user.id !== 'anonymous';
+  const artifactReuse = useArtifactReuse({
+    owner: shareId ? { shareId } : null,
+    enabled: signedIn && status === 'ready'
+  });
+
   // The document title and, for a public link, a robots hint that matches the
   // header the server sends: a public page must not end up in an index.
   useEffect(() => {
@@ -395,7 +406,7 @@ export default function SharedChatPage() {
           to="/"
           className="inline-block mt-6 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
         >
-          {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+          {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
         </Link>
       </CenteredState>
     );
@@ -419,7 +430,16 @@ export default function SharedChatPage() {
   }
 
   if (share.target === 'artifact') {
-    return <SharedArtifactView share={share} formatDate={formatDate} />;
+    return (
+      <>
+        <SharedArtifactView
+          share={share}
+          formatDate={formatDate}
+          extraMore={artifactReuse.menuItems(share.artifact || {}, t)}
+        />
+        {artifactReuse.elements}
+      </>
+    );
   }
 
   const color = share.app?.color || DEFAULT_APP_COLOR;
@@ -436,6 +456,8 @@ export default function SharedChatPage() {
       newTabUrl={artifact =>
         `/share/${encodeURIComponent(shareId)}?artifact=${encodeURIComponent(artifact.id)}`
       }
+      onUseInApp={artifactReuse.onUseInApp}
+      onCopyToProject={artifactReuse.onCopyToProject}
     >
       <div className="h-dvh overflow-hidden bg-white dark:bg-gray-900 flex flex-col">
         {share.mode === 'public' && (
@@ -490,7 +512,7 @@ export default function SharedChatPage() {
               to="/"
               className="hidden sm:inline-flex items-center gap-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
             >
-              {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+              {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
               <Icon name="arrow-right" size="sm" />
             </Link>
           </div>
@@ -503,15 +525,18 @@ export default function SharedChatPage() {
               <ArtifactFetchContext.Provider value={fetchArtifact}>
                 <ArtifactProvenanceFetchContext.Provider value={fetchArtifactProvenance}>
                   <div className="flex-1 flex flex-col min-h-0">
-                    <ChatMessageList
-                      messages={messages}
-                      editable={false}
-                      readOnly
-                      appId={share.appId || undefined}
-                      chatId={share.id}
-                      app={null}
-                      models={[]}
-                    />
+                    {/* Outside the app shell: the page's own live region. */}
+                    <AnnouncerProvider>
+                      <ChatMessageList
+                        messages={messages}
+                        editable={false}
+                        readOnly
+                        appId={share.appId || undefined}
+                        chatId={share.id}
+                        app={null}
+                        models={[]}
+                      />
+                    </AnnouncerProvider>
                   </div>
                 </ArtifactProvenanceFetchContext.Provider>
               </ArtifactFetchContext.Provider>
@@ -567,6 +592,7 @@ export default function SharedChatPage() {
             )}
           </main>
         </WorkspaceLayout>
+        {artifactReuse.elements}
       </div>
     </ArtifactViewerHost>
   );

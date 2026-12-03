@@ -3,6 +3,7 @@
 # Get started
 
 - [Core Concepts](concepts.md)
+- [Glossary](glossary.md)
 - [Installation](INSTALLATION.md)
 - [Getting Started](GETTING_STARTED.md)
 - [Admin UI](admin-ui.md)
@@ -18,16 +19,19 @@
 
 # Build apps and agents
 
+- [Build your first app](app-quickstart.md)
 - [Apps](apps.md)
   - [Custom Response Renderers](custom-renderers.md)
   - [Structured Output](structured-output.md)
   - [Magic Prompt](magic-prompt-feature.md)
   - [Compare Mode](compare-mode.md)
   - [Feedback](feedback-feature.md)
+- [Personal apps](personal-apps.md)
 - [Prompt Library](prompts.md)
 - [Styles](styles.md)
 - [Skills](skills.md)
 - [Projects](projects.md)
+  - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
 - [Agent Factory](agents.md)
 - [Scheduled Tasks](scheduled-tasks.md)
@@ -68,6 +72,7 @@
 
 # Users and sign-in
 
+- [Who can use apps, models and prompts](access-control.md)
 - [Authentication Quick Start](AUTHENTICATION_QUICK_START.md)
 - [OIDC Authentication](oidc-authentication.md)
   - [ADFS Authentication](ADFS-AUTHENTICATION-GUIDE.md)
@@ -105,6 +110,7 @@
 - [Multi-Server Deployment](multi-server-deployment.md)
 - [Logging](logging.md)
 - [Telemetry and Observability](telemetry.md)
+  - [Dashboards, Alerts and Collector Setup](observability/README.md)
 - [Update Signing](update-signing.md)
 - [Rate Limiting](rate-limiting.md)
 
@@ -150,10 +156,13 @@
 - [Agent Loop](agent-loop.md)
 - [Streaming Events](streaming-events.md)
 - [Run Ledger](run-ledger.md)
+- [Testing Runs](run-testing.md)
 - [Storage Providers](storage.md)
 - [Chat Persistence](chat-persistence.md)
 - [Artifacts](artifacts.md)
 - [API Guidelines](api-guidelines.md)
+- [Observability Guidelines](observability-guidelines.md)
+- [Documentation Guidelines](documentation-guidelines.md)
 - [Configuration Migrations](configuration-migrations.md)
 - [Building an Integration](integration-development.md)
 - [Release Process](release-process.md)

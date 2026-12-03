@@ -15,6 +15,8 @@ import {
 } from '../utils/basePath.js';
 import configCache from '../configCache.js';
 import { pickRequestLanguage } from '../utils/uiTextRefs.js';
+import { getEmbedAuthOrigins } from '../utils/embedAuth.js';
+import { applyFrameAncestorsCsp } from '../utils/frameAncestors.js';
 import { buildIndexHtml, localizePwaConfig, resolvePwaConfig } from '../services/pwa/PwaService.js';
 
 /**
@@ -27,6 +29,18 @@ import { buildIndexHtml, localizePwaConfig, resolvePwaConfig } from '../services
 export function isHashedAsset(staticPath, filePath) {
   const relative = path.relative(staticPath, filePath);
   return relative.startsWith(`assets${path.sep}`);
+}
+
+/**
+ * Whether a request path (relative to the base path) is an in-app documentation page,
+ * `/admin/docs/<page>.md`. Those URLs end in an extension but are client routes rendered
+ * by the admin Documentation page, not files, so the SPA must serve them. Only `.md` is
+ * exempt: any other extension under `/admin/docs/` is still a missing asset.
+ * @param {string} relativePath - Request path with the base path removed
+ * @returns {boolean}
+ */
+export function isAdminDocsPagePath(relativePath) {
+  return /^\/admin\/docs\/.+\.md$/i.test(relativePath);
 }
 
 export default function registerStaticRoutes(app, { isPackaged, rootDir, basePath }) {
@@ -51,6 +65,13 @@ export default function registerStaticRoutes(app, { isPackaged, rootDir, basePat
       setHeaders: (res, filePath) => {
         if (isHashedAsset(staticPath, filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        // `/index.html` asked for by name is served from here, not by the SPA handler below, and
+        // is the same page: it gets the same framing policy. Other HTML files keep what their
+        // own routes say (the Nextcloud embed pages set theirs).
+        if (filePath === path.join(staticPath, 'index.html')) {
+          const framingOrigins = getEmbedAuthOrigins(configCache.getPlatform());
+          if (framingOrigins.length > 0) applyFrameAncestorsCsp(res, framingOrigins);
         }
       }
     };
@@ -106,8 +127,10 @@ export default function registerStaticRoutes(app, { isPackaged, rootDir, basePat
       }
 
       // Don't serve SPA for requests that look like static assets (have file extensions)
-      // If they weren't served by the static middleware above, they don't exist
-      if (relativePath.match(/\.[a-z0-9]+$/i)) {
+      // If they weren't served by the static middleware above, they don't exist.
+      // Exception: the in-app documentation routes end in `.md` (`/admin/docs/<page>.md`);
+      // those are client routes, so a reload, bookmark or shared link must get the SPA.
+      if (/\.[a-z0-9]+$/i.test(relativePath) && !isAdminDocsPagePath(relativePath)) {
         return res.status(404).send('File not found');
       }
 
@@ -127,6 +150,9 @@ export default function registerStaticRoutes(app, { isPackaged, rootDir, basePat
       if (relativePath.startsWith('/share/')) {
         res.set('X-Robots-Tag', 'noindex, nofollow');
       }
+      // With host origins configured for the sign-in in a frame, only those sites may frame iHub.
+      const framingOrigins = getEmbedAuthOrigins(configCache.getPlatform());
+      if (framingOrigins.length > 0) applyFrameAncestorsCsp(res, framingOrigins);
       if (html !== null) {
         res.set('Content-Type', 'text/html; charset=utf-8');
         res.set('Cache-Control', 'no-cache');

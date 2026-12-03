@@ -58,6 +58,10 @@ const RECORDED_PROGRESS_PHASES = new Set(['search.status', 'skill.activation', '
 export const MAX_STORED_TOOL_ITEMS = 100;
 export const MAX_STORED_ITEM_SOURCES = 50;
 export const MAX_STORED_WORKFLOW_STEPS = 200;
+/** Characters of the notes a stored `compaction` row keeps (the live frame's bound). */
+export const MAX_STORED_DIGEST_CHARS = 8000;
+/** What is left of the notes when the stored activity is over its size. */
+const SHORT_DIGEST_CHARS = 1000;
 export const MAX_STORED_LIST = 50;
 export const MAX_STORED_ACTIVITY_BYTES = 256 * 1024;
 const MAX_TEXT_CHARS = 2000;
@@ -154,12 +158,22 @@ function slim(envelope) {
     // Which projects the turn reached and how: shown with the stored answer.
     case SSE_V2_EVENTS.KNOWLEDGE_SCOPE:
       return envelope;
+    // Earlier results condensed or shortened (#3819): a row of its own.
+    case SSE_V2_EVENTS.CONTEXT_COMPACTED:
+      return envelope;
     case SSE_V2_EVENTS.PROGRESS_NODE:
       // A reconnecting client is sent the steps again (`replayChatWorkflowProgress`);
       // folding the replay would list every running step twice.
       return data?.progress?.replay ? null : envelope;
     case SSE_V2_EVENTS.META:
       return envelope;
+    // A message the person sent that the turn read at a step: the stored
+    // activity then keeps the step of each call, so the chat places the stored
+    // message among the rows as it did live. The text is stored as the message.
+    case SSE_V2_EVENTS.STEER_APPLIED:
+      return Number.isInteger(data?.step) && typeof data?.id === 'string'
+        ? { ...envelope, data: { id: data.id, kind: 'steer', step: data.step } }
+        : null;
     case SSE_V2_EVENTS.RUN_STARTED:
     case SSE_V2_EVENTS.RUN_ENDED:
     case SSE_V2_EVENTS.RUN_PAUSED:
@@ -353,7 +367,7 @@ function boundDetails(details) {
     name: text(detail?.name, MAX_LABEL_CHARS) || '',
     values: (Array.isArray(detail?.values) ? detail.values : [])
       .slice(0, MAX_DETAIL_VALUES)
-      .map(value => compact({ text: text(value?.text) || '', full: text(value?.full) })),
+      .map(value => ({ text: text(value?.text) || '' })),
     more: Number.isInteger(detail?.more) ? detail.more : 0
   }));
 }
@@ -394,7 +408,41 @@ function boundToolItem(item) {
       .map(boundSource)
       .filter(Boolean),
     error: text(item.error),
-    durationMs: Number.isFinite(item.durationMs) ? item.durationMs : null
+    durationMs: Number.isFinite(item.durationMs) ? item.durationMs : null,
+    // The step of the call, kept only for a turn that read a message at a step
+    // (see `shared/run/toolActivity`): where the chat places that message.
+    // (A compaction row keeps its step among its own fields.)
+    step: item.kind === 'compaction' ? undefined : integer(item.step),
+    ...(item.kind === 'compaction' ? boundCompactionFields(item) : {})
+  });
+}
+
+const COMPACTION_TRIGGERS = new Set(['proactive', 'overflow', 'manual']);
+
+/** What a `compaction` row keeps beyond the common fields: see `shared/run/toolActivity`. */
+function boundCompactionFields(item) {
+  const kinds = item.kinds && typeof item.kinds === 'object' ? item.kinds : null;
+  return compact({
+    trigger: COMPACTION_TRIGGERS.has(item.trigger) ? item.trigger : undefined,
+    strategy: item.strategy === 'digest' || item.strategy === 'elide' ? item.strategy : undefined,
+    lossy: item.lossy === true ? true : undefined,
+    fallbackReason: text(item.fallbackReason, 100),
+    wrapUp: item.wrapUp === true ? true : undefined,
+    itemsSummarised: integer(item.itemsSummarised),
+    kinds: kinds
+      ? {
+          search: integer(kinds.search) ?? 0,
+          fetch: integer(kinds.fetch) ?? 0,
+          tool: integer(kinds.tool) ?? 0
+        }
+      : undefined,
+    tokensBefore: integer(item.tokensBefore),
+    tokensAfter: integer(item.tokensAfter),
+    facts: integer(item.facts),
+    step: integer(item.step),
+    // The notes, as the live row showed them (bounded by the frame already).
+    digest: text(item.digest, MAX_STORED_DIGEST_CHARS),
+    digestTruncated: item.digestTruncated === true ? true : undefined
   });
 }
 
@@ -416,8 +464,8 @@ function jsonBytes(value) {
 /**
  * The activity as it is stored with an answer: known fields only, each list
  * and string bounded, and the whole under {@link MAX_STORED_ACTIVITY_BYTES}.
- * Past that, the full text of long arguments goes first, then the sources of
- * each call, then the argument lists, then the length of queries and errors —
+ * Past that, the sources of each call go first, then the length of the
+ * compaction notes, then the argument lists, then the length of queries and errors —
  * the calls themselves stay. An activity still over keeps only its answer
  * source and workflow result.
  *
@@ -486,12 +534,12 @@ export function boundStoredActivity(activity) {
 
   if (out.toolActivity && jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES) {
     const trims = [
-      item => ({
-        ...item,
-        details: item.details.map(d => ({ ...d, values: d.values.map(v => ({ text: v.text })) }))
-      }),
       item => ({ ...item, sources: item.sources.slice(0, 5) }),
-      item => ({ ...item, details: [], sources: [] })
+      item =>
+        item.digest && item.digest.length > SHORT_DIGEST_CHARS
+          ? { ...item, digest: text(item.digest, SHORT_DIGEST_CHARS), digestTruncated: true }
+          : item,
+      item => ({ ...item, details: [], sources: [], digest: undefined })
     ];
     for (const trim of trims) {
       out.toolActivity.items = out.toolActivity.items.map(trim);
@@ -588,10 +636,23 @@ export function shareableActivity(activity) {
                 : undefined,
               query: item?.query,
               queries: item?.queries,
+              // A compaction row says that results were condensed, and how
+              // many; the notes hold what the calls found, and stay out.
+              ...(item?.kind === 'compaction'
+                ? {
+                    trigger: item.trigger,
+                    strategy: item.strategy,
+                    lossy: item.lossy,
+                    itemsSummarised: item.itemsSummarised,
+                    kinds: item.kinds
+                  }
+                : {}),
               details: [],
               sources: [],
               error: null,
-              durationMs: item?.durationMs ?? null
+              durationMs: item?.durationMs ?? null,
+              // Where the chat places a message the turn read at a step; not sensitive.
+              step: item?.step
             })
       )
     };

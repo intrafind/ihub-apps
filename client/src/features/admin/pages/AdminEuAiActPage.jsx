@@ -10,18 +10,19 @@ import AcknowledgementsCard from '../components/euAiAct/AcknowledgementsCard';
 import ConformityCard from '../components/euAiAct/ConformityCard';
 import ConfigCheckCard from '../components/euAiAct/ConfigCheckCard';
 import ProvenanceSettingsCard from '../components/euAiAct/ProvenanceSettingsCard';
+import TextWatermarkCard from '../components/euAiAct/TextWatermarkCard';
 import VerificationCard from '../components/euAiAct/VerificationCard';
-import WatermarkKeysCard from '../components/euAiAct/WatermarkKeysCard';
+import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import useEuAiActStatus from '../hooks/useEuAiActStatus';
 
 /**
  * `/admin/eu-ai-act`: one page for the EU AI Act Art. 50 duties. Eight cards: the master
  * switch (all EU AI Act features on or off, with who, when and why), the configuration
  * check, the AI notice (first-turn notice and guardrail wording), the AI acknowledgement
- * settings, acknowledgements, watermark keys (with detector and self-test), provenance
- * settings and verification. Each card loads and fails on its own.
+ * settings, acknowledgements, the text watermark (detectors, self-test and thresholds),
+ * provenance settings and verification. Each card loads and fails on its own.
  */
-function AdminEuAiActPage() {
+function EuAiActContent() {
   const { t } = useTranslation();
   const { hash } = useLocation();
   const { status, loading, checking, error, reload } = useEuAiActStatus();
@@ -80,11 +81,20 @@ function AdminEuAiActPage() {
           onChanged={reload}
           paused={paused}
         />
-        <WatermarkKeysCard statusModels={status?.models} onChanged={reload} />
+        <TextWatermarkCard statusModels={status?.models} onChanged={reload} />
         <ProvenanceSettingsCard onSaved={reload} />
         <VerificationCard maxFileBytes={status?.provenance?.media?.maxVerifyBytes} />
       </div>
+      <SaveSectionsBar />
     </div>
+  );
+}
+
+function AdminEuAiActPage() {
+  return (
+    <SaveSectionsProvider>
+      <EuAiActContent />
+    </SaveSectionsProvider>
   );
 }
 

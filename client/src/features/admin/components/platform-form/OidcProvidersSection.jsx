@@ -6,6 +6,7 @@ import Icon from '../../../../shared/components/Icon';
 import { CredentialRefSelect } from '../OpenApiToolEditor';
 import GroupMultiSelect from '../GroupMultiSelect';
 import { getBasePath } from '../../../../utils/runtimeBasePath';
+import { CHECKBOX_CLASS, INPUT_CLASS } from '../formStyles';
 
 // OIDC Provider Templates
 const OIDC_PROVIDER_TEMPLATES = {
@@ -150,7 +151,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6">
       <div className="flex justify-between items-center mb-4">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          OIDC Authentication Settings
+          {t('admin.auth.oidc.title', 'OIDC Authentication Settings')}
         </h3>
         <button
           type="button"
@@ -169,13 +170,17 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
             type="checkbox"
             checked={config.oidcAuth?.allowSelfSignup || false}
             onChange={e => updateNestedConfig('oidcAuth', 'allowSelfSignup', e.target.checked)}
-            className="mr-2"
+            className={`${CHECKBOX_CLASS} mr-2`}
           />
-          <span className="text-sm font-medium text-gray-700">Allow Self-Signup</span>
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            {t('admin.auth.allowSelfSignup', 'Allow Self-Signup')}
+          </span>
         </label>
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-          Allow new users to register automatically through OIDC authentication. If disabled, new
-          users must be added manually by administrators.
+          {t(
+            'admin.auth.oidc.selfSignupHelp',
+            'Allow new users to register automatically through OIDC authentication. If disabled, new users must be added manually by administrators.'
+          )}
         </p>
       </div>
 
@@ -197,14 +202,16 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                     type="checkbox"
                     checked={provider.enabled !== false}
                     onChange={e => updateOidcProvider(index, 'enabled', e.target.checked)}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                    className={CHECKBOX_CLASS}
                   />
                   <h4 className="text-md font-medium text-gray-900 dark:text-gray-100">
-                    {provider.displayName || provider.name || `Provider ${index + 1}`}
+                    {provider.displayName ||
+                      provider.name ||
+                      t('admin.auth.oidc.providerNumber', 'Provider {{n}}', { n: index + 1 })}
                   </h4>
                   {provider.enabled === false && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-medium bg-gray-100 text-gray-800">
-                      Disabled
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200">
+                      {t('admin.prompts.disabled', 'Disabled')}
                     </span>
                   )}
                 </div>
@@ -221,38 +228,38 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
               >
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Provider Name
+                    {t('admin.auth.oidc.providerName', 'Provider Name')}
                   </label>
                   <input
                     type="text"
                     placeholder="google"
                     value={provider.name || ''}
                     onChange={e => updateOidcProvider(index, 'name', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Display Name
+                    {t('admin.auth.oidc.displayName', 'Display Name')}
                   </label>
                   <input
                     type="text"
                     placeholder="Google"
                     value={provider.displayName || ''}
                     onChange={e => updateOidcProvider(index, 'displayName', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Client ID
+                    {t('admin.auth.oidc.clientId', 'Client ID')}
                   </label>
                   <input
                     type="text"
                     placeholder="${GOOGLE_CLIENT_ID}"
                     value={provider.clientId || ''}
                     onChange={e => updateOidcProvider(index, 'clientId', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -269,38 +276,38 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Authorization URL
+                    {t('admin.auth.oidc.authorizationUrl', 'Authorization URL')}
                   </label>
                   <input
                     type="url"
                     placeholder="https://accounts.google.com/o/oauth2/v2/auth"
                     value={provider.authorizationURL || ''}
                     onChange={e => updateOidcProvider(index, 'authorizationURL', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Token URL
+                    {t('admin.auth.oidc.tokenUrl', 'Token URL')}
                   </label>
                   <input
                     type="url"
                     placeholder="https://www.googleapis.com/oauth2/v4/token"
                     value={provider.tokenURL || ''}
                     onChange={e => updateOidcProvider(index, 'tokenURL', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    User Info URL
+                    {t('admin.auth.oidc.userInfoUrl', 'User Info URL')}
                   </label>
                   <input
                     type="url"
                     placeholder="https://www.googleapis.com/oauth2/v2/userinfo"
                     value={provider.userInfoURL || ''}
                     onChange={e => updateOidcProvider(index, 'userInfoURL', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div className="md:col-span-2">
@@ -318,7 +325,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                     ).replace('{{providerName}}', provider.name || 'provider')}
                     value={provider.callbackURL || ''}
                     onChange={e => updateOidcProvider(index, 'callbackURL', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     {t(
@@ -329,7 +336,9 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                   {!provider.callbackURL && provider.name && (
                     <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
                       <Icon name="information-circle" className="h-3 w-3 inline mr-1" />
-                      Auto-generated: /api/auth/oidc/{provider.name}/callback
+                      {t('admin.auth.oidc.autoCallback', 'Auto-generated: {{url}}', {
+                        url: `/api/auth/oidc/${provider.name}/callback`
+                      })}
                     </p>
                   )}
                 </div>
@@ -351,12 +360,12 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                     )}
                     value={provider.logoutURL || ''}
                     onChange={e => updateOidcProvider(index, 'logoutURL', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     {t(
                       'admin.auth.logoutURLHelp',
-                      'When set, logging out of iHub also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of iHub only.'
+                      'When set, logging out of $t(product.nameShort) also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of $t(product.nameShort) only.'
                     )}
                   </p>
                   {/* Show the exact URI iHub will send, not just a wildcard: only
@@ -389,30 +398,30 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                     onChange={e =>
                       updateOidcProvider(index, 'postLogoutRedirectURL', e.target.value)
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     {t(
                       'admin.auth.postLogoutRedirectURLHelp',
-                      'Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when iHub is reachable under several hostnames. Keep the ?logout=true query - it stops iHub from immediately signing the user back in.'
+                      'Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when $t(product.nameShort) is reachable under several hostnames. Keep the ?logout=true query - it stops $t(product.nameShort) from immediately signing the user back in.'
                     )}
                   </p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Groups Attribute
+                    {t('admin.auth.oidc.groupsAttribute', 'Groups Attribute')}
                   </label>
                   <input
                     type="text"
                     placeholder="groups"
                     value={provider.groupsAttribute || ''}
                     onChange={e => updateOidcProvider(index, 'groupsAttribute', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Scope (comma-separated)
+                    {t('admin.auth.oidc.scope', 'Scope (comma-separated)')}
                   </label>
                   <input
                     type="text"
@@ -425,7 +434,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                         e.target.value.split(',').map(s => s.trim())
                       )
                     }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div className="md:col-span-2">
@@ -449,9 +458,11 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                       type="checkbox"
                       checked={provider.pkce !== false}
                       onChange={e => updateOidcProvider(index, 'pkce', e.target.checked)}
-                      className="mr-2"
+                      className={`${CHECKBOX_CLASS} mr-2`}
                     />
-                    <span className="text-sm font-medium text-gray-700">Enable PKCE</span>
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {t('admin.auth.oidc.pkce', 'Enable PKCE')}
+                    </span>
                   </label>
                 </div>
                 <div>
@@ -460,13 +471,17 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                       type="checkbox"
                       checked={provider.autoRedirect || false}
                       onChange={e => updateOidcProvider(index, 'autoRedirect', e.target.checked)}
-                      className="mr-2"
+                      className={`${CHECKBOX_CLASS} mr-2`}
                     />
-                    <span className="text-sm font-medium text-gray-700">Auto-redirect</span>
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {t('admin.auth.oidc.autoRedirect', 'Auto-redirect')}
+                    </span>
                   </label>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Automatically redirect users to this provider when it's the only auth method
-                    enabled
+                    {t(
+                      'admin.auth.oidc.autoRedirectHelp',
+                      "Automatically redirect users to this provider when it's the only auth method enabled"
+                    )}
                   </p>
                 </div>
               </div>

@@ -5,6 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '../e2e',
+  // Changes users and groups on the server it runs against; it runs only through
+  // its own isolated config (npm run test:e2e:admin-safety).
+  testIgnore: ['**/admin-safety-guards.spec.js'],
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -35,7 +38,16 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] }
+      use: {
+        ...devices['Desktop Chrome'],
+        // An environment whose Chromium is not the one this Playwright expects
+        // (PW_CHROMIUM_PATH names the executable). The ffmpeg this Playwright
+        // records videos with is missing there too, so no video.
+        ...(process.env.PW_CHROMIUM_PATH && {
+          launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH },
+          video: 'off'
+        })
+      }
     },
 
     {
@@ -75,7 +87,8 @@ export default defineConfig({
     command: 'node tests/config/e2e-server.mjs',
     // From the repository root (the default is this file's directory).
     cwd: '../..',
-    url: 'http://localhost:5173',
+    // The API behind Vite, not only Vite itself: specs sign in first thing.
+    url: 'http://localhost:5173/api/health',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000
   }

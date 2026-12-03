@@ -46,6 +46,30 @@ export const featureRegistry = [
     default: true
   },
   {
+    id: 'appGenerator',
+    name: { en: 'App Drafts with AI', de: 'App-Entwürfe mit KI' },
+    description: {
+      en: 'Let people who manage apps describe a new app in a few sentences and have an AI model prepare the draft (Admin → Apps → New app). Each draft is a model call that counts against the usage limit of the person who asked for it; a person can prepare 30 drafts per hour. Turn it off to remove the description box; templates and empty apps stay available',
+      de: 'Personen, die Apps verwalten, beschreiben eine neue App in wenigen Sätzen und lassen ein KI-Modell den Entwurf vorbereiten (Admin → Apps → Neue App). Jeder Entwurf ist ein Modellaufruf, der auf das Nutzungslimit der anfragenden Person angerechnet wird; eine Person kann 30 Entwürfe pro Stunde vorbereiten. Ausschalten entfernt das Beschreibungsfeld; Vorlagen und leere Apps bleiben verfügbar'
+    },
+    category: 'content',
+    default: true
+  },
+  {
+    // The conversation in the app editors (`POST /api/admin/apps/_revise`, `POST /api/apps/_revise`).
+    // It hides or shows the conversation only: the routes are gated by `appGenerator`, so
+    // "Improve with AI" on the instructions keeps working with this one off.
+    id: 'appBuilderChat',
+    name: { en: 'Change apps in a conversation', de: 'Apps im Gespräch ändern' },
+    description: {
+      en: 'People who edit an app tell an AI model in a conversation what to change, answer its questions and apply the change it proposes, next to the test chat of the app. Each turn of the conversation is a model call that counts against the usage limit of the person who asked; a person can ask for 60 turns per hour. Needs App Drafts with AI. Turn it off to hide the conversation; the form and "Improve with AI" stay available',
+      de: 'Personen, die eine App bearbeiten, sagen einem KI-Modell im Gespräch, was es ändern soll, beantworten seine Rückfragen und übernehmen die vorgeschlagene Änderung, neben dem Test-Chat der App. Jeder Gesprächsschritt ist ein Modellaufruf, der auf das Nutzungslimit der anfragenden Person angerechnet wird; eine Person kann 60 Schritte pro Stunde anfragen. Erfordert App-Entwürfe mit KI. Ausschalten blendet das Gespräch aus; das Formular und „Mit KI verbessern“ bleiben verfügbar'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'integrations',
     name: { en: 'Integrations', de: 'Integrationen' },
     description: {
@@ -113,6 +137,17 @@ export const featureRegistry = [
     description: {
       en: 'Projects users create themselves: documents, instructions and chats, shared with roles',
       de: 'Projekte, die Benutzer selbst anlegen: Dokumente, Anweisungen und Chats, geteilt mit Rollen'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'userApps',
+    name: { en: 'Personal apps', de: 'Persönliche Apps' },
+    description: {
+      en: 'Apps users build themselves, share with roles and publish',
+      de: 'Apps, die Benutzer selbst erstellen, mit Rollen teilen und veröffentlichen'
     },
     category: 'preview',
     default: false,
@@ -227,17 +262,6 @@ export const featureRegistry = [
     preview: true
   },
   {
-    id: 'appAsTool',
-    name: { en: 'App-as-Tool', de: 'App-als-Tool' },
-    description: {
-      en: 'Allow apps and agents to invoke other iHub apps as synthetic tools (app__<id>) — e.g. a concierge app delegating to specialist apps.',
-      de: 'Apps und Agenten erlauben, andere iHub-Apps als synthetische Tools (app__<id>) aufzurufen — z. B. eine Concierge-App, die an Spezial-Apps delegiert.'
-    },
-    category: 'preview',
-    default: false,
-    preview: true
-  },
-  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {
@@ -261,6 +285,45 @@ export const featureRegistry = [
     // place an admin decides what to trust.
     category: 'platform',
     default: true
+  },
+  {
+    id: 'chatPostStream',
+    name: { en: 'Chat answers on one connection', de: 'Chat-Antworten über eine Verbindung' },
+    description: {
+      en: 'The browser receives a chat answer on the request that sent the message, instead of opening a second stream connection first. Fewer connections per message and less traffic between server workers; turn it off to go back to the separate stream',
+      de: 'Der Browser empfängt eine Chat-Antwort über die Anfrage, mit der die Nachricht gesendet wurde, statt zuerst eine zweite Stream-Verbindung zu öffnen. Weniger Verbindungen pro Nachricht und weniger Verkehr zwischen den Server-Workern; ausschalten, um zum separaten Stream zurückzukehren'
+    },
+    category: 'platform',
+    // Off until measured (rollout phase 5 turns it on).
+    default: false
+  },
+  {
+    id: 'parallelToolCalls',
+    name: {
+      en: 'Read-only tool calls side by side',
+      de: 'Lesende Tool-Aufrufe nebeneinander'
+    },
+    description: {
+      en: 'When a model asks for several tool calls in one step and all of them only read (a search, a page read, a document lookup), a chat runs up to four of them at the same time instead of one after the other. A call that changes something, asks a question or needs an approval still runs alone. A model can be excluded in its settings',
+      de: 'Fordert ein Modell in einem Schritt mehrere Tool-Aufrufe an, die alle nur lesen (eine Suche, das Lesen einer Seite, das Nachschlagen in Dokumenten), führt ein Chat bis zu vier davon gleichzeitig aus statt nacheinander. Ein Aufruf, der etwas ändert, eine Frage stellt oder eine Freigabe braucht, läuft weiterhin allein. Ein Modell kann in seinen Einstellungen ausgenommen werden'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'steering',
+    name: {
+      en: 'Messages while iHub is working',
+      de: 'Nachrichten während der Antwort'
+    },
+    description: {
+      en: 'While an answer is being written, the person it is written for can send a message into it: iHub reads it at its next step, or sends it as the next message once the answer is done. A message that waits can be removed until iHub has read it. The chat page offers it in its input (Stop and Send are then two buttons); the Outlook add-in and the browser extension do not',
+      de: 'Während eine Antwort geschrieben wird, kann die Person, für die sie geschrieben wird, eine Nachricht hineinschicken: iHub liest sie beim nächsten Schritt oder sendet sie als nächste Nachricht, sobald die Antwort fertig ist. Eine wartende Nachricht kann entfernt werden, bis iHub sie gelesen hat. Die Chat-Seite bietet dies in ihrer Eingabe an (Stoppen und Senden sind dann zwei Schaltflächen); das Outlook-Add-in und die Browser-Erweiterung nicht'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
   }
 ];
 

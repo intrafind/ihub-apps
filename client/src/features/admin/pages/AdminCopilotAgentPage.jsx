@@ -1,18 +1,28 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import AdminLoadGate from '../components/AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
+import { PRODUCT_NAME_REF } from '../../../../../shared/translationRefs.js';
 
 const TEAMS_DEVELOPER_PORTAL_URL = 'https://dev.teams.microsoft.com/tools';
 
 const CARD =
   'bg-white dark:bg-gray-800 rounded-xl shadow-xs border border-gray-200 dark:border-gray-700 p-6';
 const INPUT =
-  'w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500';
+  'w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500';
 const SECONDARY_BUTTON =
   'shrink-0 rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50';
 const PRIMARY_BUTTON =
@@ -24,7 +34,7 @@ function CopyField({ label, value, hint }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await writeClipboardText(value);
     } catch (error) {
       console.error('Failed to copy to clipboard:', error);
       return;
@@ -42,7 +52,7 @@ function CopyField({ label, value, hint }) {
           value={value}
           aria-label={label}
           onClick={e => e.target.select()}
-          className="flex-1 min-w-0 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-3 py-2 text-sm font-mono text-gray-700 dark:text-gray-300 focus:outline-hidden"
+          className="flex-1 min-w-0 rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-gray-50 dark:bg-gray-700 px-3 py-2 text-sm font-mono text-gray-700 dark:text-gray-300 focus:outline-hidden"
         />
         <button type="button" onClick={copy} className={SECONDARY_BUTTON}>
           {copied ? t('admin.copilotAgent.copied', 'Copied') : t('admin.copilotAgent.copy', 'Copy')}
@@ -79,9 +89,11 @@ function Prerequisite({ ok, children }) {
  */
 function AdminCopilotAgentPage() {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState(null);
   const [message, setMessage] = useState(null);
+  // Why the last save failed, shown next to the save bar (the banner above may be off screen).
+  const [saveError, setSaveError] = useState(null);
   const [toggling, setToggling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -93,28 +105,45 @@ function AdminCopilotAgentPage() {
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [starters, setStarters] = useState([]);
+  // Unsaved-changes guard: the baseline is captured after every successful load
+  // (also the reload after Save), so a just-loaded page is never dirty.
+  const editedValues = useMemo(
+    () => ({ referenceId, name, description, instructions, starters }),
+    [referenceId, name, description, instructions, starters]
+  );
+  const { baseline, captureBaseline } = useSavedBaseline(editedValues);
+  const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
   const limits = status?.limits || {};
 
+  const fetchStatus = async () =>
+    (await makeAdminApiCall('/admin/copilot-agent/status', { method: 'GET' })).data;
+
+  /** Put a loaded status into the form state. */
+  const applyStatus = data => {
+    setStatus(data);
+    setReferenceId(data.oauthReferenceId || '');
+    setName(data.name || '');
+    setDescription(data.description || '');
+    setInstructions(data.instructions || '');
+    setStarters(
+      Array.isArray(data.conversationStarters)
+        ? data.conversationStarters.map(s => ({
+            _id: uuidv4(),
+            title: s?.title || '',
+            text: s?.text || ''
+          }))
+        : []
+    );
+    // The loaded values are the unsaved-changes baseline (also after a reload).
+    captureBaseline();
+  };
+
+  // Reload after Enable/Disable or a save; the first load goes through the gate below.
   const loadStatus = async () => {
     try {
       setLoading(true);
-      const res = await makeAdminApiCall('/admin/copilot-agent/status', { method: 'GET' });
-      const data = res.data;
-      setStatus(data);
-      setReferenceId(data.oauthReferenceId || '');
-      setName(data.name || '');
-      setDescription(data.description || '');
-      setInstructions(data.instructions || '');
-      setStarters(
-        Array.isArray(data.conversationStarters)
-          ? data.conversationStarters.map(s => ({
-              _id: crypto.randomUUID(),
-              title: s?.title || '',
-              text: s?.text || ''
-            }))
-          : []
-      );
+      applyStatus(await fetchStatus());
     } catch {
       setMessage({
         type: 'error',
@@ -125,12 +154,15 @@ function AdminCopilotAgentPage() {
     }
   };
 
-  useEffect(() => {
-    void loadStatus();
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
-  }, []);
+  // No form, Enable or Save until the status loaded: saving after a failed
+  // load would store empty prompts and defaults over the real ones (IN-B6).
+  const load = useAdminConfigLoad({
+    sources: { status: { load: fetchStatus, onLoad: applyStatus } }
+  });
+  const ready = load.status === 'ready';
 
   const handleToggle = async () => {
+    if (!ready) return;
     if (!status) return;
     const action = status.enabled ? '_disable' : '_enable';
     try {
@@ -145,7 +177,7 @@ function AdminCopilotAgentPage() {
         text: status.enabled
           ? t(
               'admin.copilotAgent.disabled',
-              'Copilot agent disabled. Copilot can no longer sign in to iHub.'
+              'Copilot agent disabled. Copilot can no longer sign in to $t(product.nameShort).'
             )
           : t(
               'admin.copilotAgent.enabled',
@@ -193,14 +225,18 @@ function AdminCopilotAgentPage() {
   };
 
   const handleSave = async () => {
+    if (!ready) return;
     try {
       setSaving(true);
       setMessage(null);
+      setSaveError(null);
+      // One save for the whole page: the registration ID of step 1 goes with the agent of step 2.
       await makeAdminApiCall('/admin/copilot-agent/config', {
         method: 'PUT',
         body: {
           oauthReferenceId: referenceId,
-          name,
+          // An empty name follows the product name.
+          name: name.trim() || PRODUCT_NAME_REF,
           description,
           instructions,
           conversationStarters: starters
@@ -211,39 +247,26 @@ function AdminCopilotAgentPage() {
       await loadStatus();
       setMessage({ type: 'success', text: t('admin.copilotAgent.saved', 'Settings saved') });
     } catch (err) {
-      setMessage({
-        type: 'error',
-        text:
-          t('admin.copilotAgent.saveError', 'Failed to save the settings: ') +
-          (err?.originalMessage || err?.message || '')
-      });
+      const text =
+        t('admin.copilotAgent.saveError', 'Failed to save the settings: ') +
+        (err?.originalMessage || err?.message || '');
+      setMessage({ type: 'error', text });
+      setSaveError(text);
     } finally {
       setSaving(false);
     }
   };
 
-  // Step 1's own save: the registration ID only, never step 2's unsaved edits.
-  const handleSaveReferenceId = async () => {
-    try {
-      setSaving(true);
-      setMessage(null);
-      await makeAdminApiCall('/admin/copilot-agent/config', {
-        method: 'PUT',
-        body: { oauthReferenceId: referenceId }
-      });
-      const res = await makeAdminApiCall('/admin/copilot-agent/status', { method: 'GET' });
-      setStatus(res.data);
-      setMessage({ type: 'success', text: t('admin.copilotAgent.saved', 'Settings saved') });
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text:
-          t('admin.copilotAgent.saveError', 'Failed to save the settings: ') +
-          (err?.originalMessage || err?.message || '')
-      });
-    } finally {
-      setSaving(false);
-    }
+  // Back to the loaded values: the registration ID and every field of the agent.
+  const handleDiscard = () => {
+    if (!baseline) return;
+    setReferenceId(baseline.referenceId);
+    setName(baseline.name);
+    setDescription(baseline.description);
+    setInstructions(baseline.instructions);
+    setStarters(baseline.starters);
+    setMessage(null);
+    setSaveError(null);
   };
 
   const handleDownload = async () => {
@@ -291,7 +314,7 @@ function AdminCopilotAgentPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.copilotAgent.description',
-              "Make iHub an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs iHub's apps for them — signed in with their own iHub account."
+              "Make $t(product.nameShort) an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs $t(product.nameShort)'s apps for them — signed in with their own $t(product.nameShort) account."
             )}
           </p>
         </div>
@@ -311,7 +334,12 @@ function AdminCopilotAgentPage() {
           </div>
         )}
 
-        {loading && !status ? (
+        {!ready ? (
+          <AdminLoadGate
+            load={load}
+            resourceLabel={t('admin.copilotAgent.resource', 'Copilot agent settings')}
+          />
+        ) : loading && !status ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-8 h-8 border-4 border-gray-200 border-t-indigo-600 rounded-full animate-spin" />
           </div>
@@ -332,7 +360,7 @@ function AdminCopilotAgentPage() {
                         )
                       : t(
                           'admin.copilotAgent.statusDisabled',
-                          "Enabling creates the OAuth client Copilot signs users in with, and turns on iHub's OAuth server and MCP gateway, which the agent needs."
+                          "Enabling creates the OAuth client Copilot signs users in with, and turns on $t(product.nameShort)'s OAuth server and MCP gateway, which the agent needs."
                         )}
                   </p>
                 </div>
@@ -381,18 +409,24 @@ function AdminCopilotAgentPage() {
                   </Prerequisite>
                   <Prerequisite ok={prerequisites.publicHttps}>
                     {prerequisites.publicHttps
-                      ? t('admin.copilotAgent.prereqHttps', "iHub's public address uses HTTPS")
+                      ? t(
+                          'admin.copilotAgent.prereqHttps',
+                          "$t(product.nameShort)'s public address uses HTTPS"
+                        )
                       : t(
                           'admin.copilotAgent.prereqHttpsOff',
-                          "iHub's public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)"
+                          "$t(product.nameShort)'s public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)"
                         )}
                   </Prerequisite>
                   <Prerequisite ok={prerequisites.appsExposed}>
                     {prerequisites.appsExposed
-                      ? t('admin.copilotAgent.prereqApps', 'The gateway offers iHub apps as tools')
+                      ? t(
+                          'admin.copilotAgent.prereqApps',
+                          'The gateway offers $t(product.nameShort) apps as tools'
+                        )
                       : t(
                           'admin.copilotAgent.prereqAppsOff',
-                          'The gateway does not offer iHub apps — turn on "Apps" under the gateway\'s exposed capabilities'
+                          'The gateway does not offer $t(product.nameShort) apps — turn on "Apps" under the gateway\'s exposed capabilities'
                         )}
                   </Prerequisite>
                 </ul>
@@ -511,14 +545,6 @@ function AdminCopilotAgentPage() {
                         className={`${INPUT} font-mono`}
                         maxLength={limits.referenceId || 512}
                       />
-                      <button
-                        type="button"
-                        onClick={handleSaveReferenceId}
-                        disabled={saving || referenceId.trim() === savedReferenceId}
-                        className={SECONDARY_BUTTON}
-                      >
-                        {t('admin.copilotAgent.save', 'Save')}
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -529,22 +555,13 @@ function AdminCopilotAgentPage() {
                     {t('admin.copilotAgent.step2Title', '2. Describe the agent')}
                   </h2>
                   <div className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="copilot-name"
-                        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-                      >
-                        {t('admin.copilotAgent.name', 'Name')}
-                      </label>
-                      <input
-                        id="copilot-name"
-                        type="text"
-                        value={name}
-                        onChange={e => setName(e.target.value)}
-                        maxLength={limits.name || 30}
-                        className={INPUT}
-                      />
-                    </div>
+                    <LocalizedWithDefaultField
+                      localized={false}
+                      label={t('admin.copilotAgent.name', 'Name')}
+                      value={name}
+                      onChange={setName}
+                      maxLength={limits.name || 30}
+                    />
                     <div>
                       <label
                         htmlFor="copilot-description"
@@ -571,7 +588,7 @@ function AdminCopilotAgentPage() {
                       <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                         {t(
                           'admin.copilotAgent.instructionsHint',
-                          "What Copilot is told about iHub. Leave empty to use iHub's default instructions, shown as the placeholder."
+                          "What Copilot is told about $t(product.nameShort). Leave empty to use $t(product.nameShort)'s default instructions, shown as the placeholder."
                         )}
                       </p>
                       <textarea
@@ -632,28 +649,13 @@ function AdminCopilotAgentPage() {
                         type="button"
                         disabled={starters.length >= (limits.starters || 12)}
                         onClick={() =>
-                          setStarters(prev => [
-                            ...prev,
-                            { _id: crypto.randomUUID(), title: '', text: '' }
-                          ])
+                          setStarters(prev => [...prev, { _id: uuidv4(), title: '', text: '' }])
                         }
                         className={`${SECONDARY_BUTTON} mt-2`}
                       >
                         {t('admin.copilotAgent.addStarter', 'Add starter')}
                       </button>
                     </div>
-                  </div>
-                  <div className="mt-6 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleSave}
-                      disabled={saving}
-                      className={PRIMARY_BUTTON}
-                    >
-                      {saving
-                        ? t('admin.copilotAgent.saving', 'Saving…')
-                        : t('admin.copilotAgent.save', 'Save')}
-                    </button>
                   </div>
                 </div>
 
@@ -680,7 +682,7 @@ function AdminCopilotAgentPage() {
                     <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">
                       {t(
                         'admin.copilotAgent.needsHttps',
-                        'Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of iHub first.'
+                        'Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of $t(product.nameShort) first.'
                       )}
                     </p>
                   )}
@@ -701,6 +703,13 @@ function AdminCopilotAgentPage() {
         )}
       </div>
 
+      <AdminSaveBar
+        dirty={ready && !loading && (isDirty || Boolean(saveError))}
+        saving={saving}
+        onSave={() => void handleSave()}
+        onDiscard={handleDiscard}
+        message={saveError}
+      />
       <ConfirmDialog
         isOpen={!!confirmDialog}
         title={confirmDialog?.title ?? ''}
@@ -709,6 +718,7 @@ function AdminCopilotAgentPage() {
         onConfirm={() => confirmDialog?.onConfirm()}
         onDeny={() => setConfirmDialog(null)}
       />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

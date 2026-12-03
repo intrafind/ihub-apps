@@ -10,7 +10,7 @@ adminPage: /admin
 The iHub Apps admin UI is the primary interface for managing your platform. This guide covers navigation, all major sections, and productivity features like keyboard shortcuts and the command palette.
 
 > [!TIP]
-> You do not need to edit JSON files directly to configure iHub Apps. Everything described in this guide can be done through the admin UI at `/admin`.
+> Most settings can be changed in the admin UI at `/admin`. Some can only be set in the configuration files; this guide says so where it applies, and [Platform configuration](platform.md) lists them.
 
 ## Accessing the Admin UI
 
@@ -29,13 +29,15 @@ The admin UI uses a **collapsible left-rail sidebar** with these sections. Click
 | **AI Workspace** | Apps, Models (tabs **Models** and **Providers**), Prompts, Skills, Projects, Workflows, Agents (Agent Factory), Marketplace |
 | **Access & Identity** | Users, Groups, Authentication, OAuth |
 | **Integrations** | Integrations (tabs **Installed**, **Catalog**, **Requests** and **Inbound**, plus **Add manually** for the integration builder: iFinder, iAssistant, web search, people directories, storage providers, MCP servers, remote A2A agents, catalog integrations; Outlook add-in, browser extension, Microsoft 365 Copilot, Nextcloud embed, MCP gateway), MCP gateway, Credentials |
-| **Customization** | UI Customization, Localization, Pages, Short Links |
+| **Customization** | UI Customization, Disclaimer, Localization, Pages, Document templates, Short Links |
 | **Observability** | Usage Reports, Feedback, Logging, Telemetry, System Resources, Chat History, Scheduled Tasks, Audit Log |
-| **Platform** | Features, Voice Input, Security, Backup & Restore, Updates, Advanced |
+| **Platform** | Features, Voice Input, Security, EU AI Act, Backup & Restore, Updates, Advanced |
 
 Pages for features that are switched off (for example Marketplace, Workflows, Agents or Scheduled Tasks, see [Features](#features)) are not listed.
 
-**Collapsing the sidebar:** Click the chevron at the bottom of the sidebar to collapse it to icon-only mode. Hover over any icon to see its label. The collapse state is remembered across sessions.
+**Collapsing the sidebar:** Click the double chevron next to the logo at the top of the sidebar to collapse it to icon-only mode. Hover over any icon to see its label. The collapse state is remembered across sessions.
+
+**Theme:** The admin has no theme switch of its own. It follows the light/dark choice made with the theme switch in the end-user sidebar, and opens in that theme straight away, including the "Checking authentication…" screen.
 
 **Mobile:** On small screens the sidebar is hidden by default. Tap the hamburger menu (☰) in the top bar to open the sidebar as a drawer.
 
@@ -63,7 +65,6 @@ Press `g` followed by a letter within 300ms:
 
 | Shortcut | Action |
 |----------|--------|
-| `n` | Create new item (on any list page) |
 | `?` | Show the full shortcut cheatsheet |
 | `Cmd+K` / `Ctrl+K` | Open the command palette |
 | `Cmd+S` / `Ctrl+S` | Save the app you are editing and stay in the editor |
@@ -81,7 +82,7 @@ Press `Cmd+K` (Mac) or `Ctrl+K` (Windows/Linux) from anywhere in the admin UI to
 The palette lets you:
 - **Navigate** to any admin page by name
 - **Search entities** — type an app name, model ID, user, prompt, or project to jump directly to its edit page
-- **Run actions** — "New App", "Run Backup", "Check for Updates", "View Audit Log"
+- **Run actions** — "New app", "Run Backup", "Check for Updates", "View Audit Log"
 - **See recent pages** — the last 5 pages you visited appear at the top
 
 Results update as you type. Press `Enter` to navigate to the highlighted result, `Esc` to close.
@@ -99,7 +100,7 @@ The dashboard (`/admin`) gives a real-time snapshot of your platform.
 **Stat cards:**
 - **Apps** — total configured apps
 - **Users** — registered users (with active sessions in the last 30 days shown as subtitle)
-- **Conversations** — total chat sessions recorded
+- **Model calls** — model calls in the last 30 days
 - **Version** — current iHub Apps version; shows an update badge if a newer version is available
 
 **Platform status panel:** Shows enabled/total counts for providers, models and projects, the installed integrations (with a notice when newer definitions are available), plus active authentication methods, OAuth server status, and the free space on the fullest disk iHub writes to.
@@ -108,7 +109,14 @@ The dashboard (`/admin`) gives a real-time snapshot of your platform.
 
 **Quick actions:** One-click shortcuts to the most common admin tasks.
 
-**Setup checklist:** Shown on fresh installations to guide initial configuration. Disappears once the checklist steps are complete.
+**Getting started checklist:** Lists the first setup steps with links to their pages. A step is ticked only when the server confirms it:
+
+- **Admin account ready** — the `admin` account no longer signs in with its shipped password (or local sign-in is off). While it still does, the step says so and links to **Users**.
+- **Configure an LLM provider** — at least one enabled model has an API key the server can use, or needs none (a local server).
+- **Create your first app** — listed only when there are no apps at all.
+- **Connect identity provider (optional)** — an enabled OIDC or LDAP provider people can sign in with, or proxy sign-in, is set up. Optional steps do not keep the checklist on screen.
+
+The checklist is shown while a required step is open, however many apps there are. **Hide** removes it in this browser. If the list of apps could not be loaded, the dashboard says so and offers **Retry** instead; it never takes a failed request for a fresh installation.
 
 **First-run onboarding:** While the setup wizard has not been completed, a card says whether it is shown to users or hidden for everyone, shows the demo-account status and links to **Platform → Advanced → First-run onboarding**, where the wizard can be switched off (`setup.disabled`). The card disappears once onboarding is completed. See [Getting Started](GETTING_STARTED.md).
 
@@ -120,10 +128,13 @@ The dashboard (`/admin`) gives a real-time snapshot of your platform.
 
 ![What's New: the release tree and the contents of a release](assets/screenshots/admin-whats-new.png)
 
+The page is laid out like [Documentation](#documentation): a header with the breadcrumb and the documentation search, the release list on the left (behind **Releases** on small screens), the release in the same reading column and typography as a documentation page, **Newer release** / **Older release** at the bottom, and **In this release** on the right on wide screens. Each release has its own address (`/admin/changelog?version=5.6.4`), so Back, a bookmark or a reload return to it.
+
 - **Release list** (left): a tree — `5.x` holds `5.5.x` holds the releases — because an installation that has been running a while has more releases than a flat list can show. Only the groups worth opening start open: the one holding the release on screen and the one holding the installed release. Every other group stays shut behind a header that carries how many releases it holds and how many of them are new, so an upgrade spanning two series does not unfold into the long list the tree replaces. A series longer than ten releases lists the newest ten and offers the rest behind **Show N older**. The release you are running is marked **Installed**. Builds from the main branch additionally list **Unreleased** — changes that are not part of a tagged release yet.
 - **New since the upgrade**: iHub records which version it was running before the one it runs now, so every release an upgrade spanned is marked **New** — jump from 5.4.3 to 5.5.1 and all six releases in between are flagged, not just the one installed. A banner above the list names the jump. A fresh installation has nothing to compare against and shows no banner and no badges. The record lives in `contents/data/installed-version.json` and is written once per start.
-- **In this release**: a table of contents linking to every entry, grouped into **Breaking changes**, **New & improved** and **Fixes** — in that order, so what needs action comes first. Each section ends with a link back to the contents.
-- **Entries** are full Markdown: nested and numbered lists, quoted error messages, tables, links and code blocks (with copy and download buttons).
+- **Highlights**: a large release opens with a short summary above everything else — the most important changes in plain words, each linked to its entry. It is not counted as a feature.
+- **In this release**: a table of contents linking to every entry, grouped into **Breaking changes**, **New & improved** and **Fixes** — in that order, so what needs action comes first. On wide screens it is the column on the right and marks the entry you are reading; on smaller screens it sits above the first entry.
+- **Entries** are full Markdown, rendered like the documentation: nested and numbered lists, quoted error messages, callouts, framed tables, links and highlighted code blocks with a copy button.
 
 The content comes from `docs/releases/` in the repository and ships with every build; see [Release Process](release-process.md) for how entries get from `next/` to a numbered release.
 
@@ -148,54 +159,173 @@ The old documentation site at `/docs` redirects here. The documentation is also 
 
 ## Managing Apps
 
-Apps are the AI-powered tools your users interact with. Each app has its own system prompt, model preference, variables, and permissions.
+Apps are the assistants your users open. Each app has its own instructions, input fields, model
+preference and group access. For a first walk through the pages below, see
+[Build your first app](app-quickstart.md).
 
-![Apps administration list with categories, status, order and model](assets/screenshots/admin-apps.png)
+![The app list with category, status, position and model](assets/screenshots/admin-apps.png)
 
-**To create an app:** Go to **AI Workspace → Apps** and click **Create App**. You can start from a blank form, use a template, upload a JSON file, or install one from the [Marketplace](#marketplace).
+Apps are managed by administrators and by content admins (see [Managing Groups](#managing-groups)).
+Other users cannot create apps.
 
-**To edit an app:** Click the app name in the list, or use `Cmd+K` to search for it directly.
+### The app list
 
-**Key fields:**
-- **ID** — unique identifier, used in URLs. Cannot be changed after creation.
-- **Name / Description** — localized; enter values for each language you support.
-- **System prompt** — the instruction given to the AI model before the user's message.
-- **Preferred model** — override the platform default for this app; optionally restrict the selectable models or hide the model selector. Token limits come from the model (context window and output limit), not from the app.
-- **Variables** — user-facing input fields (text, date, select, etc.), shown beside the chat or as a start form (see below).
-- **Tools, projects, skills, workflows** — what the app may use beyond the model. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)).
-- **Upload, transcription, web search, image generation** — per-app features users switch on in the chat input's **+** menu.
-- **Permissions** — which groups can access this app. The **Group access** card on the edit page shows the groups that already have access as chips, with a search box to grant more; every change saves immediately; see [Managing Groups](#managing-groups).
+**AI Workspace → Apps** lists every app with its status, **Published** or **Not published**
+(`enabled` in the app's JSON). A published app is visible to the users whose groups may use it. An
+app that is not published appears in no list of the chat, also not for administrators; it is
+opened in the editor.
 
-**Start chats with a form:** In the **Variables** section, tick **Start chats with a form** to open every new chat with a form of the app's variables, a message field and — when uploads are on — a drop zone. **Send button label** sets the button text per language (default: **Start**). Sending the form fills the prompt template once and sends it as the first message; the conversation then continues without the template. See [App Configuration](apps.md).
+- **New app** opens the page described under [Creating an app](#creating-an-app).
+- **Upload a config file** creates an app from a JSON file. The app keeps the `enabled` value of
+  the file. A file without that value creates a published app.
+- **Publish all** and **Unpublish all** change every app that is not yet in that state. An app
+  that is not published may be unfinished or may have been switched off on purpose, so the
+  confirmation lists every app that changes, by name, and only those apps are changed. While a
+  search, a status filter or a category narrows the list, the buttons read **Publish shown** and
+  **Unpublish shown** and cover the rows shown.
+- **Reorder** changes the position of the apps by drag and drop.
+- Row actions: open the app, edit, publish or unpublish (the eye icon), delete, and under **⋮**
+  **Duplicate** and **Download Config**. The open icon is greyed out for an app that is not
+  published; such an app is tried in the editor's test chat.
 
-![App editor: the Variables section with "Start chats with a form"](assets/screenshots/admin-app-editor-start-form.png)
+Apps can also be installed from the [Marketplace](#marketplace), which is a page for
+administrators.
 
-**Enabling/disabling:** Use the toggle in the app list or the Enabled field on the edit page.
+### Creating an app
 
-**Saving:** **Save** (or `Cmd+S` / `Ctrl+S`) stores the app and keeps you in the editor, so you can
-keep tweaking it. **Save & Exit** stores it and returns to the app list. Saving a new app with
-**Save** moves the editor to the app's own address (`/admin/apps/<id>`); from then on History,
-Download, Open app and Test are available.
+**New app** opens a page with two steps (`/admin/apps/new`). The same page opens from the command
+palette, from the last step of the setup wizard and from **Duplicate**.
 
-**Opening an app:** **Open app** in the editor header, or the open icon in the app list, opens the
-app's chat page in a new tab. Disabled apps are not served to the chat, so for them the button is
-greyed out until the app is enabled (in the editor: enabled and saved).
+![New app, step 1: the description box, the templates and "Start empty"](assets/screenshots/admin-app-new-start.png)
+
+**Step 1, Start,** offers the following ways to begin:
+
+- **Describe the app.** Write two or three sentences under **What should your app do?** and click
+  **Prepare draft**. The AI model named beside the button prepares a draft: the one chosen under
+  **Platform → Features → Model for drafts** if you may use it, otherwise the standard chat model
+  among the models you may use. The box is missing
+  when no AI model is available to you (a notice says so) or when the feature
+  **App Drafts with AI** is switched off.
+- **Templates.** Short starting points, such as **Text Summarizer** or **Email Composer**.
+  The last card, **Copy an existing app**, lists the published apps to copy one.
+- **Start empty.**
+- **Other ways to start:** **Create a link app** (a link to a website, or a website shown inside
+  iHub) and, for administrators with the Marketplace switched on, **More apps in the
+  Marketplace**.
+
+**Step 2, Essentials,** is one form for every start: **Name**, **Short description**
+(`description`) and **Instructions** (`system`), plus icon and color. **More details** holds the
+**App ID** and the **Category**. The ID follows the name until you edit it, and it cannot be
+changed after the app is created. A link app asks for a **Website address** instead of
+instructions.
+
+![New app, step 2: the draft with its input fields and the unticked suggestions](assets/screenshots/admin-app-new-essentials.png)
+
+**Create and test** creates the app as **Not published** and opens the editor with the test chat.
+The app is written in one language, the language of your user interface; translations are added
+in the editor. Unfinished entries survive a reload of the page in the same browser tab.
+
+**What the AI draft can and cannot set.** A draft sets the name, the short description, the
+instructions, icon, color and category, input fields with the message template, the hint in the
+message box and up to four conversation starters. It never switches on web search or a connected
+system: both appear as unticked suggestions under **The app could also use**, and only ticked
+suggestions are stored. It never sets the model, uploads, tools, skills, workflows, projects or
+group access, and the app is never published by the draft. The server builds the app from the
+model's answer and refuses an answer it cannot use.
+
+A person can prepare 30 drafts per hour; failed drafts count. Each draft is a model call that
+counts against that person's [usage limit](usage-limits.md). Every draft request is written to
+the [audit log](#audit-log) with the model and the token usage, without the description text.
+
+### Editing an app
+
+Click an app in the list, or use `Cmd+K` to search for it. The header shows the app's name, its
+ID, the status, and the buttons **Publish** (while the app is not published), **Test** and
+**More** (⋮): **Open app**, **History**, **Download**, **Duplicate** and, for a published app,
+**Unpublish**. The App ID is shown but cannot be edited.
+
+![The editor with the next steps, the groups and the test chat](assets/screenshots/admin-app-editor-test.png)
+
+The settings are sorted into groups. **Basics** and **Instructions and inputs** are open; the
+others are collapsed and show a one-line summary of their settings, with the marker **changed**
+when they differ from the defaults. A group opens when you click it, when one of its fields has
+an error, or with **Expand all**. The index on the left jumps to a group; on a narrow window it is
+the **Jump to section** list: choose a group and press **Go**.
+
+| Group | Settings (JSON name) |
+| --- | --- |
+| **Basics** | Name, short description (`description`), icon, color, category. **More details**: app type (`type`) and **Position in the app list** (`order`). |
+| **Instructions and inputs** | **Instructions** (`system`), **Hint in the message box** (`messagePlaceholder`), **Message template** (`prompt`), **Input fields** (`variables`), **Conversation starters** (`starterPrompts`). |
+| **Model** | **AI model** (`preferredModel`; empty means the standard model), **Allowed models**, **Answer format** (`preferredOutputFormat`). Token limits come from the model, not from the app. |
+| **Knowledge and tools** | Web search, **Connected systems** (`integrations`), tools, workflows, skills and projects. The **Projects** card links admin projects and has the switches **Use projects in this app** and **Allow personal projects** (see [Projects](projects.md#switching-projects-off-for-an-app)). |
+| **Chat features** | Upload, Magic Prompt, export, document template, compare mode, feedback, AI notice, usage guide, and **Chat behavior**: **Auto-start conversation** and **Ephemeral chat**. |
+| **Input and voice** | Single-line or multi-line input and the microphone. |
+| **What users can change** | The settings users may change in the chat (`settings`). |
+| **Who can use this app** | The **Group access** card: the groups that may use the app, as chips, with a search box to grant more. Every change here saves immediately; see [Managing Groups](#managing-groups). |
+
+**Texts in one language.** A text that exists in one language shows one input without a language
+code. **Add a translation** adds a second language; the language list shows names such as
+"German (de)". Emptying an optional text that has one language removes it.
+
+**Input fields.** Each field has a **Field name** (what users see) and a **Placeholder**. The
+placeholder of a new field follows the field name until you edit it or use it in a text. A field
+whose placeholder appears in neither the instructions nor the message template shows
+**This field is not used yet. The AI does not receive what users enter.** with the button
+**Add to message template**, which adds a line such as `Tone: {{tone}}` to the message template.
+
+**Start chats with a form:** In **Input fields**, tick **Start chats with a form** to open every
+new chat with a form of the app's input fields, a message field and — when uploads are on — a
+drop zone. **Send button label** sets the button text (default: **Start**). Sending the form
+fills the message template once and sends it as the first message; the conversation then
+continues without the template. See [App Configuration](apps.md).
+
+![App editor: the end of the Input fields section with "Start chats with a form"](assets/screenshots/admin-app-editor-start-form.png)
+
+**Saving:** **Save Changes** in the bar at the bottom (or `Cmd+S` / `Ctrl+S`) stores the app and
+keeps you in the editor. With errors the bar reads, for example, "2 fields need your attention";
+**Show** opens the group of the first one. **Discard** returns to the saved state. The **Form** /
+**JSON** switch above the form edits the same app as JSON; the line beside it and **Reset** refer
+to the saved state.
+
+**Publishing:** **Publish** opens a confirmation that says who will see the app, for example
+"Everyone who signs in can use this app." or "Members of these groups can use it: Sales."
+A content admin sees only the groups they manage, and the dialog says so. Unsaved changes are
+saved first; if that save fails, nothing is published. **More → Unpublish** hides the app from
+users again. It changes only the status and does not save the form, so it also works while a
+field has an error. Saving a published app changes it for users at once, and the save bar says
+so.
+
+**Opening an app:** **More → Open app** opens the app's chat page in a new tab. For an app that
+is not published this works for the people who may test it (see below).
 
 **Testing an app:** **Test** in the editor header opens the app's chat next to the editor (full
-screen on small screens), so you can check the start screen, send messages and see how the prompt,
-model, tools and projects behave without leaving the editor. It is the same chat users get, not a
-separate preview.
+screen on small screens), so you can check the start screen, send messages and see how the
+instructions, model, tools and projects behave without leaving the editor. It is the same chat
+users get, not a separate preview.
 
 - The test runs the **saved** version of the app. While you have unsaved changes the panel says so;
   every save restarts the test with the new version.
-- Each start is a new chat that begins from the app's own defaults (model, settings, variables), as
-  a new user would see it. What you last chose on the app's own page is neither used nor changed.
-  **Restart** (the circular arrow) starts over without saving.
+- Each start is a new chat that begins from the app's own defaults (model, settings, input
+  fields), as a new user would see it. What you last chose on the app's own page is neither used
+  nor changed. **Restart** (the circular arrow) starts over without saving.
 - Test chats are ordinary chats of your own account, stored and counted like any other chat you
-  have with the app.
-- Changes are live for users as soon as you save, so test risky changes on a cloned app.
+  have with the app, including against your usage limit.
+- Changes to a published app are live for users as soon as you save, so test risky changes on a
+  copy (**Duplicate** in the app list).
 - The test is available for chat apps. For iframe and redirect apps, use **Open app**.
 - Canvas and "open in app" links from the test open in a new tab, so the editor stays where it is.
+
+**Testing an app that is not published:** Administrators and content admins can open and test an
+app before it is published, provided one of their groups may use it. Everyone else gets the same
+answer as for an app that does not exist.
+
+- If the panel says **Your groups cannot use this app yet**, none of your groups may use the
+  app. **Who can use this app** opens the group where you grant access. The panel shows the same
+  message when a feature or a connected system the app requires is switched off.
+- Only the chat runs the app. Scheduled tasks, workflows, the inference API, MCP and A2A treat it as not existing until it is published.
+- A few parts of the chat behave differently than after publishing: read-aloud uses the voices
+  of the model, not those set for the app; an export uses the default export settings; an
+  `@workflow` mention is refused; and the view of an MCP App tool does not open.
 
 **Change history:** Every edit page has a **History** button. Click it to see a before/after diff of every saved change, including who made the change and when.
 
@@ -211,7 +341,7 @@ Models define which AI providers and specific model versions are available on yo
 
 ![Model management list](assets/screenshots/admin-models.png)
 
-**To add a model:** Go to **AI Workspace → Models** and click **Add New Model**, upload a JSON file, install one from the [Marketplace](#marketplace), or use **Import from URL**.
+**To add a model:** Go to **AI Workspace → Models** and click **Import models** or **Add New Model**, upload a JSON file, or install one from the [Marketplace](#marketplace). For a first model, follow [Set up models in the admin UI](models.md#set-up-models-in-the-admin-ui).
 
 **Key fields:**
 - **Model type** — **Chat** (the default), **Transcription** (speech-to-text for recordings and uploads) or **Text-to-Speech** (read aloud). Only chat models appear in the chat's model selector.
@@ -219,13 +349,15 @@ Models define which AI providers and specific model versions are available on yo
 - **Model ID** — the provider's model identifier (e.g. `gpt-5`, `claude-sonnet-5`, `gemini-flash-latest`).
 - **Context window / max output tokens** — the limits apps and chats work with.
 - **Capabilities** — tools, vision, thinking/reasoning, native web search, prompt caching, image generation.
-- **Hints** — a hint, info, warning or alert shown to users who pick the model (see [Model Hints](models.md#model-hints)).
+- **User Hint** — a hint, info, warning or alert shown to users who pick the model (see [Model Hints](models.md#model-hints)).
 
-**Import from URL** reads an endpoint's model list — OpenAI, vLLM, LM Studio, LLM Hub and other OpenAI-compatible servers, Mistral, Anthropic or Google — and creates the models you pick. It asks which provider the models belong to and can create a new provider with its API key on the spot. See [Models → Importing Models from an Endpoint](models.md#importing-models-from-an-endpoint).
+**Import models** reads an endpoint's model list — OpenAI, vLLM, LM Studio, LLM Hub and other OpenAI-compatible servers, Mistral, Anthropic or Google — and creates the models you pick. It asks which provider the models belong to and can create a new provider with its API key on the spot. See [Models → Importing Models from an Endpoint](models.md#importing-models-from-an-endpoint).
 
 ![Import models from URL with the OpenRouter provider and its API key field](assets/screenshots/admin-models-import.png)
 
 **Testing a model:** Use the **Test** button on the model list page to verify connectivity and authentication.
+
+**Cloning a model:** **Clone** in a model's row opens a new model with its settings and the ID `<id>-copy` already filled in, or `<id>-copy-2`, `<id>-copy-3`, … when that ID is taken. Change it before saving if you like. What the form says when something is missing is described in [Errors in a form](#errors-in-a-form).
 
 ---
 
@@ -235,11 +367,11 @@ Models define which AI providers and specific model versions are available on yo
 
 **Timeouts for all providers** (a summary line above the list; **Edit** opens it) sets the two transport ceilings for every model: the **connect timeout** (longest wait for the provider's response headers, 30 s) and the **stream idle timeout** (longest silence between two chunks of a running stream, 60 s). Raise the idle timeout for thinking models that reason silently for a while. A change applies to the next request, no restart. Open a provider to give all of its models their own values (empty = use the installation value); a model's own value in **Models → Edit** still wins. `0` turns a ceiling off. See [Stream deadlines](llm-client.md#tuning-the-ceilings).
 
-The web search engines (Brave, Staan, Qwant) are not providers: each is an integration of its own under **Integrations → Web search**, installed only when wanted. Brave and Staan reference their API key as a **secret** credential from **Integrations → Credentials** (the environment variables `BRAVE_SEARCH_API_KEY` / `STAAN_API_KEY` apply when no credential is referenced); the groups decide who may use an engine, and its **Test** runs one live search. Apps with web search on search natively on Google, OpenAI and Anthropic models without any engine. See [Web Tools](web-tools.md#api-key-setup).
+The web search engines (Brave, Staan, SearXNG) are not providers: each is an integration of its own under **Integrations → Web search**, installed only when wanted. Brave and Staan reference their API key as a **secret** credential from **Integrations → Credentials** (the environment variables `BRAVE_SEARCH_API_KEY` / `STAAN_API_KEY` apply when no credential is referenced); the groups decide who may use an engine, and its **Test** runs one live search. Apps with web search on search natively on Google, OpenAI and Anthropic models without any engine. See [Web Tools](web-tools.md#api-key-setup).
 
 ![Provider credentials with status and linked models](assets/screenshots/admin-providers.png)
 
-**Add provider** adds an **LLM provider** for an endpoint of your own — for example a gateway such as T-Systems LLM Hub, or a self-hosted vLLM server. It has a name, an ID, the **API type** the endpoint speaks (OpenAI-compatible, vLLM, Mistral, …), an optional base URL and its API key. Its page lists the linked models, adds a model with the provider already chosen and imports more; a provider that models still use cannot be deleted. In the list, each provider's **Models** count opens the Models tab filtered to that provider, and **Import models** opens the import for it. Entries of other categories left over from before web search and storage became integrations stay under a collapsed **Other credentials** group. See [Models → Custom LLM Providers](models.md#custom-llm-providers).
+**Add provider** adds an **LLM provider** for an endpoint of your own — for example a gateway such as T-Systems LLM Hub, or a self-hosted vLLM server. It has a name, an ID, the **API type** the endpoint speaks (OpenAI-compatible, vLLM, Mistral, …), an optional base URL and its API key. The base URL is where the provider's models are listed from when you import them; chat requests go to each model's own API URL. Its page lists the linked models, adds a model with the provider already chosen and imports more; a provider that models still use cannot be deleted. In the list, each provider's **Models** count opens the Models tab filtered to that provider, and **Import models** opens the import for it. Entries of other categories left over from before web search and storage became integrations stay under a collapsed **Other credentials** group. See [Models → Custom LLM Providers](models.md#custom-llm-providers).
 
 ![Create a new LLM provider](assets/screenshots/admin-provider-new.png)
 
@@ -247,11 +379,27 @@ The web search engines (Brave, Staan, Qwant) are not providers: each is an integ
 
 ## Managing Prompts
 
-Prompts are reusable system prompt templates that can be referenced by apps or used standalone.
+Prompts are ready-made texts that users pick from the prompt library and insert into the chat
+input, for example "Summarize this text". A prompt can ask for values, such as a language, before
+it is inserted. It does not change an app's instructions. See [Prompt Library](prompts.md).
 
-Go to **AI Workspace → Prompts**. Prompts and Global Variables are organized as tabs.
+Go to **AI Workspace → Prompts**. The page has the following tabs:
+
+- **Prompts**: the global prompts that administrators and content admins curate. **Create New
+  Prompt** adds one.
+- **User prompts**: prompts that users wrote and shared with a group or with everyone.
+- **Variables**: the global prompt variables.
+
+The tabs **Prompts** and **User prompts** appear while the feature **Prompts Library** is on.
+
+Who sees a global prompt is decided by the groups, like for apps: each prompt editor has a
+**Group access** card. See [Who can use apps, models and prompts](access-control.md).
 
 **Global Variables** are key-value pairs injected into any system prompt that references `{{variableName}}`. They allow you to maintain shared values (company name, product names, URLs) in one place.
+
+**Cloning a prompt:** **Clone** in a prompt's row opens a new prompt with its texts and the ID `<id>-copy` filled in (`<id>-copy-2`, … when taken). **Clone** of a workflow saves the copy at once under the same kind of ID.
+
+The drafts of **New app** always follow iHub's own instructions; no prompt in the library changes them.
 
 ---
 
@@ -262,8 +410,6 @@ Go to **Access & Identity → Users** to view, edit, and manage user accounts.
 **Filtering:** Use the search box and filter dropdowns (auth method, group, status, last active) to find users. Filters are saved in the URL and persist across navigation.
 
 **Editing a user:** Click the user's name to open their profile. You can change their groups, disable their account, and view their authentication methods and last active date.
-
-**Bulk operations:** Select multiple users with the checkboxes to perform bulk actions (enable, disable, change group).
 
 **Deleting a user:** Deleting a user ends their access immediately, whichever way they signed in, and then removes what they owned in the background:
 
@@ -277,7 +423,9 @@ Deleting cannot be undone. To stop someone from signing in while keeping what th
 
 ## Managing Groups
 
-Groups control what users can access. Go to **Access & Identity → Groups**.
+Groups control what users can access. Go to **Access & Identity → Groups**. For step-by-step
+tasks, such as limiting an app to one department, see
+[Who can use apps, models and prompts](access-control.md).
 
 **Group inheritance:** Groups can inherit permissions from parent groups. Pick the parents in the **Group Inheritance** card of the group form (**Inherits From**); inheritance is optional and a group can have several parents. A group cannot inherit itself, and a parent that does not exist or a circular chain is refused with an error when you save. For example, the built-in `users` group inherits from `authenticated`, which inherits from `anonymous`. A user's effective permissions are the union of their group's permissions and all inherited parent groups.
 
@@ -290,7 +438,7 @@ Groups control what users can access. Go to **Access & Identity → Groups**.
 
 **Group access from the content side:** Every app, prompt, skill and workflow edit page has a **Group access** card showing the same permission lists per group, as a search-and-add list rather than a long list of every group: groups that already have access appear as chips, and a search box finds the rest by name — the same pattern used to add apps, models or prompts to a group elsewhere in the admin area. Picking a group in the search results adds the item to that group's list in `groups.json`; removing its chip takes it off. Each change is saved immediately and recorded in the change history and audit log like an edit of the group itself. A group that holds a wildcard (`"*"`) for the type is shown as a locked chip, because a single item cannot be withdrawn from a wildcard — replace the wildcard with an explicit list in the group editor instead.
 
-**Content admins:** Members of a group with `contentAdmin: true` (the shipped `content-admins` group) can use the **Group access** card too, but only for the groups they belong to and for the groups that inherit from those. A content admin who is in `sales` can grant or withdraw content for `sales` and for every group with `sales` in its `inherits` chain, and sees no other groups. The `authenticated` and `anonymous` groups every user carries implicitly do not count as membership, so a content admin cannot publish to all users unless an administrator has explicitly made them a member of such a group. Everything else about a group — name, inheritance, models, external mappings, admin flags — stays with full administrators.
+**Content admins:** Members of a group with the permission **Content Admin (Apps, Prompts, Projects)** (`contentAdmin: true`, as the shipped `content-admins` group has it) manage apps, prompts and projects in the admin area. They can use the **Group access** card too, but only for the groups they belong to and for the groups that inherit from those. A content admin who is in `sales` can grant or withdraw content for `sales` and for every group with `sales` in its `inherits` chain, and sees no other groups. The `authenticated` and `anonymous` groups every user carries implicitly do not count as membership, so a content admin cannot publish to all users unless an administrator has explicitly made them a member of such a group. Everything else about a group — name, inheritance, models, external mappings, admin flags — stays with full administrators.
 
 ---
 
@@ -322,7 +470,21 @@ See [Marketplace](marketplace.md) for statuses, updates, private registries and 
 
 ## Features
 
-**Platform → Features** switches platform features on and off — among them the preview features Agent Skills, Workflows and Integrations, plus Marketplace, Chat History (keeping chats in a history; every chat is stored either way), Scheduled Tasks, Prompt Library, Usage Tracking, Tools, Projects, User Projects (preview), Compare Mode, Chat Sharing, Short Links, Feedback and Export. The corresponding admin pages and user features appear or disappear with them.
+**Platform → Features** switches platform features on and off — among them the preview features Agent Skills, Workflows and Integrations, plus Marketplace, App Drafts with AI (the description box of **New app**; see [Creating an app](#creating-an-app)), Chat History (keeping chats in a history; every chat is stored either way), Scheduled Tasks, Prompt Library, Usage Tracking, Tools, Projects, User Projects (preview), Compare Mode, Chat Sharing, Short Links, Feedback and Export. The corresponding admin pages and user features appear or disappear with them.
+
+Below the switch **App Drafts with AI**, **Model for drafts** chooses the AI model that prepares
+app drafts, for admin apps and personal apps (`platform.appGenerator.modelId`). It lists the
+enabled chat models; **Automatic (recommended)** names the model it currently picks for an
+administrator: the standard chat model. A chosen model is used only for authors whose groups may
+use it; everyone else gets the automatic choice among the models they may use. A chosen model that
+was later disabled or deleted is marked **(not available)**, and drafts use the automatic choice
+until you pick another one. The setting is saved with **Save Changes**.
+
+The same model answers **Improve with AI** on the instructions and, with the preview switch
+**Change apps in a conversation** on, the conversation view of the app editor (see
+[Build your first app](app-quickstart.md#change-the-app-in-a-conversation-preview)). Each request is
+a model call counted against the usage limit of the person who asked; a person can send 60 such
+requests per hour, apart from the 30 drafts.
 
 ![Platform features with preview toggles](assets/screenshots/admin-features.png)
 
@@ -342,8 +504,8 @@ See [Scheduled Tasks](scheduled-tasks.md).
 
 **Platform → Voice Input** configures speech for the whole platform:
 
-- **Defaults** — the dictation service of the microphone button (Browser, Azure Speech or vLLM Realtime) and the transcription model for recordings and audio/video uploads. Apps follow the defaults unless they choose a service or model of their own.
-- **vLLM Realtime** and **Azure Speech** — endpoints and keys, each with **Test connection**.
+- **Voice input (microphone button)** — the speech recognition service (the browser, Azure Speech, or a streaming transcription model such as vLLM Realtime enabled under **Models**) and the transcription model for recordings and audio/video uploads. Apps follow the defaults unless they choose a service or model of their own.
+- **Azure Speech** — endpoint and key, with **Test connection**.
 - **Read aloud (text-to-speech)** — the play button on chat messages and its model, with a test field.
 - **Voice mode (preview)** — the spoken conversation with an app: switch, default for apps, text-to-speech model, listening style, pause length, interrupting, reasoning effort, longest session, voice style instruction and a **Try it** button. Needs the **Voice Mode** preview feature under Features. See [Voice Mode](microphone-feature.md#voice-mode-spoken-conversation).
 - **Test voice input** — microphone check, live dictation and a record-and-transcribe test, run in your own browser against the saved configuration.
@@ -362,6 +524,22 @@ See [Realtime Voice & Transcription](voice-transcription.md) and [Read Aloud](te
 **Customization → UI Customization** has six tabs: **Branding** (the product name, tagline, logo, favicon and the PWA settings), **Navigation** (header links and color, footer), **Start & apps page**, **Theme & styles**, **Error pages** and **Assets** (uploads). A dot on a tab marks unsaved changes; one Save bar at the bottom saves them all. The first-visit disclaimer has its own page, **Customization → Disclaimer**. On **Start Page** you choose what `/` opens, whether users are greeted by name, the heading and subtitle, the default app whose chat input appears on the start page, the featured apps and how many app shortcuts the start page and the sidebar show. See [UI Configuration → Start Page](ui.md#start-page-configuration).
 
 ![UI customization: start page configuration](assets/screenshots/admin-ui-start-page.png)
+
+---
+
+## Short Links
+
+**Customization → Short Links** lists every short link (`/s/<code>`): who created it, how often it was opened and when it expires. **Copy link** copies the full address and **Test link** opens it; both include the base path when iHub runs under one (`https://host/ihub/s/<code>`).
+
+To create a link, click **Add New Link**:
+
+1. **Code**: leave it empty for a random code, or type your own.
+2. **App**: the app the link opens, or **Path** for another page on this server (`/pages/faq`).
+3. **Params (JSON)**: settings passed to the app, for example `{ "prefill": "Summarize this", "send": "true" }` to prefill the chat input and send it. Keep **Include Params** ticked; untick it to keep the params on the link without adding them.
+4. **Redirect URL**: leave it empty to open the app or path above. Fill it in only for a fixed target, such as a page on an allowed external host.
+5. **Opens:** shows where the link leads before you save.
+
+Editing a link works the same way: a new app, path or params change where the link leads, unless a fixed **Redirect URL** is set. Under a base path, opening `/ihub/s/<code>` redirects to `/ihub/apps/…`. Links to other websites need their host on the SSRF allowlist, see [Platform → shortLinks](platform.md#shortlinks).
 
 ---
 
@@ -466,6 +644,19 @@ time-of-day cutoff. The default view covers today and yesterday — not a rollin
 table is not near-empty just after midnight. Widen or narrow it with the date inputs or the
 quick-filter chips.
 
+### Retention and privacy
+
+The chip next to the page title shows how long entries are kept. These settings live in
+`platform.json` under `audit`:
+
+| Key | Default | Where to change it |
+|-----|---------|--------------------|
+| `audit.retentionDays` | `365` | `platform.json` only |
+| `audit.cleanupEnabled` | `true` | `platform.json` only |
+| `audit.includeEmail` | `false` (email-shaped identifiers masked) | `platform.json` only |
+| `audit.verbosity` | `metadata` | `platform.json` only |
+| `audit.anonymizeIp` | `off` | **Observability → Logging → PII & Privacy** |
+
 ### Filtering
 
 Actor, resource, action, result and source are **checkbox lists**. Open one and you get every value that actually occurs in the selected date range, each with the number of entries behind it — so when logins dominate the log you can see `login — 794` and untick exactly that. **Select all** and **Select none** are one click each, and lists longer than ten values get a type-ahead box.
@@ -513,23 +704,127 @@ The checkbox lists write the **exclusion** form for a partial selection, so a va
 
 ## Change History
 
-Every entity edit page (apps, models, prompts, sources, providers, groups, users) has a **History** button in the page header.
+The app, model, prompt and project editors have a **History** button in the page header.
 
 Opening the history drawer shows:
 - A list of every saved change, with timestamp and the admin who made it
 - A before/after diff for each change — only the fields that changed are shown
 - Both form edits and raw JSON editor changes are recorded
+- **Rollback** restores a saved version after a confirmation
 
 The drawer keeps keyboard focus while it is open: Tab moves only between its controls, and Escape
 or the close button closes it and returns focus to the **History** button.
 
 ---
 
+## Saving Changes
+
+On an edit page, the bar at the bottom of the screen shows only while you have unsaved changes. It says **You have unsaved changes** and offers **Save Changes** (**Create** on the page of a new item) and **Discard**. **Discard** puts the page back to what is saved. When there is nothing to save, there is no bar.
+
+The bar is on the edit pages of apps, groups, users, models, prompts, agents, agent inboxes, workflows, document templates, providers, short links, OAuth clients, CIMD clients, custom pages and skills, and on **UI Customization**, **Disclaimer** and **Artifacts**. The settings pages **Authentication**, **Features**, **Feedback**, **Chat History**, **Localization**, **Telemetry**, **Voice Input**, **MCP Gateway**, **OAuth Server**, **Nextcloud Embed**, **Browser Extension**, **Copilot Agent** and **Office Integration** use it too.
+
+Pages and cards with several independent sections have one bar for the whole page, not one Save per section: **Security** (SSL, cookies, CORS, proxy, rate limits, SSRF and tool approval), **Logging** (logging, authentication debugging and privacy), the EU AI Act cards (AI notice, acknowledgement, provenance), **Scheduled Tasks**, the **Integration Builder**, the **Installation** page of an integration (its **Settings** tab, the approval defaults and the instructions for the model on **Overview**), the visual workflow editor, a new project, and the cards embedded in a list page (usage limits, LLM timeouts, project sharing, personal apps, user prompts and skills). **Save** stores every section with changes, in the order of the page, and stops at the first one that fails; the sections already stored stay stored, and a second **Save** sends only the rest. **Discard** puts every section back to what is saved. A section with a refused value (for example a number out of range) is not blocked by a greyed-out button: **Save** says what is wrong in the bar.
+
+- An item made from a template or a copy can be created at once; the bar is there as the page opens.
+- A refused save (for example a missing field or a taken ID) keeps your changes and the bar, and says what is wrong.
+- On a settings page, a refused save is also named in the bar itself, so you see it without scrolling to the top.
+- After a refused save the bar stays even if you put the field back to its stored value: the save may have reached the server and only its answer been lost, so you can send the value again or **Discard**. An edit made while a save is running stays unsaved and keeps the bar.
+- **Localization** saves the default language with the bar; the translation overrides below it keep their own **Save**, **Cancel** and **Reset** for each text.
+- **Save** and the Enter key run the same checks as before; a page with invalid JSON in its JSON mode does not save it.
+
 ## Unsaved Changes
 
-If you navigate away from an edit page with unsaved changes, a confirmation dialog will appear asking if you want to leave or stay. This prevents accidental data loss.
+When you have changed something on an admin page and not saved it, leaving the page asks first. A **Leave without saving?** dialog offers **Stay**, which keeps you on the page with your changes, and **Discard changes**, which leaves and drops them. It appears when you:
 
-The warning also appears if you try to close or refresh the browser tab while a form is dirty.
+- click a sidebar entry, a breadcrumb or any other link to another page,
+- use a page's own Back button (for example in the visual workflow editor),
+- use the browser's Back or Forward button.
+
+Closing or reloading the browser tab shows the browser's own warning instead.
+
+Some things never ask:
+
+- Switching a tab or a filter that stays on the same page, such as the tabs of **UI Customization**.
+- A page that is still loading, or whose settings could not be loaded: there is nothing of yours to lose.
+- Saving and then leaving.
+
+On pages with several sections, such as **Security**, every section with unsaved changes is marked with **Unsaved changes** next to its heading and a dot in the section list, and one dialog covers them all. On an integration's page and on **Usage Reports**, edits on the **Settings** and **Limits & quotas** tabs are kept when you switch to another tab of the same page and come back; leaving the page asks first. The same holds for the settings of **Personal apps** (**Apps**), **User prompts** (**Prompts**) and **User skills** (**Skills**): the tab stays open in the background, and the bar at the bottom still shows the unsaved changes and can save them from the other tab. The settings cards on **Providers** (LLM timeouts) and **Projects** (sharing) ask before you leave the page too.
+
+A few places do not ask: forms in dialogs (such as installing an integration or editing a credential, which keep their own **Save**), and the **Variables** tab on **Prompts**, which asks when you leave the page but not when you switch tabs.
+
+### When someone else saved first
+
+**Authentication**, **MCP gateway**, **UI Customization**, **Localization** and the global prompt
+variables on **Prompts** remember which version of the settings they loaded. Each page checks its
+save against its own loaded version only; another page or card that reads the same settings later
+does not change it. If another administrator, another browser tab or a script saved the same
+settings after you opened the page, your save is refused and a dialog says **This changed since
+you opened it**. Nothing was saved, and your edits are still on the page:
+
+- **Close** (also Escape or a click outside the dialog) only closes it. Your edits stay, nothing
+  is overwritten, and your next save is refused again with the same dialog. Use it to copy your
+  edits somewhere before you reload, or to check **History** first.
+- **Reload and discard my changes** loads the current settings; make your changes again and save.
+- **Keep my changes and overwrite on next save** closes the dialog and keeps your edits. Your next
+  save goes through and replaces the newer version, including what the other person changed in
+  the settings this page saves. Check **History** first if you are not sure what that was. Only
+  this button overwrites; the dialog never chooses it for you.
+
+Other settings pages (Telemetry, Voice Input, Feedback, Logging, the AI notice and
+acknowledgement cards, OAuth) read the current settings right before they save, so they are not
+protected this way: a change someone else made to the same settings while your page was open is
+replaced by your save. Settings stored elsewhere are kept.
+
+A few settings save only their own field and are never refused: the onboarding switch on
+**Advanced**, the **Cookies** and **Tool approval** cards on **Security**, the **Provenance**
+settings on **EU AI Act**, and **Save Privacy Settings** on **Logging**, which saves only the IP
+anonymization and leaves other unsaved logging changes unsaved. Saving **UI Customization** never
+removes content pages created under **Pages** in the meantime, and creating a page while UI
+Customization is open does not make its save fail.
+
+---
+
+## Errors in a form
+
+The forms for models, prompts, groups and users open without errors, also when they are blank.
+
+- A field says what is missing or wrong once you leave it or change it, as a short instruction in the admin language ("Enter an ID.", "Enter a username.").
+- The first click on save lists every open point in one summary at the top of the form. The summary takes the focus and lists the fields in the order they appear in the form; each entry jumps to its field.
+- Screen readers announce only the summary. A field's own message is read with the field (it describes the input), so a failed save is not read out as several alerts at once.
+- An ID that another model, prompt or group already uses is reported at the ID field while you type.
+- If the server refuses a save for another reason, the message appears above the form and your edits stay.
+
+## When a page can't load
+
+If a settings page cannot load what it edits — the server is busy ("Too many requests"), restarting, or unreachable — the page keeps its title but shows **Couldn't load …** with the reason and **Nothing was changed.** instead of the form. There is no Save button until the settings have loaded, so a failed load can never save default values over your configuration.
+
+- **Retry** loads again in place; the rest of the page and your browser tab stay as they are. After "Too many requests", Retry counts down (**Retry in 12 s**) until the server accepts requests again.
+- **You can't view …** means your account has no access to that page; Retry is not offered.
+- On pages with several independent sections, such as **Security**, only the section that failed shows the message; the others stay usable.
+- On **Authentication**, the group list and the JSON schema are optional: if only they fail, the form still appears, with less help in the group picker and the JSON view.
+
+Dialogs with a form, such as **Install integration** and **Add an existing key** (EU AI Act), ask **Discard changes?** when you press Escape, the ✕ or Cancel after typing something; **Keep editing** returns to the form. A click beside such a dialog does nothing while it holds input. When one dialog opens over another, Escape closes only the top one.
+
+---
+
+## Confirmations
+
+Actions that remove something, change what every user sees or replace stored data ask first. The dialog names the item and what will happen, and its button names the action (**Delete**, **Disable All**, **Import and replace**), never just "OK". Cancel has the focus when the dialog opens, and Escape cancels. If the action fails, the error appears in the dialog, which stays open so you can try again or cancel.
+
+| Action | What the dialog tells you |
+| --- | --- |
+| Delete an app, model, prompt, provider, skill, workflow, asset or TTS voice | The type and name of the item |
+| Delete a credential | Which installed integrations use it and will stop working (tools, MCP servers and sign-in settings that reference it are not checked) |
+| Delete a marketplace registry | Its name; a registry that ships with iHub (**iHub Official Marketplace**) also asks you to type its id, because it has no "restore default" |
+| **Publish all** / **Unpublish all** on Apps (**Publish shown** / **Unpublish shown** while a search or filter narrows the list) | Every app that changes, by name. Only the listed apps are changed |
+| **Enable All** / **Disable All** on Models and Prompts | How many items change and their names. **Disable All** on Models also clears the default model; when models are enabled again, the first chat model in the list becomes the default |
+| Change the usage **Tracking mode** | What the new mode records; it applies to usage records written from then on |
+| **Run cleanup now** (Audit Log) | The cut-off date; older audit log files are deleted for good |
+| **Trigger Force Refresh** (Advanced) | Every browser clears its cached files and reloads the next time iHub is loaded in it |
+| **Rotate Secret** (OAuth client) | The client's name; the new secret then appears once in a dialog with **Copy**. If you close it without copying, it asks once more |
+| **Import Configuration** (Backup & Restore) | See [Backup & Restore](#backup--restore) |
+
+Where you have to type a value to confirm, it is shown next to the field with a **Copy** button; pasting it is fine. The value must match exactly (capital letters count).
 
 ---
 
@@ -537,9 +832,17 @@ The warning also appears if you try to close or refresh the browser tab while a 
 
 Go to **Platform → Backup & Restore** to export and import the full platform configuration.
 
-**Export:** Downloads a ZIP file containing all configuration JSON files from `contents/`. The filename includes the current timestamp.
+**Export:** Downloads a ZIP file of everything in `contents/` except `.backups`: configuration, users, chats and uploaded data. The filename includes the current timestamp.
 
-**Import:** Upload a previously exported ZIP. The current configuration is automatically backed up before the import is applied. After import, the server applies any pending configuration migrations automatically.
+> **Store the export like a key.** The ZIP is not encrypted. It contains the encryption key for stored secrets (`.encryption-key`), the JWT signing keys (`.jwt-private-key.pem`, `.jwt-secret`) and the users' password hashes (`config/users.json`). Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it and delete copies you no longer need. The page shows the same warning.
+
+**Import:**
+
+1. Select **Import Configuration** and choose a previously exported ZIP. Choosing the file uploads nothing yet.
+2. A dialog names the file and its size, says that everything in `contents/` is replaced, and that the current contents are kept as a pre-import copy in `contents/.backups`.
+3. Type the address of this server (shown in the dialog, for example `ihub.example.com`) and select **Import and replace**. Cancel or Escape leaves everything as it is.
+
+If the import fails, the dialog stays open and its error says what happened to the current configuration. After an import, the server applies any pending configuration migrations automatically. Users, passwords and keys come from the file, so you may have to sign in again.
 
 The replaced configuration is kept in `contents/.backups/<timestamp>/`; the three newest backups are kept and older ones are removed. `.backups` is never exported and never restored from an archive. Only one import runs at a time; a second one started meanwhile is refused and can be retried once the first has finished.
 
@@ -557,10 +860,14 @@ The import replaces the files *inside* `contents/` rather than the folder itself
 ## Security Settings
 
 Go to **Platform → Security** to manage:
-- **SSL certificates** — upload a custom TLS certificate and key
-- **CORS** — configure allowed origins for cross-origin API requests
-- **Cookie settings** — SameSite policy, Secure flag, and session expiry
-- **Value encryption** — encrypt a plaintext secret for use in configuration files
+- **SSL / TLS** — certificate checks you relax for listed hosts
+- **Cookies** — the Secure flag
+- **CORS** — allowed origins for cross-origin API requests
+- **Rate Limits**
+- **SSRF Allowlist**
+- **Tool approval**
+- **Outbound Proxy**
+- **Value Encryption** — encrypt a plaintext secret for use in configuration files
 
 ---
 
@@ -568,7 +875,7 @@ Go to **Platform → Security** to manage:
 
 Go to **Platform → Updates** to:
 - See the current installed version
-- Check for available updates
+- See whether a newer version is available (checked when the page opens)
 - Apply an update (binary installations only)
 - Roll back to the previous version if needed
 
@@ -585,7 +892,6 @@ Go to **Platform → Updates** to:
 | `g` `g` | Go to Groups |
 | `g` `j` | Go to Projects |
 | `g` `l` | Go to Audit Log |
-| `n` | New item on current list page |
 | `?` | Show shortcut cheatsheet |
 | `Cmd+K` / `Ctrl+K` | Open command palette |
 | `Cmd+S` / `Ctrl+S` | Save (in the app editor) |

@@ -31,16 +31,26 @@ const localizedStringSchema = z.record(
 const thinkingSchema = z
   .object({
     enabled: z.boolean(),
-    // Reasoning effort — the only way to ask for more or less reasoning.
-    // Gemini sends it as `thinkingLevel`, OpenAI/vLLM as `reasoning_effort`.
-    // There is no token-budget alternative: no provider ever took one, and the
-    // number only ever got bucketed into one of these four levels anyway.
+    // Reasoning effort. Gemini sends it as `thinkingLevel`, OpenAI and vLLM as
+    // `reasoning_effort`. Qwen's chat template ignores `reasoning_effort`; on
+    // vLLM with `tokenBudget` the level also sets `thinking_token_budget`.
     // The JSON wire format is lowercase (minimal | low | medium | high); the
     // uppercase spellings are the SDK constants, and the adapter normalizes
     // down to lowercase before sending. Schema accepts both cases so legacy /
     // hand-edited configs don't fail validation.
     level: z
-      .enum(['minimal', 'low', 'medium', 'high', 'MINIMAL', 'LOW', 'MEDIUM', 'HIGH'])
+      .enum([
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'MINIMAL',
+        'LOW',
+        'MEDIUM',
+        'HIGH',
+        'XHIGH'
+      ])
       .optional(),
     // Return the reasoning text to the user (Gemini's `includeThoughts`, vLLM's
     // `include_reasoning`). Defaults to true when thinking is enabled; set false
@@ -50,7 +60,17 @@ const thinkingSchema = z
     // chat-template knobs that toggle reasoning. Model-specific keys, e.g.
     // { "enable_thinking": false } (Qwen3) or { "thinking": true } (Granite).
     // When omitted, the vLLM adapter defaults to { enable_thinking: <toggle> }.
-    chatTemplateKwargs: z.record(z.any()).optional()
+    chatTemplateKwargs: z.record(z.any()).optional(),
+    // vLLM (provider "local") only: send a reasoning token cap,
+    // `thinking_token_budget`, taken from `level` (minimal 512, low 2048,
+    // medium 8192, high 16384; none: 75% of `max_tokens`). Opt-in because vLLM
+    // answers 400 when the server has no reasoning config (a reasoning parser
+    // with start/end strings, e.g. qwen3). Other providers ignore it.
+    tokenBudget: z.boolean().optional(),
+    // vLLM only: the budget as a number, instead of the level's. Setting it
+    // turns `tokenBudget` on. Capped at 75% of `max_tokens` either way, so an
+    // answer has room.
+    budgetTokens: z.number().int().positive().optional()
   })
   .strict();
 
@@ -70,9 +90,12 @@ const samplingSchema = z
 
 // Image generation configuration schema
 // How a model's output is marked as AI generated (EU AI Act Art. 50(2)).
-// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331): the
-// detector fields say how verify reaches the detector service and must equal
-// the vLLM server's watermark settings.
+// `by: "ihub"` is iHub's own text watermark for self-hosted vLLM (#3331): iHub
+// asks vLLM to watermark, and the vLLM server holds the key (iFinder's if-vllm
+// image, or `--watermark-config`). Detection goes to the image's own
+// `/watermark/v1/detect`, which `detectorUrl` can override, or, for a model whose
+// chat goes through an iFinder Model Gateway, to that gateway; both get the
+// model's API key. iHub holds no key.
 const detectorUrlSchema = z
   .string()
   .max(500)
@@ -94,14 +117,7 @@ const markingSchema = z
     scheme: z.string().max(64).optional(),
     keyId: z.string().max(64).optional(),
     statementRef: z.string().max(500).optional(),
-    detectorUrl: detectorUrlSchema.optional(),
-    // Id of a `bearer` entry in credentials.json; the token is never inline.
-    detectorCredentialRef: z.string().max(100).optional(),
-    // Hugging Face id or path the detector loads; defaults to the model's modelId.
-    tokenizer: z.string().max(300).optional(),
-    algorithm: z.enum(['gumbel']).optional(),
-    prf: z.enum(['philox']).optional(),
-    contextWidth: z.number().int().min(1).max(16).optional()
+    detectorUrl: detectorUrlSchema.optional()
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -122,27 +138,17 @@ const markingSchema = z
       if (value.keyId !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'contentMarking: keyId is not used with by "ihub" (the key store decides)',
+          message:
+            'contentMarking: keyId is not used with by "ihub" (the vLLM server holds the key)',
           path: ['keyId']
         });
       }
-    } else {
-      for (const field of [
-        'detectorUrl',
-        'detectorCredentialRef',
-        'tokenizer',
-        'algorithm',
-        'prf',
-        'contextWidth'
-      ]) {
-        if (value[field] !== undefined) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `contentMarking: ${field} is only valid with by "ihub"`,
-            path: [field]
-          });
-        }
-      }
+    } else if (value.detectorUrl !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'contentMarking: detectorUrl is only valid with by "ihub"',
+        path: ['detectorUrl']
+      });
     }
   });
 
@@ -384,6 +390,11 @@ const baseModelConfigSchema = z
     // can opt out and the adapter ignores `sampling` instead of failing every
     // request. Defaults to true (unset) so existing model configs are unchanged.
     supportsTemperature: z.boolean().optional(),
+    // Opt-out of the feature `parallelToolCalls`: `false` makes a chat on this
+    // model run its tool calls one at a time even when the feature is on (for a
+    // model that orders its calls on purpose). Unset or `true` follows the
+    // feature. It never turns the feature on.
+    parallelToolCalls: z.boolean().optional(),
     supportsUsageTracking: z.boolean().optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).

@@ -49,6 +49,8 @@ import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
 import { downloadName, sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { servedMediaType } from '../services/artifacts/artifactPolicy.js';
+import { setUserFileContentType } from '../utils/activeContentHeaders.js';
+import { withKitLibraries } from '../services/artifacts/artifactLibraryKit.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { isChatHistoryConfigured } from '../services/chat/chatPersistence.js';
@@ -75,6 +77,7 @@ import { loadUsers } from '../utils/userManager.js';
 import { localUsersFile } from '../utils/contentsPath.js';
 import { isAdmin } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
+import { clientMessages } from '../services/loop/clientProjection.js';
 
 const COMPONENT = 'ChatShareRoutes';
 
@@ -279,12 +282,20 @@ function viewerMessages(messages, share = null) {
     share?.uploadedFilesAccess && share.uploadedFilesAccess !== 'none' ? share.fileIds || [] : []
   );
   const originalsShared = share?.uploadedFilesAccess === 'original';
+  // The share's own key per run: a message the answer read while it was written
+  // is drawn inside the answer of its run, which the viewer can only tell by it.
+  const runKeys = new Map();
+  const runKeyOf = runId => {
+    if (!runKeys.has(runId)) runKeys.set(runId, `run-${runKeys.size + 1}`);
+    return runKeys.get(runId);
+  };
   return (messages || []).map(message => {
     // A viewer renders none of these: `usage` is billing, `clientMessageId`
     // the owner's browser bookkeeping, `runId` a handle onto endpoints the
     // viewer is not authorized for anyway.
     // eslint-disable-next-line no-unused-vars
     const { usage, clientMessageId, runId, ...rest } = message;
+    if (typeof runId === 'string' && runId) rest.runKey = runKeyOf(runId);
     // An attachment chip always shows its name; whether the file behind it may
     // be opened is the owner's choice per file (`shared`).
     if (Array.isArray(rest.attachments)) {
@@ -563,7 +574,7 @@ export default function registerChatShareRoutes(app) {
     setViewerHeaders(res, share);
     res.json({
       share: viewerView(share),
-      messages: viewerMessages(snapshot.messages, share),
+      messages: clientMessages(viewerMessages(snapshot.messages, share)),
       version: snapshot.version
     });
   });
@@ -638,10 +649,11 @@ export default function registerChatShareRoutes(app) {
       throw new ServiceError('ORIGINAL_DISCARDED', 'The original file is no longer available');
     }
     const download = req.query.download === '1' || req.query.download === 'true';
-    res.setHeader('Content-Type', servedMediaType(original.mimeType));
+    // The original is what the owner uploaded, under the type they declared: an HTML or
+    // SVG file must not run in a viewer's browser when this URL is opened on its own.
+    setUserFileContentType(res, servedMediaType(original.mimeType));
     res.setHeader('Content-Length', String(original.data.length));
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (share.mode === 'public') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader(
       'Content-Disposition',
@@ -686,19 +698,27 @@ export default function registerChatShareRoutes(app) {
     // chat's scope — an image from a turn after the share, one from an
     // edited-away exchange — answers 404 exactly like an unknown id.
     if (!(share.artifactIds || []).includes(artifactId)) throw notFound('Artifact');
-    const artifact = await getArtifactRepository().get(
+    let artifact = await getArtifactRepository().get(
       getChatRepository().artifactScope(share.chatId),
       artifactId
     );
     if (!artifact) throw notFound('Artifact');
-    const body = artifact.data;
     const download = req.query.download === '1' || req.query.download === 'true';
+    // A downloaded HTML file gets its library-kit libraries inlined, so it
+    // works opened from disk. Everything else, images included, and the
+    // inline answer go out as the stored bytes.
+    if (download) {
+      artifact = { ...artifact, data: withKitLibraries(artifact.data, downloadName(artifact)) };
+    }
+    const body = artifact.data;
     res.setHeader('Content-Type', servedMediaType(artifact.mimeType));
     res.setHeader('Content-Length', String(body.length));
-    // Written once, keyed by a fresh uuid: the bytes behind this URL cannot
-    // change. `private`, because the link may be revoked and a shared cache
-    // must not keep serving what the owner took back.
-    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    // Inline: written once under a fresh uuid, so immutable; `private`, as the
+    // link may be revoked. A download depends on the library kit: not stored.
+    res.setHeader(
+      'Cache-Control',
+      download ? 'private, no-store' : 'private, max-age=31536000, immutable'
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (share.mode === 'public') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     if (download) {
@@ -758,7 +778,7 @@ export default function registerChatShareRoutes(app) {
       resourceId: shareId,
       summary: `Revoked share of chat ${share.chatId} (${share.mode})`
     });
-    res.json(ownerView(revoked));
+    res.status(204).end();
   });
 
   app.get(

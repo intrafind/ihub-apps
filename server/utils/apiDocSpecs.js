@@ -71,6 +71,7 @@ export function apiDocGlobs(routesDir, sep = path.sep) {
   return {
     normal: [
       'generalRoutes.js',
+      'artifactLibraries.js',
       'modelRoutes.js',
       'appSessionRoutes.js',
       'pageRoutes.js',
@@ -84,6 +85,8 @@ export function apiDocGlobs(routesDir, sep = path.sep) {
       'oauth.js',
       'oauthRegister.js',
       'projectRoutes.js',
+      'userAppRoutes.js',
+      'userAppPublishRoutes.js',
       'promptRoutes.js',
       'runs.js',
       'usageRoutes.js',

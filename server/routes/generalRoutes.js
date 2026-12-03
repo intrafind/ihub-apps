@@ -11,10 +11,19 @@ import { authRequired } from '../middleware/authRequired.js';
 import { buildServerPath, getRelativeRequestPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { responseEtag } from '../utils/etag.js';
-import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { getStorage, isStorageReady } from '../storage/bootstrap.js';
+import { getTelemetryHealth } from '../telemetry/exportStatus.js';
+import { getAppVersion } from '../utils/versionHelper.js';
 import { describeWebSearchAvailability } from '../services/tools/webSearchResolver.js';
 import { withoutUsageGuideContent } from '../utils/appUsageGuide.js';
+import { isUserAppId } from '../../shared/userAppContent.js';
+import {
+  USER_APP_SCOPES,
+  listUserAppsFor,
+  readUserAppFor
+} from '../services/userApps/resolveApp.js';
+import { constants as fsConstants, promises as fs } from 'node:fs';
+import { getContentsPath } from '../utils/contentsPath.js';
 
 /**
  * @swagger
@@ -85,7 +94,32 @@ import { withoutUsageGuideContent } from '../utils/appUsageGuide.js';
  *           description: Error message
  */
 
+/**
+ * What readiness needs, each `ok` or the reason it is not: the platform
+ * configuration is loaded, the storage provider is up, and the contents
+ * directory can be written (a full or read-only volume fails here instead of
+ * on the next chat save).
+ *
+ * @returns {Promise<{config: string, storage: string, contents: string}>}
+ */
+export async function readinessChecks() {
+  const checks = {
+    config: configCache.getPlatform?.() ? 'ok' : 'not_loaded',
+    storage: isStorageReady() ? 'ok' : 'not_ready',
+    contents: 'ok'
+  };
+  try {
+    await fs.access(getContentsPath(), fsConstants.W_OK);
+  } catch (error) {
+    checks.contents = error?.code === 'ENOENT' ? 'missing' : 'not_writable';
+  }
+  return checks;
+}
+
 export default function registerGeneralRoutes(app, { getLocalizedError }) {
+  // Resolved once: it reads files, and health probes arrive every few seconds.
+  const appVersion = getAppVersion();
+
   /**
    * @swagger
    * /api/apps:
@@ -101,6 +135,20 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
    *       - bearerAuth: []
    *       - cookieAuth: []
    *       - anonymousAuth: []
+   *     parameters:
+   *       - in: query
+   *         name: scope
+   *         required: false
+   *         description: |
+   *           Lists personal apps instead of the apps of the installation
+   *           (feature `userApps`). `mine`: the apps the caller owns and the
+   *           apps offered to them. `shared`: the apps shared with the caller,
+   *           newest first, at most 200. `personal`: both. The answer is then
+   *           `{ items, nextCursor: null }` and carries no `ETag`. It is empty
+   *           while the feature is off. Any other value answers 400.
+   *         schema:
+   *           type: string
+   *           enum: [mine, shared, personal]
    *     responses:
    *       200:
    *         description: List of applications successfully retrieved
@@ -182,6 +230,20 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       req.user = enhanceUserWithPermissions(null, authConfig, platformConfig);
     }
 
+    // `scope` asks for personal apps only (feature `userApps`). Without it the
+    // answer below is the one it always was, byte for byte.
+    if (req.query.scope !== undefined) {
+      const { scope } = req.query;
+      if (typeof scope !== 'string' || !USER_APP_SCOPES.includes(scope)) {
+        throw new ServiceError('VALIDATION_FAILED', 'scope must be mine, shared or personal', {
+          details: [{ path: 'scope', code: 'invalid_value', message: 'Unknown scope' }]
+        });
+      }
+      // What a caller may see changes with every share: never from a cache.
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ items: await listUserAppsFor(req.user, scope), nextCursor: null });
+    }
+
     // Use centralized method to get filtered apps with user-specific ETag
     const { data: apps, etag: userSpecificEtag } = await configCache.getAppsForUser(
       req.user,
@@ -205,6 +267,15 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
    *       Retrieves detailed information for a specific application by its ID.
    *       The user must have permission to access the requested application.
    *       Returns a 404 error if the app doesn't exist or the user lacks permission.
+   *
+   *       A personal app (feature `userApps`, an ID of the form `uap_…`) is
+   *       answered for its owner, the people it is shared with, the receiver
+   *       of an open offer and full admins, with `ownership: "user"`, `owner`,
+   *       `permissions`, `capabilities`, `approval` and an `ETag` that holds
+   *       its revision. A caller who may see the app but not use it (switched
+   *       off, sharing suspended) gets a reduced body without instructions; a
+   *       caller who may use the company app it was published as gets
+   *       `{ id, ownership, state: "retired", publishedAs }`.
    *     tags:
    *       - Applications
    *     security:
@@ -311,7 +382,7 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
     res.json({
       status: 'OK',
       timestamp: new Date().toISOString(),
-      version: process.env.npm_package_version || '1.0.0',
+      version: appVersion,
       basePathConfig: basePathInfo,
       requestPath: req.path,
       requestUrl: req.url,
@@ -327,8 +398,44 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       // `chats.persistence` reports false, which is indistinguishable from
       // the feature being switched off. The probe stays green and, once the
       // boot log has rotated, there is nothing left to query.
-      storage: { ready: isStorageReady(), provider: getStorage()?.name ?? null }
+      storage: { ready: isStorageReady(), provider: getStorage()?.name ?? null },
+      // Whether telemetry is on and exporting, so "dashboards are flat" can be
+      // told apart from "telemetry is off" or "the collector is unreachable".
+      // The probe is public: state per signal only, no endpoint, header,
+      // failure reason or counts (those are on the admin system view).
+      telemetry: getTelemetryHealth()
     });
+  });
+
+  /**
+   * @swagger
+   * /ready:
+   *   get:
+   *     summary: Readiness probe
+   *     description: >-
+   *       200 when this server process can serve requests: the platform
+   *       configuration is loaded and the storage is up and writable. 503
+   *       (problem+json, `details.checks`) otherwise. `/api/health` is the
+   *       liveness probe and always answers 200 while the process runs.
+   *     tags: [General]
+   *     responses:
+   *       200:
+   *         description: Ready
+   *       503:
+   *         description: Not ready
+   */
+  app.get(buildServerPath('/api/ready'), async (req, res) => {
+    const checks = await readinessChecks();
+    const failing = Object.entries(checks)
+      .filter(([, result]) => result !== 'ok')
+      .map(([name]) => name);
+    res.set('Cache-Control', 'no-store');
+    if (failing.length > 0) {
+      throw new ServiceError('SERVICE_UNAVAILABLE', `Not ready: ${failing.join(', ')}`, {
+        details: { checks }
+      });
+    }
+    res.json({ status: 'ready', checks });
   });
 
   // No appAccessRequired here: it answers 403, while this route gives one
@@ -339,13 +446,35 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
     const defaultLang = platform?.defaultLanguage || 'en';
     const language = req.headers['accept-language']?.split(',')[0] || defaultLang;
 
-    // Try to get apps from cache first
-    const { data: apps } = configCache.getApps();
-
-    if (!apps) {
+    if (!configCache.getApps()?.data) {
       throw new ServiceError('INTERNAL_ERROR', 'Failed to load apps configuration');
     }
-    const appData = findByIdCaseInsensitive(apps, appId);
+    // A personal app: its owner and its shares decide, not the group
+    // permission `apps`. Unknown, forbidden and "the feature is off" are one
+    // 404. A config app that happens to have such an ID goes on below.
+    if (isUserAppId(appId)) {
+      const personal = await readUserAppFor(appId, req.user, { req });
+      if (!personal) {
+        const errorMessage = await getLocalizedError('appNotFound', {}, language);
+        throw new ServiceError('NOT_FOUND', errorMessage);
+      }
+      if (!personal.configApp) {
+        if (personal.etag) res.setHeader('ETag', personal.etag);
+        res.setHeader('Cache-Control', 'no-store');
+        // Whether web search can work, per model, as for every app the chat opens.
+        const availability =
+          personal.kind === 'full'
+            ? await describeWebSearchAvailability(personal.body, req.user)
+            : null;
+        return res.json(
+          availability ? { ...personal.body, websearchAvailability: availability } : personal.body
+        );
+      }
+    }
+    // A content admin also gets an app that is not published yet, to try it
+    // (`getAppForRequest`); for everyone else it does not exist. The group
+    // permission below applies to both.
+    const appData = configCache.getAppForRequest(appId, req.user);
     if (!appData) {
       const errorMessage = await getLocalizedError('appNotFound', {}, language);
       throw new ServiceError('NOT_FOUND', errorMessage);

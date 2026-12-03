@@ -70,6 +70,7 @@ import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
 import { raceAbort, abortError } from './abortRace.js';
 import { ledgerMessages } from './ledgerMessages.js';
+import { ledgerErrorMessage } from './llmFailureCause.js';
 import { guardMessagesForModel, resolveGuardrailRule } from '../provenance/guardrail.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
@@ -90,48 +91,43 @@ const PASSTHROUGH_FIELDS = [
   'requestMessageId'
 ];
 
-const TIMEOUT_REASON = Symbol('llm-timeout');
-const CONNECT_TIMEOUT_REASON = Symbol('llm-connect-timeout');
+// The deadlines abort with a `TimeoutError`, so httpFetch records a request
+// they cut short as a dependency timeout, not as the caller stopping.
+const TIMEOUT_REASON = new DOMException('LLM whole-call deadline expired', 'TimeoutError');
+const CONNECT_TIMEOUT_REASON = new DOMException('LLM connect deadline expired', 'TimeoutError');
 const STREAM_IDLE_REASON = Symbol('llm-stream-idle');
 
 /**
- * Ceiling for the connect/headers phase of one provider attempt.
+ * Ceiling for establishing the connection of one provider attempt: DNS, TCP
+ * and, for HTTPS, the TLS handshake (or the proxy handing over its tunnel).
+ * Nothing after that: once the socket is connected, the wait for the response
+ * headers and the streamed body belong to the whole-call deadline.
  *
  * The whole-call deadline (REQUEST_TIMEOUT, 5 minutes by default) is sized for
  * long generations, so on its own it also governs a host that never answers at
  * all. A VPN-only endpoint reached with the VPN down has its SYNs blackholed
  * rather than refused, so the call sat for the full five minutes; each hung
  * chat stream held one of the browser's ~6 connections per origin, and once
- * they were gone every other model looked broken too. Bounding only the phase
- * before the first byte separates "cannot reach the provider" from "the
- * provider is generating slowly".
+ * they were gone every other model looked broken too. Bounding the connection
+ * separates "cannot reach the provider" from "the provider is slow".
  *
- * Two conditions make that inference sound, both learned the hard way:
+ * This ceiling used to run until the response headers arrived, and that does
+ * not separate the two. Google withholds the headers of a streamed request
+ * until its first chunk is ready, so time-to-first-byte there is the time the
+ * model spends reading the prompt and thinking before its first thought
+ * summary: over a minute for Gemini with a large prompt, and every image
+ * model's whole render. Each such model needed its own raised
+ * `connectTimeoutMs`, and the error blamed a reachable endpoint. The real
+ * transport now reports the moment the socket is connected
+ * (`ctx.onConnected`, see `httpFetch`'s `onConnect`), and the timer stops
+ * there. A transport that does not report it (an embedder's own) is bounded up
+ * to its response headers, as before.
  *
- *   - The request must be STREAMED, so the headers are flushed as soon as the
- *     provider accepts it. A non-streamed response arrives in one piece and its
- *     headers are withheld until the whole answer has been generated — Google's
- *     `:generateContent`, and every other buffered completion endpoint — which
- *     makes time-to-first-byte indistinguishable from generation time; timing it
- *     capped generation at ten seconds and blamed the endpoint. Every provider
- *     call the server makes therefore streams, and a consumer that wants one
- *     object gets this stream collected (`collect`) rather than a buffered
- *     request upstream. `stream: false` remains available to embedders, and a
- *     ceiling that fires on such a call says so in its message.
- *   - The time measured must be time on the network. Every attempt goes through
- *     the per-model throttle queue (platform `requestConcurrency` defaults to
- *     5), and a request still queued behind five others has not been sent yet,
- *     let alone ignored. `_connect` arms the ceiling inside its throttle slot
- *     for that reason.
- *
- * Ten seconds was the first value, and it was too tight for two real cases: a
- * gateway that authenticates before forwarding, and an image model. Google's
- * image models (`gemini-3-pro-image` and the Nano Banana family) do not flush
- * their SSE headers when they accept the request — nothing arrives until the
- * first image parts are ready — so time-to-first-byte is generation time there
- * however the request is sent, and a 4K render at `thinkingLevel: high` blew
- * through ten seconds every time. The default is therefore 30 s, and those
- * models carry `connectTimeoutMs: 60000` in their own config.
+ * The time measured must be time on the network. Every attempt goes through
+ * the per-model throttle queue (platform `requestConcurrency` defaults to 25),
+ * and a request still queued behind others has not been sent yet, let alone
+ * ignored. `_connect` arms the ceiling inside its throttle slot for that
+ * reason.
  *
  * Operators can override the default per deployment (platform.json `llm` or
  * LLM_CONNECT_TIMEOUT_MS) and per model (`connectTimeoutMs`).
@@ -513,11 +509,30 @@ export function toLLMError(err, ctx = {}) {
 
 // ── The client ──────────────────────────────────────────────────────────────
 
+/** Failed calls this client wrote to a run's ledger: error → run id. */
+const ledgeredErrors = new WeakMap();
+
+/**
+ * Whether this error is a model call's failure the client already wrote to
+ * the given run's ledger, so a caller that catches it does not write it twice.
+ *
+ * @param {unknown} err
+ * @param {string|null} runId
+ * @returns {boolean}
+ */
+export function isErrorLedgered(err, runId) {
+  return (
+    Boolean(runId) && err !== null && typeof err === 'object' && ledgeredErrors.get(err) === runId
+  );
+}
+
 export class LLMClient {
   /**
    * @param {Object} [opts]
-   * @param {(request, ctx:{signal, model}) => Promise<Response>} [opts.transport] - defaults to
-   *   `httpFetch`; called inside the model's throttle slot (see `_connect`)
+   * @param {(request, ctx:{signal, model, onConnected}) => Promise<Response>} [opts.transport] -
+   *   defaults to `httpFetch`; called inside the model's throttle slot (see `_connect`). It
+   *   should call `ctx.onConnected()` once its socket is connected, which stops the connect
+   *   ceiling; one that does not is bounded up to its response headers instead.
    * @param {Function} [opts.createRequest] - defaults to the adapter registry's createCompletionRequest
    * @param {ApiKeyVerifier} [opts.apiKeyVerifier]
    * @param {ErrorHandler} [opts.errorHandler]
@@ -525,13 +540,16 @@ export class LLMClient {
    * @param {import('./RunLog.js').RunLog} [opts.runLog]
    * @param {(ms:number)=>Promise<void>} [opts.sleep] - retry sleep (tests stub it)
    * @param {(includeDisabled?:boolean)=>{data:Array}} [opts.getModels] - model catalog seam
-   * @param {number} [opts.connectTimeoutMs] - connect/headers ceiling per streamed attempt;
+   * @param {number} [opts.connectTimeoutMs] - connection ceiling per attempt (DNS + TCP + TLS);
    *   <=0 disables. Overrides platform.json `llm.connectTimeoutMs` and
    *   LLM_CONNECT_TIMEOUT_MS, and is itself overridden by a model's own `connectTimeoutMs`.
    * @param {number} [opts.streamIdleTimeoutMs] - ceiling for the gap between two chunks of a
    *   stream that has already produced one; <=0 disables. Same precedence as above.
+   * @param {() => (import('../../telemetry/GenAIInstrumentation.js').GenAIInstrumentation|null)}
+   *   [opts.getInstrumentation] - the call telemetry seam; defaults to the process-wide one
    */
   constructor(opts = {}) {
+    this.getInstrumentation = opts.getInstrumentation || getGenAIInstrumentation;
     this.transport = opts.transport || defaultTransport;
     this.createRequest = opts.createRequest || createCompletionRequest;
     this.apiKeyVerifier = opts.apiKeyVerifier || new ApiKeyVerifier();
@@ -933,7 +951,14 @@ export class LLMClient {
       await dumpRequest(request, model, 'request').catch(() => {});
     }
 
-    const span = this._beginSpan({ model, messages, request, telemetry, effectiveStream });
+    const callTelemetry = this._beginCallTelemetry({
+      model,
+      messages,
+      request,
+      telemetry,
+      effectiveStream,
+      startedAt
+    });
 
     logger.debug('Executing LLM request', {
       component: COMPONENT,
@@ -955,9 +980,15 @@ export class LLMClient {
             abortErr.name = 'AbortError';
             throw abortErr;
           }
-          let res = await this._connect(request, callSignal, model, effectiveStream);
+          // The LLM span is active around the request, so the HTTP client
+          // span (auto-instrumentation) becomes its child.
+          let res = await inCallContext(callTelemetry, () =>
+            this._connect(request, callSignal, model)
+          );
           if (isFailedResponse(res) && (await this._reviseAfterError(res, request, model))) {
-            res = await this._connect(request, callSignal, model, effectiveStream);
+            res = await inCallContext(callTelemetry, () =>
+              this._connect(request, callSignal, model)
+            );
           }
           if (isFailedResponse(res)) {
             throw await this._httpError(res, model, language, request);
@@ -969,6 +1000,7 @@ export class LLMClient {
           maxRetries: Number.isFinite(retries) ? retries : this.maxRetries,
           sleep: this.sleep,
           onRetry: ({ attempt, err, delayMs }) => {
+            callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {
               component: COMPONENT,
               requestId,
@@ -1002,7 +1034,7 @@ export class LLMClient {
           errorCode: err.code
         });
       }
-      this._recordError({ runId, step, err, span, startedAt });
+      this._recordError({ runId, step, err, callTelemetry });
       recordUsage({ err, requestId });
       throw err;
     }
@@ -1076,6 +1108,8 @@ export class LLMClient {
                   );
                 }
                 if (!firstChunkAt) firstChunkAt = Date.now();
+                // Streamed calls only: time to the first output chunk (metric and span).
+                callTelemetry?.firstChunk();
                 accumulator.push(chunk);
                 yield chunk;
                 if (chunk.complete) break;
@@ -1150,6 +1184,7 @@ export class LLMClient {
             modelId: model.id,
             continuation: continuations
           });
+          callTelemetry?.continued(continuations);
           client._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
             step,
             requestId,
@@ -1171,17 +1206,24 @@ export class LLMClient {
             callSignal,
             () => abortError('Aborted while the continuation request was built')
           );
-          const res = await client._connect(currentRequest, callSignal, model, effectiveStream);
+          const res = await inCallContext(callTelemetry, () =>
+            client._connect(currentRequest, callSignal, model)
+          );
           if (!res || res.ok === false || (typeof res.status === 'number' && res.status >= 400)) {
             throw await client._httpError(res, model, language, currentRequest);
           }
           currentResponse = res;
         }
-        if (priorUsage) accumulator.usage = addUsage(priorUsage, accumulator.usage);
       } catch (rawErr) {
         failure = toLLMError(rawErr, errCtx());
         throw failure;
       } finally {
+        // Requests before a `pause_turn` reported their own usage: it counts
+        // however the call ends, a failed or stopped continuation included.
+        if (priorUsage) {
+          accumulator.usage = addUsage(priorUsage, accumulator.usage);
+          priorUsage = null;
+        }
         if (timer) clearTimeout(timer);
         clearStreamIdle();
         try {
@@ -1193,7 +1235,13 @@ export class LLMClient {
         await accumulator.settleMedia();
         const toolCalls = accumulator.toolCalls.length;
         if (failure) {
-          client._recordError({ runId, step, err: failure, span, startedAt });
+          client._recordError({
+            runId,
+            step,
+            err: failure,
+            callTelemetry,
+            usage: telemetryUsage(accumulator.usage)
+          });
           // A call that failed or was stopped after the answer started still
           // used tokens: the provider's count when it sent one, an estimate
           // otherwise (most providers report usage only in the last chunk, so
@@ -1206,12 +1254,31 @@ export class LLMClient {
             toolCalls
           });
         } else {
-          client._endSpan(span, { model, accumulator, startedAt });
+          const stopped = !accumulator.complete && callSignal?.aborted === true;
+          // The deadline ran out while the consumer held a chunk, so no read
+          // threw: a timeout all the same, not the user's stop. The reason
+          // that aborted the signal first decides: a user stop stays a stop
+          // even when a timer fires after it.
+          const deadlineWon =
+            callSignal?.reason === TIMEOUT_REASON || callSignal?.reason === STREAM_IDLE_REASON;
+          const expired =
+            stopped && deadlineWon
+              ? toLLMError(callSignal.reason, {
+                  ...errCtx(),
+                  timedOut: callSignal.reason === TIMEOUT_REASON,
+                  streamIdleTimedOut: callSignal.reason === STREAM_IDLE_REASON
+                })
+              : null;
+          if (expired) {
+            callTelemetry?.fail(expired, { usage: telemetryUsage(accumulator.usage) });
+          } else {
+            client._endCallTelemetry(callTelemetry, { model, accumulator, aborted: stopped });
+          }
           // A consumer that stopped reading before the end (a stop button
           // that broke out of the loop) ended the call early.
           recordUsage({
+            ...(expired ? { err: expired } : { aborted: stopped }),
             usage: accumulator.usage || estimateCallUsage(messages, accumulator),
-            aborted: !accumulator.complete && callSignal?.aborted === true,
             requestId,
             toolCalls
           });
@@ -1219,7 +1286,11 @@ export class LLMClient {
       }
     };
 
-    return new LLMStream({ meta, iterate, accumulator });
+    const llmStream = new LLMStream({ meta, iterate, accumulator });
+    // A stream nobody iterates never reaches the `finally` above, and its span
+    // would stay open forever. When it is collected, end the span as abandoned.
+    if (callTelemetry) abandonedStreams.register(llmStream, callTelemetry, callTelemetry);
+    return llmStream;
   }
 
   /**
@@ -1361,7 +1432,7 @@ export class LLMClient {
 
   /** Build an LLMError for a non-2xx provider response (with diagnostics). */
   /**
-   * The connect/headers ceiling that applies to one attempt, or 0 for none.
+   * The connection ceiling that applies to one attempt, or 0 for none.
    * @param {object} model - resolved model config
    * @returns {number} milliseconds; 0 disables the ceiling
    */
@@ -1391,84 +1462,77 @@ export class LLMClient {
 
   /**
    * One transport attempt: the per-model throttle slot on the outside, the
-   * connect/headers ceiling on the inside.
+   * connect ceiling on the inside.
    *
    * The order matters. Every attempt queues behind the model's own
-   * `concurrency` (or the platform's `requestConcurrency`, 5 by default), and
+   * `concurrency` (or the platform's `requestConcurrency`, 25 by default), and
    * queued time is not network time: arming the ceiling before the slot was
    * granted reported the sixth request of a batch as an unreachable endpoint
    * while the first five were still generating. So the timer starts once the
    * request is actually about to be sent, and the queue wait is left to the
    * whole-call deadline.
    *
-   * Inside the slot, the transport promise settles when the response headers
-   * arrive, so timing it bounds exactly DNS + TCP + TLS + time-to-first-byte
-   * and leaves the streamed body to the whole-call deadline. On expiry the
-   * attempt's own signal is aborted so the socket is not left dangling, and
-   * the failure is reported as a timeout with providerCode CONNECT_TIMEOUT,
-   * which the retry budget does not retry: a host that ignored the SYN for the
-   * whole ceiling will not answer the next attempt either.
+   * Inside the slot the timer runs until the transport reports a connected
+   * socket (`ctx.onConnected`), so it bounds DNS + TCP + TLS and leaves the
+   * wait for headers and the streamed body to the whole-call deadline. (It
+   * also stops when the response headers arrive, which is the bound for a
+   * transport that never reports the connection.) On expiry the attempt's own
+   * signal is aborted so the socket is not left dangling, and the failure is
+   * reported as a timeout with providerCode CONNECT_TIMEOUT, which the retry
+   * budget does not retry: a host that ignored the SYN for the whole ceiling
+   * will not answer the next attempt either.
    *
    * @param {{url: string}} request - built provider request
    * @param {AbortSignal|undefined} callSignal - whole-call signal
    * @param {object} model - resolved model config
-   * @param {boolean} [stream=true] - whether this attempt asked for a streamed response;
-   *   only shapes the failure message, since a buffered response cannot separate
-   *   reach from generation (see DEFAULT_CONNECT_TIMEOUT_MS)
    * @returns {Promise<Response>}
    */
-  async _connect(request, callSignal, model, stream = true) {
+  async _connect(request, callSignal, model) {
     const ms = this._connectTimeoutMsFor(model);
     return throttledRun(model.id, () => {
       if (!Number.isFinite(ms) || ms <= 0) {
         return this.transport(request, { signal: callSignal, model });
       }
-      return this._connectWithin(ms, request, callSignal, model, stream);
+      return this._connectWithin(ms, request, callSignal, model);
     });
   }
 
   /** `_connect`'s timed inner half; runs inside the throttle slot. */
-  async _connectWithin(ms, request, callSignal, model, stream = true) {
+  async _connectWithin(ms, request, callSignal, model) {
     const attempt = new AbortController();
     const signal = callSignal ? AbortSignal.any([callSignal, attempt.signal]) : attempt.signal;
 
     let timer = null;
     let expired = false;
+    const onConnected = () => {
+      if (timer && !expired) clearTimeout(timer);
+      timer = null;
+    };
     try {
       return await new Promise((resolve, reject) => {
         timer = setTimeout(() => {
           expired = true;
           attempt.abort(CONNECT_TIMEOUT_REASON);
         }, ms);
-        this.transport(request, { signal, model }).then(resolve, reject);
+        this.transport(request, { signal, model, onConnected }).then(resolve, reject);
       });
     } catch (err) {
       if (expired && !callSignal?.aborted) {
         // The endpoint goes to the log, not to the message: the message
         // travels to API clients (the inference API puts it in its error
         // envelope) and an internal provider URL is not theirs to see.
-        logger.warn('Provider did not send response headers within the connect ceiling', {
+        logger.warn('Provider connection not established within the connect ceiling', {
           component: COMPONENT,
           provider: model.provider,
           modelId: model.id,
           connectTimeoutMs: ms,
-          stream,
           url: redactUrlSecrets(request.url)
         });
         throw new LLMError(
-          `Provider ${model.provider} sent no response headers within ${ms} ms — ` +
-            `endpoint unreachable. ` +
-            (stream === false
-              ? // A buffered request cannot distinguish the two, so say so
-                // rather than assert an endpoint problem: this call asked the
-                // provider for the whole answer at once, and those headers
-                // arrive only once it has been generated.
-                `This request did not stream, so the provider withholds its headers until the ` +
-                `whole answer is ready — a slow generation looks the same as an unreachable ` +
-                `host here. Stream the request, or raise llm.connectTimeoutMs in ` +
-                `platform.json / connectTimeoutMs on model ${model.id} or its provider.`
-              : `Raise llm.connectTimeoutMs in platform.json, or connectTimeoutMs on model ` +
-                `${model.id} or its provider, if this endpoint is reachable but slow to answer.`),
+          `Could not connect to provider ${model.provider} within ${ms} ms — ` +
+            `endpoint unreachable. Raise llm.connectTimeoutMs in platform.json, or ` +
+            `connectTimeoutMs on model ${model.id} or its provider, if this endpoint is ` +
+            `reachable but slow to accept connections.`,
           {
             code: LLM_ERROR_CODES.TIMEOUT,
             providerCode: 'CONNECT_TIMEOUT',
@@ -1706,48 +1770,71 @@ export class LLMClient {
     });
   }
 
-  _recordError({ runId, step, err, span, startedAt }) {
+  /**
+   * Write a failed model call to the run's ledger and end its span. The
+   * ledger keeps a safe sentence ({@link ledgerErrorMessage}), never the raw
+   * failure text, because the ledger is replayed to the run's owner
+   * (`GET /api/runs/:runId/events`); the raw text goes to the server log.
+   * `usage` is what the provider reported before the failure, for the token
+   * metrics.
+   * @private
+   */
+  _recordError({ runId, step, err, callTelemetry, usage = null }) {
+    if (runId && err && typeof err === 'object') ledgeredErrors.set(err, runId);
+    if (runId && err?.code !== LLM_ERROR_CODES.ABORTED) {
+      logger.warn('Model call failed', {
+        component: COMPONENT,
+        runId,
+        step,
+        modelId: err?.modelId,
+        errorCode: err?.code,
+        providerCode: err?.providerCode ?? null,
+        status: err?.status ?? null,
+        error: err?.message,
+        details: typeof err?.details === 'string' ? err.details.slice(0, 2000) : undefined
+      });
+    }
     this._ledger(runId, RUN_LOG_EVENTS.ERROR, {
       step,
       code: err.code,
-      message: err.message,
+      message: ledgerErrorMessage(err),
       providerCode: err.providerCode ?? null,
       status: err.status ?? null,
       recoverable: err.retryable === true || err.code === LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED
     });
-    if (span) {
-      try {
-        const instrumentation = getGenAIInstrumentation();
-        if (instrumentation) instrumentation.endSpan(span, err, (Date.now() - startedAt) / 1000);
-      } catch {
-        /* telemetry must never break a call */
-      }
-    }
+    // A stop is not a failure: the call telemetry records it as aborted.
+    callTelemetry?.fail(err, { usage });
   }
 
-  _beginSpan({ model, messages, request, telemetry, effectiveStream }) {
-    let instrumentation;
+  /**
+   * Start the telemetry of one model call: the GenAI span (when spans are on)
+   * and the GenAI metrics (whenever metrics are on). Null when telemetry is not
+   * initialised.
+   * @private
+   */
+  _beginCallTelemetry({ model, messages, request, telemetry, effectiveStream, startedAt }) {
     try {
-      instrumentation = getGenAIInstrumentation();
-    } catch {
-      return null;
-    }
-    if (!instrumentation || !instrumentation.isEnabled()) return null;
-    try {
-      const span = instrumentation.createLLMSpan(
-        resolveOperation(model.provider),
+      const instrumentation = this.getInstrumentation();
+      if (!instrumentation) return null;
+      let runMeta = null;
+      try {
+        runMeta = telemetry.runId ? this.runLog?.getRunMeta?.(telemetry.runId) || null : null;
+      } catch {
+        runMeta = null;
+      }
+      const call = instrumentation.startCall({
+        operation: resolveOperation(model.provider),
+        surface: resolveSurface(telemetry, runMeta),
         model,
-        resolveProviderName(model.provider),
-        {
-          appId: telemetry.appId,
-          userId: telemetry.userId,
-          chatId: telemetry.chatId || telemetry.runId,
-          runId: telemetry.runId,
-          messageCount: messages.length,
-          isFollowUp: messages.length > 2
-        }
-      );
-      instrumentation.recordRequest(span, model, messages, {
+        provider: resolveProviderName(model.provider),
+        appId: telemetry.appId,
+        userId: telemetry.userId,
+        conversationId: telemetry.chatId || telemetry.runId,
+        messageCount: messages.length,
+        isFollowUp: messages.length > 2,
+        startedAt
+      });
+      call.recordRequest(messages, {
         temperature:
           request.body?.temperature ??
           request.body?.generationConfig?.temperature ??
@@ -1763,35 +1850,31 @@ export class LLMClient {
         topK: request.body?.top_k ?? request.body?.generationConfig?.topK,
         stream: effectiveStream
       });
-      return span;
+      return call;
     } catch {
       return null;
     }
   }
 
-  _endSpan(span, { model, accumulator, startedAt }) {
-    if (!span) return;
+  /**
+   * End a call's telemetry after it completed.
+   * @private
+   */
+  _endCallTelemetry(callTelemetry, { model, accumulator, aborted = false }) {
+    if (!callTelemetry) return;
     try {
-      const instrumentation = getGenAIInstrumentation();
-      if (!instrumentation) return;
-      const usage = accumulator.usage
-        ? {
-            inputTokens: accumulator.usage.promptTokens,
-            outputTokens: accumulator.usage.completionTokens,
-            cacheReadTokens: accumulator.usage.cacheReadTokens,
-            cacheWriteTokens: accumulator.usage.cacheWriteTokens,
-            reasoningTokens: accumulator.usage.reasoningTokens
-          }
-        : undefined;
-      instrumentation.recordResponse(
-        span,
-        {
-          finishReasons: accumulator.finishReason ? [accumulator.finishReason] : undefined,
-          model: model.modelId
-        },
-        usage
-      );
-      instrumentation.endSpan(span, null, (Date.now() - startedAt) / 1000);
+      const usage = telemetryUsage(accumulator.usage) ?? undefined;
+      callTelemetry.succeed({
+        // A user stop after the answer started: tokens count, the call is not
+        // an error and its duration says nothing about latency.
+        aborted,
+        usage,
+        finishReasons: accumulator.finishReason ? [accumulator.finishReason] : undefined,
+        responseModel: model.modelId,
+        // Captured only when an admin turned completion capture on.
+        outputText: accumulator.content,
+        toolCalls: accumulator.toolCalls
+      });
     } catch {
       /* telemetry must never break a call */
     }
@@ -1799,6 +1882,37 @@ export class LLMClient {
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * A call's usage (`promptTokens`, `completionTokens`, …) in the field names
+ * of the call telemetry (`inputTokens`, `outputTokens`, …).
+ * @param {Object|null} usage
+ * @returns {Object|null}
+ */
+function telemetryUsage(usage) {
+  if (!usage) return null;
+  return {
+    inputTokens: usage.promptTokens,
+    outputTokens: usage.completionTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+    reasoningTokens: usage.reasoningTokens
+  };
+}
+
+/**
+ * Run `fn` with a call's LLM span active, or just run it without telemetry.
+ * @template T
+ * @param {import('../../telemetry/GenAIInstrumentation.js').LLMCallTelemetry|null} callTelemetry
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function inCallContext(callTelemetry, fn) {
+  return callTelemetry ? callTelemetry.span.run(fn) : fn();
+}
+
+/** Ends the span of a stream that was dropped without being iterated (see execute()). */
+const abandonedStreams = new FinalizationRegistry(callTelemetry => callTelemetry.abandon());
 
 /** The quota service, loaded on first use (it reads config this module must not import early). */
 let quotaModule = null;
@@ -1844,14 +1958,17 @@ function estimateCallUsage(messages, accumulator) {
 /**
  * The real transport: proxy/SSL-aware fetch, nothing else. Per-model
  * throttling deliberately lives one level up, in `_connect`, so that queue
- * time stays outside the connect/headers ceiling.
+ * time stays outside the connect ceiling; `onConnected` stops that ceiling
+ * once the socket is connected.
  */
-function defaultTransport(request, { signal }) {
+function defaultTransport(request, { signal, onConnected }) {
   return httpFetch(request.url, {
     method: request.method || 'POST',
     headers: request.headers,
     body: request.body !== undefined ? JSON.stringify(request.body) : undefined,
-    signal
+    signal,
+    onConnect: onConnected,
+    dependency: 'llm'
   });
 }
 

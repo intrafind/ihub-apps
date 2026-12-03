@@ -6,7 +6,8 @@ import { usageLimitsSchema } from './common.js';
 
 export const userConfigSchema = z
   .object({
-    id: z.string().min(1),
+    // Assigned by the server when the user is created; a new user has none yet.
+    id: z.string().min(1).optional(),
     username: z.string().min(1),
     email: z.string().email().nullish(), // Allow null, undefined, or valid email
     fullName: z.string().nullish(),
@@ -22,20 +23,7 @@ export const userConfigSchema = z
     externalId: z.string().nullish(),
     provider: z.string().nullish(),
     // Personal token and file storage limits (services/quota).
-    usageLimits: usageLimitsSchema.optional(),
-    // AI-use acknowledgements (#3326), one entry per confirmed version.
-    aiAcknowledgements: z
-      .array(
-        z.object({
-          version: z.number().int().min(1),
-          textHash: z.string(),
-          acknowledgedAt: z.string(),
-          language: z.string().optional(),
-          // The first-party client the confirmation came from (office, extension, nextcloud).
-          client: z.string().optional()
-        })
-      )
-      .optional()
+    usageLimits: usageLimitsSchema.optional()
   })
   .passthrough();
 

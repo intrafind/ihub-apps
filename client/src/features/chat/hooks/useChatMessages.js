@@ -5,7 +5,9 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { debugLog } from '../../../utils/debugLog';
 import { generatedFilesFromArtifacts } from '../../../../../shared/generatedFiles.js';
 import { storedSourceSet } from '../../../../../shared/sources/index.js';
+import { resolveRowSources } from '../../../../../shared/run/activitySourceRefs.js';
 import { toAttachmentViews } from '../messageAttachments/attachmentViews';
+import { failureDiagnostics } from '../utils/failureCause';
 
 /**
  * The provenance fields a stored answer's `activity` restores onto the message
@@ -69,6 +71,7 @@ export function transformStoredMessage(msg) {
   // The context window as the server counted it when the answer ended.
   if (msg.context) message.context = msg.context;
   if (msg.finishReason) message.finishReason = msg.finishReason;
+  if (msg.limitReachedIn) message.limitReachedIn = msg.limitReachedIn;
   // Where the answer came from (EU AI Act Art. 50(2)): the "AI generated" details.
   if (msg.provenance && typeof msg.provenance === 'object') message.provenance = msg.provenance;
   // What the answer is based on: the kinds of source the server named. A message
@@ -107,9 +110,11 @@ export function transformStoredMessage(msg) {
   // from its stream (`shared/run/runActivity.js` builds both), so the reopened
   // answer shows how it came about the way it did while it streamed.
   if (msg.activity && typeof msg.activity === 'object') {
+    // The server sends a call's source that the answer's sources hold as `{ id }`.
+    const activity = resolveRowSources(msg.activity, msg.sources);
     for (const field of STORED_ACTIVITY_FIELDS) {
-      if (msg.activity[field] !== undefined && msg.activity[field] !== null) {
-        message[field] = msg.activity[field];
+      if (activity[field] !== undefined && activity[field] !== null) {
+        message[field] = activity[field];
       }
     }
   }
@@ -140,9 +145,111 @@ export function transformStoredMessage(msg) {
     }
     // Stored reasons are English; a known code lets the bubble translate it.
     if (typeof msg.error.code === 'string') message.errorCode = msg.error.code;
+    // A failed model call keeps the cause the server named (never the host).
+    const diagnostics = failureDiagnostics(msg.error);
+    if (diagnostics) message.failureDiagnostics = diagnostics;
   }
 
   return message;
+}
+
+/**
+ * A stored message the answer of its run read at a step: `{ role: 'user',
+ * steer: true, runId, appliedAtStep, steerId, activityKind }` (see
+ * docs/chat-persistence.md, "Messages for the running answer").
+ *
+ * @param {Object} msg - Stored message.
+ * @returns {boolean}
+ */
+function isAppliedMessage(msg) {
+  return msg?.role === 'user' && msg.steer === true && runOf(msg) !== null;
+}
+
+/**
+ * The run a stored message belongs to: its `runId`, or in a shared chat, whose
+ * viewer is never told run ids, the share's own key for it (`runKey`).
+ *
+ * @param {Object} msg - Stored message.
+ * @returns {string|null}
+ */
+function runOf(msg) {
+  if (typeof msg?.runId === 'string') return msg.runId;
+  return typeof msg?.runKey === 'string' ? msg.runKey : null;
+}
+
+/**
+ * A stored transcript as the chat UI renders it ({@link transformStoredMessage}
+ * per message), with the messages the person sent while an answer was written
+ * folded into that answer.
+ *
+ * The store keeps such a message as a user message of the answer's run, between
+ * its question and its answer. The chat draws it inside the answer, where a live
+ * turn draws it from `steer/applied` (`appliedMessages`, `runToMessage.js`):
+ * `{ id, text, step, activityKind }`, in step order, the activity item as the
+ * server stored it. Each message goes to the first answer of its run that
+ * follows it: a run continued after a pause stores one answer per part, and a
+ * message read after the pause belongs to the later one.
+ *
+ * A message no stored answer of its run follows:
+ * - after the last stored answer of the chat, of the run that still runs
+ *   (`activeRunId`): it is left out; the replay of the running answer draws it,
+ *   and the transcript read once the answer ends has its answer;
+ * - otherwise its run stored no answer (it paused for a question or an approval
+ *   without text, or the person went on with a new message): it stays where it
+ *   was sent, as a message of the person, as the model still has it.
+ *
+ * @param {Object[]} serverMessages - Stored messages, oldest first.
+ * @param {Object} [options]
+ * @param {string|null} [options.activeRunId] - The run the chat still runs and
+ *   this page replays, if any.
+ * @returns {Object[]} Chat messages.
+ */
+export function transformStoredMessages(serverMessages, { activeRunId = null } = {}) {
+  const list = Array.isArray(serverMessages) ? serverMessages : [];
+  // For each applied message, the index of the first answer of its run after it.
+  const answerOf = new Map();
+  const nextAnswerOfRun = new Map();
+  let lastAnswer = -1;
+  for (let index = list.length - 1; index >= 0; index--) {
+    const msg = list[index];
+    if (msg?.role === 'assistant') {
+      if (lastAnswer === -1) lastAnswer = index;
+      if (runOf(msg) !== null) nextAnswerOfRun.set(runOf(msg), index);
+    } else if (isAppliedMessage(msg) && nextAnswerOfRun.has(runOf(msg))) {
+      answerOf.set(index, nextAnswerOfRun.get(runOf(msg)));
+    }
+  }
+  const appliedByAnswer = new Map();
+  list.forEach((msg, index) => {
+    if (!answerOf.has(index)) return;
+    const target = answerOf.get(index);
+    const entries = appliedByAnswer.get(target) || [];
+    entries.push({
+      entry: {
+        id: typeof msg.steerId === 'string' ? msg.steerId : msg.id,
+        text: typeof msg.content === 'string' ? msg.content : '',
+        step: Number.isInteger(msg.appliedAtStep) ? msg.appliedAtStep : null,
+        activityKind: typeof msg.activityKind === 'string' ? msg.activityKind : null
+      },
+      index
+    });
+    appliedByAnswer.set(target, entries);
+  });
+  const stepOf = item => (Number.isInteger(item.entry.step) ? item.entry.step : Infinity);
+  const messages = [];
+  list.forEach((msg, index) => {
+    const replayed = index > lastAnswer && activeRunId !== null && runOf(msg) === activeRunId;
+    if (isAppliedMessage(msg) && (answerOf.has(index) || replayed)) return;
+    const message = transformStoredMessage(msg);
+    const applied = appliedByAnswer.get(index);
+    if (applied?.length) {
+      message.appliedMessages = [...applied]
+        .sort((a, b) => stepOf(a) - stepOf(b) || a.index - b.index)
+        .map(item => item.entry);
+    }
+    messages.push(message);
+  });
+  return messages;
 }
 
 /**
@@ -486,30 +593,28 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    *   hydrate races the composer: the user (or an auto-send) can start a turn during the
    *   round trip, and replacing would silently drop that turn from the screen while the
    *   server keeps appending to it.
+   * @param {string|null} [options.activeRunId] - The run the chat still runs, whose
+   *   replay draws what it read (see {@link transformStoredMessages}).
    * @returns {string|null} The last assistant message ID (for parent_id chaining)
    */
-  const loadServerMessages = useCallback((serverMessages, { preserveLocal = false } = {}) => {
-    setHydrated(true);
-    if (!serverMessages || serverMessages.length === 0) return null;
+  const loadServerMessages = useCallback(
+    (serverMessages, { preserveLocal = false, activeRunId = null } = {}) => {
+      setHydrated(true);
+      if (!serverMessages || serverMessages.length === 0) return null;
 
-    let lastAssistantId = null;
-    const transformed = serverMessages.map(msg => {
-      const message = transformStoredMessage(msg);
+      const transformed = transformStoredMessages(serverMessages, { activeRunId });
+      const lastAssistantId =
+        [...transformed].reverse().find(message => message.role === 'assistant')?.id ?? null;
 
-      if (message.role === 'assistant') {
-        lastAssistantId = message.id;
-      }
-
-      return message;
-    });
-
-    setMessages(prev => {
-      if (!preserveLocal || prev.length === 0) return transformed;
-      const loaded = new Set(transformed.map(message => message.id));
-      return [...transformed, ...prev.filter(message => !loaded.has(message.id))];
-    });
-    return lastAssistantId;
-  }, []);
+      setMessages(prev => {
+        if (!preserveLocal || prev.length === 0) return transformed;
+        const loaded = new Set(transformed.map(message => message.id));
+        return [...transformed, ...prev.filter(message => !loaded.has(message.id))];
+      });
+      return lastAssistantId;
+    },
+    []
+  );
 
   /**
    * The request body's `messages` for a turn: exactly the new message. The

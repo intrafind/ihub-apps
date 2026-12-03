@@ -74,8 +74,8 @@ The `header` section controls the appearance and content of the application head
   "logo": {
     "url": "/logo-custom-2.png",
     "alt": {
-      "en": "iHub Apps Logo",
-      "de": "KI-Hub Apps Logo"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "containerStyle": {
       "backgroundColor": "#fff",
@@ -105,8 +105,8 @@ The `header` section controls the appearance and content of the application head
 
 | Property                   | Type    | Description                                  |
 | -------------------------- | ------- | -------------------------------------------- |
-| `titleLight`               | Object  | Localized text for the light-weight part of the header title (e.g., `"iHub"`) |
-| `titleBold`                | Object  | Localized text for the bold part of the header title (e.g., `" Apps"`) |
+| `titleLight`               | Object  | Localized text for the light-weight part of the header title. Shipped as `"$t(product.nameShort)"` ("iHub") |
+| `titleBold`                | Object  | Localized text for the bold part of the header title. Shipped as `" $t(product.nameAdditive)"` (" Apps") |
 | `tagline`                  | Object  | Localized tagline displayed beneath the title (e.g., `"by IntraFind"`) |
 | `defaultColor`             | String  | Background color of the classic top header (embedded contexts and `?sidebar=false`, see below) |
 | `favicon`                  | String  | Path to the browser tab icon (favicon). Leave empty to use the built-in default. Configurable from the admin **UI Customization > Branding** tab |
@@ -136,12 +136,22 @@ On regular pages the top header is replaced by a collapsible left sidebar (284 p
   `header.tagline`,
 - a **New chat** button that leads to the [start page](#start-page-configuration) and a search
   over the user's apps,
+- between the two a **Create** button (+) with a menu of what the user may create: **App** (a
+  [personal app](personal-apps.md), `/apps/new`), **Project** (opens the create dialog of
+  `/projects`), **Skill** and **Prompt** (open the editor of the library at `/prompts`) and
+  **Scheduled task** (`/tasks/new`). Each entry follows the rules of its own page — the feature
+  or setting is on, the user is signed in, and, for apps and scheduled tasks, the user's groups
+  have the permission; **Project** is also hidden once the user has reached the project limit —
+  and the button is hidden when no entry is left, for example for anonymous visitors. Workflows and agents have no entry:
+  only administrators create them, under **Admin**,
 - the configured `header.links` — entries pointing to `/` and `/apps` are represented by the
   dedicated **Home** and **Browse all apps** buttons and are not repeated; `/pages/*` links honour
   the page's `authRequired` / `allowedGroups`, and links to feature-gated routes disappear with
   the feature,
 - the user's apps with favorites first (the star marks an app as favorite; favorites are stored
   per browser and shared with the start page and the apps browser),
+- with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
+  (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
 - the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
   toggle.
 
@@ -316,17 +326,17 @@ built-in icons and instructions for adding custom SVGs.
 
 ```json
 "icons": {
-  "assistantMessage": "apps-svg-logo",
-  "userMessage": "user",
   "appsListLogo": "/uploads/assets/my-custom-logo.svg"
 }
 ```
 
-| Property           | Type   | Description                                                        |
-| ------------------ | ------ | ------------------------------------------------------------------ |
-| `assistantMessage` | String | Icon identifier for messages from the assistant                    |
-| `userMessage`      | String | Icon identifier for user messages                                  |
-| `appsListLogo`     | String | Icon identifier for the logo displayed on the apps list/home page  |
+| Property       | Type   | Description                                                       |
+| -------------- | ------ | ----------------------------------------------------------------- |
+| `appsListLogo` | String | Icon identifier for the logo displayed on the apps list/home page |
+
+> [!NOTE]
+> Since 5.7 the chat shows no icon next to a message. `icons.assistantMessage` and
+> `icons.userMessage` are still accepted in `ui.json`, but they have no effect. You can remove them.
 
 Icon values accept two formats:
 
@@ -481,6 +491,7 @@ Start Page**; existing installations receive the defaults through a configuratio
   "appsMode": "order",
   "appsCount": 4,
   "sidebarAppsCount": 5,
+  "sidebarChatsCount": 5,
   "featuredAppIds": ["chat", "translator"]
 }
 ```
@@ -498,6 +509,7 @@ Start Page**; existing installations receive the defaults through a configuratio
 | `appsMode`         | String  | How apps that are neither favorites nor default apps rank in both app-shortcut lists: `order` (default) or `recent`. See [App shortcuts](#app-shortcuts).               |
 | `appsCount`        | Number  | How many apps the start-page grid shows (0–12, default `4`). `0` hides the grid.                                                                                        |
 | `sidebarAppsCount` | Number  | How many apps the sidebar's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
+| `sidebarChatsCount` | Number | How many chats the sidebar's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
 | `featuredAppIds`   | Array   | Ids of the default apps, shown in this order right after each user's favorites. Empty by default.                                                                       |
 
 ### App shortcuts
@@ -529,6 +541,13 @@ Two related settings live elsewhere:
   default apps above. When it is unset, the top-ranked chat app is used — favorites first, then
   the default apps, then `order`. `appsMode` deliberately does not apply here: with `recent`, the
   chat input would change app every time the user opened a different one.
+- **Project chats use it too.** A chat in a project starts in the project's own default app, else
+  in **Admin → Projects → Project settings → Default app for project chats**
+  (`platform.projects.defaultAppId`), else in this `defaultAppId`, if the app allows projects and
+  the user may use it. Set it here once, leave the project-chat default empty, and the start page
+  and every project without a default of its own start in the same app. Only an explicitly
+  set `defaultAppId` carries over; the automatic ranking does not. It applies even when
+  `showDefaultApp` is `false`.
 
 ### The heading
 

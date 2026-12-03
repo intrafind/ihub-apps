@@ -24,7 +24,11 @@ import { initTelemetry } from '../telemetry.js';
 import { setupMiddleware } from '../middleware/setup.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { validateApiKeys, cleanupInactiveClients } from '../serverHelpers.js';
-import { getProxyConfig, redactUrlSecrets } from '../utils/httpConfig.js';
+import {
+  getProxyConfig,
+  redactUrlSecrets,
+  warnSsrfTrustViaTlsWhitelist
+} from '../utils/httpConfig.js';
 import {
   getBasePath,
   basePathDetectionMiddleware,
@@ -607,7 +611,11 @@ async function recoverWorkflowsAndStartScheduler() {
 export async function startWorker({ stickyRouting }) {
   // The single process logs the sizing decision itself; in a cluster the
   // primary does, once.
-  if (!cluster.isWorker) logger.info(describeWorkerSizing(config.WORKER_SIZING));
+  if (!cluster.isWorker) {
+    logger[config.WORKER_SIZING.fits === false ? 'warn' : 'info'](
+      describeWorkerSizing(config.WORKER_SIZING)
+    );
+  }
   // Join the cross-worker bus before anything can register per-chat state, so
   // no SSE stream is ever invisible to the rest of the cluster. No-op when this
   // process is not a cluster worker.
@@ -661,7 +669,28 @@ export async function startWorker({ stickyRouting }) {
   activityTracker.start();
   projectActivityTracker.start();
   await initConfigCache();
+  // Stamp the company apps of personal apps published with 5.7.4, once per
+  // installation, before any route can release a record for a missing stamp.
+  // Never throws: a failure is logged and the pass runs again on next start.
+  try {
+    const { ensureCompanyAppStamps } = await import('../services/userApps/companyAppStamps.js');
+    await ensureCompanyAppStamps();
+  } catch (error) {
+    logger.error('The upgrade pass of the company app stamps could not start', {
+      component: 'Server',
+      error: error.message
+    });
+  }
   logProxyConfig();
+  // TLS whitelist hosts are SSRF-trusted too (PL-B12): name them once at boot.
+  try {
+    warnSsrfTrustViaTlsWhitelist(configCache.getPlatform?.() || {});
+  } catch (error) {
+    logger.warn('Failed to check SSRF trust of the SSL whitelist', {
+      component: 'Server',
+      error: error.message
+    });
+  }
 
   // Process-wide singletons run once per cluster: on the worker in slot 0
   // (`WORKER_INDEX`, stable across respawns — `cluster.worker.id` is never

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
+import { CHECKBOX_CLASS } from '../formStyles';
 
 /**
  * FeedbackSection - per-app switch for the response feedback UI.
@@ -27,8 +28,8 @@ function FeedbackSection({ app, onChange }) {
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
-      <div className="md:grid md:grid-cols-3 md:gap-6">
-        <div className="md:col-span-1">
+      <div className="md:form-cols:grid md:form-cols:grid-cols-3 md:form-cols:gap-6">
+        <div className="md:form-cols:col-span-1">
           <h3 className="text-lg font-medium leading-6 text-gray-900 dark:text-gray-100">
             {t('admin.apps.edit.feedback', 'Response Feedback')}
           </h3>
@@ -39,16 +40,20 @@ function FeedbackSection({ app, onChange }) {
             )}
           </p>
         </div>
-        <div className="mt-5 md:col-span-2 md:mt-0">
+        <div className="mt-5 md:form-cols:col-span-2 md:form-cols:mt-0">
           <div className="space-y-4">
             <div className="flex items-center">
               <input
+                id="app-enable-feedback"
                 type="checkbox"
                 checked={enabled}
                 onChange={e => handleChange(e.target.checked)}
-                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded-sm"
+                className={CHECKBOX_CLASS}
               />
-              <label className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+              <label
+                htmlFor="app-enable-feedback"
+                className="ml-2 block text-sm text-gray-900 dark:text-gray-100"
+              >
                 {t('admin.apps.edit.enableFeedback', 'Enable response feedback')}
               </label>
             </div>

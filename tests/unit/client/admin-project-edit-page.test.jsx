@@ -191,6 +191,9 @@ describe('AdminProjectEditPage – create', () => {
   test('validates the id before sending anything', async () => {
     renderAt('/admin/projects/new');
 
+    // The bar is there once something is typed (here a tag, so id and name stay empty).
+    expect(screen.queryByRole('button', { name: 'Create and add items' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'hr' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create and add items' }));
     expect(await screen.findByText('The project ID is required.')).toBeInTheDocument();
     expect(screen.getByText('A name is required.')).toBeInTheDocument();
@@ -258,6 +261,52 @@ describe('AdminProjectEditPage – create', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create and add items' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/projects/handbook');
+  });
+
+  test('the bar shows once something is typed; Discard empties the form and the derived id', async () => {
+    renderAt('/admin/projects/new');
+    expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Handbook' } });
+    const bar = screen.getByRole('region', { name: 'Save changes' });
+    expect(within(bar).getByRole('button', { name: 'Create and add items' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Project ID *')).toHaveValue('handbook');
+    // An id typed by hand stops the name from filling it: Discard must end that too.
+    fireEvent.change(screen.getByLabelText('Project ID *'), { target: { value: 'hr' } });
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
+    expect(screen.getByLabelText('Project name')).toHaveValue('');
+    expect(screen.getByLabelText('Project ID *')).toHaveValue('');
+    // The id follows the name again, as on a fresh page.
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Other' } });
+    expect(screen.getByLabelText('Project ID *')).toHaveValue('other');
+  });
+
+  test('text typed into Tags counts as a change even when it parses to no tag', () => {
+    renderAt('/admin/projects/new');
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: ',' } });
+    expect(screen.getByRole('region', { name: 'Save changes' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Tags')).toHaveValue('');
+  });
+
+  test('Enter in a field creates the project, like the bar', async () => {
+    mockApi.createAdminProject.mockResolvedValue(makeProject([]));
+    mockApi.fetchAdminProject.mockResolvedValue(makeProject([]));
+    renderAt('/admin/projects/new');
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Handbook' } });
+    fireEvent.click(screen.getByTestId('implicit-submit'));
+    await waitFor(() => expect(mockApi.createAdminProject).toHaveBeenCalledTimes(1));
+  });
+
+  test('a failed create keeps the bar and shows the reason in it', async () => {
+    mockApi.createAdminProject.mockRejectedValue(new Error('Disk full'));
+    renderAt('/admin/projects/new');
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'Handbook' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and add items' }));
+    const bar = await screen.findByRole('region', { name: 'Save changes' });
+    await waitFor(() => expect(within(bar).getByText('Disk full')).toBeInTheDocument());
   });
 
   test('shows the server message when the id is taken', async () => {
@@ -349,7 +398,7 @@ describe('AdminProjectEditPage – items', () => {
       within(screen.getByText('broken.pdf').closest('tr')).queryByRole('button', { name: 'Retry' })
     ).toBeNull();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
-    expect(await screen.findByTestId('project-scan-warning')).toBeInTheDocument();
+    expect(screen.queryByTestId('project-scan-warning')).toBeNull();
   });
 
   test('edits the address of a web page item in the add dialog fields', async () => {
@@ -429,7 +478,7 @@ describe('AdminProjectEditPage – items', () => {
       .mockResolvedValue(makeProject([READY]));
     renderAt('/admin/projects/handbook');
 
-    expect(await screen.findByText('Waiting')).toBeInTheDocument();
+    expect(await screen.findByText('Extracting')).toBeInTheDocument();
     expect(await screen.findByText('Ready', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(mockApi.fetchAdminProject).toHaveBeenCalledTimes(2);
   });
@@ -544,7 +593,8 @@ describe('AdminProjectEditPage – items', () => {
       )
     );
     const input = within(dialog).getByLabelText('File');
-    await waitFor(() => expect(input).toHaveAttribute('accept', '.pdf,.docx'));
+    // A ZIP archive is taken too: the admin import route unpacks it.
+    await waitFor(() => expect(input).toHaveAttribute('accept', '.pdf,.docx,.zip'));
 
     const file = new File(['%PDF'], 'guide.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [file] } });
@@ -762,7 +812,7 @@ describe('AdminProjectEditPage – try in chat', () => {
 
   test('offers no chat while the project does not exist yet', async () => {
     renderAt('/admin/projects/new');
-    await screen.findByRole('button', { name: 'Create and add items' });
+    await screen.findByLabelText('Project name');
     expect(screen.queryByRole('button', { name: 'Try in chat' })).toBeNull();
   });
 });

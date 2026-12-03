@@ -4,7 +4,6 @@
 import { isEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import logger from '../utils/logger.js';
 import { planTextWatermark } from '../services/provenance/watermark/watermarkPlan.js';
-import { getActiveKeyId } from '../services/provenance/watermark/activeKeySnapshot.js';
 import { createParser } from 'eventsource-parser';
 import { getReadableStream } from '../utils/streamUtils.js';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '../../shared/outputTokens.js';
@@ -94,7 +93,7 @@ export class BaseAdapter {
   applyTextWatermark(body, model, options, sampling) {
     // EU AI Act master switch off: no `watermarking` flag, no plan, no `applied` claim.
     if (!isEuAiActEnabled()) return undefined;
-    const plan = planTextWatermark(model, sampling, options, getActiveKeyId());
+    const plan = planTextWatermark(model, sampling, options);
     if (!plan) return undefined;
     body.watermarking = true;
     return { text: plan };
@@ -130,6 +129,10 @@ export class BaseAdapter {
    * thing while looking like a considered choice. `medium` is the default when
    * nothing says otherwise.
    *
+   * `xhigh` is sent as `high`. Most providers reject an effort they do not
+   * know, and the level exists for the vLLM reasoning budget
+   * (`THINKING_LEVEL_BUDGETS` in `vllm.js`), which reads the level directly.
+   *
    * @param {Object} options - Request options (thinkingLevel)
    * @param {Object} model - Model config (model.thinking.level)
    * @returns {'minimal'|'low'|'medium'|'high'} Reasoning effort
@@ -139,6 +142,7 @@ export class BaseAdapter {
     if (!level) return 'medium';
     const allowed = new Set(['minimal', 'low', 'medium', 'high']);
     const lower = String(level).toLowerCase();
+    if (lower === 'xhigh') return 'high';
     return allowed.has(lower) ? lower : 'medium';
   }
 

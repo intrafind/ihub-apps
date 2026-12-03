@@ -1,7 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  Suspense
+} from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
   getOrCreateChatId,
@@ -69,6 +77,8 @@ import useChatFilePreUpload from '../../chat/hooks/useChatFilePreUpload';
 import ChatFilesContext from '../../chat/contexts/ChatFilesContext';
 import { attachStoredFileToMail, mailAttachState } from '../../chat/utils/attachToMail';
 import { consumePendingChatStart } from '../../chat/startChatHandoff';
+import useSourceFileAttachment from '../hooks/useSourceFileAttachment';
+import useArtifactReuse from '../../chat/hooks/useArtifactReuse';
 import useMagicPrompt from '../../../shared/hooks/useMagicPrompt';
 import { useConnectResume } from '../../integrations/connect/useConnectResume';
 import useNextcloudEmbedAttachments from '../../nextcloud-embed/hooks/useNextcloudEmbedAttachments';
@@ -81,6 +91,11 @@ import {
 } from '../../../shared/hooks/useChats';
 import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/tokenEstimatorClient.js';
 import ChatInput from '../../chat/components/ChatInput';
+import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
+import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
+import { notSentText } from '../../chat/hooks/useRunSteering';
+import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRunning';
+import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
 import CompareModeView from '../../chat/components/CompareModeView';
@@ -100,6 +115,7 @@ import {
   resolveVariableValues
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
+import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
 import { saveAppSettings, loadAppSettings } from '../../../utils/appSettings';
@@ -278,6 +294,10 @@ const MAX_TRANSCRIPTION_SECONDS = 3600;
 // chat request as 16 kHz WAV (~1.9 MB a minute), within the request size limit.
 const MAX_ATTACHED_RECORDING_SECONDS = 900;
 
+/** How often the first read of a chat for `maySteer` is tried, and the step of its back-off. */
+const STEERING_READ_TRIES = 3;
+const STEERING_READ_RETRY_MS = 2000;
+
 // Loaded on first use: "Save as prompt" is one click among many, and the
 // editor brings the apps list and the icon picker with it.
 const PromptEditorModal = lazyWithRetry(() => import('../../prompts/components/PromptEditorModal'));
@@ -299,6 +319,9 @@ const UsageGuideDialog = lazyWithRetry(() => import('../../chat/components/Usage
  *   nothing this browser remembers about the app is read or written: chat id,
  *   settings, variables, recent apps, the iAssistant conversation. Every mount is a
  *   new chat that starts from the app's own defaults, as a new user would see it.
+ * @param {boolean} [props.focusComposerOnStart=true] - Whether the message box takes the
+ *   focus when the chat starts. A host page that keeps the focus elsewhere passes false;
+ *   after the first message the box behaves as always.
  * @param {string|null} [props.appId] - The app to show when `embedded`
  * @param {string|null} [props.testProjectId] - When `embedded`: the admin project this chat
  *   tests (Admin → Projects → Try in chat, #3309). Every turn names it, and the server runs
@@ -307,6 +330,7 @@ const UsageGuideDialog = lazyWithRetry(() => import('../../chat/components/Usage
 function AppChat({
   preloadedApp = null,
   embedded = false,
+  focusComposerOnStart = true,
   appId: embeddedAppId = null,
   testProjectId: embeddedTestProjectId = null
 }) {
@@ -345,6 +369,9 @@ function AppChat({
   const attachProjectParams = searchParams.getAll(ATTACH_PROJECT_QUERY_PARAM);
   const [app, setApp] = useState(preloadedApp);
   const [input, setInput] = useState(prefillMessage);
+  // What the composer holds as of the last render, for a send that finishes later.
+  const inputValueRef = useRef(input);
+  inputValueRef.current = input;
   // Set by handleResendMessage once the resend content/variables/files have
   // been applied to state; the effect below fires the actual submit only
   // after React has committed that state, so handleSubmit's closure reads
@@ -365,6 +392,13 @@ function AppChat({
   // durable chat.
   const [showShare, setShowShare] = useState(false);
   const [sharingArtifact, setSharingArtifact] = useState(null);
+  // A file "Use in app…" handed to this chat (`startChatHandoff`'s `attachment`), waiting
+  // to be copied into it (`useSourceFileAttachment`). `key` tells two hand-overs apart.
+  const [pendingSourceAttachment, setPendingSourceAttachment] = useState(null);
+  // The chat a handed-over file opened: it waits for the user's own message, so
+  // the app's auto-start does not send one first (the pending state above is
+  // cleared once the copy is made; this stays for the chat).
+  const sourceStartedChatRef = useRef(null);
   const auth = useOptionalAuth();
   // A short link belongs to the signed-in user who creates it.
   const signedOut = auth ? auth.isAuthenticated !== true : false;
@@ -641,6 +675,10 @@ function AppChat({
     if (handoff.files) {
       fileUploadHandler.setSelectedFile(handoff.files);
     }
+    if (handoff.attachment?.source) {
+      sourceStartedChatRef.current = chatId;
+      setPendingSourceAttachment({ key: Date.now(), attachment: handoff.attachment });
+    }
     const settings = handoff.settings;
     if (!settings) return;
     if (Array.isArray(settings.enabledTools)) setEnabledTools(settings.enabledTools);
@@ -775,24 +813,30 @@ function AppChat({
    *
    * @returns {string} The new chat id.
    */
-  const startNewChat = useCallback(() => {
-    if (leavingTemporaryChatRef.current) {
-      deleteChat(chatId).catch(() => {
-        // Gone already, or never stored: the retention sweep is the backstop.
-      });
-    }
-    const nextChatId = embedded ? mintChatId() : resetChatId(appId);
-    // Minted here, so the store has never heard of it: skip the hydration
-    // round trip that could only 404.
-    mintedChatIdsRef.current.add(nextChatId);
-    // Leaving `/c/:chatId` below re-resolves the chat; this is the one it
-    // has to land on.
-    if (!embedded) freshChatRef.current = { appId, id: nextChatId };
-    setChatId(nextChatId);
-    // `?project=` started the chat being left; the new one is not in it.
-    if (routeChatId || projectParam) navigate(`/apps/${appId}`, { replace: true });
-    return nextChatId;
-  }, [appId, navigate, routeChatId, embedded, chatId, projectParam]);
+  // `options.keepTemporary`: the caller deletes the temporary chat being left
+  // itself, later ("Use in app" in this same app still copies a file out of it).
+  // Called as an event handler too, so only a plain `true` counts.
+  const startNewChat = useCallback(
+    options => {
+      if (leavingTemporaryChatRef.current && options?.keepTemporary !== true) {
+        deleteChat(chatId).catch(() => {
+          // Gone already, or never stored: the retention sweep is the backstop.
+        });
+      }
+      const nextChatId = embedded ? mintChatId() : resetChatId(appId);
+      // Minted here, so the store has never heard of it: skip the hydration
+      // round trip that could only 404.
+      mintedChatIdsRef.current.add(nextChatId);
+      // Leaving `/c/:chatId` below re-resolves the chat; this is the one it
+      // has to land on.
+      if (!embedded) freshChatRef.current = { appId, id: nextChatId };
+      setChatId(nextChatId);
+      // `?project=` started the chat being left; the new one is not in it.
+      if (routeChatId || projectParam) navigate(`/apps/${appId}`, { replace: true });
+      return nextChatId;
+    },
+    [appId, navigate, routeChatId, embedded, chatId, projectParam]
+  );
   // Whether the chat on screen is a temporary chat the store already holds —
   // the one `startNewChat` deletes on the way out. A ref, synced after each
   // commit further down once both halves are known.
@@ -902,7 +946,9 @@ function AppChat({
     resetConversationState,
     addUserMessage,
     addAssistantMessage,
-    updateAssistantMessage
+    updateAssistantMessage,
+    runningRunId,
+    steering
   } = useAppChat({
     appId,
     chatId,
@@ -1206,6 +1252,41 @@ function AppChat({
     setChatProjectId(prev => prev || containerProjectId);
   }, [containerProjectId]);
 
+  // A message while iHub is working (#3191): the feature `steering`, and the
+  // server's word that this person may send into the chat's running answer.
+  const steeringEnabled = featureFlags.isEnabled('steering', false);
+  const adoptSteering = steering.adopt;
+  const steeringRevision = steering.revision;
+  const refreshSteering = steering.refresh;
+  const { show: showToast } = useToasts();
+  // A chat started here is read once its first turn runs, for `maySteer`. A
+  // read that fails is tried again a few times while the same run goes on; the
+  // server's no (`maySteer: false`) ends it like a yes.
+  useEffect(() => {
+    if (!steeringEnabled || !runningRunId || steering.maySteer !== null) return undefined;
+    let cancelled = false;
+    let timer = null;
+    const attempt = async tries => {
+      const read = await refreshSteering();
+      if (cancelled || read || tries >= STEERING_READ_TRIES) return;
+      timer = setTimeout(() => void attempt(tries + 1), STEERING_READ_RETRY_MS * tries);
+    };
+    void attempt(1);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [steeringEnabled, runningRunId, steering.maySteer, refreshSteering]);
+
+  // The chat on screen, for work that outlives the render it started in. Set
+  // when React commits the switch, before any effect of it: a render React
+  // discards or has not committed yet (a navigation renders in a transition)
+  // leaves the chat still on screen as the current one.
+  const currentChatIdRef = useRef(chatId);
+  useLayoutEffect(() => {
+    currentChatIdRef.current = chatId;
+  }, [chatId]);
+
   // The chat the last hydration attempt was for.
   const chatHydratedRef = useRef(null);
   // Whether the fetch below is still out. A re-run of the effect must not end
@@ -1242,7 +1323,12 @@ function AppChat({
     // cancel this fetch through the effect's own cleanup and, because the
     // guard above was already latched, the stored transcript was then lost for
     // the rest of the chat's life.
-    const owns = () => chatHydratedRef.current === attempt;
+    // A switch to a chat that is not fetched (its first render still shows
+    // the chat left) leaves the attempt ref as it was: the chat on screen is
+    // compared too, so the answer for the chat left is never taken for it.
+    const owns = () => chatHydratedRef.current === attempt && currentChatIdRef.current === attempt;
+    // What the steering strip lists while the read is out stays.
+    const steeringSince = steeringRevision?.() ?? null;
     void (async () => {
       try {
         const result = await fetchChat(chatId);
@@ -1252,7 +1338,12 @@ function AppChat({
         // letting the greeting appear a beat late. A turn started meanwhile is
         // kept, with the stored history restored in front of it.
         const storedMessages = Array.isArray(result?.messages) ? result.messages : [];
-        loadServerMessages(storedMessages, { preserveLocal: true });
+        // A run still going is replayed below: it draws the messages it read.
+        const runningNow =
+          result?.chat?.status === 'running' ? result.chat.activeRunId || null : null;
+        loadServerMessages(storedMessages, { preserveLocal: true, activeRunId: runningNow });
+        // Whether this person may send into a running answer, and what waits for it.
+        adoptSteering(result, { since: steeringSince });
         // `modelId` lives on the chat document rather than inside `settings`,
         // so it is folded in here; `useAppSettings` still checks the app
         // allows it before selecting it.
@@ -1339,15 +1430,19 @@ function AppChat({
     })();
 
     return undefined;
-  }, [app, chatId, messages.length, loadServerMessages, finishHydration]);
+  }, [
+    app,
+    chatId,
+    messages.length,
+    loadServerMessages,
+    finishHydration,
+    adoptSteering,
+    steeringRevision
+  ]);
 
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless
   // the user moved to another chat meanwhile, whose transcript this is not.
-  const currentChatIdRef = useRef(chatId);
-  useEffect(() => {
-    currentChatIdRef.current = chatId;
-  }, [chatId]);
   const reloadScheduledRunChat = useCallback(async () => {
     if (!chatId) return;
     const requestedChatId = chatId;
@@ -1489,6 +1584,37 @@ function AppChat({
     }
   });
 
+  // Copy the file "Use in app…" handed over into this new chat and show it in the composer
+  // like a picked cloud file; nothing is sent.
+  useSourceFileAttachment({
+    pending: pendingSourceAttachment,
+    ready: isChatReadyForDocument({
+      app,
+      appId,
+      modelsLoading,
+      settingsInitializedFor,
+      model: currentModelObject
+    }),
+    chatId,
+    app,
+    currentModel: currentModelObject,
+    fileUploadHandler,
+    addSystemMessage,
+    serverFiles: { enabled: chatFileUploads.enabled, ephemeral },
+    onDone: ({ attached } = {}) => {
+      // A temporary chat the file was copied out of goes once the copy is made.
+      // A failed copy keeps it, so nothing is lost while the copy can be tried
+      // again; the retention sweep removes it later.
+      const leftTemporary = attached ? pendingSourceAttachment?.deleteAfter : null;
+      if (leftTemporary) {
+        deleteChat(leftTemporary).catch(() => {
+          // Gone already: the retention sweep is the backstop.
+        });
+      }
+      setPendingSourceAttachment(null);
+    }
+  });
+
   // Auto-start conversation if app.autoStart is enabled
   const autoStartTriggered = useRef(false);
 
@@ -1524,6 +1650,9 @@ function AppChat({
       // server no longer accepts would refuse it, and it is not retried.
       !integrationScopesLoading &&
       !autoStartTriggered.current && // Haven't triggered yet
+      // A chat opened with a handed-over file ("Use in app") waits for the user.
+      !pendingSourceAttachment &&
+      sourceStartedChatRef.current !== chatId &&
       selectedModel && // Model is selected
       app.variables; // Variables are initialized
 
@@ -1635,7 +1764,9 @@ function AppChat({
     integrationScopes,
     integrationScopesLoading,
     sendChatMessage,
-    getLocalizedContent
+    getLocalizedContent,
+    chatId,
+    pendingSourceAttachment
   ]);
 
   // Determine which integrations this app uses
@@ -2025,6 +2156,30 @@ function AppChat({
     },
     [navigate, embedded, openInNewTab]
   );
+
+  // "Use in app…" and "Copy to project…" on a generated file of this chat. Another app
+  // opens through the handoff; this same app starts a new chat here and attaches the
+  // copy at once. Not from an embedded chat: another app's chat opens through the router.
+  const useFileInThisApp = useCallback(
+    attachment => {
+      // A temporary chat is deleted when it is left, but the copy still reads
+      // the file out of it: it goes once the copy is made (`onDone` above).
+      const leftTemporary = leavingTemporaryChatRef.current ? chatId : null;
+      sourceStartedChatRef.current = startNewChat({ keepTemporary: true });
+      setPendingSourceAttachment({
+        key: Date.now(),
+        attachment,
+        ...(leftTemporary ? { deleteAfter: leftTemporary } : {})
+      });
+    },
+    [startNewChat, chatId]
+  );
+  const artifactReuse = useArtifactReuse({
+    owner: chatId ? { chatId } : null,
+    enabled: !embedded,
+    currentAppId: appId,
+    onUseInCurrentApp: useFileInThisApp
+  });
 
   const clearChat = () => {
     if (
@@ -2932,6 +3087,83 @@ function AppChat({
     return { text, streaming: Boolean(last.loading) };
   }, [messages]);
 
+  // A message typed while iHub is working (#3191): read at the next step of the
+  // running answer, or sent as the next message once it is done ('afterwards').
+  // The field is emptied at once; a message that could not be sent comes back
+  // into it (unless something new was typed meanwhile) and a toast says why.
+  const handleSteer = async (text, mode) => {
+    const runId = runningRunId;
+    if (!runId || !text?.trim()) return;
+    setInput('');
+    const result = await steering.send(runId, text, mode);
+    // Delivered, or another chat is on screen now: its input is not this text's place.
+    if (result.delivered || result.chatLeft) return;
+    // Something new was typed meanwhile: it stays, and the text comes back as a
+    // notice with "Copy to input" instead of being lost.
+    // The ref is set at once: a second refusal before the next render sees the
+    // text back in the field and does not overwrite it.
+    if (inputValueRef.current) steering.giveBack(text);
+    else {
+      inputValueRef.current = text;
+      setInput(text);
+    }
+    showToast({
+      id: `steer-not-sent-${Date.now()}`,
+      tone: result.error ? 'danger' : 'info',
+      text: result.error
+        ? notSentText(t, result.error)
+        : t(
+            'chat.steer.answerFinished',
+            'Not sent. The answer had already finished: press Send to send it as a new message.'
+          )
+    });
+  };
+
+  // Offered where the server says so, in the chat page only: not in a comparison,
+  // not while a recording is transcribed.
+  const whileRunning = composerWhileRunning({
+    steeringEnabled,
+    maySteer: steering.maySteer,
+    compareModeActive,
+    isTranscribing,
+    runningRunId,
+    clarificationPending,
+    full: steering.full,
+    onSteer: text => void handleSteer(text, 'steer'),
+    onSendAfter: text => void handleSteer(text, 'afterwards')
+  });
+
+  // What waits for the running answer and what was not delivered, inside the composer.
+  const pendingWork =
+    steeringEnabled && (steering.items.length > 0 || steering.dropped.length > 0) ? (
+      <>
+        <PendingWorkStrip
+          items={steering.items}
+          onAction={(action, item) => {
+            if (action === 'remove') void steering.remove(item);
+          }}
+        />
+        {steering.full && (
+          <p className="mx-2 mt-1 text-xs text-amber-800 dark:text-amber-300">
+            {t('chat.steer.full', '20 messages are waiting. Remove one or wait.')}
+          </p>
+        )}
+        <DroppedMessageNotices
+          items={steering.dropped}
+          onCopy={(item, event) => {
+            // The composer whose notice it was (the page's or the full-screen dock's).
+            const field =
+              event?.currentTarget?.closest?.('form')?.querySelector('textarea') ||
+              inputRef.current;
+            setInput(current => withCopiedText(current, item.text));
+            steering.dismissDropped(item.id);
+            setTimeout(() => field?.focus(), 0);
+          }}
+          onDismiss={steering.dismissDropped}
+        />
+      </>
+    ) : null;
+
   // `own`: the full-screen dock's composer. It mounts and unmounts with the dock, so
   // it must not take the page's `inputRef` / `formRef`: React would leave them null
   // when it goes, and every `formRef.current.requestSubmit()` (resend, auto-send)
@@ -2990,7 +3222,11 @@ function AppChat({
       // only: all of them have to know that an attachment is being processed
       isAttachmentProcessing: fileUploadHandler.isAttachmentProcessing,
       onAttachmentProcessingChange: fileUploadHandler.setAttachmentProcessing,
-      uploadConfig: fileUploadHandler.createUploadConfig(app, currentModel),
+      // An image goes to the server for text recognition where the app's chats use it (#3986)
+      uploadConfig: fileUploadHandler.createUploadConfig(app, currentModel, {
+        recognizeImages: chatFileUploads.recognizesImages,
+        recognizedImageTypes: chatFileUploads.recognizedImageTypes
+      }),
       // While recording, Send stops the recording and sends it — with or
       // without anything typed.
       allowEmptySubmit:
@@ -3046,7 +3282,11 @@ function AppChat({
       sendChatHistory,
       // A passage quoted from the workspace pane, sent with the next message.
       quote: workspaceQuote,
-      onRemoveQuote: () => setWorkspaceQuote(null)
+      onRemoveQuote: () => setWorkspaceQuote(null),
+      // A message while iHub is working (#3191): only here, and only when the
+      // server says this person may send into the running answer.
+      whileRunning,
+      pendingWork
     };
 
     // Always use ChatInput (which now has the NextGen design with model selector)
@@ -3069,7 +3309,11 @@ function AppChat({
           leadingAction={renderUsageGuideButton()}
           // The guide is a modal dialog: an answer that finishes while it is open
           // must not move the focus to the composer behind it.
-          autoFocusSuspended={usageGuideViewerOpen}
+          // A host that keeps the focus (a restart after the app editor saved) holds it
+          // back until the first message.
+          autoFocusSuspended={
+            usageGuideViewerOpen || (!focusComposerOnStart && messages.length === 0)
+          }
         />
       </>
     );
@@ -3125,7 +3369,11 @@ function AppChat({
             onMessageChange={setInput}
             uploadConfig={fileUploadHandler.createUploadConfig(
               app,
-              models.find(m => m.id === selectedModel)
+              models.find(m => m.id === selectedModel),
+              {
+                recognizeImages: chatFileUploads.recognizesImages,
+                recognizedImageTypes: chatFileUploads.recognizedImageTypes
+              }
             )}
             selectedFile={fileUploadHandler.selectedFile}
             onFileSelect={chatFileUploads.handleFileSelect}
@@ -3196,6 +3444,8 @@ function AppChat({
             ? artifact => setSharingArtifact(artifact)
             : null
         }
+        onUseInApp={artifactReuse.onUseInApp}
+        onCopyToProject={artifactReuse.onCopyToProject}
         newTabUrl={artifact =>
           chatId
             ? `/artifacts/${encodeURIComponent(chatId)}/${encodeURIComponent(artifact.id)}`
@@ -3253,6 +3503,8 @@ function AppChat({
             showEditAppButton={!embedded}
             onOpenCanvas={embedded ? () => openInNewTab(`/apps/${appId}/canvas`) : undefined}
           />
+
+          <PersonalAppNotice app={app} />
 
           {chatOrigin?.createdVia === 'scheduled-task' && (
             <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
@@ -3619,6 +3871,7 @@ function AppChat({
               />
             </Suspense>
           )}
+          {artifactReuse.elements}
           {sharingArtifact && (
             <ArtifactShareDialog
               isOpen

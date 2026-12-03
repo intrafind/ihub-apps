@@ -32,9 +32,10 @@ import {
   parsePercentShare,
   shareToPercentText
 } from '../utils/cacheSettings';
+import { useSaveSection } from './SaveSections';
 
 const NUMBER_INPUT_CLASS =
-  'block w-32 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2';
+  'block w-32 rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2';
 
 /**
  * A whole-number setting with its label and help text.
@@ -74,7 +75,7 @@ function NumberSetting({ id, label, help, value, range, onChange }) {
 const TIER_POLICIES = [
   {
     value: 'ihub',
-    label: ['admin.projects.tierPolicy.ihub', 'iHub projects only'],
+    label: ['admin.projects.tierPolicy.ihub', '$t(product.nameShort) projects only'],
     help: [
       'admin.projects.tierPolicy.ihubHelp',
       'iFinder smart collections are not offered. This is the default.'
@@ -82,7 +83,10 @@ const TIER_POLICIES = [
   },
   {
     value: 'both',
-    label: ['admin.projects.tierPolicy.both', 'iHub projects and iFinder smart collections'],
+    label: [
+      'admin.projects.tierPolicy.both',
+      '$t(product.nameShort) projects and iFinder smart collections'
+    ],
     help: [
       'admin.projects.tierPolicy.bothHelp',
       'Users add their iFinder smart collections to their projects from the catalog, and choose the tier when they create a project.'
@@ -117,33 +121,20 @@ function shareInputsOf(settings) {
 }
 
 function ProjectSharingSettingsPanel() {
-  const { t } = useTranslation();
-  const [stored, setStored] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [limitInputs, setLimitInputs] = useState({});
-  // The heap shares of the caches, as typed (percent; empty: built-in budget).
-  const [shareInputs, setShareInputs] = useState({ index: '', text: '' });
+  const [initial, setInitial] = useState(null);
   const [forbidden, setForbidden] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState(null);
-  // The default app reaches the chat composers through the platform config.
-  const { refreshConfig } = usePlatformConfig() || {};
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     let active = true;
     fetchProjectSettings()
       .then(settings => {
-        if (!active) return;
-        setStored(settings);
-        setDraft(settings);
-        setLimitInputs(limitInputsOf(settings.limits));
-        setShareInputs(shareInputsOf(settings));
+        if (active) setInitial(settings);
       })
       .catch(err => {
         if (!active) return;
         if (err?.response?.status === 403 || err?.response?.status === 401) setForbidden(true);
-        else setError(getAdminApiErrorMessage(err));
+        else setLoadError(getAdminApiErrorMessage(err));
       });
     return () => {
       active = false;
@@ -151,13 +142,35 @@ function ProjectSharingSettingsPanel() {
   }, []);
 
   if (forbidden) return null;
-  if (!draft) {
-    return error ? (
+  if (!initial) {
+    return loadError ? (
       <p role="alert" className="mb-6 text-sm text-red-600 dark:text-red-400">
-        {error}
+        {loadError}
       </p>
     ) : null;
   }
+  return <ProjectSharingSettingsForm initial={initial} />;
+}
+
+/**
+ * The loaded settings. It registers with the page's save bar: there is no Save button of its
+ * own, and nothing is registered (so no bar) before the settings loaded.
+ *
+ * @param {Object} props
+ * @param {Object} props.initial - The settings as the server returned them
+ */
+function ProjectSharingSettingsForm({ initial }) {
+  const { t } = useTranslation();
+  const [stored, setStored] = useState(initial);
+  const [draft, setDraft] = useState(initial);
+  const [limitInputs, setLimitInputs] = useState(() => limitInputsOf(initial.limits));
+  // The heap shares of the caches, as typed (percent; empty: built-in budget).
+  const [shareInputs, setShareInputs] = useState(() => shareInputsOf(initial));
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState(null);
+  // The default app reaches the chat composers through the platform config.
+  const { refreshConfig } = usePlatformConfig() || {};
 
   const ceiling = stored.maxFilesCeiling;
   const limits = parseLimits(limitInputs, stored.limits || {}, ceiling);
@@ -247,6 +260,16 @@ function ProjectSharingSettingsPanel() {
   };
 
   const save = async () => {
+    // The old Save button was disabled for these; the bar's Save says why it refuses.
+    if (limits.invalid.length > 0 || sharesInvalid) {
+      setError(
+        t(
+          'admin.projects.sharing.invalidInput',
+          'Fix the highlighted fields first (a number in the allowed range, or empty).'
+        )
+      );
+      return false;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -297,12 +320,25 @@ function ProjectSharingSettingsPanel() {
       setLimitInputs(limitInputsOf(settings.limits));
       setShareInputs(shareInputsOf(settings));
       setSaved(true);
+      return true;
     } catch (err) {
       setError(getAdminApiErrorMessage(err));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  // Back to what is stored: the draft, the limit and share inputs as typed, the messages.
+  const discard = () => {
+    setDraft(stored);
+    setLimitInputs(limitInputsOf(stored.limits));
+    setShareInputs(shareInputsOf(stored));
+    setSaved(false);
+    setError(null);
+  };
+
+  useSaveSection('project-sharing', { dirty, saving, error, save, discard });
 
   const toggle = (key, label, help) => (
     <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
@@ -367,13 +403,13 @@ function ProjectSharingSettingsPanel() {
             id="project-settings-default-app"
             value={draft.defaultAppId || ''}
             onChange={updateDefaultApp}
-            noneLabel={t('admin.projects.defaultApp.none', 'First app in the list')}
+            noneLabel={t('admin.projects.defaultApp.none', "Start page's default chat app")}
             className="block w-full max-w-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
           />
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {t(
               'admin.projects.defaultApp.help',
-              'A chat in a project starts in the default app of the project; when the project has none, it starts in this app.'
+              'A chat in a project starts in the default app of the project; when the project has none, or the user cannot use it, it starts in this app. Left empty, it starts in the default chat app chosen for the start page, if it allows projects, else in the first app that allows projects.'
             )}
           </p>
         </div>
@@ -389,7 +425,7 @@ function ProjectSharingSettingsPanel() {
               id="project-settings-refresh-ttl"
               value={String(draft.refreshTtl)}
               onChange={e => updateRefreshTtl(e.target.value)}
-              className="block w-full max-w-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
+              className="block w-full max-w-sm rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
             >
               {refreshTtlChoices(draft.refreshTtl).map(ttl => (
                 <option key={ttl} value={String(ttl)}>
@@ -418,7 +454,7 @@ function ProjectSharingSettingsPanel() {
               value={draft.refreshMode}
               onChange={e => updateRefreshMode(e.target.value)}
               aria-describedby="project-settings-refresh-mode-help"
-              className="block w-full max-w-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
+              className="block w-full max-w-sm rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
             >
               {REFRESH_MODES.map(mode => (
                 <option key={mode} value={mode}>
@@ -458,7 +494,7 @@ function ProjectSharingSettingsPanel() {
               value={draft.refreshIdleDays}
               onChange={e => updateRefreshIdleDays(e.target.value)}
               aria-describedby="project-settings-refresh-idle-days-help"
-              className="block w-32 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
+              className="block w-32 rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
             />
             <p
               id="project-settings-refresh-idle-days-help"
@@ -543,7 +579,7 @@ function ProjectSharingSettingsPanel() {
                       onChange={e => updateShareInput(key, e.target.value)}
                       aria-invalid={invalid || undefined}
                       aria-describedby={`${id}-help`}
-                      className="block w-full max-w-[12rem] rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2 aria-[invalid=true]:border-red-500"
+                      className="block w-full max-w-[12rem] rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2 aria-[invalid=true]:border-red-500"
                     />
                     <p id={`${id}-help`} className="text-xs text-gray-500 dark:text-gray-400">
                       {invalid && (
@@ -656,7 +692,7 @@ function ProjectSharingSettingsPanel() {
                     onChange={e => updateLimit(key, e.target.value)}
                     aria-invalid={invalid || undefined}
                     aria-describedby={`${id}-help`}
-                    className="block w-full max-w-[12rem] rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2 aria-[invalid=true]:border-red-500"
+                    className="block w-full max-w-[12rem] rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2 aria-[invalid=true]:border-red-500"
                   />
                   <p id={`${id}-help`} className="text-xs text-gray-500 dark:text-gray-400">
                     {invalid && (
@@ -677,26 +713,12 @@ function ProjectSharingSettingsPanel() {
             )}
           </p>
         </fieldset>
-        {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {error}
+        {/* The save error is shown by the page's bar; Save and Discard live there too. */}
+        {saved && !dirty && (
+          <p className="text-sm text-right text-green-700 dark:text-green-400">
+            {t('admin.projects.sharing.saved', 'Saved')}
           </p>
         )}
-        <div className="flex items-center justify-end gap-3">
-          {saved && !dirty && (
-            <span className="text-sm text-green-700 dark:text-green-400">
-              {t('admin.projects.sharing.saved', 'Saved')}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={save}
-            disabled={!dirty || saving || limits.invalid.length > 0 || sharesInvalid}
-            className="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {t('common.save', 'Save')}
-          </button>
-        </div>
       </div>
     </details>
   );

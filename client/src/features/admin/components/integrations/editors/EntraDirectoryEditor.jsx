@@ -6,7 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { CredentialRefSelect } from '../../OpenApiToolEditor';
 import { CALLOUT_CLASS, HELP_CLASS, LABEL_CLASS, MONO_INPUT_CLASS } from '../../formStyles';
 import { fetchPeopleDirectoryEditorContext } from '../../../../../api/integrationsAdminApi';
-import useInstallationEditor from './useInstallationEditor';
+import useInstallationEditor, {
+  useInstallationEditorDirty,
+  useInstallationEditorSave
+} from './useInstallationEditor';
 import {
   AccessSection,
   ActionsSection,
@@ -81,6 +84,7 @@ function EntraDirectoryEditor({ instance, definition, onSaved, onCancel }) {
   const { t } = useTranslation();
   const editor = useInstallationEditor({ instance, definition, onSaved });
   const [values, setValues] = useState(() => entraValuesToForm(instance.values || {}));
+  useInstallationEditorDirty(editor, values);
   const [environment, setEnvironment] = useState(null);
   const errors = editor.fieldErrors;
 
@@ -165,13 +169,16 @@ function EntraDirectoryEditor({ instance, definition, onSaved, onCancel }) {
     );
   };
 
-  const submit = event => {
-    event.preventDefault();
-    void editor.save({
+  const save = () =>
+    editor.save({
       tenantId: values.tenantId.trim(),
       clientId: values.clientId.trim(),
       clientSecretRef: values.clientSecretRef
     });
+  useInstallationEditorSave(editor, save);
+  const submit = event => {
+    event.preventDefault();
+    void save();
   };
 
   const missing = ['tenantId', 'clientId'].filter(
@@ -191,7 +198,7 @@ function EntraDirectoryEditor({ instance, definition, onSaved, onCancel }) {
           title={t(`${K}.registrationSection`, 'App registration')}
           description={t(
             `${K}.registrationSectionHelp`,
-            'iHub looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.'
+            '$t(product.nameShort) looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.'
           )}
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

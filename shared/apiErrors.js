@@ -27,6 +27,8 @@ export const GENERIC_ERROR_CODES = Object.freeze({
   METHOD_NOT_ALLOWED: 405,
   REQUEST_TIMEOUT: 408,
   CONFLICT: 409,
+  /** An `If-Match` that does not name the stored revision (optimistic lock on admin config writes). */
+  PRECONDITION_FAILED: 412,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   RATE_LIMITED: 429,
@@ -212,7 +214,14 @@ export const INTEGRATION_ERROR_CODES = Object.freeze({
   INTEGRATION_NOT_FOUND: 404,
   INTEGRATION_NOT_CONFIGURED: 404,
   INTEGRATION_NOT_GRANTED: 403,
-  DOCUMENT_DETAILS_UNAVAILABLE: 404
+  DOCUMENT_DETAILS_UNAVAILABLE: 404,
+  /** Skills of an MCP server (`services/mcp/mcpSkills.js`). */
+  SKILLS_NOT_SUPPORTED: 409,
+  SERVER_SKILL_NOT_FOUND: 404,
+  SKILL_NOT_APPROVABLE: 409,
+  SKILL_UNREADABLE: 502,
+  SKILL_LISTING_CHANGED: 409,
+  INVALID_SKILL_APPROVAL: 400
 });
 
 /** Workflow executions (`server/routes/workflow/workflowRoutes.js`). */
@@ -311,10 +320,26 @@ export const CHAT_ERROR_CODES = Object.freeze({
   SOURCE_UNAVAILABLE: 400,
   SOURCE_INVALID: 400,
   SOURCE_FAILED: 502,
+  /** Text recognition (#3986): no usable OCR model is set. */
+  OCR_UNAVAILABLE: 400,
+  /** Text recognition: the OCR model refused the request or failed on every page. */
+  OCR_FAILED: 502,
+  /** Text recognition: the OCR model found no text. */
+  OCR_NO_TEXT: 400,
   /** No evidence record was kept for this answer or run (#3687). */
   EVIDENCE_NOT_RECORDED: 404,
   /** The journal of a finished run was deleted after its grace period; its evidence record remains. */
-  JOURNAL_NOT_KEPT: 404
+  JOURNAL_NOT_KEPT: 404,
+  /**
+   * A message for a running answer (`human-events`, `kind: 'steer'`) from a caller who is not the
+   * owner of the run. An admin gets it too: only the owner speaks in the owner's voice.
+   */
+  RUN_STEER_FORBIDDEN: 403,
+  /**
+   * A queued message for a running answer (`DELETE /api/runs/{runId}/human-events/{id}`) that the
+   * answer already read at a step, or sent as the next message: too late to remove.
+   */
+  STEER_ALREADY_APPLIED: 409
 });
 
 /** MCP App views (`server/routes/mcpAppRoutes.js`) and the approval of their tool calls. */
@@ -437,8 +462,78 @@ export const WATERMARK_ERROR_CODES = Object.freeze({
   WATERMARK_AUDIT_UNAVAILABLE: 503
 });
 
+/**
+ * Refusals that keep an installation administrable (`server/utils/adminGuards.js`):
+ * a change that would lock the signed-in admin out, or leave no admin who can sign in.
+ */
+export const ADMIN_GUARD_ERROR_CODES = Object.freeze({
+  /** A platform save would remove the caller's own sign-in method, or every admin's. */
+  AUTH_LOCKOUT: 409,
+  /** A user or group change would leave no active admin who can sign in. */
+  LAST_ADMIN: 409,
+  /** An admin tried to deactivate or delete their own account. */
+  SELF_LOCKOUT: 409,
+  /** A group cannot be deleted while other groups inherit from it. */
+  GROUP_IN_USE: 409,
+  /** The check that an admin keeps access could not run; nothing was changed. */
+  ADMIN_CHECK_FAILED: 503
+});
+
+/**
+ * Codes of the admin access check (`GET /api/admin/access/{type}/{id}/verdict`,
+ * `server/routes/admin/itemAccess.js`).
+ */
+export const ACCESS_CHECK_ERROR_CODES = Object.freeze({
+  /**
+   * A content admin asked for a check outside their scope: a model, a user, or a
+   * group they do not manage (`details: { scope }`, one of `type`, `user`, `group`).
+   */
+  ACCESS_CHECK_OUT_OF_SCOPE: 403
+});
+
+/** Codes of the app draft generator (`POST /api/admin/apps/_generate`, `server/services/appGenerator.js`). */
+export const APP_GENERATOR_ERROR_CODES = Object.freeze({
+  /** No chat model the caller may use can write the draft. */
+  APP_GENERATOR_NO_MODEL: 503,
+  /** The model's answer is not JSON, is cut off, or leaves nothing usable (`details.reason`). */
+  APP_GENERATOR_INVALID_ANSWER: 502,
+  /**
+   * The instructions of the app are longer than a conversation turn can revise
+   * (`POST /api/admin/apps/_revise`, `POST /api/apps/_revise`; `details: { field, max }`).
+   */
+  APP_REVISE_TOO_LONG: 400
+});
+
+/**
+ * Codes of personal apps (feature `userApps`: `server/routes/userAppRoutes.js`,
+ * `server/services/userApps`).
+ */
+export const USER_APP_ERROR_CODES = Object.freeze({
+  /** The feature is off; the user routes answer nothing else. */
+  USER_APPS_DISABLED: 403,
+  /** The store of personal apps cannot be reached. */
+  USER_APPS_UNAVAILABLE: 503,
+  /** The caller owns as many apps as `limits.maxAppsPerUser` allows. */
+  QUOTA_USER_APPS: 409,
+  /** The caller has as many open offers as `limits.maxOpenOffersPerUser` allows. */
+  QUOTA_USER_APP_OFFERS: 409,
+  /** The app would use what the caller or its owner may not use (`details: { capability, reason }`). */
+  USER_APP_CAPABILITY_DENIED: 403,
+  /** The caller's access changed while the write waited for the lock. */
+  USER_APP_ACCESS_CHANGED: 403
+});
+
+/** Codes of the sign-in for iHub in a frame of another site (`server/routes/embedAuth.js`). */
+export const EMBED_AUTH_ERROR_CODES = Object.freeze({
+  /** No host origin is allowed in `embedAuth.allowedHostOrigins`, so the feature is off. */
+  EMBED_SIGN_IN_DISABLED: 403,
+  /** The one-time code is unknown, already used, expired, or does not match the verifier. */
+  EMBED_CODE_INVALID: 400
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
+  ...EMBED_AUTH_ERROR_CODES,
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,
@@ -461,7 +556,11 @@ export const API_ERROR_CODES = Object.freeze({
   ...PROJECT_ERROR_CODES,
   ...VOICE_ERROR_CODES,
   ...MISC_ERROR_CODES,
-  ...WATERMARK_ERROR_CODES
+  ...WATERMARK_ERROR_CODES,
+  ...ADMIN_GUARD_ERROR_CODES,
+  ...ACCESS_CHECK_ERROR_CODES,
+  ...APP_GENERATOR_ERROR_CODES,
+  ...USER_APP_ERROR_CODES
 });
 
 /**

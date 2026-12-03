@@ -17,6 +17,13 @@ import config from '../config.js';
 import logger from './logger.js';
 import { guardedLookup } from './dnsGuard.js';
 import tokenStorageService from '../services/TokenStorageService.js';
+import { redactUrlSecrets } from './secretNames.js';
+import { recordOutboundRequest } from '../telemetry/metrics.js';
+import {
+  isAbortedRequest,
+  isTimeoutReason,
+  networkErrorClass
+} from '../telemetry/networkErrors.js';
 
 /**
  * Workaround for `https-proxy-agent` >=7.0.0 (verified through 9.0.0).
@@ -48,9 +55,16 @@ import tokenStorageService from '../services/TokenStorageService.js';
  * to verify on dependency upgrades.
  */
 export class TlsForwardingHttpsProxyAgent extends HttpsProxyAgent {
-  constructor(proxy, opts = {}) {
+  /**
+   * @param {string} proxy - The proxy URL.
+   * @param {Object} [opts] - Agent options; `rejectUnauthorized` also applies to
+   *   the destination handshake.
+   * @param {Object} [destinationTlsOptions] - Further TLS options (`ca`, `cert`,
+   *   `key`) for the destination handshake only, never for the proxy connection.
+   */
+  constructor(proxy, opts = {}, destinationTlsOptions = {}) {
     super(proxy, opts);
-    this._destinationTlsOptions = {};
+    this._destinationTlsOptions = { ...destinationTlsOptions };
     if (typeof opts.rejectUnauthorized === 'boolean') {
       this._destinationTlsOptions.rejectUnauthorized = opts.rejectUnauthorized;
     }
@@ -163,6 +177,112 @@ export function isSsrfTrustedHost(hostname) {
   );
 }
 
+// Hosts already warned about, so a per-request check does not repeat the same
+// warning on every LLM call. Cleared when the whitelist changes, so a new
+// configuration warns again. Capped, because crawls reach any number of hosts:
+// past the cap the oldest host is forgotten (and may be warned about again).
+const MAX_WARNED_HOSTS = 1000;
+const warnedNotWhitelisted = new Set();
+const warnedEmptyWhitelist = new Set();
+let warnedForWhitelist = '';
+
+/**
+ * Whether this is the first warning about `hostname` in `warned`; remembers it.
+ *
+ * @param {Set<string>} warned
+ * @param {string} hostname
+ * @returns {boolean}
+ */
+function firstWarning(warned, hostname) {
+  if (warned.has(hostname)) return false;
+  warned.add(hostname);
+  if (warned.size > MAX_WARNED_HOSTS) warned.delete(warned.values().next().value);
+  return true;
+}
+
+/**
+ * The domain a subdomain pattern (`*.example.com` or `.example.com`) covers,
+ * or null for a plain host name.
+ *
+ * @param {string} pattern - A whitelist entry, trimmed and lower case.
+ * @returns {string|null} `example.com`, or null.
+ */
+function wildcardDomain(pattern) {
+  if (pattern.startsWith('*.')) return pattern.slice(2) || null;
+  if (pattern.startsWith('.')) return pattern.slice(1) || null;
+  return null;
+}
+
+/**
+ * Whether `ssrf.allowedHosts` already trusts every host a whitelist entry
+ * matches. A plain host is covered when a pattern there matches it. A subdomain
+ * pattern for `example.com` is covered by an equivalent pattern
+ * (`*.example.com` / `.example.com`) or a broader one (`*.com`); a list of some
+ * of its hosts (`api.example.com`) covers it only partly, which does not count.
+ *
+ * @param {string} pattern - A whitelist entry, trimmed and lower case.
+ * @param {string[]} allowedHosts - `ssrf.allowedHosts`.
+ * @returns {boolean}
+ */
+function coveredByAllowedHosts(pattern, allowedHosts) {
+  const domain = wildcardDomain(pattern);
+  if (domain === null) return isDomainWhitelisted(pattern, allowedHosts);
+  const allowedDomains = allowedHosts
+    .filter(h => typeof h === 'string')
+    .map(h => wildcardDomain(h.trim().toLowerCase()))
+    .filter(Boolean);
+  return allowedDomains.some(d => domain === d || domain.endsWith(`.${d}`));
+}
+
+/**
+ * The `ssl.domainWhitelist` entries that the SSRF guard trusts only because
+ * they are on the TLS whitelist: not also covered by `ssrf.allowedHosts` (see
+ * {@link coveredByAllowedHosts}). Today the TLS
+ * whitelist doubles as SSRF trust ({@link isSsrfTrustedHost}); this names the
+ * hosts an admin may not realise can reach private addresses.
+ *
+ * @param {Object} platformConfig - The platform config (`ssl`, `ssrf`).
+ * @returns {string[]} The entries, trimmed, in whitelist order, without duplicates.
+ */
+export function hostsSsrfTrustedOnlyViaTlsWhitelist(platformConfig) {
+  const whitelist = Array.isArray(platformConfig?.ssl?.domainWhitelist)
+    ? platformConfig.ssl.domainWhitelist
+    : [];
+  const allowedHosts = Array.isArray(platformConfig?.ssrf?.allowedHosts)
+    ? platformConfig.ssrf.allowedHosts
+    : [];
+  const allowedStrings = allowedHosts.filter(h => typeof h === 'string');
+  const out = [];
+  for (const entry of whitelist) {
+    if (typeof entry !== 'string') continue;
+    const pattern = entry.trim();
+    if (!pattern || out.includes(pattern)) continue;
+    if (coveredByAllowedHosts(pattern.toLowerCase(), allowedStrings)) continue;
+    out.push(pattern);
+  }
+  return out;
+}
+
+/**
+ * Warn at startup about hosts the SSRF guard trusts only through
+ * `ssl.domainWhitelist`, so an admin who added a host for its certificate
+ * learns it may also reach private network addresses. Logging only; trust is
+ * unchanged.
+ *
+ * @param {Object} platformConfig - The platform config.
+ * @returns {string[]} The hosts warned about (empty when none).
+ */
+export function warnSsrfTrustViaTlsWhitelist(platformConfig) {
+  const hosts = hostsSsrfTrustedOnlyViaTlsWhitelist(platformConfig);
+  if (hosts.length > 0) {
+    logger.warn(
+      'Hosts on ssl.domainWhitelist are also trusted by the SSRF guard and may reach private network addresses. Review them, or list them on ssrf.allowedHosts to make the trust explicit.',
+      { component: 'HttpConfig', hosts }
+    );
+  }
+  return hosts;
+}
+
 /**
  * Determine if SSL certificate validation should be ignored for a specific URL
  * @param {string} url - The URL to check
@@ -188,11 +308,19 @@ export function shouldIgnoreSSLForURL(url, sslConfig = null) {
     return false;
   }
 
+  const whitelistKey = JSON.stringify(config.domainWhitelist || []);
+  if (whitelistKey !== warnedForWhitelist) {
+    warnedForWhitelist = whitelistKey;
+    warnedNotWhitelisted.clear();
+    warnedEmptyWhitelist.clear();
+  }
+
   // If whitelist is empty, do NOT ignore SSL (security: require explicit domain whitelisting).
   // Operators upgrading from older versions used to rely on a global bypass when whitelist
   // was empty — that behavior was removed for security. This warning makes the silent skip visible.
   if (!config.domainWhitelist || config.domainWhitelist.length === 0) {
-    logger.warn(
+    const firstTime = firstWarning(warnedEmptyWhitelist, hostname);
+    logger[firstTime ? 'warn' : 'debug'](
       'SSL bypass not applied: ignoreInvalidCertificates is true but ssl.domainWhitelist is empty. Add the LLM hostname to ssl.domainWhitelist in platform.json.',
       { component: 'HttpConfig', hostname }
     );
@@ -213,7 +341,9 @@ export function shouldIgnoreSSLForURL(url, sslConfig = null) {
       hostname
     });
   } else {
-    logger.warn(
+    // Called on every outbound request: warn once per host per process, debug after.
+    const firstTime = firstWarning(warnedNotWhitelisted, hostname);
+    logger[firstTime ? 'warn' : 'debug'](
       'SSL bypass not applied: hostname is not in ssl.domainWhitelist. Self-signed certs will be rejected for this host.',
       { component: 'HttpConfig', hostname, domainWhitelist: config.domainWhitelist }
     );
@@ -731,6 +861,39 @@ export function createAgent(
 }
 
 /**
+ * An agent for `url` like `createAgent` builds (proxy routing, the SSL
+ * whitelist bypass, the DNS guard), that also presents caller-supplied TLS
+ * material to the destination: a private root CA (`ca`) and a client
+ * certificate and key for mutual TLS (`cert`, `key`).
+ *
+ * The agent is always a new one, so the material never reaches the shared
+ * agents other outbound calls use. Without TLS material this is `createAgent(url)`.
+ *
+ * @param {string} url - The destination URL.
+ * @param {{ca?: Buffer|string, cert?: Buffer|string, key?: Buffer|string}} [tlsOptions] -
+ *   TLS material for the destination. Missing entries are left out.
+ * @returns {http.Agent|https.Agent|HttpProxyAgent|HttpsProxyAgent|undefined}
+ *
+ * @example
+ * createAgentWithTls('https://collector.internal:4318/v1/traces', { ca, cert, key });
+ */
+export function createAgentWithTls(url = '', tlsOptions = {}) {
+  const material = Object.fromEntries(
+    Object.entries(tlsOptions || {}).filter(([, value]) => value != null)
+  );
+  const isHttps = url.startsWith('https://');
+  if (!isHttps || Object.keys(material).length === 0) return createAgent(url);
+
+  // Bypass only for a whitelisted host, exactly as createAgent decides it.
+  const bypass = getTlsBypassOptions(url);
+  const routing = describeProxyRouting(url, getProxyConfig());
+  if (routing.decision === 'proxied') {
+    return new TlsForwardingHttpsProxyAgent(routing.proxyUrl, bypass, material);
+  }
+  return new https.Agent({ keepAlive: true, ...material, ...bypass, lookup: guardedLookup });
+}
+
+/**
  * Enhance fetch options with SSL and proxy configuration
  * @param {Object} options - Existing fetch options
  * @param {string} url - Request URL
@@ -758,25 +921,10 @@ export function enhanceFetchOptions(
   return enhancedOptions;
 }
 
-/**
- * Redact secret-looking parts of a URL so it can be safely included in logs and
- * error messages. Credentials ride along in a URL two ways: query parameters
- * (Google's `?key=`, plus `token` / `api_key` / `client_secret` / ...) and
- * basic-auth userinfo (`http://user:pass@host`). Both are masked; non-strings
- * are returned unchanged.
- *
- * @param {string} url - The URL to sanitize
- * @returns {string} URL with any embedded secrets replaced by `REDACTED`
- */
-export function redactUrlSecrets(url) {
-  if (typeof url !== 'string') return url;
-  return url
-    .replace(/(\/\/)[^/@\s]+@/, '$1REDACTED@')
-    .replace(
-      /([?&](?:api[-_]?key|access[-_]?token|client[-_]?secret|key|token|password|secret)=)[^&#\s]*/gi,
-      '$1REDACTED'
-    );
-}
+// `redactUrlSecrets` lives in the dependency-free `secretNames.js` so the
+// env-override log (which runs while the config cache loads) can use it too;
+// it is re-exported here for the existing callers.
+export { redactUrlSecrets };
 
 /**
  * Fetch wrapper that automatically applies proxy and SSL configuration.
@@ -789,7 +937,10 @@ export function redactUrlSecrets(url) {
  * @param {Object} [options] - Standard fetch options (method, headers, body, signal, etc.).
  *   A `lookup` property (dns.lookup-compatible) is extracted to pin DNS resolution for
  *   direct connections, and a `proxyConfig` property is extracted to route this one call
- *   by a config other than the live one; neither is forwarded to the underlying fetch.
+ *   by a config other than the live one, and an `onConnect` function is called once the
+ *   request has a connected socket (see {@link trackConnection}), and a `dependency` string
+ *   names the kind of dependency for the outbound metrics (`llm`, `ifinder`, `idp`, …;
+ *   `other` by default); none of these is forwarded to the underlying fetch.
  * @param {boolean} [forceIgnoreSSL] - Force ignore SSL (overrides global setting)
  * @returns {Promise<Response>} node-fetch Response
  */
@@ -818,7 +969,89 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
   // them to the agent. `lookup` is used by the workflow SSRF guard to pin
   // connections to validated IPs; `proxyConfig` lets the admin proxy test probe an
   // unsaved draft through this same path instead of a bespoke fetch of its own.
-  const { lookup = null, proxyConfig = null, ...fetchOptions } = options;
+  // `onConnect` is not a node-fetch option either: it is called once the
+  // request has a connected socket (see trackConnection).
+  const {
+    lookup = null,
+    proxyConfig = null,
+    onConnect = null,
+    dependency = 'other',
+    ...fetchOptions
+  } = options;
   const enhanced = enhanceFetchOptions(fetchOptions, url, forceIgnoreSSL, lookup, proxyConfig);
-  return nodeFetch(url, enhanced);
+  if (typeof onConnect === 'function') {
+    enhanced.agent = trackConnection(enhanced.agent, url, onConnect);
+  }
+  // `ihub.outbound.request.duration` / `ihub.dependency.up` per dependency
+  // kind, until the response headers (the body is read by the caller).
+  const startedAt = performance.now();
+  try {
+    const response = await nodeFetch(url, enhanced);
+    recordOutboundRequest({
+      kind: dependency,
+      seconds: (performance.now() - startedAt) / 1000,
+      status: response.status
+    });
+    return response;
+  } catch (error) {
+    // node-fetch rejects with its own AbortError whatever aborted the signal;
+    // a deadline (`AbortSignal.timeout()`, a caller's timer) leaves a
+    // TimeoutError as the reason. That is the hung dependency this metric is
+    // for, not the caller stopping.
+    const aborted = isAbortedRequest(error);
+    if (!aborted || isTimeoutReason(fetchOptions.signal?.reason)) {
+      const { type, tls } = aborted ? { type: 'timeout', tls: false } : networkErrorClass(error);
+      recordOutboundRequest({
+        kind: dependency,
+        seconds: (performance.now() - startedAt) / 1000,
+        errorType: type,
+        tls
+      });
+    }
+    throw error;
+  }
+}
+
+/**
+ * Wrap an agent so `onConnect` is called once the request it carries has a
+ * connected socket: after TCP connect (and the TLS handshake for HTTPS) on a
+ * new socket, at once on a reused keep-alive socket, and once the proxy has
+ * handed over its tunnel for a proxied request. This is what lets a caller
+ * bound "can the endpoint be reached" without also bounding the time the
+ * endpoint takes to send its response headers, which for a provider that
+ * withholds them until its first token (Google) is generation time.
+ *
+ * The wrapper is a per-request object that inherits from the real agent and
+ * hands `addRequest` on to it, so the shared agent itself is never modified
+ * and keeps its socket pool.
+ *
+ * @param {http.Agent|Function|undefined} agent - agent from enhanceFetchOptions
+ *   (undefined means Node's global agent; node-fetch also accepts a function)
+ * @param {string} url - request URL, for the protocol's global agent
+ * @param {Function} onConnect - called at most once, with no arguments
+ * @returns {http.Agent|Function} agent to hand to node-fetch
+ */
+export function trackConnection(agent, url, onConnect) {
+  if (typeof agent === 'function') {
+    return parsedUrl => trackConnection(agent(parsedUrl), url, onConnect);
+  }
+  const base = agent || (String(url).startsWith('https:') ? https.globalAgent : http.globalAgent);
+  let called = false;
+  const connected = () => {
+    if (called) return;
+    called = true;
+    onConnect();
+  };
+  const tracked = Object.create(base);
+  tracked.addRequest = (req, requestOptions) => {
+    req.once('socket', socket => {
+      if (!socket.connecting) {
+        connected();
+        return;
+      }
+      socket.once(socket.encrypted ? 'secureConnect' : 'connect', connected);
+    });
+    return base.addRequest(req, requestOptions);
+  };
+  return tracked;
 }

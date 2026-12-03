@@ -11,6 +11,8 @@ export default [
       'build/**',
       'coverage/**',
       '*.min.js',
+      // Library kit for HTML artifacts: npm builds vendored unchanged (shared/artifactLibraries.js).
+      'server/artifactLibraries/**',
       'client/node_modules/**',
       'server/node_modules/**',
       'client/dist/**',
@@ -95,6 +97,45 @@ export default [
           return [rule, setting === 'off' ? 'off' : 'warn'];
         })
       )
+    }
+  },
+  {
+    // Native browser dialogs (alert/confirm/prompt) can't be styled, translated
+    // or named, and a bare confirm() let the shipped marketplace registry be
+    // deleted without saying which one (AX-B14). The admin area and the shared
+    // components, and the workflow editor the admin area opens, use
+    // ConfirmDialog, SecretRevealDialog and inline messages.
+    // tests/unit/client/admin-no-native-dialogs.test.jsx is the ratchet CI can't skip.
+    files: [
+      'client/src/features/admin/**/*.{js,jsx}',
+      'client/src/features/workflows/**/*.{js,jsx}',
+      'client/src/shared/**/*.{js,jsx}'
+    ],
+    rules: {
+      'no-alert': 'error'
+    }
+  },
+  {
+    // Browser APIs that exist only in secure contexts (HTTPS or localhost).
+    // iHub served over plain HTTP by host name (http://intranet-host:3000) has
+    // neither: a page that calls crypto.randomUUID() crashes, and a Copy button
+    // that calls navigator.clipboard does nothing.
+    files: ['client/**/*.jsx', 'client/**/*.js'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          // No `object`: also catches window.crypto.randomUUID and globalThis.crypto.randomUUID.
+          property: 'randomUUID',
+          message: "Use v4 from 'uuid': crypto.randomUUID() is missing on plain-HTTP deployments."
+        },
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message:
+            'Use writeClipboardText() or writeClipboardHtml() from shared/utils/clipboard: navigator.clipboard is missing on plain-HTTP deployments.'
+        }
+      ]
     }
   },
   {

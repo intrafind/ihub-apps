@@ -8,13 +8,25 @@ import { useFilterState } from '../hooks/useFilterState';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import ModelDetailsPopup from '../../../shared/components/ModelDetailsPopup';
-import { getAdminApiErrorMessage, makeAdminApiCall, toggleModels } from '../../../api/adminApi';
+import {
+  assignedDefaultModelId,
+  fetchModelDependants,
+  getAdminApiErrorMessage,
+  makeAdminApiCall,
+  makeDefaultModel,
+  toggleModels
+} from '../../../api/adminApi';
 import { DataTable, SearchInput, FilterSelect } from '../components/data-table';
-import { translateModelTestMessage } from '../utils/modelTestMessages';
+import { runModelTest } from '../utils/modelTestMessages';
+import ModelTestResult from '../components/ModelTestResult';
+import Switch from '../../../shared/components/Switch';
+import EditorToast, { useEditorToast } from '../components/app-editor/EditorMessages';
+import { deleteWithHistoryMessage, modelDeleteConsequences } from '../utils/deleteDependants';
 import ModelImportDialog from '../components/ModelImportDialog';
 import ApiKeyStatusBadge from '../components/ApiKeyStatusBadge';
 import useApiKeyStatus from '../hooks/useApiKeyStatus';
 import AdminLoadError from '../components/AdminLoadError';
+import { listCount } from '../utils/listLoadState';
 import useAdminPageAccess from '../hooks/useAdminPageAccess';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
@@ -22,6 +34,11 @@ import ModelsSetupStrip from '../components/ModelsSetupStrip';
 import MoreActionsMenu from '../components/MoreActionsMenu';
 import { describeModelProvider } from '../utils/modelsArea';
 import { apiTypeLabel } from '../utils/modelImport';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { buildBulkToggleConfirm } from '../utils/bulkToggleConfirm';
+import { deleteConfirmText } from '../utils/confirmText';
+import { copyId } from '../utils/copyId';
 
 function ModelNameCell({ model, currentLanguage }) {
   return (
@@ -43,7 +60,7 @@ function ModelNameCell({ model, currentLanguage }) {
 
 /**
  * How a model's output is marked as AI generated. "Not marked" is a hint, not a
- * warning: there is no gate. `ihub` (own watermark) is shown only as far as it exists.
+ * warning: there is no gate. `ihub` (the vLLM watermark) is shown only as far as it exists.
  */
 function MarkingBadge({ marking, t }) {
   const by = marking?.by === 'provider' || marking?.by === 'ihub' ? marking.by : 'none';
@@ -54,7 +71,7 @@ function MarkingBadge({ marking, t }) {
   const labels = {
     none: t('admin.models.marking.none', 'Not marked'),
     provider: t('admin.models.marking.provider', 'Provider-marked'),
-    ihub: t('admin.models.marking.ihub', 'iHub watermark')
+    ihub: t('admin.models.marking.ihub', 'vLLM watermark')
   };
   return (
     <span
@@ -66,16 +83,24 @@ function MarkingBadge({ marking, t }) {
   );
 }
 
-function StatusCell({ model, t }) {
+/**
+ * Whether the model is on, as a switch that turns it on or off for every user
+ * with access, and the "Default" badge. The switch does not open the row's details.
+ */
+function StatusCell({ model, name, onToggle, t }) {
   return (
     <div className="flex items-center gap-2">
-      <span
-        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-          model.enabled
-            ? 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300'
-            : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300'
-        }`}
-      >
+      <Switch
+        size="sm"
+        checked={Boolean(model.enabled)}
+        onChange={(_next, event) => {
+          event?.stopPropagation();
+          onToggle(model.id);
+        }}
+        aria-label={t('admin.models.enabledSwitch', { name, defaultValue: 'Enabled: {{name}}' })}
+        data-testid={`model-enabled-${model.id}`}
+      />
+      <span className="text-xs text-gray-700 dark:text-gray-300">
         {model.enabled
           ? t('admin.models.enabled', 'Enabled')
           : t('admin.models.disabled', 'Disabled')}
@@ -126,6 +151,7 @@ function ProviderCell({ model, providers, language, t }) {
 function AdminModelsPage() {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
+  const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
   const navigate = useNavigate();
   const location = useLocation();
   const featureFlags = useFeatureFlags();
@@ -136,7 +162,10 @@ function AdminModelsPage() {
   const { statuses: providerKeyStatuses, reload: reloadProviderKeyStatus } =
     useApiKeyStatus('providers');
   const [loading, setLoading] = useState(true);
+  // `error`: a failed action (toggle, download, upload). `loadError`: the list could not be
+  // loaded; the table then shows it with Retry instead of the empty state.
   const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [searchTerm, setSearchTerm] = useFilterState('q', '');
   const [filterEnabled, setFilterEnabled] = useFilterState('enabled', 'all');
   const [filterProvider, setFilterProvider] = useFilterState('provider', 'all');
@@ -147,6 +176,8 @@ function AdminModelsPage() {
   const [showModelDetails, setShowModelDetails] = useState(false);
   const [uploading, setUploading] = useState(false);
   const uploadInputRef = useRef(null);
+  // Tells the admin when the server made a model the default on its own (AI-B13).
+  const [toast, showToast] = useEditorToast();
   // The Providers page opens the import dialog for one provider through
   // navigation state ({ importProviderId }).
   const [importDialog, setImportDialog] = useState(() =>
@@ -171,92 +202,181 @@ function AdminModelsPage() {
       setProviders(
         Array.isArray(providersResponse.data?.items) ? providersResponse.data.items : []
       );
+      setLoadError(null);
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-      setModels([]);
+      // The models loaded before (if any) stay listed below the error.
+      setLoadError(getAdminApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  };
+
+  const modelName = model => getLocalizedContent(model.name, currentLanguage) || model.id;
+  const modelNameById = id => {
+    const model = models.find(m => m.id === id);
+    return model ? modelName(model) : id;
+  };
+
+  /**
+   * Says that the server made `modelId` the default on its own: every app that
+   * names no model answers with it now.
+   *
+   * @param {string|null|undefined} modelId
+   */
+  const announceAssignedDefault = modelId => {
+    if (!modelId) return;
+    showToast(
+      t('admin.models.defaultAssigned', {
+        name: modelNameById(modelId),
+        defaultValue: '"{{name}}" is now the default model.'
+      })
+    );
   };
 
   useEffect(() => {
     void loadModels();
   }, []);
 
+  // The editor hands over a default the server assigned while saving.
+  const handedOverDefault = location.state?.defaultAssigned;
+  useEffect(() => {
+    if (!handedOverDefault || loading) return;
+    announceAssignedDefault(handedOverDefault);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [handedOverDefault, loading]); // eslint-disable-line @eslint-react/exhaustive-deps
+
   const toggleModel = async modelId => {
     try {
       // The route sets the state it is told: flip from what the list shows.
       const enabled = !models.find(m => m.id === modelId)?.enabled;
-      await toggleModels(modelId, enabled);
-      setModels(prev => prev.map(m => (m.id === modelId ? { ...m, enabled } : m)));
+      const result = await toggleModels(modelId, enabled);
+      const assigned = result?.assignedDefaultModelId;
+      setModels(prev =>
+        prev.map(m => {
+          // A disabled model loses the default flag on the server; an enabled one
+          // can be the default the server just assigned.
+          if (m.id === modelId) {
+            if (!enabled) return { ...m, enabled, default: false };
+            return { ...m, enabled, ...(assigned ? { default: assigned === m.id } : {}) };
+          }
+          return assigned ? { ...m, default: m.id === assigned } : m;
+        })
+      );
+      announceAssignedDefault(assigned);
     } catch (err) {
       setError(getAdminApiErrorMessage(err));
     }
   };
 
-  const enableAllModels = async () => {
+  /** Makes an enabled chat model the default, from its row. */
+  const makeDefault = async model => {
     try {
-      await toggleModels('*', true);
-      setModels(prev => prev.map(m => ({ ...m, enabled: true })));
+      await makeDefaultModel(model.id);
+      setModels(prev => prev.map(m => ({ ...m, default: m.id === model.id })));
+      showToast(
+        t('admin.models.madeDefault', {
+          name: modelName(model),
+          defaultValue: '"{{name}}" is the default model now.'
+        })
+      );
     } catch (err) {
       setError(getAdminApiErrorMessage(err));
     }
   };
 
-  const disableAllModels = async () => {
-    try {
-      await toggleModels('*', false);
-      setModels(prev => prev.map(m => ({ ...m, enabled: false, default: false })));
-    } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-    }
+  /**
+   * Enable All / Disable All toggle every model (`*`) for every user, so they
+   * open a confirmation naming the count and the models first (AI-B2).
+   *
+   * Disable All also clears the default flag on every model (the server sets
+   * `default: false` on each disabled model). When models are enabled again,
+   * the server makes the first enabled chat model the default, which is not
+   * necessarily the previous one. The dialog says so.
+   *
+   * @param {boolean} enable - Target state.
+   */
+  const confirmToggleAll = enable => {
+    const currentDefault = models.find(m => m.default === true);
+    const extraConsequences = enable
+      ? []
+      : [
+          currentDefault
+            ? t('admin.models.disableAllDefaultNamed', {
+                name: modelName(currentDefault),
+                defaultValue:
+                  'The default model setting is cleared ("{{name}}" is the default now). When models are enabled again, the first chat model in the list becomes the default, not necessarily "{{name}}".'
+              })
+            : t(
+                'admin.models.disableAllDefault',
+                'The default model setting is cleared. When models are enabled again, the first chat model in the list becomes the default.'
+              )
+        ];
+    requestConfirm({
+      ...buildBulkToggleConfirm({
+        items: models,
+        enable,
+        itemsLabel: t('admin.confirm.plural.models', 'models'),
+        getName: modelName,
+        t,
+        extraConsequences
+      }),
+      action: async () => {
+        const result = await toggleModels('*', enable);
+        // Reload instead of patching the list: enabling makes the server pick
+        // a new default model, which only the server's list shows.
+        await loadModels();
+        announceAssignedDefault(result?.assignedDefaultModelId);
+      }
+    });
   };
 
   const testModel = async modelId => {
     setTestingModel(modelId);
-    // The test endpoint maps a provider rejecting the server's key onto 502 (not
-    // 401), so the shared admin client is safe here: a 401 really is an expired
-    // admin session and must go through the global re-authentication flow.
-    try {
-      const response = await makeAdminApiCall(`/admin/models/${modelId}/_test`, {
-        method: 'POST'
-      });
-      // A failed test is an HTTP error (the catch below); an answer is a passed test.
-      setTestResults(prev => ({
-        ...prev,
-        [modelId]: { ...(response?.data || {}), success: true }
-      }));
-    } catch (err) {
-      // Server body: { error: headline, code, details: { remediation, messageKey } }
-      const body = err?.response?.data || {};
-      const fallbackMessage = body.detail || t('admin.models.testResults.failed', 'Test Failed');
-      setTestResults(prev => ({
-        ...prev,
-        [modelId]: {
-          success: false,
-          message: translateModelTestMessage(t, body.details?.messageKey, fallbackMessage),
-          error:
-            body.details?.remediation ||
-            (err?.response?.status ? `HTTP ${err.response.status}` : err.message)
-        }
-      }));
-    } finally {
-      setTestingModel(null);
-    }
+    const result = await runModelTest(modelId, t, makeAdminApiCall);
+    setTestResults(prev => ({ ...prev, [modelId]: result }));
+    setTestingModel(null);
   };
 
+  // The clone opens as a new model with the ID `<id>-copy` (or the next free one) proposed.
   const handleCloneModel = model => {
-    navigate('/admin/models/new', { state: { templateModel: model } });
+    const cloneId = copyId(
+      model.id,
+      models.map(m => m.id)
+    );
+    navigate('/admin/models/new', { state: { templateModel: model, cloneId } });
   };
 
-  const handleDeleteModel = async modelId => {
-    if (!confirm(t('admin.models.deleteConfirm', 'Delete this model?'))) return;
-    try {
-      await makeAdminApiCall(`/admin/models/${modelId}`, { method: 'DELETE' });
-      setModels(prev => prev.filter(m => m.id !== modelId));
-    } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-    }
+  /**
+   * Opens the delete dialog once the server said what names the model (apps,
+   * workflows, groups, the default status), so the dialog can list it. A
+   * failed check still opens the dialog, which then says it could not check.
+   */
+  const handleDeleteModel = async model => {
+    const dependants = await fetchModelDependants(model.id).catch(() => null);
+    requestConfirm({
+      ...deleteConfirmText({
+        typeKey: 'model',
+        typeFallback: 'model',
+        name: modelName(model),
+        t,
+        message: deleteWithHistoryMessage({ type: 'model', path: `/admin/models/${model.id}`, t })
+      }),
+      consequences: modelDeleteConsequences(dependants, {
+        t,
+        language: currentLanguage,
+        modelName: modelNameById
+      }),
+      action: async () => {
+        const response = await makeAdminApiCall(`/admin/models/${model.id}`, { method: 'DELETE' });
+        const assigned = assignedDefaultModelId(response);
+        setModels(prev =>
+          prev
+            .filter(m => m.id !== model.id)
+            .map(m => (assigned ? { ...m, default: m.id === assigned } : m))
+        );
+        announceAssignedDefault(assigned);
+      }
+    });
   };
 
   const downloadModelConfig = async modelId => {
@@ -274,7 +394,7 @@ function AdminModelsPage() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(`Failed to download model config: ${getAdminApiErrorMessage(err)}`);
+      setError(t('admin.models.downloadError', { error: getAdminApiErrorMessage(err) }));
     }
   };
 
@@ -282,7 +402,7 @@ function AdminModelsPage() {
     const file = event.target.files[0];
     if (!file) return;
     if (!file.name.endsWith('.json')) {
-      setError('Please select a JSON file');
+      setError(t('admin.common.selectJsonFile', 'Please select a JSON file'));
       return;
     }
     setUploading(true);
@@ -305,11 +425,11 @@ function AdminModelsPage() {
       event.target.value = '';
     } catch (err) {
       if (getAdminApiErrorMessage(err).includes('already exists')) {
-        setError(`Model with ID "${modelConfig?.id || 'unknown'}" already exists`);
+        setError(t('admin.models.uploadExists', { id: modelConfig?.id || 'unknown' }));
       } else if (err instanceof SyntaxError) {
-        setError('Invalid JSON file format');
+        setError(t('admin.common.invalidJsonFile', 'Invalid JSON file format'));
       } else {
-        setError(`Failed to upload model config: ${getAdminApiErrorMessage(err)}`);
+        setError(t('admin.models.uploadError', { error: getAdminApiErrorMessage(err) }));
       }
     } finally {
       setUploading(false);
@@ -389,7 +509,7 @@ function AdminModelsPage() {
       header: t('admin.models.table.status', 'Status'),
       sortable: true,
       sortAccessor: m => (m.enabled ? 1 : 0),
-      render: m => <StatusCell model={m} t={t} />
+      render: m => <StatusCell model={m} name={modelName(m)} onToggle={toggleModel} t={t} />
     }
   ];
 
@@ -402,11 +522,16 @@ function AdminModelsPage() {
       onClick: m => navigate(`/admin/models/${m.id}`)
     },
     {
-      id: 'toggle',
-      label: t('admin.models.toggle', 'Toggle enabled'),
-      icon: 'eye',
+      id: 'makeDefault',
+      label: t('admin.models.makeDefault', 'Make default'),
+      icon: 'star',
       priority: 'primary',
-      onClick: m => toggleModel(m.id)
+      // Only a chat model can be the default, and only one that is enabled.
+      hidden: m => m.default === true || (m.modelType || 'chat') !== 'chat',
+      disabled: m => !m.enabled,
+      title: m =>
+        m.enabled ? undefined : t('admin.models.makeDefaultDisabled', 'Enable the model first'),
+      onClick: m => makeDefault(m)
     },
     {
       id: 'test',
@@ -432,7 +557,7 @@ function AdminModelsPage() {
       label: t('admin.models.delete', 'Delete'),
       icon: 'trash',
       destructive: true,
-      onClick: m => handleDeleteModel(m.id)
+      onClick: m => handleDeleteModel(m)
     }
   ];
 
@@ -442,64 +567,28 @@ function AdminModelsPage() {
     return {
       expanded: true,
       content: (
-        <div className="flex items-start space-x-3">
-          {result.success ? (
-            <>
-              <Icon name="check-circle" className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-green-800 dark:text-green-300">
-                  {t('admin.models.testResults.success', 'Test Successful')}
-                </div>
-                <div className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-                  {result.response}
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <Icon name="exclamation-circle" className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <div className="text-sm font-medium text-red-800 dark:text-red-300">
-                  {result.message || t('admin.models.testResults.failed', 'Test Failed')}
-                </div>
-                {result.error && (
-                  <div className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-                    {result.error}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-          <button
-            onClick={() =>
-              setTestResults(prev => {
-                const next = { ...prev };
-                delete next[model.id];
-                return next;
-              })
-            }
-            className="text-gray-500 hover:text-gray-600"
-            title={t('common.close', 'Close')}
-          >
-            <Icon name="x" className="h-5 w-5" />
-          </button>
-        </div>
+        <ModelTestResult
+          result={result}
+          onDismiss={() =>
+            setTestResults(prev => {
+              const next = { ...prev };
+              delete next[model.id];
+              return next;
+            })
+          }
+        />
       )
     };
   };
 
-  if (error) {
-    return (
-      <AdminLoadError title={t('admin.models.loadError', 'Error loading models')} message={error} />
-    );
-  }
-
+  // A failed load keeps the tabs, the actions and any models loaded before; the table shows
+  // the error with Retry instead of "No models found" (AI-B11).
   return (
     <div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <ModelsTabsHeader
-          modelCount={loading ? undefined : models.length}
-          providerCount={loading ? undefined : providers.length}
+          modelCount={listCount(models.length, { loading, error: loadError })}
+          providerCount={listCount(providers.length, { loading, error: loadError })}
           actions={
             <>
               <button
@@ -551,13 +640,13 @@ function AdminModelsPage() {
                   {
                     id: 'enableAll',
                     label: t('admin.common.enableAll', 'Enable All'),
-                    onSelect: enableAllModels
+                    onSelect: () => confirmToggleAll(true)
                   },
                   {
                     id: 'disableAll',
                     label: t('admin.common.disableAll', 'Disable All'),
                     destructive: true,
-                    onSelect: disableAllModels
+                    onSelect: () => confirmToggleAll(false)
                   }
                 ]}
               />
@@ -566,11 +655,16 @@ function AdminModelsPage() {
         />
 
         <div role="tabpanel" id="tabpanel-models" aria-labelledby="tab-models">
-          {!loading && (
+          {error && (
+            <AdminLoadError message={error} framed={false} className="mb-4" action={null} />
+          )}
+          {/* The setup strip reads an empty list as "nothing set up yet": not after a failed load. */}
+          {listCount(models.length, { loading, error: loadError }) !== undefined && (
             <ModelsSetupStrip
               keyStatuses={providerKeyStatuses}
               models={models}
-              onConnect={access.providers ? () => navigate('/admin/providers') : undefined}
+              providers={providers}
+              onConnect={access.providers ? () => navigate('/admin/providers/connect') : undefined}
               onImport={() => setImportDialog({ open: true, providerId: null })}
               onShowEnabled={() => setFilterEnabled('enabled')}
             />
@@ -624,6 +718,9 @@ function AdminModelsPage() {
               getRowId={m => m.id}
               actions={actions}
               loading={loading}
+              error={loadError}
+              onRetry={loadModels}
+              errorTitle={t('admin.models.loadError', 'Error loading models')}
               getRowExpansion={getRowExpansion}
               onRowClick={model => {
                 setSelectedModel(model);
@@ -633,15 +730,26 @@ function AdminModelsPage() {
                 icon: 'cpu-chip',
                 title: t('admin.models.noModels', 'No models found'),
                 description: t('admin.models.noModelsDesc', 'Get started by creating a new model.'),
-                action: (
-                  <button
-                    onClick={() => navigate('/admin/models/new')}
-                    className="inline-flex items-center px-4 py-2 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                  >
-                    <Icon name="plus" className="h-4 w-4 mr-2" />
-                    {t('admin.models.addNew', 'Add New Model')}
-                  </button>
-                )
+                action:
+                  // With no model at all the way in is connecting a provider;
+                  // a filter that hides every model keeps "Add New Model".
+                  models.length === 0 && access.providers ? (
+                    <button
+                      onClick={() => navigate('/admin/providers/connect')}
+                      className="inline-flex items-center px-4 py-2 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                    >
+                      <Icon name="link" className="h-4 w-4 mr-2" />
+                      {t('admin.providers.connect.title', 'Connect a model provider')}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => navigate('/admin/models/new')}
+                      className="inline-flex items-center px-4 py-2 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                    >
+                      <Icon name="plus" className="h-4 w-4 mr-2" />
+                      {t('admin.models.addNew', 'Add New Model')}
+                    </button>
+                  )
               }}
             />
           </div>
@@ -667,6 +775,8 @@ function AdminModelsPage() {
           />
         )}
       </div>
+      <ConfirmDialog {...confirmDialogProps} />
+      <EditorToast message={toast} />
     </div>
   );
 }

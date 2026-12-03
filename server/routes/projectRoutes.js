@@ -37,15 +37,19 @@ import { resolvePrincipal } from '../services/loop/runIdentity.js';
 import runLog from '../services/loop/RunLog.js';
 import { resolveShares } from './promptRoutes.js';
 import { getProjectRepository, isUserProjectId } from '../services/projects/ProjectRepository.js';
+import { ocrSettings } from '../services/ocr/textRecognition.js';
 import { getProjectService } from '../services/projects/ProjectService.js';
 import {
   addUploadedItem,
   isMultipart,
   receiveUpload,
+  receiveImport,
+  importItems,
   refreshItem,
   replaceItemText,
   registerProjectPickerRoutes,
-  sendItemText
+  sendItemText,
+  sendItemOriginal
 } from './projectItemRoutes.js';
 import {
   UNSHAREABLE_GROUPS,
@@ -409,6 +413,7 @@ export default function registerProjectRoutes(app) {
         if (availability.unavailable) ifinder.unavailable = true;
       }
     }
+    const ocr = ocrSettings(platform);
     res.json({
       ...base,
       ifinder,
@@ -420,11 +425,21 @@ export default function registerProjectRoutes(app) {
         used
       },
       kinds: enabledItemKinds({ platform, features, settings }),
+      // Images and scanned PDF pages are read by the OCR engine when one is ready (#3986).
+      textRecognition: { enabled: ocr.enabled, maxPages: ocr.maxPages, imageTypes: ocr.imageTypes },
       upload: {
         available: Boolean(getProjectService().ingest) && repo.hasBlobs(),
-        accept: ACCEPTED_TYPES.extensions,
-        mimeTypes: ACCEPTED_TYPES.mimeTypes,
-        summary: ACCEPTED_TYPES.summary
+        accept: ocr.enabled
+          ? [...ACCEPTED_TYPES.extensions, ...ocr.imageExtensions]
+          : ACCEPTED_TYPES.extensions,
+        mimeTypes: ocr.enabled
+          ? [...ACCEPTED_TYPES.mimeTypes, ...ocr.imageTypes]
+          : ACCEPTED_TYPES.mimeTypes,
+        summary: ocr.enabled
+          ? `${ACCEPTED_TYPES.summary}, and images (${ocr.imageTypes
+              .map(type => type.slice('image/'.length).toUpperCase())
+              .join(', ')}), whose text is recognized`
+          : ACCEPTED_TYPES.summary
       }
     });
   });
@@ -773,6 +788,68 @@ export default function registerProjectRoutes(app) {
     }
   );
 
+  /**
+   * @swagger
+   * /api/projects/{projectId}/items/_import:
+   *   post:
+   *     summary: Import a file or a chat artifact into a project
+   *     description: >-
+   *       Adds a file as an upload: multipart with the file in `file`, or JSON
+   *       `{ "source": { "kind": "chat-artifact", "ref": { "chatId", "artifactId" } } }`
+   *       (or `{ "shareId", "artifactId" }` for a chat shared with the caller) to copy a
+   *       generated file of a chat ("Copy to project"). A ZIP archive becomes one document
+   *       per file it holds. The copy does not depend on the chat. Needs the edit role.
+   *     tags:
+   *       - Projects
+   *     parameters:
+   *       - in: path
+   *         name: projectId
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       202:
+   *         description: >-
+   *           The documents added (being processed, like an upload) and the files skipped,
+   *           each with a `code` and a `message`.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 items: { type: array, items: { type: object } }
+   *                 skipped:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       name: { type: string }
+   *                       code: { type: string }
+   *                       message: { type: string }
+   *       400:
+   *         description: A malformed request
+   *       413:
+   *         description: The file or the project is over a limit (`QUOTA_*`)
+   *       415:
+   *         description: >-
+   *           Nothing could be added: an image or another type projects do not take, or an
+   *           archive without one usable file (`UNSUPPORTED_TYPE`, `details.skipped`)
+   *       404:
+   *         description: No such project, or an artifact the caller cannot read (`NOT_FOUND`)
+   */
+  app.post(
+    route('/:projectId/items/_import'),
+    ...gate,
+    authenticatedOnly,
+    projectAccessRequired('edit'),
+    (req, res, next) => (isMultipart(req) ? receiveImport(req, res, next) : next()),
+    async (req, res) =>
+      importItems(req, res, {
+        project: req.project,
+        authorize: req.projectContext.authorize('edit'),
+        location: `/api/projects/${segment(req.project.id)}/items`
+      })
+  );
+
   app.get(
     route('/:projectId/items/:itemId'),
     ...gate,
@@ -818,6 +895,45 @@ export default function registerProjectRoutes(app) {
     authenticatedOnly,
     projectAccessRequired('use'),
     (req, res) => sendItemText(req, res, { project: req.project })
+  );
+
+  /**
+   * @swagger
+   * /api/projects/{projectId}/items/{itemId}/original:
+   *   get:
+   *     summary: The original file of a project document
+   *     description: >-
+   *       The file as it was uploaded, kept when `platform.uploads.storageMode` is
+   *       `original_and_text` (the default). Inline unless `download=1`. HTML, SVG and XML
+   *       are served sandboxed. `hasOriginal` on the item says whether there is one.
+   *     tags:
+   *       - Projects
+   *     parameters:
+   *       - in: path
+   *         name: projectId
+   *         required: true
+   *         schema: { type: string }
+   *       - in: path
+   *         name: itemId
+   *         required: true
+   *         schema: { type: string }
+   *       - in: query
+   *         name: download
+   *         schema: { type: string, enum: ['1'] }
+   *     responses:
+   *       200:
+   *         description: The file
+   *       404:
+   *         description: No such project or item (`NOT_FOUND`)
+   *       410:
+   *         description: Only the text is stored (`ORIGINAL_DISCARDED`)
+   */
+  app.get(
+    route('/:projectId/items/:itemId/original'),
+    ...gate,
+    authenticatedOnly,
+    projectAccessRequired('use'),
+    (req, res) => sendItemOriginal(req, res, { project: req.project })
   );
 
   // Load every document, count its tokens and say whether the text belongs
@@ -896,76 +1012,146 @@ export default function registerProjectRoutes(app) {
 
   // --- members --------------------------------------------------------------
 
+  /**
+   * The members of a request body, resolved the way every share is: known active users, existing
+   * groups, never the owner, only the audiences the settings and the caller allow.
+   */
+  const resolveMembers = (req, deps, requested) => {
+    // `resolveShares` wants `permission`; members carry `role`. Same
+    // resolution (known active users, existing groups, never the owner),
+    // then the role is put back.
+    const resolved = resolveShares(
+      requested.map(member => ({
+        ...member,
+        permission: member.role === 'editor' ? 'edit' : 'use'
+      })),
+      {
+        prompt: {
+          ownerId: req.project.owner?.id,
+          shares: (req.project.members || []).map(m => ({
+            ...m,
+            permission: m.role === 'editor' ? 'edit' : 'use'
+          }))
+        },
+        allowed: allowedTargetsFor(deps.settings, req.user),
+        users: usersDb(),
+        groups: req.projectContext.config.groups || {},
+        noun: 'projects'
+      }
+    );
+    if (!resolved.ok) {
+      // `resolveShares` may name the refusal (`SHARE_TARGET_NOT_ALLOWED` for an audience the
+      // caller may not share with); it is the code of the response, the rest stays in `details`.
+      const { code = 'SHARE_TARGET_INVALID', ...details } = resolved.details || {};
+      throw new ServiceError(code, resolved.error, {
+        status: resolved.status,
+        details: Object.keys(details).length ? details : undefined
+      });
+    }
+    return resolved.shares.map(({ permission, ...share }) => ({
+      ...share,
+      role: permission === 'edit' ? 'editor' : 'user'
+    }));
+  };
+
+  /** The audit entry of a member change, when something changed. */
+  const auditMembers = (req, result) => {
+    const changed = result.changed || [];
+    if (!result.added.length && !result.removed.length && !changed.length) return;
+    const everyone = result.project.members.some(member => member.type === 'everyone');
+    logAudit({
+      req,
+      action: 'share',
+      resource: 'projectShare',
+      resourceId: result.project.id,
+      summary:
+        `Changed members of project "${result.project.name}": ` +
+        `${result.added.length} added, ${result.removed.length} removed, ` +
+        `${changed.length} role${changed.length === 1 ? '' : 's'} changed` +
+        `${everyone ? ' (shared with everyone)' : ''}`
+    });
+  };
+
+  /**
+   * The handler of a member change: the body is resolved like every share, `write` stores it
+   * (replace or add), and a change gets an audit entry. Admin projects have no members.
+   */
+  const memberChange = write => async (req, res) => {
+    const deps = requireUserProjects(req, { manage: true });
+    if (!isUserProjectId(req.project.id)) {
+      throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
+        status: 403
+      });
+    }
+    const body = parseBody(membersUpdateSchema, req);
+    const members = resolveMembers(req, deps, body.members);
+    const result = await write(deps.service, req.project.id, members, {
+      user: req.user,
+      authorize: req.projectContext.authorize('share')
+    });
+    if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
+    auditMembers(req, result);
+    res.json(serializeFor(result.project, req.user, req.projectContext));
+  };
+
   app.put(
     route('/:projectId/members'),
     ...gate,
     authenticatedOnly,
     projectAccessRequired('share'),
-    async (req, res) => {
-      const deps = requireUserProjects(req, { manage: true });
-      if (!isUserProjectId(req.project.id)) {
-        throw new ServiceError('PERMISSION_DENIED', 'Admin projects have no members', {
-          status: 403
-        });
-      }
-      const body = parseBody(membersUpdateSchema, req);
-      // `resolveShares` wants `permission`; members carry `role`. Same
-      // resolution (known active users, existing groups, never the owner),
-      // then the role is put back.
-      const resolved = resolveShares(
-        body.members.map(member => ({
-          ...member,
-          permission: member.role === 'editor' ? 'edit' : 'use'
-        })),
-        {
-          prompt: {
-            ownerId: req.project.owner?.id,
-            shares: (req.project.members || []).map(m => ({
-              ...m,
-              permission: m.role === 'editor' ? 'edit' : 'use'
-            }))
-          },
-          allowed: allowedTargetsFor(deps.settings, req.user),
-          users: usersDb(),
-          groups: req.projectContext.config.groups || {},
-          noun: 'projects'
-        }
-      );
-      if (!resolved.ok) {
-        // `resolveShares` may name the refusal (`SHARE_TARGET_NOT_ALLOWED` for an audience the
-        // caller may not share with); it is the code of the response, the rest stays in `details`.
-        const { code = 'SHARE_TARGET_INVALID', ...details } = resolved.details || {};
-        throw new ServiceError(code, resolved.error, {
-          status: resolved.status,
-          details: Object.keys(details).length ? details : undefined
-        });
-      }
-      const members = resolved.shares.map(({ permission, ...share }) => ({
-        ...share,
-        role: permission === 'edit' ? 'editor' : 'user'
-      }));
-      const result = await deps.service.setMembers(req.project.id, members, {
-        user: req.user,
-        authorize: req.projectContext.authorize('share')
-      });
-      if (!result) throw new ServiceError('NOT_FOUND', 'Project not found');
-      const changed = result.changed || [];
-      if (result.added.length || result.removed.length || changed.length) {
-        const everyone = result.project.members.some(member => member.type === 'everyone');
-        logAudit({
-          req,
-          action: 'share',
-          resource: 'projectShare',
-          resourceId: result.project.id,
-          summary:
-            `Changed members of project "${result.project.name}": ` +
-            `${result.added.length} added, ${result.removed.length} removed, ` +
-            `${changed.length} role${changed.length === 1 ? '' : 's'} changed` +
-            `${everyone ? ' (shared with everyone)' : ''}`
-        });
-      }
-      res.json(serializeFor(result.project, req.user, req.projectContext));
-    }
+    memberChange((service, ...args) => service.setMembers(...args))
+  );
+
+  /**
+   * @swagger
+   * /api/projects/{projectId}/members/_add:
+   *   post:
+   *     summary: Add members to a user project
+   *     description: >-
+   *       Adds people, groups or everyone signed in to the members of a user project, to the list
+   *       stored at the moment of the write: a member it already has keeps their role, and a change
+   *       someone made since the caller read the project stays. The share dialog of a personal app
+   *       uses it to share the app's linked projects with the app's audiences. Needs the sharing
+   *       permission of the project.
+   *     tags:
+   *       - Projects
+   *     parameters:
+   *       - in: path
+   *         name: projectId
+   *         required: true
+   *         schema: { type: string }
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [members]
+   *             properties:
+   *               members:
+   *                 type: array
+   *                 items:
+   *                   type: object
+   *                   properties:
+   *                     type: { type: string, enum: [user, group, everyone] }
+   *                     id: { type: string }
+   *                     role: { type: string, enum: [user, editor] }
+   *     responses:
+   *       200:
+   *         description: The project with its member list
+   *       400:
+   *         description: An unknown user or group, or more members than a project may have (`SHARE_TARGET_INVALID`, `BAD_REQUEST`)
+   *       403:
+   *         description: An admin project, an audience the settings do not allow, or no sharing permission (`PERMISSION_DENIED`, `SHARE_TARGET_NOT_ALLOWED`)
+   *       404:
+   *         description: No such project (`NOT_FOUND`)
+   */
+  app.post(
+    route('/:projectId/members/_add'),
+    ...gate,
+    authenticatedOnly,
+    projectAccessRequired('share'),
+    memberChange((service, ...args) => service.addMembers(...args))
   );
 
   app.post(

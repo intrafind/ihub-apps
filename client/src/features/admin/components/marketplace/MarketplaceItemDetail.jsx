@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Drawer from '../../../../shared/components/Drawer';
@@ -16,6 +16,7 @@ import {
 } from '../../../../api/adminApi';
 import MarketplaceModelReviewNotice from './MarketplaceModelReviewNotice';
 import MarketplaceIntegrationSection from './MarketplaceIntegrationFacts';
+import MarketplaceSkillFiles from './MarketplaceSkillFiles';
 import IntegrationReleaseNotes, { releasesBetween } from '../integrations/IntegrationReleaseNotes';
 import { IntegrationUpdatePreview, IntegrationUpdateReport } from './IntegrationUpdateMigrations';
 import { apiErrorMessage } from '../../../../utils/apiErrorMessage';
@@ -72,6 +73,8 @@ const TYPE_COLORS = {
  * - Overview: description, tags, and metadata (registry, category, license, install date,
  *   compatibility)
  * - Content: raw JSON preview of the item's content
+ * - Files (skills with more than SKILL.md): every file an install would write, readable
+ *   one by one, fetched from the registry on demand
  * - Releases (integrations with a release history): the summary per version and the
  *   note files, fetched on demand
  *
@@ -99,6 +102,8 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
   const [updateReport, setUpdateReport] = useState(null);
   // Why the update was refused (shown in the update dialog instead of an alert).
   const [updateError, setUpdateError] = useState(null);
+  // Failure of install / replace / uninstall / detach, shown in the drawer (not alert()).
+  const [actionError, setActionError] = useState(null);
 
   // Resolve localized text for the current language
   const lang = i18n.language?.split('-')[0] || 'en';
@@ -115,13 +120,33 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
   // server (its channel and the item's pin applied), else the catalog's.
   const targetVersion = item?.offeredVersion || item?.version;
   const hasReleases = item?.type === 'integration' && (item?.releases?.length || 0) > 0;
-  const tabs = hasReleases ? ['overview', 'content', 'releases'] : ['overview', 'content'];
+  // A skill that is more than its SKILL.md: the files can be reviewed one by one
+  const skillFiles =
+    item?.type === 'skill' && Array.isArray(item.files) && item.files.length > 1
+      ? item.files
+      : null;
+  const tabs = [
+    'overview',
+    'content',
+    ...(skillFiles ? ['files'] : []),
+    ...(hasReleases ? ['releases'] : [])
+  ];
   const tabLabels = {
     overview: t('admin.marketplace.detail.tabs.overview', 'Overview'),
     content: t('admin.marketplace.detail.tabs.content', 'Content'),
+    files: t('admin.marketplace.detail.tabs.files', 'Files ({{count}})', {
+      count: skillFiles?.length || 0
+    }),
     releases: t('admin.marketplace.detail.tabs.releases', 'Releases')
   };
-  const loadNoteFile = path => fetchMarketplaceItemFile(item.registryId, item.name, path);
+  const registryId = item?.registryId;
+  const itemType = item?.type;
+  const itemName = item?.name;
+  // Stable between renders: the file viewer fetches when this changes
+  const loadItemFile = useCallback(
+    path => fetchMarketplaceItemFile(registryId, itemType, itemName, path),
+    [registryId, itemType, itemName]
+  );
 
   /**
    * Fetches full item detail from server when the panel opens.
@@ -151,6 +176,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
    */
   const handleAction = async action => {
     setActionLoading(action);
+    setActionError(null);
     if (action === 'update') setUpdateError(null);
     try {
       if (action === 'install') {
@@ -192,7 +218,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
           message: data?.detail || err?.message || ''
         });
       } else {
-        alert(apiErrorMessage(err, t, `${action} failed`));
+        setActionError(apiErrorMessage(err, t, `${action} failed`));
       }
     } finally {
       setActionLoading(null);
@@ -207,7 +233,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
     >
       <span
         className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-          TYPE_COLORS[item?.type] || 'bg-gray-100 text-gray-800'
+          TYPE_COLORS[item?.type] || 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200'
         }`}
       >
         {t(`admin.marketplace.types.${item?.type}`, item?.type)}
@@ -305,7 +331,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
@@ -322,7 +348,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
@@ -390,7 +416,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
           >
             {t(
               'admin.marketplace.incompatible',
-              'Needs iHub {{requires}}; this server runs {{version}}.',
+              'Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.',
               { requires: item.requires, version: item.serverVersion || '?' }
             )}
           </p>
@@ -420,9 +446,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
             </p>
             {item?.requires && (
               <p className="text-xs text-orange-800 dark:text-orange-200 mb-2">
-                {t('admin.marketplace.compatibilityLine', 'Compatibility: iHub {{requires}}', {
-                  requires: item.requires
-                })}
+                {t(
+                  'admin.marketplace.compatibilityLine',
+                  'Compatibility: $t(product.nameShort) {{requires}}',
+                  {
+                    requires: item.requires
+                  }
+                )}
               </p>
             )}
             <p className="text-sm text-orange-800 dark:text-orange-200 mb-3">
@@ -442,7 +472,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     item.installation?.version,
                     targetVersion
                   )}
-                  loadFile={loadNoteFile}
+                  loadFile={loadItemFile}
                   emptyText={t(
                     'admin.marketplace.noReleasesBetween',
                     'The catalog lists no release notes between these versions.'
@@ -522,7 +552,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 disabled={!!actionLoading}
                 className="px-3 py-1.5 bg-red-600 text-white rounded-sm text-sm disabled:opacity-50"
               >
-                {actionLoading === confirmAction ? '...' : t('common.confirm', 'Confirm')}
+                {actionLoading === confirmAction
+                  ? '...'
+                  : confirmAction === 'replace'
+                    ? t('admin.marketplace.replaceLocal', 'Replace local copy')
+                    : confirmAction === 'uninstall'
+                      ? t('admin.marketplace.uninstall', 'Uninstall')
+                      : t('admin.marketplace.detach', 'Detach')}
               </button>
               <button
                 onClick={() => setConfirmAction(null)}
@@ -531,6 +567,16 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 {t('common.cancel', 'Cancel')}
               </button>
             </div>
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="mx-6 my-3 p-3 rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 text-sm text-red-800 dark:text-red-200 break-words"
+            data-testid="action-error"
+          >
+            {actionError}
           </div>
         )}
 
@@ -675,9 +721,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                           : 'text-gray-900 dark:text-white'
                       }
                     >
-                      {t('admin.marketplace.detail.compatibilityValue', 'iHub {{requires}}', {
-                        requires: item.requires
-                      })}
+                      {t(
+                        'admin.marketplace.detail.compatibilityValue',
+                        '$t(product.nameShort) {{requires}}',
+                        {
+                          requires: item.requires
+                        }
+                      )}
                     </span>
                   </div>
                 )}
@@ -690,8 +740,19 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
             <div className="p-6">
               <IntegrationReleaseNotes
                 releases={item.releases}
-                loadFile={loadNoteFile}
+                loadFile={loadItemFile}
                 installedVersion={item?.installation?.version}
+              />
+            </div>
+          )}
+
+          {/* Files tab - every file of a skill, read from the registry on demand */}
+          {!loading && activeTab === 'files' && skillFiles && (
+            <div className="p-6">
+              <MarketplaceSkillFiles
+                key={`${registryId}:${itemName}`}
+                files={skillFiles}
+                loadFile={loadItemFile}
               />
             </div>
           )}

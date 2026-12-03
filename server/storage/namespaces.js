@@ -149,6 +149,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
   /** A user's prompt favorites and recents, one document per user. */
   promptPreferences: 'prompt-preferences',
   /**
+   * A user's AI-use acknowledgements (EU AI Act), one small document per
+   * user: the confirmed versions and when an admin last removed them. Kept
+   * out of users.json so a confirmation writes one tiny document instead of
+   * the whole user file, and every worker and pod reads the same state.
+   */
+  aiAcknowledgements: 'ai-acknowledgements',
+  /**
    * Skills users write themselves, one document per skill (instructions and
    * reference files inline), filed under the owner so "my skills" is an index
    * read. Global skills stay folders under `contents/skills/`.
@@ -161,6 +168,25 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * they reach, as for user prompts.
    */
   userSkillShares: 'user-skill-shares',
+  /**
+   * Personal apps: apps users build themselves, one document per app, filed
+   * under the owner so "my apps" is an index read. Admin apps stay
+   * configuration in the raw `apps` namespace; these never reach
+   * `configCache.getApps()`.
+   */
+  userApps: 'user-apps',
+  /**
+   * Share markers of personal apps, one per member target, filed under the
+   * principal they reach (`user:<id>`, `group:<name>`, `everyone`), plus one
+   * marker of kind `offer` for the receiver of an open ownership offer. An
+   * index, never the authority: the app's member list and `pendingOwner` decide.
+   */
+  userAppShares: 'user-app-shares',
+  /**
+   * The last content states of a personal app, keyed `<appId>.<revision>` and
+   * filed under the app id: what the audit trail points at.
+   */
+  userAppRevisions: 'user-app-revisions',
   /**
    * Artifacts — content a run produced that is worth keeping in its own
    * right. One document per artifact, keyed `<scopeType>__<scopeId>__<id>`.
@@ -215,6 +241,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * the `taskId` of a task waiting for the user's answer.
    */
   a2aClientContexts: 'a2a-client-contexts',
+  /**
+   * Tasks the inbound MCP gateway created for a long-running `tools/call`
+   * (MCP Tasks extension), one document per task, owned by the caller, so
+   * `tasks/get` and `tasks/cancel` work on any worker.
+   */
+  mcpTasks: 'mcp-tasks',
   /**
    * OAuth client registrations of outbound `oauthUser` MCP servers, one
    * document per server: how iHub identified itself at the server's

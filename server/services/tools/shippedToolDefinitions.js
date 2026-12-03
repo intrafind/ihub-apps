@@ -87,6 +87,10 @@ export function expandShippedTool(tool) {
     parameters: cfg.parameters || {},
     method: fn,
     passthrough: cfg.passthrough || tool.passthrough || false,
+    // What the function does to the system it talks to (`utils/toolApproval`):
+    // its own declaration, else the file's. A file whose functions differ
+    // (`evidence`) declares it per function.
+    ...(cfg.sideEffect || tool.sideEffect ? { sideEffect: cfg.sideEffect || tool.sideEffect } : {}),
     // What the function is in the chat (`services/tools/toolCategory`): its own, else the file's.
     ...(cfg.activity || tool.activity ? { activity: cfg.activity || tool.activity } : {})
   }));
@@ -108,7 +112,9 @@ export function readShippedToolDefinitions(fileIds, { dir = shippedToolsDir() } 
   const tools = new Map();
   for (const fileId of fileIds) {
     const file = JSON.parse(readFileSync(path.join(dir, `${fileId}.json`), 'utf8'));
-    for (const tool of expandShippedTool(file)) tools.set(tool.id, tool);
+    // `_shipped` says the definition is part of iHub and not something an admin or an
+    // author wrote; the approval rules of personal apps read it (`utils/toolApproval.js`).
+    for (const tool of expandShippedTool(file)) tools.set(tool.id, { ...tool, _shipped: true });
   }
   return tools;
 }

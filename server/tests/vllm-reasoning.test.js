@@ -13,7 +13,10 @@
  * `reasoning_content` (legacy), from streaming deltas and full messages.
  */
 
-import VLLMAdapter from '../adapters/vllm.js';
+import VLLMAdapter, {
+  THINKING_LEVEL_BUDGETS,
+  resolveThinkingTokenBudget
+} from '../adapters/vllm.js';
 import { convertVLLMResponseToGeneric } from '../adapters/toolCalling/VLLMConverter.js';
 
 const baseModel = {
@@ -136,6 +139,96 @@ describe('vLLM reasoning — request side', () => {
       thinkingEnabled: false
     });
     expect(req.body.include_reasoning).toBeUndefined();
+  });
+});
+
+describe('vLLM reasoning — thinking_token_budget', () => {
+  const request = (thinking, options = {}) =>
+    VLLMAdapter.createCompletionRequest({ ...baseModel, thinking }, messages, 'key', {
+      maxTokens: 32768,
+      ...options
+    });
+
+  test('no budget without thinking config', async () => {
+    const req = await VLLMAdapter.createCompletionRequest(baseModel, messages, 'key', {});
+    expect(req.body.thinking_token_budget).toBeUndefined();
+  });
+
+  test('no budget unless the model opts in: vLLM answers 400 without a reasoning config', async () => {
+    const plain = await request({ enabled: true });
+    expect(plain.body.thinking_token_budget).toBeUndefined();
+    const withLevel = await request({ enabled: true, level: 'low' });
+    expect(withLevel.body.thinking_token_budget).toBeUndefined();
+    expect(withLevel.body.reasoning_effort).toBe('low');
+    const off = await request({ enabled: true, level: 'low', tokenBudget: false });
+    expect(off.body.thinking_token_budget).toBeUndefined();
+  });
+
+  test('tokenBudget: each level maps to its budget', async () => {
+    for (const [level, budget] of Object.entries(THINKING_LEVEL_BUDGETS)) {
+      const req = await request({ enabled: true, level, tokenBudget: true });
+      expect(req.body.thinking_token_budget).toBe(budget);
+    }
+  });
+
+  test('a per-request level wins over the model level', async () => {
+    const req = await request(
+      { enabled: true, level: 'high', tokenBudget: true },
+      { thinkingLevel: 'low' }
+    );
+    expect(req.body.thinking_token_budget).toBe(THINKING_LEVEL_BUDGETS.low);
+  });
+
+  test('budgetTokens turns the budget on and wins over the level', async () => {
+    const req = await request({ enabled: true, level: 'low', budgetTokens: 4000 });
+    expect(req.body.thinking_token_budget).toBe(4000);
+  });
+
+  test('tokenBudget without level or budgetTokens: the medium budget, like reasoning_effort', async () => {
+    const req = await request({ enabled: true, tokenBudget: true });
+    expect(req.body.thinking_token_budget).toBe(THINKING_LEVEL_BUDGETS.medium);
+    const unknown = await request({ enabled: true, level: 'max', tokenBudget: true });
+    expect(unknown.body.thinking_token_budget).toBe(THINKING_LEVEL_BUDGETS.medium);
+    expect(unknown.body.reasoning_effort).toBe('medium');
+  });
+
+  test('the budget never leaves less than half of max_tokens for the answer', async () => {
+    const req = await request({ enabled: true, budgetTokens: 100000 }, { maxTokens: 8000 });
+    expect(req.body.thinking_token_budget).toBe(4000);
+    const high = await request(
+      { enabled: true, level: 'high', tokenBudget: true },
+      { maxTokens: 4096 }
+    );
+    expect(high.body.thinking_token_budget).toBe(2048);
+  });
+
+  test('every level up to high fits the default output limit of 16,384 uncapped', () => {
+    for (const level of ['minimal', 'low', 'medium', 'high']) {
+      expect(resolveThinkingTokenBudget({}, level, 16384)).toBe(THINKING_LEVEL_BUDGETS[level]);
+    }
+  });
+
+  test('xhigh: 16,384 tokens, sent as reasoning_effort high, capped at half of max_tokens', async () => {
+    const req = await request({ enabled: true, level: 'xhigh', tokenBudget: true });
+    expect(req.body.thinking_token_budget).toBe(16384);
+    expect(req.body.reasoning_effort).toBe('high');
+    const capped = await request(
+      { enabled: true, level: 'xhigh', tokenBudget: true },
+      { maxTokens: 16384 }
+    );
+    expect(capped.body.thinking_token_budget).toBe(8192);
+  });
+
+  test('no budget when thinking is turned off for the request', async () => {
+    const req = await request(
+      { enabled: true, level: 'low', tokenBudget: true },
+      { thinkingEnabled: false }
+    );
+    expect(req.body.thinking_token_budget).toBeUndefined();
+  });
+
+  test('resolveThinkingTokenBudget accepts uppercase levels', () => {
+    expect(resolveThinkingTokenBudget({}, 'MEDIUM', 32768)).toBe(THINKING_LEVEL_BUDGETS.medium);
   });
 });
 

@@ -16,6 +16,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { fetchChatArtifact } from '../../../api';
 import Icon from '../../../shared/components/Icon';
+import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import SkipLink from '../../../shared/components/SkipLink';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import { GHOST_BUTTON } from '../../../shared/utils/buttonTokens';
@@ -50,6 +51,10 @@ import {
   saveName,
   storedCounterpart
 } from '../utils/artifactFiles';
+import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { canCopyArtifactToProject } from '../../projects/utils/projectImport';
+import { canUseArtifactInApp } from '../utils/useInApp';
+import useImageTextRecognition from '../hooks/useImageTextRecognition';
 import ArtifactsPanel from './ArtifactsPanel';
 import ArtifactViewer from './ArtifactViewer';
 import UploadedFileDetail from './UploadedFilesTab';
@@ -132,6 +137,10 @@ function focusRegion(name, element) {
  * @param {(artifact: Object) => Promise<Blob>} [props.fetchBlob] - Bytes of a stored artifact;
  *   by default the owner's route (or the fetcher an `ArtifactFetchContext` supplies).
  * @param {(artifact: Object) => void} [props.onShare] - Adds Share to stored artifacts.
+ * @param {(artifact: Object) => void} [props.onUseInApp] - Adds "Use in app…" to stored
+ *   artifacts (the cards' menu and the pane's ⋯ menu); called with the stored descriptor.
+ * @param {(artifact: Object) => void} [props.onCopyToProject] - Adds "Copy to project…" to
+ *   stored artifacts that are not pictures; called with the stored descriptor.
  * @param {(artifact: Object) => string|null} [props.newTabUrl] - Route of a standalone page
  *   for an artifact; adds "Open in new tab".
  * @param {Object} [props.files] - What the Files index lists.
@@ -158,6 +167,8 @@ export default function ArtifactViewerHost({
   chatId,
   fetchBlob = null,
   onShare = null,
+  onUseInApp = null,
+  onCopyToProject = null,
   newTabUrl = null,
   files = null,
   inline = false,
@@ -169,6 +180,8 @@ export default function ArtifactViewerHost({
 }) {
   const { t } = useTranslation();
   const customFetch = useArtifactFetcher();
+  // Pictures can be used in an app or copied to a project once their text is recognized (#3986)
+  const imageTextRecognition = useImageTextRecognition();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const embeddedKind = useEmbeddedHostKind();
@@ -417,6 +430,8 @@ export default function ArtifactViewerHost({
     [live, collected, generatedItems, uploadedItems, citedSources]
   );
 
+  const libraryKit = libraryKitOf(usePlatformConfig().platformConfig);
+
   const getBlob = useCallback(
     artifact => {
       if (artifact.data) return Promise.resolve(blobOfBase64(artifact.data, artifact.mimeType));
@@ -558,9 +573,23 @@ export default function ArtifactViewerHost({
       openSource,
       sourcesInPane: split,
       activeId,
-      shareArtifact: onShare || null
+      shareArtifact: onShare || null,
+      openArtifactInApp: onUseInApp || null,
+      copyArtifactToProject: onCopyToProject || null,
+      imageTextRecognition
     }),
-    [openArtifact, openFile, openFiles, openSource, split, activeId, onShare]
+    [
+      openArtifact,
+      openFile,
+      openFiles,
+      openSource,
+      split,
+      activeId,
+      onShare,
+      onUseInApp,
+      onCopyToProject,
+      imageTextRecognition
+    ]
   );
 
   // ---- width ----
@@ -743,19 +772,64 @@ export default function ArtifactViewerHost({
       const stored = !isLiveArtifact(descriptor);
       // Share is always offered where the page allows it. A live item is shared
       // through its stored copy; until the answer is stored there is none yet.
-      const shareArtifact = onShare
-        ? artifact => {
-            const copy = storedCounterpart(artifact, generatedItems);
-            if (copy) onShare(copy);
-            else
-              announce(
-                t(
-                  'chatArtifacts.shareNotStored',
-                  'This file is still being saved to the chat. Try again in a moment.'
-                )
-              );
-          }
-        : null;
+      // Share, "Use in app…" and "Copy to project…" work on the stored copy.
+      const withStoredCopy = handler =>
+        handler
+          ? artifact => {
+              const copy = storedCounterpart(artifact, generatedItems);
+              if (copy) handler(copy);
+              else
+                announce(
+                  t(
+                    'chatArtifacts.shareNotStored',
+                    'This file is still being saved to the chat. Try again in a moment.'
+                  )
+                );
+            }
+          : null;
+      const shareArtifact = withStoredCopy(onShare);
+      // Judged by type only here: a live file is resolved to its stored copy on click.
+      const typeOnly = { ...descriptor, id: descriptor.id || 'live' };
+      const toApp =
+        onUseInApp &&
+        canUseArtifactInApp(typeOnly, {
+          textRecognition: imageTextRecognition.apps,
+          imageTypes: imageTextRecognition.appImageTypes
+        })
+          ? withStoredCopy(onUseInApp)
+          : null;
+      const copyToProject =
+        onCopyToProject &&
+        canCopyArtifactToProject(typeOnly, {
+          textRecognition: imageTextRecognition.projects,
+          imageTypes: imageTextRecognition.projectImageTypes
+        })
+          ? withStoredCopy(onCopyToProject)
+          : null;
+      const reuseMenu = [
+        ...(toApp
+          ? [
+              {
+                key: 'use-in-app',
+                icon: 'chat-bubble-left-right',
+                label: t('chatArtifacts.useInApp', 'Use in app…'),
+                onClick: () => toApp(descriptor),
+                testId: 'artifact-viewer-use-in-app'
+              }
+            ]
+          : []),
+        ...(copyToProject
+          ? [
+              {
+                key: 'copy-to-project',
+                icon: 'folder',
+                label: t('chatArtifacts.copyToProject', 'Copy to project…'),
+                onClick: () => copyToProject(descriptor),
+                testId: 'artifact-viewer-copy-to-project'
+              }
+            ]
+          : [])
+      ];
       const newTab = stored && newTabUrl ? newTabUrl(descriptor) : null;
       const mailAttach = files?.mailAttach?.available ? files.mailAttach : null;
       const attachToMail = mailAttach
@@ -764,7 +838,13 @@ export default function ArtifactViewerHost({
             run: () =>
               mailAttach.attach({
                 file: { name: saveName(artifactDisplayName(descriptor)), bytes: descriptor.bytes },
-                fetchBlob: () => getBlob(descriptor)
+                // An HTML file is attached with its library-kit libraries inlined.
+                fetchBlob: async () =>
+                  downloadableArtifactBlob(
+                    await getBlob(descriptor),
+                    artifactDisplayName(descriptor),
+                    libraryKit
+                  )
               })
           }
         : null;
@@ -774,6 +854,7 @@ export default function ArtifactViewerHost({
           getBlob={getBlob}
           chrome={chrome}
           onShare={shareArtifact}
+          extraMore={reuseMenu}
           onShowInFiles={() => show({ kind: 'files', tab: 'generated' })}
           onOpenInNewTab={
             newTab

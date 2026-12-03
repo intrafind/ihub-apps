@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useRef, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../../shared/components/Icon';
+import ImplicitSubmit from '../../../../../shared/components/ImplicitSubmit';
+import { EditorSaveContext } from './useInstallationEditor';
 import { Link } from 'react-router-dom';
 import IntegrationTestResults from '../../IntegrationTestResults';
 import ActionToggleList from '../ActionToggleList';
@@ -15,6 +17,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../../formStyles';
+import { writeClipboardText } from '../../../../../shared/utils/clipboard';
 
 /**
  * Building blocks of the dedicated installation editors (iFinder,
@@ -190,11 +193,15 @@ export function ActionsSection({ editor, definition, instance, idPrefix }) {
  * The error, the test results and the buttons of an editor. Save submits the
  * editor's form (`formId`).
  *
+ * On a page that hosts the editor with a save bar (`EditorSaveContext`) the bar saves and
+ * discards: the footer then has Test only, plus a hidden submit button so Enter in a field
+ * still saves.
+ *
  * @param {Object} props
  * @param {Object} props.editor
  * @param {string} props.formId - the `<form>` Save submits
  * @param {() => void} props.onTest - test the unsaved values
- * @param {() => void} props.onCancel
+ * @param {() => void} [props.onCancel] - the Cancel button; unused when the page's save bar discards
  * @param {string} [props.testHelp] - what the test does, shown next to the button
  * @param {string} [props.testTitle] - heading of the test results
  * @param {React.ReactNode} [props.testInput] - an input the test takes (a sample
@@ -202,6 +209,7 @@ export function ActionsSection({ editor, definition, instance, idPrefix }) {
  */
 export function EditorFooter({ editor, formId, onTest, onCancel, testHelp, testTitle, testInput }) {
   const { t } = useTranslation();
+  const managed = Boolean(use(EditorSaveContext));
   return (
     <div className="space-y-4">
       {editor.error && (
@@ -231,20 +239,24 @@ export function EditorFooter({ editor, formId, onTest, onCancel, testHelp, testT
           </button>
           {testHelp && <p className={`${HELP_CLASS} max-w-xl`}>{testHelp}</p>}
         </div>
-        <div className="flex gap-2">
-          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
-            {t('common.cancel', 'Cancel')}
-          </button>
-          <button
-            type="submit"
-            form={formId}
-            className={PRIMARY_BUTTON_CLASS}
-            disabled={editor.saving || editor.testing}
-          >
-            <Icon name="save" size="sm" />
-            {editor.saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
-          </button>
-        </div>
+        {managed ? (
+          <ImplicitSubmit form={formId} disabled={editor.saving || editor.testing} />
+        ) : (
+          <div className="flex gap-2">
+            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
+              {t('common.cancel', 'Cancel')}
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              className={PRIMARY_BUTTON_CLASS}
+              disabled={editor.saving || editor.testing}
+            >
+              <Icon name="save" size="sm" />
+              {editor.saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -287,7 +299,7 @@ export function CopyableValue({ id, label, value, help }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       setCopied(true);
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopied(false), 1500);
@@ -310,7 +322,7 @@ export function CopyableValue({ id, label, value, help }) {
           value={value}
           onFocus={e => e.target.select()}
           aria-describedby={help ? `${id}-help` : undefined}
-          className="flex-1 min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-l-md bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-mono text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex-1 min-w-0 px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-l-md bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-mono text-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
         />
         <button
           type="button"

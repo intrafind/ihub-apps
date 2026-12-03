@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import TranslationOverridesEditor from '../components/TranslationOverridesEditor';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import { INPUT_CLASS } from '../components/formStyles';
 
 /**
  * Admin → Customization → Localization.
@@ -26,12 +30,21 @@ function AdminLocalizationPage() {
   const { uiConfig, refreshUIConfig } = useUIConfig();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // A failed save keeps the bar (to retry or discard) even when the form is back at its saved
+  // state: the write may have gone through and only its answer been lost.
+  const [saveFailed, setSaveFailed] = useState(false);
   const [message, setMessage] = useState('');
   const [defaultLanguage, setDefaultLanguage] = useState('en');
   // Save is only safe once the stored value is actually known: before that the
   // form still holds its initial 'en', and saving would write that over whatever
   // the install had configured.
   const [loaded, setLoaded] = useState(false);
+  // The default language as last loaded or saved; null until it loaded.
+  const [savedDefaultLanguage, setSavedDefaultLanguage] = useState(null);
+  const { blocker, isDirty } = useUnsavedChanges(savedDefaultLanguage, defaultLanguage);
+  // The revision of the configuration this form loaded (or last saved): its
+  // save sends exactly this as If-Match, whatever other reads in the tab saw.
+  const revisionRef = useRef(null);
 
   /**
    * The languages this install actually has, derived the same way the end-user
@@ -58,9 +71,13 @@ function AdminLocalizationPage() {
   const loadConfiguration = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await makeAdminApiCall('/admin/configs/platform', { method: 'GET' });
+      const response = await makeAdminApiCall('/admin/configs/platform', {
+        method: 'GET',
+        revision: revisionRef
+      });
       const config = response.data || {};
       setDefaultLanguage(config.defaultLanguage || 'en');
+      setSavedDefaultLanguage(config.defaultLanguage || 'en');
       setLoaded(true);
       setMessage('');
     } catch (error) {
@@ -81,6 +98,7 @@ function AdminLocalizationPage() {
   const handleSave = async () => {
     try {
       setSaving(true);
+      setSaveFailed(false);
       setMessage('');
 
       // Only the field this page owns. The endpoint merges named keys over the
@@ -91,8 +109,10 @@ function AdminLocalizationPage() {
       // logins. (Several older admin pages do echo it; see the note in the PR.)
       await makeAdminApiCall('/admin/configs/platform', {
         method: 'POST',
-        body: { defaultLanguage }
+        body: { defaultLanguage },
+        revision: revisionRef
       });
+      setSavedDefaultLanguage(defaultLanguage);
 
       // The UI config carries defaultLanguage to the client and is cached for
       // ~30 minutes; without this the change appears not to take effect.
@@ -105,6 +125,7 @@ function AdminLocalizationPage() {
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
       console.error('Failed to save platform configuration:', error);
+      setSaveFailed(true);
       setMessage({
         type: 'error',
         text:
@@ -114,6 +135,13 @@ function AdminLocalizationPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Back to the language as loaded or last saved, with the banner of a refused save gone.
+  const handleDiscard = () => {
+    setDefaultLanguage(savedDefaultLanguage);
+    setSaveFailed(false);
+    setMessage('');
   };
 
   if (loading) {
@@ -177,7 +205,7 @@ function AdminLocalizationPage() {
                 id="default-language"
                 value={defaultLanguage}
                 onChange={e => setDefaultLanguage(e.target.value)}
-                className="mt-1 block w-full rounded-lg border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
+                className={`${INPUT_CLASS} mt-1 block`}
               >
                 {availableLanguages.map(language => (
                   <option key={language.code} value={language.code}>
@@ -225,25 +253,23 @@ function AdminLocalizationPage() {
             </div>
           </div>
         </div>
-
-        <div className="mt-6 flex justify-end border-t border-gray-200 dark:border-gray-700 pt-5">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving || !loaded}
-            className="inline-flex items-center rounded-lg border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving
-              ? t('admin.localization.saving', 'Saving...')
-              : t('admin.localization.save', 'Save')}
-          </button>
-        </div>
       </div>
 
       <TranslationOverridesEditor
         languages={availableLanguages.filter(l => !l.untranslated).map(l => l.code)}
         initialLanguage={defaultLanguage}
       />
+      {/* No bar until the stored language is known: the initial 'en' must never be saved over it. */}
+      {loaded && (
+        <AdminSaveBar
+          dirty={isDirty || saveFailed}
+          saving={saving}
+          onSave={() => void handleSave()}
+          onDiscard={handleDiscard}
+          message={message?.type === 'error' ? message.text : undefined}
+        />
+      )}
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

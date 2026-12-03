@@ -35,6 +35,7 @@ import {
   USER_PROMPT_SHARES_NAMESPACE,
   PROMPT_PREFERENCES_NAMESPACE
 } from '../services/prompts/UserPromptRepository.js';
+import { AI_ACKNOWLEDGEMENTS_NAMESPACE } from '../services/aiAcknowledgement/AiAcknowledgementRepository.js';
 import {
   USER_SKILLS_NAMESPACE,
   USER_SKILL_VERSIONS_NAMESPACE,
@@ -45,6 +46,11 @@ import {
   USER_PROJECTS_NAMESPACE,
   USER_PROJECT_SHARES_NAMESPACE
 } from '../services/projects/ProjectRepository.js';
+import {
+  USER_APPS_NAMESPACE,
+  USER_APP_SHARES_NAMESPACE,
+  USER_APP_REVISIONS_NAMESPACE
+} from '../services/userApps/UserAppRepository.js';
 import { MCP_TOOL_CATALOG_NAMESPACE } from '../services/mcp/mcpToolCatalogStore.js';
 import { CHAT_FILES_NAMESPACE } from '../services/chatFiles/ChatFileRepository.js';
 
@@ -82,12 +88,16 @@ describe('storage namespaces', () => {
       ['UserPromptRepository.USER_PROMPT_VERSIONS_NAMESPACE', USER_PROMPT_VERSIONS_NAMESPACE],
       ['UserPromptRepository.USER_PROMPT_SHARES_NAMESPACE', USER_PROMPT_SHARES_NAMESPACE],
       ['UserPromptRepository.PROMPT_PREFERENCES_NAMESPACE', PROMPT_PREFERENCES_NAMESPACE],
+      ['AiAcknowledgementRepository.AI_ACKNOWLEDGEMENTS_NAMESPACE', AI_ACKNOWLEDGEMENTS_NAMESPACE],
       ['UserSkillRepository.USER_SKILLS_NAMESPACE', USER_SKILLS_NAMESPACE],
       ['UserSkillRepository.USER_SKILL_VERSIONS_NAMESPACE', USER_SKILL_VERSIONS_NAMESPACE],
       ['UserSkillRepository.USER_SKILL_SHARES_NAMESPACE', USER_SKILL_SHARES_NAMESPACE],
       ['ProjectRepository.USER_PROJECTS_NAMESPACE', USER_PROJECTS_NAMESPACE],
       ['ProjectRepository.USER_PROJECT_SHARES_NAMESPACE', USER_PROJECT_SHARES_NAMESPACE],
       ['ProjectRepository.PROJECT_CHATS_NAMESPACE', PROJECT_CHATS_NAMESPACE],
+      ['UserAppRepository.USER_APPS_NAMESPACE', USER_APPS_NAMESPACE],
+      ['UserAppRepository.USER_APP_SHARES_NAMESPACE', USER_APP_SHARES_NAMESPACE],
+      ['UserAppRepository.USER_APP_REVISIONS_NAMESPACE', USER_APP_REVISIONS_NAMESPACE],
       ['ChatFileRepository.CHAT_FILES_NAMESPACE', CHAT_FILES_NAMESPACE]
     ]) {
       assert.ok(declared.has(ns), `${label} is '${ns}', which RUNTIME_NAMESPACES does not declare`);

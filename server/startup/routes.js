@@ -5,6 +5,7 @@ import registerChatRoutes from '../routes/chat/index.js';
 import registerAdminRoutes from '../routes/adminRoutes.js';
 import registerStaticRoutes from '../routes/staticRoutes.js';
 import registerGeneralRoutes from '../routes/generalRoutes.js';
+import registerUserAppRoutes from '../routes/userAppRoutes.js';
 import registerModelRoutes from '../routes/modelRoutes.js';
 import registerMcpAppRoutes from '../routes/mcpAppRoutes.js';
 import registerMcpOAuthRoutes from '../routes/mcpOAuth.js';
@@ -22,6 +23,7 @@ import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
 import registerOpenAIProxyRoutes from '../routes/openaiProxy.js';
 import registerAuthRoutes from '../routes/auth.js';
+import registerEmbedAuthRoutes from '../routes/embedAuth.js';
 import registerOAuthRoutes from '../routes/oauth.js';
 import registerOAuthAuthorizeRoutes from '../routes/oauthAuthorize.js';
 import registerOAuthRegisterRoutes from '../routes/oauthRegister.js';
@@ -34,11 +36,11 @@ import registerRunRoutes from '../routes/runs.js';
 import registerStoredChatRoutes from '../routes/chats.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
+import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import runLog from '../services/loop/RunLog.js';
 import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
-import { startWatermarkKeySnapshot } from '../services/provenance/watermark/WatermarkKeyStore.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
@@ -82,11 +84,14 @@ import { buildApiPath } from '../utils/basePath.js';
  */
 const ROUTE_STEPS = [
   app => registerAuthRoutes(app),
+  app => registerEmbedAuthRoutes(app),
   app => registerOAuthRoutes(app),
   app => registerOAuthAuthorizeRoutes(app),
   app => registerOAuthRegisterRoutes(app),
   app => registerWellKnownRoutes(app),
   app => registerMcpServerRoutes(app),
+  // Before the general routes: `/api/apps/_config` and its siblings must not match `/api/apps/:appId`.
+  app => registerUserAppRoutes(app),
   app => registerGeneralRoutes(app, { getLocalizedError }),
   app => registerModelRoutes(app, { getLocalizedError }),
   app => registerMcpAppRoutes(app),
@@ -120,6 +125,7 @@ const ROUTE_STEPS = [
   app => registerStoredChatRoutes(app),
   app => registerChatShareRoutes(app),
   app => registerShareEmbedPageRoutes(app),
+  app => registerArtifactLibraryRoutes(app),
   app => registerScheduledTaskRoutes(app),
   // An answered workflow checkpoint resumes its execution (one answer endpoint);
   // overdue interactions expire on a sweep (an expired checkpoint fails its run).
@@ -130,8 +136,6 @@ const ROUTE_STEPS = [
   // Approvals, rejections and expiries of integration actions, for the
   // action detail's Usage (#2974).
   () => startActionUsageTracking(interactionService),
-  // Every worker: the active watermark key's id for the adapters (#3331). The value is never cached.
-  () => startWatermarkKeySnapshot(),
   // Every worker: deletes the journals of the chat and API runs that ended on
   // it 15 minutes ago (the daily cleanup below catches what a dead worker left).
   () => runLog.startJournalSweep(),

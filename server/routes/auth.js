@@ -9,7 +9,12 @@ import {
   configuredProviders
 } from '../middleware/oidcAuth.js';
 import { loginLdapUser, getConfiguredLdapProviders } from '../middleware/ldapAuth.js';
-import { processNtlmLogin, markNtlmRequested, clearNtlmRequested } from '../middleware/ntlmAuth.js';
+import {
+  processNtlmLogin,
+  markNtlmRequested,
+  clearNtlmRequested,
+  NTLM_REQUESTED_COOKIE
+} from '../middleware/ntlmAuth.js';
 import { teamsTokenExchange, teamsClientConfig } from '../middleware/teamsAuth.js';
 import configCache from '../configCache.js';
 import { isJiraConfigured } from '../services/integrations/jiraConfig.js';
@@ -23,10 +28,60 @@ import { logAudit } from '../services/AuditLogService.js';
 import { buildLoginGroupDetails } from '../utils/loginGroupDetails.js';
 import { setAuthCookie, getClearAuthCookieOptions } from '../utils/cookieSettings.js';
 import { appendQueryParams } from '../utils/appendQueryParams.js';
+import { isValidReturnUrl } from '../utils/oauthReturnUrl.js';
 import { buildPublicBaseUrl } from '../utils/publicBaseUrl.js';
 import { clearOidcLogoutHint, readOidcLogoutHint } from '../utils/oidcLogoutHint.js';
-import { LoginLockedError } from '../utils/loginLockout.js';
-import { pickRequestLanguage, resolveUiText } from '../utils/uiTextRefs.js';
+import {
+  LoginLockedError,
+  reserveLoginAttempt,
+  resolveLockoutConfig,
+  settleLoginAttempt
+} from '../utils/loginLockout.js';
+import { pickRequestLanguage, productName, resolveUiText } from '../utils/uiTextRefs.js';
+import { isEmbedAuthEnabled, serializeClearEmbedSessionCookie } from '../utils/embedAuth.js';
+
+/**
+ * Reduce a client-supplied `returnUrl` to a same-origin path (with query and
+ * fragment) that is safe to hand to `res.redirect()`, or `/` when it is not.
+ *
+ * A same-origin absolute URL is kept as its path, so the redirect can never
+ * leave the site. Backslashes are read as slashes (browsers do), and the shared
+ * `isValidReturnUrl` check refuses control characters and the protocol-relative
+ * `//host` form that would otherwise survive a `startsWith('/')` test.
+ *
+ * @param {string} rawReturnUrl - Value of the `returnUrl` query parameter
+ * @param {import('express').Request} req - Request, for the host to compare with
+ * @returns {string} A path starting with a single `/`
+ */
+export function sameOriginReturnPath(rawReturnUrl, req) {
+  let candidate = rawReturnUrl.replaceAll('\\', '/');
+  if (/^https?:\/\//i.test(candidate)) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.host !== req.get('host')) {
+        logger.warn('[Security] Blocked open redirect attempt', {
+          component: 'Auth',
+          returnUrl: rawReturnUrl
+        });
+        return '/';
+      }
+      candidate = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch (error) {
+      logger.error('[Security] Invalid return URL', { component: 'Auth', error });
+      return '/';
+    }
+  } else if (!candidate.startsWith('/')) {
+    candidate = '/' + candidate;
+  }
+  if (candidate.startsWith('//') || !isValidReturnUrl(candidate, req)) {
+    logger.warn('[Security] Blocked open redirect attempt', {
+      component: 'Auth',
+      returnUrl: rawReturnUrl
+    });
+    return '/';
+  }
+  return candidate;
+}
 
 /**
  * Sanitize and validate authentication input
@@ -77,6 +132,21 @@ function sanitizeAuthInput(value, fieldName, maxLength = 255) {
  */
 function refusal(status, message, { code, details } = {}) {
   return new ServiceError(code ?? codeOfStatus(status), message, { status, details });
+}
+
+/**
+ * The refusal of a sign-in while the account is locked after repeated failures.
+ *
+ * @param {number} retryAfterSeconds - Seconds until sign-in is possible again
+ * @returns {ServiceError}
+ */
+function lockedRefusal(retryAfterSeconds) {
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  return refusal(
+    429,
+    `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    { code: 'RATE_LIMITED', details: { retryAfterMs: retryAfterSeconds * 1000 } }
+  );
 }
 
 /**
@@ -205,19 +275,13 @@ export default function registerAuthRoutes(app) {
             authenticated: false
           }
         });
-        if (locked) {
-          const minutes = Math.ceil(error.retryAfterSeconds / 60);
-          throw refusal(
-            429,
-            `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-            { code: 'RATE_LIMITED', details: { retryAfterMs: error.retryAfterSeconds * 1000 } }
-          );
-        }
+        if (locked) throw lockedRefusal(error.retryAfterSeconds);
         throw refusal(401, 'Authentication failed. Please check your username and password.');
       }
 
       // Set HTTP-only cookie for authentication
       setAuthCookie(req, res, result.token, result.expiresIn);
+      clearNtlmRequested(res, req); // not a Windows sign-in: no automatic return to it
       // Drop any OIDC logout hint from an earlier login on this browser.
       clearOidcLogoutHint(res, req);
 
@@ -296,87 +360,104 @@ export default function registerAuthRoutes(app) {
         );
       }
 
+      // Failed binds count per username from any address (`ldapAuth.lockout`, same
+      // settings as `localAuth.lockout`), so iHub stops binding long before the
+      // directory locks the account, and spraying one name from many addresses stops too.
+      const lockout = resolveLockoutConfig(ldapAuthConfig);
+      const lockKey = `ldap:${sanitizedUsername.trim().toLowerCase()}`;
+      const reservation = lockout.enabled ? await reserveLoginAttempt(lockKey, lockout) : null;
+      if (reservation?.waitMs > 0) {
+        logger.warn('LDAP login refused: account locked', { component: 'Auth' });
+        recordAuthEvent('ldap', 'login_failure');
+        throw lockedRefusal(Math.ceil(reservation.waitMs / 1000));
+      }
+
       let result = null;
+      try {
+        // If a specific provider was requested, use it
+        if (sanitizedProvider) {
+          const ldapProvider = ldapAuthConfig.providers.find(p => p.name === sanitizedProvider);
+          if (!ldapProvider) {
+            throw refusal(400, `LDAP provider '${sanitizedProvider}' not found`);
+          }
 
-      // If a specific provider was requested, use it
-      if (sanitizedProvider) {
-        const ldapProvider = ldapAuthConfig.providers.find(p => p.name === sanitizedProvider);
-        if (!ldapProvider) {
-          throw refusal(400, `LDAP provider '${sanitizedProvider}' not found`);
-        }
-
-        try {
-          logger.info('[Auth] Attempting LDAP authentication (explicit)', {
-            component: 'Auth',
-            provider: sanitizedProvider
-          });
-          result = await loginLdapUser(sanitizedUsername, sanitizedPassword, ldapProvider);
-          logger.info('[Auth] LDAP authentication succeeded', { component: 'Auth' });
-          recordAuthEvent('ldap', 'login_success');
-        } catch (error) {
-          logger.warn('[Auth] LDAP authentication failed', {
-            component: 'Auth',
-            provider: sanitizedProvider,
-            error: error.message
-          });
-          recordAuthEvent('ldap', 'login_failure');
-          logAudit({
-            req,
-            action: 'login',
-            resource: 'auth',
-            result: 'failure',
-            summary: `LDAP login failed (provider: ${sanitizedProvider})`,
-            source: 'web',
-            actor: {
-              id: sanitizedUsername,
-              username: sanitizedUsername,
-              authenticated: false
-            }
-          });
-          throw refusal(401, 'Invalid credentials');
-        }
-      } else {
-        // Try each LDAP provider until one succeeds
-        for (const ldapProvider of ldapAuthConfig.providers) {
           try {
-            logger.info('[Auth] Trying LDAP provider (explicit)', {
+            logger.info('[Auth] Attempting LDAP authentication (explicit)', {
               component: 'Auth',
-              provider: ldapProvider.name
+              provider: sanitizedProvider
             });
             result = await loginLdapUser(sanitizedUsername, sanitizedPassword, ldapProvider);
-            if (result) {
-              logger.info('[Auth] LDAP authentication succeeded', {
+            logger.info('[Auth] LDAP authentication succeeded', { component: 'Auth' });
+            recordAuthEvent('ldap', 'login_success');
+          } catch (error) {
+            logger.warn('[Auth] LDAP authentication failed', {
+              component: 'Auth',
+              provider: sanitizedProvider,
+              error: error.message
+            });
+            recordAuthEvent('ldap', 'login_failure');
+            logAudit({
+              req,
+              action: 'login',
+              resource: 'auth',
+              result: 'failure',
+              summary: `LDAP login failed (provider: ${sanitizedProvider})`,
+              source: 'web',
+              actor: {
+                id: sanitizedUsername,
+                username: sanitizedUsername,
+                authenticated: false
+              }
+            });
+            throw refusal(401, 'Invalid credentials');
+          }
+        } else {
+          // Try each LDAP provider until one succeeds
+          for (const ldapProvider of ldapAuthConfig.providers) {
+            try {
+              logger.info('[Auth] Trying LDAP provider (explicit)', {
                 component: 'Auth',
                 provider: ldapProvider.name
               });
-              break;
+              result = await loginLdapUser(sanitizedUsername, sanitizedPassword, ldapProvider);
+              if (result) {
+                logger.info('[Auth] LDAP authentication succeeded', {
+                  component: 'Auth',
+                  provider: ldapProvider.name
+                });
+                break;
+              }
+            } catch (error) {
+              logger.warn('[Auth] LDAP provider failed', {
+                component: 'Auth',
+                provider: ldapProvider.name,
+                error: error.message
+              });
+              // Continue to next provider
             }
-          } catch (error) {
-            logger.warn('[Auth] LDAP provider failed', {
-              component: 'Auth',
-              provider: ldapProvider.name,
-              error: error.message
+          }
+
+          if (!result) {
+            recordAuthEvent('ldap', 'login_failure');
+            logAudit({
+              req,
+              action: 'login',
+              resource: 'auth',
+              result: 'failure',
+              summary: 'LDAP login failed',
+              source: 'web',
+              actor: {
+                id: sanitizedUsername,
+                username: sanitizedUsername,
+                authenticated: false
+              }
             });
-            // Continue to next provider
+            throw refusal(401, 'Invalid credentials');
           }
         }
-
-        if (!result) {
-          recordAuthEvent('ldap', 'login_failure');
-          logAudit({
-            req,
-            action: 'login',
-            resource: 'auth',
-            result: 'failure',
-            summary: 'LDAP login failed',
-            source: 'web',
-            actor: {
-              id: sanitizedUsername,
-              username: sanitizedUsername,
-              authenticated: false
-            }
-          });
-          throw refusal(401, 'Invalid credentials');
+      } finally {
+        if (reservation) {
+          await settleLoginAttempt(lockKey, lockout, Boolean(result), reservation.shared);
         }
       }
 
@@ -399,6 +480,7 @@ export default function registerAuthRoutes(app) {
 
       // Set HTTP-only cookie for authentication
       setAuthCookie(req, res, result.token, result.expiresIn);
+      clearNtlmRequested(res, req); // not a Windows sign-in: no automatic return to it
       // Drop any OIDC logout hint from an earlier login on this browser.
       clearOidcLogoutHint(res, req);
 
@@ -409,8 +491,11 @@ export default function registerAuthRoutes(app) {
   });
 
   /**
-   * NTLM authentication initiation (GET) - triggers NTLM authentication flow
-   * Used when multiple auth providers are available and user explicitly selects NTLM
+   * Windows sign-in for the browser (GET). The only page that runs the NTLM
+   * handshake: the auth gate sends the browser here, the NTLM middleware
+   * negotiates with the domain controller, and this route issues the session
+   * cookie and redirects to `returnUrl`. A failed sign-in goes back to the app
+   * with `?auth=error`, which the auth gate shows on its login screen.
    */
   app.get(buildServerPath('/api/auth/ntlm/login'), async (req, res) => {
     try {
@@ -420,26 +505,18 @@ export default function registerAuthRoutes(app) {
       if (!ntlmAuthConfig.enabled) {
         throw refusal(400, 'NTLM authentication is not enabled');
       }
-
-      // Remember that NTLM was explicitly requested
-      // This allows the NTLM middleware to activate
-      markNtlmRequested(res, req);
-
-      // Check if NTLM data is available from the middleware
+      if (req.ntlmFailure) throw req.ntlmFailure;
       if (!req.ntlm || !req.ntlm.Authenticated) {
-        // NTLM middleware will handle the challenge-response
-        // This response should not be reached if middleware is working
-        throw refusal(
-          401,
-          'NTLM authentication in progress. Please ensure Windows Integrated Authentication is enabled in your browser.'
-        );
+        throw refusal(401, 'Windows sign-in did not complete.');
       }
 
-      // User is authenticated via NTLM
       const result = await processNtlmLogin(req, ntlmAuthConfig);
+      recordAuthEvent('ntlm', 'login_success');
 
       // Set HTTP-only cookie for authentication
       setAuthCookie(req, res, result.token, result.expiresIn);
+      // Send this browser back here when its session ends (see /auth/status).
+      markNtlmRequested(res, req);
       // Drop any OIDC logout hint from an earlier login on this browser.
       clearOidcLogoutHint(res, req);
 
@@ -451,7 +528,7 @@ export default function registerAuthRoutes(app) {
         // No return URL provided, use default
         returnUrl = '/';
       } else if (typeof rawReturnUrl === 'string') {
-        returnUrl = rawReturnUrl;
+        returnUrl = sameOriginReturnPath(rawReturnUrl, req);
       } else {
         // Reject array or non-string values to prevent type confusion attacks
         logger.warn('[Security] Invalid return URL type', {
@@ -461,44 +538,19 @@ export default function registerAuthRoutes(app) {
         throw refusal(400, 'Invalid return URL');
       }
 
-      // Only allow relative URLs (starting with /) and same-origin URLs
-      try {
-        // Normalize backslashes to prevent bypass via \evil.com interpreted as /evil.com
-        returnUrl = returnUrl.replaceAll('\\', '/');
-
-        // If returnUrl is an absolute URL, validate it's same origin
-        if (returnUrl.startsWith('http://') || returnUrl.startsWith('https://')) {
-          const returnUrlObj = new URL(returnUrl);
-          const currentHost = req.get('host');
-
-          // Only allow same-origin redirects
-          if (returnUrlObj.host !== currentHost) {
-            logger.warn('[Security] Blocked open redirect attempt', {
-              component: 'Auth',
-              returnUrl
-            });
-            returnUrl = '/';
-          }
-        } else if (!returnUrl.startsWith('/')) {
-          // Ensure relative URLs start with /
-          returnUrl = '/' + returnUrl;
-        }
-
-        // Remove any attempts to use protocol-relative URLs (//example.com)
-        if (returnUrl.startsWith('//')) {
-          returnUrl = '/';
-        }
-      } catch (error) {
-        logger.error('[Security] Invalid return URL', { component: 'Auth', returnUrl, error });
-        returnUrl = '/';
-      }
-
-      // Redirect to the validated return URL with success indicator, in the query
+      // Redirect to the validated return path with success indicator, in the query
       // and not inside a #fragment (the auth gate reads it from location.search).
-      // returnUrl has been validated above: same-origin check, no //, no backslash -- lgtm[js/server-side-unvalidated-url-redirection]
-      res.redirect(appendQueryParams(returnUrl, { ntlm: 'success' })); // lgtm[js/server-side-unvalidated-url-redirection]
+      res.redirect(appendQueryParams(returnUrl, { ntlm: 'success' }));
     } catch (error) {
-      throw loginFailure(error, 'NTLM login error', 'NTLM authentication failed');
+      // A browser navigation, not an API call: answer with the app and the
+      // reason instead of an error document the user would be stranded on.
+      recordAuthEvent('ntlm', 'login_failure');
+      const failure = loginFailure(error, 'NTLM login error', 'NTLM authentication failed');
+      logger.warn('NTLM login failed', { component: 'Auth', code: failure.code });
+      res.locals.signInFailed = true; // counts as a failed sign-in (rateLimiting.js)
+      res.redirect(
+        appendQueryParams(buildServerPath('/'), { auth: 'error', message: failure.message })
+      );
     }
   });
 
@@ -514,10 +566,7 @@ export default function registerAuthRoutes(app) {
         throw refusal(400, 'NTLM authentication is not enabled');
       }
 
-      // Remember that NTLM was explicitly requested
-      markNtlmRequested(res, req);
-
-      // Check if NTLM data is available from the middleware
+      if (req.ntlmFailure) throw req.ntlmFailure;
       if (!req.ntlm || !req.ntlm.Authenticated) {
         throw refusal(
           401,
@@ -526,6 +575,7 @@ export default function registerAuthRoutes(app) {
       }
 
       const result = await processNtlmLogin(req, ntlmAuthConfig);
+      recordAuthEvent('ntlm', 'login_success');
 
       logAudit({
         req,
@@ -546,11 +596,13 @@ export default function registerAuthRoutes(app) {
 
       // Set HTTP-only cookie for authentication
       setAuthCookie(req, res, result.token, result.expiresIn);
+      markNtlmRequested(res, req);
       // Drop any OIDC logout hint from an earlier login on this browser.
       clearOidcLogoutHint(res, req);
 
       res.json({ user: result.user, expiresIn: result.expiresIn });
     } catch (error) {
+      recordAuthEvent('ntlm', 'login_failure');
       throw loginFailure(error, 'NTLM login error', 'NTLM authentication failed');
     }
   });
@@ -599,6 +651,8 @@ export default function registerAuthRoutes(app) {
 
     // Clear the authentication cookie
     res.clearCookie('authToken', getClearAuthCookieOptions(req));
+    // The session of a framed iHub is a cookie of its own; a logout from the frame ends it.
+    res.append('Set-Cookie', serializeClearEmbedSessionCookie());
     // Only clear the hint here when it WON'T be used - i.e. when the client
     // will redirect straight to /?logout=true and never call
     // GET /api/auth/oidc-logout at all. When oidcLogoutRequired is true, that
@@ -675,6 +729,25 @@ export default function registerAuthRoutes(app) {
       !isOidcCallback &&
       !isAdminRoute;
 
+    // Windows sign-in runs only on its login page, so a signed-out browser is
+    // sent there: always when NTLM is the only way in, and otherwise when this
+    // browser signed in with Windows before (until it logs out).
+    const signedIn = Boolean(req.user && req.user.id !== 'anonymous');
+    const shouldNtlmRedirect =
+      !signedIn &&
+      ntlmAuthConfig.enabled === true &&
+      (enabledAuthMethods === 1 || req.cookies?.[NTLM_REQUESTED_COOKIE] === '1');
+
+    let autoRedirect = null;
+    if (shouldAutoRedirect) {
+      autoRedirect = {
+        provider: autoRedirectProvider.name,
+        url: `/api/auth/oidc/${autoRedirectProvider.name}`
+      };
+    } else if (shouldNtlmRedirect) {
+      autoRedirect = { provider: 'ntlm', url: buildServerPath('/api/auth/ntlm/login') };
+    }
+
     const status = {
       authMode: authConfig.mode || 'proxy',
       anonymousAuth: {
@@ -687,12 +760,9 @@ export default function registerAuthRoutes(app) {
       // session came from the cookie (see jwtAuth). The client drops the stored
       // token so it stops sending it.
       bearerTokenRejected: req.bearerTokenRejected === true,
-      autoRedirect: shouldAutoRedirect
-        ? {
-            provider: autoRedirectProvider.name,
-            url: `/api/auth/oidc/${autoRedirectProvider.name}`
-          }
-        : null,
+      autoRedirect,
+      // iHub may be signed in to from a frame of another site, through a popup.
+      embedSignIn: isEmbedAuthEnabled(platform),
       user:
         req.user && req.user.id !== 'anonymous'
           ? {
@@ -747,7 +817,8 @@ export default function registerAuthRoutes(app) {
       gateUI: (() => {
         const uiConfig = configCache.getUI()?.data || {};
         // The title is usually `$t(product.name)`: resolved in the reader's language.
-        const appName = resolveUiText(uiConfig.title, pickRequestLanguage(req), 'iHub Apps');
+        const language = pickRequestLanguage(req);
+        const appName = resolveUiText(uiConfig.title, language, productName(language));
         const logoUrl = uiConfig.header?.logo?.url || null;
         const headerColor = uiConfig.header?.defaultColor || null;
         return { appName, logoUrl, primaryColor: headerColor };

@@ -10,7 +10,9 @@ import OidcProvidersSection from './platform-form/OidcProvidersSection';
 import LdapProvidersSection from './platform-form/LdapProvidersSection';
 import LocalAuthSection from './platform-form/LocalAuthSection';
 import NtlmAuthSection from './platform-form/NtlmAuthSection';
+import { withAuthMethodEnabled } from './platform-form/authMethodDefaults';
 import { CredentialRefSelect } from './OpenApiToolEditor';
+import { CHECKBOX_CLASS, INPUT_CLASS, RADIO_CLASS } from './formStyles';
 
 /** `proxyAuth.trustedProxies` when it is not set, as on the server. */
 const DEFAULT_TRUSTED_PROXIES = ['loopback'];
@@ -45,7 +47,7 @@ function TrustedProxiesInput({ value, onChange }) {
         setText(e.target.value);
         onChange(parseList(e.target.value));
       }}
-      className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+      className={INPUT_CLASS}
       placeholder="loopback, 10.0.0.5"
     />
   );
@@ -106,14 +108,9 @@ function PlatformFormEditor({
     });
   };
 
+  // A method whose block is missing starts from its defaults (see authMethodDefaults).
   const toggleAuthMethod = (method, enabled) => {
-    onChange({
-      ...config,
-      [method]: {
-        ...config[method],
-        enabled
-      }
-    });
+    onChange(withAuthMethodEnabled(config, method, enabled));
   };
 
   const updateNestedConfig = (section, field, value) => {
@@ -142,43 +139,52 @@ function PlatformFormEditor({
       {/* Primary Authentication Mode Selection */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-          Primary Authentication Mode
+          {t('admin.auth.mode.title', 'Primary Authentication Mode')}
         </h3>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Select the primary authentication mode for default behavior and routing.
+          {t(
+            'admin.auth.mode.help',
+            'Select the primary authentication mode for default behavior and routing.'
+          )}
         </p>
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[
               {
                 mode: 'proxy',
-                title: 'Proxy Mode',
-                desc: 'Authentication via reverse proxy or JWT tokens'
+                title: t('admin.auth.mode.proxy', 'Proxy Mode'),
+                desc: t(
+                  'admin.auth.mode.proxyDesc',
+                  'Authentication via reverse proxy or JWT tokens'
+                )
               },
               {
                 mode: 'local',
-                title: 'Local Mode',
-                desc: 'Built-in username/password authentication'
+                title: t('admin.auth.mode.local', 'Local Mode'),
+                desc: t('admin.auth.mode.localDesc', 'Built-in username/password authentication')
               },
               {
                 mode: 'oidc',
-                title: 'OIDC Mode',
-                desc: 'OpenID Connect with external providers'
+                title: t('admin.auth.mode.oidc', 'OIDC Mode'),
+                desc: t('admin.auth.mode.oidcDesc', 'OpenID Connect with external providers')
               },
               {
                 mode: 'ldap',
-                title: 'LDAP Mode',
-                desc: 'LDAP/Active Directory authentication'
+                title: t('admin.auth.mode.ldap', 'LDAP Mode'),
+                desc: t('admin.auth.mode.ldapDesc', 'LDAP/Active Directory authentication')
               },
               {
                 mode: 'ntlm',
-                title: 'NTLM Mode',
-                desc: 'Windows Integrated Authentication (NTLM/Kerberos)'
+                title: t('admin.auth.mode.ntlm', 'NTLM Mode'),
+                desc: t(
+                  'admin.auth.mode.ntlmDesc',
+                  'Windows Integrated Authentication (NTLM/Kerberos)'
+                )
               },
               {
                 mode: 'anonymous',
-                title: 'Anonymous Mode',
-                desc: 'No authentication required (default)'
+                title: t('admin.auth.mode.anonymous', 'Anonymous Mode'),
+                desc: t('admin.auth.mode.anonymousDesc', 'No authentication required (default)')
               }
             ].map(modeOption => (
               <div
@@ -196,9 +202,13 @@ function PlatformFormEditor({
                     type="radio"
                     checked={config.auth?.mode === modeOption.mode}
                     onChange={() => updateAuthMode(modeOption.mode)}
-                    className="mr-2"
+                    aria-labelledby={`auth-mode-${modeOption.mode}-title`}
+                    className={`${RADIO_CLASS} mr-2`}
                   />
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">
+                  <h4
+                    id={`auth-mode-${modeOption.mode}-title`}
+                    className="font-medium text-gray-900 dark:text-gray-100"
+                  >
                     {modeOption.title}
                   </h4>
                 </div>
@@ -215,115 +225,107 @@ function PlatformFormEditor({
           {t('admin.auth.methods', 'Authentication Methods')}
         </h3>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Enable multiple authentication methods simultaneously. Users can choose their preferred
-          login method.
+          {t(
+            'admin.auth.methodsHelp',
+            'Enable multiple authentication methods simultaneously. Users can choose their preferred login method.'
+          )}
         </p>
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.proxyAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('proxyAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">
-                  Proxy/JWT Authentication
-                </label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Headers or JWT tokens from reverse proxy
-                </p>
-              </div>
+                {t('admin.auth.methodNames.proxy', 'Proxy/JWT Authentication')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t('admin.auth.methodNames.proxyDesc', 'Headers or JWT tokens from reverse proxy')}
+              </p>
             </div>
 
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.localAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('localAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">Local Authentication</label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {t('admin.auth.builtInSystem', 'Built-in username/password system')}
-                </p>
-              </div>
+                {t('admin.auth.methodNames.local', 'Local Authentication')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t('admin.auth.builtInSystem', 'Built-in username/password system')}
+              </p>
             </div>
 
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.oidcAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('oidcAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">OIDC Authentication</label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  OpenID Connect providers (Google, etc.)
-                </p>
-              </div>
+                {t('admin.auth.methodNames.oidc', 'OIDC Authentication')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t('admin.auth.methodNames.oidcDesc', 'OpenID Connect providers (Google, etc.)')}
+              </p>
             </div>
 
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.ldapAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('ldapAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">LDAP Authentication</label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  LDAP/Active Directory authentication with multiple providers
-                </p>
-              </div>
+                {t('admin.auth.methodNames.ldap', 'LDAP Authentication')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t(
+                  'admin.auth.methodNames.ldapDesc',
+                  'LDAP/Active Directory authentication with multiple providers'
+                )}
+              </p>
             </div>
 
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.ntlmAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('ntlmAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">NTLM Authentication</label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Windows Integrated Authentication (NTLM)
-                </p>
-              </div>
+                {t('admin.auth.methodNames.ntlm', 'NTLM Authentication')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t('admin.auth.methodNames.ntlmDesc', 'Windows Integrated Authentication (NTLM)')}
+              </p>
             </div>
 
-            <div className="flex items-start space-x-3">
-              <div className="flex items-center h-5">
+            <div>
+              <label className="flex items-center gap-3 text-sm font-medium text-gray-900 dark:text-gray-100">
                 <input
                   type="checkbox"
                   checked={config.anonymousAuth?.enabled || false}
                   onChange={e => toggleAuthMethod('anonymousAuth', e.target.checked)}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className={CHECKBOX_CLASS}
                 />
-              </div>
-              <div className="flex-1">
-                <label className="text-sm font-medium text-gray-900">
-                  {t('admin.auth.anonymousAccess', 'Anonymous Access')}
-                </label>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Allow users to access without authentication
-                </p>
-              </div>
+                {t('admin.auth.anonymousAccess', 'Anonymous Access')}
+              </label>
+              <p className="ml-7 text-xs text-gray-500 dark:text-gray-400">
+                {t(
+                  'admin.auth.methodNames.anonymousDesc',
+                  'Allow users to access without authentication'
+                )}
+              </p>
             </div>
           </div>
         </div>
@@ -378,35 +380,37 @@ function PlatformFormEditor({
       {config.proxyAuth?.enabled && (
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xs border border-gray-200 dark:border-gray-700 p-6">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-            Proxy/JWT Authentication Settings
+            {t('admin.auth.proxy.settingsTitle', 'Proxy/JWT Authentication Settings')}
           </h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            Configure header-based authentication from reverse proxy and/or JWT token validation for
-            pure JWT authentication.
+            {t(
+              'admin.auth.proxy.settingsHelp',
+              'Configure header-based authentication from reverse proxy and/or JWT token validation for pure JWT authentication.'
+            )}
           </p>
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  User Header
+                  {t('admin.auth.proxy.userHeader', 'User Header')}
                 </label>
                 <input
                   type="text"
                   value={config.proxyAuth?.userHeader || ''}
                   onChange={e => updateNestedConfig('proxyAuth', 'userHeader', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className={INPUT_CLASS}
                   placeholder="X-Forwarded-User"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Groups Header
+                  {t('admin.auth.proxy.groupsHeader', 'Groups Header')}
                 </label>
                 <input
                   type="text"
                   value={config.proxyAuth?.groupsHeader || ''}
                   onChange={e => updateNestedConfig('proxyAuth', 'groupsHeader', e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className={INPUT_CLASS}
                   placeholder="X-Forwarded-Groups"
                 />
               </div>
@@ -440,7 +444,7 @@ function PlatformFormEditor({
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {t(
                     'admin.auth.proxy.trustedProxiesHelp',
-                    'Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to iHub, set a shared secret as well.'
+                    'Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to $t(product.nameShort), set a shared secret as well.'
                   )}
                 </p>
               </div>
@@ -462,7 +466,7 @@ function PlatformFormEditor({
                       e.target.value || undefined
                     )
                   }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className={INPUT_CLASS}
                   placeholder="X-Proxy-Secret"
                 />
               </div>
@@ -488,13 +492,17 @@ function PlatformFormEditor({
                   onChange={e =>
                     updateNestedConfig('proxyAuth', 'allowSelfSignup', e.target.checked)
                   }
-                  className="mr-2"
+                  className={`${CHECKBOX_CLASS} mr-2`}
                 />
-                <span className="text-sm font-medium text-gray-700">Allow Self-Signup</span>
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {t('admin.auth.allowSelfSignup', 'Allow Self-Signup')}
+                </span>
               </label>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Allow new users to register automatically through proxy authentication. If disabled,
-                new users must be added manually by administrators.
+                {t(
+                  'admin.auth.proxy.selfSignupHelp',
+                  'Allow new users to register automatically through proxy authentication. If disabled, new users must be added manually by administrators.'
+                )}
               </p>
             </div>
 
@@ -502,7 +510,7 @@ function PlatformFormEditor({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  LDAP Group Lookup Provider
+                  {t('admin.auth.ldapGroupLookup.provider', 'LDAP Group Lookup Provider')}
                 </label>
                 <select
                   value={config.proxyAuth?.ldapGroupLookupProvider || ''}
@@ -513,9 +521,11 @@ function PlatformFormEditor({
                       e.target.value || undefined
                     )
                   }
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm dark:bg-gray-700 dark:text-gray-200"
+                  className={INPUT_CLASS}
                 >
-                  <option value="">None (use header/JWT groups only)</option>
+                  <option value="">
+                    {t('admin.auth.proxy.ldapLookupNone', 'None (use header/JWT groups only)')}
+                  </option>
                   {(config.ldapAuth?.providers || []).map(p => (
                     <option key={p.name} value={p.name}>
                       {p.displayName || p.name}
@@ -523,14 +533,15 @@ function PlatformFormEditor({
                   ))}
                 </select>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  When set, look up the authenticated user's group memberships in the selected LDAP
-                  provider and merge them with the groups supplied via the groups header and JWT
-                  claim. The LDAP provider must have admin credentials and group search configured.
+                  {t(
+                    'admin.auth.proxy.ldapLookupHelp',
+                    "When set, look up the authenticated user's group memberships in the selected LDAP provider and merge them with the groups supplied via the groups header and JWT claim. The LDAP provider must have admin credentials and group search configured."
+                  )}
                 </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  LDAP Group Cache TTL (seconds)
+                  {t('admin.auth.ldapGroupLookup.cacheTtl', 'LDAP Group Cache TTL (seconds)')}
                 </label>
                 <input
                   type="number"
@@ -543,11 +554,14 @@ function PlatformFormEditor({
                       Number(e.target.value)
                     )
                   }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                  className={INPUT_CLASS}
                   placeholder="600"
                 />
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  How long to cache LDAP group results per user. Set to 0 to disable caching.
+                  {t(
+                    'admin.auth.ldapGroupLookup.cacheTtlHelp',
+                    'How long to cache LDAP group results per user. Set to 0 to disable caching.'
+                  )}
                 </p>
               </div>
             </div>

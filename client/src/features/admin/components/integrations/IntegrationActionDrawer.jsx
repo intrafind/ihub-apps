@@ -492,7 +492,7 @@ function IntegrationActionDrawer({
           <p className={`mb-3 ${CALLOUT_CLASS.info}`} data-testid="action-intro">
             {t(
               'admin.integrations.actionDetail.intro',
-              'This is one action of the integration: a single thing the AI model can ask this system to do. Here you control what the model is told about it, how iHub treats it (read or write, where the data goes, whether a person must approve) and you can run it once to see that it works.'
+              'This is one action of the integration: a single thing the AI model can ask this system to do. Here you control what the model is told about it, how $t(product.nameShort) treats it (read or write, where the data goes, whether a person must approve) and you can run it once to see that it works.'
             )}
           </p>
           <div className="flex flex-wrap items-center gap-1.5" data-testid="action-badges">
@@ -563,7 +563,7 @@ function IntegrationActionDrawer({
             <p className={SECTION_LEAD_CLASS}>
               {t(
                 'admin.integrations.actionDetail.effectLead',
-                'How iHub treats a call to this action. These values decide whether a person has to approve it first. The vendor’s declaration is not trusted on its own; your overrides are.'
+                'How $t(product.nameShort) treats a call to this action. These values decide whether a person has to approve it first. The vendor’s declaration is not trusted on its own; your overrides are.'
               )}
             </p>
             <dl
@@ -642,7 +642,7 @@ function IntegrationActionDrawer({
                 label={t('admin.integrations.actionDetail.overrideDataFlow', 'Data flow override')}
                 help={t(
                   'admin.integrations.actionDetail.dataFlowHelp',
-                  'Whether the result stays inside iHub or is sent on to an outside service.'
+                  'Whether the result stays inside $t(product.nameShort) or is sent on to an outside service.'
                 )}
                 value={detail.effect.override.dataFlow}
                 options={DATA_FLOWS}

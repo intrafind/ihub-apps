@@ -1,13 +1,18 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { fetchChatArtifact } from '../../../api';
 import { saveBlobAs } from '../../../utils/externalNavigation';
+import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
 import { useArtifactFetcher } from '../contexts/ArtifactFetchContext';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
+import PaneMenu, { PaneMenuItem } from '../../workspace/components/PaneMenu';
+import { canCopyArtifactToProject } from '../../projects/utils/projectImport';
+import { canUseArtifactInApp } from '../utils/useInApp';
 import {
   artifactBadge,
   blobOfBase64,
@@ -32,6 +37,7 @@ import {
 function GeneratedFileCard({ file, chatId }) {
   const { t } = useTranslation();
   const customFetch = useArtifactFetcher();
+  const kit = libraryKitOf(usePlatformConfig().platformConfig);
   const [state, setState] = useState(file.unavailable ? 'missing' : 'idle');
   const canFetch = Boolean(file.data || (file.stored && file.id && chatId));
   const viewer = useArtifactViewer();
@@ -39,9 +45,31 @@ function GeneratedFileCard({ file, chatId }) {
   // archives) keep the download button as their only action.
   const openable = Boolean(viewer && canFetch && state !== 'missing' && isOpenable(file));
   // Only a file the chat has stored can be shared; a live one has no id yet.
-  const shareable = Boolean(
-    viewer?.shareArtifact && file.stored && file.id && chatId && state !== 'missing'
+  const storedHere = Boolean(file.stored && file.id && chatId && state !== 'missing');
+  const shareable = Boolean(viewer?.shareArtifact && storedHere);
+  // "Use in app…" and "Copy to project…" copy the stored file on the server, so they
+  // need its id too. A chat takes no ZIP archives; a project takes ZIP archives (it unpacks
+  // them). Neither takes pictures unless the server recognizes their text (#3986).
+  const recognition = viewer?.imageTextRecognition;
+  const usableInApp = Boolean(
+    viewer?.openArtifactInApp &&
+    storedHere &&
+    canUseArtifactInApp(file, {
+      textRecognition: recognition?.apps === true,
+      imageTypes: recognition?.appImageTypes
+    })
   );
+  const copyableToProject = Boolean(
+    viewer?.copyArtifactToProject &&
+    storedHere &&
+    canCopyArtifactToProject(file, {
+      textRecognition: recognition?.projects === true,
+      imageTypes: recognition?.projectImageTypes
+    })
+  );
+  const hasMore = usableInApp || copyableToProject;
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const download = async () => {
     setState('loading');
@@ -49,7 +77,9 @@ function GeneratedFileCard({ file, chatId }) {
       const blob = file.data
         ? blobOfBase64(file.data, file.mimeType)
         : await (customFetch || fetchChatArtifact)(chatId, file.id);
-      setState(saveBlobAs(blob, saveName(file.name)) ? 'idle' : 'error');
+      // An HTML file leaves with its library-kit libraries inlined, so it works from disk.
+      const saved = await downloadableArtifactBlob(blob, file.name, kit);
+      setState(saveBlobAs(saved, saveName(file.name)) ? 'idle' : 'error');
     } catch (error) {
       setState(error?.response?.status === 404 || error?.status === 404 ? 'missing' : 'error');
     }
@@ -130,7 +160,11 @@ function GeneratedFileCard({ file, chatId }) {
           data-testid="generated-file-open"
           aria-current={active ? 'true' : undefined}
           className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-            shareable || canDownload ? 'pr-20' : ''
+            hasMore && (shareable || canDownload)
+              ? 'pr-28'
+              : shareable || canDownload || hasMore
+                ? 'pr-20'
+                : ''
           }`}
         >
           {info}
@@ -178,6 +212,54 @@ function GeneratedFileCard({ file, chatId }) {
               className={state === 'loading' ? 'animate-spin' : ''}
             />
           </button>
+        )}
+        {hasMore && (
+          <PaneMenu
+            id={`${menuId}-more`}
+            open={menuOpen}
+            onToggle={setMenuOpen}
+            label={t('chatMessage.generatedFiles.moreNamed', 'More actions for {{name}}', {
+              name: file.name
+            })}
+            align="right"
+            trigger={props => (
+              <button
+                type="button"
+                {...props}
+                data-testid="generated-file-more"
+                className={ACTION}
+                aria-label={t('chatMessage.generatedFiles.moreNamed', 'More actions for {{name}}', {
+                  name: file.name
+                })}
+                title={t('chatMessage.generatedFiles.more', 'More actions')}
+              >
+                <Icon name="ellipsis-vertical" size="sm" />
+              </button>
+            )}
+          >
+            {usableInApp && (
+              <PaneMenuItem
+                icon="chat-bubble-left-right"
+                label={t('chatMessage.generatedFiles.useInApp', 'Use in app…')}
+                data-testid="generated-file-use-in-app"
+                onClick={() => {
+                  setMenuOpen(false);
+                  viewer.openArtifactInApp(file);
+                }}
+              />
+            )}
+            {copyableToProject && (
+              <PaneMenuItem
+                icon="folder"
+                label={t('chatMessage.generatedFiles.copyToProject', 'Copy to project…')}
+                data-testid="generated-file-copy-to-project"
+                onClick={() => {
+                  setMenuOpen(false);
+                  viewer.copyArtifactToProject(file);
+                }}
+              />
+            )}
+          </PaneMenu>
         )}
       </div>
     </div>

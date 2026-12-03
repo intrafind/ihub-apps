@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
@@ -11,6 +11,7 @@ import {
   createAdminProject,
   deleteAdminProjectItem,
   fetchAdminProjectConfig,
+  fetchAdminProjectItemOriginal,
   fetchAdminProjectItemText,
   fetchAdminProjectKinds,
   getAdminApiErrorMessage,
@@ -28,6 +29,7 @@ import EditItemDialog from '../../projects/components/EditItemDialog';
 import ProjectItemTextDialog from '../../projects/components/ProjectItemTextDialog';
 import RefreshTtlDialog from '../../projects/components/RefreshTtlDialog';
 import AdminProjectSettingsForm from '../components/AdminProjectSettingsForm';
+import AdminSaveBar from '../components/AdminSaveBar';
 import AdminProjectSettingsPanel from '../components/AdminProjectSettingsPanel';
 import ProjectUsedByCard from '../components/ProjectUsedByCard';
 import {
@@ -46,11 +48,12 @@ import {
   createEmptyProjectForm,
   parseTags,
   projectIdFromName,
-  uploadsAreUnscanned,
   validateProjectForm
 } from '../utils/projectAdmin';
 import { localizedText } from '../../projects/utils/projectItems';
 import { removeItemsInTurn, withoutItems } from '../../projects/utils/removeItems';
+import { saveItemOriginal } from '../../projects/utils/itemOriginal';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 
 // The chat pulls in the whole chat page: load it when an admin opens it.
 const ProjectTestPanel = lazy(() => import('../components/ProjectTestPanel'));
@@ -124,6 +127,8 @@ function AdminProjectEditPageContent({ id }) {
   const [editTarget, setEditTarget] = useState(null);
   const documentActions = useProjectItemDocumentActions(id);
   const [busyItemId, setBusyItemId] = useState(null);
+  // Why the last "Download original" failed.
+  const [downloadError, setDownloadError] = useState(null);
   const [removeItem, setRemoveItem] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   // The scratch chat beside the page (Try in chat).
@@ -135,7 +140,19 @@ function AdminProjectEditPageContent({ id }) {
   const [bulkDelete, setBulkDelete] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
-  const { blocker, markSaved } = useUnsavedChanges(initialForm, form);
+  const { blocker, markSaved, isDirty } = useUnsavedChanges(initialForm, form);
+  const formRef = useRef(null);
+  // Tags are kept in the form as parsed, but what was typed counts too (a lone comma parses to none).
+  const createDirty = isNew && (isDirty || tagsText !== '');
+
+  /** Back to the empty form: everything typed, the derived id and the messages. */
+  const handleDiscard = useCallback(() => {
+    setForm(createEmptyProjectForm());
+    setTagsText('');
+    setIdEdited(false);
+    setValidationErrors({});
+    setError(null);
+  }, []);
 
   const checks = useAdminProjectChecks(id);
   const { estimate, byItem: estimateByItem, clearEstimate } = checks;
@@ -266,6 +283,26 @@ function AdminProjectEditPageContent({ id }) {
       await reload();
     });
 
+  /** Save the original file of a document that kept one (`item.hasOriginal`). */
+  const handleDownloadOriginal = async item => {
+    setDownloadError(null);
+    setBusyItemId(item.id);
+    try {
+      await saveItemOriginal(fetchAdminProjectItemOriginal, id, item);
+    } catch (err) {
+      setDownloadError(
+        err?.code === 'DOWNLOAD_NOT_SAVED'
+          ? t(
+              'projects.errors.downloadNotSaved',
+              'The file arrived, but the browser did not save it. Please try again.'
+            )
+          : adminErrorMessage(err)
+      );
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
   const handleRemove = async () => {
     const item = removeItem;
     setRemoveItem(null);
@@ -377,7 +414,7 @@ function AdminProjectEditPageContent({ id }) {
         setForm(prev => ({ ...prev, tags: parseTags(text) }));
       }}
       onSubmit={handleCreate}
-      onCancel={() => navigate('/admin/projects')}
+      formRef={formRef}
     />
   );
 
@@ -457,7 +494,13 @@ function AdminProjectEditPageContent({ id }) {
         onTransfer={item => setTransfer({ mode: 'move', items: [item] })}
         onRemove={setRemoveItem}
         onDocumentAction={documentActions.onDocumentAction}
+        onDownloadOriginal={handleDownloadOriginal}
       />
+      {downloadError && (
+        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+          {downloadError}
+        </p>
+      )}
       {documentActions.error && (
         <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
           {documentActions.error}
@@ -501,21 +544,8 @@ function AdminProjectEditPageContent({ id }) {
           )}
         </div>
 
-        {uploadsAreUnscanned(config) && (
-          <div
-            role="status"
-            data-testid="project-scan-warning"
-            className="mb-6 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg p-4 flex items-start gap-2"
-          >
-            <Icon name="exclamation-triangle" className="h-5 w-5 text-amber-500 shrink-0" />
-            <p className="text-sm text-amber-800 dark:text-amber-200">
-              {t(
-                'admin.projects.scanWarning',
-                'Uploads are not scanned for malware. Configure platform.projects.scan to scan them.'
-              )}
-            </p>
-          </div>
-        )}
+        {/* The "uploads are not scanned" warning is hidden until the scan setup
+            has an admin UI; see the malware-scanning issue. */}
 
         {error && (
           <div
@@ -616,6 +646,8 @@ function AdminProjectEditPageContent({ id }) {
             item={previewItem}
             onClose={() => setPreviewItem(null)}
             fetchText={fetchAdminItemText}
+            onDownloadOriginal={handleDownloadOriginal}
+            downloadError={downloadError}
             onSave={async text => {
               const updated = await updateAdminProjectItemText(id, previewItem.id, text);
               clearEstimate();
@@ -667,15 +699,17 @@ function AdminProjectEditPageContent({ id }) {
         onConfirm={handleBulkDelete}
         onDeny={() => setBulkDelete([])}
       />
-      <ConfirmDialog
-        isOpen={blocker.state === 'blocked'}
-        title={t('admin.projects.unsaved.title', 'Unsaved changes')}
-        message={t('admin.projects.unsaved.message', 'You have unsaved changes. Leave anyway?')}
-        confirmLabel={t('admin.projects.unsaved.leave', 'Leave')}
-        denyLabel={t('admin.projects.unsaved.stay', 'Stay')}
-        onConfirm={() => blocker.proceed?.()}
-        onDeny={() => blocker.reset?.()}
-      />
+      {isNew && (
+        <AdminSaveBar
+          dirty={createDirty}
+          saving={saving}
+          saveLabel={t('admin.projects.createAndContinue', 'Create and add items')}
+          message={error || undefined}
+          onSave={() => formRef.current?.requestSubmit()}
+          onDiscard={handleDiscard}
+        />
+      )}
+      <UnsavedChangesDialog blocker={blocker} />
 
       {split && (
         <Suspense

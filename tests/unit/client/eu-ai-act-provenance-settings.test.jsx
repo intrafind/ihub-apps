@@ -5,10 +5,16 @@
  * Admin → EU AI Act → Provenance settings: defaults and units shown, the same
  * bounds as the server, errors tied to their fields, a consequence dialog for a
  * lowered retention and for the verify access, a save that sends a partial block,
- * and a server error shown on its field.
+ * and a server error shown on its field. The watermark thresholds of the block
+ * are a form of their own in the card "Text watermark", saving only their fields.
+ * There is no gateway setting: detection follows each model's URL.
  */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as renderPlain, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+// The forms block navigation with unsaved changes, as they do inside the admin area.
+const render = ui => renderPlain(<MemoryRouter>{ui}</MemoryRouter>);
 
 const mockAdminCall = jest.fn();
 jest.mock('../../../client/src/api/adminApi', () => ({
@@ -30,7 +36,13 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: ({ name }) => <span data-testid="icon" data-name={name} />
 }));
 
-import ProvenanceSettingsCard from '../../../client/src/features/admin/components/euAiAct/ProvenanceSettingsCard';
+import {
+  SaveSectionsBar,
+  SaveSectionsProvider
+} from '../../../client/src/features/admin/components/SaveSections';
+import ProvenanceSettingsCard, {
+  ProvenanceSettingsForm
+} from '../../../client/src/features/admin/components/euAiAct/ProvenanceSettingsCard';
 import {
   buildBody,
   consequences,
@@ -51,16 +63,36 @@ const STORED = {
 
 function setup(provenance = STORED.provenance) {
   mockAdminCall.mockImplementation(async (url, options = {}) => {
-    if (options.method === 'POST') {
-      return { data: { config: { ...STORED, provenance: options.body.provenance } } };
+    if (options.method === 'PATCH') {
+      return { data: { ...STORED, provenance: options.body.provenance } };
     }
     return { data: { ...STORED, provenance } };
   });
   const onSaved = jest.fn();
-  render(<ProvenanceSettingsCard onSaved={onSaved} />);
+  render(<Page onSaved={onSaved} />);
   return { onSaved };
 }
-const posts = () => mockAdminCall.mock.calls.filter(([, o]) => o?.method === 'POST');
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+});
+
+/** The card as the EU AI Act page shows it: its save is the page's bottom bar. */
+function Page(props) {
+  return (
+    <SaveSectionsProvider>
+      <ProvenanceSettingsCard {...props} />
+      <SaveSectionsBar />
+    </SaveSectionsProvider>
+  );
+}
+const barSave = () =>
+  within(screen.getByRole('region', { name: 'Save changes' })).getByRole('button', {
+    name: 'Save Changes'
+  });
+const posts = () => mockAdminCall.mock.calls.filter(([, o]) => o?.method === 'PATCH');
 const change = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -69,29 +101,38 @@ beforeEach(() => jest.clearAllMocks());
 describe('provenance settings form helpers', () => {
   test('bytes are shown as MiB and an untouched size is saved byte-exact', () => {
     const form = toForm({ media: { maxVerifyBytes: 1234567 } });
-    expect(buildBody(form).media.maxVerifyBytes).toBe(1234567);
-    expect(buildBody({ ...form, maxVerifyMib: '2' }).media.maxVerifyBytes).toBe(2 * 1024 * 1024);
+    expect(buildBody(form, 'provenance').media.maxVerifyBytes).toBe(1234567);
+    expect(buildBody({ ...form, maxVerifyMib: '2' }, 'provenance').media.maxVerifyBytes).toBe(
+      2 * 1024 * 1024
+    );
     expect(toForm({}).maxVerifyMib).toBe('50');
   });
 
   test('empty watermark fields mean "default" (null); bounds match the server', () => {
     const form = toForm({});
-    expect(buildBody(form).watermark).toEqual({
-      alpha: null,
-      minScoredTokens: null,
-      detectorTimeoutMs: null
+    expect(buildBody(form, 'thresholds')).toEqual({
+      watermark: { alpha: null, minScoredTokens: null, detectorTimeoutMs: null }
     });
-    expect(validateForm(form)).toEqual({});
-    expect(validateForm({ ...form, retentionDays: '-1' }).retentionDays).toBe('min');
-    expect(validateForm({ ...form, retentionDays: '1.5' }).retentionDays).toBe('integer');
-    expect(validateForm({ ...form, retentionDays: '36501' }).retentionDays).toBe('max');
-    expect(validateForm({ ...form, retentionDays: '' }).retentionDays).toBe('required');
-    expect(validateForm({ ...form, alpha: '0' }).alpha).toBe('min');
-    expect(validateForm({ ...form, alpha: '1' }).alpha).toBe('max');
-    expect(validateForm({ ...form, alpha: 'abc' }).alpha).toBe('number');
-    expect(validateForm({ ...form, detectorTimeoutMs: '999' }).detectorTimeoutMs).toBe('min');
-    expect(validateForm({ ...form, maxVerifyMib: '0.0001' }).maxVerifyBytes).toBe('min');
-    expect(validateForm({ ...form, maxVerifyMib: '1025' }).maxVerifyBytes).toBe('max');
+    expect(buildBody(form, 'provenance')).not.toHaveProperty('watermark');
+    expect(validateForm(form, 'provenance')).toEqual({});
+    const records = field => validateForm({ ...form, ...field }, 'provenance');
+    expect(records({ retentionDays: '-1' }).retentionDays).toBe('min');
+    expect(records({ retentionDays: '1.5' }).retentionDays).toBe('integer');
+    expect(records({ retentionDays: '36501' }).retentionDays).toBe('max');
+    expect(records({ retentionDays: '' }).retentionDays).toBe('required');
+    expect(records({ maxVerifyMib: '0.0001' }).maxVerifyBytes).toBe('min');
+    expect(records({ maxVerifyMib: '1025' }).maxVerifyBytes).toBe('max');
+    const thresholds = field => validateForm({ ...form, ...field }, 'thresholds');
+    expect(thresholds({ alpha: '0' }).alpha).toBe('min');
+    expect(thresholds({ alpha: '1' }).alpha).toBe('max');
+    expect(thresholds({ alpha: 'abc' }).alpha).toBe('number');
+    expect(thresholds({ detectorTimeoutMs: '999' }).detectorTimeoutMs).toBe('min');
+  });
+
+  test('a section only answers for its own fields', () => {
+    const form = { ...toForm({}), alpha: '2', retentionDays: '-1' };
+    expect(validateForm(form, 'provenance')).toEqual({ retentionDays: 'min' });
+    expect(validateForm(form, 'thresholds')).toEqual({ alpha: 'max' });
   });
 
   test('consequences: lowering the retention (also from "forever") and changing the access', () => {
@@ -115,25 +156,30 @@ describe('ProvenanceSettingsCard', () => {
     expect(await screen.findByLabelText(/Keep records for/)).toHaveValue(365);
     expect(screen.getByLabelText(/Largest file that can be checked/)).toHaveValue(50);
     expect(screen.getByText(/Default: 50 MiB\./)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Shortest text that can be judged/)).toHaveValue(300);
-    expect(screen.getByLabelText(/False-positive limit/)).toHaveAttribute('placeholder', '0.0001');
+    // The watermark settings are in the card "Text watermark".
+    expect(screen.queryByLabelText(/False-positive limit/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Detection endpoint/)).not.toBeInTheDocument();
     expect(screen.getByText(/No restart is needed|no restart is needed/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // Nothing changed: no save bar.
+    expect(screen.queryByRole('region', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 
   test('invalid input: field-tied errors, nothing is sent, the first bad field gets focus', async () => {
     setup();
     await screen.findByLabelText(/Keep records for/);
     change(/Keep records for/, '-3');
-    change(/False-positive limit/, '2');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    change(/Largest file that can be checked/, '5000');
+    fireEvent.click(barSave());
     const retention = screen.getByLabelText(/Keep records for/);
     expect(retention).toHaveAttribute('aria-invalid', 'true');
     expect(retention.getAttribute('aria-describedby')).toContain('provenance-retentionDays-error');
     expect(document.getElementById('provenance-retentionDays-error')).toHaveTextContent(
       'Enter 0 or more.'
     );
-    expect(screen.getByLabelText(/False-positive limit/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/Largest file that can be checked/)).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
     expect(document.activeElement).toBe(retention);
     expect(posts()).toHaveLength(0);
     // Editing a field clears its error.
@@ -141,25 +187,24 @@ describe('ProvenanceSettingsCard', () => {
     expect(screen.getByLabelText(/Keep records for/)).not.toHaveAttribute('aria-invalid');
   });
 
-  test('a harmless change saves at once: partial provenance block on top of the fresh platform file, then the status refreshes', async () => {
+  test('a harmless change saves at once: a scoped PATCH of the partial provenance block only, then the status refreshes', async () => {
     const { onSaved } = setup();
     await screen.findByLabelText(/Keep records for/);
     change(/Keep records for/, '400');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(barSave());
     await screen.findByText(/Settings saved/);
     const [[url, options]] = posts();
     expect(url).toBe('/admin/configs/platform');
-    expect(options.body.chats).toEqual(STORED.chats);
+    expect(Object.keys(options.body)).toEqual(['provenance']);
     expect(options.body.provenance).toEqual({
       retentionDays: 400,
       storeRecords: true,
       recordUser: 'none',
       verify: { access: 'authenticated' },
-      media: { maxVerifyBytes: 52428800, readC2pa: true },
-      watermark: { alpha: null, minScoredTokens: 300, detectorTimeoutMs: null }
+      media: { maxVerifyBytes: 52428800, readC2pa: true }
     });
     expect(onSaved).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 
   test('who a record names: four choices, "Nobody" by default, saved as recordUser', async () => {
@@ -168,7 +213,7 @@ describe('ProvenanceSettingsCard', () => {
     expect(screen.getByLabelText('Nobody')).toBeChecked();
     fireEvent.click(screen.getByLabelText('Identified (user id)'));
     expect(screen.getByLabelText('Identified (user id)')).toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(barSave());
     await screen.findByText(/Settings saved/);
     const [[, options]] = posts();
     expect(options.body.provenance.recordUser).toBe('identified');
@@ -178,7 +223,7 @@ describe('ProvenanceSettingsCard', () => {
     setup();
     await screen.findByLabelText(/Keep records for/);
     change(/Keep records for/, '30');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(barSave());
     const dialog = screen.getByText('Save these settings?').closest('[role="alertdialog"]');
     expect(
       within(dialog).getByText(/older than 30 days are deleted at the next daily clean-up/)
@@ -186,7 +231,9 @@ describe('ProvenanceSettingsCard', () => {
     expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(posts()).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // Cancelling ends the bar's save: Save is offered again.
+    await waitFor(() => expect(barSave()).toBeEnabled());
+    fireEvent.click(barSave());
     fireEvent.click(
       within(screen.getByText('Save these settings?').closest('[role="alertdialog"]')).getByRole(
         'button',
@@ -201,7 +248,7 @@ describe('ProvenanceSettingsCard', () => {
     setup();
     await screen.findByLabelText(/Keep records for/);
     fireEvent.click(screen.getByLabelText('Anyone, without signing in'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(barSave());
     expect(
       screen.getByText(/Anyone on the internet can then check texts and files/)
     ).toBeInTheDocument();
@@ -210,7 +257,7 @@ describe('ProvenanceSettingsCard', () => {
 
   test('a server validation error is shown on its field and the form keeps the input', async () => {
     mockAdminCall.mockImplementation(async (url, options = {}) => {
-      if (options.method === 'POST') {
+      if (options.method === 'PATCH') {
         throw {
           response: {
             data: {
@@ -222,11 +269,12 @@ describe('ProvenanceSettingsCard', () => {
       }
       return { data: STORED };
     });
-    render(<ProvenanceSettingsCard />);
+    render(<Page />);
     await screen.findByLabelText(/Keep records for/);
     change(/Largest file that can be checked/, '100');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText(/The settings were not saved\./);
+    fireEvent.click(barSave());
+    // Said by the card and, as the reason the bar stays, by the bar.
+    expect(await screen.findAllByText(/The settings were not saved\./)).toHaveLength(2);
     expect(document.getElementById('provenance-maxVerifyBytes-error')).toHaveTextContent(
       'Too big for this server'
     );
@@ -235,10 +283,63 @@ describe('ProvenanceSettingsCard', () => {
 
   test('a load error offers Retry', async () => {
     mockAdminCall.mockRejectedValueOnce({ message: 'down' });
-    render(<ProvenanceSettingsCard />);
+    render(<Page />);
     expect(await screen.findByText('Could not load the settings')).toBeInTheDocument();
     mockAdminCall.mockResolvedValue({ data: STORED });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByLabelText(/Keep records for/)).toBeInTheDocument();
+  });
+});
+
+describe('watermark settings forms', () => {
+  const renderSection = section => {
+    mockAdminCall.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'PATCH') return { data: STORED };
+      return { data: STORED };
+    });
+    const onSaved = jest.fn();
+    render(
+      <SaveSectionsProvider>
+        <ProvenanceSettingsForm section={section} onSaved={onSaved} />
+        <SaveSectionsBar />
+      </SaveSectionsProvider>
+    );
+    return { onSaved };
+  };
+
+  test('thresholds: stored value, default as placeholder, a save of the thresholds only', async () => {
+    const { onSaved } = renderSection('thresholds');
+    expect(await screen.findByLabelText(/Shortest text that can be judged/)).toHaveValue(300);
+    expect(screen.getByLabelText(/False-positive limit/)).toHaveAttribute('placeholder', '0.0001');
+    expect(screen.queryByLabelText(/Keep records for/)).not.toBeInTheDocument();
+    change(/False-positive limit/, '0.05');
+    fireEvent.click(barSave());
+    await screen.findByText(/Settings saved/);
+    expect(posts()[0][1].body).toEqual({
+      provenance: {
+        watermark: { alpha: 0.05, minScoredTokens: 300, detectorTimeoutMs: null }
+      }
+    });
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  test('no gateway setting: a stored gateway address is neither shown nor saved back', async () => {
+    const legacy = {
+      watermark: {
+        alpha: 0.001,
+        gatewayUrl: 'https://gateway.internal/v1/gateway/detections/text',
+        gatewayCredentialRef: 'ifinder-gateway'
+      }
+    };
+    const form = toForm(legacy);
+    expect(form).not.toHaveProperty('gatewayUrl');
+    expect(form).not.toHaveProperty('gatewayCredentialRef');
+    expect(buildBody(form, 'thresholds')).toEqual({
+      watermark: { alpha: 0.001, minScoredTokens: null, detectorTimeoutMs: null }
+    });
+    renderSection('thresholds');
+    await screen.findByLabelText(/False-positive limit/);
+    expect(screen.queryByLabelText(/Detection endpoint/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Gateway credential/)).not.toBeInTheDocument();
   });
 });

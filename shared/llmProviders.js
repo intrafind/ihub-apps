@@ -165,14 +165,16 @@ export function isGatewayProvider(provider) {
 
 /**
  * Whether iHub can compare the provider's model listing with the models imported
- * from it ("Sync models"): an iFinder Model Gateway, Google or Anthropic. Their
- * listing names each model with what the sync compares (context window, whether it
- * still exists) or what an import fills in (the provider's EU AI Act marking). The
- * listing is read from the saved provider entry on the server.
+ * from it ("Sync models"): an iFinder Model Gateway, Google, Anthropic or AWS
+ * Bedrock. Their listing names each model with what the sync compares (context
+ * window, whether it still exists) or what an import fills in (the provider's EU AI
+ * Act marking). The listing is read from the saved provider entry on the server;
+ * Bedrock's from its region instead of a URL.
  */
 export function supportsModelSync(provider) {
   return (
-    isGatewayProvider(provider) || ['google', 'anthropic'].includes(getProviderApiType(provider))
+    isGatewayProvider(provider) ||
+    ['google', 'anthropic', 'bedrock'].includes(getProviderApiType(provider))
   );
 }
 
@@ -205,6 +207,10 @@ const KEY_REQUIRED_HOSTS = Object.freeze(['api.openai.com']);
  * - A model linked to an iFinder Model Gateway provider, whatever its dialect:
  *   a gateway without projects is open, so no key is the normal case there.
  *   One that does need a key answers 401 when the model is called.
+ * - A model linked to a provider entry that declares `requiresApiKey: false`:
+ *   the admin said the endpoint needs no key (a self-hosted LM Studio or
+ *   Ollama server reached through the OpenAI API type). The provider status
+ *   already reports such an entry as keyless; its models must agree.
  *
  * This only decides what happens when no key is found anywhere; a configured
  * key is always sent.
@@ -216,6 +222,7 @@ const KEY_REQUIRED_HOSTS = Object.freeze(['api.openai.com']);
 export function allowsMissingApiKey(model, providerEntry) {
   if (!model) return false;
   if (isGatewayProvider(providerEntry)) return true;
+  if (providerEntry?.requiresApiKey === false) return true;
   if (model.provider === 'local') return true;
   if (model.provider !== 'openai' || model.providerId || typeof model.url !== 'string') {
     return false;

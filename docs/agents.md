@@ -8,10 +8,16 @@ adminPage: /admin/agents
 # Agent Factory
 
 The Agent Factory turns iHub Apps into a control plane for an organization's AI
-workforce. Agents are autonomous Profile-defined entities that wake on their
-own (cron, webhook, manual trigger), do multi-step work using iHub's apps,
+workforce. Agents are autonomous Profile-defined entities that run when
+started (the **Run** button or the API), do multi-step work using iHub's apps,
 tools, sources, and models, ask a human only when they need approval, and
 leave durable artifacts behind.
+
+> [!WARNING]
+> Agent schedules are not run yet. A cron schedule on an agent never starts a
+> run, so the agent editor does not show a Schedule field. A schedule that is
+> already in an agent's JSON is left as it is when you save the agent in the
+> editor.
 
 > **"What an iHub App is to a chat session, an iHub Agent is to a job that runs by itself."**
 
@@ -25,24 +31,20 @@ leave durable artifacts behind.
 | **Inbox** | Markdown checklist at `contents/data/agent-inboxes/<id>.md`. Users add work; agents read/mark-done via `read_inbox`/`write_inbox`. |
 | **Service-account identity** | Agent runs execute as `agent:<profileId>` principals. Groups in `profile.serviceAccount.groups` determine what apps/tools/models/integrations (`permissions.integrations`) the agent can use. `isAdmin` is forced false. |
 | **Dynamic tasks** | Agents may call `create_task` to enqueue work onto `state.data._taskQueue`. A drain-mode loop processes the queue until empty (bounded by `dynamicTasks.maxDepth` and the existing 200-iteration cap). |
-| **App-as-tool** | When `features.appAsTool: true` and a node has `config.apps: [appId, ...]`, the LLM sees `app__<appId>` synthetic tools that call into `ChatService.invokeAppInternal` via the shared gateway (`server/services/chat/appToolsGateway.js`). Regular chat apps can use the same mechanism through their own `apps: [...]` config field (see [App Configuration](apps.md#apps-as-tools-concierge-pattern)). App→App nesting is forbidden. |
 | **HITL** | Explicit `human` nodes in the workflow pause until an operator in `profile.hitl.approverGroups` answers the run's pending interaction via `POST /api/runs/:runId/interactions/:id/answer`. |
 | **Projects** | `profile.projects` links admin projects like an app does (a project id, or `{ id, mode, write }`); the links are copied into every generated prompt node, so the agent gets the projects' instructions and text or the knowledge tools (`knowledge_search`, `knowledge_read`, `knowledge_list`). See [Projects](projects.md#linking-a-project). |
 | **Artifacts** | Agents call `write_artifact({ name, content })` to persist to `contents/data/agent-artifacts/<execId>/`. Each run can produce multiple artifacts. |
 
 ## Quick start
 
-1. Enable the factory (turned on by default after V042 migration):
-   ```jsonc
-   // contents/config/platform.json
-   {
-     "features": { "agentFactory": true, "appAsTool": false }
-   }
-   ```
+1. Turn on **Agent Factory** in **Admin → Platform → Features** (on by
+   default after the V042 migration).
 2. Create an inbox: visit `/admin/agents/inboxes` → "Create inbox" with id `engineering-todos`.
 3. Create a profile: visit `/admin/agents` → "New profile". Fill in identity,
-   set `inboxId`, enable `dynamicTasks`, optionally configure a cron schedule.
-4. Trigger manually from the list page (`Run` button) or wait for the schedule.
+   set the inbox and turn on dynamic tasks. Pick the **HITL approver groups**
+   and **Service account groups** from the list, or type a group ID and press
+   Enter or a comma.
+4. Start a run from the list page (**Run**).
 5. Watch the run live at `/admin/agents/runs/:runId`.
 
 ## Auto-registered tools
@@ -71,16 +73,15 @@ planner nodes.
 Memory tools are always on. Inbox tools require `profile.inboxId`. Dynamic-task
 tools require `dynamicTasks.enabled` on the node (or profile).
 
-## App-as-tool feature flag
+## Apps are not agent tools
 
-`features.appAsTool` defaults to **OFF** for safety. Turning it on lets
-profiles list `apps` on a `prompt` node; those apps then become callable verbs
-the LLM can invoke. The agent principal flows through `canUserAccessResource`,
-so admins control reach by listing the right groups on the app and on
-`profile.serviceAccount.groups`.
-
-App→App nesting is forbidden: when an agent calls an app internally, all
-`app__*` tools are stripped from the nested call's tool list.
+Agents cannot call iHub apps as tools. The `apps` list of a profile is no
+longer offered to the model: every app it names is recorded on the step log as
+not registered, and a call to an `app__*` tool is refused.
+The `appAsTool` feature was removed together with apps as tools in chat
+(migration V269). To combine several apps, build a workflow; external clients
+reach apps through the
+[MCP gateway](mcp-integration.md#inbound--exposing-ihub-as-an-mcp-server).
 
 ## Per-node thinking override
 
@@ -251,8 +252,10 @@ and the checkpoint is raised as an **interaction** of the run (kind `approval`,
 `policy.approverGroups` = `profile.hitl.approverGroups`): the stream carries
 `interaction/raised` + `run/paused`, the ledger records `interaction/raised`
 and the interaction shows up in the queue (`GET /api/interactions/pending?kind=approval`,
-Admin → Agents → Pending Approvals). An operator answers it through the one
-answer endpoint:
+Admin → Agents → Pending Approvals & Questions). A member of the approver groups
+or an admin answers it through the one answer endpoint; when the profile names
+no approver group, an admin and the person who triggered the run answer it
+(see [Run Ledger](run-ledger.md#who-may-do-what-with-a-run)):
 
 ```http
 POST /api/runs/:runId/interactions/:checkpointId/answer
@@ -264,8 +267,10 @@ the run pauses on a `question` checkpoint (free text, number or options,
 skippable when the model allowed it) that is answered from the run page, the
 chat that launched the run, or the queue (`kind=question`). The node then
 continues the same step with the answer as the tool result. A `steer` human
-event delivers an operator's instruction into the running loop at its next
-step boundary (see [Run Ledger](run-ledger.md#human-events)).
+event delivers an instruction into a running loop at its next step boundary,
+and only the owner of the run sends one. An agent run is owned by the agent's
+own identity, so nobody sends a `steer` into it: the person who triggered it
+reads, stops and answers it (see [Run Ledger](run-ledger.md#who-may-do-what-with-a-run)).
 
 **Who the run acts as after an answer.** A run always continues as the
 principal it started with — the agent's service account, or the user who
@@ -321,7 +326,6 @@ run-detail page):
 - `agent.plan.updated` — emitted after any `_taskQueue` mutation (create/set/update/done); carries a compact plan snapshot (`tasks[]`, `counts`, `reason`) for live run-detail rendering
 - `agent.artifact.written`
 - `agent.hitl.requested` / `.approved` / `.rejected` (the checkpoint itself is delivered as `interaction/raised` / `interaction/answered`)
-- `agent.app.call` / `agent.app.result` (when App-as-tool is enabled)
 
 ## File layout
 

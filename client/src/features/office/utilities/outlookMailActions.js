@@ -52,6 +52,7 @@
  */
 
 import { marked } from 'marked';
+import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
 import { isMailboxAvailable } from './officeCapabilities';
 import { getOfficeRemote } from './officeRemote';
 import { describeOfficeError, logOfficeError } from './officeLog';
@@ -65,6 +66,7 @@ import {
   OUTLOOK_READ_MODE,
   isMailActionAvailable
 } from './officeMailAction';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Outlook caps a form body at 32 K characters. The margin covers the subject
@@ -151,25 +153,10 @@ function officeCall(invoke) {
  */
 async function copyToClipboard(text) {
   try {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
+    await writeClipboardText(text);
+    return true;
   } catch {
     // Permission denied, or the pane is not the focused document.
-  }
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const copied = document.execCommand?.('copy') ?? false;
-    textarea.remove();
-    return !!copied;
-  } catch {
     return false;
   }
 }
@@ -529,7 +516,10 @@ export async function runOutlookMailAction(action, markdownText, options = {}) {
   }
 
   const plainText = String(markdownText ?? '');
-  const html = marked.parse(plainText);
+  // The answer is model output going into an email: sanitized like an answer in
+  // the chat, so it cannot put an image from another host (fetched by Outlook,
+  // and by every recipient's mail client) into the message.
+  const html = sanitizeUntrustedHtml(marked.parse(plainText));
 
   let item = null;
   try {

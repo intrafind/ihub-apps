@@ -5,13 +5,16 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../../api/adminApi';
 import Switch from '../../../../shared/components/Switch';
-import { CHECKBOX_CLASS, HELP_CLASS, LABEL_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
+import {
+  CHECKBOX_CLASS,
+  HELP_CLASS,
+  LABEL_CLASS,
+  SECONDARY_BUTTON_CLASS,
+  INPUT_CLASS
+} from '../formStyles';
 import { EnabledByDefaultCheckbox, RequiredCheckbox } from './IntegrationBindingOptions';
 import { implicitActionNames, selectedActionNames, toggleBindingAction } from './bindingActions';
 import { applyIFinderPickerMode, pickerModeOf, setStartProfile } from './iFinderBinding';
-
-const INPUT_CLASS =
-  'mt-1 block w-full rounded-md border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white disabled:opacity-60 disabled:cursor-not-allowed';
 
 /**
  * IFinderSection - iFinder integration card of the App form: the switch that
@@ -67,8 +70,8 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
-      <div className="md:grid md:grid-cols-3 md:gap-6">
-        <div className="md:col-span-1">
+      <div className="md:form-cols:grid md:form-cols:grid-cols-3 md:form-cols:gap-6">
+        <div className="md:form-cols:col-span-1">
           <h3 className="text-lg font-medium leading-6 text-gray-900 dark:text-gray-100">
             {t('admin.apps.edit.ifinder', 'iFinder')}
           </h3>
@@ -79,7 +82,7 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
             )}
           </p>
         </div>
-        <div className="mt-5 md:mt-0 md:col-span-2 space-y-4">
+        <div className="mt-5 md:form-cols:mt-0 md:form-cols:col-span-2 space-y-4">
           {notice}
           <Switch
             id="ifinder-enabled"
@@ -248,7 +251,7 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
                   </label>
                   <select
                     id="ifinder-picker-mode"
-                    className={INPUT_CLASS}
+                    className={`${INPUT_CLASS} mt-1`}
                     value={switchLocked ? 'fixed' : mode}
                     disabled={switchLocked}
                     onChange={e =>

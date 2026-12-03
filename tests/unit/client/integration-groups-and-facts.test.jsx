@@ -37,6 +37,7 @@ describe('integration groups', () => {
     expect(integrationGroupOf({ type: 'storage', builtIn: true, protocol: 'native' })).toBe(
       'storage'
     );
+    expect(integrationGroupOf({ type: 'ocr', builtIn: true, protocol: 'native' })).toBe('ocr');
     // The type wins over the protocol, the protocol over "built-in".
     expect(integrationGroupOf({ protocol: 'mcp', builtIn: true })).toBe('mcp');
     expect(integrationGroupOf({ protocol: 'a2a', builtIn: true })).toBe('agents');
@@ -85,6 +86,7 @@ describe('integration groups', () => {
       'people-directories',
       'web-search',
       'storage',
+      'ocr',
       'mcp',
       'agents',
       'custom',
@@ -107,7 +109,7 @@ describe('installation facts', () => {
     });
     expect(lines(facts)).toEqual([
       'Base URL: https://ifinder.example.com',
-      'Authentication: JWT signed by iHub',
+      'Authentication: JWT signed by $t(product.nameShort)',
       'Private key: set',
       'Default search profile: searchprofile-standard'
     ]);
@@ -166,8 +168,29 @@ describe('installation facts', () => {
       lines(installationFacts({ definition: 'com.intrafind/staan-search', values: {} }))
     ).toEqual(['API key: not set', 'Without a key: STAAN_API_KEY']);
     expect(
-      lines(installationFacts({ definition: 'com.intrafind/qwant-search', values: {} }))
-    ).toEqual(['API key: no key needed']);
+      lines(
+        installationFacts({
+          definition: 'com.intrafind/searxng-search',
+          values: { instanceUrl: 'http://searxng:8080', authorizationRef: 'proxy-secret' }
+        })
+      )
+    ).toEqual(['Instance: http://searxng:8080', 'Authorization: set']);
+    expect(
+      lines(
+        installationFacts({
+          definition: 'com.intrafind/searxng-search',
+          values: { instanceUrl: 'http://searxng:8080' }
+        })
+      )
+    ).toEqual(['Instance: http://searxng:8080']);
+    expect(
+      lines(
+        installationFacts({
+          definition: 'com.intrafind/ifinder-ocr',
+          values: { serviceUrl: 'http://if-ocr:9618/ocr-api', authorizationRef: 'ocr-jwt' }
+        })
+      )
+    ).toEqual(['Service URL: http://if-ocr:9618/ocr-api', 'Authorization: set']);
     expect(
       lines(
         installationFacts({
@@ -291,7 +314,7 @@ describe('installation facts', () => {
       'com.intrafind/entra-directory',
       'com.intrafind/brave-search',
       'com.intrafind/staan-search',
-      'com.intrafind/qwant-search',
+      'com.intrafind/searxng-search',
       'com.intrafind/office365',
       'com.intrafind/google-drive',
       'com.intrafind/nextcloud',
@@ -350,11 +373,25 @@ describe('apps binding an installation', () => {
     expect(appsBindingInstallation(APPS, { id: 'lonely', definition: 'x/y' }, 'en')).toEqual([]);
   });
 
+  test('"*" binds every integration it does not exclude, never storage or OCR', () => {
+    const apps = [
+      { id: 'all', name: { en: 'All' }, integrations: { '*': {} } },
+      { id: 'all-but', name: { en: 'All but' }, integrations: { '*': { exclude: ['drawio'] } } }
+    ];
+    expect(appsBindingInstallation(apps, { id: 'drawio', definition: 'mcp/drawio' }, 'en')).toEqual(
+      [{ id: 'all', name: 'All', via: 'all' }]
+    );
+    const nextcloud = { id: 'nc', definition: 'com.intrafind/nextcloud', type: 'storage' };
+    expect(appsBindingInstallation(apps, nextcloud, 'en')).toEqual([]);
+    const ocr = { id: 'ifinder-ocr', definition: 'com.intrafind/ifinder-ocr', type: 'ocr' };
+    expect(appsBindingInstallation(apps, ocr, 'en')).toEqual([]);
+  });
+
   test('a web search engine: the apps that name it, and the apps on Auto', () => {
     const apps = [
       { id: 'named', name: { en: 'Named' }, websearch: { enabled: true, provider: 'brave' } },
       { id: 'auto', name: { en: 'Auto' }, websearch: { enabled: true } },
-      { id: 'other', name: { en: 'Other' }, websearch: { enabled: true, provider: 'qwant' } },
+      { id: 'other', name: { en: 'Other' }, websearch: { enabled: true, provider: 'staan' } },
       { id: 'off', name: { en: 'Off' }, websearch: { enabled: false, provider: 'brave' } }
     ];
     const brave = { id: 'brave', definition: 'com.intrafind/brave-search', type: 'web-search' };

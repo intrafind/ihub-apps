@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import LoadingSpinner from '../../../../shared/components/LoadingSpinner';
+import ImplicitSubmit from '../../../../shared/components/ImplicitSubmit';
 import IntegrationTestResults from '../IntegrationTestResults';
 import { GrantedGroups } from './editors/InstallationEditorParts';
+import { useInstallationEditorSave } from './editors/useInstallationEditor';
 import { groupsGranting } from '../../utils/groupIntegrationAccess';
 import ConfigFieldInput, { pickText } from './ConfigFieldInput';
 import ActionToggleList from './ActionToggleList';
@@ -33,17 +35,40 @@ import {
   updateInstalledIntegration
 } from '../../../../api/integrationsAdminApi';
 import { fetchAdminGroups, getAdminApiErrorMessage } from '../../../../api/adminApi';
+import { DirtyReportContext, useDirtyReport } from '../../hooks/useDirtyReport';
+import { apiErrorMessage } from '../../../../utils/apiErrorMessage';
+import { mapProblemErrorsToFields } from '../../../../utils/mapProblemErrorsToFields';
 
 const AUTH_MODE_KEYS = {
   none: ['none', 'No sign-in (public API)'],
   'service-account': ['serviceAccount', 'Shared service account (one token for everyone)'],
-  'oauth-client': ['oauthClient', 'iHub signs in with one OAuth client (client credentials)'],
+  'oauth-client': [
+    'oauthClient',
+    '$t(product.nameShort) signs in with one OAuth client (client credentials)'
+  ],
   'api-key-user': ['apiKeyUser', 'Each user enters an API key'],
   'oauth-user': ['oauthUser', 'Each user signs in (OAuth)'],
   'enterprise-managed': ['enterpriseManaged', 'Enterprise-managed (IdP)']
 };
 
 /** Instance id proposal from a definition id: the last segment, de-duplicated by the caller. */
+/**
+ * The question setting (MCP elicitation) of an MCP installation's payload:
+ * what the admin chose, or nothing while the form still shows the
+ * definition's default and nothing was stored, so the definition keeps
+ * deciding.
+ *
+ * @param {Object} definition
+ * @param {Object} form
+ * @returns {{elicitation?: {enabled: boolean}}}
+ */
+export function elicitationPayload(definition, form) {
+  if (definition?.protocol !== 'mcp') return {};
+  const fallback = definition.elicitationDefault ?? true;
+  if (!form.storedElicitation && form.elicitationEnabled === fallback) return {};
+  return { elicitation: { enabled: form.elicitationEnabled } };
+}
+
 export function proposeInstanceId(definitionId, taken = []) {
   const base = String(definitionId || 'integration')
     .split('/')
@@ -54,19 +79,6 @@ export function proposeInstanceId(definitionId, taken = []) {
   let n = 2;
   while (taken.includes(`${base}-${n}`)) n += 1;
   return `${base}-${n}`;
-}
-
-/** One validation detail as text: `key: message`, `path.to.field: message` or the message. */
-function detailLine(detail) {
-  if (detail?.key) return `${detail.key}: ${detail.message}`;
-  if (detail?.path) return `${detail.path.join('.')}: ${detail.message}`;
-  return detail?.message;
-}
-
-function detailText(err) {
-  const issues = err?.response?.data?.details?.issues;
-  if (!Array.isArray(issues)) return '';
-  return issues.map(detailLine).filter(Boolean).join('; ');
 }
 
 /** `GET /api/admin/groups` → `groups` (id → group), or null when it failed. */
@@ -147,6 +159,8 @@ const NO_TAKEN_IDS = [];
  * @param {(definition: Object) => void} [props.onLoaded] - the definition was loaded
  * @param {() => void} props.onCancel
  * @param {(instance: Object) => void} props.onSaved - with the saved installation
+ * @param {(dirty: boolean) => void} [props.onDirtyChange] - whether the form differs
+ *   from what it loaded (the install dialog asks before discarding it)
  */
 function IntegrationInstallForm({
   definitionId,
@@ -157,11 +171,16 @@ function IntegrationInstallForm({
   variant = 'dialog',
   onLoaded,
   onCancel,
-  onSaved
+  onSaved,
+  onDirtyChange
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language || 'en';
   const isEdit = Boolean(instanceId);
+  // The form as loaded (JSON), to tell whether the admin changed anything.
+  const loadedFormRef = useRef(null);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  onDirtyChangeRef.current = onDirtyChange;
   const inDialog = variant === 'dialog';
   const formId = inDialog ? 'integration-install-form' : 'integration-settings-form';
 
@@ -174,6 +193,10 @@ function IntegrationInstallForm({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState(null);
+  // The form as loaded; reported to the page (DirtyReportContext) so an
+  // installation's Settings tab can warn before its edits are lost.
+  const [loadedForm, setLoadedForm] = useState(null);
+  useDirtyReport(loadedForm, form, use(DirtyReportContext));
   const [secretStored, setSecretStored] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -189,6 +212,7 @@ function IntegrationInstallForm({
     void (async () => {
       setLoading(true);
       setLoadError(null);
+      loadedFormRef.current = null;
       try {
         const [def, groupsResult, existing] = await Promise.all([
           preloaded?.definition || fetchIntegrationDefinition(definitionId),
@@ -214,7 +238,7 @@ function IntegrationInstallForm({
           instance?.labelLocalized && typeof instance.labelLocalized === 'object'
             ? instance.labelLocalized
             : {};
-        setForm({
+        const nextForm = {
           id: instance?.id || def.singleton?.instanceId || proposeInstanceId(def.id, takenIds),
           label: pickText(storedLabel, lang) || (!isEdit && prefill?.label) || '',
           description: pickText(instance?.description, lang) || '',
@@ -236,10 +260,16 @@ function IntegrationInstallForm({
           storedActions: instance?.actions || null,
           // Tool approval (#2945) is edited on the Overview; sent back unchanged.
           storedApproval: instance?.approval || null,
+          // MCP servers: may the server ask the chat user questions mid-call?
+          // Only an admin's choice is stored; untouched, the definition decides.
+          storedElicitation: instance?.elicitation || null,
+          elicitationEnabled: instance?.elicitation?.enabled ?? def.elicitationDefault ?? true,
           // A new installation starts with an approval default the admin can
           // change before saving (#2916): the server's preset for the definition.
           approvalDefault: isEdit ? undefined : def.approvalPreset || installApprovalPreset(def)
-        });
+        };
+        setForm(nextForm);
+        setLoadedForm(nextForm);
       } catch (err) {
         if (!cancelled) setLoadError(getAdminApiErrorMessage(err));
       } finally {
@@ -252,6 +282,18 @@ function IntegrationInstallForm({
     // `onLoaded` is a notification; a new function identity must not reload the form.
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [definitionId, instanceId, isEdit, lang, takenIds, prefill, preloaded]);
+
+  // Report whether the form differs from what was loaded (IN-B12). The first
+  // form after a load is the baseline; the secret field counts too.
+  useEffect(() => {
+    if (!form) return;
+    // `checkedActions` is a Set, which JSON.stringify would write as {}.
+    const snapshot = JSON.stringify(form, (_key, value) =>
+      value instanceof Set ? [...value].sort((a, b) => String(a).localeCompare(String(b))) : value
+    );
+    if (loadedFormRef.current === null) loadedFormRef.current = snapshot;
+    onDirtyChangeRef.current?.(snapshot !== loadedFormRef.current);
+  }, [form]);
 
   const secretField = useMemo(
     () => secretFieldForMode(definition, form?.authMode),
@@ -298,7 +340,8 @@ function IntegrationInstallForm({
         overrides: form.overrides || {}
       }),
       ...(form.storedApproval ? { approval: form.storedApproval } : {}),
-      ...(!isEdit && form.approvalDefault ? { approval: { default: form.approvalDefault } } : {})
+      ...(!isEdit && form.approvalDefault ? { approval: { default: form.approvalDefault } } : {}),
+      ...elicitationPayload(definition, form)
     };
     if (secretField && form.secret.trim()) {
       payload.secrets = { [secretField.key]: form.secret.trim() };
@@ -306,16 +349,35 @@ function IntegrationInstallForm({
     return payload;
   };
 
+  /**
+   * Show a failed test or save: each `errors[]` entry of the problem answer
+   * at its field (`/values/<key>` or `/secrets/<key>`, IN-B4), and the rest —
+   * a field the form does not show, or another part of the request — in the
+   * message above the form.
+   */
   const applyError = err => {
-    const data = err?.response?.data;
-    if (Array.isArray(data?.details?.issues) && data.code === 'INVALID_VALUES') {
-      const errors = {};
-      for (const d of data.details.issues) if (d?.key) errors[d.key] = d.message;
-      setFieldErrors(errors);
-    }
-    const detail = detailText(err);
-    const message = getAdminApiErrorMessage(err);
-    setError(detail ? `${message} (${detail})` : message);
+    // A number out of range names the field's limit from the definition.
+    const limitsOf = key => {
+      const field = (definition?.install || []).find(f => f.key === key);
+      return { min: field?.min, max: field?.max };
+    };
+    const byField = {
+      ...mapProblemErrorsToFields(err, { prefix: '/secrets', t }),
+      ...mapProblemErrorsToFields(err, { prefix: '/values', t, limitsOf })
+    };
+    const shown = new Set([...visibleFields.map(f => f.key), secretField?.key].filter(Boolean));
+    setFieldErrors(Object.fromEntries(Object.entries(byField).filter(([key]) => shown.has(key))));
+    if (advancedFields.some(f => byField[f.key])) setShowAdvanced(true);
+
+    const elsewhere = Object.entries(mapProblemErrorsToFields(err, { t }))
+      .filter(([path]) => {
+        const [part, key, ...rest] = path.split('.');
+        return !((part === 'values' || part === 'secrets') && rest.length === 0 && shown.has(key));
+      })
+      .map(([path, message]) => `${path}: ${message}`);
+    // The code's localized message (INVALID_VALUES: "Some of the entered values are not valid.").
+    const message = apiErrorMessage(err, t) || getAdminApiErrorMessage(err);
+    setError(elsewhere.length ? `${message} (${elsewhere.join('; ')})` : message);
   };
 
   const runTest = async () => {
@@ -350,8 +412,8 @@ function IntegrationInstallForm({
     }
   };
 
-  const save = async event => {
-    event?.preventDefault();
+  /** @returns {Promise<boolean>} whether the installation was stored */
+  const save = async () => {
     setSaving(true);
     setError(null);
     try {
@@ -359,12 +421,21 @@ function IntegrationInstallForm({
       const saved = isEdit
         ? await updateInstalledIntegration(instanceId, payload)
         : await installIntegration(payload);
-      onSaved?.(saved);
+      await onSaved?.(saved);
+      return true;
     } catch (err) {
       applyError(err);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+  // On the installation's page the page's save bar saves; the dialog keeps its own button.
+  const { managed } = useInstallationEditorSave({ error }, save);
+  const barSaves = managed && !inDialog;
+  const submit = event => {
+    event.preventDefault();
+    void save();
   };
 
   if (loading) {
@@ -395,7 +466,7 @@ function IntegrationInstallForm({
     );
 
   const body = (
-    <form id={formId} onSubmit={save} className={inDialog ? 'space-y-6' : 'space-y-5'}>
+    <form id={formId} onSubmit={submit} className={inDialog ? 'space-y-6' : 'space-y-5'}>
       {inDialog && definition.description && (
         <p className="text-sm text-gray-600 dark:text-gray-400">{definition.description}</p>
       )}
@@ -403,7 +474,7 @@ function IntegrationInstallForm({
         <div className={CALLOUT_CLASS.warning}>
           {t(
             'admin.integrationCatalog.wizard.runsCode',
-            'This integration runs its own connector module in the iHub server process. Install it only from a publisher you trust.'
+            'This integration runs its own connector module in the $t(product.nameShort) server process. Install it only from a publisher you trust.'
           )}
         </div>
       )}
@@ -640,6 +711,31 @@ function IntegrationInstallForm({
             dynamicActions={Boolean(definition.dynamicActions)}
             storedPolicy={form.storedActions}
           />
+          {definition.protocol === 'mcp' && (
+            <div className="pt-2" data-testid="install-elicitation">
+              <label className="inline-flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+                <input
+                  type="checkbox"
+                  className={`${CHECKBOX_CLASS} mt-0.5`}
+                  checked={form.elicitationEnabled}
+                  aria-describedby="install-elicitation-help"
+                  onChange={e =>
+                    setForm(prev => ({ ...prev, elicitationEnabled: e.target.checked }))
+                  }
+                />
+                {t(
+                  'admin.integrationCatalog.wizard.elicitation',
+                  'Let the server ask chat users questions during a call'
+                )}
+              </label>
+              <p id="install-elicitation-help" className={HELP_CLASS}>
+                {t(
+                  'admin.integrationCatalog.wizard.elicitationHelp',
+                  'The server can ask for a confirmation or a missing value while one of its tools runs; the chat shows a form. Off: the server is not offered this, and goes on without asking.'
+                )}
+              </p>
+            </div>
+          )}
           {/* A new installation's tool approval (#2916); edited on the Overview afterwards. */}
           {!isEdit && (
             <div className="pt-2 sm:max-w-md" data-testid="install-approval-default">
@@ -715,19 +811,23 @@ function IntegrationInstallForm({
           </div>
         )}
       </div>
-      <div className="flex gap-2">
-        <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
-          {t('common.cancel', 'Cancel')}
-        </button>
-        <button
-          type="submit"
-          form={formId}
-          className={PRIMARY_BUTTON_CLASS}
-          disabled={saving || testing || !definition.supported}
-        >
-          {submitLabel(t, { saving, isEdit })}
-        </button>
-      </div>
+      {barSaves ? (
+        <ImplicitSubmit form={formId} disabled={saving || testing || !definition.supported} />
+      ) : (
+        <div className="flex gap-2">
+          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>
+            {t('common.cancel', 'Cancel')}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={PRIMARY_BUTTON_CLASS}
+            disabled={saving || testing || !definition.supported}
+          >
+            {submitLabel(t, { saving, isEdit })}
+          </button>
+        </div>
+      )}
     </div>
   );
 

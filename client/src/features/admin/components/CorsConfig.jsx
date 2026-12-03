@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import AdminLoadGate from './AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
+import { useDirtyReport } from '../hooks/useDirtyReport';
+import { useSaveSection } from './SaveSections';
 
 const DEFAULT_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD', 'PATCH'];
 const DEFAULT_HEADERS = [
@@ -20,7 +24,11 @@ const DEFAULT_HEADERS = [
   'X-File-Name'
 ];
 
-function CorsConfig() {
+/**
+ * @param {Object} props
+ * @param {(dirty: boolean) => void} [props.onDirtyChange] - Reports unsaved edits to the page.
+ */
+function CorsConfig({ onDirtyChange }) {
   const { t } = useTranslation();
   const [config, setConfig] = useState({
     origin: [],
@@ -29,38 +37,36 @@ function CorsConfig() {
     methods: DEFAULT_METHODS,
     allowedHeaders: DEFAULT_HEADERS
   });
+  // The configuration as last loaded or saved; null until it loaded.
+  const [savedConfig, setSavedConfig] = useState(null);
+  const isDirty = useDirtyReport(savedConfig, config, onDirtyChange);
   const [newOrigin, setNewOrigin] = useState('');
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    const fetchCorsConfig = async () => {
-      try {
-        const response = await makeAdminApiCall('/admin/cors/config', { method: 'GET' });
-        setConfig({
-          origin: Array.isArray(response.data.origin) ? response.data.origin : [],
-          credentials:
-            typeof response.data.credentials === 'boolean' ? response.data.credentials : true,
-          maxAge: typeof response.data.maxAge === 'number' ? response.data.maxAge : 86400,
-          methods: Array.isArray(response.data.methods) ? response.data.methods : DEFAULT_METHODS,
-          allowedHeaders: Array.isArray(response.data.allowedHeaders)
-            ? response.data.allowedHeaders
-            : DEFAULT_HEADERS
-        });
-        setMessage('');
-      } catch (error) {
-        setMessage({
-          type: 'error',
-          text: error.message || t('admin.cors.loadError', 'Failed to load CORS configuration')
-        });
-      } finally {
-        setLoading(false);
+  // The card shows no form and no Save until its settings loaded: saving
+  // the defaults after a failed load would overwrite the stored ones (PL-B3).
+  const load = useAdminConfigLoad({
+    sources: {
+      config: {
+        load: async () => (await makeAdminApiCall('/admin/cors/config', { method: 'GET' })).data,
+        onLoad: data => {
+          const loaded = {
+            origin: Array.isArray(data.origin) ? data.origin : [],
+            credentials: typeof data.credentials === 'boolean' ? data.credentials : true,
+            maxAge: typeof data.maxAge === 'number' ? data.maxAge : 86400,
+            methods: Array.isArray(data.methods) ? data.methods : DEFAULT_METHODS,
+            allowedHeaders: Array.isArray(data.allowedHeaders)
+              ? data.allowedHeaders
+              : DEFAULT_HEADERS
+          };
+          setConfig(loaded);
+          setSavedConfig(loaded);
+        }
       }
-    };
-
-    void fetchCorsConfig();
-  }, [t]);
+    }
+  });
+  const ready = load.status === 'ready';
 
   const handleAddOrigin = () => {
     const trimmed = newOrigin.trim();
@@ -79,32 +85,56 @@ function CorsConfig() {
     if (e.key === 'Enter') handleAddOrigin();
   };
 
+  /** Saves the section. Resolves false when it did not save, so the page's bar stops and stays. */
   const handleSaveConfig = async () => {
+    if (!ready) return false;
     setSaving(true);
     setMessage('');
     try {
       await makeAdminApiCall('/admin/cors/config', { method: 'PUT', body: config });
+      setSavedConfig(config);
       setMessage({
         type: 'success',
         text: t('admin.cors.saved', 'CORS configuration saved successfully')
       });
+      return true;
     } catch (error) {
       setMessage({
         type: 'error',
         text: error.message || t('admin.cors.saveError', 'Failed to save CORS configuration')
       });
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) {
+  // The page's bar saves and discards the section.
+  useSaveSection('cors', {
+    dirty: isDirty,
+    saving,
+    error: message?.type === 'error' ? message.text : null,
+    save: handleSaveConfig,
+    discard: () => {
+      if (savedConfig) setConfig(savedConfig);
+      setNewOrigin('');
+      setMessage('');
+    }
+  });
+
+  if (!ready) {
     return (
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
         <h2 className="text-xl font-semibold mb-4 text-gray-900 dark:text-gray-100">
           {t('admin.cors.title', 'CORS Configuration')}
         </h2>
-        <p className="text-gray-600 dark:text-gray-400">{t('common.loading', 'Loading...')}</p>
+        <AdminLoadGate
+          load={load}
+          resourceLabel={t('admin.cors.title', 'CORS Configuration')}
+          loadingFallback={
+            <p className="text-gray-600 dark:text-gray-400">{t('common.loading', 'Loading...')}</p>
+          }
+        />
       </div>
     );
   }
@@ -179,7 +209,7 @@ function CorsConfig() {
               'admin.cors.originPlaceholder',
               'https://example.com or chrome-extension://abc123...'
             )}
-            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm"
+            className="flex-1 px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-admin-accent focus:border-admin-accent dark:bg-gray-700 dark:text-gray-100 text-sm"
           />
           <button
             onClick={handleAddOrigin}
@@ -284,7 +314,7 @@ function CorsConfig() {
           onChange={e =>
             setConfig(prev => ({ ...prev, maxAge: Number.parseInt(e.target.value, 10) || 0 }))
           }
-          className="w-40 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm"
+          className="w-40 px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-admin-accent focus:border-admin-accent dark:bg-gray-700 dark:text-gray-100 text-sm"
         />
       </div>
 
@@ -312,7 +342,7 @@ function CorsConfig() {
                 .filter(Boolean)
             }))
           }
-          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm"
+          className="w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-admin-accent focus:border-admin-accent dark:bg-gray-700 dark:text-gray-100 text-sm"
         />
       </div>
 
@@ -343,52 +373,8 @@ function CorsConfig() {
                 .filter(Boolean)
             }))
           }
-          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm font-mono"
+          className="w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-admin-accent focus:border-admin-accent dark:bg-gray-700 dark:text-gray-100 text-sm font-mono"
         />
-      </div>
-
-      {/* Save Button */}
-      <div className="flex justify-end">
-        <button
-          onClick={handleSaveConfig}
-          disabled={saving}
-          className={`inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white ${
-            saving
-              ? 'bg-gray-400 cursor-not-allowed'
-              : 'bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500'
-          }`}
-        >
-          {saving ? (
-            <>
-              <svg
-                className="animate-spin -ml-1 mr-3 h-4 w-4 text-white"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                ></circle>
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                ></path>
-              </svg>
-              {t('admin.cors.saving', 'Saving...')}
-            </>
-          ) : (
-            <>
-              <Icon name="CheckIcon" className="w-4 h-4 mr-2" />
-              {t('admin.cors.save', 'Save Configuration')}
-            </>
-          )}
-        </button>
       </div>
     </div>
   );

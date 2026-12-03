@@ -14,9 +14,19 @@
 import cluster from 'node:cluster';
 import configCache from './configCache.js';
 import { httpFetch } from './utils/httpConfig.js';
-import { recordRateLimitHit } from './telemetry/metrics.js';
+import { recordLlmQueued, recordRateLimitHit } from './telemetry/metrics.js';
 import { isClusterBusActive, request, respondInPrimary } from './clusterBus.js';
 import logger from './utils/logger.js';
+import { Histogram, registerGauge, statRecord } from './telemetry/waitDiagnostics.js';
+
+/**
+ * Per-id slot counters for the `diagnostics` of
+ * `GET /api/admin/system/resources`: `requests` that needed a slot, how many
+ * `queued` behind others, `fallbacks` to this worker's own limits when the
+ * primary gave no slot, and `wait` from asking to running (incl. the delay).
+ */
+const throttleRecord = () => ({ requests: 0, queued: 0, fallbacks: 0, wait: new Histogram() });
+const throttleStats = id => statRecord('throttle', id, throttleRecord);
 
 /**
  * Throttle settings of ids that have no tool file any more (the built-in web
@@ -43,15 +53,76 @@ function normalizeLimit(value) {
   return typeof value === 'number' && value >= 1 ? value : Infinity;
 }
 
-function getConcurrency(id = 'default') {
+/**
+ * How many calls to an id may run at once, cluster-wide: a registered hint,
+ * then the model's own `concurrency`, then the platform's `requestConcurrency`.
+ *
+ * @param {string} id - Model id, tool id or 'default'
+ * @returns {number} The limit; Infinity for none
+ */
+/** Whether a throttle id is a configured model (not a tool or 'default'). */
+function isModelId(id) {
+  const { data: models = [] } = configCache.getModels() || {};
+  return models.some(m => m.id === id);
+}
+
+export function getConcurrency(id = 'default') {
   const platform = configCache.getPlatform() || {};
   const { data: models = [] } = configCache.getModels() || {};
   const model = models.find(m => m.id === id);
   const hint = throttleHints.get(id);
   if (hint && typeof hint.concurrency === 'number') return normalizeLimit(hint.concurrency);
   if (model && typeof model.concurrency === 'number') return normalizeLimit(model.concurrency);
-  const limit = platform.requestConcurrency;
-  return normalizeLimit(limit);
+  return normalizeLimit(platform.requestConcurrency);
+}
+
+/** A call that waited at least this long for a slot is reported. */
+export const SLOW_SLOT_WAIT_MS = 2000;
+
+/** At most one warning per id in this interval; the count covers the rest. */
+const SLOW_SLOT_WAIT_LOG_INTERVAL_MS = 60 * 1000;
+
+/** id → { count, unlogged, loggedAt }, in this process. */
+const slowSlotWaits = new Map();
+
+/**
+ * Count, and log at most once a minute per id, a call that waited long for a
+ * slot: the sign that the model's concurrency is lower than the demand, so
+ * admins can raise it (or the backend's capacity).
+ *
+ * @param {string} id - Model or tool id
+ * @param {number} waitedMs - Time from asking for a slot to getting one
+ */
+function noteSlotWait(id, waitedMs) {
+  if (!(waitedMs >= SLOW_SLOT_WAIT_MS)) return;
+  const entry = slowSlotWaits.get(id) || { count: 0, unlogged: 0, loggedAt: 0 };
+  entry.count += 1;
+  entry.unlogged += 1;
+  slowSlotWaits.set(id, entry);
+  const now = Date.now();
+  if (now - entry.loggedAt < SLOW_SLOT_WAIT_LOG_INTERVAL_MS) return;
+  logger.warn(
+    'Request throttle: calls waited for a free slot; raise the concurrency if the backend can take more',
+    {
+      component: 'RequestThrottler',
+      id,
+      slowWaits: entry.unlogged,
+      lastWaitMs: Math.round(waitedMs),
+      thresholdMs: SLOW_SLOT_WAIT_MS
+    }
+  );
+  entry.loggedAt = now;
+  entry.unlogged = 0;
+}
+
+/**
+ * Calls of this process that waited at least SLOW_SLOT_WAIT_MS for a slot,
+ * per id, since start.
+ *
+ * @returns {Record<string, number>}
+ */
+export function getSlowSlotWaits() {
+  return Object.fromEntries([...slowSlotWaits].map(([id, entry]) => [id, entry.count]));
 }
 
 function getDelay(id = 'default') {
@@ -97,16 +168,26 @@ export function throttledRun(id = 'default', fn, limits = null) {
   return localThrottledRun(id, fn, concurrencyOf, delayOf);
 }
 
-function localThrottledRun(id, fn, concurrencyOf = getConcurrency, delayOf = getDelay) {
+function localThrottledRun(
+  id,
+  fn,
+  concurrencyOf = getConcurrency,
+  delayOf = getDelay,
+  diag = throttleStats(id),
+  startedAt = performance.now()
+) {
   if (!queues.has(id)) {
     queues.set(id, []);
     actives.set(id, 0);
   }
 
   const queue = queues.get(id);
+  diag.requests += 1;
+  const askedAt = Date.now();
 
   return new Promise((resolve, reject) => {
     const execute = async () => {
+      noteSlotWait(id, Date.now() - askedAt);
       actives.set(id, actives.get(id) + 1);
       try {
         const delay = delayOf(id);
@@ -115,6 +196,7 @@ function localThrottledRun(id, fn, concurrencyOf = getConcurrency, delayOf = get
         if (wait > 0) {
           await new Promise(r => setTimeout(r, wait));
         }
+        diag.wait.record(performance.now() - startedAt);
 
         const res = await fn();
         resolve(res);
@@ -137,7 +219,18 @@ function localThrottledRun(id, fn, concurrencyOf = getConcurrency, delayOf = get
       // the "llm" scope because all current callers are LLM/tool calls.
       // Pass id as the "route" so dashboards can group by model id.
       recordRateLimitHit('llm', id);
-      queue.push(execute);
+      diag.queued += 1;
+      // Saturation before the provider's 429s: a model call waiting for a slot.
+      const isModel = isModelId(id);
+      if (isModel) recordLlmQueued(1, id);
+      queue.push(
+        isModel
+          ? () => {
+              recordLlmQueued(-1, id);
+              return execute();
+            }
+          : execute
+      );
     }
   });
 }
@@ -161,32 +254,72 @@ let nextTicket = 1;
 
 async function clusterThrottledRun(id, limit, delayMs, fn, concurrencyOf, delayOf) {
   const ticket = `${process.pid}:${nextTicket++}`;
-  const grant = await request(
-    ACQUIRE_CHANNEL,
-    { id, limit, delayMs, ticket, pid: process.pid },
-    { timeoutMs: CLUSTER_ACQUIRE_TIMEOUT_MS }
-  );
+  const diag = throttleStats(id);
+  const startedAt = performance.now();
+  const askedAt = Date.now();
+  // Waiting for the primary's slot counts as queued (the ask itself is a
+  // round trip of about a millisecond).
+  const isModel = isModelId(id);
+  if (isModel) recordLlmQueued(1, id);
+  let grant;
+  try {
+    grant = await request(
+      ACQUIRE_CHANNEL,
+      { id, limit, delayMs, ticket, pid: process.pid },
+      { timeoutMs: CLUSTER_ACQUIRE_TIMEOUT_MS, primaryOnly: true }
+    );
+  } finally {
+    if (isModel) recordLlmQueued(-1, id);
+  }
   if (!grant?.granted) {
     // No answer from the primary. Withdraw the ticket, in case a slot is
     // granted to it after all, and fall back to this worker's own limits.
-    void request(CANCEL_CHANNEL, { id, ticket }, { timeoutMs: RELEASE_TIMEOUT_MS });
+    void request(
+      CANCEL_CHANNEL,
+      { id, ticket },
+      { timeoutMs: RELEASE_TIMEOUT_MS, primaryOnly: true }
+    );
     logger.warn('Request throttle: no slot from the primary process; using this worker only', {
       component: 'RequestThrottler',
       id
     });
-    return localThrottledRun(id, fn, concurrencyOf, delayOf);
+    diag.fallbacks += 1;
+    // Counted as a local request; its wait includes the unanswered ask.
+    return localThrottledRun(id, fn, concurrencyOf, delayOf, diag, startedAt);
   }
-  if (grant.queued) recordRateLimitHit('llm', id);
+  diag.requests += 1;
+  if (grant.queued) {
+    recordRateLimitHit('llm', id);
+    diag.queued += 1;
+  }
+  noteSlotWait(id, Date.now() - askedAt);
   try {
     if (grant.waitMs > 0) await new Promise(r => setTimeout(r, grant.waitMs));
+    diag.wait.record(performance.now() - startedAt);
     return await fn();
   } finally {
-    void request(RELEASE_CHANNEL, { id, ticket }, { timeoutMs: RELEASE_TIMEOUT_MS });
+    void request(
+      RELEASE_CHANNEL,
+      { id, ticket },
+      { timeoutMs: RELEASE_TIMEOUT_MS, primaryOnly: true }
+    );
   }
 }
 
 /** Primary-side state: id → { active: Map<ticket, pid>, queue, lastCompleted }. */
 const slots = new Map();
+
+function sumOverIds(map, size) {
+  let total = 0;
+  for (const value of map.values()) total += size(value);
+  return total;
+}
+
+// Queue lengths right now: the primary's cluster-wide queue and slots in use,
+// and a worker's (or standalone process's) own queue.
+registerGauge('throttlePrimaryQueued', () => sumOverIds(slots, entry => entry.queue.length));
+registerGauge('throttlePrimaryActive', () => sumOverIds(slots, entry => entry.active.size));
+registerGauge('throttleLocalQueued', () => sumOverIds(queues, queue => queue.length));
 
 function slotsFor(id) {
   let entry = slots.get(id);
@@ -270,5 +403,21 @@ export function throttledFetch(id, url, options = {}) {
     url = id;
     id = 'default';
   }
-  return throttledRun(id, () => httpFetch(url, options));
+  return throttledRun(id, () =>
+    httpFetch(url, { dependency: dependencyOfThrottleId(id), ...options })
+  );
+}
+
+/**
+ * The dependency kind of a throttle id, for the outbound metrics; a caller's
+ * own `options.dependency` wins.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+function dependencyOfThrottleId(id) {
+  if (/^iFinder/i.test(id)) return 'ifinder';
+  if (/^iAssistant/i.test(id)) return 'iassistant';
+  if (/search$/i.test(id) || /^(brave|searx|staan)/i.test(id)) return 'search';
+  return 'other';
 }

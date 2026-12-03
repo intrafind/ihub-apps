@@ -79,7 +79,7 @@ configCache.getGroups = () => ({
 });
 configCache.getA2aAgents = () => ({ data: { agents: [] } });
 configCache.getApps = () => ({ data: [], etag: 'apps' });
-configCache.getFeatures = () => ({ skills: false, appAsTool: false });
+configCache.getFeatures = () => ({ skills: false });
 configCache.setCacheEntry('config/platform.json', { defaultLanguage: 'en' });
 
 const everything = { tools: new Set(['*']), apps: new Set(['*']) };

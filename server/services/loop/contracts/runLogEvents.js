@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { provenanceContractSchema } from '../../provenance/provenanceSchema.js';
 import {
   ANSWER_BASIS_KINDS,
+  LIMIT_REACHED_IN,
   ACTIVITY_ORIGINS,
   RUN_KINDS,
   RUN_STATUSES,
@@ -141,6 +142,9 @@ export const abortCauseSchema = z.object({
  * source it used, and one per connected system (named by `label`). `model`
  * stands alone when nothing was used. The server decides it, the chat draws it.
  */
+/** Where an answer that hit the output limit ran out (`run/ended.limitReachedIn`). */
+export const limitReachedInSchema = z.enum(LIMIT_REACHED_IN);
+
 export const answerBasisSchema = z.array(
   z.object({
     kind: z.enum(ANSWER_BASIS_KINDS),
@@ -156,6 +160,8 @@ export const runEndData = z.object({
   knowledgeSources: z.array(z.string()).optional(),
   /** What the answer is based on, for the footer's basis chip (chat turns). */
   answerBasis: answerBasisSchema.optional(),
+  /** Where the answer ran out when it hit the output limit (chat turns). */
+  limitReachedIn: limitReachedInSchema.optional(),
   /** Provenance of the answer, so a replay of the ledger keeps it. */
   provenance: provenanceContractSchema.optional(),
   cost: z.number().nonnegative().optional(),
@@ -194,7 +200,12 @@ export const segmentStartData = z.object({
   segment: z.string(),
   purpose: z.string(),
   parentSegment: z.string().optional(),
-  supersedes: z.string().optional()
+  supersedes: z.string().optional(),
+  /**
+   * Earlier paused runs of the same chat turn this segment continues under a
+   * new id (#3819): a later recall follows them to the results they condensed.
+   */
+  archiveRunIds: z.array(z.string()).max(16).optional()
 });
 
 export const requestHeaderData = z.object({
@@ -266,7 +277,15 @@ export const messageUserData = z.object({
     )
     .optional(),
   /** Set when this user message was injected by the system (wrap-up nudge, steer). */
-  synthetic: z.enum(['nudge', 'steer', 'system']).optional()
+  synthetic: z.enum(['nudge', 'steer', 'system']).optional(),
+  /** A message the person sent into the running answer: its id, as the route minted it. */
+  steerId: z.string().optional(),
+  /** ... what the person wrote (`content` is the message as the model read it). */
+  text: z.string().optional(),
+  /** ... who sent it, in the run's identity mode. */
+  by: z.string().nullable().optional(),
+  /** ... when it was sent. */
+  at: z.string().optional()
 });
 
 export const messageAssistantData = z.object({
@@ -306,7 +325,14 @@ export const toolCallData = z.object({
   argsRepaired: z.boolean().optional(),
   /** Execution class decided by the segment planner. */
   execution: z.enum(['server', 'caller', 'clarification', 'passthrough']).prefault('server'),
-  parallelGroup: z.number().int().nonnegative().optional()
+  /** The batch of the step the call ran in (`segmentPlanner`); every call has one. */
+  parallelGroup: z.number().int().nonnegative().optional(),
+  /**
+   * The call's place in the model's order of the step. Only on a call that
+   * shared its batch with another one: it is what tells a batch of several
+   * calls from a call that ran alone, and what orders their rows.
+   */
+  callIndex: z.number().int().nonnegative().optional()
 });
 
 /**
@@ -479,13 +505,44 @@ export const budgetExhaustedData = z.object({
   limits: budgetLimitsSchema.prefault({})
 });
 
+/** Calls a compaction condensed, per activity kind (server `utils/toolDisplay`). */
+export const compactionKindsSchema = z.object({
+  search: z.number().int().nonnegative().prefault(0),
+  fetch: z.number().int().nonnegative().prefault(0),
+  tool: z.number().int().nonnegative().prefault(0)
+});
+
 export const contextCompactionData = z.object({
   step: z.number().int().nonnegative(),
-  trigger: z.enum(['proactive', 'overflow']),
+  trigger: z.enum(['proactive', 'overflow', 'manual', 'retried_call']),
   collapsed: z.number().int().nonnegative(),
   freedChars: z.number().int().nonnegative(),
   shadowedRange: z.tuple([z.number().int(), z.number().int()]).optional(),
-  summaryRef: spillRefSchema.optional()
+  /** The digest as the model reads it, when it is longer than `digest` (spill store). */
+  summaryRef: spillRefSchema.optional(),
+  /** The condensed results, readable by ref (`recall_tool_result` after a resume). */
+  archiveRef: spillRefSchema.optional(),
+  compactionId: z.string().optional(),
+  /** `digest`: condensed into a findings digest; `elide`: collapsed to previews. */
+  strategy: z.enum(['digest', 'elide']).optional(),
+  /** Data was dropped rather than condensed (elide, overflow, a failed summary). */
+  lossy: z.boolean().optional(),
+  /** Why a digest compaction lost data: `summary_failed`, `summary_partial`, `summary_empty`, … */
+  fallbackReason: z.string().optional(),
+  /** Still near the window after condensing: gathering stopped, the answer is written from the notes. */
+  wrapUp: z.boolean().optional(),
+  tokensBefore: z.number().int().nonnegative().optional(),
+  tokensAfter: z.number().int().nonnegative().optional(),
+  itemsSummarised: z.number().int().nonnegative().optional(),
+  kinds: compactionKindsSchema.optional(),
+  /** The digest, bounded for display. */
+  digest: z.string().optional(),
+  digestTruncated: z.boolean().optional(),
+  facts: z.number().int().nonnegative().optional(),
+  droppedFacts: z.number().int().nonnegative().optional(),
+  /** The model that wrote the digest. */
+  model: z.string().optional(),
+  durationMs: z.number().int().nonnegative().optional()
 });
 
 export const errorData = z.object({

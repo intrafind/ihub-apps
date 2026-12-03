@@ -4,6 +4,7 @@
 import winston from 'winston';
 import { getContext } from './requestContext.js';
 import { anonymizeIp } from './ipAnonymizer.js';
+import { activeTraceIds } from '../telemetry/spans.js';
 
 // Default log level and format (fallback if not configured)
 const DEFAULT_LOG_LEVEL = 'info';
@@ -151,7 +152,23 @@ function isAuthDebugEnabled() {
 }
 
 /**
- * Custom filter format to filter logs by component
+ * The level of a log entry before any formatting: `colorize` rewrites
+ * `info.level` with color codes, the `Symbol.for('level')` copy stays plain.
+ *
+ * @param {Object} info - winston log entry
+ * @returns {string}
+ */
+function plainLevelOf(info) {
+  return info[Symbol.for('level')] || info.level;
+}
+
+/**
+ * Custom filter format to filter logs by component.
+ *
+ * The component filter narrows what is logged to the selected components,
+ * but it never hides an error: an `error` entry of any component (or of none)
+ * is always logged, so a filter set up to trace one component cannot swallow
+ * the failure an administrator is looking for (OB-B3).
  */
 const componentFilterFormat = winston.format(info => {
   const componentFilter = getComponentFilter();
@@ -163,6 +180,11 @@ const componentFilterFormat = winston.format(info => {
 
   // If filter list is empty, allow all logs
   if (!componentFilter.filter || componentFilter.filter.length === 0) {
+    return info;
+  }
+
+  // Errors are never filtered out, whatever component logged them.
+  if (plainLevelOf(info) === 'error') {
     return info;
   }
 
@@ -218,6 +240,20 @@ const fileTextFormat = winston.format.combine(
   })
 );
 
+/** Transports added with {@link addLogTransport}. */
+const extraTransports = [];
+
+/**
+ * Add a transport to the logger, kept across {@link reconfigureLogger}. Used by
+ * telemetry to send log records to the OpenTelemetry logs pipeline.
+ *
+ * @param {import('winston').transport} transport
+ */
+export function addLogTransport(transport) {
+  extraTransports.push(transport);
+  logger.add(transport);
+}
+
 /**
  * Create winston logger instance
  */
@@ -234,6 +270,10 @@ function createLogger() {
       })
     ]
   });
+
+  // Transports added at runtime (the OpenTelemetry log bridge) survive a
+  // reconfiguration.
+  for (const transport of extraTransports) logger.add(transport);
 
   // Add file transport if file logging is enabled
   try {
@@ -333,6 +373,13 @@ function processLogArgs(args) {
   // attributable without each call site having to pass them through.
   // Caller-provided fields always win.
   logData = mergeRequestContext(logData);
+
+  // The trace this line belongs to, so a log line leads to its trace and back
+  // (Loki → Tempo). Only inside an active, valid span.
+  const { trace_id: traceId, span_id: spanId } = activeTraceIds();
+  if (traceId && logData.trace_id === undefined) {
+    logData = { ...logData, trace_id: traceId, span_id: spanId };
+  }
 
   // Redact sensitive information from the log data
   return redactSensitiveData(logData);
@@ -517,7 +564,9 @@ function redactSensitiveData(data) {
   return redacted;
 }
 
-// Export logger methods for easy use
+// Export logger methods for easy use. Levels below the active one return before
+// processLogArgs: winston would drop them anyway, but only after the request
+// context merge and redaction had already been paid for.
 export default {
   error: (...args) => {
     const logData = processLogArgs(args);
@@ -532,18 +581,22 @@ export default {
     logger.info(logData);
   },
   http: (...args) => {
+    if (!logger.isLevelEnabled('http')) return;
     const logData = processLogArgs(args);
     logger.http(logData);
   },
   verbose: (...args) => {
+    if (!logger.isLevelEnabled('verbose')) return;
     const logData = processLogArgs(args);
     logger.verbose(logData);
   },
   debug: (...args) => {
+    if (!logger.isLevelEnabled('debug')) return;
     const logData = processLogArgs(args);
     logger.debug(logData);
   },
   silly: (...args) => {
+    if (!logger.isLevelEnabled('silly')) return;
     const logData = processLogArgs(args);
     logger.silly(logData);
   },
@@ -554,6 +607,7 @@ export default {
     logger.info(logData);
   },
   trace: (...args) => {
+    if (!logger.isLevelEnabled('debug')) return;
     const logData = processLogArgs(args);
     logger.debug(logData);
   },

@@ -13,6 +13,7 @@
  * @module services/chat/chatSeams
  */
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { compactedFrameOf } from '../loop/contracts/sseV2.js';
 import logger from '../../utils/logger.js';
 import { MAX_CLARIFICATIONS_PER_CONVERSATION, validateAskUserParams } from '../../tools/askUser.js';
 import * as defaultTelemetry from './chatTelemetry.js';
@@ -24,6 +25,7 @@ import { isSchedulingToolDef, proposalOf } from '../scheduler/tasks/proposals.js
 import { liftMcpResultEarly, settleToolOutputs } from './toolOutputFiles.js';
 import { generatedFilesOf } from '../../../shared/generatedFiles.js';
 import { heldGeneratedFileData } from '../documents/generatedFiles.js';
+import { storeGeneratedFilesNow } from './turnArtifacts.js';
 import crypto from 'node:crypto';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { redactApprovalArgs, resolveToolApproval } from '../../utils/toolApproval.js';
@@ -142,6 +144,29 @@ export function chatTurnSeam({
   };
   return {
     name: 'chat-turn',
+    // Earlier results are being condensed (#3819): the summary takes a while,
+    // so the chat says so instead of going quiet.
+    onCompactionStart(ctx, info) {
+      if (info?.compactionId) {
+        emit(ctx, SSE_V2_EVENTS.CONTEXT_COMPACTED, compactedFrameOf(info, 'running'));
+      }
+    },
+    // The transcript shrank in place: the activity row says what happened,
+    // and the context figure drops with it, explained.
+    onCompaction(ctx, info) {
+      if (info?.compactionId) {
+        emit(ctx, SSE_V2_EVENTS.CONTEXT_COMPACTED, compactedFrameOf(info, 'completed'));
+      }
+      if (contextTracker) {
+        // A digest says what it freed; an elision only its sizes before and after.
+        const freedTokens =
+          Number(info?.freedTokens) ||
+          Math.max(0, Number(info?.tokensBefore) - Number(info?.tokensAfter)) ||
+          0;
+        if (freedTokens > 0) contextTracker.compacted?.(freedTokens, info?.freedByMessage);
+        reportContext(ctx, contextTracker.estimate(ctx.messages));
+      }
+    },
     async preStep(ctx) {
       if (ctx.iteration === 1) {
         for (const source of detectContextSources(ctx.messages)) ctx.addKnowledgeSource(source);
@@ -334,8 +359,12 @@ export function chatToolSeam({
   generatedFiles = null,
   generatedImages = null,
   fileStore = null,
+  artifactStore = null,
   streamProgress = true
 }) {
+  // Generated files stored as artifacts so far this turn: they count against
+  // the same per-answer cap as the pictures stored with the answer.
+  let filesStored = 0;
   const recordView = view => {
     if (Array.isArray(mcpAppViews)) mcpAppViews.push(view);
     return view;
@@ -453,6 +482,9 @@ export function chatToolSeam({
           : info.toolDef?.interactive
             ? 'clarification'
             : 'server',
+        // A call that runs side by side with others: its batch and its place
+        // in the model's order, decided by the loop (`AgentLoop._executeOne`).
+        ...(info.sideBySide || {}),
         ...(mcp
           ? {
               mcpApp: {
@@ -552,7 +584,22 @@ export function chatToolSeam({
         ownerId: ctx?.refs?.userId || null,
         store: fileStore
       });
-      const files = lifted.files;
+      // A stored chat keeps each file as an artifact right away, so the client
+      // is sent its card and fetches the bytes when the user opens it. Without
+      // a store (or when the policy refuses the file) the card carries them.
+      // Calls run in parallel: the slots are taken before the write and the
+      // unused ones handed back, so together they never pass the cap.
+      const before = filesStored;
+      filesStored += lifted.files.length;
+      const kept = await storeGeneratedFilesNow({
+        chatId,
+        runId: ctx?.runId || chatId,
+        files: lifted.files,
+        store: artifactStore,
+        alreadyStored: before
+      });
+      filesStored -= lifted.files.length - kept.stored;
+      const files = kept.files;
       if (files.length && Array.isArray(generatedFiles)) generatedFiles.push(...files);
       for (const image of lifted.images) {
         if (Array.isArray(generatedImages)) generatedImages.push(image);
@@ -771,6 +818,11 @@ export { sameArgs };
  * @param {Object} [options.platform]
  * @param {boolean} options.headless - nobody can answer an approval card here
  * @param {string[]} [options.grants] - tool ids the user allowed for this chat
+ * @param {boolean} [options.chatGrants] - `false`: "allow for this chat" does
+ *   not exist in this chat (a personal app someone else wrote). Stored grants
+ *   are not honoured, and the approval event says so with
+ *   `displayData.grants: []`, so the card offers no such button. Left out,
+ *   nothing changes: the grants count and the event carries no `grants`.
  * @param {{callId: string, args: Object}|null} [options.approvedCall] - the call being resumed
  * @param {Function} options.buildLogData
  * @param {Function} options.logInteraction
@@ -782,13 +834,15 @@ export function chatApprovalOptions({
   platform = null,
   headless,
   grants = [],
+  chatGrants,
   approvedCall = null,
   buildLogData,
   logInteraction,
   interactionService = defaultInteractionService,
   runLog = defaultRunLog
 }) {
-  const granted = new Set((Array.isArray(grants) ? grants : []).map(String));
+  const grantsOffered = chatGrants !== false;
+  const granted = new Set((grantsOffered && Array.isArray(grants) ? grants : []).map(String));
   const approvedOnce = oneShotGrant(approvedCall);
   return {
     headless,
@@ -807,6 +861,9 @@ export function chatApprovalOptions({
       const displayData = approvalDisplayData(info, policy, {
         justification: justificationOf(ctx, info.call)
       });
+      // The grants the card may offer. Decided here and sent with the event;
+      // the client does not infer it from the app.
+      if (!grantsOffered) displayData.grants = [];
       let interaction;
       try {
         interaction = await interactionService.raise({

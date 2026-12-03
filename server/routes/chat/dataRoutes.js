@@ -32,6 +32,7 @@ import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
 import { artifactSettings } from '../../services/artifacts/artifactPolicy.js';
+import { appGeneratorSettings } from '../../../shared/appGenerator.js';
 
 /**
  * The default dictation model as the client sees it: its id, and whether it is
@@ -234,6 +235,15 @@ export function voiceModeClientConfig(voiceMode) {
  *           properties:
  *             pages:
  *               type: object
+ *         appGenerator:
+ *           type: object
+ *           description: |
+ *             App drafts with AI. Present only when an administrator chose the
+ *             model that prepares a draft; absent means the automatic choice.
+ *           properties:
+ *             modelId:
+ *               type: string
+ *               description: The configured draft model; used for callers who may use it
  *
  *     DataError:
  *       type: object
@@ -421,7 +431,7 @@ export default function registerDataRoutes(app) {
     let requestId = `${Date.now()}-${crypto.randomUUID().replaceAll('-', '').substring(0, 9)}`;
 
     try {
-      logger.info('Translation request', {
+      logger.debug('Translation request', {
         component: 'DataRoutes',
         requestId,
         language: originalLang
@@ -538,7 +548,7 @@ export default function registerDataRoutes(app) {
         );
       }
 
-      logger.info('Successfully returning translations', {
+      logger.debug('Successfully returning translations', {
         component: 'DataRoutes',
         requestId,
         lang
@@ -874,8 +884,13 @@ export default function registerDataRoutes(app) {
       }),
       // HTML artifacts: the CDN hosts their sandboxed preview may load
       // scripts and stylesheets from. The browser needs the names to build
-      // the preview's CSP, so they are sent as configured.
-      artifacts: { scriptHosts: artifactSettings(platform).scriptHosts },
+      // the preview's CSP, so they are sent as configured. `libraryKit`
+      // says whether the browser inlines the kit's libraries
+      // (shared/artifactLibraries.js) into a preview and a download.
+      artifacts: {
+        scriptHosts: artifactSettings(platform).scriptHosts,
+        libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled }
+      },
       uploads: uploadsClientConfig(platform, {
         storageAvailable: getChatFileRepository().isAvailable()
       }),
@@ -926,6 +941,14 @@ export default function registerDataRoutes(app) {
         enabled: getAcknowledgementSettings(platform).enabled,
         enforce: platform.aiAcknowledgement?.enforce !== false
       },
+      // App drafts with AI: the model an administrator chose, so the create
+      // page names the model a description is sent to. Only the ID; the
+      // caller's /api/models list says whether they may use it (if not, the
+      // server falls back to the automatic choice, as the page does).
+      // Absent when unset, which means the automatic choice.
+      appGenerator: appGeneratorSettings(platform).modelId
+        ? { modelId: appGeneratorSettings(platform).modelId }
+        : undefined,
       speech: platform.speech
         ? {
             defaultService: platform.speech.defaultService,

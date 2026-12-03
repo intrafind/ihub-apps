@@ -23,6 +23,7 @@ import activityTracker from '../telemetry/ActivityTracker.js';
 import { auditLogger } from './auditLogger.js';
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from '../utils/ServiceError.js';
+import { isAdminDocsPagePath } from '../routes/staticRoutes.js';
 
 /**
  * Middleware to verify the Content-Length header before parsing the body.
@@ -47,10 +48,9 @@ export function checkContentLength(limit) {
  * Check if the request should bypass authentication
  * Includes static assets and HTML page requests (for SPA routing)
  * @param {import('express').Request} req - Express request object
- * @param {Object} platformConfig - Platform configuration object
  * @returns {boolean} - True if the request should bypass authentication
  */
-function isStaticAssetRequest(req, platformConfig = {}) {
+function isStaticAssetRequest(req) {
   const path = req.path || req.url;
   const isDevelopment = process.env.NODE_ENV === 'development';
 
@@ -73,17 +73,15 @@ function isStaticAssetRequest(req, platformConfig = {}) {
       path.startsWith('/@fs/') ||
       path.startsWith('/node_modules/'));
 
-  // NTLM authentication requires the auth middleware to run on initial page requests
-  // to perform the challenge-response handshake. Do NOT bypass auth for SPA routes
-  // when NTLM is enabled.
-  const isNtlmEnabled = platformConfig?.ntlmAuth?.enabled === true;
-
   // SPA routes (HTML page requests without file extensions) - let them through
   // so the catch-all route in staticRoutes.js can serve index.html
   // This allows direct navigation to routes like /apps/meeting-analyser
-  // EXCEPTION: When NTLM is enabled, SPA routes MUST go through auth middleware
+  // The in-app documentation routes (`/admin/docs/<page>.md`) end in `.md` but are SPA routes
+  // too (see staticRoutes.js): without this, a stale or rejected session cookie on a cold load
+  // of a doc link would be answered by the auth chain with a JSON 401/403 instead of the SPA.
+  // The path is already base-path-relative here (basePathRewriteMiddleware runs first).
   const isSPARoute =
-    !isNtlmEnabled && !path.match(/\.[a-z0-9]+$/i) && !path.startsWith('/uploads/');
+    (!path.match(/\.[a-z0-9]+$/i) && !path.startsWith('/uploads/')) || isAdminDocsPagePath(path);
 
   return isCommonStaticAsset || isViteAsset || isSPARoute;
 }
@@ -91,13 +89,12 @@ function isStaticAssetRequest(req, platformConfig = {}) {
 /**
  * Middleware wrapper that skips authentication for static assets
  * @param {Function[]} authMiddlewares - Array of authentication middleware functions
- * @param {Object} platformConfig - Platform configuration object
  * @returns {import('express').RequestHandler}
  */
-function createAuthChain(authMiddlewares, platformConfig = {}) {
+function createAuthChain(authMiddlewares) {
   return (req, res, next) => {
-    // Skip auth for static assets (respects NTLM requirements)
-    if (isStaticAssetRequest(req, platformConfig)) {
+    // Skip auth for static assets and SPA pages
+    if (isStaticAssetRequest(req)) {
       return next();
     }
 
@@ -317,7 +314,10 @@ export function setupMiddleware(app, platformConfig = {}) {
         ip: req.ip,
         userId: undefined,
         oauthClientId: undefined,
-        requestId: randomUUID()
+        requestId: randomUUID(),
+        // Only for `telemetry/channel.js` (which client a turn came through);
+        // the logger does not copy it into log lines.
+        channelPath: req.path
       },
       () => next()
     );
@@ -377,11 +377,12 @@ export function setupMiddleware(app, platformConfig = {}) {
       resolvedOrigin = makeForgivingOriginMatcher(resolvedOrigin, req);
     }
 
-    // Headers the iHub Axios client always sends. Unioned with the admin's
-    // saved allowedHeaders so that a config saved before a new client header
-    // landed (e.g. X-Session-ID) doesn't break cross-origin requests until
-    // an admin re-saves the page. Compared case-insensitively because that's
-    // how browsers compare Access-Control-Request-Headers entries.
+    // Request headers the iHub Axios client sends, always or on some requests
+    // (If-Match: on a guarded platform or UI config save). Unioned with the
+    // admin's saved allowedHeaders so that a config saved before a new client
+    // header landed (e.g. X-Session-ID, If-Match) doesn't break cross-origin
+    // requests until an admin re-saves the page. Compared case-insensitively
+    // because that's how browsers compare Access-Control-Request-Headers entries.
     const REQUIRED_ALLOWED_HEADERS = [
       'Content-Type',
       'Authorization',
@@ -392,8 +393,14 @@ export function setupMiddleware(app, platformConfig = {}) {
       'Accept',
       'Origin',
       'Cache-Control',
-      'X-File-Name'
+      'X-File-Name',
+      'If-Match',
+      // W3C trace context: a caller (Office add-in, browser extension, API
+      // client) may continue its own trace into the server.
+      'traceparent',
+      'tracestate'
     ];
+    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag', 'Default-Model-Assigned'];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
       const seen = new Set(corsConfig.allowedHeaders.map(h => String(h).toLowerCase()));
@@ -412,15 +419,18 @@ export function setupMiddleware(app, platformConfig = {}) {
       // Response headers the browser lets cross-origin callers read. Without
       // Content-Disposition a download started from the browser extension's
       // side panel (origin chrome-extension://<id>) cannot see the filename
-      // the server sent and has to fall back to the document title.
+      // the server sent and has to fall back to the document title. Without
+      // ETag a cross-origin admin client cannot read the config revision it
+      // must send back as If-Match. Without Default-Model-Assigned it cannot
+      // tell the admin that saving a model made another one the default.
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,
-            ...['Content-Disposition'].filter(
+            ...REQUIRED_EXPOSED_HEADERS.filter(
               h => !corsConfig.exposedHeaders.some(e => String(e).toLowerCase() === h.toLowerCase())
             )
           ]
-        : ['Content-Disposition'],
+        : REQUIRED_EXPOSED_HEADERS,
       credentials,
       optionsSuccessStatus: corsConfig.optionsSuccessStatus || 200,
       maxAge: corsConfig.maxAge || 86400,
@@ -474,48 +484,18 @@ export function setupMiddleware(app, platformConfig = {}) {
   // Create configurable rate limiters based on platform configuration
   const rateLimiters = createRateLimiters(platformConfig);
 
-  // Rate limiting middleware - apply early to protect all endpoints
-  // Public API rate limiter for general endpoints
-  app.use(buildApiPath('/apps'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/chats'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/scheduled-tasks'), rateLimiters.publicApiLimiter);
-  // Share links open without a sign-in in `public` mode, so they get the
-  // general limiter like every other unauthenticated read; the recipient
-  // lookup sits under /users.
-  app.use(buildApiPath('/shares'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/users'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/tools'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/mcp-apps'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/models'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/prompts'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/projects'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/styles'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/translations'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/configs'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/sessions'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/pages'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/magic-prompt'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/shortlinks'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/integrations'), rateLimiters.publicApiLimiter);
-  // Read before every first send and when a pane regains focus (Outlook, extension).
-  app.use(buildApiPath('/eu-ai-act'), rateLimiters.publicApiLimiter);
-
+  // The credential limiters run before authentication: they guard sign-in and
+  // count per address (and username). The general limiters count per signed-in
+  // user, so they are mounted after authentication, further down.
+  //
   // Auth API rate limiters. Two layers, deliberately:
-  //   1. the public limiter bounds the whole namespace generously, and
+  //   1. the public limiter (mounted below) bounds the whole namespace
+  //      generously, and
   //   2. the strict credential limiter covers only the endpoints that verify
   //      credentials — it skips read-only ones such as /api/auth/status, which
   //      the SPA fetches on every boot and operators use as a health probe
   //      (see isReadOnlyAuthRequest in ./rateLimiting.js).
-  app.use(buildApiPath('/auth'), rateLimiters.publicApiLimiter);
   app.use(buildApiPath('/auth'), rateLimiters.authApiLimiter);
-
-  // Inference API rate limiter for AI inference endpoints
-  app.use(buildApiPath('/inference'), rateLimiters.inferenceApiLimiter);
-  // Read aloud calls a paid speech model on every request.
-  app.use(buildApiPath('/voice/speech'), rateLimiters.inferenceApiLimiter);
-
-  // Admin API rate limiter for administrative endpoints (most restrictive)
-  app.use(buildApiPath('/admin'), rateLimiters.adminApiLimiter);
 
   // OAuth rate limiters, two layers like /api/auth: this one bounds the volume
   // per address; the token limiter (mounted by routes/oauth.js) counts the
@@ -535,22 +515,25 @@ export function setupMiddleware(app, platformConfig = {}) {
   // Configure OIDC providers based on platform configuration
   configureOidcProviders();
 
+  // Per-address guard for /api/admin ahead of authentication. A request the
+  // auth chain refuses (bad, expired or revoked token) is answered there and
+  // never reaches the per-user admin limiter below; this limiter counts those
+  // failures, and only failures without a signed-in caller, per address.
+  app.use(buildApiPath('/admin'), rateLimiters.adminApiUnauthenticatedLimiter);
+
   // Apply authentication middleware chain (skips static assets automatically)
   // Order matters: proxy auth first, then unified JWT validation
-  // IMPORTANT: When NTLM is enabled, SPA routes will NOT bypass auth to allow
-  // the NTLM challenge-response handshake to complete
+  // NTLM runs its handshake only on /api/auth/ntlm/login; everything else is
+  // signed in by the session cookie, as with every other sign-in method.
   app.use(
-    createAuthChain(
-      [
-        proxyAuth,
-        teamsAuthMiddleware,
-        jwtAuthMiddleware,
-        localAuthMiddleware, // Now mainly a placeholder for local auth specific logic
-        ldapAuthMiddleware, // LDAP auth placeholder for any LDAP-specific logic
-        ntlmAuthMiddleware // NTLM handles its own initialization internally
-      ],
-      platformConfig // Pass platform config to respect NTLM requirements
-    )
+    createAuthChain([
+      proxyAuth,
+      teamsAuthMiddleware,
+      jwtAuthMiddleware,
+      localAuthMiddleware, // Now mainly a placeholder for local auth specific logic
+      ldapAuthMiddleware, // LDAP auth placeholder for any LDAP-specific logic
+      ntlmAuthMiddleware // NTLM handles its own initialization internally
+    ])
   );
 
   // Populate the request logging context with the authenticated identity so
@@ -616,6 +599,51 @@ export function setupMiddleware(app, platformConfig = {}) {
     }
     next();
   });
+
+  // General rate limiters. After authentication, so they count per user
+  // (`keyBy: "user"`) and an anonymous request per address; see
+  // userKeyOptions in ./rateLimiting.js.
+  app.use(buildApiPath('/apps'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/chats'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/scheduled-tasks'), rateLimiters.publicApiLimiter);
+  // Share links open without a sign-in in `public` mode, so they get the
+  // general limiter like every other unauthenticated read; the recipient
+  // lookup sits under /users.
+  app.use(buildApiPath('/shares'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/users'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/tools'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/mcp-apps'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/models'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/prompts'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/projects'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/styles'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/translations'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/configs'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/sessions'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/pages'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/magic-prompt'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/shortlinks'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/integrations'), rateLimiters.publicApiLimiter);
+  // Read before every first send and when a pane regains focus (Outlook, extension).
+  app.use(buildApiPath('/eu-ai-act'), rateLimiters.publicApiLimiter);
+
+  // The public limiter also bounds the whole /api/auth namespace, generously;
+  // the strict credential limiter (mounted before authentication) covers only
+  // the endpoints that verify credentials.
+  app.use(buildApiPath('/auth'), rateLimiters.publicApiLimiter);
+
+  // Inference API rate limiter for AI inference endpoints
+  app.use(buildApiPath('/inference'), rateLimiters.inferenceApiLimiter);
+  // Read aloud calls a paid speech model on every request.
+  app.use(buildApiPath('/voice/speech'), rateLimiters.inferenceApiLimiter);
+
+  // Admin API rate limiter. Counts per signed-in user or API client
+  // (adminApiRateLimitKey), so admins behind one NAT address or proxy do not
+  // share one budget; requests without a sign-in count per address.
+  app.use(buildApiPath('/admin'), rateLimiters.adminApiLimiter);
+  // `POST /api/completions` is a content-admin route outside `/api/admin`: it calls a model on
+  // the server's credentials and had no limiter. It shares the admin budget.
+  app.use(buildApiPath('/completions'), rateLimiters.adminApiLimiter);
 
   // Track every authenticated request for the activity-summary log line and
   // the ihub.active.users observable gauge. Active *chats* are still only

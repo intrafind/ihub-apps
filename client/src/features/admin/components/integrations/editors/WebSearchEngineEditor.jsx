@@ -6,7 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { CredentialRefSelect } from '../../OpenApiToolEditor';
 import ConfigFieldInput, { pickText } from '../ConfigFieldInput';
 import { CALLOUT_CLASS } from '../../formStyles';
-import useInstallationEditor from './useInstallationEditor';
+import useInstallationEditor, {
+  useInstallationEditorDirty,
+  useInstallationEditorSave
+} from './useInstallationEditor';
 import {
   AccessSection,
   ActionsSection,
@@ -31,18 +34,20 @@ export const ENGINE_KEY_ENV = Object.freeze({
   'com.intrafind/staan-search': 'STAAN_API_KEY'
 });
 
-/** Shipped engines whose search is known to be blocked from many data-centre IP addresses. */
-const EGRESS_SENSITIVE = new Set(['com.intrafind/qwant-search']);
+/** The self-hosted gateway: its address is an install field, and it has no API key of its own. */
+const SEARXNG_DEFINITION = 'com.intrafind/searxng-search';
 
 /**
  * The dedicated editor of a web search engine (`type: "web-search"`): Brave
- * Search, Staan and Qwant, and any engine definition registered for it.
+ * Search, Staan and SearXNG, and any engine definition registered for it.
  *
  * - **API key** (engines with an `apiKeyRef` field): a credential of the
  *   credential store, with the environment variable the server falls back to
  *   when none is picked (`BRAVE_SEARCH_API_KEY`, `STAAN_API_KEY`).
- * - An engine without a key (Qwant) says so, with the hint that its egress IP
- *   decides whether it answers.
+ * - An engine without a key (a third-party engine) says so.
+ * - SearXNG (a gateway the customer runs) shows its instance URL and the
+ *   optional credential for a reverse proxy in front of it, and says what the
+ *   instance must allow (JSON output).
  * - Every other install field of the definition is rendered by the generic
  *   field input, so a third-party engine registered here keeps its settings.
  *
@@ -65,6 +70,7 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
   const [values, setValues] = useState(() =>
     Object.fromEntries(Object.entries(instance.values || {}).filter(([, value]) => value !== null))
   );
+  useInstallationEditorDirty(editor, values);
   const errors = editor.fieldErrors;
   const setValue = (key, value) => setValues(prev => ({ ...prev, [key]: value }));
 
@@ -74,9 +80,11 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
   const keyEnv = ENGINE_KEY_ENV[instance.definition] || null;
   const engineName = pickText(definition?.name, lang) || instance.id;
 
+  const save = () => editor.save(values);
+  useInstallationEditorSave(editor, save);
   const submit = event => {
     event.preventDefault();
-    void editor.save(values);
+    void save();
   };
 
   return (
@@ -89,7 +97,7 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
           title={t(`${K}.engineSection`, 'Search engine')}
           description={t(
             `${K}.engineSectionHelp`,
-            'Apps with web search on use this engine when they name it, or on Auto when it is the first engine a user may use (Brave, Staan, Qwant, then any other engine). Models with native search do not need an engine.'
+            'Apps with web search on use this engine when they name it, or on Auto when it is the first engine a user may use (Brave, Staan, SearXNG, then any other engine). Models with native search do not need an engine.'
           )}
         >
           {keyField ? (
@@ -120,19 +128,19 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
                 </p>
               )}
             </div>
-          ) : (
+          ) : otherFields.length === 0 ? (
             <p
               className="text-sm text-gray-700 dark:text-gray-300"
               data-testid="web-search-engine-no-key"
             >
               {t(`${K}.noKeyNeeded`, '{{engine}} needs no API key.', { engine: engineName })}
             </p>
-          )}
-          {EGRESS_SENSITIVE.has(instance.definition) && (
-            <p className={CALLOUT_CLASS.warning}>
+          ) : null}
+          {instance.definition === SEARXNG_DEFINITION && (
+            <p className={CALLOUT_CLASS.info} data-testid="web-search-engine-searxng-hint">
               {t(
-                `${K}.egressHint`,
-                'Qwant blocks many data-centre IP addresses. Run Test connection to see whether it answers this server.'
+                `${K}.searxngHint`,
+                'SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in $t(product.nameShort). Run Test connection to check the URL and the JSON output.'
               )}
             </p>
           )}
@@ -165,7 +173,7 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
         testTitle={t(`${K}.testResults`, 'Search engine test')}
         testHelp={t(
           `${K}.testHelp`,
-          'The test checks the API key of the values above (unsaved) and runs one live search from this server.'
+          'The test checks the API key or the instance URL of the values above (unsaved) and runs one live search from this server.'
         )}
       />
     </div>

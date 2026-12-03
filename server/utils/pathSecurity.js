@@ -12,6 +12,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { ServiceError } from './ServiceError.js';
+import { UNSAFE_ID_NAMES } from '../../shared/validationPatterns.js';
 
 /**
  * Regular expression that allows only safe characters for IDs:
@@ -27,7 +28,7 @@ export const SAFE_ID_PATTERN = /^[a-zA-Z0-9._-]+$/;
  * Property names that must be rejected to prevent prototype pollution.
  * These names have special meaning in JavaScript's prototype chain.
  */
-const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const DANGEROUS_KEYS = new Set(UNSAFE_ID_NAMES);
 
 /**
  * Language code pattern: "en", "de", "en-US", "pt-BR", etc.
@@ -176,6 +177,19 @@ export function sanitizeLanguageCode(lang, fallback = 'en') {
 }
 
 /**
+ * A path argument the boundary checks can work on: a non-empty string without a
+ * NUL byte (which the OS would read as the end of the path, so `a.json\0.png`
+ * could pass a suffix check yet open `a.json`). Applies to the base as well as
+ * to the path, since callers build bases from stored ids.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isUsablePathInput(value) {
+  return typeof value === 'string' && value.length > 0 && !value.includes('\0');
+}
+
+/**
  * Validates that a resolved file path stays within the expected base directory.
  * Prevents path traversal by ensuring the canonical path starts with the canonical base.
  *
@@ -184,21 +198,30 @@ export function sanitizeLanguageCode(lang, fallback = 'en') {
  * @returns {Promise<string|null>} - The resolved absolute path if safe, null if traversal detected
  */
 export async function resolveAndValidatePath(filePath, baseDir) {
-  if (!filePath || typeof filePath !== 'string') {
+  if (!isUsablePathInput(filePath) || !isUsablePathInput(baseDir)) {
     return null;
   }
 
   try {
     const resolvedBase = path.resolve(baseDir);
+    const resolvedBaseWithSep = resolvedBase.endsWith(path.sep)
+      ? resolvedBase
+      : resolvedBase + path.sep;
 
-    // Lexical boundary check before any filesystem work. The relative-path
-    // guard (no '..' escape, not absolute) is the sanitizer shape that both
-    // humans and static analysis (CodeQL js/path-injection) can verify.
-    const relative = path.relative(resolvedBase, path.resolve(resolvedBase, filePath));
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    // Lexical boundary check before any filesystem work: the resolved path is
+    // the base itself or starts with the base and a separator. Written as
+    // `path.resolve` followed by a `startsWith` check on its result, the shape
+    // static analysis (CodeQL js/path-injection) recognises as the guard, so
+    // nothing below works on an unchecked path.
+    const candidate = path.resolve(resolvedBase, filePath);
+    let resolvedFull;
+    if (candidate === resolvedBase) {
+      resolvedFull = resolvedBase;
+    } else if (candidate.startsWith(resolvedBaseWithSep)) {
+      resolvedFull = candidate;
+    } else {
       return null;
     }
-    const resolvedFull = path.join(resolvedBase, relative);
 
     const canonicalBase = await fs.realpath(resolvedBase);
 
@@ -254,7 +277,7 @@ export function validateLanguageKeys(obj) {
  * @returns {Promise<string|null>} - The real resolved path if safe, null if traversal detected or target missing
  */
 export async function resolveAndValidateRealPath(filePath, baseDir) {
-  if (!filePath || typeof filePath !== 'string') {
+  if (!isUsablePathInput(filePath) || !isUsablePathInput(baseDir)) {
     return null;
   }
 

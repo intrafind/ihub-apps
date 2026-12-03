@@ -28,11 +28,11 @@ without reverse-engineering the codebase.
 | Usage-limit counters | Yes (when a user calls a model) | `contents/data/quota-usage.json`; users unseen for 400 d are removed | See [Usage Limits](usage-limits.md) |
 | Provenance records (hash of each AI output, EU AI Act) | Yes; **no user** unless `provenance.recordUser` names one | `provenance-records` storage namespace; **365 d** default | `provenance.storeRecords`, `provenance.retentionDays`; `provenance.recordUser` (`none` default, or `anonymous` (keyed hash) / `pseudonymous` (plain hash) / `identified` to name the user; admins only; kept on user deletion until retention ends). See [Provenance Records](provenance.md#who-a-record-names) |
 | Feedback (rating + 300-char snippet + comment) | Only when a user rates | `contents/data/feedback.jsonl`; **indefinite** default | `features.feedbackTracking: false`, **`usageTracking.feedbackRetentionDays`** (new) |
-| Structured log lines | Yes (stdout) | Console always; optional file `logs/app.log` | `logging.level`, `logging.file.enabled` |
+| Structured log lines | Yes (stdout). At the default level `info`, also each chat question and the user's name (see [§2](#2-chat-content)) | Console always; optional file `logs/app.log` | `logging.level` (`warn` stops these lines), `logging.file.enabled` |
 | Logger IP context | Yes (merged into every line) | Same as above | **`logging.anonymizeIp`** (new) |
 | OpenTelemetry signals | **No** | Disabled by default; OTLP/Prometheus when enabled | `telemetry.enabled: false` |
 | Prompts/completions in telemetry | **No** | Spans only when explicitly opted in | `telemetry.events.includePrompts/includeCompletions` |
-| File/image uploads | Not persisted | In-memory only; forwarded to LLM and discarded | n/a |
+| Files uploaded to a chat or scheduled task | **Yes** (default `uploads.storageMode: "original_and_text"`) | `chat-files` storage: the extracted text stays with its chat; the original is kept **14 d** (`uploads.originalRetentionDays`; `0` = as long as the chat), a task's files as long as the task. Quotas: 1 GB per user, 50 GB per server | **Admin → Chat History → Uploaded files**: `uploads.enabled: false`; `uploads.storageMode: "server_text_only"` (original discarded after text extraction) or `"client_text_only"` (the original never leaves the browser), also per app (`app.uploads.storageMode`). See [Chat and Task Files](chat-files.md) |
 | OAuth refresh tokens | Yes (hashed) | `contents/data/oauth-refresh-tokens.json`; **30 d** | `oauth.refreshTokenExpirationDays` |
 | Integration tokens | Yes (encrypted) | `contents/integrations/`; AES-256-GCM | Per-user revoke; admin disable |
 
@@ -43,7 +43,8 @@ without reverse-engineering the codebase.
 > local accounts are used), audit entries for admin actions,
 > anonymized-or-pseudonymous usage counters, optional feedback the user
 > explicitly submitted, and — once an admin turns the Chat History feature on —
-> the chats users keep.
+> the chats users keep. Files users upload to a chat are stored by default too:
+> their text for as long as the chat, the originals for 14 days.
 
 ## What is captured, in detail
 
@@ -96,11 +97,21 @@ Other ways chat content can become durable are:
 1. **Feedback submissions** — when a user clicks a rating, the first 300
    characters of the rated message (plus any free-text comment) are appended
    to `contents/data/feedback.jsonl` (`server/feedbackStorage.js`).
-2. **Verbose logging** — `server/utils.js`'s `logInteraction()` calls
-   `logger.info(...)` with the user query and the first 1000 characters of the
-   response. By default the logger only writes to **stdout**, so this becomes
-   durable only if `logging.file.enabled: true` is set or stdout is captured
-   by your container runtime / log shipper.
+2. **Application log** — at the default level `info`, every chat request,
+   including scheduled-task runs, writes a `CHAT_REQUEST` line
+   (`server/utils.js`, `logInteraction()`) with the user's name and the first
+   1000 characters of the question (`query`); the `CHAT_RESPONSE` line carries
+   ids only, no response text. Every rating writes a `FEEDBACK` line with the
+   user's name and the chat id. The text of attached documents is not logged:
+   each `<content>` block is replaced by its length (`[N characters omitted]`).
+   A few other info lines also carry text derived from user input: the iFinder
+   search query (`server/services/integrations/iFinderService.js`, "Searching
+   for query in profile") and the first 100 characters of a clarification
+   question the model asks (`server/services/chat/chatSeams.js`,
+   "Clarification requested"). Lines go to stdout and, with
+   `logging.file.enabled`, to `logs/app.log`. Whatever collects stdout
+   (container runtime, log shipper, SIEM) keeps them. `logging.level: "warn"`
+   drops these info lines.
 3. **External iAssistant / iFinder integration** — when configured, full
    conversations are sent to and stored by the external iFinder server. That
    is a deliberate third-party integration; the data belongs to that backend.
@@ -203,10 +214,33 @@ files at `logs/app.log`.
 
 ### 6. OpenTelemetry
 
-Telemetry is **disabled by default**. When enabled, only structural metadata
-(model name, token counts, durations) is emitted. Prompt and completion text
-sit behind two opt-in flags: `telemetry.events.includePrompts` and
-`telemetry.events.includeCompletions`, both default `false`.
+Telemetry is **disabled by default**. When enabled, spans and metrics carry
+structural data (app, model, provider, token counts, durations, error types)
+and, on spans, these identifiers:
+
+- **The user**, as set by `telemetry.spans.userIdMode`: by default
+  `pseudonymised`, a keyed hash (`user.hash`, HMAC-SHA256 under a key derived
+  from the installation's encryption key) that groups one user's spans without
+  naming them; `off` records no user; `clear` exports the login (`user.id`) in
+  clear text, which is a per-employee activity profile in the trace backend and
+  usually needs a works agreement (BetrVG §87(1) Nr. 6) and a DPIA. Groups are
+  never exported. Re-identifying a pseudonym needs the installation key and the
+  user list, so treat the trace backend as pseudonymous personal data, not as
+  anonymous.
+- **The conversation id** (`gen_ai.conversation.id`), hashed with the same key
+  unless the mode is `clear`.
+- **With `autoInstrumentation`**, HTTP spans with method, route, path and
+  status. Query strings, user info in URLs and the caller's IP address are
+  removed before export, as are exception messages.
+
+Metric labels never carry a user, group or id.
+
+Prompt and completion text sit behind two opt-in flags:
+`telemetry.events.includePrompts` and `telemetry.events.includeCompletions`,
+both default `false`. When on, e-mail addresses, phone numbers, IBANs and
+secrets are redacted on a best-effort basis (names and other free-text personal
+data are not), each attribute is capped at 4096 characters, and turning it on
+is written to the audit log. Keep them off in production.
 
 ## Privacy controls
 
@@ -265,7 +299,7 @@ honours it immediately.
 | `usageTracking.eventRetentionDays` | `90` | Delete usage events older than N days |
 | `usageTracking.dailyRetentionDays` | `365` | Delete daily rollups older than N days *(now wired in 5.4.0)* |
 | `usageTracking.monthlyRetentionDays` | `-1` | Delete monthly rollups older than N days |
-| `logging.level` | `info` | `warn` suppresses the `logInteraction()` full-prompt info logs |
+| `logging.level` | `info` | `warn` suppresses the `logInteraction()` query info lines and other info lines with user-derived text |
 | `logging.file.enabled` | `false` | Keep logs ephemeral on stdout |
 | `auth.sessionTimeoutMinutes` | `480` | JWT lifetime (= cookie lifetime) |
 | `anonymousAuth.enabled` | `true` | Anonymous users avoid the user-fingerprint code path |
@@ -342,9 +376,9 @@ recorded` by design — but the IP and email columns can both be anonymized.
 
 | Right | How to fulfil |
 | --- | --- |
-| **Access** (Art. 15) | Admin → Usage → Feedback (CSV export); audit log via Admin → Platform → Audit Log; user record at `contents/config/users.json`, which carries the user's `aiAcknowledgements` (version, text hash, time, language); the caller can read their own via `GET /api/eu-ai-act/acknowledgements/me`; admins export them with `GET /api/admin/eu-ai-act/acknowledgements/_export` |
+| **Access** (Art. 15) | Admin → Usage → Feedback (CSV export); audit log via Admin → Platform → Audit Log; user record at `contents/config/users.json`; the user's AI acknowledgements (version, text hash, time, language) in the storage provider's `ai-acknowledgements` namespace, one document per user; the caller can read their own via `GET /api/eu-ai-act/acknowledgements/me`; admins export them with `GET /api/admin/eu-ai-act/acknowledgements/_export` |
 | **Rectification** (Art. 16) | Edit the user via Admin → Users; OIDC/LDAP/NTLM users are read-only mirrors of the IdP |
-| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes their `aiAcknowledgements`, API keys, connections, stored integration credentials, scheduled tasks, chats, prompts, skills and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
+| **Erasure** (Art. 17) | Delete the user via Admin → Users, which also removes their AI acknowledgements document, API keys, connections, stored integration credentials, scheduled tasks, chats, prompts, skills and short links; rewrite `feedback.jsonl` with `cleanupFeedback()` or shorten `feedbackRetentionDays`; audit entries are kept for the configured `retentionDays` and cannot be deleted before expiry (regulatory requirement) |
 | **Portability** (Art. 20) | Export usage records as CSV or JSON (`GET /api/admin/usage/export?range=…`); user data lives in plain JSON files for direct extraction |
 | **Restrict / object** (Art. 18, 21) | Disable the user (`active: false` in `users.json`); set `usageTrackingMode: "anonymous"` |
 
@@ -374,7 +408,7 @@ For zero-egress deployments, use a local LLM provider — see
 | `server/services/AuditLogService.js` | Audit log entries + retention |
 | `server/utils/logger.js` | Structured logging + request-context merge |
 | `server/utils/ipAnonymizer.js` | Shared IP masking helper |
-| `server/telemetry.js`, `server/telemetry/events.js` | OpenTelemetry emitters |
+| `server/telemetry.js`, `server/telemetry/GenAIInstrumentation.js`, `server/telemetry/contentCapture.js` | OpenTelemetry emitters and content capture |
 | `server/defaults/config/platform.json` | Default platform config (privacy switches) |
 | `server/validators/platformConfigSchema.js` | Zod schema for the platform config |
 | `server/migrations/V060__add_privacy_options.js` | Migration adding the new privacy toggles |

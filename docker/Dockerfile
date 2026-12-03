@@ -5,7 +5,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1: Dependencies Installation
 # -----------------------------------------------------------------------------
-FROM node:24-alpine AS dependencies
+FROM node:26-alpine AS dependencies
 
 # Apply pending Alpine security patches, then install build dependencies.
 # The base image is only rebuilt periodically, so it regularly lags behind
@@ -25,8 +25,8 @@ WORKDIR /app
 
 # Copy package files for dependency installation
 COPY package*.json ./
-COPY client/package*.json ./client/
-COPY server/package*.json ./server/
+COPY client/package*.json client/.npmrc ./client/
+COPY server/package*.json server/.npmrc ./server/
 
 # Install all dependencies (including dev dependencies for build)
 RUN npm run install:all
@@ -71,7 +71,7 @@ CMD ["npm", "run", "dev"]
 # -----------------------------------------------------------------------------
 # Stage 4: Production Runtime
 # -----------------------------------------------------------------------------
-FROM node:24-alpine AS production
+FROM node:26-alpine AS production
 
 # Set production environment
 ENV NODE_ENV=production
@@ -176,5 +176,6 @@ VOLUME ["/app/contents/", "/app/logs"]
 # Use tini as PID 1 to handle signals properly
 ENTRYPOINT ["/sbin/tini", "--", "/app/docker-entrypoint.sh"]
 
-# Start the application (we're already in /app and copied dist to ./, so server is at ./server/server.js)
-CMD ["node", "server/server.js"]
+# Start the application (we're already in /app and copied dist to ./, so server is at ./server/server.js).
+# The --import bootstrap starts telemetry before the app loads (see server/instrumentation.mjs).
+CMD ["node", "--import", "./server/instrumentation.mjs", "server/server.js"]

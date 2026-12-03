@@ -24,8 +24,21 @@ import logger from './logger.js';
  * Set up an SSE connection registered under `id` in `map`, with a heartbeat
  * and pinned-entry close teardown. Returns helpers for sending events and
  * checking whether this connection is still the current one for `id`.
+ *
+ * `closeOn` is what signals the disconnect, `req` by default. A POST's `req`
+ * emits `close` once its body has been read, long before the client goes away,
+ * so a stream answered on a POST passes `res` instead.
  */
-export function createSseChannel({ req, res, id, map, component, heartbeatMs = 30000, onClose }) {
+export function createSseChannel({
+  req,
+  res,
+  id,
+  map,
+  component,
+  heartbeatMs = 30000,
+  onClose,
+  closeOn = req
+}) {
   // No `Connection: keep-alive` here on purpose: it is a hop-by-hop header that
   // HTTP/1.1 already implies, and RFC 9113 §8.2.2 forbids it in HTTP/2. Proxies
   // that translate this response to HTTP/2 without stripping it make the stream
@@ -70,12 +83,12 @@ export function createSseChannel({ req, res, id, map, component, heartbeatMs = 3
     }
   }, heartbeatMs);
 
-  req.on('close', () => {
+  closeOn.on('close', () => {
     clearInterval(heartbeatInterval);
     const wasCurrent = isCurrent();
     if (wasCurrent) map.delete(id);
     onClose?.({ isCurrent: wasCurrent });
-    logger.info('SSE connection closed', { component, id });
+    logger.debug('SSE connection closed', { component, id });
   });
 
   return { send, isCurrent, entry: myEntry };
@@ -112,7 +125,13 @@ export function sweepInactiveClients(map, { timeoutMs = 5 * 60 * 1000, component
  * Start a periodic sweep of `map` for inactive clients. Returns the interval
  * handle (currently unused by callers — the process lives as long as the
  * server does — but returned for symmetry/testability).
+ *
+ * The interval does not keep the process alive: the server lives by its
+ * listening socket, and a process that only registered the routes (a route
+ * dump, a test) ends when its work is done.
  */
 export function startInactiveClientSweep(map, { intervalMs = 60 * 1000, ...sweepOptions } = {}) {
-  return setInterval(() => sweepInactiveClients(map, sweepOptions), intervalMs);
+  const timer = setInterval(() => sweepInactiveClients(map, sweepOptions), intervalMs);
+  timer.unref();
+  return timer;
 }

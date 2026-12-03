@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useMemo } from 'react';
+import { useRef, useState } from 'react';
 import { fetchUsageFeedbackSummary } from '../../../api/usageReportsAdminApi';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -19,6 +19,11 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
 import FeedbackReview from '../components/feedback/FeedbackReview';
+import AdminLoadGate from '../components/AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
 
 const TRACKING_MODES = ['anonymous', 'pseudonymous', 'identified'];
 
@@ -53,9 +58,16 @@ function AdminFeedbackPage() {
   const { refreshConfig } = usePlatformConfig();
 
   const [activeTab, setActiveTab] = useState('settings');
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  // The last save of the settings failed. The server's state can then be unknown (a response
+  // lost after the write), so the bar stays until a save succeeds or the edits are discarded,
+  // even if the switches were put back to what was loaded.
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The setting whose request failed: the server may hold its new value although the page
+  // still counts the old one as saved (a lost response). The next save sends it again, also
+  // when the admin put the field back to what was loaded, so that value reaches the server.
+  const uncertainFieldsRef = useRef(new Set());
 
   // Saved state, as it came from the server
   const [saved, setSaved] = useState({
@@ -65,97 +77,112 @@ function AdminFeedbackPage() {
   });
   // Edited state
   const [draft, setDraft] = useState(saved);
+  // Whether the settings loaded; until then (or after a failed load) the page
+  // never counts as holding unsaved edits.
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const { blocker, isDirty } = useUnsavedChanges(hasLoaded ? saved : null, draft);
   const [apps, setApps] = useState([]);
   const [appSaving, setAppSaving] = useState(null);
   const [usage, setUsage] = useState(null);
 
-  const load = async () => {
-    try {
-      setLoading(true);
-      const [featuresResponse, platformResponse, meta, appList, usageData] = await Promise.all([
-        makeAdminApiCall('/admin/features', { method: 'GET' }),
-        makeAdminApiCall('/admin/configs/platform', { method: 'GET' }),
-        fetchAdminUsageMeta().catch(() => null),
-        fetchAdminApps().catch(() => []),
-        fetchUsageFeedbackSummary({ range: '90d' }).catch(() => null)
-      ]);
-
-      const feedbackFeature = (featuresResponse.data?.items || []).find(f => f.id === 'feedback');
-      const platform = platformResponse.data || {};
-      const next = {
-        collectionEnabled: feedbackFeature ? feedbackFeature.enabled !== false : true,
-        storageEnabled: platform.features?.feedbackTracking !== false,
-        trackingMode: meta?.trackingMode || platform.features?.usageTrackingMode || 'pseudonymous'
-      };
-      setSaved(next);
-      setDraft(next);
-      setApps(
-        (Array.isArray(appList) ? appList : []).map(app => ({
-          id: app.id,
-          name: getLocalizedContent(app.name, lang) || app.id,
-          appEnabled: app.enabled !== false,
-          feedbackEnabled: app.features?.feedback !== false
-        }))
-      );
-      setUsage(usageData);
-      setMessage(null);
-    } catch (error) {
-      setMessage({
-        type: 'error',
-        text:
-          getAdminApiErrorMessage(error) ||
-          t('admin.feedback.loadError', 'Failed to load feedback settings')
-      });
-    } finally {
-      setLoading(false);
+  // The settings tab shows no form and no Save until its settings loaded: the
+  // toggles would otherwise start from defaults that may not be what is stored.
+  const settingsLoad = useAdminConfigLoad({
+    sources: {
+      settings: {
+        load: async () => {
+          const [featuresResponse, platformResponse, meta, appList, usageData] = await Promise.all([
+            makeAdminApiCall('/admin/features', { method: 'GET' }),
+            makeAdminApiCall('/admin/configs/platform', { method: 'GET' }),
+            fetchAdminUsageMeta().catch(() => null),
+            fetchAdminApps().catch(() => []),
+            fetchUsageFeedbackSummary({ range: '90d' }).catch(() => null)
+          ]);
+          return { featuresResponse, platformResponse, meta, appList, usageData };
+        },
+        onLoad: ({ featuresResponse, platformResponse, meta, appList, usageData }) => {
+          const feedbackFeature = (featuresResponse.data?.items || []).find(
+            f => f.id === 'feedback'
+          );
+          const platform = platformResponse.data || {};
+          const next = {
+            collectionEnabled: feedbackFeature ? feedbackFeature.enabled !== false : true,
+            storageEnabled: platform.features?.feedbackTracking !== false,
+            trackingMode:
+              meta?.trackingMode || platform.features?.usageTrackingMode || 'pseudonymous'
+          };
+          setSaved(next);
+          setDraft(next);
+          setHasLoaded(true);
+          setApps(
+            (Array.isArray(appList) ? appList : []).map(app => ({
+              id: app.id,
+              name: getLocalizedContent(app.name, lang) || app.id,
+              appEnabled: app.enabled !== false,
+              feedbackEnabled: app.features?.feedback !== false
+            }))
+          );
+          setUsage(usageData);
+        }
+      }
     }
-  };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
-  }, []);
-
-  const hasChanges = useMemo(
-    () =>
-      draft.collectionEnabled !== saved.collectionEnabled ||
-      draft.storageEnabled !== saved.storageEnabled ||
-      draft.trackingMode !== saved.trackingMode,
-    [draft, saved]
-  );
+  });
+  const ready = settingsLoad.status === 'ready';
 
   const handleSave = async () => {
+    if (!ready) return;
+    // The three settings are saved by three requests. Each one's baseline
+    // advances as soon as its own request succeeded, so after a later failure
+    // (the platform save, say) the page compares against what the
+    // server now holds, and a retry does not resend what was already saved.
+    const target = draft;
+    const markSaved = field => {
+      uncertainFieldsRef.current.delete(field);
+      setSaved(prev => ({ ...prev, [field]: target[field] }));
+    };
+    // Whether `field` is to be written: it differs from what is saved, or a write of it failed
+    // and has not succeeded since (every such field is kept, not only the latest).
+    const wanted = field => target[field] !== saved[field] || uncertainFieldsRef.current.has(field);
+    // Names the setting being written, so a failure can mark it uncertain.
+    let writing = null;
     try {
       setSaving(true);
+      setSaveFailed(false);
       setMessage(null);
 
-      if (draft.collectionEnabled !== saved.collectionEnabled) {
+      if (wanted('collectionEnabled')) {
+        writing = 'collectionEnabled';
         await makeAdminApiCall('/admin/features', {
           method: 'PUT',
-          body: { feedback: draft.collectionEnabled }
+          body: { feedback: target.collectionEnabled }
         });
+        markSaved('collectionEnabled');
       }
 
-      if (draft.storageEnabled !== saved.storageEnabled) {
-        // Read-modify-write, like every other page that owns one platform.json
-        // key: the file carries settings this page does not show.
-        const response = await makeAdminApiCall('/admin/configs/platform', { method: 'GET' });
-        const platform = response.data || {};
-        platform.features = {
-          ...platform.features,
-          feedbackTracking: draft.storageEnabled
-        };
-        await makeAdminApiCall('/admin/configs/platform', { method: 'POST', body: platform });
+      if (wanted('storageEnabled')) {
+        writing = 'storageEnabled';
+        // A scoped PATCH of this one switch, never a full-config POST: the
+        // tracking-mode save below writes platform.json too, and a guarded POST
+        // would report it as a conflict. (A POST also never writes `features`.)
+        await makeAdminApiCall('/admin/configs/platform', {
+          method: 'PATCH',
+          body: { features: { feedbackTracking: target.storageEnabled } }
+        });
+        markSaved('storageEnabled');
       }
 
-      if (draft.trackingMode !== saved.trackingMode) {
-        await updateAdminUsageTrackingMode(draft.trackingMode);
+      if (wanted('trackingMode')) {
+        writing = 'trackingMode';
+        await updateAdminUsageTrackingMode(target.trackingMode);
+        markSaved('trackingMode');
       }
 
-      setSaved(draft);
+      uncertainFieldsRef.current.clear();
       setMessage({ type: 'success', text: t('admin.feedback.saved', 'Feedback settings saved') });
       refreshConfig();
     } catch (error) {
+      if (writing) uncertainFieldsRef.current.add(writing);
+      setSaveFailed(true);
       setMessage({
         type: 'error',
         text:
@@ -165,6 +192,14 @@ function AdminFeedbackPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Back to what was loaded or last saved. The per-app switches save at once and stay.
+  const handleDiscard = () => {
+    setDraft(saved);
+    uncertainFieldsRef.current.clear();
+    setSaveFailed(false);
+    setMessage(null);
   };
 
   const handleAppToggle = async (appId, enabled) => {
@@ -243,7 +278,7 @@ function AdminFeedbackPage() {
             <select
               value={draft.trackingMode}
               onChange={e => setDraft(prev => ({ ...prev, trackingMode: e.target.value }))}
-              className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-1.5"
+              className="rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-1.5"
             >
               {TRACKING_MODES.map(mode => (
                 <option key={mode} value={mode}>
@@ -309,32 +344,14 @@ function AdminFeedbackPage() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between pt-2">
-        <div>
-          {message && (
-            <p
-              className={`text-sm ${
-                message.type === 'error'
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-green-700 dark:text-green-400'
-              }`}
-            >
-              {message.text}
-            </p>
-          )}
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={!hasChanges || saving}
-          className={`px-6 py-2 rounded-lg text-sm font-medium text-white transition-colors ${
-            hasChanges && !saving
-              ? 'bg-indigo-600 hover:bg-indigo-700 cursor-pointer'
-              : 'bg-gray-300 dark:bg-gray-600 cursor-not-allowed'
-          }`}
-        >
-          {saving ? t('common.saving', 'Saving...') : t('common.saveChanges', 'Save Changes')}
-        </button>
-      </div>
+      {message?.type === 'error' && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {message.text}
+        </p>
+      )}
+      {message && message.type !== 'error' && (
+        <output className="block text-sm text-green-700 dark:text-green-400">{message.text}</output>
+      )}
     </div>
   );
 
@@ -373,12 +390,15 @@ function AdminFeedbackPage() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {loading ? (
+        {settingsLoad.status === 'loading' ? (
           <LoadingSpinner />
         ) : (
           <>
             <div className="border-b border-gray-200 dark:border-gray-700 mb-6">
-              <nav className="-mb-px flex space-x-6" aria-label="Tabs">
+              <nav
+                className="-mb-px flex space-x-6"
+                aria-label={t('admin.feedback.tabsLabel', 'Feedback sections')}
+              >
                 {tabs.map(tab => (
                   <button
                     key={tab.id}
@@ -397,10 +417,28 @@ function AdminFeedbackPage() {
               </nav>
             </div>
 
-            {activeTab === 'settings' ? renderSettings() : renderReview()}
+            {activeTab !== 'settings' ? (
+              renderReview()
+            ) : ready ? (
+              renderSettings()
+            ) : (
+              <AdminLoadGate
+                load={settingsLoad}
+                resourceLabel={t('admin.feedback.resource', 'feedback settings')}
+              />
+            )}
           </>
         )}
       </div>
+      {/* Nothing to save while the settings are loading or could not be loaded. */}
+      <AdminSaveBar
+        dirty={ready && (isDirty || saveFailed)}
+        saving={saving}
+        onSave={() => void handleSave()}
+        onDiscard={handleDiscard}
+        message={saveFailed && message?.type === 'error' ? message.text : undefined}
+      />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

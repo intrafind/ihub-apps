@@ -15,6 +15,10 @@ import { shutdownTelemetry } from '../telemetry.js';
  * SIGINT by {@link startWorker}.
  */
 export async function shutdown() {
+  // Telemetry flushes first and alongside the rest, within its own budget: it
+  // used to run last, after the waits below, and the primary's 5 s force-exit
+  // cut it off, losing the last export interval of every rollout.
+  const telemetryFlushed = shutdownTelemetry({ timeoutMs: 1500 });
   // Stop the scheduler first, so no new run starts while the rest shuts down.
   try {
     const { stopScheduler } = await import('../services/scheduler/index.js');
@@ -51,6 +55,12 @@ export async function shutdown() {
   } catch {
     // The pool may never have been loaded
   }
+  try {
+    const { shutdownSearchPool } = await import('../services/knowledge/searchPool.js');
+    await shutdownSearchPool();
+  } catch {
+    // The pool may never have been loaded
+  }
   // Conversation state coalesces its writes on a timer to keep document I/O
   // off the streaming path; drain what is still buffered, or a chat resumes
   // after the restart threaded onto a stale parent message.
@@ -76,6 +86,20 @@ export async function shutdown() {
       error: error?.message
     });
   }
+  // Provenance records wait in memory while a write of the same hash runs;
+  // write them now, within a budget like the evidence records below.
+  try {
+    const { getProvenanceStore } = await import('../services/provenance/ProvenanceStore.js');
+    await Promise.race([
+      getProvenanceStore().flush(),
+      new Promise(r => setTimeout(r, 2000).unref())
+    ]);
+  } catch (error) {
+    logger.error('Could not flush provenance records on shutdown', {
+      component: 'Server',
+      error: error?.message
+    });
+  }
   // Evidence records of answers stored just before the signal are written in
   // the background; let them land before storage closes, within a budget
   // (the force-exit timer bounds the whole shutdown anyway).
@@ -91,6 +115,6 @@ export async function shutdown() {
   // Flush buffered storage writes (chat documents, append-log entries) and
   // release the provider's handles before the process goes away.
   await shutdownStorageBootstrap();
-  await shutdownTelemetry();
+  await telemetryFlushed;
   process.exit(getShutdownExitCode());
 }

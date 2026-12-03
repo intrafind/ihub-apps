@@ -45,6 +45,10 @@ const MonacoJsonEditor = ({
   const [isValidJson, setIsValidJson] = useState(true);
   const isInternalChange = useRef(false);
   const lastExternalValue = useRef(null);
+  // Whether the current text parses. Monaco's markers arrive late (the JSON
+  // worker publishes them after a debounce) and never arrive when the worker
+  // fails to load, so a parse failure alone already makes the text invalid.
+  const textParsesRef = useRef(true);
 
   // Convert object to formatted JSON string - only when value changes externally
   useEffect(() => {
@@ -56,7 +60,9 @@ const MonacoJsonEditor = ({
 
     // Check if value actually changed from external source
     const valueStr = JSON.stringify(value);
-    if (valueStr === lastExternalValue.current) {
+    // A text that no longer parses is not the saved value, even when the object is unchanged:
+    // typing broken JSON does not touch `lastExternalValue`, so Discard must still replace it.
+    if (valueStr === lastExternalValue.current && textParsesRef.current) {
       return;
     }
     lastExternalValue.current = valueStr;
@@ -64,6 +70,16 @@ const MonacoJsonEditor = ({
     try {
       const formatted = JSON.stringify(value, null, 2);
       setJsonString(formatted);
+      // The text now is a serialized object, so it parses, whatever the text before it did.
+      // Monaco does not call `onChange` for a text set from outside, so the parse flag the
+      // typing left behind would otherwise stay `false` (a page that discards a broken edit
+      // would keep saying the JSON is invalid).
+      const parsedBefore = textParsesRef.current;
+      textParsesRef.current = true;
+      setIsValidJson(true);
+      if (!parsedBefore && onValidationChange) {
+        onValidationChange({ isValid: true, errors: [] });
+      }
     } catch (error) {
       console.error('Error formatting JSON:', error);
       setJsonString('{}');
@@ -107,11 +123,14 @@ const MonacoJsonEditor = ({
 
         setValidationErrors(errors);
         const hasErrors = errors.some(error => error.severity === monaco.MarkerSeverity.Error);
-        setIsValidJson(!hasErrors);
+        // Markers lag behind typing: an empty marker list for text that does
+        // not parse is stale, not a sign the text became valid.
+        const isValid = !hasErrors && textParsesRef.current;
+        setIsValidJson(isValid);
 
         if (onValidationChange) {
           onValidationChange({
-            isValid: !hasErrors,
+            isValid,
             errors: errors
           });
         }
@@ -136,10 +155,19 @@ const MonacoJsonEditor = ({
   const handleEditorChange = newValue => {
     setJsonString(newValue || '');
 
-    // Attempt to parse and validate JSON
+    // Attempt to parse and validate JSON. The result is reported at once, so
+    // a caller can hold back Save while the text does not parse, without
+    // waiting for Monaco's markers.
     try {
       const parsed = JSON.parse(newValue || '{}');
+      const parsedBefore = textParsesRef.current;
+      textParsesRef.current = true;
       setIsValidJson(true);
+      // Clear a parse failure reported earlier; schema errors still come
+      // from the markers.
+      if (!parsedBefore && onValidationChange) {
+        onValidationChange({ isValid: true, errors: [] });
+      }
 
       if (onChange) {
         // Mark this as an internal change to prevent useEffect from resetting
@@ -147,8 +175,15 @@ const MonacoJsonEditor = ({
         lastExternalValue.current = JSON.stringify(parsed);
         onChange(parsed);
       }
-    } catch {
+    } catch (error) {
+      textParsesRef.current = false;
       setIsValidJson(false);
+      if (onValidationChange) {
+        onValidationChange({
+          isValid: false,
+          errors: [{ message: error.message, severity: 8 }]
+        });
+      }
       // Don't call onChange for invalid JSON
     }
   };
@@ -184,11 +219,12 @@ const MonacoJsonEditor = ({
           const hasErrors = errors.some(
             error => error.severity === monacoRef.current.MarkerSeverity.Error
           );
-          setIsValidJson(!hasErrors);
+          const isValid = !hasErrors && textParsesRef.current;
+          setIsValidJson(isValid);
 
           if (onValidationChange) {
             onValidationChange({
-              isValid: !hasErrors,
+              isValid,
               errors: errors
             });
           }
@@ -295,7 +331,7 @@ const MonacoJsonEditor = ({
             />
             <div className="ml-2">
               <h4 className="text-sm font-medium text-red-800 dark:text-red-300">
-                {t('admin.editor.validationErrors', 'Validation Errors')}
+                {t('admin.editor.validationErrors', 'Validation errors')}
               </h4>
               <div className="mt-1 text-sm text-red-700 dark:text-red-400">
                 <ul className="list-disc list-inside space-y-1">

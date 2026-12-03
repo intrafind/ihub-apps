@@ -16,7 +16,11 @@
  *
  * @module features/chat/runToMessage
  */
-import { isRunFinished, getInteractions } from '../../../../shared/run/runReducer.js';
+import {
+  isRunFinished,
+  getInteractions,
+  getAppliedSteers
+} from '../../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../../shared/run/toolActivity.js';
 import {
   buildWorkflowSteps,
@@ -27,10 +31,12 @@ import { insertSupportMarkers } from '../../../../shared/sources/index.js';
 import { generatedFilesOf } from '../../../../shared/generatedFiles.js';
 import { buildMcpAppViews } from './mcpApps/mcpAppViewList';
 import { buildAuthPrompts } from '../integrations/connect/authPrompts';
+import { failureDiagnostics } from './utils/failureCause';
 import {
   interactionToCheckpoint,
   isCheckpointInteraction,
   isClarificationInteraction,
+  isMcpElicitationInteraction,
   isToolApprovalInteraction
 } from '../../shared/run/interactionToCheckpoint';
 
@@ -40,7 +46,7 @@ import {
  *
  * @param {Object} interaction - interaction of kind `approval` raised by a chat turn
  * @returns {Object} `{ interactionId, status, toolId, toolName, integration, sideEffect,
- *   dataFlow, args, justification, expiresAt }`
+ *   dataFlow, args, justification, expiresAt }`, plus `grants` when the event carries it
  */
 export function buildToolApproval(interaction) {
   const display = interaction.prompt?.displayData || {};
@@ -55,7 +61,9 @@ export function buildToolApproval(interaction) {
     dataFlow: display.dataFlow || 'internal',
     args: display.args && typeof display.args === 'object' ? display.args : {},
     justification: typeof display.justification === 'string' ? display.justification : '',
-    expiresAt: interaction.policy?.expiresAt || null
+    expiresAt: interaction.policy?.expiresAt || null,
+    // Sent only when the server limits "allow for this chat"; an empty list means no such button.
+    ...(Array.isArray(display.grants) ? { grants: display.grants } : {})
   };
 }
 
@@ -92,8 +100,15 @@ function last(list, predicate) {
   return null;
 }
 
-/** The answer text with the run's sources and, for a failed run, its error appended. */
-function contentOf(run, extras, fallbackErrorMessage) {
+/**
+ * The answer text with the run's sources and, for a failed run, its error appended.
+ *
+ * A failed model call whose cause the server named (`error.failureCause`) is
+ * told in the caller's translation of that cause (`errorMessageFor`), and its
+ * facts are kept on the message (`extras.failureDiagnostics`) for the admin
+ * test panel; any other failure keeps the server's message.
+ */
+function contentOf(run, extras, fallbackErrorMessage, errorMessageFor) {
   // Everything the run found (`sources/added`, folded by the reducer). Google's
   // answer text carries no links: its grounding supports say which passage
   // each source backs, and the markers go there — the stored answer gets the
@@ -104,7 +119,10 @@ function contentOf(run, extras, fallbackErrorMessage) {
   if (sources?.items?.length || sources?.queries?.length) extras.sources = sources;
   if (run.error) {
     // A failed run: the error text is appended to whatever streamed.
-    content = `${content}\n\n${run.error.message || fallbackErrorMessage}`;
+    const errorText = errorMessageFor?.(run.error) || run.error.message || fallbackErrorMessage;
+    content = `${content}\n\n${errorText}`;
+    const diagnostics = failureDiagnostics(run.error);
+    if (diagnostics) extras.failureDiagnostics = diagnostics;
   }
   return content;
 }
@@ -136,6 +154,17 @@ function addToolApproval(extras, interactions) {
   if (approval.status !== 'pending') return false;
   extras.awaitingInput = true;
   return true;
+}
+
+/**
+ * A question an MCP server asked mid-call (elicitation), while it waits for
+ * the answer. The run it is raised on is a child of the chat run.
+ */
+function addMcpElicitation(extras, run, interactions, finished) {
+  const question = last(interactions, isMcpElicitationInteraction);
+  if (!question) return;
+  extras.mcpElicitation =
+    question.status === 'pending' && !finished ? { interaction: question, runId: run.runId } : null;
 }
 
 /** Chat-launched workflow: checkpoint, steps, result. */
@@ -203,6 +232,11 @@ function addToolSideChannels(extras, run) {
   // Files the turn's tools generated (a PDF from `create_pdf`): download cards.
   const generatedFiles = generatedFilesOf((run.tools || []).flatMap(tool => tool.files || []));
   if (generatedFiles.length) extras.generatedFiles = generatedFiles;
+  // Messages the person sent while the answer was written and the answer read
+  // at a step (`steer/applied` with `step`), with the activity item the server
+  // named: the same field a stored answer gets from its stored messages.
+  const appliedMessages = getAppliedSteers(run);
+  if (appliedMessages.length) extras.appliedMessages = appliedMessages;
 }
 
 function addCompletionMetadata(extras, run, finished) {
@@ -215,6 +249,8 @@ function addCompletionMetadata(extras, run, finished) {
     if (run.finishReason !== null && run.finishReason !== undefined) {
       extras.finishReason = run.finishReason;
     }
+    // Where an answer that hit the output limit ran out, as the server decided.
+    if (run.limitReachedIn) extras.limitReachedIn = run.limitReachedIn;
   }
 }
 
@@ -224,6 +260,9 @@ function addCompletionMetadata(extras, run, finished) {
  * @param {Object|null} run - RunState from the run reducer
  * @param {Object} [options]
  * @param {string} [options.fallbackErrorMessage] - Used when a stream/error frame has no message
+ * @param {(error: Object) => (string|null)} [options.errorMessageFor] - The translated
+ *   message of a failure with a server-named cause (`failureCauseMessage`); null keeps
+ *   the server's message
  * @returns {{ content: string, loading: boolean, extras: Object }}
  */
 export function projectRunToMessage(run, options = {}) {
@@ -235,7 +274,7 @@ export function projectRunToMessage(run, options = {}) {
   // The run behind the message: feedback and human events are recorded on it.
   if (run.runId) extras.runId = run.runId;
 
-  const content = contentOf(run, extras, fallbackErrorMessage);
+  const content = contentOf(run, extras, fallbackErrorMessage, options.errorMessageFor);
 
   // ── reasoning / media ────────────────────────────────────────────────
   if (run.thinking?.length) extras.thoughts = run.thinking;
@@ -244,6 +283,7 @@ export function projectRunToMessage(run, options = {}) {
   const awaitingQuestion = addClarification(extras, interactions);
   const awaitingApproval = addToolApproval(extras, interactions);
   addWorkflowState(extras, run, interactions, finished);
+  addMcpElicitation(extras, run, interactions, finished);
   addToolSideChannels(extras, run);
   addCompletionMetadata(extras, run, finished);
 
@@ -257,6 +297,15 @@ export function projectRunToMessage(run, options = {}) {
       (run.status === 'paused' && !awaitingQuestion && !awaitingApproval));
 
   return { content, loading, extras };
+}
+
+/** Carry a child run's workflow state (and server questions) onto the message. */
+function mergeChildExtras(extras, child) {
+  for (const key of ['workflowStep', 'workflowCheckpoint', 'mcpElicitation']) {
+    if (child[key] !== undefined) extras[key] = child[key];
+  }
+  if (child.workflowResult) extras.workflowResult = child.workflowResult;
+  if (child.outputFormat && !extras.outputFormat) extras.outputFormat = child.outputFormat;
 }
 
 /**
@@ -279,10 +328,7 @@ export function projectMessageRuns(run, childRuns = [], options = {}) {
   for (const child of childRuns) {
     const c = projectRunToMessage(child, options).extras;
     if (c.workflowSteps?.length) steps = [...steps, ...c.workflowSteps];
-    if (c.workflowStep !== undefined) extras.workflowStep = c.workflowStep;
-    if (c.workflowCheckpoint !== undefined) extras.workflowCheckpoint = c.workflowCheckpoint;
-    if (c.workflowResult) extras.workflowResult = c.workflowResult;
-    if (c.outputFormat && !extras.outputFormat) extras.outputFormat = c.outputFormat;
+    mergeChildExtras(extras, c);
   }
   if (steps.length) extras.workflowSteps = steps;
   return { ...base, extras };

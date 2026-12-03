@@ -3,6 +3,7 @@
 
 import { appAllowsUserProjects, appUsesProjects } from '../../../../../../shared/appProjects.js';
 import ProjectPicker from '../ProjectPicker';
+import { CHECKBOX_CLASS } from '../formStyles';
 
 /**
  * ProjectsConfigSection - the card of the app editor for projects in a chat
@@ -38,8 +39,8 @@ function ProjectsConfigSection({ app, onChange, t }) {
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
-      <div className="md:grid md:grid-cols-3 md:gap-6">
-        <div className="md:col-span-1">
+      <div className="md:form-cols:grid md:form-cols:grid-cols-3 md:form-cols:gap-6">
+        <div className="md:form-cols:col-span-1">
           <h3 className="text-lg font-medium leading-6 text-gray-900 dark:text-gray-100">
             {t('admin.apps.edit.projects', 'Projects')}
           </h3>
@@ -53,7 +54,7 @@ function ProjectsConfigSection({ app, onChange, t }) {
         {/* `min-w-0` here and on the fieldset: both would otherwise grow to
             their content's width, so a long project description overflowed
             the card instead of being truncated. */}
-        <div className="mt-5 md:col-span-2 md:mt-0 space-y-4 min-w-0">
+        <div className="mt-5 md:form-cols:col-span-2 md:form-cols:mt-0 space-y-4 min-w-0">
           <div>
             <div className="flex items-center">
               <input
@@ -61,7 +62,7 @@ function ProjectsConfigSection({ app, onChange, t }) {
                 type="checkbox"
                 checked={projectsOn}
                 onChange={e => setFeature('projects', e.target.checked)}
-                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded-sm"
+                className={CHECKBOX_CLASS}
               />
               <label
                 htmlFor="app-projects-enabled"
@@ -85,7 +86,7 @@ function ProjectsConfigSection({ app, onChange, t }) {
                 checked={userProjectsOn}
                 disabled={!projectsOn}
                 onChange={e => setFeature('userProjects', e.target.checked)}
-                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 dark:border-gray-600 rounded-sm disabled:opacity-50"
+                className={`${CHECKBOX_CLASS} disabled:opacity-50`}
               />
               <label
                 htmlFor="app-user-projects-enabled"

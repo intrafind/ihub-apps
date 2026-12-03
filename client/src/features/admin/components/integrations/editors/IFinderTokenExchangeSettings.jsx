@@ -73,7 +73,7 @@ export default function IFinderTokenExchangeSettings({
               )
             : t(
                 `${K}.providerHelp`,
-                'The provider iHub and iFinder share. Its sign-in tokens are kept (encrypted) and exchanged for iFinder tokens with the client ID and secret configured for it under Admin → Authentication. Add "offline_access" to its scopes so background runs keep working.'
+                'The provider $t(product.nameShort) and iFinder share. Its sign-in tokens are kept (encrypted) and exchanged for iFinder tokens with the client ID and secret configured for it under Admin → Authentication. Add "offline_access" to its scopes so background runs keep working.'
               )}
         </p>
         <FieldError message={fieldErrors.tokenExchangeProvider} />
@@ -131,7 +131,7 @@ export default function IFinderTokenExchangeSettings({
         <p className={`${HELP_CLASS} mb-2`}>
           {t(
             `${K}.scopeMapHelp`,
-            'Translates the scopes iHub asks for into the scopes of the provider (Zitadel role scopes, Entra api://…/.default). An empty value sends the iHub scope unchanged.'
+            'Translates the scopes $t(product.nameShort) asks for into the scopes of the provider (Zitadel role scopes, Entra api://…/.default). An empty value sends the $t(product.nameShort) scope unchanged.'
           )}
         </p>
         <div className="space-y-2">
@@ -196,7 +196,7 @@ export default function IFinderTokenExchangeSettings({
             <p className="mt-2 text-indigo-800 dark:text-indigo-200">
               {t(
                 `${K}.ifinderSetupHelp`,
-                'The token iHub sends must also carry the fa_* claims iFinder reads, either as requested scopes or added by a claim mapper on the provider. The connection test shows which ones are present.'
+                'The token $t(product.nameShort) sends must also carry the fa_* claims iFinder reads, either as requested scopes or added by a claim mapper on the provider. The connection test shows which ones are present.'
               )}
             </p>
           </div>

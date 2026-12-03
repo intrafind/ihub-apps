@@ -7,7 +7,8 @@ import {
   resolveGroupInheritance,
   filterResourcesByPermissions,
   getPermissionsForUser,
-  isAnonymousAccessAllowed
+  isAnonymousAccessAllowed,
+  isContentAdmin
 } from './utils/authorization.js';
 import {
   announceConfigChangeAndWait,
@@ -27,9 +28,14 @@ import { areAppIntegrationsEnabled } from './integrationRegistry.js';
 import { getDefinitionTypes } from './services/integrations/integrationTypes.js';
 import { findByIdCaseInsensitive } from './utils/resourceLookup.js';
 import { resolveEnvVarsInObject } from './utils/envVars.js';
-import { applyIhubEnvOverrides, ENV_VAR_SKIP_PATHS_BY_KEY } from './utils/configOverrides.js';
+import {
+  applyIhubEnvOverrides,
+  ENV_VAR_SKIP_PATHS_BY_KEY,
+  resolvesEnvVars
+} from './utils/configOverrides.js';
 import { decryptCredentials, decryptPlatformSecrets } from './utils/configSecrets.js';
 import { etagForIds } from './utils/etag.js';
+import { isSkillAssigned } from '../shared/appWildcards.js';
 
 /**
  * How long change events from the storage provider accumulate before the
@@ -224,6 +230,9 @@ class ConfigCache {
     this.refreshTimers = new Map();
     // Numbers the reloads of each entry, so a slow older one cannot store over a newer one.
     this.reloads = new ReloadSequence();
+    // Entries whose last reload failed and still serve older data, by key:
+    // `{ message, at }`. Shown on the admin Overview (`getRefreshErrors`).
+    this.refreshErrors = new Map();
     this.isInitialized = false;
     this.localeLoadingLocks = new Map();
     this.apiKeyVerifier = new ApiKeyVerifier();
@@ -232,7 +241,8 @@ class ConfigCache {
     // _subscribeToStorageChanges().
     this.storageChangeProvider = null;
     this.storageChangeUnsubscribe = null;
-    this.pendingStorageChanges = new Set();
+    // Cache key -> etag of the latest change event for it (null when the event had none).
+    this.pendingStorageChanges = new Map();
     this.storageChangeTimer = null;
     this.storageChangeDraining = false;
 
@@ -405,10 +415,39 @@ class ConfigCache {
   }
 
   /**
-   * Set a cache entry with automatic refresh timer
+   * The entries whose last reload failed, so they still serve older data
+   * (for example a hand-edited groups.json that no longer resolves).
+   *
+   * @returns {Array<{key: string, message: string, at: string}>}
    */
-  setCacheEntry(key, data) {
-    this._storeEntry(key, this._resolveEntry(key, data));
+  getRefreshErrors() {
+    return [...this.refreshErrors].map(([key, value]) => ({ key, ...value }));
+  }
+
+  /**
+   * Record that a refresh of a cached entry failed and the old copy is still
+   * served. Entries never cached are not recorded: there is no stale copy.
+   *
+   * @param {string} key - Cache key
+   * @param {string} message - What went wrong
+   */
+  _recordRefreshError(key, message) {
+    if (!this.cache.has(key)) return;
+    this.refreshErrors.set(key, { message, at: new Date().toISOString() });
+  }
+
+  /**
+   * Set a cache entry with automatic refresh timer.
+   *
+   * @param {string} key - Cache key
+   * @param {*} data - Data as loaded or written
+   * @param {Object} [options]
+   * @param {string|null} [options.storageEtag] - The storage etag of `data` when
+   *   the caller has just written it. The change event of that write then finds
+   *   the cache current and skips the reload of what this process stored itself.
+   */
+  setCacheEntry(key, data, { storageEtag = null } = {}) {
+    this._storeEntry(key, { ...this._resolveEntry(key, data), storageEtag });
   }
 
   /**
@@ -425,6 +464,11 @@ class ConfigCache {
    * @private
    */
   _resolveEntry(key, data) {
+    // User-written data (users.json, OAuth clients, prompts, …) is cached
+    // verbatim; env placeholders are resolved only in admin-authored config.
+    // See resolvesEnvVars().
+    if (!resolvesEnvVars(key)) return { data, etag: this.generateETag(data) };
+
     // Resolve environment variables in the data, opting specific fields out
     // when they contain user-data templates instead of env var references.
     const resolvedData = resolveEnvVarsInObject(data, {
@@ -444,10 +488,11 @@ class ConfigCache {
    * @param {{data: *, etag: string}} entry - From {@link ConfigCache#_resolveEntry}
    * @private
    */
-  _storeEntry(key, { data, etag }) {
+  _storeEntry(key, { data, etag, storageEtag = null }) {
     this.cache.set(key, {
       data,
       etag,
+      storageEtag,
       timestamp: Date.now()
     });
 
@@ -531,6 +576,13 @@ class ConfigCache {
   async _reloadEntry(key) {
     const reloadStart = Date.now();
     let reloadError = null;
+    // Numbered before the read (below); null for the entries that are not
+    // reloaded through a loader.
+    let ticket = null;
+    // A failure of a reload that a later-started, successful one has
+    // overtaken is not recorded: that one cleared the entry's error, and the
+    // cached data is the newer one.
+    const isCurrent = () => ticket === null || !this.reloads.isObsolete(key, ticket);
     try {
       if (key.startsWith('locales/')) {
         const lang = key.split('/')[1].replace('.json', '');
@@ -548,7 +600,7 @@ class ConfigCache {
       const loader = loaderFor(key);
       // Reloads of one entry overlap, and each reads the disk at its own moment: numbered
       // before the read, so one that finishes late cannot store over a newer reload.
-      const ticket = this.reloads.begin(key);
+      ticket = this.reloads.begin(key);
       let data;
       try {
         data = await loader.load({ verbose: false });
@@ -559,13 +611,19 @@ class ConfigCache {
           key,
           error: err.message
         });
+        if (!isCurrent()) return;
+        this._recordRefreshError(key, err?.message || String(err));
         this._armRefreshTimer(key);
         return;
       }
 
       if (data === null) {
-        // Unreadable right now — a half-written save, a transient EACCES. The
-        // cached copy stays, and so must the chain that will try again.
+        // Unreadable right now — a half-written save, a transient EACCES, or a
+        // hand edit that is not valid JSON. The cached copy stays, and so must
+        // the chain that will try again; the failure is recorded until a
+        // later reload succeeds.
+        if (!isCurrent()) return;
+        this._recordRefreshError(key, `${key} could not be read; the last good copy stays in use.`);
         this._armRefreshTimer(key);
         return;
       }
@@ -576,6 +634,7 @@ class ConfigCache {
       }
 
       const entry = this._resolveEntry(key, data);
+      this.refreshErrors.delete(key);
       if (this.cache.get(key)?.etag === entry.etag) {
         // Unchanged: nothing to store, and nothing downstream to invalidate —
         // but the chain continues, see _armRefreshTimer().
@@ -598,7 +657,12 @@ class ConfigCache {
         error
       });
       // Keep the old data in cache on refresh failure, and keep retrying it.
-      if (this.cache.has(key)) this._armRefreshTimer(key);
+      // A groups.json that no longer resolves lands here: the old groups stay
+      // in force, so the failure is recorded where an admin can see it.
+      if (this.cache.has(key) && isCurrent()) {
+        this._recordRefreshError(key, error?.message || String(error));
+        this._armRefreshTimer(key);
+      }
     } finally {
       // Telemetry: emit reload counter + duration. Lazy-imported because
       // configCache.js is itself imported very early in the boot sequence.
@@ -693,7 +757,7 @@ class ConfigCache {
     // config file outside `criticalConfigs`, has nothing to invalidate here,
     // and reloading it would put an entry in the cache that boot never chose.
     if (!key || !this.cache.has(key)) return;
-    this.pendingStorageChanges.add(key);
+    this.pendingStorageChanges.set(key, event.etag ?? null);
     this._scheduleStorageChangeDrain();
   }
 
@@ -726,7 +790,11 @@ class ConfigCache {
       return;
     }
 
-    const keys = [...this.pendingStorageChanges];
+    // The writer stored what it wrote (setCacheEntry with its storage etag): reloading
+    // that is a full read and parse of what this process already holds.
+    const keys = [...this.pendingStorageChanges]
+      .filter(([key, etag]) => !etag || this.cache.get(key)?.storageEtag !== etag)
+      .map(([key]) => key);
     this.pendingStorageChanges.clear();
     if (keys.length === 0) return;
 
@@ -838,6 +906,45 @@ class ConfigCache {
     }
     const hiddenIds = enabled.filter(app => !isAvailable(app)).map(app => app.id);
     return { data: available, etag: etagForIds(all.etag, hiddenIds, 'f') };
+  }
+
+  /**
+   * The app a request may run, by id (case-insensitive), or null.
+   *
+   * Published: today's rule, the app as {@link ConfigCache#getApps} lists it.
+   * Not published (`enabled === false`): only for a principal with
+   * `isContentAdmin === true`, and only if the app's required features and
+   * integrations are on, so that a content admin can try an app before
+   * publishing it. The anonymous principal, API keys, OAuth clients and agents
+   * never have that flag (`enhanceUserWithPermissions`).
+   *
+   * Group permission is not checked here; every caller keeps its own check.
+   * The decision reads `user.isContentAdmin` and `app.enabled` and nothing of
+   * the request. Only the interactive chat and the routes its page calls use
+   * this method: scheduled tasks, workflows, the
+   * inference API, MCP and A2A look apps up in `getApps()`, where an
+   * unpublished app does not exist. No list contains one either.
+   *
+   * @param {string} appId
+   * @param {Object} [user] - The request principal (`req.user`)
+   * @returns {Object|null}
+   */
+  getAppForRequest(appId, user) {
+    // `getApps()` holds published apps only; `enabled` is read again so that
+    // the rule below does not depend on it.
+    const published = findByIdCaseInsensitive(this.getApps()?.data, appId);
+    if (published && published.enabled !== false) return published;
+    if (!isContentAdmin(user)) return null;
+
+    const app = findByIdCaseInsensitive(
+      (this.getApps(true)?.data || []).filter(candidate => candidate?.enabled === false),
+      appId
+    );
+    if (!app) return null;
+    const available =
+      areAppFeaturesEnabled(app, this.getFeatures()) &&
+      areAppIntegrationsEnabled(app, this.getIntegrationContext());
+    return available ? app : null;
   }
 
   /**
@@ -1314,6 +1421,9 @@ class ConfigCache {
 
     this.refreshTimers.clear();
     this.cache.clear();
+    // The diagnostics name entries that are gone now; the Overview must not
+    // report a failed refresh for an entry the cache no longer holds.
+    this.refreshErrors.clear();
 
     // Queued invalidations name entries that no longer exist. The subscription
     // itself stays: the provider is still up, and `initialize()` re-attaching
@@ -1482,8 +1592,8 @@ class ConfigCache {
 
     const { data: userSkills } = await this.getSkillsForUser(user, platformConfig);
 
-    // Filter to only skills assigned to this app
-    return userSkills.filter(skill => app.skills.includes(skill.name));
+    // Filter to only skills assigned to this app (`"*"` assigns every skill)
+    return userSkills.filter(skill => isSkillAssigned(app.skills, skill.name));
   }
 
   /**

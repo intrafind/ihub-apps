@@ -51,11 +51,10 @@ import {
 
 const INSTALLED = [
   {
-    id: 'qwant',
-    definition: 'com.intrafind/qwant-search',
+    id: 'acme',
+    definition: 'org.acme/search',
     type: 'web-search',
-    builtIn: true,
-    label: 'Qwant'
+    label: 'Acme Search'
   },
   {
     id: 'brave',
@@ -110,7 +109,7 @@ describe('IntegrationsConfigSection', () => {
     expect(screen.getByText('Enable iAssistant')).toBeInTheDocument();
 
     const generic = screen.getByTestId('app-integrations');
-    expect(within(generic).queryByText('Qwant')).not.toBeInTheDocument();
+    expect(within(generic).queryByText('Acme Search')).not.toBeInTheDocument();
     expect(within(generic).queryByText('Brave Search')).not.toBeInTheDocument();
     expect(within(generic).queryByText('iassistant')).not.toBeInTheDocument();
     expect(within(generic).queryByText('office365')).not.toBeInTheDocument();
@@ -150,11 +149,11 @@ describe('IntegrationsConfigSection', () => {
       within(select)
         .getAllByRole('option')
         .map(option => option.textContent)
-    ).toEqual(['Auto', 'Qwant (qwant)']);
+    ).toEqual(['Auto', 'Acme Search (acme)']);
     expect(select).toHaveValue('auto');
     expect(screen.queryByTestId('websearch-no-engine')).not.toBeInTheDocument();
-    fireEvent.change(select, { target: { value: 'qwant' } });
-    expect(onChange.mock.calls.at(-1)[0].websearch).toEqual({ enabled: true, provider: 'qwant' });
+    fireEvent.change(select, { target: { value: 'acme' } });
+    expect(onChange.mock.calls.at(-1)[0].websearch).toEqual({ enabled: true, provider: 'acme' });
   });
 
   it('warns about an engine the app names that is not installed, or is disabled', async () => {
@@ -544,7 +543,7 @@ describe('IntegrationsConfigSection', () => {
       integrations: {
         'com.intrafind/office365': {},
         'type:storage': {},
-        'com.intrafind/qwant-search': {},
+        'org.acme/search': {},
         'type:web-search': {},
         'gone-integration': {}
       }
@@ -553,7 +552,7 @@ describe('IntegrationsConfigSection', () => {
     for (const key of [
       'com.intrafind/office365',
       'type:storage',
-      'com.intrafind/qwant-search',
+      'org.acme/search',
       'type:web-search'
     ]) {
       expect(screen.queryByTestId(`stale-integration-${key}`)).not.toBeInTheDocument();
@@ -580,6 +579,92 @@ describe('IntegrationsConfigSection', () => {
     const row = await screen.findByTestId('definition-binding-mcp/github');
     expect(await within(row).findByText('List issues')).toBeInTheDocument();
     expect(within(row).getByText('Create PR')).toBeInTheDocument();
+  });
+});
+
+describe('IntegrationsConfigSection: all integrations', () => {
+  it('binds every integration with "*" from the switch, and off removes it', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    const onChange = renderSection({ id: 'a' });
+    const all = await screen.findByTestId('app-integrations-all');
+    // iFinder, two directories, draw.io and the open data portal; not the
+    // engines, the storage provider or iAssistant.
+    expect(within(all).getByText(/\(5 now\)/)).toBeInTheDocument();
+    fireEvent.click(within(all).getByRole('switch', { name: 'Use all integrations' }));
+    expect(onChange.mock.calls.at(-1)[0].integrations).toEqual({ '*': {} });
+  });
+
+  it('marks the covered rows and panels, and excludes one into "exclude"', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    const onChange = renderSection({
+      id: 'a',
+      integrations: { '*': { exclude: ['type:people-directory'] }, 'open-data-portal': {} }
+    });
+    const drawio = await screen.findByTestId('all-integrations-coverage-drawio');
+    expect(within(drawio).getByText(/Included through "All integrations"/)).toBeInTheDocument();
+    // Bound by itself: no coverage line.
+    expect(screen.queryByTestId('all-integrations-coverage-open-data-portal')).toBeNull();
+    // The people directories card says they are left out.
+    const directories = screen.getByTestId('all-integrations-coverage-type:people-directory');
+    expect(within(directories).getByRole('checkbox')).toBeChecked();
+    // iFinder's panel says it is included.
+    expect(screen.getByTestId('all-integrations-coverage-ifinder')).toBeInTheDocument();
+    // No "not installed" warning for "*".
+    expect(screen.queryByTestId('stale-integration-*')).toBeNull();
+
+    fireEvent.click(within(drawio).getByRole('checkbox'));
+    expect(onChange.mock.calls.at(-1)[0].integrations).toEqual({
+      '*': { exclude: ['type:people-directory', 'drawio'] },
+      'open-data-portal': {}
+    });
+  });
+
+  it('counts only what "All integrations" covers after its exclusions', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    renderSection({ id: 'a', integrations: { '*': { exclude: ['type:people-directory'] } } });
+    const all = await screen.findByTestId('app-integrations-all');
+    expect(within(all).getByText(/\(3 now\)/)).toBeInTheDocument();
+  });
+
+  it('says nothing about "All integrations" on rows a type binding decides', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    renderSection({ id: 'a', integrations: { '*': {}, 'type:people-directory': {} } });
+    const card = await screen.findByTestId('app-integrations-people-directories');
+    expect(within(card).getByText('Corporate directory')).toBeInTheDocument();
+    expect(screen.queryByTestId('all-integrations-coverage-corp')).toBeNull();
+    expect(screen.queryByTestId('all-integrations-coverage-type:people-directory')).toBeNull();
+    // draw.io is still decided by "*".
+    expect(screen.getByTestId('all-integrations-coverage-drawio')).toBeInTheDocument();
+  });
+
+  it('lists an excluded directory under the switch while the directories card is collapsed', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    const onChange = renderSection({ id: 'a', integrations: { '*': { exclude: ['corp'] } } });
+    const all = await screen.findByTestId('app-integrations-all');
+    const corp = within(all).getByTestId('all-integrations-coverage-corp');
+    expect(within(corp).getByRole('checkbox')).toBeChecked();
+    fireEvent.click(within(corp).getByRole('checkbox'));
+    expect(onChange.mock.calls.at(-1)[0].integrations).toEqual({ '*': {} });
+  });
+
+  it('shows an iFinder exclusion by definition id on its panel, and names the key in the list', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    renderSection({ id: 'a', integrations: { '*': { exclude: ['com.intrafind/ifinder'] } } });
+    const panel = await screen.findByTestId('all-integrations-coverage-ifinder');
+    const panelBox = within(panel).getByRole('checkbox');
+    expect(panelBox).toBeChecked();
+    expect(panelBox).toBeDisabled();
+    const all = screen.getByTestId('app-integrations-all');
+    const listed = within(all).getByTestId('all-integrations-coverage-com.intrafind/ifinder');
+    expect(within(listed).getByRole('checkbox', { name: /com\.intrafind\/ifinder/ })).toBeChecked();
+  });
+
+  it('removes "exclude" once nothing is left out', async () => {
+    mockFetchInstalled.mockResolvedValue({ items: INSTALLED });
+    const onChange = renderSection({ id: 'a', integrations: { '*': { exclude: ['drawio'] } } });
+    const drawio = await screen.findByTestId('all-integrations-coverage-drawio');
+    fireEvent.click(within(drawio).getByRole('checkbox'));
+    expect(onChange.mock.calls.at(-1)[0].integrations).toEqual({ '*': {} });
   });
 });
 
@@ -740,24 +825,24 @@ describe('mergeInstallationDetails', () => {
 });
 
 describe('webSearchEngines', () => {
-  it('lists the engines in Auto’s order: Brave, Staan, Qwant, then the others by id', () => {
+  it('lists the engines in Auto’s order: Brave, Staan, then the others by id', () => {
     const engines = webSearchEnginesOf([
       { id: 'zeta', type: 'web-search' },
-      { id: 'qwant', type: 'web-search' },
+      { id: 'searxng', type: 'web-search' },
       { id: 'jira' },
       { id: 'acme', type: 'web-search' },
       { id: 'staan', type: 'web-search' },
       { id: 'brave', type: 'web-search' }
     ]);
-    expect(engines.map(engine => engine.id)).toEqual(['brave', 'staan', 'qwant', 'acme', 'zeta']);
+    expect(engines.map(engine => engine.id)).toEqual(['brave', 'staan', 'searxng', 'acme', 'zeta']);
     expect(webSearchEnginesOf(null)).toEqual([]);
   });
 
   it('tells what the engine an app names means', () => {
-    const engines = [{ id: 'qwant' }, { id: 'brave', enabled: false }];
+    const engines = [{ id: 'acme' }, { id: 'brave', enabled: false }];
     expect(webSearchEngineStatus(undefined, engines)).toBe('auto');
     expect(webSearchEngineStatus('auto', engines)).toBe('auto');
-    expect(webSearchEngineStatus('qwant', engines)).toBe('ok');
+    expect(webSearchEngineStatus('acme', engines)).toBe('ok');
     expect(webSearchEngineStatus('brave', engines)).toBe('disabled');
     expect(webSearchEngineStatus('staan', engines)).toBe('missing');
     expect(webSearchEngineStatus('staan', null)).toBe('unknown');

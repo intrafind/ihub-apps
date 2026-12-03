@@ -9,7 +9,6 @@ import { marked } from 'marked';
 import Icon from '../../../shared/components/Icon';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
-import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import ContentAccessSection from '../components/ContentAccessSection';
 import SystemSkillBadge from '../components/SystemSkillBadge';
 import {
@@ -21,6 +20,11 @@ import {
   updateSkill
 } from '../../../api/adminApi';
 import AdminLoadError from '../components/AdminLoadError';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { deleteConfirmText } from '../utils/confirmText';
 /**
  * AdminSkillEditPage - Detail / edit page for a single installed skill.
  *
@@ -35,6 +39,7 @@ import AdminLoadError from '../components/AdminLoadError';
  */
 function AdminSkillEditPage() {
   const { t } = useTranslation();
+  const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
   const { skillName } = useParams();
   const navigate = useNavigate();
 
@@ -54,7 +59,7 @@ function AdminSkillEditPage() {
   });
   const [initialOverrides, setInitialOverrides] = useState(null);
 
-  const { blocker, markSaved } = useUnsavedChanges(initialOverrides, overrides);
+  const { blocker, markSaved, isDirty } = useUnsavedChanges(initialOverrides, overrides);
 
   /** Active tab for organizing content sections. */
   const [activeTab, setActiveTab] = useState('overview'); // overview | files | config
@@ -122,10 +127,19 @@ function AdminSkillEditPage() {
       await loadSkill();
     } catch (err) {
       console.error('Error saving skill overrides:', err);
-      setError(err.message || 'Failed to save configuration');
+      setError(
+        err.message || t('admin.browserExtension.saveError', 'Failed to save configuration')
+      );
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Drops the unsaved overrides: the fields go back to what is saved. */
+  const handleDiscard = () => {
+    setOverrides(initialOverrides);
+    setError(null);
+    setSuccessMessage(null);
   };
 
   /**
@@ -135,25 +149,29 @@ function AdminSkillEditPage() {
     try {
       exportSkill(skillName);
     } catch (err) {
-      setError(`Failed to export skill: ${err.message}`);
+      setError(
+        t('admin.skills.exportError', 'Failed to export skill: {{error}}', { error: err.message })
+      );
     }
   };
 
   /**
-   * Deletes the skill after user confirmation, then navigates back to the list.
+   * Asks for a named confirmation, deletes the skill, then navigates back to
+   * the list. A failure stays in the dialog.
    */
-  const handleDelete = async () => {
-    if (!confirm(t('admin.skills.deleteConfirm', 'Are you sure you want to delete this skill?'))) {
-      return;
-    }
-
-    try {
-      await deleteSkill(skillName);
-      navigate('/admin/skills');
-    } catch (err) {
-      console.error('Error deleting skill:', err);
-      setError(err.message || 'Failed to delete skill');
-    }
+  const handleDelete = () => {
+    requestConfirm({
+      ...deleteConfirmText({
+        typeKey: 'skill',
+        typeFallback: 'skill',
+        name: skill?.displayName || skillName,
+        t
+      }),
+      action: async () => {
+        await deleteSkill(skillName);
+        navigate('/admin/skills');
+      }
+    });
   };
 
   // ---------------------------------------------------------------------------
@@ -229,8 +247,8 @@ function AdminSkillEditPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <AdminBreadcrumb
           crumbs={[
-            { label: 'Admin', href: '/admin' },
-            { label: 'Skills', href: '/admin/skills' },
+            { label: t('documentTitle.admin', 'Admin'), href: '/admin' },
+            { label: t('admin.nav.skills', 'Skills'), href: '/admin/skills' },
             { label: skill?.displayName ?? skill?.name ?? skillName }
           ]}
         />
@@ -304,7 +322,7 @@ function AdminSkillEditPage() {
             <p>
               {t(
                 'admin.skills.systemNotice',
-                'This is a system skill delivered with iHub. It is updated with iHub and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.'
+                'This is a system skill delivered with $t(product.nameShort). It is updated with $t(product.nameShort) and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.'
               )}
             </p>
             {Array.isArray(skill.providedTools) && skill.providedTools.length > 0 && (
@@ -654,7 +672,7 @@ function AdminSkillEditPage() {
                   <textarea
                     id="override-description"
                     rows={3}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-300 focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                    className="mt-1 block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-300 focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     placeholder={t(
                       'admin.skills.field.customDescriptionPlaceholder',
                       'Enter a custom description to override the default...'
@@ -664,48 +682,21 @@ function AdminSkillEditPage() {
                   />
                 </div>
               </div>
-
-              {/* Save / Cancel bar */}
-              <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-3">
-                <button
-                  onClick={() => navigate('/admin/skills')}
-                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                >
-                  {t('common.cancel', 'Cancel')}
-                </button>
-                <button
-                  onClick={handleSaveOverrides}
-                  disabled={saving}
-                  className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-xs text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
-                >
-                  {saving ? (
-                    <>
-                      <Icon name="refresh" className="animate-spin h-4 w-4 mr-2" />
-                      {t('common.saving', 'Saving...')}
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="check" className="h-4 w-4 mr-2" />
-                      {t('common.save', 'Save')}
-                    </>
-                  )}
-                </button>
-              </div>
             </div>
           </>
         )}
       </div>
 
-      <ConfirmDialog
-        isOpen={blocker.state === 'blocked'}
-        title="Unsaved Changes"
-        message="You have unsaved changes. Leave anyway?"
-        confirmLabel="Leave"
-        denyLabel="Stay"
-        danger={false}
-        onConfirm={() => blocker.proceed?.()}
-        onDeny={() => blocker.reset?.()}
+      {/* The overrides are the only editable data; the bar shows from any tab. */}
+      <AdminSaveBar
+        dirty={isDirty}
+        saving={saving}
+        onSave={() => void handleSaveOverrides()}
+        onDiscard={handleDiscard}
       />
+
+      <UnsavedChangesDialog blocker={blocker} />
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

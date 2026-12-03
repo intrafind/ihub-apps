@@ -7,10 +7,11 @@ import { useTranslation } from 'react-i18next';
 import { fetchInbox, writeInbox } from '../../../api/agentsAdminApi';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
-import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import AdminLoadError from '../components/AdminLoadError';
+import AdminSaveBar from '../components/AdminSaveBar';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 // Parse a checklist-style markdown body into structured items so the form
 // editor can manipulate them. Lines that don't match the checkbox shape are
 // preserved as a header/footer block so we don't corrupt user-authored
@@ -74,8 +75,17 @@ export default function AdminAgentInboxEditPage() {
   const [error, setError] = useState(null);
   const [view, setView] = useState('form'); // 'form' | 'raw'
   const [rawBody, setRawBody] = useState('');
+  // The raw text as stored. The Raw view saves it as typed, and the parsed form drops what
+  // it cannot read (other bullets, blank lines, notes between items), so the page compares
+  // this text too or such an edit would show no bar and could not be saved.
+  const [savedRawBody, setSavedRawBody] = useState('');
 
-  const { blocker, markSaved } = useUnsavedChanges(initialData, parsed);
+  // Raw text counts for the guard too: an edit of the layout alone parses to the same items.
+  const rawEdited = view === 'raw' && rawBody !== savedRawBody;
+  const { isDirty, blocker, markSaved } = useUnsavedChanges(
+    initialData && { parsed: initialData, raw: savedRawBody },
+    { parsed, raw: rawEdited ? rawBody : savedRawBody }
+  );
 
   const [newText, setNewText] = useState('');
   const [newPriority, setNewPriority] = useState('p2');
@@ -90,6 +100,7 @@ export default function AdminAgentInboxEditPage() {
         setParsed(parsedBody);
         setInitialData(parsedBody);
         setRawBody(body);
+        setSavedRawBody(body);
         setVersion(data.version || 0);
       } catch (err) {
         setError(getAdminApiErrorMessage(err));
@@ -156,6 +167,7 @@ export default function AdminAgentInboxEditPage() {
       setParsed(reparsed);
       setInitialData(reparsed);
       setRawBody(body);
+      setSavedRawBody(body);
       markSaved();
     } catch (err) {
       const code = err?.response?.data?.code;
@@ -172,8 +184,19 @@ export default function AdminAgentInboxEditPage() {
     }
   }
 
+  // Back to the last saved state, in both views.
+  function handleDiscard() {
+    // Without a loaded inbox (the load failed) the saved text is the only baseline.
+    setParsed(initialData ?? parseBody(savedRawBody));
+    // The stored text itself, not a re-serialization that would rewrite its layout.
+    setRawBody(savedRawBody);
+    setError(null);
+  }
+
   if (loading) {
-    return <div className="p-8 text-gray-600">{t('common.loading', 'Loading…')}</div>;
+    return (
+      <div className="p-8 text-gray-600 dark:text-gray-400">{t('common.loading', 'Loading…')}</div>
+    );
   }
 
   const openCount = parsed.items.filter(i => i.status === 'open').length;
@@ -184,9 +207,9 @@ export default function AdminAgentInboxEditPage() {
       <div className="max-w-3xl mx-auto py-8 px-4">
         <AdminBreadcrumb
           crumbs={[
-            { label: 'Admin', href: '/admin' },
-            { label: 'Agents', href: '/admin/agents' },
-            { label: 'Inboxes', href: '/admin/agents/inboxes' },
+            { label: t('documentTitle.admin', 'Admin'), href: '/admin' },
+            { label: t('admin.nav.agents', 'Agents'), href: '/admin/agents' },
+            { label: t('admin.breadcrumbs.inboxes', 'Inboxes'), href: '/admin/agents/inboxes' },
             { label: inboxId }
           ]}
         />
@@ -207,22 +230,15 @@ export default function AdminAgentInboxEditPage() {
           <div className="flex gap-2">
             <button
               onClick={() => setView(view === 'form' ? 'raw' : 'form')}
-              className="px-3 py-2 text-sm border bg-white rounded-sm hover:bg-gray-50"
+              className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-sm hover:bg-gray-50 dark:hover:bg-gray-600"
             >
               {view === 'form'
                 ? t('admin.common.viewRaw', 'Raw')
                 : t('admin.common.viewForm', 'Form')}
             </button>
             <button
-              onClick={handleSave}
-              disabled={saving}
-              className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-sm disabled:opacity-50"
-            >
-              {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
-            </button>
-            <button
               onClick={() => navigate('/admin/agents/inboxes')}
-              className="px-3 py-2 text-sm border bg-white rounded-sm hover:bg-gray-50"
+              className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-sm hover:bg-gray-50 dark:hover:bg-gray-600"
             >
               {t('common.back', 'Back')}
             </button>
@@ -240,7 +256,7 @@ export default function AdminAgentInboxEditPage() {
               )}
             </p>
             <textarea
-              className="w-full h-[480px] font-mono text-sm p-3 border rounded-sm dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
+              className="w-full h-[480px] font-mono text-sm p-3 border rounded-sm dark:bg-gray-800 dark:border-admin-control-border-dark dark:text-gray-100"
               value={rawBody}
               onChange={e => {
                 setRawBody(e.target.value);
@@ -260,7 +276,7 @@ export default function AdminAgentInboxEditPage() {
                   value={newPriority}
                   onChange={e => setNewPriority(e.target.value)}
                   aria-label={t('admin.agents.inbox.itemPriority', 'Item priority')}
-                  className="rounded-lg border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
+                  className="rounded-lg border-admin-control-border shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-admin-control-border-dark dark:text-gray-100"
                 >
                   <option value="">{t('admin.agents.inbox.noPriority', 'No priority')}</option>
                   <option value="p1">P1</option>
@@ -279,7 +295,7 @@ export default function AdminAgentInboxEditPage() {
                     'admin.agents.inbox.itemPlaceholder',
                     'Describe a task the agent should do'
                   )}
-                  className="flex-1 rounded-lg border-gray-300 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
+                  className="flex-1 rounded-lg border-admin-control-border shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm dark:bg-gray-700 dark:border-admin-control-border-dark dark:text-gray-100"
                 />
                 <button
                   onClick={addItem}
@@ -323,7 +339,7 @@ export default function AdminAgentInboxEditPage() {
                       <select
                         value={item.priority}
                         onChange={e => updateItem(idx, { priority: e.target.value })}
-                        className="rounded-sm border-gray-300 shadow-xs text-xs dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
+                        className="rounded-sm border-admin-control-border shadow-xs text-xs dark:bg-gray-700 dark:border-admin-control-border-dark dark:text-gray-100"
                       >
                         <option value="">—</option>
                         <option value="p1">P1</option>
@@ -334,7 +350,7 @@ export default function AdminAgentInboxEditPage() {
                         type="text"
                         value={item.text}
                         onChange={e => updateItem(idx, { text: e.target.value })}
-                        className={`flex-1 rounded border-gray-300 shadow-xs text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100 ${
+                        className={`flex-1 rounded border-admin-control-border shadow-xs text-sm dark:bg-gray-700 dark:border-admin-control-border-dark dark:text-gray-100 ${
                           item.status === 'done' ? 'line-through text-gray-500' : ''
                         }`}
                       />
@@ -377,16 +393,14 @@ export default function AdminAgentInboxEditPage() {
         )}
       </div>
 
-      <ConfirmDialog
-        isOpen={blocker.state === 'blocked'}
-        title="Unsaved Changes"
-        message="You have unsaved changes. Leave anyway?"
-        confirmLabel="Leave"
-        denyLabel="Stay"
-        danger={false}
-        onConfirm={() => blocker.proceed?.()}
-        onDeny={() => blocker.reset?.()}
+      <AdminSaveBar
+        dirty={isDirty}
+        saving={saving}
+        onSave={() => void handleSave()}
+        onDiscard={handleDiscard}
       />
+
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

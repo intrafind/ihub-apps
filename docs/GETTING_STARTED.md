@@ -51,7 +51,9 @@ On a fresh installation the browser opens the setup wizard:
    provider needs neither: just continue.
 4. **Finish** — choose **Add your models** to pick the models of the provider you connected. A fresh
    installation has no enabled chat model, so chatting starts once you have imported or enabled
-   one; the first chat model you enable becomes the default.
+   one; the first chat model you enable becomes the default. **Create your first app** opens
+   **Admin → Apps → New app**, where you describe an app, test it and publish it (see
+   [Build your first app](app-quickstart.md)).
 
 <p align="center">
   <img src="assets/screenshots/setup-wizard-welcome.png" alt="Setup wizard: welcome" width="45%">
@@ -59,11 +61,11 @@ On a fresh installation the browser opens the setup wizard:
   <img src="assets/screenshots/setup-wizard-provider.png" alt="Setup wizard: connect your first AI provider" width="45%">
 </p>
 
-You can add more providers and models at any time under **Admin → Providers** and
-**Admin → Models** (including **Import from URL** for whole endpoints; OpenRouter ships as a
-provider whose key you enter there). API keys can also come from
-environment variables such as `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
-`MISTRAL_API_KEY` — see [Models](models.md) and [Environment Variables](environment-variables.md).
+You can add more providers and models at any time under **Admin → Models**, on the tabs
+**Providers** and **Models**. [Set up models in the admin UI](models.md#set-up-models-in-the-admin-ui)
+walks through it, including a company gateway, Azure OpenAI and a local server. API keys can also
+come from environment variables such as `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY` or `MISTRAL_API_KEY` — see [Models](models.md) and [Environment Variables](environment-variables.md).
 
 ### Skipping or turning off the wizard
 
@@ -91,12 +93,12 @@ direct URL.
 
 ## What you get out of the box
 
-- **26 apps** — Chat, Web Chat, Email Composer, Meeting Briefing, Diagram Generator, Image
-  Generator, File Analyzer, NDA Risk Analyzer and more; some ship disabled and are switched on in
-  **Admin → Apps**.
+- **27 apps, 18 of them enabled** — Chat, Web Chat, Email Composer, Meeting Briefing, Diagram
+  Generator, Image Generator, File Analyzer, NDA Risk Analyzer and more; the others are switched on
+  in **Admin → Apps**.
 - **Providers** for OpenAI, Anthropic, Google, Mistral, OpenRouter, AWS Bedrock and local servers,
   with their API addresses filled in. No cloud model is preconfigured: **Admin → Models → Import
-  from provider** lists the models of a provider and adds the ones you pick. The disabled local
+  models** lists the models of a provider and adds the ones you pick. The disabled local
   models (vLLM chat, Voxtral transcription on vLLM, iAssistant) are ready to switch on.
 - **One marketplace registry**: the iHub Official Marketplace (90 apps, 98 skills, 19 models,
   6 workflows, 5 prompts).
@@ -109,6 +111,9 @@ direct URL.
 | **Anonymous visitors** (`anonymous` group) | The **Chat** app with the default model, the prompt library. No admin, no scheduled tasks. |
 | **Signed-in users** (`authenticated`, `users`) | All apps, models, prompts and skills; scheduled tasks |
 | **Administrators** (`admins`) | Everything, including the admin area |
+
+To limit an app or a model to some groups, see
+[Who can use apps, models and prompts](access-control.md).
 
 The shipped accounts are `admin` (group `admins`) and `user` (group `users`), both with the
 password `password123`, and the login page offers them as demo accounts. **Before you open iHub to
@@ -136,5 +141,6 @@ prompts and skills.
    put a [reverse proxy](production-reverse-proxy-guide.md) with HTTPS in front of it
 3. **Connect your knowledge** — [Projects](projects.md), [iFinder](iFinder-Integration.md),
    [Office 365](office365-integration.md), [Google Drive](google-drive-integration.md)
-4. **Create your own apps** — [App Configuration](apps.md), or install them from the
+4. **Create your own apps** — [Build your first app](app-quickstart.md) in the admin UI,
+   [App Configuration](apps.md) for every setting, or install apps from the
    [Marketplace](marketplace.md)

@@ -23,6 +23,7 @@ export default function AdminAgentsPage() {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
 
   const [q, setQ] = useFilterState('q', '');
@@ -37,8 +38,10 @@ export default function AdminAgentsPage() {
       setLoading(true);
       const data = await fetchAgentProfiles();
       setProfiles(data?.data?.items ?? []);
+      setLoadError(null);
     } catch (err) {
-      setError(err.message || String(err));
+      // Shown by the table with Retry, never as "No agent profiles yet".
+      setLoadError(getAdminApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -230,7 +233,7 @@ export default function AdminAgentsPage() {
                 onClick={() => navigate('/admin/agents/approvals')}
                 className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700"
               >
-                {t('admin.agents.approvals', 'Pending Approvals')}
+                {t('admin.agents.pendingApprovals', 'Pending Approvals')}
               </button>
               <button
                 onClick={() => navigate('/admin/agents/new')}
@@ -269,6 +272,8 @@ export default function AdminAgentsPage() {
             getRowId={p => p.id}
             actions={actions}
             loading={loading}
+            error={loadError}
+            onRetry={load}
             empty={{
               icon: 'cpu-chip',
               title: t('admin.agents.empty', 'No agent profiles yet'),

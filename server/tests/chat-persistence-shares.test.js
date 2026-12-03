@@ -645,6 +645,51 @@ describe('what a viewer sees', () => {
     }
   });
 
+  it('groups a message the answer read with its answer by a key of its own, never the run id', async () => {
+    chatCounter += 1;
+    const chatId = `chat-${chatCounter}`;
+    const repository = getChatRepository();
+    await repository.ensureChat({ chatId, ownerId: ADA.id, appId: 'chat', title: 'Steered' });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Write it',
+      runId: 'run-secret-a'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Use 2025',
+      runId: 'run-secret-a',
+      steer: true,
+      steerId: 's1',
+      appliedAtStep: 1,
+      activityKind: 'user_message'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'Done',
+      runId: 'run-secret-a'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'user',
+      content: 'Thanks',
+      runId: 'run-secret-b'
+    });
+    await repository.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'Sure',
+      runId: 'run-secret-b'
+    });
+    const share = (await createShare(ADA, chatId, { mode: 'users', recipients: [GRACE.id] })).body;
+    const res = await drive(openHandlers, { params: { shareId: share.id }, user: GRACE });
+    assert.equal(res.statusCode, 200);
+    assert.equal(JSON.stringify(res.body).includes('run-secret'), false);
+    const keys = res.body.messages.map(message => message.runKey);
+    assert.equal(typeof keys[0], 'string');
+    assert.deepEqual(keys, [keys[0], keys[0], keys[0], keys[3], keys[3]]);
+    assert.notEqual(keys[0], keys[3]);
+    for (const message of res.body.messages) assert.equal('runId' in message, false);
+  });
+
   it('carries only the public sources behind an answer, never what the owner found with their own permissions', async () => {
     const chatId = await seedChat(ADA, { turns: 1 });
     const web = {
@@ -941,6 +986,46 @@ describe('artifacts as one ZIP', () => {
     });
   });
 
+  it('inlines the library kit into an HTML file, and leaves other files alone (#3822)', async () => {
+    const chatId = await seedChat(ADA, { turns: 0 });
+    const marker = '<script data-ihub-lib="d3"></script>';
+    await seedFile(
+      chatId,
+      'chart.html',
+      `<html><head>${marker}</head><body></body></html>`,
+      'text/plain'
+    );
+    await seedFile(chatId, 'notes.md', marker, 'text/markdown');
+    const res = await driveZip(chatZipHandlers, { params: { chatId }, user: ADA });
+    assert.equal(res.statusCode, 200);
+    assert.match(res.files['chart.html'], /<script data-ihub-lib-inlined="d3@7\.9\.0">/);
+    assert.match(res.files['chart.html'], /d3js\.org v7\.9\.0/);
+    assert.equal(res.files['chart.html'].includes(marker), false);
+    assert.equal(res.files['notes.md'], marker);
+  });
+
+  it('counts the inlined libraries against the archive size limit', async () => {
+    const chatId = await seedChat(ADA, { turns: 0 });
+    await seedFile(
+      chatId,
+      'small.html',
+      '<script data-ihub-lib="chart.js"></script>',
+      'text/plain'
+    );
+    const previous = platform.artifacts;
+    platform.artifacts = { ...previous, maxZipBytes: 128 * 1024 };
+    configCache.setCacheEntry('config/platform.json', platform);
+    try {
+      const res = await driveZip(chatZipHandlers, { params: { chatId }, user: ADA });
+      assert.equal(res.statusCode, 413);
+      assert.equal(res.body.code, 'PAYLOAD_TOO_LARGE');
+      assert.equal(res.body.details?.reason, 'too-large');
+    } finally {
+      platform.artifacts = previous;
+      configCache.setCacheEntry('config/platform.json', platform);
+    }
+  });
+
   it('names the archive after a title cut inside an emoji without failing', async () => {
     chatCounter += 1;
     const chatId = `chat-${chatCounter}`;
@@ -1093,8 +1178,8 @@ describe('limits and revocation close a link the same way', () => {
       200
     );
     const owner = await drive(revokeHandlers, { params: { shareId: share.id }, user: ADA });
-    assert.equal(owner.statusCode, 200);
-    assert.equal(owner.body.state, 'revoked');
+    assert.equal(owner.statusCode, 204);
+    assert.equal(owner.body, null);
     assert.equal(
       (await drive(openHandlers, { params: { shareId: share.id }, user: ANONYMOUS })).statusCode,
       404
@@ -1102,9 +1187,9 @@ describe('limits and revocation close a link the same way', () => {
     // Idempotent, and an admin may do it too.
     const second = (await createShare(ADA, chatId, { mode: 'public' })).body;
     const admin = await drive(revokeHandlers, { params: { shareId: second.id }, user: ROOT });
-    assert.equal(admin.statusCode, 200);
+    assert.equal(admin.statusCode, 204);
     const again = await drive(revokeHandlers, { params: { shareId: second.id }, user: ADA });
-    assert.equal(again.statusCode, 200);
+    assert.equal(again.statusCode, 204);
   });
 });
 
@@ -1423,6 +1508,63 @@ describe('the embed page', () => {
     assert.equal(res.body.includes('<h1>hello</h1>'), false, 'markup is escaped into srcdoc');
     assert.match(res.body, /&lt;h1&gt;hello&lt;\/h1&gt;/);
     assert.equal(res.headers['cache-control'], 'private, no-store');
+  });
+
+  it('inlines the library kit into the framed markup, and only while the kit is on (#3822)', async () => {
+    const chatId = await seedChat(ADA);
+    const page = await seedHtmlArtifact(
+      chatId,
+      '<!DOCTYPE html><html><head><script data-ihub-lib="chart.js"></script></head><body><canvas></canvas><script>new Chart()</script></body></html>'
+    );
+    const created = await shareArtifact(ADA, chatId, page.id, { mode: 'public', embeddable: true });
+    assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+    // Offline: no CDN host at all.
+    const previousArtifacts = platform.artifacts;
+    platform.artifacts = { ...previousArtifacts, scriptHosts: [] };
+    configCache.setCacheEntry('config/platform.json', platform);
+    try {
+      const res = await drive(embedHandlers, { params: { shareId: created.body.id } });
+      assert.equal(res.statusCode, 200);
+      // Escaped into srcdoc: the inlined library, never the marker, and no new script origin.
+      assert.match(res.body, /data-ihub-lib-inlined=&quot;chart\.js@4\.5\.1&quot;/);
+      assert.equal(res.body.includes('data-ihub-lib=&quot;chart.js&quot;'), false);
+      assert.match(res.body, /Chart\.js v4\.5\.1/);
+      assert.equal(/script-src[^;]*'self'/.test(res.headers['content-security-policy']), false);
+      // The frame's own policy (in the srcdoc) names no script host while none is allowed.
+      const srcdoc = /srcdoc="([^"]*)"/
+        .exec(res.body)[1]
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&');
+      const frameScriptSrc = /script-src [^;]*;/.exec(srcdoc)[0];
+      assert.equal(frameScriptSrc, "script-src 'unsafe-inline' 'unsafe-eval';");
+
+      // A download carries the library; the inline bytes are the stored ones, marker and all.
+      const bytes = { shareId: created.body.id, artifactId: page.id };
+      const inline = await drive(artifactHandlers, { params: bytes });
+      assert.equal(inline.statusCode, 200);
+      assert.match(Buffer.from(inline.body).toString(), /data-ihub-lib="chart\.js"/);
+      const saved = await drive(artifactHandlers, { params: bytes, query: { download: '1' } });
+      assert.equal(saved.statusCode, 200);
+      const savedText = Buffer.from(saved.body).toString();
+      assert.match(savedText, /data-ihub-lib-inlined="chart\.js@4\.5\.1"/);
+      assert.equal(savedText.includes('data-ihub-lib="'), false);
+      assert.equal(saved.headers['content-length'], String(saved.body.length));
+      assert.equal(saved.headers['cache-control'], 'private, no-store');
+      assert.match(inline.headers['cache-control'], /immutable/);
+
+      platform.artifacts = { ...platform.artifacts, libraryKit: { enabled: false } };
+      configCache.setCacheEntry('config/platform.json', platform);
+      const off = await drive(embedHandlers, { params: { shareId: created.body.id } });
+      assert.equal(off.body.includes('data-ihub-lib-inlined'), false);
+      assert.match(off.body, /data-ihub-lib=&quot;chart\.js&quot;/);
+    } finally {
+      // Restored even when an assertion above fails, so no later test runs offline.
+      platform.artifacts = previousArtifacts;
+      configCache.setCacheEntry('config/platform.json', platform);
+    }
   });
 
   it('answers 404 for everything that is not an active, public, embeddable artifact share', async () => {

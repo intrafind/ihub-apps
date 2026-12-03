@@ -15,7 +15,10 @@ import {
   LABEL_CLASS,
   MONO_INPUT_CLASS
 } from '../../formStyles';
-import useInstallationEditor from './useInstallationEditor';
+import useInstallationEditor, {
+  useInstallationEditorDirty,
+  useInstallationEditorSave
+} from './useInstallationEditor';
 import {
   AccessSection,
   ActionsSection,
@@ -99,6 +102,11 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
       : []
     ).join('\n')
   );
+  const editedValues = useMemo(
+    () => ({ values, allowedProfilesText }),
+    [values, allowedProfilesText]
+  );
+  useInstallationEditorDirty(editor, editedValues);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [oidcProviders, setOidcProviders] = useState([]);
   const [oauthIssuer, setOauthIssuer] = useState('');
@@ -144,14 +152,15 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
     allowedSearchProfiles: parseProfileList(allowedProfilesText)
   });
 
+  const save = async () => {
+    const problem = validateIFinderValues(values, { issuer });
+    if (problem) return editor.reject(problem.key, t(problem.messageKey, problem.messageDefault));
+    return editor.save(valuesToSend());
+  };
+  useInstallationEditorSave(editor, save);
   const submit = event => {
     event.preventDefault();
-    const problem = validateIFinderValues(values, { issuer });
-    if (problem) {
-      editor.reject(problem.key, t(problem.messageKey, problem.messageDefault));
-      return;
-    }
-    void editor.save(valuesToSend());
+    void save();
   };
 
   const numberValue = (key, fallback) => event => {
@@ -339,7 +348,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               <p className="text-sm text-indigo-700 dark:text-indigo-300 mt-1">
                 {t(
                   `${K}.info.description`,
-                  'Every call runs as the signed-in user: iHub signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection.'
+                  'Every call runs as the signed-in user: $t(product.nameShort) signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection.'
                 )}
               </p>
             </div>
@@ -391,7 +400,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               {AUTH_MODES.map(mode => (
                 <option key={mode} value={mode}>
                   {mode === 'ihubSigned'
-                    ? t(`${K}.authMode.ihubSigned`, 'iHub signs the token')
+                    ? t(`${K}.authMode.ihubSigned`, '$t(product.nameShort) signs the token')
                     : t(`${K}.authMode.oidcTokenExchange`, 'Shared OIDC provider (token exchange)')}
                 </option>
               ))}
@@ -400,11 +409,11 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               {isExchangeMode
                 ? t(
                     `${K}.authMode.oidcTokenExchangeHelp`,
-                    'iHub and iFinder share one OIDC provider. iHub keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to iHub through that provider; background runs use the stored refresh token.'
+                    '$t(product.nameShort) and iFinder share one OIDC provider. $t(product.nameShort) keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to $t(product.nameShort) through that provider; background runs use the stored refresh token.'
                   )
                 : t(
                     `${K}.authMode.ihubSignedHelp`,
-                    'iHub signs the iFinder token itself, with a private key or the iHub OIDC key pair. iFinder trusts iHub as the issuer.'
+                    '$t(product.nameShort) signs the iFinder token itself, with a private key or the $t(product.nameShort) OIDC key pair. iFinder trusts $t(product.nameShort) as the issuer.'
                   )}
             </p>
           </div>
@@ -432,13 +441,13 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
                     htmlFor="ifinder-use-oidc-key-pair"
                     className="text-sm text-gray-900 dark:text-gray-100"
                   >
-                    {t(`${K}.useOidcKeyPair`, 'Sign with the iHub OIDC key pair')}
+                    {t(`${K}.useOidcKeyPair`, 'Sign with the $t(product.nameShort) OIDC key pair')}
                   </label>
                 </div>
                 <p id="ifinder-use-oidc-key-pair-help" className={`${HELP_CLASS} ml-6`}>
                   {t(
                     `${K}.useOidcKeyPairHelp`,
-                    'Tokens are signed with the RSA key of the iHub OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust iHub as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.'
+                    'Tokens are signed with the RSA key of the $t(product.nameShort) OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust $t(product.nameShort) as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.'
                   )}
                 </p>
                 <FieldError message={errors.useOidcKeyPair} />

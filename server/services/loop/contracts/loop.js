@@ -42,11 +42,20 @@ export const budgetPoliciesSchema = z.object({
   maxWallClockMs: z.number().int().positive().optional()
 });
 
+/** Which calls of one model step may run side by side (`policies.tools.parallelMode`). */
+export const PARALLEL_MODES = Object.freeze(['targets', 'readOnly']);
+
 export const toolPoliciesSchema = z.object({
   maxRateLimitFailures: z.number().int().positive().prefault(2),
   maxConsecutiveFailures: z.number().int().positive().prefault(3),
   /** Run independent tool calls of one assistant turn concurrently. */
   parallel: z.boolean().prefault(true),
+  /**
+   * Which calls may share a batch (`segmentPlanner`): `targets` (read-only
+   * calls, and calls whose arguments do not overlap) or `readOnly` (only calls
+   * of tools that are trusted reads; one other call makes the round serial).
+   */
+  parallelMode: z.enum(PARALLEL_MODES).prefault('targets'),
   maxParallel: z.number().int().positive().prefault(4),
   /** Apply schema defaults to omitted arguments. */
   applyDefaults: z.boolean().prefault(true),
@@ -63,6 +72,41 @@ export const contextPoliciesSchema = z.object({
   compactKeepRecent: z.number().int().nonnegative().prefault(6),
   maxReactiveAttempts: z.number().int().nonnegative().prefault(2),
   reactiveKeepRecent: z.number().int().nonnegative().prefault(4),
+  /**
+   * What the proactive compaction does with old tool results (#3819).
+   * `elide` collapses them to short previews (the data is lost); `digest`
+   * condenses whole tool batches into a findings digest an LLM extracts and
+   * the loop checks, and keeps the originals readable by ref
+   * (`recall_tool_result`). See `services/loop/findingsDigest.js`.
+   */
+  strategy: z.enum(['elide', 'digest']).prefault('elide'),
+  /** `digest`: compact down to this share of `compactThresholdTokens` (hysteresis). */
+  compactTargetShare: z.number().min(0.1).max(0.95).prefault(0.6),
+  /** `digest`: newest tool batches kept verbatim (the newest is never condensed). */
+  digestKeepRecentBatches: z.number().int().positive().prefault(2),
+  /**
+   * `digest`: digests written with the summary model per run; later ones keep
+   * the calls and their sources only (`lossy`, `compaction_limit`).
+   */
+  maxCompactionsPerRun: z.number().int().positive().prefault(12),
+  /** `digest`: timeout of one summary call (one chunk). */
+  summaryTimeoutMs: z.number().int().positive().prefault(90_000),
+  /** `digest`: output tokens of one summary call. */
+  summaryMaxTokens: z.number().int().positive().prefault(4096),
+  /**
+   * `digest`: characters of one digest as the model reads it; at least 2,000
+   * (`MIN_DIGEST_CHARS`), which its fixed text and a list of its calls need.
+   */
+  maxDigestChars: z.number().int().min(2000).prefault(24_000),
+  /**
+   * `digest`: share of what the model takes as input (its window less the
+   * output cap) that all digests of a run may take together. A new digest
+   * gets what is left; once it is used up, digests keep calls and sources
+   * only and the run wraps up (#3819).
+   */
+  maxNotesShare: z.number().min(0.05).max(0.8).prefault(0.4),
+  /** `digest`: how often a run may read a condensed result again. */
+  maxRecallsPerRun: z.number().int().nonnegative().prefault(20),
   /** Bytes above which tool results are spilled to disk and previewed in the transcript. */
   spillThresholdBytes: z
     .number()
@@ -104,7 +148,18 @@ export const llmCallOptionsSchema = z
     toolChoice: z.any().optional(),
     thinkingEnabled: z.boolean().optional(),
     thinkingLevel: z
-      .enum(['minimal', 'low', 'medium', 'high', 'MINIMAL', 'LOW', 'MEDIUM', 'HIGH'])
+      .enum([
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'MINIMAL',
+        'LOW',
+        'MEDIUM',
+        'HIGH',
+        'XHIGH'
+      ])
       .optional(),
     thinkingThoughts: z.boolean().optional(),
     nativeWebSearch: z.any().nullable().optional(),

@@ -44,11 +44,13 @@ Start here when you see a problem but do not yet know the cause. Each entry list
 
 - Send the request again. A stream is also ended with an error when the provider stops sending data (see the deadlines below), so a cut-off answer is usually a provider problem, not a problem with your text.
 - The chat also marks an answer as cut off when the provider reports that the model reached its output limit (finish reason `length`). Shorten the request or ask for the rest in a follow-up message.
+- If the answer ends with "Request timed out. The operation may have taken longer than expected.", the browser got no reply to your message and the server did not confirm that it is working on it. Behind a reverse proxy the same situation can end with "A server error occurred. Please try again later." instead. Open the chat again before you send the message a second time: if the server did receive it, the answer is there or still being written. Tell your admin if it happens repeatedly.
 
 **If you are an admin**
 
 - The server ends a model call when the provider does not connect within 30 s (60 s for image models), does not send the first chunk within the call's `timeoutMs` (5 minutes), or is silent for 60 s between two chunks (`STREAM_IDLE_TIMEOUT`). See [Stream deadlines](llm-client.md#stream-deadlines).
 - A reverse proxy in front of iHub that buffers or times out streams can also cut a response. See [Production reverse proxy guide](production-reverse-proxy-guide.md) and [Chat/LLM Request Failures](#chatllm-request-failures).
+- An answer that takes longer than five minutes is not cut off by the browser. The request that sends a message is answered when the answer is complete; the browser gives it up after five minutes, and a reverse proxy may answer it with 502 or 504 before that. The browser then asks the server whether the answer is still being worked on (`GET /api/apps/{appId}/chat/{chatId}/status`) and keeps showing it. A check that fails, or gets no answer within 5 seconds, is repeated after 1, 2 and 4 seconds, so the browser decides after 27 seconds at the latest. An answer whose start the browser has already received is kept on screen in any case. Otherwise, when the server says that nothing is running or all four checks fail, the answer ends with an error text. Which one depends on how the reply was lost: "Request timed out. The operation may have taken longer than expected." when the browser gave the request up after five minutes, "A server error occurred. Please try again later." when a reverse proxy answered it with 502 or 504 (this second text is English in every language). If users report the first text, look for failed requests to `/status` in the logs of the reverse proxy. If they report the second, look there for 502 or 504 on the request that sent the message (`POST /api/apps/{appId}/chat/{chatId}`) and compare the proxy's read timeout with the [Production reverse proxy guide](production-reverse-proxy-guide.md). None of this stops the answer on the server. With the feature **Chat answers on one connection** (`chatPostStream`) the answer arrives on the request that sent the message, so there is no separate reply to lose; the browser sets no overall time limit on that connection, only a limit of 60 seconds without data.
 
 ### File upload fails
 
@@ -61,6 +63,7 @@ Start here when you see a problem but do not yet know the cause. Each entry list
 
 - The app's `upload` section sets the type and `maxFileSizeMB`; see [File upload size limits](file-upload-feature.md#size-limits).
 - The server also applies `platform.uploads` quotas (per file, chat, user and server; the code default for one file, `quotas.maxFileBytes`, is 25 MB) and `requestBodyLimitMB` (50 MB by default). A file refused with `413` (`UPLOAD_TOO_LARGE`, `PAYLOAD_TOO_LARGE`) usually hit one of these. See [Chat files](chat-files.md#platform-settings-platformuploads).
+- A `413` with an HTML page instead of a JSON body, and no entry in the iHub log, comes from a reverse proxy in front of iHub. Images are the first to fail because nginx allows only 1 MB by default. Raise `client_max_body_size` (nginx), `proxy-body-size` (ingress-nginx; other ingress controllers have their own setting) or the equivalent of your proxy; see [Request Body Size](production-reverse-proxy-guide.md#request-body-size).
 
 ### Unexpectedly signed out
 
@@ -144,7 +147,7 @@ Start here when you see a problem but do not yet know the cause. Each entry list
 # Check Node.js version
 node --version
 
-# Required: Node.js 24.x or higher
+# Required: Node.js 24.15 or higher
 # Install using Node Version Manager (recommended)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
 nvm install 24
@@ -479,17 +482,17 @@ node utils/rehashPasswords.js --passwords='{"user_demo_admin":"password123","use
 
 1. **Check User Groups:**
 ```bash
-# Verify user group assignments in users.json
-jq '.users."username".groups' contents/config/users.json
+# Verify user group assignments in users.json (entries are keyed by user id)
+jq '.users[] | select(.username == "alice") | .internalGroups' contents/config/users.json
 
 # Check group permissions in groups.json
-jq '.groups."admin".permissions' contents/config/groups.json
+jq '.groups."admins".permissions' contents/config/groups.json
 ```
 
 2. **Verify Group Inheritance:**
 ```bash
 # Check inheritance chain
-jq '.groups."admin".inherits' contents/config/groups.json
+jq '.groups."admins".inherits' contents/config/groups.json
 ```
 
 **Solutions:**
@@ -499,8 +502,8 @@ jq '.groups."admin".inherits' contents/config/groups.json
 // In contents/config/users.json
 {
   "users": {
-    "username": {
-      "groups": ["admin", "users"]  // Add admin group
+    "user_alice": {
+      "internalGroups": ["admins", "users"]  // Add the admins group
     }
   }
 }
@@ -511,7 +514,7 @@ jq '.groups."admin".inherits' contents/config/groups.json
 // In contents/config/groups.json
 {
   "groups": {
-    "admin": {
+    "admins": {
       "permissions": {
         "apps": ["*"],
         "prompts": ["*"],
@@ -869,69 +872,48 @@ See [Projects](projects.md) for statuses, limits and settings.
 
 ## LLM Provider Problems
 
-### "Sent no response headers within N ms — endpoint unreachable"
+### "Could not connect to provider … within N ms — endpoint unreachable"
 
 **Symptoms:**
 
-- A call fails with `{"error":"Provider google sent no response headers within
-  30000 ms — endpoint unreachable","code":"TIMEOUT"}` (HTTP 504), for any
-  provider, while the same model answers fine from `curl`.
+- A call fails with `{"error":"Could not connect to provider google within
+  30000 ms — endpoint unreachable …","code":"TIMEOUT"}` (HTTP 504).
 - In chat, the same failure reads *"The google endpoint for model X could not be
   reached: it did not answer the connection attempt."*
-- It hits longer jobs — a summary, a translation pass, a batch of them — and
-  short chats through the web UI are unaffected.
-- Or it hits **one image model, every single time**, while every text model on
-  the same provider and API key is fine.
 
 **Cause:**
 
-That message comes from the connect/headers ceiling, which bounds the phase
-before the provider's first response byte so an unreachable host fails fast
-instead of hanging on the 5-minute whole-call deadline (see
-[Stream deadlines](llm-client.md#stream-deadlines)). It is only a measure of
-reach if the request streams, and two things broke that — both fixed:
+The connect ceiling bounds establishing the connection to the provider — DNS,
+TCP, the TLS handshake, or the proxy's tunnel — so an unreachable host fails
+fast instead of hanging on the 5-minute whole-call deadline (see
+[Stream deadlines](llm-client.md#stream-deadlines)). It fired, so no connection
+came up in time: the host is down, blackholed (a VPN-only endpoint with the VPN
+down), blocked by a firewall, or the configured proxy is not answering.
 
-- **The provider call was not streamed.** The OpenAI-compatible API defaults
-  `stream` to `false`, and that flag used to be passed straight through to the
-  provider. A buffered endpoint (Google's `:generateContent`, and every other
-  one) withholds its headers until the whole answer is generated, so the
-  ceiling was timing the generation. Every provider call now streams and is
-  collected when the client wants one object, so the headers arrive
-  immediately. The chat UI streamed already, which is why only API jobs failed.
-- **Queue time counted.** Every attempt waits for a slot in the per-model
-  throttle (`platform.requestConcurrency` defaults to **5**). With more than
-  five requests in flight for one model, the ones still queued were timed as
-  if they had been sent and ignored. The ceiling is now armed inside the slot.
-
-**The image-model case is different.** If the failure is confined to an image
-model, the ceiling is not misfiring — it is measuring the render. Google's
-image models (`gemini-3-pro-image`, the Nano Banana family) send nothing at all
-until the image is ready, headers included, so time-to-first-byte *is*
-generation time there however the request is sent. A 4K render at
-`thinkingLevel: high` needs well over the installation default. Those models
-ship with `connectTimeoutMs: 60000` of their own, and migration `V103` adds it
-to existing ones; raise it further for large renders on a slow link.
+Older builds printed *"Provider … sent no response headers within N ms"*: their
+ceiling also covered the wait for the response headers, which Google withholds
+until the first chunk is ready. A Gemini model with a large prompt or high
+thinking level, and every image model, then failed although the endpoint was
+reachable. On such a build, raise `connectTimeoutMs` on the affected model (it
+overrides the platform value), or set it to `0`.
 
 **Solutions:**
 
-1. Upgrade to a build that carries both fixes. On an older build, setting
-   `"llm": { "connectTimeoutMs": 0 }` in `platform.json` (or
-   `LLM_CONNECT_TIMEOUT_MS=0`) removes the ceiling and leaves the call to
-   `REQUEST_TIMEOUT`; sending `"stream": true` from the client also avoids it.
-2. If it still fires, the endpoint really is slow to *accept* a request — a
-   VPN-only host, or a gateway that authenticates before forwarding. Raise the
+1. Check reach from the server: `curl -v` the model URL from the iHub host or
+   pod, through the same proxy (`HTTPS_PROXY`) iHub uses.
+2. If the endpoint is reachable but slow to accept connections, raise the
    ceiling per installation or for the one model:
 
 ```json
 // contents/config/platform.json — the installation default (30000 as shipped)
 { "llm": { "connectTimeoutMs": 45000 } }
 
-// contents/models/gemini-3-pro-image.json — just this model
+// contents/models/<model>.json — just this model (overrides the platform value)
 { "connectTimeoutMs": 60000 }
 ```
 
-Both are editable in Admin → Models (Connect Timeout) and Admin → Platform
-Configuration, so neither needs a hand-edited file.
+Both are editable in Admin → Models (Connect Timeout) and Admin → Models →
+Providers → Timeouts for all providers, so neither needs a hand-edited file.
 
 Raise `platform.requestConcurrency` (or the model's own `concurrency`) if
 batches are queueing longer than you expect.

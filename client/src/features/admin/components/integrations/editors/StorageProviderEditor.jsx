@@ -17,7 +17,10 @@ import {
 } from '../../formStyles';
 import { buildApiUrl } from '../../../../../utils/runtimeBasePath';
 import { fetchIntegrationConnections } from '../../../../../api/integrationsAdminApi';
-import useInstallationEditor from './useInstallationEditor';
+import useInstallationEditor, {
+  useInstallationEditorDirty,
+  useInstallationEditorSave
+} from './useInstallationEditor';
 import {
   AccessSection,
   ActionsSection,
@@ -225,9 +228,27 @@ function StorageProviderEditor({ instance, definition, onSaved, onCancel }) {
   const [values, setValues] = useState(() =>
     spec ? initialStorageValues(spec, instance.values) : {}
   );
+  useInstallationEditorDirty(editor, values);
   const [showAdvanced, setShowAdvanced] = useState(() =>
     Boolean(instance.values?.siteUrl || instance.values?.driveId)
   );
+  const save = async () => {
+    if (!spec) return false;
+    const problem = storageValuesProblem(spec, instance.id, values);
+    if (problem) {
+      return editor.reject(
+        problem.key,
+        t(problem.messageKey, problem.messageDefault, problem.params)
+      );
+    }
+    return editor.save(storageValuesToSave(spec, values));
+  };
+  useInstallationEditorSave(editor, save);
+  const submit = event => {
+    event.preventDefault();
+    void save();
+  };
+
   if (!spec) return null;
 
   const errors = editor.fieldErrors;
@@ -241,16 +262,6 @@ function StorageProviderEditor({ instance, definition, onSaved, onCancel }) {
     values.redirectUri
   );
   const [registerKey, registerDefault] = REGISTER_HELP[spec.type];
-
-  const submit = event => {
-    event.preventDefault();
-    const problem = storageValuesProblem(spec, instance.id, values);
-    if (problem) {
-      editor.reject(problem.key, t(problem.messageKey, problem.messageDefault, problem.params));
-      return;
-    }
-    void editor.save(storageValuesToSave(spec, values));
-  };
 
   const field = (key, label, options = {}) => (
     <TextField
@@ -271,7 +282,7 @@ function StorageProviderEditor({ instance, definition, onSaved, onCancel }) {
 
         <EditorSection
           id={`${p}-register`}
-          title={t(`${K}.registerSection`, 'Register iHub with the provider')}
+          title={t(`${K}.registerSection`, 'Register $t(product.nameShort) with the provider')}
           description={t(
             `${K}.registerSectionHelp`,
             'The provider sends users back to this URL after they sign in. It contains the installation id "{{id}}", which never changes.',

@@ -62,7 +62,7 @@ The server reads settings from the environment or a `.env` file such as `config.
 | `NODE_ENV`                 | Runtime environment (`development`, `production`, `test`). Affects cookie security flags, debug logging, and cache TTLs. | – |
 | `REQUEST_TIMEOUT`          | LLM request timeout in milliseconds                               | `300000`                                         |
 | `LLM_TRANSIENT_RETRIES`    | How often a transient provider failure (429, 5xx, network) is retried with backoff before an LLM call fails. `WORKFLOW_LLM_TRANSIENT_RETRIES` is still honoured. | `3`                                              |
-| `LLM_CONNECT_TIMEOUT_MS`   | Longest a provider call waits for the response headers before failing as unreachable, per attempt. Every provider call streams, so those headers arrive as soon as the request is accepted; time queued in the per-model throttle does not count. `0` disables it. Overridable per installation via `llm.connectTimeoutMs` in `platform.json` (Admin → Models → Providers), per provider and per model via `connectTimeoutMs`. See [Stream deadlines](llm-client.md#stream-deadlines). | `30000` |
+| `LLM_CONNECT_TIMEOUT_MS`   | Longest a provider call waits for its connection (DNS, TCP, TLS) before failing as unreachable, per attempt. The time the model takes to its first chunk and time queued in the per-model throttle do not count. `0` disables it. Overridable per installation via `llm.connectTimeoutMs` in `platform.json` (Admin → Models → Providers), per provider and per model via `connectTimeoutMs`. See [Stream deadlines](llm-client.md#stream-deadlines). | `30000` |
 | `LLM_STREAM_IDLE_TIMEOUT_MS` | Longest gap between two chunks of a stream that has already produced one, before the turn is ended. Armed only after the first chunk, so a model that thinks for minutes is not cut off. `0` disables it. Overridable via `llm.streamIdleTimeoutMs` (Admin → Models → Providers), a provider's and a model's `streamIdleTimeoutMs`. | `60000` |
 | `UV_THREADPOOL_SIZE`       | Size of the libuv threadpool that runs DNS lookups, file I/O and crypto. iHub sets `16` when the variable is unset (Node's own default is `4`, which lets two hung DNS lookups stall every outbound request). Must come from the environment or `.env`; it is read once at startup. | `16`                                             |
 | `DNS_LOOKUP_TIMEOUT_MS`    | Longest an outbound connection waits for a hostname lookup before failing with a DNS error. `0` disables the limit. See [Outbound DNS guard](llm-client.md#outbound-dns-guard). | `5000`                                           |
@@ -110,7 +110,7 @@ For Model Context Protocol (MCP) servers, see [MCP Integration](mcp-integration.
 | `NO_VERSION_CHECK`         | Skip the release lookup against `api.github.com` entirely (alias: `IHUB_NO_VERSION_CHECK`). Truthy: `1`, `true`, `yes`, `on`. See [Update Procedures](INSTALLATION.md#update-procedures). | – |
 | `VERSION_CHECK_TIMEOUT_MS` | Abort deadline in milliseconds for the release lookup (alias: `IHUB_VERSION_CHECK_TIMEOUT_MS`). Clamped to 500–60000. | `1000` |
 
-The concurrency of outbound requests is configured via `requestConcurrency` in `contents/config/platform.json` and can be overridden per model or tool. If this value is omitted or below `1`, requests are not throttled.
+The concurrency of outbound requests is configured via `requestConcurrency` in `contents/config/platform.json` (default `25` calls per model at once) and can be overridden per model (`concurrency`) or tool. If the value is omitted or below `1`, requests are not throttled.
 The delay between requests can be adjusted with `requestDelayMs` in the same configuration files. A value of `0` disables the delay.
 
 ### Example: Enabling Proxy Authentication
@@ -254,7 +254,7 @@ When enabled, the proxy configuration applies to:
 - **LLM Providers**: OpenAI, Anthropic, Google, Mistral, custom endpoints
 - **Authentication**: OIDC, OAuth2, Azure AD, LDAP
 - **Integrations**: Jira, Microsoft Graph (Entra ID)
-- **Tools**: Web search (Brave, Staan, Qwant), web content extraction
+- **Tools**: Web search (Brave, Staan, SearXNG), web content extraction
 - **Sources**: External URL sources, iFinder integrations
 
 ### Troubleshooting

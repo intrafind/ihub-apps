@@ -11,9 +11,11 @@ import {
 } from '../../shared/validationPatterns.js';
 import { VOICE_LISTENING_STYLES } from '../../shared/voiceMode.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import { ALL_INTEGRATIONS_KEY, ALL_INTEGRATIONS_OPTIONS } from '../../shared/appWildcards.js';
 import { zHttpUrl, zSafeId } from './common.js';
 import { projectLinksSchema } from './projectSchema.js';
 import { FEATURE_IDS } from '../featureRegistry.js';
+import { isUserAppId } from '../../shared/userAppContent.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -109,8 +111,8 @@ const websearchSchema = z
     // native search where the model runs it.
     required: z.boolean().optional().prefault(false),
     // The engine: `auto` (the first engine the user may use: Brave, Staan,
-    // Qwant, then any other installation of type `web-search` by id) or the
-    // id of an engine installation (`brave`, `staan`, `qwant`, a third-party
+    // SearXNG, then any other installation of type `web-search` by id) or the
+    // id of an engine installation (`brave`, `staan`, `searxng`, a third-party
     // engine's id). A named engine that is not available means no tool-based
     // search; it never falls back to another one.
     provider: zSafeId.min(1).max(64).optional().prefault('auto'),
@@ -375,7 +377,18 @@ const thinkingSchema = z
   .object({
     enabled: z.boolean().optional().prefault(false),
     level: z
-      .enum(['minimal', 'low', 'medium', 'high', 'MINIMAL', 'LOW', 'MEDIUM', 'HIGH'])
+      .enum([
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'MINIMAL',
+        'LOW',
+        'MEDIUM',
+        'HIGH',
+        'XHIGH'
+      ])
       .optional(),
     thoughts: z.boolean().optional().prefault(false)
   })
@@ -499,6 +512,10 @@ const integrationScopeSettingsSchema = z
 // the installation's actions. A key may also be a definition id
 // (`com.intrafind/ldap-directory`, with its one `/`): that binds every
 // installation of the definition, including ones installed later.
+/** An installation id, a definition id (with its one `/`) or a type key. */
+const INTEGRATION_KEY_PATTERN =
+  /^(?:[a-zA-Z0-9._-]{1,64}(\/[a-zA-Z0-9._-]{1,64})?|type:[a-z][a-z-]{0,63})$/;
+
 const appIntegrationBindingSchema = integrationScopeSettingsSchema
   .extend({
     // Offer "all my search profiles" (iFinder 6.9+) beside the iAssistants.
@@ -517,22 +534,49 @@ const appIntegrationBindingSchema = integrationScopeSettingsSchema
     enabledByDefault: z.boolean().optional(),
     // `true`: the integration's tools are always sent to the model in full,
     // never left to tool search (`toolSearch`, the `toolSearch` feature).
-    alwaysLoaded: z.boolean().optional()
+    alwaysLoaded: z.boolean().optional(),
+    // Only on the `"*"` binding: installations it leaves out, by installation
+    // id, definition id or type key (see shared/appWildcards.js).
+    exclude: z.array(z.string().regex(INTEGRATION_KEY_PATTERN, 'Invalid integration id')).optional()
   })
   .strict();
 
 export const appIntegrationsSchema = z
   .record(
-    // An installation id, a definition id (with its one `/`) or a type
-    // (`type:people-directory`, see services/integrations/integrationTypes.js).
+    // An installation id, a definition id (with its one `/`), a type
+    // (`type:people-directory`, see services/integrations/integrationTypes.js)
+    // or `"*"`: every integration that gives the model tools, the ones
+    // installed later included (shared/appWildcards.js).
     z
       .string()
-      .regex(
-        /^(?:[a-zA-Z0-9._-]{1,64}(\/[a-zA-Z0-9._-]{1,64})?|type:[a-z][a-z-]{0,63})$/,
+      .refine(
+        key => key === ALL_INTEGRATIONS_KEY || INTEGRATION_KEY_PATTERN.test(key),
         'Invalid integration id'
       ),
     appIntegrationBindingSchema
   )
+  .superRefine((bindings, ctx) => {
+    for (const [key, binding] of Object.entries(bindings || {})) {
+      if (key === ALL_INTEGRATIONS_KEY) {
+        // A binding of everything has no actions or scopes of its own and is
+        // never required: it cannot be missing.
+        for (const option of Object.keys(binding || {})) {
+          if (ALL_INTEGRATIONS_OPTIONS.includes(option)) continue;
+          ctx.addIssue({
+            code: 'custom',
+            path: [key, option],
+            message: `"${option}" cannot be set on the "*" binding; bind the integration by its id to set it`
+          });
+        }
+      } else if (binding?.exclude !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key, 'exclude'],
+          message: '"exclude" is only allowed on the "*" binding'
+        });
+      }
+    }
+  })
   .optional();
 
 // Base app config schema without refinements
@@ -545,7 +589,10 @@ const baseAppConfigSchema = z.object({
       'ID must contain only lowercase alphanumeric characters, underscores, dots, and hyphens'
     )
     .min(1, 'ID cannot be empty')
-    .max(APP_ID_MAX_LENGTH, `ID cannot exceed ${APP_ID_MAX_LENGTH} characters`),
+    .max(APP_ID_MAX_LENGTH, `ID cannot exceed ${APP_ID_MAX_LENGTH} characters`)
+    // The shape the server mints for personal apps (`uap_` and 32 hex
+    // characters) belongs to them alone: an app file never gets it.
+    .refine(id => !isUserAppId(id), 'This ID is reserved for personal apps'),
   name: localizedStringSchema,
   description: localizedStringSchema,
   color: z.string().regex(HEX_COLOR_PATTERN, 'Color must be a valid hex code (e.g., #4F46E5)'),
@@ -614,7 +661,13 @@ const baseAppConfigSchema = z.object({
   toolApproval: z
     .object({
       default: z.enum(APPROVAL_MODES).optional(),
-      tools: z.record(z.string().min(1).max(200), z.enum(APPROVAL_MODES)).optional()
+      tools: z.record(z.string().min(1).max(200), z.enum(APPROVAL_MODES)).optional(),
+      // `true`: the app's own `default` does not apply to the tools iHub ships that only
+      // read and keep the data inside iHub (the project knowledge tools). Nothing an admin set
+      // is loosened by it, and a mode for one tool in `tools` still applies. Personal apps
+      // set it for every chat (`services/userApps/ceiling.js`), so that a shared app that
+      // answers from a project does not ask before every search.
+      exemptInternalReads: z.boolean().optional()
     })
     .optional(),
   workflows: z.array(z.string()).optional(),
@@ -632,9 +685,6 @@ const baseAppConfigSchema = z.object({
     })
     .strict()
     .optional(),
-  // Other app ids this app may invoke as synthetic `app__<id>` tools
-  // (requires the `appAsTool` platform feature; see appToolsGateway).
-  apps: z.array(z.string()).optional(),
   skills: z.array(z.string()).optional(),
   skillSettings: z
     .object({
@@ -661,7 +711,9 @@ const baseAppConfigSchema = z.object({
   // Per-app override of `platform.uploads` (chat and task file storage).
   uploads: z
     .object({
-      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional()
+      storageMode: z.enum(['original_and_text', 'server_text_only', 'client_text_only']).optional(),
+      // Read images and scanned PDFs of this app's chats as text (`platform.ocr`).
+      recognizeText: z.boolean().optional()
     })
     .optional(),
   outputSchema: z.union([z.object({}).passthrough(), z.string()]).optional(),
@@ -691,7 +743,16 @@ const baseAppConfigSchema = z.object({
   allowInheritance: z.boolean().optional().prefault(false),
   parentId: z.string().optional(),
   inheritanceLevel: z.number().int().min(0).optional(),
-  overriddenFields: z.array(z.string()).optional()
+  overriddenFields: z.array(z.string()).optional(),
+
+  // The personal app this company app was published or taken over from
+  // (`uap_` and 32 hex characters), written by the publish. A promoted
+  // personal app counts as promoted only while its company app carries its
+  // ID here; an app made by hand under the same ID does not.
+  sourceUserAppId: z
+    .string()
+    .refine(isUserAppId, 'sourceUserAppId must be the ID of a personal app')
+    .optional()
 });
 
 // Export known app keys from base schema before adding refinements

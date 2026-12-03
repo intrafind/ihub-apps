@@ -1,16 +1,61 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { CHECKBOX_CLASS, INPUT_CLASS } from '../components/formStyles';
 import { makeAdminApiCall, fetchAdminApps } from '../../../api/adminApi';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import ResourceSelector from '../components/ResourceSelector';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
-import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
+import { getBasePath } from '../../../utils/runtimeBasePath';
+import {
+  buildShortLinkTarget,
+  hasShortLinkParams,
+  shortLinkLocation
+} from '../../../../../shared/shortLinkTargetPath.js';
+
+/**
+ * The params typed into the editor as an object, or null while the JSON does
+ * not parse.
+ *
+ * @param {string} text - The "Params (JSON)" field
+ * @returns {Object|null}
+ */
+function parseParams(text) {
+  if (!text.trim()) return {};
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The link as the editor holds it. A stored `url` that was built from the
+ * app, path and params is not shown as a custom "Redirect URL": the field
+ * stays empty, so a new app, path or params changes where the link leads
+ * (CU-B1). Only a target someone typed is kept in the field.
+ *
+ * @param {Object} data - `GET /api/shortlinks/:code`
+ * @returns {Object}
+ */
+function editableShortLink(data) {
+  const customUrl = data.url && data.url !== buildShortLinkTarget(data) ? data.url : '';
+  return {
+    ...data,
+    url: customUrl,
+    params: data.params || {},
+    expiresAt: data.expiresAt || ''
+  };
+}
 
 function AdminShortLinkEditPage() {
   const { code } = useParams();
@@ -35,7 +80,8 @@ function AdminShortLinkEditPage() {
     appId: '',
     path: '',
     url: '',
-    includeParams: false,
+    // Params typed into a new link are meant to reach it (a prefilled prompt).
+    includeParams: true,
     params: {},
     expiresAt: ''
   };
@@ -43,11 +89,18 @@ function AdminShortLinkEditPage() {
   const [link, setLink] = useState(defaultLink);
   const [initialData, setInitialData] = useState(isNew ? defaultLink : null);
   const [paramsText, setParamsText] = useState('{}');
+  // The Params (JSON) text as loaded: the field is not part of `link`, so it is compared on its own.
+  const [initialParamsText, setInitialParamsText] = useState('{}');
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  const { blocker, markSaved } = useUnsavedChanges(initialData, link);
+  // The Params (JSON) text is guarded with the link: an edit of it alone is unsaved work too.
+  const { isDirty, blocker, markSaved } = useUnsavedChanges(
+    initialData && { link: initialData, params: initialParamsText },
+    { link, params: paramsText }
+  );
+  const formRef = useRef(null);
 
   // The app search box offers every app by its name in the current language;
   // an app id that is no longer configured stays visible so it can be replaced.
@@ -67,15 +120,12 @@ function AdminShortLinkEditPage() {
       void (async () => {
         try {
           const res = await makeAdminApiCall(`/shortlinks/${code}`);
-          const data = res.data;
-          const loadedLink = {
-            ...data,
-            params: data.params || {},
-            expiresAt: data.expiresAt || ''
-          };
+          const loadedLink = editableShortLink(res.data);
           setLink(loadedLink);
           setInitialData(loadedLink);
-          setParamsText(JSON.stringify(data.params || {}, null, 2));
+          const loadedParamsText = JSON.stringify(loadedLink.params, null, 2);
+          setParamsText(loadedParamsText);
+          setInitialParamsText(loadedParamsText);
         } catch (e) {
           setError(e.message);
         } finally {
@@ -85,8 +135,23 @@ function AdminShortLinkEditPage() {
     }
   }, [code, isNew]);
 
+  // Where the link leads once saved: the typed Redirect URL, else the target
+  // built from the app or path and (when included) the params. A visitor of a
+  // path on this server lands under the deployment base path, as /s/:code
+  // redirects there.
+  const typedParams = parseParams(paramsText);
+  const builtTarget = buildShortLinkTarget({ ...link, params: typedParams || {} });
+  const targetPreview = shortLinkLocation(link.url?.trim() || builtTarget, getBasePath());
+  const paramsLeftOut = !link.url?.trim() && !link.includeParams && hasShortLinkParams(typedParams);
+
   const handleChange = (field, value) => {
     setLink(l => ({ ...l, [field]: value }));
+  };
+
+  const handleDiscard = () => {
+    if (initialData) setLink(initialData);
+    setParamsText(initialParamsText);
+    setError(null);
   };
 
   const handleSave = async e => {
@@ -142,32 +207,41 @@ function AdminShortLinkEditPage() {
       <div className="max-w-2xl mx-auto p-6 space-y-6">
         <AdminBreadcrumb
           crumbs={[
-            { label: 'Admin', href: '/admin' },
-            { label: 'Short Links', href: '/admin/shortlinks' },
-            { label: isNew ? 'New Short Link' : (link?.code ?? code) }
+            { label: t('documentTitle.admin', 'Admin'), href: '/admin' },
+            { label: t('admin.nav.shortlinks', 'Short Links'), href: '/admin/shortlinks' },
+            {
+              label: isNew
+                ? t('admin.breadcrumbs.newShortLink', 'New Short Link')
+                : (link?.code ?? code)
+            }
           ]}
         />
         <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
           {isNew
             ? t('admin.shortlinks.new', 'Create Short Link')
-            : t('admin.shortlinks.edit', 'Edit Short Link')}
+            : t('admin.shortlinks.editTitle', 'Edit Short Link')}
         </h1>
         {error && (
           <div role="alert" className="text-red-600 dark:text-red-400">
             {error}
           </div>
         )}
-        <form onSubmit={handleSave} className="space-y-4">
+        <form ref={formRef} onSubmit={handleSave} className="space-y-4">
+          <ImplicitSubmit disabled={saving} />
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor="shortlink-code"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
               {t('admin.shortlinks.code', 'Code')}
             </label>
             <input
               type="text"
+              id="shortlink-code"
               value={link.code}
               onChange={e => handleChange('code', e.target.value)}
               disabled={!isNew}
-              className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-100 dark:disabled:bg-gray-600"
+              className={`${INPUT_CLASS} mt-1 block`}
             />
           </div>
           <ResourceSelector
@@ -191,33 +265,43 @@ function AdminShortLinkEditPage() {
                 value={link.ownerId || ''}
                 readOnly
                 disabled
-                className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+                className="mt-1 block w-full border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
               />
             </div>
           )}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor="shortlink-path"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
               {t('admin.shortlinks.path', 'Path')}
             </label>
             <input
               type="text"
+              id="shortlink-path"
               value={link.path || ''}
               onChange={e => handleChange('path', e.target.value)}
-              className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className={`${INPUT_CLASS} mt-1 block`}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor="shortlink-url"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
               {t('admin.shortlinks.url', 'Redirect URL')}
             </label>
             <input
               type="text"
+              id="shortlink-url"
               value={link.url || ''}
               onChange={e => handleChange('url', e.target.value)}
+              placeholder={builtTarget}
               aria-describedby="shortlink-url-hint"
-              className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className={`${INPUT_CLASS} mt-1 block`}
             />
             <p id="shortlink-url-hint" className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {t('admin.shortlinks.urlEmptyHint', 'Leave it empty to open the app or path above.')}{' '}
               {t(
                 'admin.shortlinks.urlHint',
                 'A path on this server (/apps/chat) always works. A link to another website works only when its host is on the SSRF allowlist.'
@@ -233,65 +317,80 @@ function AdminShortLinkEditPage() {
           <div className="flex items-center">
             <input
               type="checkbox"
+              id="shortlink-include-params"
               checked={link.includeParams}
               onChange={e => handleChange('includeParams', e.target.checked)}
-              className="h-4 w-4 text-indigo-600 border-gray-300 dark:border-gray-600 rounded-sm"
+              aria-describedby={paramsLeftOut ? 'shortlink-params-left-out' : undefined}
+              className={CHECKBOX_CLASS}
             />
-            <label className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
+            <label
+              htmlFor="shortlink-include-params"
+              className="ml-2 block text-sm text-gray-700 dark:text-gray-300"
+            >
               {t('admin.shortlinks.includeParams', 'Include Params')}
             </label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {t('admin.shortlinks.expiresAt', 'Expires At')}
+            <label
+              htmlFor="shortlink-expires-at"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
+              {t('admin.shortlinks.expiresAt', 'Expires')}
             </label>
             <input
               type="datetime-local"
+              id="shortlink-expires-at"
               value={link.expiresAt ? link.expiresAt.substring(0, 16) : ''}
               onChange={e => handleChange('expiresAt', e.target.value)}
-              className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className={`${INPUT_CLASS} mt-1 block`}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-              {t('admin.shortlinks.params', 'Params (JSON)')}
+            <label
+              htmlFor="shortlink-params"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
+              {t('admin.shortlinks.paramsJson', 'Params (JSON)')}
             </label>
             <textarea
               rows="4"
+              id="shortlink-params"
               value={paramsText}
               onChange={e => setParamsText(e.target.value)}
-              className="mt-1 block w-full border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono"
+              aria-describedby={paramsLeftOut ? 'shortlink-params-left-out' : undefined}
+              className={`${INPUT_CLASS} mt-1 block font-mono`}
             />
-          </div>
-          <div className="flex justify-end space-x-4">
-            <button
-              type="button"
-              onClick={() => navigate('/admin/shortlinks')}
-              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700"
+            {/* Always rendered, so screen readers announce the warning when it appears. */}
+            <p
+              id="shortlink-params-left-out"
+              role="status"
+              className="mt-1 text-xs text-amber-700 dark:text-amber-300 empty:hidden"
             >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 border border-transparent rounded-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
-            >
-              {saving ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
-            </button>
+              {paramsLeftOut &&
+                t(
+                  'admin.shortlinks.paramsLeftOut',
+                  'These params are not added to the link while “Include Params” is off.'
+                )}
+            </p>
           </div>
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            {t('admin.shortlinks.targetPreview', 'Opens:')}{' '}
+            <code data-testid="shortlink-target-preview" className="break-all">
+              {targetPreview}
+            </code>
+          </p>
         </form>
       </div>
 
-      <ConfirmDialog
-        isOpen={blocker.state === 'blocked'}
-        title="Unsaved Changes"
-        message="You have unsaved changes. Leave anyway?"
-        confirmLabel="Leave"
-        denyLabel="Stay"
-        danger={false}
-        onConfirm={() => blocker.proceed?.()}
-        onDeny={() => blocker.reset?.()}
+      {/* Save goes through the form's own submit handler. */}
+      <AdminSaveBar
+        dirty={isDirty}
+        saving={saving}
+        saveLabel={isNew ? t('admin.ui.saveBar.create', 'Create') : undefined}
+        onSave={() => formRef.current?.requestSubmit()}
+        onDiscard={handleDiscard}
       />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

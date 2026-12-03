@@ -33,7 +33,7 @@ export const INBOUND_INTEGRATIONS = Object.freeze([
     titleDefault: 'Outlook Add-in',
     descriptionKey: 'admin.integrations.cards.outlook.description',
     descriptionDefault:
-      'Embed iHub apps inside the Outlook task pane. Users sign in with their iHub account and run prompts against the currently selected email.',
+      'Embed $t(product.nameShort) apps inside the Outlook task pane. Users sign in with their $t(product.nameShort) account and run prompts against the currently selected email.',
     isOn: platform =>
       Boolean(platform?.features?.outlookAddIn || platform?.officeIntegration?.enabled)
   },
@@ -47,7 +47,7 @@ export const INBOUND_INTEGRATIONS = Object.freeze([
     titleDefault: 'Browser Extension',
     descriptionKey: 'admin.integrations.cards.browserExtension.description',
     descriptionDefault:
-      'Side-panel extension for Chrome / Edge / Firefox. Run any iHub app against the page the user is reading.',
+      'Side-panel extension for Chrome / Edge / Firefox. Run any $t(product.nameShort) app against the page the user is reading.',
     // `_enable` / `_disable` switch `browserExtension.enabled`; no feature flag exists.
     isOn: platform => Boolean(platform?.browserExtension?.enabled)
   },
@@ -61,7 +61,7 @@ export const INBOUND_INTEGRATIONS = Object.freeze([
     titleDefault: 'Microsoft 365 Copilot',
     descriptionKey: 'admin.integrations.cards.copilotAgent.description',
     descriptionDefault:
-      "Make iHub an agent in Microsoft 365 Copilot. Copilot runs iHub's apps through the MCP gateway, signed in with the user's iHub account.",
+      "Make $t(product.nameShort) an agent in Microsoft 365 Copilot. Copilot runs $t(product.nameShort)'s apps through the MCP gateway, signed in with the user's $t(product.nameShort) account.",
     isOn: platform => Boolean(platform?.copilotAgent?.enabled)
   },
   {
@@ -74,8 +74,25 @@ export const INBOUND_INTEGRATIONS = Object.freeze([
     titleDefault: 'Nextcloud Embed',
     descriptionKey: 'admin.integrations.cards.nextcloudEmbed.description',
     descriptionDefault:
-      'Embed iHub inside Nextcloud. Users start a chat from Nextcloud Files with documents pre-attached, similar to the Outlook add-in.',
+      'Embed $t(product.nameShort) inside Nextcloud. Users start a chat from Nextcloud Files with documents pre-attached, similar to the Outlook add-in.',
     isOn: platform => Boolean(platform?.nextcloudEmbed?.enabled)
+  },
+  {
+    id: 'embed-auth',
+    href: '/admin/embed-auth',
+    client: true,
+    icon: 'globe-alt',
+    color: 'bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-400',
+    titleKey: 'admin.integrations.cards.embedAuth.title',
+    titleDefault: '$t(product.nameShort) in another site',
+    descriptionKey: 'admin.integrations.cards.embedAuth.description',
+    descriptionDefault:
+      'Show $t(product.nameShort) in an iframe of iFinder or a portal, with sign-in through your identity provider (OIDC).',
+    // Switched on and at least one site allowed: a switch with an empty list changes nothing.
+    isOn: platform =>
+      platform?.embedAuth?.enabled === true &&
+      Array.isArray(platform.embedAuth.allowedHostOrigins) &&
+      platform.embedAuth.allowedHostOrigins.length > 0
   },
   {
     id: 'mcp-gateway',
@@ -87,7 +104,7 @@ export const INBOUND_INTEGRATIONS = Object.freeze([
     titleDefault: 'MCP gateway',
     descriptionKey: 'admin.integrations.cards.mcpGateway.description',
     descriptionDefault:
-      "Let external MCP clients use iHub's apps as tools, signed in through iHub's own OAuth server.",
+      "Let external MCP clients use $t(product.nameShort)'s apps as tools, signed in through $t(product.nameShort)'s own OAuth server.",
     isOn: platform => Boolean(platform?.mcpServer?.enabled)
   }
 ]);
@@ -107,7 +124,7 @@ export const CLIENTS_GROUP = Object.freeze({
   titleDefault: 'Clients',
   descriptionKey: 'admin.integrations.groups.clients.description',
   descriptionDefault:
-    'Where users work with iHub outside the web app: Outlook, the browser, Nextcloud and Microsoft 365 Copilot. Each one is set up on its own page.'
+    'Where users work with $t(product.nameShort) outside the web app: Outlook, the browser, Nextcloud, Microsoft 365 Copilot and other sites that show $t(product.nameShort) in a frame. Each one is set up on its own page.'
 });
 
 /**

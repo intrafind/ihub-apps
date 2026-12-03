@@ -8,6 +8,7 @@ import { ClockIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import Drawer from '../../../shared/components/Drawer';
 import useFocusTrap from '../../../shared/hooks/useFocusTrap';
+import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import AdminLoadError from './AdminLoadError';
 
 /**
@@ -146,8 +147,9 @@ function JsonDiff({ before, after }) {
 /**
  * ConfirmRollbackModal - Confirmation for a rollback, stacked on top of the
  * history drawer. It is a modal alert dialog of its own (rendered into
- * `document.body`, focus trapped on the Cancel button first, Escape cancels),
- * so the drawer's focus trap and Escape leave it alone while it is open.
+ * `document.body`, focus trapped on the Cancel button first, Escape cancels).
+ * It registers in the overlay stack, so the drawer's Escape leaves it alone
+ * while it is open.
  */
 function ConfirmRollbackModal({ isOpen, onConfirm, onCancel, loading, snapshot }) {
   const { t } = useTranslation();
@@ -163,16 +165,10 @@ function ConfirmRollbackModal({ isOpen, onConfirm, onCancel, loading, snapshot }
     returnFocusOnDeactivate: true
   });
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = event => {
-      if (event.key !== 'Escape' || loading) return;
-      event.preventDefault();
-      onCancel();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, loading, onCancel]);
+  // Joins the shared overlay stack: Escape goes to this confirmation only, and
+  // the drawer below sees it is not on top, even when focus is on <body>.
+  // While the rollback runs, Escape is ignored (and still kept from the drawer).
+  useOverlayStack(isOpen, loading ? null : onCancel);
 
   if (!isOpen) return null;
 
@@ -300,9 +296,17 @@ function LoadingSpinner() {
  * ChangeHistoryDrawer - A right-side drawer (the shared `Drawer`) that displays the
  * change history for a given admin resource, allowing snapshot inspection and rollback.
  * `readOnly` hides the rollback for a resource the server cannot roll back
- * (projects).
+ * (projects). `onRestored` runs after a rollback went through, so the page can
+ * load the restored version (a deleted item's page loads it in place of its 404).
  */
-function ChangeHistoryDrawer({ isOpen, onClose, resource, resourceId, readOnly = false }) {
+function ChangeHistoryDrawer({
+  isOpen,
+  onClose,
+  resource,
+  resourceId,
+  readOnly = false,
+  onRestored
+}) {
   const { t } = useTranslation();
 
   // State
@@ -391,6 +395,7 @@ function ChangeHistoryDrawer({ isOpen, onClose, resource, resourceId, readOnly =
       setRollbackModalOpen(false);
       // Refresh snapshots after rollback
       await fetchSnapshots();
+      onRestored?.();
     } catch (err) {
       setRollbackError(
         err.message || t('admin.changeHistory.rollbackError', 'Failed to rollback.')
@@ -398,7 +403,7 @@ function ChangeHistoryDrawer({ isOpen, onClose, resource, resourceId, readOnly =
     } finally {
       setRollbackLoading(false);
     }
-  }, [selectedSnapshot, resource, resourceId, fetchSnapshots, t]);
+  }, [selectedSnapshot, resource, resourceId, fetchSnapshots, onRestored, t]);
 
   // Fetch snapshots when drawer opens
   useEffect(() => {

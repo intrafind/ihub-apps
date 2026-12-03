@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../shared/components/Modal';
 import Icon from '../../../shared/components/Icon';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 const FOCUS_RING = {
   indigo:
@@ -49,7 +50,7 @@ function isHttpUrl(value) {
 
 async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboardText(text);
     return true;
   } catch {
     return false;
@@ -252,7 +253,7 @@ function AiAcknowledgementDialog({
             <p role="alert" className="mb-3 font-medium">
               {t(
                 'aiAcknowledgement.cookieBlocked',
-                'Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open iHub in its own tab to confirm.'
+                'Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open $t(product.nameShort) in its own tab to confirm.'
               )}
             </p>
           )}
@@ -316,7 +317,10 @@ function AiAcknowledgementDialog({
                   onClick={onOpenInBrowser}
                   className={buttonClass('primary', tone, compact)}
                 >
-                  {t('aiAcknowledgement.openInBrowser', 'Open iHub in the browser')}
+                  {t(
+                    'aiAcknowledgement.openInBrowser',
+                    'Open $t(product.nameShort) in the browser'
+                  )}
                 </button>
               )}
               {failed ? (

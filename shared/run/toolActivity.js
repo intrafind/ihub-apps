@@ -22,6 +22,9 @@
  *    activation, saying who brought it in (the user with `/name`, the app, the
  *    model, or an earlier message of the chat; the earliest and most explicit
  *    route wins). The `activate_skill` call itself is not a row.
+ *  - `context/compacted` frames: one `compaction` row per compaction, placed
+ *    by time — earlier results the server condensed into notes (or shortened,
+ *    `lossy`) to free context. The notes are the server's (`digest`).
  *  - provider-run web search (Google Search grounding, Anthropic web search):
  *    the queries the provider reports on the grounding metadata
  *    (`webSearchQueries`). Its sources are listed in the sources panel.
@@ -99,53 +102,56 @@ function resolveDocuments(items) {
   }
 }
 
-/** Longest argument value shown in full; longer ones are cut, the full text kept for a tooltip. */
+/**
+ * Longest argument value shown in full; longer ones are cut. The rest of the
+ * value is never kept: a call's arguments can carry a whole document (the
+ * markdown of a PDF, the slides of a deck), which the chat does not show.
+ */
 const DETAIL_VALUE_CHARS = 160;
 /** Most values listed for one argument; the rest are counted as `more`. */
 const DETAIL_MAX_VALUES = 12;
 
-function detailValue(value) {
-  let text;
-  if (typeof value === 'string') text = value.trim();
-  else if (typeof value === 'number' || typeof value === 'boolean') text = String(value);
-  else {
-    try {
-      text = JSON.stringify(value);
-    } catch {
-      return null;
-    }
+/** A value as one line of text, or null when it has none. */
+function valueText(value) {
+  if (typeof value === 'string') return value.trim() || null;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  try {
+    return JSON.stringify(value) || null;
+  } catch {
+    return null;
   }
-  if (!text) return null;
-  return text.length > DETAIL_VALUE_CHARS
-    ? { text: `${text.slice(0, DETAIL_VALUE_CHARS)}…`, full: text }
-    : { text };
+}
+
+function cutText(text) {
+  return text.length > DETAIL_VALUE_CHARS ? `${text.slice(0, DETAIL_VALUE_CHARS)}…` : text;
 }
 
 /**
  * What a call asked for, beyond what its row already shows: every argument
  * the model passed, in its order, e.g. an iFinder search's `filter`, `sort`,
  * `maxResults` and `returnFacets`, or the `facet` a facet lookup enumerated.
- * An array argument keeps one value per distinct element, so each filter
- * reads on its own.
+ * An array argument keeps one value per distinct element as it is shown, so
+ * each filter reads on its own and two long values that read the same once cut
+ * are one value.
  *
  * @param {Object} args - the call's arguments
  * @param {string[]} shown - argument names the row already shows
- * @returns {Array<{name: string, values: Array<{text: string, full?: string}>, more: number}>}
+ * @returns {Array<{name: string, values: Array<{text: string}>, more: number}>}
  */
 export function toolDetails(args, shown = []) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return [];
   const details = [];
   for (const [name, value] of Object.entries(args)) {
     if (shown.includes(name) || value === null || value === undefined) continue;
+    const seen = new Set();
     const values = [];
     for (const item of Array.isArray(value) ? value : [value]) {
-      const detail = detailValue(item);
-      if (
-        detail &&
-        !values.some(seen => (seen.full ?? seen.text) === (detail.full ?? detail.text))
-      ) {
-        values.push(detail);
-      }
+      const text = valueText(item);
+      if (!text) continue;
+      const shown = cutText(text);
+      if (seen.has(shown)) continue;
+      seen.add(shown);
+      values.push({ text: shown });
     }
     if (values.length) {
       details.push({
@@ -164,6 +170,51 @@ const ROW_ARGS = {
   url: ['url', 'uri', 'link'],
   documentId: ['documentId']
 };
+const ROW_ARG_NAMES = new Set(Object.values(ROW_ARGS).flat());
+/** Most elements of an array argument sent; enough for the values a row lists. */
+const PREVIEW_MAX_ELEMENTS = 100;
+
+function previewValue(value) {
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'string') return cutText(value);
+  const text = valueText(value);
+  if (text === null) return undefined;
+  return text.length > DETAIL_VALUE_CHARS ? cutText(text) : value;
+}
+
+/**
+ * A call's arguments as the chat needs them (`tool/started`), not as the model
+ * wrote them: what the row shows (query, link, document id) whole — a link is
+ * opened from the row, so it is never cut — every other
+ * value cut to what {@link toolDetails} lists. A long value — the markdown of a
+ * PDF, the slides of a deck, the HTML of a web artifact — is cut to its first
+ * {@link DETAIL_VALUE_CHARS} characters, so the browser is never sent a
+ * document it will not show. {@link toolDetails} of the preview lists the same
+ * values as of the arguments themselves; only an array argument with more
+ * than {@link PREVIEW_MAX_ELEMENTS} elements counts fewer as `more`.
+ *
+ * @param {unknown} args - the arguments the model passed
+ * @returns {unknown} the preview; a value that is not an object is cut like an argument
+ */
+export function previewToolArgs(args) {
+  if (args === null || args === undefined) return args;
+  if (typeof args !== 'object' || Array.isArray(args)) return previewValue(args);
+  const out = {};
+  for (const [name, value] of Object.entries(args)) {
+    if (ROW_ARG_NAMES.has(name) && typeof value === 'string') {
+      out[name] = value;
+    } else if (Array.isArray(value)) {
+      out[name] = value
+        .slice(0, PREVIEW_MAX_ELEMENTS)
+        .map(previewValue)
+        .filter(item => item !== undefined);
+    } else {
+      const preview = previewValue(value);
+      if (preview !== undefined) out[name] = preview;
+    }
+  }
+  return out;
+}
 
 /** Names of the arguments whose value the row already shows. */
 function shownArgs(args, row) {
@@ -234,6 +285,50 @@ function skillRows(run) {
         sources: [],
         error: null,
         durationMs: null
+      }
+    });
+  }
+  return rows;
+}
+
+/**
+ * One row per compaction of the run (`context/compacted`, #3819): earlier
+ * results condensed into notes, or shortened when that was not possible
+ * (`lossy`). What happened, how many results and of which kind, and the
+ * notes themselves are the server's; nothing is worked out here.
+ */
+function compactionRows(run, finished) {
+  const rows = [];
+  for (const entry of run.compactions || []) {
+    if (!entry?.compactionId) continue;
+    let status = entry.status === 'completed' ? 'completed' : 'running';
+    // A turn that ended while the notes were being written never got them.
+    if (status === 'running' && finished) status = 'stopped';
+    rows.push({
+      at: Date.parse(entry.at),
+      item: {
+        id: `compaction-${entry.compactionId}`,
+        kind: 'compaction',
+        toolId: null,
+        name: '',
+        status,
+        trigger: entry.trigger || 'proactive',
+        strategy: entry.strategy || null,
+        lossy: entry.lossy === true,
+        fallbackReason: entry.fallbackReason || null,
+        wrapUp: entry.wrapUp === true,
+        itemsSummarised: Number.isInteger(entry.itemsSummarised) ? entry.itemsSummarised : 0,
+        kinds: entry.kinds || null,
+        tokensBefore: Number.isInteger(entry.tokensBefore) ? entry.tokensBefore : null,
+        tokensAfter: Number.isInteger(entry.tokensAfter) ? entry.tokensAfter : null,
+        facts: Number.isInteger(entry.facts) ? entry.facts : null,
+        digest: typeof entry.digest === 'string' ? entry.digest : null,
+        digestTruncated: entry.digestTruncated === true,
+        step: Number.isInteger(entry.step) ? entry.step : null,
+        details: [],
+        sources: [],
+        error: null,
+        durationMs: Number.isInteger(entry.durationMs) ? entry.durationMs : null
       }
     });
   }
@@ -427,7 +522,7 @@ function callsInOrder(run) {
  * rows among the calls); null for a call with its own UI or one the server
  * runs elsewhere (clarifications, workflows launched from the chat).
  */
-function callRow(run, { tool, stream }, finished) {
+function callRow(run, { tool, stream }, finished, stepped = false) {
   const toolId = tool?.toolId ?? stream.toolId;
   if ((tool?.execution && tool.execution !== 'server') || HIDDEN_TOOL_IDS.has(toolId)) {
     return null;
@@ -479,9 +574,35 @@ function callRow(run, { tool, stream }, finished) {
       durationMs: tool?.durationMs ?? null,
       // Whether the call itself started (the row has its arguments).
       started: Boolean(tool),
+      // The batch of a call the server ran side by side with others
+      // (`tool/started`: `parallelGroup` and `callIndex`); a call that ran
+      // alone has none. Never worked out here.
+      ...(Number.isInteger(tool?.parallelGroup) && Number.isInteger(tool?.callIndex)
+        ? { batch: `${tool.step}:${tool.parallelGroup}` }
+        : {}),
+      // The step the call ran in (`tool/started`), where the turn read a message
+      // the person sent at a step: the chat places that message among the rows by
+      // it. A turn that read none keeps its rows as they always were.
+      ...(stepped && Number.isInteger(tool?.step ?? stream?.step)
+        ? { step: tool?.step ?? stream?.step }
+        : {}),
       ...(stream ? streamFields(stream, status) : {})
     }
   };
+}
+
+/**
+ * Whether the turn read a message the person sent while it ran, at one of its
+ * steps (`steer/applied` with `step`, folded by the run reducer).
+ *
+ * @param {Object} run - RunState
+ * @returns {boolean}
+ */
+function readMessageAtStep(run) {
+  const steers = run.steers || {};
+  return (run.steerOrder || []).some(
+    id => steers[id]?.status === 'applied' && Number.isInteger(steers[id].step)
+  );
 }
 
 /** The row of a provider-run web search (no tool call of ours), or null without queries. */
@@ -567,10 +688,15 @@ function readingOf(run, items, finished) {
 export function buildToolActivity(run) {
   if (!run) return null;
   const finished = ['completed', 'aborted', 'error', 'budget_exhausted'].includes(run.status);
+  const stepped = readMessageAtStep(run);
   const toolRows = callsInOrder(run)
-    .map(call => callRow(run, call, finished))
+    .map(call => callRow(run, call, finished, stepped))
     .filter(Boolean);
-  const items = foldSkillItems(mergeSkillRows(toolRows, skillRows(run)).map(row => row.item));
+  const placed = mergeSkillRows(
+    mergeSkillRows(toolRows, skillRows(run)),
+    compactionRows(run, finished)
+  );
+  const items = foldSkillItems(placed.map(row => row.item));
   const native = nativeSearchRow(run, finished);
   if (native) items.push(native);
 

@@ -78,8 +78,12 @@ const PAGE_SIZE = 200;
 /** Hard bound on documents walked for one listing. */
 const MAX_SCANNED = 5000;
 
-/** Lock lease for one project write — the shape the chat repositories use. */
-const LOCK_OPTIONS = { ttlMs: 15000, waitMs: 5000 };
+/**
+ * Lock lease for one project write — the shape the chat repositories use. No
+ * fencing token: no section reads it, and a write already guards itself with
+ * the document's etag.
+ */
+const LOCK_OPTIONS = { ttlMs: 15000, waitMs: 5000, fence: false };
 
 /**
  * Code of the error a write throws when its `authorize` check fails on the
@@ -726,7 +730,9 @@ export class ProjectRepository {
    * dropped from the list loses access the moment this write lands.
    *
    * @param {string} projectId
-   * @param {Array<Object>} members - Complete new list, already validated.
+   * @param {Array<Object>|((current: Array<Object>) => Array<Object>)} members - Complete new
+   *   list, already validated; or a function that derives it from the list stored right now,
+   *   under the project's lock (an addition that must not undo a change made since it was read).
    * @param {Object} [options]
    * @param {{id: string, name?: string}} [options.actor]
    * @param {(project: Object) => boolean} [options.authorize]
@@ -739,6 +745,7 @@ export class ProjectRepository {
       const { project, etag } = await this._loadUser(projectId);
       if (!project) return null;
       assertWritable(authorize, project);
+      if (typeof members === 'function') members = members(project.members || []);
       const roleBefore = new Map(
         (project.members || []).map(member => [memberTargetKey(member), member.role || 'user'])
       );

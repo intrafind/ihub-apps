@@ -21,7 +21,13 @@
  *
  * @module shared/run/runReducer
  */
-import { ACTIVITY_ORIGINS, SKILL_ACTIVATORS, SSE_V2_EVENTS } from '../runEvents.js';
+import {
+  ACTIVITY_ORIGINS,
+  PENDING_MESSAGE_KINDS,
+  SKILL_ACTIVATORS,
+  SSE_V2_EVENTS,
+  STEER_DROP_REASONS
+} from '../runEvents.js';
 import { emptySourceSet, mergeSources } from '../sources/sourceSet.js';
 import { generatedFilesOf } from '../generatedFiles.js';
 import { ARGS_OUTCOMES, KNOWN_ARGS_OUTCOMES, PROGRESS_PHASES } from './argProgress.js';
@@ -69,9 +75,14 @@ export function createRunState(runId, init = {}) {
     /** ts of the last run/started|ended|paused|resumed frame — null while only inferred. */
     lastLifecycleAt: null,
     finishReason: null,
+    // Where the answer ran out when it hit the output limit (server-decided).
+    limitReachedIn: null,
     usage: null,
     // How full the model's context window is, as the server counts it.
     context: null,
+    // Earlier tool results the server condensed or shortened to free context
+    // (`context/compacted`, #3819), by compaction id, in arrival order.
+    compactions: [],
     refs: init.refs || {},
     model: init.model || null,
     parentRunId: init.parentRunId || null,
@@ -102,6 +113,12 @@ export function createRunState(runId, init = {}) {
     interactions: {},
     interactionOrder: [],
     pendingInteractionId: null,
+    // Messages the person sent into the running answer (`steer/*`), by id, and
+    // the order they first appeared in: `{ id, kind, text, status: 'queued' |
+    // 'applied' | 'dropped', step, nextRunId, activityKind, reason }`. What each
+    // one became is the server's frame, never worked out here.
+    steers: {},
+    steerOrder: [],
     // surface metadata
     meta: { extra: {} },
     // What the answer is based on, as the server named it on `run/ended`
@@ -402,6 +419,46 @@ function foldArgsProgress(run, frame, known, detail, when) {
 }
 
 /**
+ * The batch of a call that runs side by side with others, as the server sent
+ * it on `tool/started` (`parallelGroup` and `callIndex`, always together), or
+ * nothing for a call that runs alone.
+ *
+ * @param {Object} data - the frame's data
+ * @returns {{parallelGroup: number, callIndex: number}|{}}
+ */
+function sideBySideOf(data) {
+  return Number.isInteger(data.parallelGroup) && Number.isInteger(data.callIndex)
+    ? { parallelGroup: data.parallelGroup, callIndex: data.callIndex }
+    : {};
+}
+
+/**
+ * Add a started call to the rows of its run. A call takes the end of the
+ * list, except within its batch: the calls of one batch start in any order,
+ * and their rows stand in the model's order (`callIndex`, sent by the server),
+ * live and in the stored activity alike. Only the rows at the end of the list
+ * are looked at: a batch starts as a whole, before any other call of its run.
+ *
+ * @param {Array<Object>} tools - the run's rows, without the call itself
+ * @param {Object} tool - the started call
+ * @returns {Array<Object>} a new list
+ */
+function placeToolRow(tools, tool) {
+  let at = tools.length;
+  if (Number.isInteger(tool.callIndex)) {
+    while (
+      at > 0 &&
+      tools[at - 1].step === tool.step &&
+      tools[at - 1].parallelGroup === tool.parallelGroup &&
+      tools[at - 1].callIndex > tool.callIndex
+    ) {
+      at -= 1;
+    }
+  }
+  return [...tools.slice(0, at), tool, ...tools.slice(at)];
+}
+
+/**
  * Fold a `tool/progress` frame of phase `args` or `args.ended`: the model is
  * writing the arguments of a call, or has stopped.
  *
@@ -543,6 +600,67 @@ function foldToolProgress(run, frame, envelope) {
   }
 }
 
+/** The frames about a message the person sent into the running answer. */
+const STEER_FRAMES = new Set([
+  SSE_V2_EVENTS.STEER_QUEUED,
+  SSE_V2_EVENTS.STEER_APPLIED,
+  SSE_V2_EVENTS.STEER_DROPPED
+]);
+
+/** What a `steer/*` frame makes of a message: its new status and the fields the frame names. */
+function steerUpdate(type, data) {
+  if (type === SSE_V2_EVENTS.STEER_QUEUED) return { status: 'queued' };
+  if (type === SSE_V2_EVENTS.STEER_DROPPED) {
+    return {
+      status: 'dropped',
+      reason: STEER_DROP_REASONS.includes(data.reason) ? data.reason : null
+    };
+  }
+  // Exactly one of `step` and `nextRunId` is set (the server's contract).
+  return {
+    status: 'applied',
+    step: Number.isInteger(data.step) ? data.step : null,
+    nextRunId: textOrNull(data.nextRunId),
+    // The activity item the server decided for a message read at a step.
+    activityKind: textOrNull(data.activityKind)
+  };
+}
+
+/**
+ * Fold a `steer/queued`, `steer/applied` or `steer/dropped` frame into the run
+ * it was told on. A message that was read or dropped stays so: a late
+ * `steer/queued` (frames of two server processes) does not bring it back.
+ *
+ * @param {Object} run - RunState
+ * @param {string} type - The frame type
+ * @param {Object} data - `{ id, kind, text, step?, nextRunId?, activityKind?, reason? }`
+ * @returns {Object} RunState
+ */
+function foldSteerFrame(run, type, data) {
+  const id = textOrNull(data.id);
+  if (!id) return run;
+  const steers = run.steers || {};
+  const known = steers[id];
+  if (known && known.status !== 'queued' && type === SSE_V2_EVENTS.STEER_QUEUED) return run;
+  const entry = {
+    step: null,
+    nextRunId: null,
+    activityKind: null,
+    reason: null,
+    ...known,
+    id,
+    kind: PENDING_MESSAGE_KINDS.includes(data.kind) ? data.kind : known?.kind || 'steer',
+    text: typeof data.text === 'string' ? data.text : known?.text || '',
+    ...steerUpdate(type, data)
+  };
+  const order = run.steerOrder || [];
+  return {
+    ...run,
+    steers: { ...steers, [id]: entry },
+    steerOrder: order.includes(id) ? order : [...order, id]
+  };
+}
+
 /**
  * Whether `envelope` opens the continuation of a run that is not running.
  *
@@ -610,6 +728,11 @@ export function reduceRunEvent(state, envelope) {
 
   // ── run-scoped events ─────────────────────────────────────────────────
   if (typeof runId !== 'string' || runId === '') return next;
+  // A message for a run this stream never saw start (one queued again in the
+  // next turn's run, told on the answer that ended) makes no run of its own.
+  if (STEER_FRAMES.has(type)) {
+    return state.runs[runId] ? withRun(next, foldSteerFrame(state.runs[runId], type, data)) : next;
+  }
   const init =
     type === SSE_V2_EVENTS.RUN_STARTED
       ? {
@@ -647,6 +770,7 @@ export function reduceRunEvent(state, envelope) {
         ...run,
         status: data.status || 'completed',
         finishReason: data.finishReason ?? null,
+        limitReachedIn: data.limitReachedIn ?? null,
         usage: data.usage || run.usage,
         context: data.context || run.context,
         answerBasis:
@@ -764,6 +888,9 @@ export function reduceRunEvent(state, envelope) {
         publicHits: data.publicHits === true ? true : null,
         args: data.args,
         execution: data.execution || 'server',
+        // Set by the server on a call that runs side by side with others of its
+        // step: the batch and the call's place in the model's order.
+        ...sideBySideOf(data),
         status: 'running',
         startedAt: ts,
         completedAt: null,
@@ -779,7 +906,10 @@ export function reduceRunEvent(state, envelope) {
       // A tool row is visible output: the model is no longer silent.
       run = {
         ...run,
-        tools: [...run.tools.filter(t => t.callId !== data.callId), tool],
+        tools: placeToolRow(
+          run.tools.filter(t => t.callId !== data.callId),
+          tool
+        ),
         waiting: null
       };
       return withRun(next, run);
@@ -839,6 +969,18 @@ export function reduceRunEvent(state, envelope) {
 
     case SSE_V2_EVENTS.CONTEXT_USAGE:
       return withRun(next, { ...run, context: data || run.context });
+
+    case SSE_V2_EVENTS.CONTEXT_COMPACTED: {
+      if (!data?.compactionId) return next;
+      const list = Array.isArray(run.compactions) ? run.compactions : [];
+      const known = list.find(c => c.compactionId === data.compactionId);
+      // The `running` frame keeps its time: the row stays where it first appeared.
+      const entry = { ...known, ...data, at: known?.at || ts };
+      const compactions = known
+        ? list.map(c => (c.compactionId === data.compactionId ? entry : c))
+        : [...list, entry];
+      return withRun(next, { ...run, compactions });
+    }
 
     case SSE_V2_EVENTS.SOURCES_ADDED: {
       // The run's set, and — for a tool call's frame — that call's own list,
@@ -1048,6 +1190,40 @@ export function getNodes(run) {
 /** Runs in first-seen order. */
 export function getRuns(state) {
   return state?.order ? state.order.map(id => state.runs[id]).filter(Boolean) : [];
+}
+
+/**
+ * The messages the person sent into a run, in the order they first appeared,
+ * as the `steer/*` frames left them.
+ *
+ * @param {Object|null} run - RunState
+ * @returns {Array<{id: string, kind: string, text: string, status: string, step: number|null,
+ *   nextRunId: string|null, activityKind: string|null, reason: string|null}>}
+ */
+export function getSteers(run) {
+  return run?.steerOrder ? run.steerOrder.map(id => run.steers[id]).filter(Boolean) : [];
+}
+
+/**
+ * The messages a run read at a step, in step order (the order they were read
+ * in for one step): what the chat draws in the answer, with the activity item
+ * the server named (`activityKind`). A message sent as the next turn
+ * (`nextRunId`) is that turn's question, not part of this answer.
+ *
+ * @param {Object|null} run - RunState
+ * @returns {Array<{id: string, text: string, step: number, activityKind: string|null}>}
+ */
+export function getAppliedSteers(run) {
+  return getSteers(run)
+    .filter(entry => entry.status === 'applied' && Number.isInteger(entry.step))
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => a.entry.step - b.entry.step || a.index - b.index)
+    .map(({ entry }) => ({
+      id: entry.id,
+      text: entry.text,
+      step: entry.step,
+      activityKind: entry.activityKind
+    }));
 }
 
 /** Interactions of a run in raised order. */

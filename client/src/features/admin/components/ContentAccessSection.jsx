@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import WildcardExplanation from './access/WildcardExplanation';
 import {
   fetchContentAccess,
   getAdminApiErrorMessage,
@@ -50,8 +51,16 @@ const FALLBACK_SUBJECT_PLURAL = {
  * @param {string} props.resourceId - The content's id
  * @param {boolean} [props.isNew=false] - The content has not been saved yet; nothing to grant
  * @param {string} [props.className] - Extra classes for the outer card
+ * @param {(access: object) => void} [props.onSaved] - Called with the new access view after
+ *   a grant or a revoke was saved, so the page around it can show who has access now
  */
-function ContentAccessSection({ resourceType, resourceId, isNew = false, className = '' }) {
+function ContentAccessSection({
+  resourceType,
+  resourceId,
+  isNew = false,
+  className = '',
+  onSaved
+}) {
   const { t } = useTranslation();
   const inputRef = useRef(null);
   const [access, setAccess] = useState(null);
@@ -95,7 +104,9 @@ function ContentAccessSection({ resourceType, resourceId, isNew = false, classNa
     setPending(prev => new Set(prev).add(groupId));
     setSaveError(null);
     try {
-      setAccess(await updateContentAccess(resourceType, resourceId, change));
+      const saved = await updateContentAccess(resourceType, resourceId, change);
+      setAccess(saved);
+      onSaved?.(saved);
     } catch (err) {
       setSaveError(getAdminApiErrorMessage(err));
     } finally {
@@ -238,6 +249,7 @@ function ContentAccessSection({ resourceType, resourceId, isNew = false, classNa
     }
 
     const listboxId = 'content-access-listbox';
+    const wildcardNoteId = 'content-access-wildcard-note';
 
     return (
       <div className="space-y-3">
@@ -262,15 +274,8 @@ function ContentAccessSection({ resourceType, resourceId, isNew = false, classNa
                 return (
                   <span
                     key={group.id}
-                    title={
-                      group.wildcard
-                        ? t(
-                            'admin.contentAccess.wildcardHint',
-                            'Can use all {{subjectPlural}} through a wildcard. To withdraw a single one, an administrator replaces the wildcard with an explicit list in the group settings.',
-                            { subjectPlural }
-                          )
-                        : group.description || undefined
-                    }
+                    title={group.wildcard ? undefined : group.description || undefined}
+                    aria-describedby={group.wildcard ? wildcardNoteId : undefined}
                     className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
                       group.wildcard
                         ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
@@ -315,6 +320,25 @@ function ContentAccessSection({ resourceType, resourceId, isNew = false, classNa
           )}
         </div>
 
+        <WildcardExplanation view={access} type={resourceType} />
+        {/* Visible text, not only a tooltip: keyboard and touch users cannot open a title. */}
+        {grantedGroups.some(group => group.wildcard) && (
+          <p
+            id={wildcardNoteId}
+            className="flex items-start text-xs text-gray-600 dark:text-gray-400"
+            data-testid="content-access-wildcard-note"
+          >
+            <Icon name="lock" className="h-4 w-4 mr-1.5 shrink-0" />
+            <span>
+              {t(
+                'admin.contentAccess.wildcardNote',
+                'Groups with a lock can use all {{subjectPlural}} through a wildcard. To withdraw a single one, an administrator replaces the wildcard with an explicit list in the group settings.',
+                { subjectPlural }
+              )}
+            </span>
+          </p>
+        )}
+
         {/* Search / add */}
         <div className="relative">
           <div className="relative">
@@ -343,7 +367,7 @@ function ContentAccessSection({ resourceType, resourceId, isNew = false, classNa
                 'admin.contentAccess.searchPlaceholder',
                 'Search groups to grant access…'
               )}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm placeholder-gray-500 dark:placeholder-gray-300"
+              className="w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-admin-accent focus:border-admin-accent sm:text-sm placeholder-gray-500 dark:placeholder-gray-300"
             />
             <Icon
               name="search"

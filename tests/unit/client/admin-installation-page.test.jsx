@@ -7,7 +7,7 @@
  *   - Overview lists the key facts (never a secret), the actions with their
  *     side effects and the apps that bind the installation;
  *   - Settings renders the dedicated iFinder editor for the iFinder
- *     installation, the web search engine editor for Brave and Qwant, and
+ *     installation, the web search engine editor for Brave and Staan, and
  *     the generic form for a CKAN portal;
  *   - the iFinder editor checks its cross-field rules, then saves its values
  *     with the label's other languages and the groups kept;
@@ -250,13 +250,30 @@ const BRAVE_DETAIL = engineDetail('brave', 'Brave Search', { apiKeyRef: 'brave-k
     title: { en: 'API key' }
   }
 ]);
-const QWANT_DETAIL = engineDetail('qwant', 'Qwant', {}, []);
+const KEYLESS_ENGINE_DETAIL = engineDetail('staan', 'Staan', {}, []);
+
+const SEARXNG_DETAIL = engineDetail('searxng', 'SearXNG', { instanceUrl: 'http://searxng:8080' }, [
+  {
+    key: 'instanceUrl',
+    type: 'url',
+    required: true,
+    title: { en: 'Instance URL' }
+  },
+  {
+    key: 'authorizationRef',
+    type: 'credential',
+    scope: 'admin',
+    credentialTypes: ['secret'],
+    title: { en: 'Authorization (optional)' }
+  }
+]);
 
 const DETAILS = {
   ifinder: IFINDER_DETAIL,
   govdata: CKAN_DETAIL,
   brave: BRAVE_DETAIL,
-  qwant: QWANT_DETAIL
+  staan: KEYLESS_ENGINE_DETAIL,
+  searxng: SEARXNG_DETAIL
 };
 
 const APPS = [
@@ -384,7 +401,7 @@ describe('installation page: settings', () => {
     const baseUrl = within(editor).getByLabelText(/iFinder base URL/);
 
     fireEvent.change(baseUrl, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter the iFinder base URL.');
     expect(mockApi.updateInstalledIntegration).not.toHaveBeenCalled();
 
@@ -393,7 +410,7 @@ describe('installation page: settings', () => {
       target: { value: 'a\n\nc, a' }
     });
     fireEvent.change(within(editor).getByLabelText('Label'), { target: { value: 'Search' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
     await waitFor(() => expect(mockApi.updateInstalledIntegration).toHaveBeenCalledTimes(1));
     const [id, body] = mockApi.updateInstalledIntegration.mock.calls[0];
@@ -444,7 +461,10 @@ describe('installation page: settings', () => {
     expect(tested.values).toEqual({ apiKeyRef: 'brave-key' });
     expect(await screen.findByTestId('test-results')).toHaveTextContent('Search engine test');
 
-    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    // Nothing is edited yet, so there is nothing to save.
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
+    fireEvent.change(within(editor).getByLabelText('Label'), { target: { value: 'Brave' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockApi.updateInstalledIntegration).toHaveBeenCalledTimes(1));
     const [savedId, body] = mockApi.updateInstalledIntegration.mock.calls[0];
     expect(savedId).toBe('brave');
@@ -453,17 +473,41 @@ describe('installation page: settings', () => {
     expectNoMissingKeys();
   });
 
-  test('Qwant gets the engine editor without a key field', async () => {
-    renderAt('/admin/integrations/qwant?tab=settings');
+  test('an engine whose definition has no key field says it needs no API key', async () => {
+    renderAt('/admin/integrations/staan?tab=settings');
     const editor = await screen.findByTestId('web-search-engine-editor');
     expect(within(editor).getByTestId('web-search-engine-no-key')).toHaveTextContent(
-      'Qwant needs no API key.'
+      'Staan needs no API key.'
     );
     expect(
       within(editor).queryByTestId('credential-web-search-engine-api-key')
     ).not.toBeInTheDocument();
     expect(within(editor).queryByTestId('web-search-engine-env-hint')).not.toBeInTheDocument();
-    expect(editor).toHaveTextContent('Qwant blocks many data-centre IP addresses');
+    expectNoMissingKeys();
+  });
+
+  test('SearXNG gets the engine editor with its instance URL, no API key and the JSON hint', async () => {
+    renderAt('/admin/integrations/searxng?tab=settings');
+    const editor = await screen.findByTestId('web-search-engine-editor');
+    expect(within(editor).getByLabelText(/Instance URL/)).toHaveValue('http://searxng:8080');
+    expect(editor).toHaveTextContent('Authorization (optional)');
+    expect(within(editor).queryByTestId('web-search-engine-no-key')).not.toBeInTheDocument();
+    expect(
+      within(editor).queryByTestId('credential-web-search-engine-api-key')
+    ).not.toBeInTheDocument();
+    expect(within(editor).getByTestId('web-search-engine-searxng-hint')).toHaveTextContent(
+      'search.formats'
+    );
+
+    // The test is run with the unsaved URL.
+    fireEvent.change(within(editor).getByLabelText(/Instance URL/), {
+      target: { value: 'https://search.example.org' }
+    });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(mockApi.testInstalledIntegration).toHaveBeenCalledTimes(1));
+    const [testedId, tested] = mockApi.testInstalledIntegration.mock.calls[0];
+    expect(testedId).toBe('searxng');
+    expect(tested.values.instanceUrl).toBe('https://search.example.org');
     expectNoMissingKeys();
   });
 
@@ -472,6 +516,52 @@ describe('installation page: settings', () => {
     await screen.findByRole('heading', { level: 1, name: 'Our iFinder' });
     expect(screen.queryByRole('tab', { name: /Releases/ })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('installation page: unsaved changes', () => {
+  test('Settings edits survive a tab switch, leaving asks, and a save clears the guard', async () => {
+    renderAt('/admin/integrations/ifinder?tab=settings');
+    let editor = await screen.findByTestId('ifinder-editor');
+    fireEvent.change(within(editor).getByLabelText(/iFinder base URL/), {
+      target: { value: 'https://edited.example.com' }
+    });
+
+    // Another tab of the same page does not ask and does not drop the edit.
+    fireEvent.click(screen.getByRole('tab', { name: /Overview/ }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('installation-facts')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Settings/ }));
+    editor = screen.getByTestId('ifinder-editor');
+    expect(editor).toBeVisible();
+    expect(within(editor).getByLabelText(/iFinder base URL/)).toHaveValue(
+      'https://edited.example.com'
+    );
+
+    // Leaving the page asks; Stay keeps the edit.
+    fireEvent.click(screen.getByRole('link', { name: 'Integrations' }));
+    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.queryByTestId('list-page')).not.toBeInTheDocument();
+    expect(within(editor).getByLabelText(/iFinder base URL/)).toHaveValue(
+      'https://edited.example.com'
+    );
+
+    // Save remounts the editor with the stored values: nothing left to lose.
+    mockApi.fetchInstalledIntegration.mockImplementation(async () => ({
+      ...IFINDER_DETAIL,
+      values: { ...IFINDER_DETAIL.values, baseUrl: 'https://edited.example.com' }
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Integration "ifinder" saved.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('ifinder-editor')).getByLabelText(/iFinder base URL/)
+      ).toHaveValue('https://edited.example.com')
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Integrations' }));
+    expect(await screen.findByTestId('list-page')).toBeInTheDocument();
+    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument();
   });
 });
 
@@ -644,7 +734,10 @@ describe('installation page: action detail and instructions (#2974)', () => {
     fireEvent.change(within(card).getByRole('textbox'), {
       target: { value: 'Always link the dataset.' }
     });
-    fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+    // The card has no Save of its own: the page's bar saves it.
+    expect(within(card).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    const bar = screen.getByRole('region', { name: /save changes/i });
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
       expect(mockApi.saveIntegrationInstructions).toHaveBeenCalledWith('govdata', {
         en: 'Always link the dataset.'

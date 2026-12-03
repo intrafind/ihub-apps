@@ -7,6 +7,7 @@ import Icon from '../../../../shared/components/Icon';
 import AdminTabs from '../AdminTabs';
 import { makeAdminApiCall } from '../../../../api/adminApi';
 import { formatBytes } from './StagedUpdatePanel';
+import { INPUT_CLASS } from '../formStyles';
 
 const RELEASES_URL = 'https://github.com/intrafind/ihub-apps/releases';
 const ARCHIVE_ACCEPT = '.gz,.tgz,.zip,.txt';
@@ -17,7 +18,7 @@ function describeError(error, t) {
   if (status === 413 || (!error.response && error.code !== 'ERR_CANCELED')) {
     return t(
       'admin.updates.uploadRejectedByProxy',
-      'The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of iHub may limit the request size or time. Copy the archive to the server and use "File on the server" instead.',
+      'The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of $t(product.nameShort) may limit the request size or time. Copy the archive to the server and use "File on the server" instead.',
       { status: status || '–' }
     );
   }
@@ -168,7 +169,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
         {t(
           'admin.updates.installFromFileDesc',
-          'For servers without internet access: download the release archive on another machine and hand it to iHub here. It is verified before anything is changed.'
+          'For servers without internet access: download the release archive on another machine and hand it to $t(product.nameShort) here. It is verified before anything is changed.'
         )}
       </p>
       <p className="mt-3 text-sm text-gray-800 dark:text-gray-200">
@@ -312,7 +313,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
                       : '/opt/updates/' + expectedName
                   }
                   aria-describedby={`${baseId}-path-hint`}
-                  className="flex-1 rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-xs text-sm"
+                  className={`${INPUT_CLASS} flex-1`}
                 />
                 <button
                   type="submit"

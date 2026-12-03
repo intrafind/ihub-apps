@@ -1,85 +1,118 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
-import LoadingSpinner from '../../../shared/components/LoadingSpinner';
+import { createConfigRevision } from '../../../api/adminConfigRevision';
+import AdminLoadGate from '../components/AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import Switch from '../../../shared/components/Switch';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { getBasePath } from '../../../utils/runtimeBasePath.js';
 import OAuthTabsHeader from '../components/OAuthTabsHeader';
+import AdminSaveBar from '../components/AdminSaveBar';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
+
+/** The settings the Save of this page writes, before anything stored has loaded. */
+const DEFAULT_OAUTH_CONFIG = {
+  issuer: '',
+  defaultTokenExpirationMinutes: 60,
+  maxTokenExpirationMinutes: 1440,
+  authorizationCodeEnabled: false,
+  authorizationCodeExpirationSeconds: 600,
+  refreshTokenEnabled: false,
+  refreshTokenExpirationDays: 30,
+  consentRequired: true,
+  consentMemoryDays: 90,
+  personalKeys: {
+    enabled: false,
+    allowedGroups: [],
+    maxKeysPerUser: 5,
+    defaultExpirationDays: 90,
+    maxExpirationDays: 365,
+    allowClientCredentials: true
+  }
+};
+
+/**
+ * The form's settings for what is stored under `oauth` in platform.json: every field the
+ * Save writes, with its default where nothing is stored. The same value becomes the form
+ * and the saved baseline, so the page counts as changed exactly while they differ.
+ *
+ * @param {Object} [oauth] - `platform.oauth`
+ * @returns {Object} A new settings object (nothing is shared with the defaults)
+ */
+function toFormOauthConfig(oauth) {
+  return {
+    issuer: oauth?.issuer || '',
+    defaultTokenExpirationMinutes: oauth?.defaultTokenExpirationMinutes ?? 60,
+    maxTokenExpirationMinutes: oauth?.maxTokenExpirationMinutes ?? 1440,
+    authorizationCodeEnabled: oauth?.authorizationCodeEnabled ?? false,
+    authorizationCodeExpirationSeconds: oauth?.authorizationCodeExpirationSeconds ?? 600,
+    refreshTokenEnabled: oauth?.refreshTokenEnabled ?? false,
+    refreshTokenExpirationDays: oauth?.refreshTokenExpirationDays ?? 30,
+    consentRequired: oauth?.consentRequired ?? true,
+    consentMemoryDays: oauth?.consentMemoryDays ?? 90,
+    personalKeys: {
+      ...DEFAULT_OAUTH_CONFIG.personalKeys,
+      allowedGroups: [...DEFAULT_OAUTH_CONFIG.personalKeys.allowedGroups],
+      ...oauth?.personalKeys
+    }
+  };
+}
 
 function AdminOAuthServerPage() {
   const { t } = useTranslation();
   const { refreshConfig } = usePlatformConfig();
-  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [oauthEnabled, setOAuthEnabled] = useState(false);
-  const [oauthConfig, setOauthConfig] = useState({
-    issuer: '',
-    defaultTokenExpirationMinutes: 60,
-    maxTokenExpirationMinutes: 1440,
-    authorizationCodeEnabled: false,
-    authorizationCodeExpirationSeconds: 600,
-    refreshTokenEnabled: false,
-    refreshTokenExpirationDays: 30,
-    consentRequired: true,
-    consentMemoryDays: 90,
-    personalKeys: {
-      enabled: false,
-      allowedGroups: [],
-      maxKeysPerUser: 5,
-      defaultExpirationDays: 90,
-      maxExpirationDays: 365,
-      allowClientCredentials: true
-    }
-  });
+  const [oauthConfig, setOauthConfig] = useState(() => toFormOauthConfig());
+  // The settings as last loaded or saved; null until they loaded.
+  const [savedOauthConfig, setSavedOauthConfig] = useState(null);
   const [clientsEnabled, setClientsEnabled] = useState(false);
   const [jwtAlgorithm, setJwtAlgorithm] = useState('RS256');
   const [savingConfig, setSavingConfig] = useState(false);
+  // A failed save keeps the bar (to retry or discard) even when the form is back at its saved
+  // state: the write may have gone through and only its answer been lost.
+  const [saveFailed, setSaveFailed] = useState(false);
+  // The revision of platform.json this page was loaded from (then: last saved).
+  // Its saves send exactly this as If-Match; a 412 leaves it as it is, so the
+  // next save is refused again until the page reloads or the admin chooses
+  // "Keep my changes and overwrite" (which re-reads into this holder).
+  const revisionRef = useRef(null);
 
-  useEffect(() => {
-    void loadConfig();
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
-  }, []);
-
-  const loadConfig = async () => {
-    try {
-      const response = await makeAdminApiCall('/admin/configs/platform');
-      const data = response.data;
-      setOAuthEnabled(data?.oauth?.enabled?.authz || false);
-      if (data?.oauth) {
-        setOauthConfig(prev => ({
-          ...prev,
-          issuer: data.oauth.issuer || '',
-          defaultTokenExpirationMinutes: data.oauth.defaultTokenExpirationMinutes ?? 60,
-          maxTokenExpirationMinutes: data.oauth.maxTokenExpirationMinutes ?? 1440,
-          authorizationCodeEnabled: data.oauth.authorizationCodeEnabled ?? false,
-          authorizationCodeExpirationSeconds: data.oauth.authorizationCodeExpirationSeconds ?? 600,
-          refreshTokenEnabled: data.oauth.refreshTokenEnabled ?? false,
-          refreshTokenExpirationDays: data.oauth.refreshTokenExpirationDays ?? 30,
-          consentRequired: data.oauth.consentRequired ?? true,
-          consentMemoryDays: data.oauth.consentMemoryDays ?? 90,
-          personalKeys: {
-            ...prev.personalKeys,
-            ...data.oauth.personalKeys
-          }
-        }));
+  // No settings and no Save until the platform config loaded: saving after a
+  // failed load would write the defaults above over the stored OAuth settings.
+  const load = useAdminConfigLoad({
+    sources: {
+      platform: {
+        load: async () => {
+          const revision = createConfigRevision();
+          const response = await makeAdminApiCall('/admin/configs/platform', { revision });
+          return { data: response.data, revision: revision.current };
+        },
+        // Only a current (not stale) load sets the page's revision.
+        onLoad: ({ data, revision }) => {
+          revisionRef.current = revision;
+          setOAuthEnabled(data?.oauth?.enabled?.authz || false);
+          // The stored settings become the form and the saved baseline alike: a reload that
+          // takes the stored values ("Reload and discard my changes" after a save conflict) ends the edits too.
+          const loaded = toFormOauthConfig(data?.oauth);
+          setOauthConfig(loaded);
+          setSavedOauthConfig(loaded);
+          setClientsEnabled(data?.oauth?.enabled?.clients || false);
+          setJwtAlgorithm(data?.jwt?.algorithm || 'RS256');
+        }
       }
-      setClientsEnabled(data?.oauth?.enabled?.clients || false);
-      setJwtAlgorithm(data?.jwt?.algorithm || 'RS256');
-    } catch (error) {
-      console.error('Failed to load OAuth config:', error);
-      setMessage({
-        type: 'error',
-        text: t('admin.auth.oauth.loadError', 'Failed to load configuration')
-      });
-    } finally {
-      setLoading(false);
     }
-  };
+  });
+  const ready = load.status === 'ready';
+  // Leaving with edits asks first. Not before the settings loaded: nothing to lose yet.
+  const { blocker, isDirty } = useUnsavedChanges(ready ? savedOauthConfig : null, oauthConfig);
 
   const updatePersonalKeys = useCallback((field, value) => {
     setOauthConfig(prev => ({
@@ -101,7 +134,7 @@ function AdminOAuthServerPage() {
   const copyToClipboard = useCallback(
     async text => {
       try {
-        await navigator.clipboard.writeText(text);
+        await writeClipboardText(text);
       } catch (error) {
         console.error('Failed to copy to clipboard:', error);
         return;
@@ -115,9 +148,12 @@ function AdminOAuthServerPage() {
   );
 
   const handleToggleOAuth = async () => {
+    if (!ready) return;
     const newStatus = !oauthEnabled;
 
     try {
+      // Read-modify-write for the sections this page does not show. This read
+      // does not change the revision the save sends (the one the page loaded).
       const response = await makeAdminApiCall('/admin/configs/platform');
       const platformConfig = response.data;
 
@@ -137,7 +173,8 @@ function AdminOAuthServerPage() {
       await makeAdminApiCall('/admin/configs/platform', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: updatedConfig
+        body: updatedConfig,
+        revision: revisionRef
       });
 
       setOAuthEnabled(newStatus);
@@ -161,10 +198,14 @@ function AdminOAuthServerPage() {
   };
 
   const handleSaveOAuthConfig = async () => {
+    if (!ready) return;
     setSavingConfig(true);
+    setSaveFailed(false);
     setMessage('');
 
     try {
+      // Read-modify-write for the sections this page does not show. This read
+      // does not change the revision the save sends (the one the page loaded).
       const response = await makeAdminApiCall('/admin/configs/platform');
       const currentPlatformConfig = response.data;
 
@@ -191,8 +232,10 @@ function AdminOAuthServerPage() {
       await makeAdminApiCall('/admin/configs/platform', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: updatedConfig
+        body: updatedConfig,
+        revision: revisionRef
       });
+      setSavedOauthConfig(oauthConfig);
 
       setMessage({
         type: 'success',
@@ -200,6 +243,7 @@ function AdminOAuthServerPage() {
       });
       await refreshConfig();
     } catch (error) {
+      setSaveFailed(true);
       setMessage({
         type: 'error',
         text: `${t('admin.auth.oauth.configSaveError', 'Failed to save authorization server settings')}: ${error.message}`
@@ -209,13 +253,21 @@ function AdminOAuthServerPage() {
     }
   };
 
-  if (loading) {
+  // Back to the settings as loaded or last saved, with the banner of a refused save gone.
+  const handleDiscard = () => {
+    setOauthConfig(savedOauthConfig);
+    setSaveFailed(false);
+    setMessage('');
+  };
+
+  if (!ready) {
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <OAuthTabsHeader />
-        <div className="flex items-center justify-center py-16">
-          <LoadingSpinner size="lg" />
-        </div>
+        <AdminLoadGate
+          load={load}
+          resourceLabel={t('admin.auth.oauth.server.resource', 'authorization server settings')}
+        />
       </div>
     );
   }
@@ -444,7 +496,7 @@ function AdminOAuthServerPage() {
                       'admin.auth.oauth.issuerHint',
                       'Leave blank for auto-detection from server origin'
                     )}
-                    className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                    className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                   />
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     {t(
@@ -468,7 +520,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('defaultTokenExpirationMinutes', Number(e.target.value))
                       }
-                      className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                     />
                   </div>
                   <div>
@@ -482,7 +534,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('maxTokenExpirationMinutes', Number(e.target.value))
                       }
-                      className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                     />
                   </div>
                 </div>
@@ -545,7 +597,7 @@ function AdminOAuthServerPage() {
                             Number(e.target.value)
                           )
                         }
-                        className="mt-1 w-full sm:w-48 rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                        className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                       />
                     </div>
 
@@ -597,7 +649,7 @@ function AdminOAuthServerPage() {
                           onChange={e =>
                             updateOAuthConfig('consentMemoryDays', Number(e.target.value))
                           }
-                          className="mt-1 w-full sm:w-48 rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                          className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                           {t(
@@ -658,7 +710,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('refreshTokenExpirationDays', Number(e.target.value))
                       }
-                      className="mt-1 w-full sm:w-48 rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                     />
                   </div>
                 )}
@@ -719,7 +771,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('maxKeysPerUser', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                           />
                         </div>
                         <div>
@@ -737,7 +789,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('defaultExpirationDays', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                           />
                         </div>
                         <div>
@@ -752,7 +804,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('maxExpirationDays', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                           />
                         </div>
                       </div>
@@ -777,7 +829,7 @@ function AdminOAuthServerPage() {
                             'admin.auth.oauth.personalKeys.allowedGroupsPlaceholder',
                             'Leave empty to allow every signed-in user'
                           )}
-                          className="mt-1 w-full rounded-md border-gray-300 dark:border-gray-600 shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                          className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                           {t(
@@ -840,29 +892,19 @@ function AdminOAuthServerPage() {
                     {jwtAlgorithm}
                   </span>
                 </div>
-
-                {/* Save Button */}
-                <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
-                  <button
-                    onClick={handleSaveOAuthConfig}
-                    disabled={savingConfig}
-                    className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {savingConfig ? (
-                      <>
-                        <LoadingSpinner size="sm" className="mr-2" />
-                        {t('admin.auth.oauth.savingSettings', 'Saving...')}
-                      </>
-                    ) : (
-                      t('admin.auth.oauth.saveSettings', 'Save Settings')
-                    )}
-                  </button>
-                </div>
               </div>
             </div>
           </>
         )}
       </div>
+      <AdminSaveBar
+        dirty={isDirty || saveFailed}
+        saving={savingConfig}
+        onSave={() => void handleSaveOAuthConfig()}
+        onDiscard={handleDiscard}
+        message={message?.type === 'error' ? message.text : undefined}
+      />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

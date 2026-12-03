@@ -22,8 +22,7 @@ Each prompt is a standalone JSON file named after the prompt's `id`:
 contents/prompts/
 ├── summarize.json
 ├── translate-de.json
-├── faq-question.json
-└── app-generator.json
+└── faq-question.json
 ```
 
 The server loads all `*.json` files from that directory automatically. No central index file is needed. New prompts are available immediately after the file is saved because the configuration is reloaded from cache.
@@ -44,7 +43,7 @@ The schema is enforced by `server/validators/promptConfigSchema.js` using Zod. A
 | `enabled` | boolean | No | Whether the prompt is visible to users. Defaults to `true`. |
 | `order` | integer | No | Display order (ascending). Prompts without an order appear after ordered ones. |
 | `category` | string | No | Category ID for filtering. Must match a category defined in `ui.json` > `promptsList.categories`. |
-| `appId` | string | No | If set, this prompt is only offered when the user is in the specified app. |
+| `appId` | string | No | The app the prompt opens in when a user picks it in the prompt library, if the user may open that app (otherwise the default chat app). In that app's prompt search it is listed first. It does **not** limit who sees the prompt. In the admin editor this is **Opens in app**. |
 | `variables` | array | No | Input variable definitions. See Variables below. |
 | `actions` | array | No | Action buttons shown alongside the prompt. See Actions below. |
 | `outputSchema` | object | No | JSON Schema object describing the expected structured output. |
@@ -144,9 +143,9 @@ Use `outputSchema` to request structured JSON output from the LLM. The schema fo
 }
 ```
 
-### App-Scoped Prompt — FAQ Bot
+### App-Linked Prompt — FAQ Bot
 
-This prompt is only available when the user is inside the `faq-bot` app:
+This prompt opens in the `faq-bot` app and is listed first in that app's prompt search:
 
 ```json
 {
@@ -240,6 +239,27 @@ User prompts, their versions, share markers, and each user's favorites and recen
 
 ## Admin
 
+### Create a global prompt
+
+1. Open **Admin → Prompts** and click **Create New Prompt**.
+2. Enter an **ID**, a **Name** and a **Description**. Users see the name and the description on
+   the prompt's card.
+3. Write the **Prompt**, the text that goes into the chat input. Write a value users fill in as a
+   placeholder in double curly brackets, for example `Translate this text into {{language}}:`.
+4. Optional: under **Variables**, the editor lists each placeholder it detected in the text. Click
+   **Describe** to give one a label, a type or a default value. A placeholder you do not describe
+   is still asked for, as a required text field.
+5. Optional: choose **Opens in app**. When a user picks the prompt in the prompt library, it opens
+   in that app. This does not limit who sees the prompt.
+6. Click **Save Prompt**.
+7. In the card **Group access**, check which groups see the prompt. On a new installation every
+   group that may use all prompts sees it at once. See
+   [Who can use apps, models and prompts](access-control.md).
+
+The prompt is stored as a file in `contents/prompts/`, in the format described above.
+
+### The tabs of the admin page
+
 **Admin → Prompts** has three tabs:
 
 - **Prompts** manages the global prompts, as before. Saving a prompt records `createdBy`, `createdAt`, `updatedBy`, and `updatedAt`. The editor lists the placeholders detected in the text; **Describe** adds an entry for one to `variables`.
@@ -300,13 +320,12 @@ There is one API for both kinds of prompts. Every call except the list and singl
 | `POST /api/admin/prompts/:id/promote` | Admin: promote a user prompt to a global prompt: `{ id?, enabled? }`. |
 | `GET` / `PUT /api/admin/prompts/user-settings` | Admin: the `userPrompts` settings. |
 
-## Adding a New Prompt
+## Adding a New Prompt as a File
+
+The admin UI is the usual way to add a prompt (see [Create a global prompt](#create-a-global-prompt)).
+To add one as a file instead:
 
 1. Create a new file in `contents/prompts/` named `<id>.json`.
 2. Fill in the required fields: `id`, `name`, `description`, `prompt`.
 3. Optionally set `category`, `icon`, `variables`, and other fields.
 4. Save the file. No server restart is needed — the new prompt appears immediately.
-
-## Managing Prompts via Admin UI
-
-Global prompts can also be created and edited in **Admin → Prompts**. Changes made there are written directly to the corresponding file in `contents/prompts/`.

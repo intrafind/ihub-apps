@@ -3,6 +3,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { ApprovalModeSelect } from '../ToolApprovalFields';
+import { INPUT_CLASS } from '../formStyles';
 
 /** Whether the model decides to use the app's tools or must call one first. */
 function ToolChoiceSelect({ toolChoice, onChange }) {
@@ -20,7 +21,7 @@ function ToolChoiceSelect({ toolChoice, onChange }) {
         id="app-tool-choice"
         value={toolChoice || 'auto'}
         onChange={e => onChange(e.target.value === 'auto' ? undefined : e.target.value)}
-        className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+        className={`${INPUT_CLASS} mt-1`}
         aria-describedby="app-tool-choice-help"
       >
         <option value="auto">
@@ -73,7 +74,7 @@ function ToolApprovalOverride({ toolApproval, onChange }) {
 }
 
 const TOOL_SEARCH_INPUT_CLASS =
-  'mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm';
+  'mt-1 block w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark dark:bg-gray-700 dark:text-gray-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm';
 
 /**
  * Tool search (the platform's `toolSearch` feature): when the tools of the
@@ -169,8 +170,8 @@ function ToolsConfigSection({
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
-      <div className="md:grid md:grid-cols-3 md:gap-6">
-        <div className="md:col-span-1">
+      <div className="md:form-cols:grid md:form-cols:grid-cols-3 md:form-cols:gap-6">
+        <div className="md:form-cols:col-span-1">
           <h3 className="text-lg font-medium leading-6 text-gray-900 dark:text-gray-100">
             {t('admin.apps.edit.tools', 'Tools')}
           </h3>
@@ -181,7 +182,7 @@ function ToolsConfigSection({
             )}
           </p>
         </div>
-        <div className="mt-5 md:mt-0 md:col-span-2">
+        <div className="mt-5 md:form-cols:mt-0 md:form-cols:col-span-2">
           <ToolChoiceSelect toolChoice={toolChoice} onChange={onToolChoiceChange} />
           {onToolApprovalChange && (
             <ToolApprovalOverride toolApproval={toolApproval} onChange={onToolApprovalChange} />

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
@@ -14,9 +14,15 @@ import {
   TaskStatusBadge
 } from '../../tasks/components/TaskBadges';
 import { formatDateTime, formatDuration, reasonText } from '../../tasks/utils/taskFormat';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useConfirmAction } from '../hooks/useConfirmAction';
 
 const input =
-  'block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
+  'block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
 const card = 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5';
 const button =
   'px-2.5 py-1 rounded-md text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50';
@@ -58,10 +64,27 @@ export default function AdminScheduledTasksPage() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [settings, setSettings] = useState(null);
+  // The settings as first loaded or last saved; null until they loaded.
+  const [savedSettings, setSavedSettings] = useState(null);
+  // The number inputs hold text while typing; compare them as numbers so typing the saved value
+  // back counts as unchanged.
+  const comparableSettings = useMemo(() => {
+    if (!settings) return settings;
+    const next = { ...settings };
+    for (const [key] of NUMBER_SETTINGS) {
+      if (next[key] !== '' && Number.isFinite(Number(next[key]))) next[key] = Number(next[key]);
+    }
+    return next;
+  }, [settings]);
+  const { isDirty, blocker } = useUnsavedChanges(savedSettings, comparableSettings);
   const [saving, setSaving] = useState(false);
+  // A failed save is reported in the save bar, next to the button that retries it.
+  const [saveError, setSaveError] = useState(null);
+  const settingsFormRef = useRef(null);
   const [runsFor, setRunsFor] = useState(null);
   const [runs, setRuns] = useState([]);
   const [busy, setBusy] = useState(null);
+  const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +93,7 @@ export default function AdminScheduledTasksPage() {
       });
       setData(response.data);
       setSettings(prev => prev || response.data.settings);
+      setSavedSettings(prev => prev || response.data.settings);
       setError(null);
     } catch (err) {
       setError(getAdminApiErrorMessage(err));
@@ -84,6 +108,7 @@ export default function AdminScheduledTasksPage() {
     event.preventDefault();
     setSaving(true);
     setNotice(null);
+    setSaveError(null);
     try {
       const body = { enabled: settings.enabled, memoryEnabled: settings.memoryEnabled !== false };
       for (const [key] of NUMBER_SETTINGS) body[key] = Number(settings[key]);
@@ -92,6 +117,7 @@ export default function AdminScheduledTasksPage() {
         body
       });
       setSettings(response.data.settings);
+      setSavedSettings(response.data.settings);
       setNotice(
         response.data.changed.length > 0
           ? t('admin.scheduledTasks.saved', 'Settings saved')
@@ -99,7 +125,7 @@ export default function AdminScheduledTasksPage() {
       );
       await load();
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      setSaveError(getAdminApiErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -120,53 +146,68 @@ export default function AdminScheduledTasksPage() {
     }
   }
 
-  async function remove(task) {
-    if (
-      !window.confirm(
-        t('admin.scheduledTasks.confirmDelete', 'Delete "{{name}}" of {{owner}}?', {
-          name: task.name,
-          owner: task.owner?.name || task.ownerId
-        })
-      )
-    ) {
-      return;
-    }
-    setBusy(task.id);
-    try {
-      await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
-        method: 'DELETE'
-      });
-      await load();
-    } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-    } finally {
-      setBusy(null);
-    }
+  /**
+   * Named delete of another user's task. A failure stays in the dialog.
+   *
+   * @param {Object} task
+   */
+  function remove(task) {
+    const owner = task.owner?.name || task.ownerId;
+    requestConfirm({
+      title: t('admin.scheduledTasks.confirmDelete', 'Delete "{{name}}" of {{owner}}?', {
+        name: task.name,
+        owner
+      }),
+      message: t(
+        'admin.scheduledTasks.deleteConsequence',
+        'The task stops running and its owner can no longer see it or its runs.'
+      ),
+      confirmLabel: t('admin.confirm.delete', 'Delete'),
+      danger: true,
+      action: async () => {
+        setBusy(task.id);
+        try {
+          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
+            method: 'DELETE'
+          });
+          await load();
+        } finally {
+          setBusy(null);
+        }
+      }
+    });
   }
 
-  async function clearMemory(task) {
-    if (
-      !window.confirm(
-        t(
-          'admin.scheduledTasks.memory.confirmClear',
-          'Clear the memory of "{{name}}" of {{owner}}? The owner loses these notes.',
-          { name: task.name, owner: task.owner?.name || task.ownerId }
-        )
-      )
-    ) {
-      return;
-    }
-    setBusy(task.id);
-    try {
-      await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}/memory`, {
-        method: 'DELETE'
-      });
-      await load();
-    } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-    } finally {
-      setBusy(null);
-    }
+  /**
+   * Named confirmation, then clears the task's memory notes.
+   *
+   * @param {Object} task
+   */
+  function clearMemory(task) {
+    const owner = task.owner?.name || task.ownerId;
+    requestConfirm({
+      title: t('admin.scheduledTasks.memory.clearTitle', 'Clear the memory of "{{name}}"?', {
+        name: task.name
+      }),
+      message: t(
+        'admin.scheduledTasks.memory.clearConsequence',
+        'Its owner, {{owner}}, loses the notes this task has written so far.',
+        { owner }
+      ),
+      confirmLabel: t('admin.scheduledTasks.memory.clearAction', 'Clear notes'),
+      danger: true,
+      action: async () => {
+        setBusy(task.id);
+        try {
+          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}/memory`, {
+            method: 'DELETE'
+          });
+          await load();
+        } finally {
+          setBusy(null);
+        }
+      }
+    });
   }
 
   async function openRuns(task) {
@@ -275,7 +316,8 @@ export default function AdminScheduledTasksPage() {
         )}
 
         {settings && (
-          <form className={`${card} space-y-4`} onSubmit={saveSettings}>
+          <form ref={settingsFormRef} className={`${card} space-y-4`} onSubmit={saveSettings}>
+            <ImplicitSubmit disabled={saving} />
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
                 {t('admin.scheduledTasks.limits', 'Limits')}
@@ -338,15 +380,6 @@ export default function AdminScheduledTasksPage() {
                 '0 turns off the per-user task limit, the auto-pause after failures, run record retention and the run chat cap.'
               )}
             </p>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
-              </button>
-            </div>
           </form>
         )}
 
@@ -358,7 +391,7 @@ export default function AdminScheduledTasksPage() {
             </h2>
             <select
               aria-label={t('admin.scheduledTasks.filter', 'Filter by status')}
-              className="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
               value={filter}
               onChange={e => setFilter(e.target.value)}
             >
@@ -566,6 +599,18 @@ export default function AdminScheduledTasksPage() {
           </div>
         </div>
       </Modal>
+      <AdminSaveBar
+        dirty={Boolean(settings) && isDirty}
+        saving={saving}
+        onSave={() => settingsFormRef.current?.requestSubmit()}
+        onDiscard={() => {
+          setSettings(savedSettings);
+          setSaveError(null);
+        }}
+        message={saveError || undefined}
+      />
+      <UnsavedChangesDialog blocker={blocker} />
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

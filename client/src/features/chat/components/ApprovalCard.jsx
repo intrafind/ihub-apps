@@ -5,6 +5,9 @@ import { useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Badge from '../../../shared/components/Badge';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
+import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
 
 /** English fallbacks of the side effect and data flow badges. */
 const SIDE_EFFECT_TEXT = {
@@ -51,7 +54,14 @@ export function formatApprovalArgs(args) {
  *
  * Keyboard: when the card appears it takes focus (it is a region named by its
  * title), so a keyboard or screen-reader user lands on the decision; Tab moves
- * through the three buttons.
+ * through the three buttons. It does not when the person is typing
+ * (`mayTakeFocus`, shared/utils/focusPolicy.js): the focus stays in the
+ * composer, so an Enter meant for the message never approves, and the card's
+ * arrival is said through the page's live region instead ("Approval needed:
+ * <tool>"; also on a surface that cannot answer). The card is the one speaker
+ * for a waiting approval: the run announcer leaves the call to it
+ * (`deriveAnnouncements`), so a screen reader hears the event once. The region
+ * is described by its intro, so the focus says what the card asks.
  *
  * @param {Object} props
  * @param {Object} props.approval - `message.toolApproval` (see runToMessage.buildToolApproval)
@@ -59,27 +69,47 @@ export function formatApprovalArgs(args) {
  *   Called with the decision; without it the card is read-only (a surface that cannot answer).
  * @param {boolean} [props.disabled] - Buttons disabled (a turn is still running)
  * @param {boolean} [props.allowChatGrant=true] - Offer "Approve & allow for this chat"
- *   (not for an MCP App view's own call, which has no chat-wide grant)
+ *   (not for an MCP App view's own call, which has no chat-wide grant). The server can
+ *   withhold it too: an approval whose `grants` is an empty list (the event's
+ *   `displayData.grants: []`, sent for a personal app someone else owns) has no such button.
  * @returns {JSX.Element}
  */
 function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGrant = true }) {
   const { t } = useTranslation();
   const titleId = useId();
   const argsId = useId();
+  const introId = useId();
   const regionRef = useRef(null);
+  const announce = useAnnounce();
+  const announceLabel = useAnnounceLabel();
   const decided = approval?.decision || null;
   const pending = !decided && approval?.status === 'pending';
   const argsText = useMemo(() => formatApprovalArgs(approval?.args), [approval?.args]);
 
   // Focus only when the card first asks: a re-render must not steal focus back.
+  // While the person types it does not take it at all, and says it is there.
   const focusedForRef = useRef(null);
   const interactionId = approval?.interactionId || null;
   const canAnswer = pending && Boolean(onDecide);
+  const toolLabel = approval?.toolName || approval?.toolId || '';
   useEffect(() => {
-    if (!canAnswer || !regionRef.current || focusedForRef.current === interactionId) return;
+    if (!pending || !regionRef.current || focusedForRef.current === interactionId) return;
+    // A copy the page does not show (the chat list for the other screen width) stays quiet.
+    if (!isShown(regionRef.current)) return;
     focusedForRef.current = interactionId;
-    regionRef.current.focus({ preventScroll: false });
-  }, [canAnswer, interactionId]);
+    if (canAnswer && mayTakeFocus()) {
+      regionRef.current.focus({ preventScroll: false });
+    } else {
+      announce(
+        withAnnounceLabel(
+          announceLabel,
+          t('chat.toolApproval.waiting', 'Approval needed: {{tool}}', {
+            tool: toolLabel
+          })
+        )
+      );
+    }
+  }, [pending, canAnswer, interactionId, announce, announceLabel, t, toolLabel]);
 
   if (!approval) return null;
 
@@ -87,6 +117,9 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
   const dataFlow = approval.dataFlow === 'external' ? 'external' : 'internal';
   const toolName = approval.toolName || approval.toolId;
   const integrationName = approval.integration?.name || null;
+  // The server decides whether this chat can hold a grant; without the field it can.
+  const chatGrantOffered =
+    allowChatGrant && !(Array.isArray(approval.grants) && approval.grants.length === 0);
   const decide = (decision, grant) =>
     onDecide?.({
       interactionId: approval.interactionId,
@@ -108,6 +141,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
       ref={regionRef}
       tabIndex={-1}
       aria-labelledby={titleId}
+      aria-describedby={introId}
       data-testid="tool-approval-card"
       className="mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
     >
@@ -136,7 +170,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
         </div>
       </div>
 
-      <p className="mt-2 text-gray-700 dark:text-gray-300">
+      <p id={introId} className="mt-2 text-gray-700 dark:text-gray-300">
         {pending
           ? t(
               'chat.toolApproval.intro',
@@ -187,7 +221,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
           >
             {t('chat.toolApproval.approve', 'Approve')}
           </button>
-          {allowChatGrant && (
+          {chatGrantOffered && (
             <button
               type="button"
               disabled={disabled}

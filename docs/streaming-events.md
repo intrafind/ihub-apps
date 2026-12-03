@@ -7,7 +7,8 @@ type: reference
 # Streaming Events
 
 Every run-scoped stream the server offers speaks the same dialect: the chat
-stream (`GET /api/apps/:appId/chat/:chatId`), the workflow execution stream
+stream (`GET /api/apps/:appId/chat/:chatId`, or the chat POST itself, see
+[A chat turn on its own POST](#a-chat-turn-on-its-own-post)), the workflow execution stream
 (`GET /api/workflows/executions/:id/stream`) and the agent run stream
 (`GET /api/agents/runs/:id/stream`). Each frame is
 
@@ -43,27 +44,78 @@ The contracts live in `shared/runEvents.js` (names) and
 `server/services/loop/RunStream.js`; the client folds every frame through one
 reducer, `client/src/shared/run/runReducer.js`.
 
+### What the browser is sent
+
+A frame bound for the browser — live (`server/sse.js` `routeEnvelope`), on a
+re-sync (`view=sse`) or a resumed stream — is cut to what the chat renders
+(`server/services/loop/clientProjection.js`). The producer's frame, which the
+in-process sinks of the `/v1` APIs and the run ledger read, is not changed:
+
+- `tool/started.args`: the query, link and document id whole (the row shows
+  and opens them), every other value cut to 160 characters, an array to 100
+  elements (`previewToolArgs` in `shared/run/toolActivity.js`). The whole input
+  only for an MCP App view (`mcpApp`), which is handed it.
+- `step/completed.toolCalls[]`: without `arguments` and `metadata`.
+- `tool/completed.resultPreview`: `{ limitReached: true }` for a page read the
+  per-turn cap refused, otherwise `null`.
+- `context/compacted.digest`: the notes as a person reads them — the facts and
+  what was not found, without the model's instructions and the list of calls
+  — cut to 2,000 characters (`displayDigest` in `findingsDigest.js`).
+
+A stored answer is cut the same way when a browser reads it (`GET
+/api/chats/:chatId`, a shared chat): no uncut argument values, the notes as
+above, and each call row source that `message.sources` already holds sent as
+`{ id }`, which the client fills back in (`shared/run/activitySourceRefs.js`).
+
 ## Frame types
 
 | Type                   | Payload                                                                                                                       | Meaning                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established                                                      |
-| `stream/error`         | `{ code, message, details?, retryable, isContextWindowError? }`                                                               | The run failed; always followed by `run/ended { status: 'error' }`            |
+| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established; on a chat turn's own POST also `durable` (see below) |
+| `stream/error`         | `{ code, message, details?, retryable, isContextWindowError?, failureCause?, upstreamStatus?, host?, errorCode? }`            | The run failed; always followed by `run/ended { status: 'error' }` (see [Failure cause](#failure-cause)) |
 | `run/started`          | `{ kind, model?, parentRunId?, refs }`                                                                                        | A run began (`kind`: chat, workflow, agent, subagent, inference, utility)     |
-| `run/ended`            | `{ status, finishReason, usage?, context?, knowledgeSources?, answerBasis?, toolName?, output?, cause?, error? }`                       | Terminal frame of a run                                                       |
+| `run/ended`            | `{ status, finishReason, limitReachedIn?, usage?, context?, knowledgeSources?, answerBasis?, toolName?, output?, cause?, error? }`                       | Terminal frame of a run. `limitReachedIn` (`reasoning` \| `answer`) can be set when `finishReason` is `length`: the thinking used the whole output limit, or the answer was cut off. Absent when the cause is unknown (no answer and no reasoning token count from the provider) |
 | `run/paused`           | `{ reason: interaction \| manual \| system, interactionId? }`                                                                  | The run waits (a question, an approval)                                       |
 | `run/resumed`          | `{ interactionId? }`                                                                                                          | The run continues                                                             |
 | `step/delta`           | `{ step, kind: text \| thinking \| image, content?, image?, meta? }`                                                           | Streamed answer output of model step `step`                                   |
 | `step/completed`       | `{ step, content, toolCalls, finishReason, usage?, sources?, groundingMetadata? }`                                             | A model step finished (`sources`: the knowledge-source names of the step)     |
-| `tool/started`         | `{ step, callId, toolId, name, args, execution }`                                                                             | A tool call begins (`execution`: server, caller, clarification, passthrough)  |
+| `tool/started`         | `{ step, callId, toolId, name, args, execution, parallelGroup?, callIndex? }`                                                 | A tool call begins (`execution`: server, caller, clarification, passthrough); `args` cut for the browser. `parallelGroup` and `callIndex` are sent together, and only for a call that runs side by side with other calls of its step: the group within the step, and the call's place in the order the model asked for the calls. The frames of such a group arrive in any order; a client orders the rows of one group by `callIndex` and never works out a group from anything else |
 | `tool/progress`        | `{ phase, message?, data?, step?, callId?, toolId? }`                                                                         | Free-form progress (see phases below)                                         |
-| `tool/completed`       | `{ step, callId, toolId, name, resultPreview, error?, durationMs?, knowledgeSource? }`                                        | A tool call finished; `resultPreview` is bounded                              |
+| `tool/completed`       | `{ step, callId, toolId, name, resultPreview, error?, durationMs?, knowledgeSource? }`                                        | A tool call finished; `resultPreview` is bounded (the browser gets only `limitReached`) |
 | `sources/added`        | `{ step?, callId?, toolId?, items, queries?, supports? }`                                                                     | What a tool call, a model adapter or provider search found (see below)        |
 | `context/usage`        | `{ contextWindow, inputTokens, maxOutputTokens, source: provider \| estimate, step? }`                                         | How full the model's context window is, as the server counts it (see below)   |
+| `context/compacted`    | `{ compactionId, step, status: running \| completed, trigger, strategy?, lossy, fallbackReason?, wrapUp?, tokensBefore?, tokensAfter?, itemsSummarised, kinds?, digest?, digestTruncated?, facts?, durationMs? }` | Earlier tool results were condensed or shortened to free context (see below)  |
 | `interaction/raised`   | `{ interaction }`                                                                                                             | A human touchpoint (question, approval, review) — see `contracts/interaction.js` |
 | `interaction/answered` | `{ interactionId, kind, answer }`                                                                                             | The touchpoint was answered                                                   |
 | `progress/node`        | `{ executionId?, nodeId, nodeName?, nodeType?, status, iteration?, progress?, output?, error? }`                              | Workflow node progress (also chat-launched workflows)                         |
 | `meta`                 | `{ conversationId?, title?, messageId?, responseMessageId?, chatId?, executionId?, extra? }`                                   | Surface metadata that is not run semantics                                    |
+| `steer/queued`         | `{ id, kind: steer \| send_after, text, at? }`                                                                                | A message the person sent into the running answer waits (see below)           |
+| `steer/applied`        | `{ id, kind, text, step?, nextRunId?, activityKind? }`                                                                        | The message was read at step `step`, or sent as the question of the next turn, which runs as `nextRunId` |
+| `steer/dropped`        | `{ id, kind, text, reason }`                                                                                                  | The message will never be read; the client can give its text back             |
+
+### Failure cause
+
+A chat turn whose model call failed names the cause on `stream/error` and on
+`run/ended.error` (which replaces what `stream/error` set on the run), decided
+on the server in `services/chat/chatErrors.js` with the keys the admin model
+test uses (`services/loop/llmFailureCause.js`):
+
+- `failureCause`: `certificateUntrusted`, `serverError`, `authenticationFailed`,
+  `accessDenied`, `apiKeyRequired`, `apiKeyNotConfigured`, `apiKeyUndecryptable`,
+  `modelNotFound`, `rateLimitExceeded`, `connectionTimeout`, `connectionRefused`,
+  `serviceNotFound`, `networkError`, `requestTimeout`. Absent for a failure that
+  is not the endpoint's (a too-long prompt, a used-up quota, a stalled stream, a
+  tool error) or whose cause is unknown.
+- `upstreamStatus`: the HTTP status the endpoint answered with.
+- `host`, `errorCode`: the host that was called and the socket or certificate
+  code. **Sent to an administrator only** (`isAdmin(user)`); an end user gets
+  the key and the status, which name nothing internal.
+
+The chat translates `failureCause` (`chat.failureCause.*`) and keeps `message`
+for a cause it does not know. The stored message keeps `failureCause` and
+`upstreamStatus` in its `error`, never `host` or `errorCode`. The admin test
+panels (`TestChat`) also show the facts and what to check
+(`ConnectionErrorDetails`).
 
 ### `tool/progress` phases
 
@@ -97,7 +149,7 @@ not send them. Logic and every timing: `server/services/chat/toolArgProgress.js`
   server runs and the chat shows: never an unknown or hallucinated name,
   `activate_skill` and the other loop tools, `ask_user`, a passthrough (workflow)
   tool or a caller-executed tool. A creator (a built-in tool that declares what
-  it makes, `outputKind`: the document, file, archive and web-artifact tools) is
+  it makes, `outputKind`: the document, file, archive, web-artifact and dashboard tools) is
   announced as soon as its name and call id are known; any other tool, a system
   skill tool that makes nothing such as `preview_pdf` included, only once its
   arguments are still streaming 1.5 s after its name was seen, so a fast search
@@ -109,7 +161,7 @@ not send them. Logic and every timing: `server/services/chat/toolArgProgress.js`
 - **First frame** (the announcement): `name` (the name the model called),
   `title` / `integration` / `activityKind` / `activityOrigin` as on `tool/started` (from
   `utils/toolDisplay.js`), `outputKind` for the built-in creators (`webArtifact`,
-  `document`, `presentation`, `workbook`, `pdf`, `file`, `archive`; decided on the
+  `dashboard`, `document`, `presentation`, `workbook`, `pdf`, `file`, `archive`; decided on the
   server, `undefined` for every other tool), `argBytes`, `elapsedMs`, and
   `occurrence` (only when 2 or more: how many calls of this tool the turn has
   announced). **Most later frames carry `argBytes` and `elapsedMs` only**: merge
@@ -208,6 +260,25 @@ and the messages not yet answered. A chat without one (a fresh chat, a chat
 stored before this existed, an app that sends no history) is estimated on
 the client alone.
 
+### `context/compacted`
+
+Earlier tool results were condensed into a findings digest, or shortened
+(`lossy: true`), to free the model's context (#3819; see
+[Context compaction](agent-loop.md#context-compaction)). A digest takes a
+summary call, so a chat turn sends `status: running` before it and
+`completed` once the transcript changed; both carry the same `compactionId`.
+`kinds` counts the results by activity kind as the server classified their
+tools; `digest` is the digest as the model reads it, bounded to 8,000
+characters (`digestTruncated`); the browser gets the notes without what is
+there for the model only, bounded to 2,000 characters. The ledger's `context/compaction` projects to
+the `completed` frame, so a re-sync (`view=sse`), a resumed stream and a
+rebuilt activity show it too. `wrapUp: true` says the prompt stayed near the
+window after condensing: the turn stopped searching and answers from the notes.
+Journal entries written before compactions had
+an id project to nothing. The chat shows it as a `compaction` row of the
+answer's activity, placed by time among the tool calls. A `context/usage`
+frame with the rebased figure follows the `completed` frame.
+
 ### `meta.extra`
 
 | Key               | Emitted by                          | Value                                                  |
@@ -216,6 +287,80 @@ the client alone.
 | `planCreated`     | workflow planner                    | the plan                                               |
 | `checkpointSaved` | workflow engine                     | `true`                                                 |
 
+
+### Messages for the running answer
+
+The frames about a message the person sent into the running answer
+(`POST /api/runs/{runId}/human-events`, `kind: 'steer'`, see
+[Run ledger, Human events](run-ledger.md#human-events)). The server decides each of them and sends
+what the client needs to draw it; the client and `shared/run/` never work one out from a tool id,
+a text or the absence of a frame. Every frame names the message by the `id` the POST answered,
+its `kind` (`steer`: read at the next step; `send_after`: sent after the answer) and its `text`.
+
+- `steer/queued`: the message waits. Sent by the server process that runs the answer, on the
+  run's own id. A message that was left over and waits in the next turn (see below) is queued
+  again on the run of that turn; it is still removed under the run it was sent to.
+- `steer/applied` with `step`: the answer read the message before the model call of `step` (the
+  step of `step/delta`). `activityKind: 'user_message'` is the row it makes in the chat's activity
+  list ("Read your message"), decided by the server (`utils/toolDisplay.js`). A re-sync
+  (`view=sse`) carries the same frame, projected from the journal's
+  `message/user { synthetic: 'steer' }`. The stored chat holds the message as a user message of the
+  run (see [Chat persistence](chat-persistence.md#messages-for-the-running-answer)).
+- `steer/applied` with `nextRunId`: the answer ended before it read the message, and the message
+  is the question of the next turn, which runs as `nextRunId`. Sent on the run of the answer that
+  ended, after its `run/ended`, and only live: it is not in the journal. Exactly one of `step`
+  and `nextRunId` is set.
+- `steer/dropped`: the message will never be read. `reason` is one of `expired` (not read within
+  its lifetime), `queue_full` (the oldest of more than 20), `removed` (the person removed it:
+  nothing to give back), `run_paused` (the answer stopped for a question or an approval),
+  `run_stopped`, `run_failed`, `superseded` (a newer message replaced the answer),
+  `temporary_chat` (the answer ended in a temporary or guest chat, where the server starts no next
+  turn), `run_ended` (the answer ended where nothing starts a next turn, such as an API run or a
+  workflow) and `not_started` (the next turn could not be started). A next turn made of messages
+  the answer did not read that finds a newer message holding the chat yields to it: its messages
+  are dropped with `superseded`, after their `steer/applied` with `nextRunId`. The text is in the
+  frame, so the client can put it back where the person can send it again.
+
+Only `steer/applied` with `step` is in the journal. `steer/queued`, `steer/dropped` and
+`steer/applied` with `nextRunId` are not, so a re-sync (`view=sse`) never carries them. A client
+that attaches again rebuilds what waits from `pending` of `GET /api/chats/:chatId`, and learns of
+a next turn made of a message it sent from the chat's `activeRunId` and its stored messages (the
+message is the question of that run). A restart of the server process that runs the answer loses
+what waits without a frame.
+
+How the web client follows them (`useAppChat.js`, `useRunSteering.js`):
+
+- The frames that come after the answer's `run/ended` reach a chat that streams its turn on the
+  chat's GET stream only because the client keeps that stream open past the end of the turn while
+  a message it sent into the turn has no `steer/applied` or `steer/dropped` yet, at most ten
+  seconds (`holdAfterTurnEnd` of `useEventSource.js`). A turn's own POST stream needs nothing: it
+  ends when the server ends it, after those frames.
+- On `steer/applied` with `nextRunId` the client places the next turn's question and an answer to
+  draw into at once, bound to `nextRunId` (the server names that turn's message by the id of its
+  first message). On the chat's GET stream, the held stream carries the next turn's `run/started`
+  and its frames like any turn's; the transcript is read again once that turn ends. After a turn's
+  own POST stream, or when the next turn's `run/started` has not come on the held stream within
+  ten and a half seconds of `steer/applied`, the client follows that turn like one it attaches to
+  again: the run's ledger first, then the chat's GET stream with `resumeRun`. Once that stream is
+  connected, the chat is read: a next turn that already ended before the stream was open is read
+  from the store.
+- What waits behind it is read from `pending` again. A message that moved into the next turn's
+  queue (`steer/queued` under `nextRunId`) waits for that turn from then on: its end holds the
+  stream, and **Stop answer** during it gives the message back. It is still removed under the run
+  it was sent to.
+- A message still listed a few seconds after the end of its answer (its frame did not arrive, for
+  example after **Stop answer**, which closes the stream) is checked against `pending` as well, a
+  few times while it is still being sent or still listed, and once more when a send into it
+  finishes after those checks. After **Stop answer**, every read of the chat that the steering
+  state takes (`useRunSteering`: its checks, the reads of what waits, the read when the chat
+  opens and the one after a followed next turn attached) gives back a message of the stopped
+  answer that `pending` no longer lists and that the stored chat does not have as read. The read
+  of the transcript after a turn settles loads its messages only. After an answer that ended on
+  its own, such a read gives a message back only when the chat runs no next turn and the stored
+  chat has it neither as read nor as the next turn's question (`clientMessageId`).
+- A `steer/dropped` (`not_started`, `superseded`) after the `steer/applied` with `nextRunId` of the
+  same message gives its text back as well, and takes the question and the answer placed for
+  that turn off again, unless the page saw that turn's run start.
 
 ## Where a Tool Call Looked
 
@@ -305,6 +450,104 @@ replaces the earlier one.
 `knowledge_*` call; `sources` is what an admin configured.
 `tool/completed.knowledgeSource` and `step/completed.sources` are per-tool and
 per-step detail, not the answer's basis.
+
+## A chat turn on its own POST
+
+A client can also read a turn from the request that sends it, without opening
+the GET first: `POST /api/apps/:appId/chat/:chatId` with
+`Accept: text/event-stream`. The type has to be named and preferred over JSON
+(q-values count); a wildcard alone (`*/*`, `text/*`) is not enough. Without it
+the POST answers exactly as before (`{ status: 'streaming', chatId }` once the
+turn has ended, frames on the GET).
+
+- **Before the turn starts** every refusal keeps its status and
+  `application/problem+json` body: authentication, validation, an unknown chat,
+  `CLIENT_HISTORY_NOT_ALLOWED`, `AI_ACKNOWLEDGEMENT_REQUIRED` (428),
+  `CHAT_STORAGE_UNAVAILABLE` (503) and the rest. The SSE headers go out only
+  once the turn is committed (its run is named).
+- **After that** the answer is `200 text/event-stream`: `stream/connected`, then
+  the same frames as on the GET (tool progress, the wait for outdated documents,
+  a workflow a tool launched), ending after the turn's `run/ended` or
+  `run/paused`. The stream numbers its own `seq` from its `stream/connected`. A
+  preparation failure is the failed run (`run/started`, `stream/error`,
+  `run/ended`). A refusal or failure after the commit point is a `stream/error`
+  frame with the `code` and message its problem+json body would have (a 5xx
+  message only when it is safe to show) and `details.status`, then
+  `run/ended { status: 'error' }` of the turn's run, then the end.
+- An `@workflow` mention is still answered with JSON; its frames come over the
+  GET, which backfills what it missed when it connects.
+- Closing the response stops a temporary chat's turn (cause
+  `client_disconnected`, via `POST stream closed`); a kept chat's turn keeps
+  running and is stored, like a closed GET.
+- The frames of such a turn are written by the worker that holds the POST, so
+  they never cross the cluster bus. The 30-second `: heartbeat` comment keeps
+  proxies from timing out a long turn; the SPA counts a POST that stays silent
+  for 60 seconds as dropped and re-attaches.
+- Its `stream/connected` carries `durable`: `true` when the turn outlives the
+  connection (a kept chat), `false` when closing the response stops it (a
+  temporary chat, including one the server made temporary itself: an anonymous
+  user, no chat history). A client decides on it whether a dropped stream can
+  be re-attached to.
+- The POST carries the frames of its own turn only: the turn's run, frames of
+  the chat itself, and runs started while it is the chat's current POST (a
+  child of an older turn's run excepted). An older turn still running on the
+  chat after a newer POST took over (superseded) is not written to the newer
+  one.
+- A GET opened on the same chat meanwhile (a second tab, or a client that
+  re-attached while its old POST socket is half-open) gets every frame too, in
+  this worker or relayed to the worker holding it. Only then does a POST
+  turn's traffic cross the bus.
+- While the POST is open the chat counts as connected: `/status` answers
+  `active: true` with `processing`.
+
+Every frame a turn emits carries `rseq`, a counter per run assigned where the
+frame is produced, and is written with an SSE `id: {runId}:{rseq}` line. The
+stream `seq` stays as described above. The server ignores `Last-Event-ID`: a
+client re-attaches with `resumeRun` (below).
+
+### Re-attaching mid-step
+
+The ledger has no `step/delta` frames and no thinking. A client that re-attaches
+to a running turn (a reload, a second tab, a POST stream that broke) replays the
+ledger, then opens the GET with `?resumeRun={runId}&afterLedgerSeq={last ledger seq replayed}`.
+The worker producing the run answers, before the stream goes live, with:
+
+1. the ledger events after `afterLedgerSeq`, read after a flush;
+2. the run's partial state as ordinary `step/delta` frames: the thinking of
+   every step so far and the text of each step that has not completed, minus
+   the text of a step the ledger above completed (at most 256 KB of unfinished
+   text and 512 KB of thinking per run; past either a `…` marks where it was
+   cut and the transcript re-read at the end fills it in);
+3. each question an MCP server is waiting on in the middle of one of the run's
+   tool calls, as the frames of its child run (`run/started` with the run as
+   `parentRunId`, `interaction/raised`, `run/paused`), so its card comes back.
+
+The ledger comes first so that a step that completed after the client's replay
+is completed before the next step's text is appended.
+
+Live frames of that run numbered at or below the snapshot are dropped, so
+nothing is doubled; the client additionally drops a frame whose `rseq` it has
+already seen on the connection. Across workers this is one bus request and one
+reply per re-attach (`services/chat/chatResume.js`).
+
+Known limits without sticky sessions across pods: Stop reaches a turn only on
+its own pod, a re-attach on another pod gets the ledger but neither the partial
+text nor the live tail, and `/status.processing` is per pod.
+
+The SPA uses the POST stream when the `chatPostStream` feature is on
+(Admin → Features); turning it off takes effect on the next message. The
+surfaces that run without the platform configuration (the Office add-in, the
+browser extension) always use the GET and the JSON POST. Should they ever use
+the POST stream: a 401 on it does not expire the main app's session while a
+host sign-in is registered (`setSseAuthProvider`), as the API client's
+interceptor skips `_isOfficeRequest`.
+
+A POST that gets no answer at all (a proxy's 502/504 while the server is still
+preparing the turn, a network failure, no headers within 300 seconds) may have
+started the turn anyway. The SPA then reads the chat: if it is `running`, it
+re-attaches to its `activeRunId` instead of reporting a failure, so a retry does
+not run the turn twice. A re-attached turn re-reads the stored transcript once
+it has settled.
 
 ## A workflow run on the wire
 

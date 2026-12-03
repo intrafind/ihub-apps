@@ -74,9 +74,9 @@ import logger from '../../utils/logger.js';
 import { chatProjectConflict, deriveChatTitle } from './ChatRepository.js';
 import { getProjectService } from '../projects/ProjectService.js';
 import { recordChatInProject } from '../knowledge/chatProjects.js';
-import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
-import { artifactPolicy } from '../artifacts/artifactPolicy.js';
-import { publicImageProvenance } from '../provenance/mediaMarking.js';
+import { cardCounts, storeGeneratedArtifacts, storeGeneratedFilesNow } from './turnArtifacts.js';
+
+export { storeGeneratedArtifacts, storeGeneratedFilesNow };
 import { boundAnswerBasis } from './answerBasis.js';
 
 const COMPONENT = 'chatMaterializer';
@@ -125,111 +125,38 @@ export function normalizeAttachments(attachments) {
 }
 
 /**
- * Store the artifacts a turn produced and return the descriptors to record on
- * the assistant message.
- *
- * An artifact is anything a run produced that is content in its own right — a
- * generated image today. It is not a chat concept: the payloads go to the
- * shared `ArtifactRepository` under the scope `{ type: 'chat', id: chatId }`,
- * the same store a workflow's report or an agent's output belongs in. The
- * message keeps `{ id, kind, mimeType, bytes }`, which is what
- * `GET /api/chats/:chatId/artifacts/:artifactId` is addressed by.
- *
- * An artifact the policy refuses is still described, with `unavailable` saying
- * why. Leaving it out would make the stored answer claim the turn produced
- * less than it did, and the viewer who saw it live and comes back to a
- * transcript missing it has no way to tell a dropped artifact from one that
- * was never produced.
- *
- * Best effort, like everything else here: a storage failure costs the
- * artifact, never the answer.
- *
- * @param {Object} params
- * @param {string} params.chatId
- * @param {string} params.runId
- * @param {Array<{kind?: string, mimeType?: string, data?: string, name?: string}>} [params.artifacts]
- *   Artifacts as the loop collected them.
- * @param {import('../artifacts/ArtifactRepository.js').ArtifactRepository} [params.store]
- *   Artifact store; defaults to the shared one.
- * @param {Object} [params.policy] - Artifact policy; defaults to the live one.
- * @returns {Promise<Array<Object>>} Descriptors, in the order they came.
+ * The generated files of a turn as the stored answer keeps them: those stored
+ * while the turn ran ({@link storeGeneratedFilesNow}) by their artifact, the
+ * others still to store, and the ids of stored files a later one replaced
+ * (same name and type, see `generatedFilesOf`).
  */
-export async function storeGeneratedArtifacts({ chatId, runId, artifacts, store, policy }) {
-  const candidates = (Array.isArray(artifacts) ? artifacts : []).filter(
-    artifact => artifact && typeof artifact.data === 'string' && artifact.data.length > 0
+function splitGeneratedFiles(generatedFiles) {
+  const raw = Array.isArray(generatedFiles) ? generatedFiles : [];
+  const artifactById = new Map(
+    raw
+      .filter(file => file?.stored === true && typeof file.artifact?.id === 'string')
+      .map(file => [file.artifact.id, file.artifact])
   );
-  if (candidates.length === 0) return [];
-  const { enabled, maxBytes, maxPerBatch } = policy || artifactPolicy();
-  if (!enabled) return [];
-  const repository = store || getArtifactRepository();
-  const scope = { type: 'chat', id: chatId };
-  const descriptors = [];
-  // Counted on what was actually written, not on how many descriptors exist:
-  // an artifact refused for its size is described too, and letting it consume
-  // a slot would turn one oversized file into a cap on all the others.
-  let stored = 0;
-  for (const artifact of candidates) {
-    const kind = typeof artifact.kind === 'string' && artifact.kind ? artifact.kind : 'image';
-    const mimeType =
-      typeof artifact.mimeType === 'string' && artifact.mimeType ? artifact.mimeType : 'image/png';
-    // What the picture actually weighs. The loop reports base64; the store
-    // keeps raw bytes, so the cap is measured on the decoded size — the same
-    // number a viewer sees and the same number the store records.
-    const bytes = Buffer.byteLength(artifact.data, 'base64');
-    // A refused file keeps its name, so the card can still say which one.
-    const name = typeof artifact.name === 'string' && artifact.name ? artifact.name : null;
-    // The provenance of a generated image (#3328, EU AI Act Art. 50(2)): the
-    // output id names the record that describes it, and the object lets a
-    // reopened chat show the "AI generated" details of the picture.
-    const provenance = publicImageProvenance(artifact.provenance);
-    const described = provenance ? { outputId: provenance.output_id, provenance } : {};
-    const refused = {
-      kind,
-      mimeType,
-      bytes,
-      ...(name ? { name } : {}),
-      ...described
-    };
-    if (maxPerBatch > 0 && stored >= maxPerBatch) {
-      descriptors.push({ ...refused, unavailable: 'too-many' });
-      continue;
-    }
-    if (maxBytes > 0 && bytes > maxBytes) {
-      logger.warn('Artifact not stored: over the configured size cap', {
-        component: COMPONENT,
-        chatId,
-        runId,
-        kind,
-        bytes,
-        maxBytes
-      });
-      descriptors.push({ ...refused, unavailable: 'too-large' });
-      continue;
-    }
-    try {
-      const descriptor = await repository.put(scope, {
-        kind,
-        mimeType,
-        data: artifact.data,
-        name: artifact.name,
-        runId
-      });
-      if (descriptor) stored += 1;
-      descriptors.push(
-        descriptor ? { ...descriptor, ...described } : { ...refused, unavailable: 'not-stored' }
-      );
-    } catch (error) {
-      logger.error('Artifact not stored', {
-        component: COMPONENT,
-        chatId,
-        runId,
-        kind,
-        error: error.message
-      });
-      descriptors.push({ ...refused, unavailable: 'not-stored' });
-    }
-  }
-  return descriptors;
+  const kept = generatedFilesOf(raw).map(file =>
+    file.stored && artifactById.has(file.id) ? { artifact: artifactById.get(file.id) } : { file }
+  );
+  const keptIds = new Set(kept.filter(entry => entry.artifact).map(entry => entry.artifact.id));
+  return {
+    kept,
+    replaced: [...artifactById.keys()].filter(id => !keptIds.has(id))
+  };
+}
+
+/** Delete stored files a later version replaced, except what a share retains. */
+async function deleteReplacedFiles(repository, chatId, ids) {
+  const store = repository?.artifactStore?.();
+  if (!store || typeof store.deleteMany !== 'function') return;
+  const retained =
+    typeof repository.shareStore === 'function'
+      ? await repository.shareStore().artifactIdsRetainedByShares(chatId)
+      : new Set();
+  const deletable = ids.filter(id => !retained.has(id));
+  if (deletable.length > 0) await store.deleteMany({ type: 'chat', id: chatId }, deletable);
 }
 
 /**
@@ -253,7 +180,9 @@ function normalizeUsage(usage) {
 
 /**
  * The context-window state a turn ended with (see `loop/contextTracker.js`),
- * or null: what the chat reopens with, tool results included.
+ * or null: what the chat reopens with, and what the next turn's context
+ * figure starts from (`systemTokens`: the system prompt's share of it, which
+ * the next turn replaces with its own).
  */
 function normalizeContext(context) {
   if (!context || typeof context !== 'object') return null;
@@ -261,11 +190,15 @@ function normalizeContext(context) {
   const inputTokens = Math.round(Number(context.inputTokens));
   if (!(contextWindow > 0) || !(inputTokens >= 0)) return null;
   const maxOutputTokens = Math.round(Number(context.maxOutputTokens));
+  const systemTokens = Math.round(Number(context.systemTokens));
   return {
     contextWindow,
     inputTokens,
     maxOutputTokens: maxOutputTokens > 0 ? maxOutputTokens : 0,
-    source: context.source === 'provider' ? 'provider' : 'estimate'
+    source: context.source === 'provider' ? 'provider' : 'estimate',
+    ...(systemTokens >= 0 && context.systemTokens != null ? { systemTokens } : {}),
+    // The model it was counted for: another model's figure is not started from.
+    ...(typeof context.modelId === 'string' && context.modelId ? { modelId: context.modelId } : {})
   };
 }
 
@@ -289,9 +222,22 @@ function abortedError(cause) {
   };
 }
 
+/**
+ * A failed turn's stored error. A failed model call keeps its cause key and
+ * upstream status (see `chatErrors.js`), so a reopened chat explains it the
+ * way the live one did; the host and the socket code an administrator saw are
+ * never stored, since a stored chat outlives who looked at it.
+ */
 function failedError(info) {
   if (!info) return { code: 'ERROR', message: 'Turn failed.' };
-  return { code: String(info.code || 'ERROR'), message: String(info.message || info) };
+  const failure = info.failure;
+  return {
+    code: String(info.code || 'ERROR'),
+    // `storedMessage`: the sentence without the raw failure text (see chatErrors.js).
+    message: String(info.storedMessage || info.message || info),
+    ...(typeof failure?.failureCause === 'string' ? { failureCause: failure.failureCause } : {}),
+    ...(Number.isInteger(failure?.upstreamStatus) ? { upstreamStatus: failure.upstreamStatus } : {})
+  };
 }
 
 /**
@@ -340,6 +286,9 @@ function failedError(info) {
  *   when that is not the message itself (an `@workflow` turn: the text without the mention)
  * @param {boolean} [params.temporary] - create the chat as a temporary one
  *   (`chatPersistence.resolveChatStorage`); a chat that already exists keeps what it is
+ * @param {boolean} [params.onlyWhileClaimed] - the chat was claimed for `runId` before
+ *   the turn started (a next turn made of an answer's leftover): write nothing unless
+ *   `runId` still holds it, checked under the chat lock
  * @returns {Promise<Object|null>} the stored message, or null when nothing was written
  */
 export async function materializeUserTurn(params) {
@@ -354,7 +303,9 @@ export async function materializeUserTurn(params) {
  * is stored then, the chat document included.
  *
  * @param {Parameters<typeof materializeUserTurn>[0]} params
- * @returns {Promise<{message: Object|null, refusal: {code: string, message: string}|null}>}
+ * @returns {Promise<{message: Object|null, refusal: {code: string, message: string}|null,
+ *   chatStored: boolean, superseded?: true}>} `chatStored`: the chat is in the store;
+ *   `superseded`: `onlyWhileClaimed` found another run holding the chat (nothing written)
  */
 export async function settleUserTurn({
   repository,
@@ -377,10 +328,17 @@ export async function settleUserTurn({
   origin = null,
   titleText = null,
   temporary = false,
-  silent = false
+  silent = false,
+  onlyWhileClaimed = false
 }) {
-  const none = { message: null, refusal: null };
+  // `chatStored`: the chat exists in the store, so what the turn produces can
+  // be stored under it while it runs (a generated file, `storeGeneratedFilesNow`).
+  const none = { message: null, refusal: null, chatStored: false };
+  // A turn the chat was claimed for already writes only while that claim
+  // holds, checked under the chat lock (`ChatService.runTurn`, `claimed`).
+  const claim = onlyWhileClaimed ? { expectedActiveRunId: runId } : {};
   if (!repository) return none;
+  let chatStored = false;
   const text = typeof content === 'string' ? content : '';
   const title = deriveChatTitle(
     typeof titleText === 'string' && titleText.trim() ? titleText : text
@@ -406,6 +364,7 @@ export async function settleUserTurn({
       });
       return none;
     }
+    chatStored = true;
     const turnPatch = {
       ...(chatPatch && typeof chatPatch === 'object' ? chatPatch : {}),
       activeRunId: runId,
@@ -428,8 +387,12 @@ export async function settleUserTurn({
       // two disagreed on where a repeated id lands in the list.
     };
     let stored = null;
-    if (projects && typeof projects === 'object') {
-      const applied = await repository.updateChatProjects(chatId, projects, turnPatch);
+    // Without projects the turn's patch rides along with the question: one
+    // chat lock and one chat write instead of two of each.
+    const coalesced = !(projects && typeof projects === 'object');
+    if (!coalesced) {
+      const applied = await repository.updateChatProjects(chatId, projects, turnPatch, claim);
+      if (applied?.superseded) return { ...none, chatStored, superseded: true };
       if (applied?.conflict) {
         logRefusal(chatId, runId, applied.chat);
         return { message: null, refusal: projectRefusal(applied.chat) };
@@ -447,28 +410,40 @@ export async function settleUserTurn({
           private: projects.privateContainer === true
         });
       }
-    } else {
-      stored = await repository.updateChat(chatId, turnPatch);
     }
     // A resume after a connect (#3752) claims the chat for its run but stores
-    // no user message: nobody wrote one.
-    if (silent) return { message: null, refusal: null };
-    const appended = await repository.appendMessage(
-      chatId,
-      {
-        ...(message && typeof message === 'object' ? message : {}),
-        role: 'user',
-        content: text,
-        ts: new Date().toISOString(),
-        runId,
-        ...(clientMessageId ? { clientMessageId: String(clientMessageId) } : {}),
-        ...(descriptors.length > 0 ? { attachments: descriptors } : {})
-      },
-      {
+    // no user message: nobody wrote one. Without projects nothing above wrote
+    // the turn's patch, so the claim is that patch on its own.
+    if (silent) {
+      if (coalesced) await repository.updateChat(chatId, turnPatch);
+      return { message: null, refusal: null, chatStored };
+    }
+    const userMessage = {
+      ...(message && typeof message === 'object' ? message : {}),
+      role: 'user',
+      content: text,
+      ts: new Date().toISOString(),
+      runId,
+      ...(clientMessageId ? { clientMessageId: String(clientMessageId) } : {}),
+      ...(descriptors.length > 0 ? { attachments: descriptors } : {})
+    };
+    let appended;
+    try {
+      appended = await repository.appendMessage(chatId, userMessage, {
         ...(replaceFromMessageId ? { replaceFromMessageId } : {}),
-        ...(preparedProjectId !== undefined ? { expectedProjectId: preparedProjectId } : {})
-      }
-    );
+        ...(preparedProjectId !== undefined ? { expectedProjectId: preparedProjectId } : {}),
+        ...claim,
+        ...(coalesced ? { chatPatch: turnPatch } : {})
+      });
+    } catch (appendError) {
+      // The run goes ahead without its question stored; the chat still says
+      // it is running, as it did when the patch was written first, so the
+      // answer's release finds the run it has to release.
+      if (coalesced) await repository.updateChat(chatId, turnPatch).catch(() => {});
+      throw appendError;
+    }
+    if (appended?.superseded) return { ...none, chatStored, superseded: true };
+    if (coalesced) stored = appended?.chat ?? null;
     if (appended?.conflict) {
       // The container changed between this turn's patch and its question (a
       // racing first turn claimed it): nothing is appended, and the chat is
@@ -486,7 +461,7 @@ export async function settleUserTurn({
         .noteChatTurn(projectId)
         .catch(() => {});
     }
-    return { message: appended?.message ?? null, refusal: null };
+    return { message: appended?.message ?? null, refusal: null, chatStored };
   } catch (error) {
     logger.error('Chat user turn not materialized', {
       component: COMPONENT,
@@ -494,7 +469,7 @@ export async function settleUserTurn({
       runId,
       error: error.message
     });
-    return none;
+    return { ...none, chatStored };
   }
 }
 
@@ -591,6 +566,11 @@ export async function admitTurnProjects({ repository, chatId, projects = null, p
  *   stored when it is gone (`chatRecovery.js`, a resumed workflow's result)
  * @param {Object} [params.runLog] - the run journal the evidence record is built
  *   from, in the background after the answer is stored; the shared RunLog by default
+ * @param {(chat: Object) => Object|null} [params.takeLeftover] - called inside the chat
+ *   lock when this run still holds the chat, with the chat as stored; it takes the
+ *   messages the run did not read and returns the fields a next turn claims the chat
+ *   with, or null to leave it idle (`chatSteering.js`). Synchronous, and it may be
+ *   called twice (the release is tried again when the append failed)
  * @returns {Promise<Object|null>} the stored message, or null when nothing was written
  */
 export async function materializeAssistantTurn(params) {
@@ -616,7 +596,8 @@ export async function settleAssistantTurn({
   message = null,
   onlyIfUnanswered = false,
   supersedeMessageId = null,
-  runLog = null
+  runLog = null,
+  takeLeftover = null
 }) {
   const outcome = { message: null, skipped: false, released: false };
   if (!repository) return outcome;
@@ -647,25 +628,51 @@ export async function settleAssistantTurn({
     // PDF from `create_pdf`, a source file from `create_file`) come on
     // `summary.generatedFiles` and are stored as artifacts of kind `document`,
     // `code` or `archive` (see `generatedFileKind`).
-    const artifacts = pausedWithoutAnswer
+    //
+    // A file the turn's tools generated is usually stored already, when the
+    // tool finished (`storeGeneratedFilesNow`): its artifact is taken as it
+    // is, and one a later version replaced is deleted below.
+    const { kept: keptFiles, replaced: replacedFiles } = splitGeneratedFiles(
+      summary?.generatedFiles
+    );
+    const images = summary?.images || [];
+    const toStore = keptFiles.filter(entry => entry.file).map(entry => entry.file);
+    const newlyStored = pausedWithoutAnswer
       ? []
       : await storeGeneratedArtifacts({
           chatId,
           runId,
           artifacts: [
-            ...(summary?.images || []).map(image => ({ ...image, kind: 'image' })),
-            ...generatedFilesOf(summary?.generatedFiles).map(file => ({
+            ...images.map(image => ({ ...image, kind: 'image' })),
+            ...toStore.map(file => ({
               kind: generatedFileKind(file.mimeType),
               mimeType: file.mimeType,
               data: file.data,
               name: file.name
             }))
           ],
+          alreadyStored: keptFiles.length - toStore.length,
           // Through the chat's own store rather than the shared getter: one
           // place decides where a chat's artifacts live, and it is the
           // repository this turn is already writing through.
           store: repository?.artifactStore?.()
         });
+    let artifacts = [];
+    if (!pausedWithoutAnswer) {
+      // `storeGeneratedArtifacts` describes only what had bytes, in order.
+      const described = [...newlyStored];
+      const imageCount = images.filter(
+        image => image && typeof image.data === 'string' && image.data
+      ).length;
+      const imageDescriptors = described.splice(0, imageCount);
+      const fileDescriptors = keptFiles.flatMap(entry => {
+        if (entry.artifact) return [entry.artifact];
+        if (typeof entry.file.data !== 'string' || !entry.file.data) return [];
+        const descriptor = described.shift();
+        return descriptor ? [{ ...descriptor, ...cardCounts(entry.file) }] : [];
+      });
+      artifacts = [...imageDescriptors, ...fileDescriptors];
+    }
 
     // Store the answer BEFORE announcing the run finished. `releaseRun` clears
     // `activeRunId` and raises `hasUnseenActivity` — together, "this chat is
@@ -713,6 +720,20 @@ export async function settleAssistantTurn({
         ? insertSupportMarkers(content, summary.sources.supports)
         : content;
 
+    const idlePatch = {
+      activeRunId: null,
+      status: status === 'error' ? 'error' : 'active',
+      // Nobody was watching when the answer landed, so the history list marks
+      // the chat until it is opened.
+      hasUnseenActivity: !clientConnected
+    };
+    // What the run did not read is decided where the run lets go of the chat:
+    // inside the chat lock, only while this run still holds it. A next turn
+    // made of it claims the chat in the same write (`chatSteering.js`).
+    const releasePatch =
+      typeof takeLeftover === 'function'
+        ? chat => ({ ...idlePatch, ...(takeLeftover(chat) || {}) })
+        : idlePatch;
     let appended = null;
     if (!pausedWithoutAnswer) {
       try {
@@ -729,6 +750,7 @@ export async function settleAssistantTurn({
             ts: new Date().toISOString(),
             runId,
             finishReason: summary?.finishReason ?? null,
+            ...(summary?.limitReachedIn ? { limitReachedIn: summary.limitReachedIn } : {}),
             ...(usage ? { usage } : {}),
             ...(storedContext ? { context: storedContext } : {}),
             ...(error ? { error } : {}),
@@ -743,9 +765,15 @@ export async function settleAssistantTurn({
           },
           // The end of the transcript for an ordinary turn, and the position
           // right after this run's own question for a superseded one.
-          supersedeMessageId
-            ? { supersedeMessageId }
-            : { insertAfterRunId: runId, unlessAnswered: onlyIfUnanswered }
+          // The release rides along: same lock, same chat write, written
+          // after the transcript, applied only while this run is still the
+          // chat's active one.
+          {
+            ...(supersedeMessageId
+              ? { supersedeMessageId }
+              : { insertAfterRunId: runId, unlessAnswered: onlyIfUnanswered }),
+            release: { runId, patch: releasePatch }
+          }
         );
         // The chat is gone: whatever evidence a racing write left goes too.
         if (appended === null && typeof repository.evidenceStore === 'function') {
@@ -770,14 +798,25 @@ export async function settleAssistantTurn({
       }
     }
 
-    const { chat, released } = await repository.releaseRun(chatId, runId, {
-      activeRunId: null,
-      status: status === 'error' ? 'error' : 'active',
-      // Nobody was watching when the answer landed, so the history list marks
-      // the chat until it is opened.
-      hasUnseenActivity: !clientConnected
-    });
+    // Released with the answer when it was written; on its own otherwise —
+    // a paused turn, a skipped or failed append — so the chat never stays
+    // claimed by a run that has ended.
+    const { chat, released } = appended?.chat
+      ? { chat: appended.chat, released: appended.released === true }
+      : await repository.releaseRun(chatId, runId, releasePatch);
     outcome.released = released === true;
+    // A file a later version of the same name replaced was stored when its
+    // tool finished; the answer keeps only the last one. Off the answer path,
+    // and never a file a share already hands out.
+    if (appended?.message?.id && replacedFiles.length > 0) {
+      void deleteReplacedFiles(repository, chatId, replacedFiles).catch(error =>
+        logger.warn('Replaced generated files not deleted', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        })
+      );
+    }
     // The evidence record, off the answer path: after the answer is stored and
     // the run released, never awaited (#3687).
     if (appended?.message?.id) {

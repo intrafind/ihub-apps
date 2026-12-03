@@ -21,6 +21,7 @@ import {
 } from '../services/documents/templates/applyTemplate.js';
 import { templateChoices } from '../services/documents/templates/DocumentTemplateService.js';
 import { toDocumentServiceError } from '../services/documents/documentHttpErrors.js';
+import { resolveUiRefs } from '../utils/uiTextRefs.js';
 
 /**
  * Server-side exports. `POST /api/exports/pdf` renders a chat, or any
@@ -61,7 +62,9 @@ function appOf(appId) {
 /**
  * The look of an export: a document template (the app's, when it pins one;
  * else the one the request names; else the default template) or, when the
- * request names a built-in theme or no template exists, a theme.
+ * request names a built-in theme or no template exists, a theme. A document
+ * template brings its own colours and page; the chat layout under it is the
+ * default theme's.
  */
 async function exportLook(body, pdfDefaults) {
   const requested = typeof body.template === 'string' ? body.template : undefined;
@@ -70,7 +73,7 @@ async function exportLook(body, pdfDefaults) {
     return { theme: requested, bundle: null };
   }
   const bundle = await templateBundleFor({ format: 'pdf', app, requested });
-  if (bundle) return { theme: bundle.template.pdf.theme, bundle };
+  if (bundle) return { theme: 'default', bundle };
   return {
     theme: BUILT_IN_THEMES.includes(pdfDefaults.defaultTemplate)
       ? pdfDefaults.defaultTemplate
@@ -110,19 +113,17 @@ export default function registerExportRoutes(app) {
           title: body.title,
           appName: body.appName,
           template,
-          themeOptions: bundle
-            ? {
-                primaryColor: bundle.template.brand.primaryColor,
-                accentColor: bundle.template.brand.accentColor
-              }
-            : undefined,
           // The dialog sends the watermark the user chose; without one the
           // platform default applies when it is enabled.
           watermark:
             body.watermark && typeof body.watermark === 'object'
               ? body.watermark
               : pdfDefaults.watermark?.enabled
-                ? pdfDefaults.watermark
+                ? {
+                    ...pdfDefaults.watermark,
+                    // The shipped text is `$t(product.name)`.
+                    text: resolveUiRefs(pdfDefaults.watermark.text, body.language || 'en')
+                  }
                 : null,
           language: body.language,
           timeZone: body.timeZone

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from './LocalizedWithDefaultField';
 
 /**
  * The apps browser page (`/apps`): its title, subtitle, logo and whether it offers
@@ -22,17 +23,15 @@ function AppsListCustomization({ config, onUpdate, t }) {
       <div>
         {/* Apps List Title */}
         <div className="mb-4">
-          <DynamicLanguageEditor
+          <LocalizedWithDefaultField
             label={t('admin.ui.content.appsListTitle', 'Page Title')}
-            value={config.appsList?.title || {}}
+            value={config.appsList?.title}
             onChange={title => updateAppsList({ title })}
-            type="text"
-            placeholder={{
-              en: 'Apps page title (en)',
-              de: 'Apps page title (de)',
-              es: 'Apps page title (es)',
-              fr: 'Apps page title (fr)'
-            }}
+            emptyFollows={false}
+            emptyHint={t(
+              'admin.ui.content.appsListTitleEmpty',
+              'Empty text shows the built-in title of the apps page.'
+            )}
           />
         </div>
 
@@ -44,10 +43,10 @@ function AppsListCustomization({ config, onUpdate, t }) {
             onChange={subtitle => updateAppsList({ subtitle })}
             type="textarea"
             placeholder={{
-              en: 'Apps page subtitle (en)',
-              de: 'Apps page subtitle (de)',
-              es: 'Apps page subtitle (es)',
-              fr: 'Apps page subtitle (fr)'
+              en: 'Apps page subtitle',
+              de: 'Untertitel der Apps-Seite',
+              es: 'Subtítulo de la página de apps',
+              fr: 'Sous-titre de la page des apps'
             }}
           />
         </div>
@@ -65,7 +64,7 @@ function AppsListCustomization({ config, onUpdate, t }) {
               'admin.ui.content.appsListLogoPlaceholder',
               '/uploads/assets/my-logo.svg'
             )}
-            className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
           />
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {t(
@@ -81,7 +80,7 @@ function AppsListCustomization({ config, onUpdate, t }) {
               <div className="flex items-center justify-center bg-white dark:bg-gray-700 p-3 rounded-sm">
                 <img
                   src={config.icons.appsListLogo}
-                  alt="Apps List Logo"
+                  alt={t('admin.ui.content.appsListLogoAlt', 'Apps List Logo')}
                   className="w-16 h-16 object-contain"
                   onError={e => {
                     e.target.style.display = 'none';

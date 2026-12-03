@@ -38,12 +38,15 @@
  *
  * @module services/chat/chatToolApproval
  */
+import { isCondensedContent } from '../loop/findingsDigest.js';
+import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
 import logger from '../../utils/logger.js';
 import defaultInteractionService from '../loop/InteractionService.js';
 import { authorizeInteraction as defaultAuthorizeInteraction } from '../loop/runAccess.js';
 import { APPROVAL_DECISIONS, APPROVAL_GRANTS } from '../../../shared/toolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { publicPendingConnect } from './chatConnectResume.js';
+import { recordSecurityEvent } from '../../telemetry/metrics.js';
 
 const COMPONENT = 'ChatToolApproval';
 
@@ -82,10 +85,20 @@ function cut(text, limit) {
   return `${text.slice(0, limit)}…[truncated ${text.length - limit} chars]`;
 }
 
+/**
+ * A condensed result (a findings digest, #3819) is bounded already, and cut
+ * it would lose the facts it holds for results that are gone from the turn.
+ */
+const MAX_CONDENSED_MESSAGE_CHARS = 32_000;
+
 function slim(message, limit) {
   const out = { role: message.role };
-  if (typeof message.content === 'string') out.content = cut(message.content, limit);
-  else if (message.content === null) out.content = null;
+  if (typeof message.content === 'string') {
+    out.content = cut(
+      message.content,
+      isCondensedContent(message.content) ? Math.max(limit, MAX_CONDENSED_MESSAGE_CHARS) : limit
+    );
+  } else if (message.content === null) out.content = null;
   else if (Array.isArray(message.content)) {
     // Multimodal parts: keep the text, never the pictures.
     out.content = message.content
@@ -104,6 +117,12 @@ function slim(message, limit) {
   }
   if (message.tool_call_id) out.tool_call_id = message.tool_call_id;
   if (message.name) out.name = message.name;
+  // A loop nudge stays one: a resumed turn tells it from the user's own words.
+  if (message._nudge) out._nudge = true;
+  if (message._steer) out._steer = true;
+  // A message the person sent mid-run stays theirs (`loop/steering.js`).
+  if (typeof message._steerId === 'string') out._steerId = message._steerId;
+  if (message._origin === 'person') out._origin = 'person';
   if (
     Array.isArray(message.thoughtSignatures) &&
     JSON.stringify(message.thoughtSignatures).length <= limit
@@ -152,6 +171,11 @@ export function pausedTurnTranscript(messages, { startMessage, toolCallId }) {
   if (size(bounded) > MAX_TRANSCRIPT_CHARS) {
     // Only the step that made the call: its assistant message and the results after it.
     bounded = list.slice(callAt).map(m => slim(m, TIGHT_TRANSCRIPT_MESSAGE_CHARS));
+    // A turn that had wrapped up resumes wrapped up (#3819): the nudge that
+    // says so is kept in front of the step.
+    if (turn.some(m => m.content === CONTEXT_WRAP_UP_NUDGE)) {
+      bounded.unshift({ role: 'user', content: CONTEXT_WRAP_UP_NUDGE, _nudge: true });
+    }
   }
   // Still too large (a step with very many calls): nothing is stored, and the
   // approval is cancelled by the caller rather than kept unbounded.
@@ -323,6 +347,10 @@ async function takePending(repository, chatId, interactionId, grants, stored) {
  * @param {Object|null} params.chat - the chat document
  * @param {Object|null} params.lastMessage - the message of this POST
  * @param {Object} params.repository - ChatRepository
+ * @param {boolean} [params.chatGrants=true] - `false`: "allow for this chat"
+ *   does not exist in this chat (a personal app someone else wrote). The
+ *   grants the chat stores are not handed to the turn, and `grant` of an
+ *   `approvalResponse` is dropped: the answer approves that one call.
  * @param {Object} [params.interactionService]
  * @param {Function} [params.authorizeInteraction]
  * @returns {Promise<{grants: string[], refusal: Object|null,
@@ -337,12 +365,15 @@ export async function prepareChatApproval({
   chat,
   lastMessage,
   repository,
+  chatGrants = true,
   interactionService = defaultInteractionService,
   authorizeInteraction = defaultAuthorizeInteraction
 }) {
   const state = chatApprovalState(chat);
-  const response = parseApprovalResponse(lastMessage?.approvalResponse);
-  const result = { grants: state.grants, refusal: null, commit: null };
+  const honoured = chatGrants !== false;
+  const parsed = parseApprovalResponse(lastMessage?.approvalResponse);
+  const response = parsed && !honoured ? { ...parsed, grant: null } : parsed;
+  const result = { grants: honoured ? state.grants : [], refusal: null, commit: null };
 
   if (lastMessage?.approvalResponse !== undefined && !response) {
     result.refusal = {
@@ -369,7 +400,9 @@ export async function prepareChatApproval({
   const cancelOthers = async keepId => {
     for (const interaction of pendingList) {
       if (interaction.id === keepId) continue;
-      if (!(await authorizeInteraction(interaction, user))) continue;
+      // Superseding is the owner's own message moving on, so it takes the
+      // owner's right (`answer`), not the `cancel` an admin also holds.
+      if (!(await authorizeInteraction(interaction, user, { intent: 'answer' }))) continue;
       await interactionService.cancel(interaction.id, 'superseded').catch(() => {});
     }
   };
@@ -391,7 +424,9 @@ export async function prepareChatApproval({
   }
 
   const interaction = await interactionService.get(response.interactionId);
-  if (interaction && !(await authorizeInteraction(interaction, user))) {
+  // Only the owner of the run approves: the approved call runs with the
+  // owner's rights, so an admin does not answer in the owner's place.
+  if (interaction && !(await authorizeInteraction(interaction, user, { intent: 'answer' }))) {
     result.refusal = {
       status: 403,
       code: 'APPROVAL_FORBIDDEN',
@@ -403,8 +438,8 @@ export async function prepareChatApproval({
   if (stored.runId) {
     result.pausedTurn = { runId: stored.runId, interactionId: stored.interactionId };
   }
-  result.commit = async () =>
-    commitChatApproval({
+  result.commit = async () => {
+    const committed = await commitChatApproval({
       chatId,
       user,
       response,
@@ -415,6 +450,9 @@ export async function prepareChatApproval({
       interactionService,
       cancelOthers
     });
+    // Whatever the chat stored: the turn is handed no grant.
+    return honoured ? committed : { ...committed, grants: [] };
+  };
   return result;
 }
 
@@ -458,6 +496,7 @@ async function commitChatApproval({
         { user, channel: 'chat' }
       );
       outcome = response.decision === 'approve' ? 'approved' : 'rejected';
+      if (outcome === 'rejected') recordSecurityEvent('tool_approval_denied');
     } catch (err) {
       if (err?.code === 'EXPIRED' || err?.code === 'NOT_FOUND') {
         outcome = 'expired';

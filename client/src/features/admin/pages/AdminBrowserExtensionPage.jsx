@@ -1,20 +1,34 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import ResourceSelector from '../components/ResourceSelector';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import AdminLoadGate from '../components/AdminLoadGate';
+import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import AdminSaveBar from '../components/AdminSaveBar';
+import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
 
 function AdminBrowserExtensionPage() {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [message, setMessage] = useState(null);
+  // Why the last save failed, shown next to the save bar (the banner above may be off screen).
+  const [saveError, setSaveError] = useState(null);
   const [status, setStatus] = useState(null);
 
   const [displayName, setDisplayName] = useState({});
@@ -25,45 +39,39 @@ function AdminBrowserExtensionPage() {
   const [allowedGroups, setAllowedGroups] = useState(['browser-extension']);
   const [availableGroups, setAvailableGroups] = useState([]);
   const [confirmDialog, setConfirmDialog] = useState(null);
+  // Unsaved-changes guard: the baseline is captured after every successful load
+  // (also the reload after Save), so a just-loaded page is never dirty.
+  const editedValues = useMemo(
+    () => ({ displayName, description, starterPrompts, extensionIds, allowedGroups }),
+    [displayName, description, starterPrompts, extensionIds, allowedGroups]
+  );
+  const { baseline, captureBaseline } = useSavedBaseline(editedValues);
+  const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
-    title: {},
-    message: {}
-  });
+  const fetchStatus = async () =>
+    (await makeAdminApiCall('/admin/browser-extension/status', { method: 'GET' })).data;
 
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
+  /** Put a loaded status into the form state. */
+  const applyStatus = data => {
+    setStatus(data);
+    setDisplayName(sanitizeLocalized(data.displayName));
+    setDescription(sanitizeLocalized(data.description));
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
+    setExtensionIds(Array.isArray(data.extensionIds) ? data.extensionIds : []);
+    setAllowedGroups(
+      Array.isArray(data.allowedGroups) && data.allowedGroups.length > 0
+        ? data.allowedGroups
+        : ['browser-extension']
+    );
+    // The loaded values are the unsaved-changes baseline (also after a reload).
+    captureBaseline();
   };
 
+  // Reload after Enable/Disable or a save; the first load goes through the gate below.
   const loadStatus = async () => {
     try {
       setLoading(true);
-      const res = await makeAdminApiCall('/admin/browser-extension/status', { method: 'GET' });
-      const data = res.data;
-      setStatus(data);
-      setDisplayName(sanitizeLocalized(data.displayName));
-      setDescription(sanitizeLocalized(data.description));
-      setStarterPrompts(
-        Array.isArray(data.starterPrompts)
-          ? data.starterPrompts.map(p => ({
-              _id: crypto.randomUUID(),
-              title: sanitizeLocalized(p?.title),
-              message: sanitizeLocalized(p?.message)
-            }))
-          : []
-      );
-      setExtensionIds(Array.isArray(data.extensionIds) ? data.extensionIds : []);
-      setAllowedGroups(
-        Array.isArray(data.allowedGroups) && data.allowedGroups.length > 0
-          ? data.allowedGroups
-          : ['browser-extension']
-      );
+      applyStatus(await fetchStatus());
     } catch (_err) {
       setMessage({
         type: 'error',
@@ -92,13 +100,19 @@ function AdminBrowserExtensionPage() {
     }
   };
 
+  // No form, Enable or Save until the status loaded: saving after a failed
+  // load would store empty prompts and defaults over the real ones (IN-B6).
+  const load = useAdminConfigLoad({
+    sources: { status: { load: fetchStatus, onLoad: applyStatus } }
+  });
+  const ready = load.status === 'ready';
+
   useEffect(() => {
-    void loadStatus();
     void loadGroups();
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, []);
 
   const handleToggle = async () => {
+    if (!ready) return;
     if (!status) return;
     const action = status.enabled ? '_disable' : '_enable';
     try {
@@ -218,9 +232,11 @@ function AdminBrowserExtensionPage() {
   };
 
   const handleSaveConfig = async () => {
+    if (!ready) return;
     try {
       setSaving(true);
       setMessage(null);
+      setSaveError(null);
 
       const cleanedPrompts = starterPrompts
         .map(p => ({
@@ -256,13 +272,25 @@ function AdminBrowserExtensionPage() {
       });
       setTimeout(() => setMessage(null), 3000);
     } catch (_err) {
-      setMessage({
-        type: 'error',
-        text: t('admin.browserExtension.saveError', 'Failed to save configuration')
-      });
+      const text = t('admin.browserExtension.saveError', 'Failed to save configuration');
+      setMessage({ type: 'error', text });
+      setSaveError(text);
     } finally {
       setSaving(false);
     }
+  };
+
+  // Back to the loaded values: every field of the form and the extension ID being typed.
+  const handleDiscard = () => {
+    if (!baseline) return;
+    setDisplayName(baseline.displayName);
+    setDescription(baseline.description);
+    setStarterPrompts(baseline.starterPrompts);
+    setExtensionIds(baseline.extensionIds);
+    setAllowedGroups(baseline.allowedGroups);
+    setNewExtensionId('');
+    setMessage(null);
+    setSaveError(null);
   };
 
   const handleAddExtensionId = () => {
@@ -293,13 +321,13 @@ function AdminBrowserExtensionPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = { ...current, [field]: value };
       return next;
     });
   };
 
-  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyPrompt()]);
+  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   const handleRemovePrompt = index => setStarterPrompts(prev => prev.filter((_, i) => i !== index));
   const handleMovePrompt = (index, direction) => {
     setStarterPrompts(prev => {
@@ -321,7 +349,7 @@ function AdminBrowserExtensionPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.browserExtension.description',
-              'Configure the iHub browser extension, its OAuth client, and which users can install it.'
+              'Configure the $t(product.nameShort) browser extension, its OAuth client, and which users can install it.'
             )}
           </p>
         </div>
@@ -340,7 +368,12 @@ function AdminBrowserExtensionPage() {
           </div>
         )}
 
-        {loading ? (
+        {!ready ? (
+          <AdminLoadGate
+            load={load}
+            resourceLabel={t('admin.browserExtension.resource', 'browser extension settings')}
+          />
+        ) : loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-8 h-8 border-4 border-gray-200 border-t-emerald-600 rounded-full animate-spin" />
           </div>
@@ -385,7 +418,7 @@ function AdminBrowserExtensionPage() {
               {status?.enabled && status?.oauthClientId && (
                 <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400">
                   <span className="font-medium text-gray-700 dark:text-gray-300">
-                    OAuth Client ID:
+                    {t('admin.integrationPages.oauthClientId', 'OAuth Client ID:')}
                   </span>{' '}
                   <code className="font-mono text-xs bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-sm">
                     {status.oauthClientId}
@@ -444,7 +477,7 @@ function AdminBrowserExtensionPage() {
                 <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                   {t(
                     'admin.browserExtension.packageDesc',
-                    'Download a customised extension build for this iHub deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
+                    'Download a customised extension build for this $t(product.nameShort) deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
                   )}
                 </p>
 
@@ -604,7 +637,7 @@ function AdminBrowserExtensionPage() {
                     }
                   }}
                   placeholder="abcdefghijklmnopabcdefghijklmnop"
-                  className="flex-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm font-mono text-gray-700 dark:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-900 px-3 py-2 text-sm font-mono text-gray-700 dark:text-gray-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                 />
                 <button
                   type="button"
@@ -646,11 +679,10 @@ function AdminBrowserExtensionPage() {
                 {t('admin.browserExtension.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.browserExtension.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.browserExtension.descriptionLabel', 'Description')}
@@ -746,17 +778,6 @@ function AdminBrowserExtensionPage() {
                   ))}
                 </div>
               )}
-
-              <div className="mt-6 flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleSaveConfig}
-                  disabled={saving}
-                  className="rounded-lg bg-emerald-700 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  {saving ? '…' : t('admin.browserExtension.save', 'Save')}
-                </button>
-              </div>
             </div>
 
             {status?.enabled && (
@@ -780,7 +801,7 @@ function AdminBrowserExtensionPage() {
                   <li>
                     {t(
                       'admin.browserExtension.step3',
-                      'In the extension options page, point the extension at this iHub instance and sign in with PKCE.'
+                      'In the extension options page, point the extension at this $t(product.nameShort) instance and sign in with PKCE.'
                     )}
                   </li>
                   <li>
@@ -795,6 +816,13 @@ function AdminBrowserExtensionPage() {
           </>
         )}
       </div>
+      <AdminSaveBar
+        dirty={ready && !loading && (isDirty || Boolean(saveError))}
+        saving={saving}
+        onSave={() => void handleSaveConfig()}
+        onDiscard={handleDiscard}
+        message={saveError}
+      />
       <ConfirmDialog
         isOpen={!!confirmDialog}
         title={confirmDialog?.title ?? ''}
@@ -803,6 +831,7 @@ function AdminBrowserExtensionPage() {
         onConfirm={() => confirmDialog?.onConfirm()}
         onDeny={() => setConfirmDialog(null)}
       />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

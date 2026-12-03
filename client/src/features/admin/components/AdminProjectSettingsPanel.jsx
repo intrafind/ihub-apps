@@ -122,6 +122,8 @@ function AdminProjectSettingsDialog({ project, section, onClose, onSaved }) {
                 onChange={value => update('name', value)}
                 placeholder={t('admin.projects.fields.namePlaceholder', 'Project name')}
                 error={nameError}
+                // No error summary here: the line announces itself.
+                announceError
               />
               <DynamicLanguageEditor
                 label={t('admin.projects.fields.description', 'Description')}
@@ -285,7 +287,7 @@ function AdminProjectSettingsPanel({
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           {t('admin.projects.fields.defaultApp', 'Default app')}:{' '}
           {project.defaultAppId ||
-            t('admin.projects.fields.defaultAppNone', 'No default (first available app)')}
+            t('admin.projects.fields.defaultAppNone', 'No default (the installation default)')}
         </p>
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           {t('admin.projects.fields.id', 'Project ID')}:{' '}

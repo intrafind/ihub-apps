@@ -264,7 +264,7 @@ function baseLogFor(chatId, streaming = true) {
 
 function runTurn(
   service,
-  { chatId, prep, streaming = true, getLocalizedError, messageId, activatedSkills, runId }
+  { chatId, prep, streaming = true, getLocalizedError, messageId, activatedSkills, runId, user }
 ) {
   const buildLogData = (isStreaming, extra = {}) => ({
     ...baseLogFor(chatId, isStreaming),
@@ -279,7 +279,7 @@ function runTurn(
     streaming,
     buildLogData,
     language: 'en',
-    user: USER,
+    user: user || USER,
     getLocalizedError: getLocalizedError || (async () => null)
   });
 }
@@ -744,7 +744,10 @@ test('tools path: step/completed{tool_calls} → tool/started → tool/completed
 
   assert.equal(runTool.calls.length, 1);
   assert.equal(runTool.calls[0][0], 'webSearch');
-  assert.deepEqual(runTool.calls[0][1], {
+  // The turn's record of the skills the model loaded, for the tools whose skill carries rules.
+  const { turnSkills, ...toolParams } = runTool.calls[0][1];
+  assert.equal(turnSkills.has('dashboard'), false);
+  assert.deepEqual(toolParams, {
     language: 'en',
     query: 'berlin',
     chatId,
@@ -1350,7 +1353,18 @@ test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_
   const ended = frame(frames, RUN_ENDED).data;
   assert.equal(ended.status, 'error');
   assert.equal(ended.finishReason, 'error');
-  assert.deepEqual(ended.error, { code: LLM_ERROR_CODES.PROVIDER_ERROR, message: error.message });
+  // The cause of the failed call, as the admin model test names it; a user
+  // gets the key and the upstream status, never the host.
+  assert.equal(error.failureCause, 'serverError');
+  assert.equal(error.upstreamStatus, 500);
+  assert.equal(error.host, undefined);
+  assert.equal(error.errorCode, undefined);
+  assert.deepEqual(ended.error, {
+    code: LLM_ERROR_CODES.PROVIDER_ERROR,
+    message: error.message,
+    failureCause: 'serverError',
+    upstreamStatus: 500
+  });
   assert.equal(ended.knowledgeSources, undefined, 'no badge on a failed turn');
   assert.equal(has(frames, STEP_DELTA), false);
 
@@ -1371,6 +1385,29 @@ test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_
   assert.deepEqual(endOutcomes(telemetry), ['error']);
   assert.equal(telemetry.recordChatCallEnd.calls[0][0].error, summary.error);
   assert.equal(activeRequests.has(chatId), false);
+});
+
+test('provider HTTP error for an administrator: the frames also name the host that was called', async t => {
+  const chatId = newChatId('http-502-admin');
+  const frames = captureFrames(t, chatId);
+  const { service } = makeService([() => textResponse('bad gateway', { status: 502 })], {
+    maxRetries: 0
+  });
+
+  const summary = await runTurn(service, {
+    chatId,
+    prep: makePrep(),
+    user: { id: 'admin', groups: ['admins'], isAdmin: true }
+  });
+
+  assert.equal(summary.status, 'error');
+  const error = frame(frames, STREAM_ERROR).data;
+  assert.equal(error.failureCause, 'serverError');
+  assert.equal(error.upstreamStatus, 502);
+  assert.equal(error.host, 'u');
+  const ended = frame(frames, RUN_ENDED).data;
+  assert.equal(ended.error.failureCause, 'serverError');
+  assert.equal(ended.error.host, 'u');
 });
 
 // ── 9. abort ────────────────────────────────────────────────────────────────
@@ -1689,6 +1726,48 @@ test('prompt sources on the prep end up in run/ended.knowledgeSources and never 
     'no stale badge on the follow-up turn'
   );
   assert.deepEqual(frame(frames, RUN_ENDED).data.answerBasis, [{ kind: 'model' }]);
+});
+
+test('a turn that thinks until the output limit says so: run/ended, summary and ledger carry limitReachedIn', async t => {
+  const chatId = newChatId('limit-reasoning');
+  const frames = captureFrames(t, chatId);
+  const thoughtOut = {
+    prompt_tokens: 100,
+    completion_tokens: 4096,
+    total_tokens: 4196,
+    completion_tokens_details: { reasoning_tokens: 4096 }
+  };
+  const cutOff = {
+    prompt_tokens: 100,
+    completion_tokens: 4096,
+    total_tokens: 4196,
+    completion_tokens_details: { reasoning_tokens: 1000 }
+  };
+  const { service, runLog } = makeService([
+    textTurn('', { usage: thoughtOut, finishReason: 'length' }),
+    textTurn('The first half of', { usage: cutOff, finishReason: 'length' }),
+    textTurn('Done.')
+  ]);
+
+  const thought = await runTurn(service, { chatId, prep: makePrep() });
+  assert.equal(thought.finishReason, 'length');
+  assert.equal(thought.limitReachedIn, 'reasoning');
+  assert.equal(frame(frames, RUN_ENDED).data.limitReachedIn, 'reasoning');
+  assert.equal(
+    runLog.endRun.calls[0][1].limitReachedIn,
+    'reasoning',
+    'a ledger replay says it too'
+  );
+
+  frames.length = 0;
+  const partial = await runTurn(service, { chatId, prep: makePrep() });
+  assert.equal(partial.limitReachedIn, 'answer');
+  assert.equal(frame(frames, RUN_ENDED).data.limitReachedIn, 'answer');
+
+  frames.length = 0;
+  const normal = await runTurn(service, { chatId, prep: makePrep() });
+  assert.equal(normal.limitReachedIn, undefined);
+  assert.equal(frame(frames, RUN_ENDED).data.limitReachedIn, undefined);
 });
 
 test('a turn superseded after it started answering keeps its own sources; the newer turn keeps the ones its request loaded', async t => {
@@ -2185,6 +2264,7 @@ test('a tool round counts the search by origin and outcome, and the answer by it
     createCounter: name => ({
       add: (value, labels) => (adds[name] ||= []).push(labels ?? {})
     }),
+    createUpDownCounter: () => ({ add() {} }),
     createObservableGauge: () => ({ addCallback() {} })
   };
   initializeMetrics({ getMeter: () => meter });
@@ -2211,6 +2291,7 @@ test('a search that returns an error too large to keep is still counted as an er
     createCounter: name => ({
       add: (value, labels) => (adds[name] ||= []).push(labels ?? {})
     }),
+    createUpDownCounter: () => ({ add() {} }),
     createObservableGauge: () => ({ addCallback() {} })
   };
   initializeMetrics({ getMeter: () => meter });

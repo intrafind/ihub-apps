@@ -8,7 +8,7 @@
  * (`RequestBuilder`); `runTurn` runs the turn through `AgentLoop` and projects
  * it onto SSE v2 frames via `chatChannel` / `chatSeams` (one run per turn,
  * `run/started` … `run/ended`); `invokeAppInternal` runs an app headlessly
- * (app-as-tool gateway, MCP) and returns the assembled answer. There is no
+ * (MCP, A2A) and returns the assembled answer. There is no
  * chat-specific model loop any more: budgets, tool execution, argument
  * repair, compaction and abort handling are the loop's.
  *
@@ -17,9 +17,11 @@
 import { v4 as uuidv4 } from 'uuid';
 import RequestBuilder from './RequestBuilder.js';
 import { processMessageTemplates } from '../../serverHelpers.js';
-import { logInteraction as defaultLogInteraction } from '../../utils.js';
+import { logInteraction as defaultLogInteraction, inspectModelApiKey } from '../../utils.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import configCache from '../../configCache.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import {
   abortChatRequest,
@@ -49,6 +51,7 @@ import {
   carriedBasis,
   settleKnowledgeScope
 } from './answerBasis.js';
+import { limitReachedIn } from './outputLimit.js';
 import { recordAnswerOriginMetrics } from './answerOriginMetrics.js';
 import {
   approvalSeam,
@@ -60,8 +63,10 @@ import {
   structuredOutputSeam
 } from '../loop/seams/index.js';
 import { createChatChannel } from './chatChannel.js';
+import { chatSteerSeam, createLeftover } from './chatSteering.js';
 import { discardRunActivity, recordRunActivity } from './runActivity.js';
 import { createPageReadGate, resolveMaxPageReads } from './pageReadLimit.js';
+import { createTurnSkillLog } from './turnSkillLog.js';
 import { headlessToolOutputSeam } from './toolOutputFiles.js';
 import {
   admitTurnProjects,
@@ -85,11 +90,15 @@ import {
 } from './chatToolApproval.js';
 import { buildPendingConnect, connectResumeMessages, loopResumeOf } from './chatConnectResume.js';
 import { describeChatError } from './chatErrors.js';
-import { scheduleChatTitle } from './chatTitles.js';
+import { LLM_ERROR_CODES } from '../loop/contracts/errors.js';
+import { resolveTitleModel, scheduleChatTitle } from './chatTitles.js';
+import { chatCompactionSettings } from './chatPersistence.js';
 import { appendSchedulingContextNote } from '../scheduler/tasks/schedulingContext.js';
 import * as defaultTelemetry from './chatTelemetry.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
+import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'ChatService';
 
@@ -163,6 +172,64 @@ export function chatCompactThresholdTokens(model) {
   if (!Number.isFinite(window) || window <= 0) return CHAT_COMPACT_MIN_TOKENS;
   return Math.max(CHAT_COMPACT_MIN_TOKENS, Math.floor(window * CHAT_COMPACT_WINDOW_SHARE));
 }
+
+/**
+ * Context policies of a chat turn: the threshold above, and tool results
+ * condensed into a findings digest instead of collapsed to previews (#3819),
+ * so a long research turn keeps what it found and the model does not search
+ * again.
+ *
+ * @param {Object} model - resolved model config
+ * @returns {Object} `policies.context`
+ */
+export function chatContextPolicies(model) {
+  return { compactThresholdTokens: chatCompactThresholdTokens(model), strategy: 'digest' };
+}
+
+/**
+ * How a chat turn (and an app run headlessly: MCP, A2A) runs the tool calls of one model
+ * step (`policies.tools`).
+ *
+ * One call at a time, as always, unless the feature `parallelToolCalls` is on
+ * and the model does not opt out (`parallelToolCalls: false` in its config):
+ * then the calls of a step that are all trusted reads run side by side, at
+ * most four at once (`segmentPlanner`, mode `readOnly`). A call that changes
+ * something, asks a person or needs an approval makes its step serial again.
+ *
+ * @param {Object} params
+ * @param {Object} params.app - the app (its `toolChoice`)
+ * @param {Object} [params.model] - resolved model config
+ * @param {Object} [params.features] - feature configuration (default: the cached one)
+ * @returns {Object} `policies.tools`
+ * @example
+ * chatToolPolicies({ app: {}, model: { id: 'm' }, features: {} })
+ * // → { parallel: false, choice: undefined }
+ */
+export function chatToolPolicies({ app, model, features = configCache.getFeatures() }) {
+  const sideBySide =
+    isFeatureEnabled('parallelToolCalls', features) && model?.parallelToolCalls !== false;
+  return sideBySide
+    ? { parallel: true, parallelMode: 'readOnly', maxParallel: 4, choice: app?.toolChoice }
+    : { parallel: false, choice: app?.toolChoice };
+}
+
+/**
+ * The model that writes a chat turn's findings digests (#3819): the one an
+ * admin set (`chats.compaction.modelId`) when this user may use it, else the
+ * chat's own model. Chosen like the chat-title model: a configured model the
+ * user's groups do not allow is never used.
+ *
+ * @param {Object} params
+ * @param {Object} params.model - the chat's model
+ * @param {Object} [params.user]
+ * @param {Object} [params.platform] - platform configuration (default: the cached one)
+ * @returns {Object} resolved model config
+ */
+export function chatCompactionModel({ model, user, platform = configCache.getPlatform?.() }) {
+  const { modelId } = chatCompactionSettings(platform || {});
+  if (!modelId || modelId === model?.id) return model;
+  return resolveTitleModel({ configuredId: modelId, chatModel: model, user }) || model;
+}
 /** Aggregate bound on the tool output an app invocation retains for its caller. */
 export const APP_INVOKE_COLLECT_CAP_BYTES = 256 * 1024;
 
@@ -179,7 +246,7 @@ const MAX_CHAT_ENTRIES = 5000;
  *
  * `PromptService.processMessageTemplates` only interpolates an app's `prompt`
  * when the message carries it as `promptTemplate` — the browser client puts it
- * there. Headless callers (MCP gateway, A2A, app-as-tool) build their messages
+ * there. Headless callers (MCP gateway, A2A) build their messages
  * themselves, so without this the template and every declared variable were
  * silently dropped and the model saw only the raw message.
  */
@@ -215,7 +282,14 @@ export function withAppPrompt(messages, variables, promptTemplate) {
 function ledgerError(error) {
   if (!error) return {};
   return {
-    error: { code: String(error.code || 'ERROR'), message: String(error.message || error) }
+    // `storedMessage`: a failed model call's sentence without its raw text
+    // (see chatErrors.js); the ledger is replayed to whoever reattaches. The
+    // model call's own `error` event carries no raw text either: LLMClient
+    // records `ledgerErrorMessage` there and logs the raw text on the server.
+    error: {
+      code: String(error.code || 'ERROR'),
+      message: String(error.storedMessage || error.message || error)
+    }
   };
 }
 
@@ -251,6 +325,42 @@ function clientConnectedOf(persist, chatId) {
     }
   }
   return hasChatClient(chatId);
+}
+
+/**
+ * Whether a chat claimed for `runId` before its turn started is no longer
+ * claimed for it, or another turn is in flight on it: the turn then yields
+ * (`ChatService.runTurn`, `claimed`). Read right before the turn registers.
+ *
+ * @param {Object|null|undefined} repository
+ * @param {string} chatId
+ * @param {string} runId
+ * @returns {Promise<boolean>}
+ */
+async function claimLost(repository, chatId, runId) {
+  if (!repository) return false;
+  const current = await repository.getChat(chatId).catch(() => null);
+  return current?.activeRunId !== runId || hasActiveChatRequest(chatId);
+}
+
+/**
+ * The surface and client channel of a turn, for its metrics: a scheduled run
+ * is a `task`, a turn through the inference API, MCP or A2A is `api`, every
+ * other turn `chat`.
+ *
+ * @param {Object} params - `runTurn` parameters
+ * @returns {{surface: string, channel: string}}
+ */
+function turnSurfaceOf(params) {
+  const channel = currentClientChannel({
+    user: params?.user,
+    platform: configCache.getPlatform?.()
+  });
+  if (params?.trigger?.type === 'schedule') return { surface: 'task', channel };
+  if (channel === 'openai_proxy' || channel === 'mcp' || channel === 'a2a') {
+    return { surface: 'api', channel };
+  }
+  return { surface: 'chat', channel };
 }
 
 class ChatService {
@@ -394,6 +504,30 @@ class ChatService {
     }
   }
 
+  /**
+   * The answer of a turn the chat was claimed for that yielded to a newer turn
+   * (`runTurn`, `claimed`).
+   *
+   * @param {string} chatId
+   * @param {string} runId
+   * @returns {Object}
+   */
+  _yieldedTurn(chatId, runId) {
+    logger.info('Next turn made of messages sent while answering yields to a newer turn', {
+      component: COMPONENT,
+      chatId,
+      runId
+    });
+    return {
+      runId,
+      status: 'superseded',
+      superseded: true,
+      content: '',
+      finishReason: 'aborted',
+      knowledgeSources: []
+    };
+  }
+
   _endLedgerRun(
     runId,
     {
@@ -403,6 +537,7 @@ class ChatService {
       error,
       knowledgeSources,
       answerBasis,
+      limitReachedIn: limitReached,
       cause,
       provenance,
       startedAt
@@ -417,6 +552,7 @@ class ChatService {
         // answer the same way the live stream did.
         ...(Array.isArray(knowledgeSources) ? { knowledgeSources } : {}),
         ...(Array.isArray(answerBasis) ? { answerBasis } : {}),
+        ...(limitReached ? { limitReachedIn: limitReached } : {}),
         ...(provenance ? { provenance } : {}),
         // Why an aborted turn was stopped (`services/chat/abortCause.js`).
         ...(cause ? { cause } : {}),
@@ -456,6 +592,36 @@ class ChatService {
   }
 
   // ── the turn ───────────────────────────────────────────────────────────
+
+  /**
+   * Run one chat turn inside its trace span (`invoke_agent {app.id}`): every
+   * model call, tool call and outbound request of the turn becomes its child.
+   * See {@link ChatService#_runTurnTraced} for the parameters and result.
+   *
+   * @param {Object} params - As for `_runTurnTraced`
+   * @returns {Promise<Object>} The turn result
+   */
+  async runTurn(params) {
+    const span = startTurnSpan({
+      appId: params?.prep?.app?.id,
+      modelId: params?.prep?.model?.id,
+      chatId: params?.chatId,
+      userId: params?.user?.id,
+      trigger: params?.trigger?.type,
+      streaming: params?.streaming !== false,
+      ...turnSurfaceOf(params)
+    });
+    try {
+      const result = await span.run(() => this._runTurnTraced(params));
+      endTurnSpan(span, result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
 
   /**
    * Run one chat turn.
@@ -535,10 +701,26 @@ class ChatService {
    *   than {@link DURABLE_TURN_WALL_CLOCK_MS}.
    * @param {string} [params.clientTimezone] - The user's IANA timezone, handed to the tools
    *   (the scheduling tools read it) and to the scheduling note in the system prompt.
+   * @param {Object|null} [params.priorContext] - The `context` stored with the last answer
+   *   of the history the prompt holds: the context figure starts from it instead of
+   *   counting the history again (see `loop/contextTracker.js`).
+   * @param {boolean} [params.promptResent] - The next turn resends this turn's prompt as it
+   *   is (whole history, nothing left out, no context only this turn carries): only then is
+   *   the stored context one a next turn can start from.
+   * @param {boolean} [params.startsLeftover=false] - The caller starts the messages the person
+   *   sent into this answer and the answer did not read as the next turn of a kept chat
+   *   (the chat route does, `chatTurnStart.js`): the chat is claimed for that turn when this
+   *   one lets go of it, and the result names it (`leftover`). Otherwise they are dropped.
+   * @param {boolean} [params.claimed=false] - The chat was claimed for `runId` before this
+   *   turn started (a next turn made of an answer's leftover, `chatTurnStart.js`). The turn
+   *   then yields to any newer one: it runs only while that claim holds and no other turn
+   *   is in flight on the chat, checked before it would supersede anything and again under
+   *   the chat lock when its question is stored. A turn that yields stores nothing and
+   *   answers `{ status: 'superseded', superseded: true }`.
    * @returns {Promise<Object>} `{ runId, status, content, finishReason, usage, messages, knowledgeSources,
-   *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal? }`
+   *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal?, leftover? }`
    */
-  async runTurn({
+  async _runTurnTraced({
     prep,
     chatId,
     messageId,
@@ -563,7 +745,11 @@ class ChatService {
     trigger = null,
     maxWallClockMs = null,
     clientTimezone = null,
-    outputId = undefined
+    outputId = undefined,
+    priorContext = null,
+    promptResent = false,
+    startsLeftover = false,
+    claimed = false
   }) {
     const {
       app,
@@ -620,6 +806,15 @@ class ChatService {
       }
     }
 
+    // A turn the chat was claimed for already never supersedes a newer one: a
+    // message the person sent while it was being prepared wins. Checked right
+    // before the turn registers, with nothing awaited in between, so a newer
+    // turn on this worker either registered first (this one yields) or comes
+    // after and supersedes this one.
+    if (claimed && (await claimLost(persistence?.repository, chatId, runId))) {
+      return this._yieldedTurn(chatId, runId);
+    }
+
     const controller = new AbortController();
     const trackRequest = !!chatId && (streaming || !!persistence?.repository);
     if (trackRequest) {
@@ -661,8 +856,20 @@ class ChatService {
       // Never a second `run/start` in the paused run's journal.
       if (!continued) runId = newRunId('chat');
     }
+    // A turn that could not continue its paused run still reaches the results
+    // that run condensed (#3819): its journal is kept while it is paused.
+    const archiveRunIds =
+      continueRun && !continued && givenRunId !== runId && isValidRunId(givenRunId)
+        ? [givenRunId]
+        : [];
     // What the run used before the pause: its end counts the whole turn.
     const carriedUsage = continued?.paused?.data?.usage || null;
+    // The messages the person sent into this answer that it did not read: they
+    // become the next turn, or are dropped, when the turn lets go of the chat.
+    const leftover = createLeftover({
+      runId,
+      startsNextTurn: startsLeftover === true && Boolean(persistence?.repository)
+    });
 
     // The turn's SSE v2 emitter (chat stream id = chatId, run id = this turn).
     // A caller with its own consumer (the inference API turning frames into
@@ -684,7 +891,7 @@ class ChatService {
           : NO_STREAM);
     if (stream !== NO_STREAM && !recordOnly) bindStreamRun(chatId, runId, stream);
 
-    logger.info('Chat turn started', {
+    logger.debug('Chat turn started', {
       component: COMPONENT,
       chatId,
       runId,
@@ -709,6 +916,9 @@ class ChatService {
     // the history UI reads back. Both happen before the first client frame so
     // the chat document exists by the time anything can ask for it.
     const persist = persistence?.repository ? persistence : null;
+    // Whether the chat is in the store: only then does a generated file go
+    // there as soon as its tool finishes (the card links to it).
+    let chatStored = false;
     if (persist) {
       // What the turn does — its searches, tool calls, workflow steps — is
       // stored with the answer; folding starts before the first frame.
@@ -718,7 +928,7 @@ class ChatService {
       if (!persist.silent) {
         this._appendUserMessageEvent({ runId, messageId, content: persist.content, attachments });
       }
-      const { refusal } = await settleUserTurn({
+      const settled = await settleUserTurn({
         silent: persist.silent === true,
         repository: persist.repository,
         chatId,
@@ -740,8 +950,27 @@ class ChatService {
         projects: persist.projects,
         projectId: persist.projectId,
         origin: persist.origin,
-        temporary: persist.temporary === true
+        temporary: persist.temporary === true,
+        onlyWhileClaimed: claimed === true
       });
+      const { refusal } = settled;
+      chatStored = settled.chatStored === true;
+      // Claimed for this turn before it started, and taken by a newer turn on
+      // another worker since: nothing of it was stored, and nothing was told
+      // (`run/started` comes after this), so the newer turn's stream stays its own.
+      if (settled.superseded) {
+        discardRunActivity(runId);
+        this._endLedgerRun(runId, {
+          status: 'aborted',
+          finishReason: 'aborted',
+          usage: carriedUsage,
+          cause: abortCause('superseded', { via: 'ChatService.runTurn' }),
+          startedAt
+        });
+        if (stream !== NO_STREAM) unbindStreamRun(chatId, runId);
+        if (activeRequests.get(chatId) === controller) activeRequests.delete(chatId);
+        return this._yieldedTurn(chatId, runId);
+      }
       // The chat's container changed under this turn (a first turn that
       // raced it opened the chat in another project): nothing of it was
       // stored, and it ends here, before the model is called.
@@ -823,7 +1052,16 @@ class ChatService {
     // join the pictures the model generated.
     const generatedImages = [];
     // How full the model's context window is, reported live and with the end of the run.
-    const contextTracker = createContextTracker(model);
+    // It starts from the context stored with the previous answer, unless the
+    // turn continues a stored transcript (an approval or a connect), which that
+    // context does not describe.
+    // A continued transcript's first count holds the tool calls and results of
+    // before the pause, which no later turn resends: no next turn starts from it.
+    const continuesTranscript = Boolean(toolApproval?.resume || connectResume);
+    const contextTracker = createContextTracker(model, {
+      prior: continuesTranscript ? null : priorContext,
+      resent: promptResent && !continuesTranscript
+    });
     const turnSeam = chatTurnSeam({
       chatId,
       buildLogData: log,
@@ -857,6 +1095,8 @@ class ChatService {
           // A turn that is not stored cannot be continued after the answer.
           headless: headless || canApproveTools === false || !persist,
           grants: toolApproval?.grants || [],
+          // `false` in a personal app someone else wrote: no grant for the chat.
+          chatGrants: toolApproval?.chatGrants,
           approvedCall:
             resume?.outcome === 'approved' && resume.call?.id
               ? { callId: resume.call.id, args: resume.args }
@@ -883,7 +1123,11 @@ class ChatService {
         connectCalls,
         scheduledTaskProposals,
         generatedFiles,
-        generatedImages
+        generatedImages,
+        // A stored chat keeps a generated file as an artifact when the tool
+        // finishes: the client is sent the card, never the bytes.
+        // A chat that could not be stored keeps the bytes on the card instead.
+        artifactStore: chatStored ? (persist.repository.artifactStore?.() ?? null) : null
       }),
       ...(Array.isArray(extraSeams) ? extraSeams.filter(Boolean) : []),
       questionSeam(
@@ -914,10 +1158,20 @@ class ChatService {
       ),
       imageLiftSeam,
       ...(outputSeam ? [outputSeam] : []),
-      turnSeam
+      turnSeam,
+      // A message the person sent into the answer, read at a step: told and stored.
+      chatSteerSeam({
+        chatId,
+        runId,
+        stream,
+        repository: chatStored ? persist.repository : null
+      })
     ];
 
     const pageReads = createPageReadGate(resolveMaxPageReads(app));
+    // The skills the model loads in this turn: a tool whose skill carries rules
+    // (`create_dashboard`) checks that it did (`activate_skill` writes to it).
+    const turnSkills = createTurnSkillLog();
 
     // A continuation of a turn that paused on an approval: the stored part of
     // that turn replaces the decision message. An approved call is run by the
@@ -1003,11 +1257,13 @@ class ChatService {
                 }
               : {})
           },
-          // Chat tools have side effects and the client renders tool frames in
-          // order — run one call at a time.
-          tools: { parallel: false, choice: app.toolChoice },
-          context: { compactThresholdTokens: chatCompactThresholdTokens(model) }
+          // Chat tools have side effects — one call at a time, except the
+          // trusted reads of a step when the feature is on (`chatToolPolicies`).
+          tools: chatToolPolicies({ app, model }),
+          context: chatContextPolicies(model)
         },
+        summaryModel: chatCompactionModel({ model, user }),
+        ...(archiveRunIds.length ? { archiveRunIds } : {}),
         options: { maxTokens, responseFormat, responseSchema, ...llmOptions },
         language,
         signal: controller.signal,
@@ -1038,6 +1294,7 @@ class ChatService {
               user,
               appConfig: app,
               integrationScopes,
+              turnSkills,
               // The user's timezone, for the scheduling tools' defaults. Only
               // when known: a value the model put in `args` could only pick a
               // default timezone, which the schedule itself can name anyway.
@@ -1175,9 +1432,10 @@ class ChatService {
         finishReason: outcome.finishReason,
         // A continued run's end counts what it used before the pause too.
         usage: carriedUsage ? addUsage(carriedUsage, outcome.usage) : outcome.usage,
-        error: outcome.error || (outcome.errorInfo ? outcome.errorInfo : undefined),
+        error: outcome.errorInfo || outcome.error || undefined,
         knowledgeSources: outcome.knowledgeSources,
         answerBasis: outcome.answerBasis,
+        limitReachedIn: outcome.limitReachedIn,
         provenance: outcome.provenance,
         cause: outcome.abortCause,
         startedAt
@@ -1193,7 +1451,8 @@ class ChatService {
           summary: outcome,
           clientConnected: clientConnectedOf(persist, chatId),
           message: persist.assistant,
-          runLog: this.runLog
+          runLog: this.runLog,
+          takeLeftover: leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
         // A named chat is easier to find again. After the answer is stored and
         // not awaited: the title never delays the turn, and it works the same
@@ -1210,6 +1469,9 @@ class ChatService {
           });
         }
       }
+      // A leftover the caller starts as the next turn (`chatTurnStart.js`).
+      const next = leftover.finish(persist ? 'superseded' : 'run_ended');
+      if (next) outcome.leftover = next;
       return outcome;
     } catch (error) {
       // The loop never throws for model or tool failures; this is a bug path.
@@ -1245,11 +1507,15 @@ class ChatService {
             errorInfo: { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' }
           },
           clientConnected: clientConnectedOf(persist, chatId),
-          runLog: this.runLog
+          runLog: this.runLog,
+          takeLeftover: leftover.takerFor('error')
         });
       }
       throw error;
     } finally {
+      // Whatever the turn did not settle above is dropped: a run that no
+      // longer held its chat was replaced by a newer message.
+      leftover.finish(persist ? 'superseded' : 'run_ended');
       if (stream !== NO_STREAM) unbindStreamRun(chatId, runId);
       if (trackRequest && activeRequests.get(chatId) === controller) {
         activeRequests.delete(chatId);
@@ -1554,7 +1820,14 @@ class ChatService {
         model,
         language,
         getLocalizedError,
-        timeoutMs
+        timeoutMs,
+        // Only a rejected call raises the question whether a key was sent at all.
+        keyless:
+          err?.code === LLM_ERROR_CODES.AUTH_FAILED &&
+          !!model &&
+          inspectModelApiKey(model, { quiet: true }).state === 'keyless',
+        // The host and the socket code name internals: for an administrator only.
+        revealEndpoint: isAdmin(user)
       });
       await this.telemetry.recordChatCallEnd({
         baseLog: buildLogData(streaming),
@@ -1584,25 +1857,30 @@ class ChatService {
         buildLogData(streaming, {
           responseType: 'error',
           error: {
-            message: errorInfo.message,
+            message: errorInfo.logMessage,
             code: errorInfo.code,
-            details: errorInfo.details,
+            details: errorInfo.logDetails,
             isContextWindowError: errorInfo.isContextWindowError
           },
           response: content
         })
       );
+      // The cause of a failed model call (`failureCause`, `upstreamStatus`, and for an
+      // administrator `host` / `errorCode`), on both frames: `run/ended.error`
+      // replaces what `stream/error` set on the run.
+      const failure = errorInfo.failure || {};
       stream.emit(SSE_V2_EVENTS.STREAM_ERROR, {
         code: String(errorInfo.code || 'ERROR'),
         message: errorInfo.message,
         ...(errorInfo.details !== undefined ? { details: errorInfo.details } : {}),
         retryable: false,
-        isContextWindowError: !!errorInfo.isContextWindowError
+        isContextWindowError: !!errorInfo.isContextWindowError,
+        ...failure
       });
       endRun({
         status: 'error',
         finishReason: 'error',
-        error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message }
+        error: { code: String(errorInfo.code || 'ERROR'), message: errorInfo.message, ...failure }
       });
       return { ...summary, status: 'error', finishReason: 'error', error: err, errorInfo };
     }
@@ -1790,11 +2068,20 @@ class ChatService {
     const finishReason = result.finishReason || 'stop';
     const knowledgeSources = this.resolveAnswerSources(loopSources, promptSources);
     const answerBasis = answerBasisFor(knowledgeSources);
+    // Hit the output limit: thinking it all away reads differently from an
+    // answer cut off mid-sentence (see outputLimit.js).
+    const limitReached = limitReachedIn({
+      finishReason,
+      answerText: result.answerText,
+      stepUsage: result.stepUsage
+    });
+    if (limitReached) summary.limitReachedIn = limitReached;
     await attachProvenance();
     reportSettledScope();
     endRun({
       status: result.status || 'completed',
       finishReason,
+      ...(limitReached ? { limitReachedIn: limitReached } : {}),
       knowledgeSources,
       answerBasis,
       ...provenanceOf()
@@ -1815,11 +2102,46 @@ class ChatService {
     };
   }
 
-  // ── headless app invocation (app-as-tool gateway, MCP) ─────────────────
+  // ── headless app invocation (MCP, A2A) ─────────────────────────────────
 
   /**
-   * Run an app to completion without a client: the app-as-tool gateway and
-   * the MCP `tools/call` surface. Tools execute server-side; interactive tools
+   * Run an app as a sub-agent inside its trace span (`invoke_agent {app.id}`,
+   * `ihub.turn.kind=subagent`). See {@link ChatService#_invokeAppTraced}.
+   *
+   * @param {Object} opts - As for `_invokeAppTraced`
+   * @returns {Promise<Object>} The invocation result
+   */
+  async invokeAppInternal(opts) {
+    // MCP and A2A pass `turnSurface: 'api'`: their invocation is the client's
+    // turn. A caller that passes none records no turn of its own.
+    const turnSurface = opts?.turnSurface;
+    const span = startTurnSpan({
+      appId: opts?.appId,
+      chatId: opts?.chatId,
+      userId: opts?.user?.id,
+      trigger: 'agent',
+      streaming: false,
+      kind: 'subagent',
+      surface: turnSurface ?? 'agent',
+      channel: currentClientChannel({ user: opts?.user, platform: configCache.getPlatform?.() }),
+      metrics: turnSurface !== undefined
+    });
+    try {
+      const result = await span.run(() => this._invokeAppTraced(opts));
+      // A stopped invocation is returned as an error to its caller; the turn was aborted.
+      endTurnSpan(span, result?.aborted ? { ...result, status: 'aborted' } : result);
+      return result;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  /**
+   * Run an app to completion without a client: the MCP `tools/call` and
+   * A2A surfaces. Tools execute server-side; interactive tools
    * are refused (no user to answer); passthrough output becomes the answer.
    *
    * @param {Object} opts
@@ -1844,7 +2166,7 @@ class ChatService {
    *   produced (`{ id, name, mimeType, bytes, data }`, `data` base64) and `images` the pictures
    *   (`{ mimeType, data, name? }`)
    */
-  async invokeAppInternal({
+  async _invokeAppTraced({
     appId,
     user,
     messages = [],
@@ -1953,6 +2275,7 @@ class ChatService {
       });
 
       const pageReads = createPageReadGate(resolveMaxPageReads(app));
+      const turnSkills = createTurnSkillLog();
       const result = await this.agentLoop.run({
         runId,
         kind: 'subagent',
@@ -1963,16 +2286,17 @@ class ChatService {
         toolExecution: 'server',
         policies: {
           budgets: { maxToolRounds: CHAT_MAX_TOOL_ROUNDS, maxWallClockMs },
-          tools: { parallel: false, choice: app.toolChoice },
-          context: { compactThresholdTokens: chatCompactThresholdTokens(model) }
+          tools: chatToolPolicies({ app, model }),
+          context: chatContextPolicies(model)
         },
+        summaryModel: chatCompactionModel({ model, user }),
         options: { maxTokens, responseFormat, responseSchema, ...llmOptions },
         language,
         signal: abortSignal,
         timeoutMs,
         refs: { chatId, appId: app.id, userId: user?.id, executionId: parentRunId },
         seams: [
-          // Nobody can approve inside an app invoked as a tool, over MCP or
+          // Nobody can approve inside an app an agent calls, over MCP or
           // A2A: a gated call is refused with APPROVAL_REQUIRED_NO_USER (#2945).
           approvalSeam(
             chatApprovalOptions({
@@ -2015,7 +2339,7 @@ class ChatService {
           pageReads.admit(toolId) ||
           this.runTool(
             toolId,
-            { language, ...args, chatId, user, appConfig: app, integrationScopes: {} },
+            { language, ...args, chatId, user, appConfig: app, integrationScopes: {}, turnSkills },
             { signal }
           )
       });
@@ -2030,6 +2354,7 @@ class ChatService {
         });
         return {
           status: 'error',
+          ...(result.status === 'aborted' ? { aborted: true } : {}),
           runId,
           error: {
             message: result.error?.message || `App invocation ${result.status}`,
@@ -2039,7 +2364,7 @@ class ChatService {
           toolCalls: collected.toolCalls
         };
       }
-      // One place for MCP, A2A and the app-as-tool gateway: the provenance of
+      // One place for MCP and A2A: the provenance of
       // the answer this invocation returns (null for an answer without text).
       const provenance = await recordTextOutput({
         text: result.content || '',

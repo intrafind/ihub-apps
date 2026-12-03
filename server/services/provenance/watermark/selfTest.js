@@ -2,32 +2,39 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Admin checks of a model's watermark chain (#3331).
+ * Admin checks of a model's watermark chain (#3331, RAG-1183).
  *
- * - {@link pingDetector}: reaches the detector with a throwaway random key and
- *   a fixed sentence. Proves URL, TLS, token and response contract without
- *   sending a real key.
- * - {@link runSelfTest}: generates about 350 words through the model, detects
- *   them with all keys and says whether iHub and vLLM agree on the key.
+ * - {@link pingDetector}: reaches the model's detection endpoint (its if-vllm
+ *   image, or the iFinder Model Gateway its chat goes through) with a fixed
+ *   sentence. Proves URL, TLS, API key and response contract.
+ * - {@link runSelfTest}: generates about 350 words through the model and asks
+ *   the same endpoint whether it finds the watermark, and with which key file.
+ *   iHub holds no key, so there is nothing to compare: the vLLM server and its
+ *   detector must agree on it.
  *
  * @module services/provenance/watermark/selfTest
  */
-import { randomInt } from 'node:crypto';
 import { ServiceError } from '../../../utils/ServiceError.js';
-import { getWatermarkKeyStore } from './WatermarkKeyStore.js';
-import { callDetector } from './DetectorClient.js';
-import { decide, detectorConfigOf, WATERMARK_STATUS } from './detect.js';
+import { callGatewayDetector, callModelDetector } from './DetectorClient.js';
+import {
+  askGatewayDetector,
+  askModelDetector,
+  detectorConfigOf,
+  DETECTOR_API,
+  evaluateChecks,
+  gatewayTimeoutMs,
+  modelDetectorApiKey,
+  WATERMARK_STATUS
+} from './detect.js';
 import { watermarkSettings } from './watermarkSettings.js';
 
 /** Outcomes of {@link runSelfTest}. */
 export const SELF_TEST_DIAGNOSIS = Object.freeze({
-  KEYS_MATCH: 'keys_match',
-  MATCHES_RETIRED_KEY: 'matches_retired_key',
+  WATERMARK_FOUND: 'watermark_found',
   NO_WATERMARK_FOUND: 'no_watermark_found',
   TOO_SHORT: 'too_short',
   DETECTOR_UNREACHABLE: 'detector_unreachable',
-  NOT_APPLIED: 'not_applied',
-  NO_KEYS: 'no_keys'
+  NOT_APPLIED: 'not_applied'
 });
 
 const PING_TEXT = 'The quick brown fox jumps over the lazy dog while the river runs quietly by.';
@@ -44,10 +51,10 @@ function requireDetector(model) {
       'This model is not marked by iHub (contentMarking.text.by is not "ihub")'
     );
   }
-  if (!config.detectorUrl || !config.credentialRef) {
+  if (!config.detectorUrl) {
     throw new ServiceError(
       'WATERMARK_DETECTOR_NOT_CONFIGURED',
-      'This model has no detector URL or detector credential'
+      'The detection endpoint cannot be derived from the model URL; set detectorUrl'
     );
   }
   return config;
@@ -55,29 +62,41 @@ function requireDetector(model) {
 
 /**
  * @param {Object} model
- * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, latencyMs: number, error?: string}>}
+ * @param {Object} [options]
+ * @param {number} [options.timeoutMs] - Overrides the configured wait (the status page's short
+ *   probe); without it a gateway gets at least {@link gatewayTimeoutMs}
+ * @returns {Promise<{reachable: boolean, authenticated: boolean, contractValid: boolean, keySent: boolean, latencyMs: number, error?: string}>}
+ *   `keySent` says whether the call carried the model's API key: a 401 without one is not a
+ *   rejected key
  * @throws {ServiceError} WATERMARK_DETECTOR_NOT_CONFIGURED
  */
-export async function pingDetector(model, { call = callDetector } = {}) {
+export async function pingDetector(
+  model,
+  { callModel = callModelDetector, callGateway = callGatewayDetector, timeoutMs } = {}
+) {
   const config = requireDetector(model);
   const started = Date.now();
+  const settings = watermarkSettings();
+  let keySent = false;
   try {
+    const call = config.api === DETECTOR_API.GATEWAY ? callGateway : callModel;
+    const apiKey = await modelDetectorApiKey(config);
+    keySent = Boolean(apiKey);
     const answer = await call({
       url: config.detectorUrl,
-      credentialRef: config.credentialRef,
+      apiKey,
       text: PING_TEXT,
-      // A random key: nothing real leaves iHub for a connectivity check.
-      keys: [{ keyId: 'probe', key: randomInt(1, 2 ** 48) }],
-      tokenizer: config.tokenizer,
-      algorithm: config.algorithm,
-      prf: config.prf,
-      contextWidth: config.contextWidth,
-      timeoutMs: watermarkSettings().detectorTimeoutMs
+      timeoutMs:
+        timeoutMs ??
+        (config.api === DETECTOR_API.GATEWAY
+          ? gatewayTimeoutMs(settings)
+          : settings.detectorTimeoutMs)
     });
     return {
       reachable: true,
       authenticated: true,
       contractValid: true,
+      keySent,
       latencyMs: answer.latencyMs ?? Date.now() - started
     };
   } catch (error) {
@@ -87,6 +106,7 @@ export async function pingDetector(model, { call = callDetector } = {}) {
       reachable: false,
       authenticated: false,
       contractValid: false,
+      keySent,
       latencyMs: Date.now() - started,
       error: reason || 'network'
     };
@@ -98,22 +118,42 @@ export async function pingDetector(model, { call = callDetector } = {}) {
   }
 }
 
+/** The verdict of the model's detection endpoint on a text, or null when it did not answer. */
+async function detectOnce(config, text, { callModel, callGateway }) {
+  const settings = watermarkSettings();
+  if (config.api === DETECTOR_API.GATEWAY) {
+    try {
+      return await askGatewayDetector(config, text, {
+        timeoutMs: gatewayTimeoutMs(settings),
+        call: callGateway
+      });
+    } catch (error) {
+      if (error?.code === 'WATERMARK_DETECTOR_NOT_CONFIGURED') throw error;
+      return null;
+    }
+  }
+  const outcome = await askModelDetector(config, text, {
+    timeoutMs: settings.detectorTimeoutMs,
+    call: callModel
+  });
+  return outcome.checks ? evaluateChecks([outcome], settings) : null;
+}
+
 /**
- * Generate through the model and detect with all keys.
+ * Generate through the model and detect at its detection endpoint.
  *
- * @param {Object} model - A `by: "ihub"` model with a detector
+ * @param {Object} model - A `by: "ihub"` model with a detection endpoint
  * @param {Object} deps
  * @param {{complete: Function}} deps.llmClient
  * @param {Object} [deps.user] - For the run telemetry
- * @returns {Promise<{ok: boolean, diagnosis: string, status: string, matchedKeyId?: string, scoredTokens: number, pValue?: number}>}
+ * @returns {Promise<{ok: boolean, diagnosis: string, status: string, matchedKeyLabel?: string,
+ *   scoredTokens: number, pValue?: number, reason?: string}>}
  */
-export async function runSelfTest(model, { llmClient, user, call = callDetector }) {
+export async function runSelfTest(
+  model,
+  { llmClient, user, callModel = callModelDetector, callGateway = callGatewayDetector }
+) {
   const config = requireDetector(model);
-  const store = getWatermarkKeyStore();
-  const keys = await store.getKeysForDetection();
-  const empty = { ok: false, scoredTokens: 0, status: WATERMARK_STATUS.NOT_CONFIGURED };
-  if (keys.length === 0) return { ...empty, diagnosis: SELF_TEST_DIAGNOSIS.NO_KEYS };
-
   // Sampling at temperature 1 whatever the model sets: a greedy model cannot be marked,
   // and the test is about the key, not about the model's own sampling.
   const probeModel = { ...model, sampling: { temperature: 1 } };
@@ -126,62 +166,41 @@ export async function runSelfTest(model, { llmClient, user, call = callDetector 
   });
   const plan = generated.marking?.text;
   if (!plan?.applied) {
-    return { ...empty, diagnosis: SELF_TEST_DIAGNOSIS.NOT_APPLIED, reason: plan?.reason };
+    return {
+      ok: false,
+      scoredTokens: 0,
+      status: WATERMARK_STATUS.NOT_CONFIGURED,
+      diagnosis: SELF_TEST_DIAGNOSIS.NOT_APPLIED,
+      reason: plan?.reason
+    };
   }
-
-  const settings = watermarkSettings();
-  let answer;
-  try {
-    answer = await call({
-      url: config.detectorUrl,
-      credentialRef: config.credentialRef,
-      // The raw answer: any post-processing would lower the score.
-      text: generated.content || '',
-      keys: keys.map(({ keyId, key }) => ({ keyId, key })),
-      tokenizer: config.tokenizer,
-      algorithm: config.algorithm,
-      prf: config.prf,
-      contextWidth: config.contextWidth,
-      timeoutMs: settings.detectorTimeoutMs
-    });
-  } catch (error) {
-    if (error?.code === 'WATERMARK_DETECTOR_NOT_CONFIGURED') throw error;
-    return { ...empty, diagnosis: SELF_TEST_DIAGNOSIS.DETECTOR_UNREACHABLE };
+  // The raw answer: any post-processing would lower the score.
+  const verdict = await detectOnce(config, generated.content || '', { callModel, callGateway });
+  if (!verdict) {
+    return {
+      ok: false,
+      scoredTokens: 0,
+      status: WATERMARK_STATUS.UNAVAILABLE,
+      diagnosis: SELF_TEST_DIAGNOSIS.DETECTOR_UNREACHABLE
+    };
   }
-  const verdict = decide(
-    [
-      {
-        detector: config,
-        keys: keys.map(entry => entry.keyId),
-        numScoredTokens: answer.numScoredTokens,
-        results: answer.results
-      }
-    ],
-    settings
-  );
   const base = {
     status: verdict.status,
     scoredTokens: verdict.scoredTokens,
     ...(verdict.pValue !== undefined ? { pValue: verdict.pValue } : {})
   };
   if (verdict.status === WATERMARK_STATUS.DETECTED) {
-    const active = keys.find(entry => entry.status === 'active');
-    const matchesActive = verdict.keyId === active?.keyId;
     return {
       ...base,
-      ok: matchesActive,
-      diagnosis: matchesActive
-        ? SELF_TEST_DIAGNOSIS.KEYS_MATCH
-        : SELF_TEST_DIAGNOSIS.MATCHES_RETIRED_KEY,
-      matchedKeyId: verdict.keyId
+      ok: true,
+      diagnosis: SELF_TEST_DIAGNOSIS.WATERMARK_FOUND,
+      ...(verdict.keyLabel ? { matchedKeyLabel: verdict.keyLabel } : {})
     };
   }
-  return {
-    ...base,
-    ok: false,
-    diagnosis:
-      verdict.status === WATERMARK_STATUS.TOO_SHORT
-        ? SELF_TEST_DIAGNOSIS.TOO_SHORT
-        : SELF_TEST_DIAGNOSIS.NO_WATERMARK_FOUND
-  };
+  let diagnosis = SELF_TEST_DIAGNOSIS.NO_WATERMARK_FOUND;
+  if (verdict.status === WATERMARK_STATUS.TOO_SHORT) diagnosis = SELF_TEST_DIAGNOSIS.TOO_SHORT;
+  if (verdict.status === WATERMARK_STATUS.UNAVAILABLE) {
+    diagnosis = SELF_TEST_DIAGNOSIS.DETECTOR_UNREACHABLE;
+  }
+  return { ...base, ok: false, diagnosis };
 }

@@ -16,6 +16,7 @@
  * @module services/euAiAct/checks
  */
 import { SELF_TEST_STATE } from './selfTestStore.js';
+import { detectorConfigOf } from '../provenance/watermark/detect.js';
 
 export const LEVEL = Object.freeze({ OK: 'ok', WARN: 'warn', ERROR: 'error' });
 const RANK = { ok: 0, warn: 1, error: 2 };
@@ -47,7 +48,6 @@ const fixModelSync = modelId => ({
 // The AI notice and the acknowledgement settings are cards of the EU AI Act page.
 const FIX_NOTICE = { href: '/admin/eu-ai-act#ai-notice', labelKey: `${FIX}.openAdvanced` };
 const FIX_ACK = { href: '/admin/eu-ai-act#ai-acknowledgement', labelKey: `${FIX}.openAdvanced` };
-const FIX_KEYS = { href: '/admin/eu-ai-act#watermark-keys', labelKey: `${FIX}.openKeys` };
 
 /** The marking of a model for one kind, normalised. */
 export function markingOf(model, kind) {
@@ -177,7 +177,6 @@ function nameOf(model) {
  *
  * @param {Object} model
  * @param {Object} ctx
- * @param {string|null} ctx.activeKeyId
  * @param {Object|undefined} ctx.probe - Result of the detector probe
  * @param {{ok: boolean, reason?: string}|undefined} ctx.urlPolicy
  * @param {{state: string}} ctx.selfTest - See `selfTestSummary`
@@ -185,10 +184,7 @@ function nameOf(model) {
  *   that the model does not carry (see `providerMarkingOffer`): the hint then points at the
  *   model's Sync button instead of at a manual entry
  */
-export function modelChecks(
-  model,
-  { activeKeyId, probe, urlPolicy, selfTest, providerDeclares = [] }
-) {
+export function modelChecks(model, { probe, urlPolicy, selfTest, providerDeclares = [] }) {
   const out = [];
   const modelId = model.id;
   const params = { model: nameOf(model), modelId };
@@ -248,48 +244,92 @@ export function modelChecks(
     }
   }
 
-  if (markingOf(model, 'text').by !== 'ihub') return out;
+  if (markingOf(model, 'text').by === 'ihub') {
+    out.push(...watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }));
+  }
+  return out;
+}
 
-  // The watermark chain: key, detector, self-test. Errors: we must not claim marking we do not deliver.
-  out.push(
-    activeKeyId
-      ? check(
-          'model.watermark.key',
-          LEVEL.OK,
-          'watermark.keyOk',
-          '{{model}}: active key {{keyId}}.',
-          {
-            ...base,
-            fix: null,
-            params: { ...params, keyId: activeKeyId }
-          }
-        )
-      : check(
-          'model.watermark.key',
-          LEVEL.ERROR,
-          'watermark.noKey',
-          '{{model}}: no active watermark key. Output is not marked.',
-          {
-            ...base,
-            fix: FIX_KEYS,
-            params
-          }
-        )
-  );
+/**
+ * Why a detector refused the probe, worded by whether the probe carried the
+ * model's API key: a refusal without one is not a rejected key.
+ */
+function unauthorizedText(probe, detector) {
+  if (probe.keySent) {
+    return [
+      'watermark.detectorUnauthorized',
+      "{{model}}: the detector rejected the model's API key."
+    ];
+  }
+  if (detector.sendModelKey) {
+    return [
+      'watermark.detectorUnauthorizedNoModelKey',
+      '{{model}}: the detector asks for authentication, but the model has no API key to send.'
+    ];
+  }
+  return [
+    'watermark.detectorUnauthorizedNoKey',
+    "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+  ];
+}
 
-  const marking = model.contentMarking.text;
+/** The text of a failed self-test, by its recorded diagnosis. */
+const SELF_TEST_FAILURE_TEXTS = {
+  detector_unreachable: [
+    'watermark.selfTestUnreachable',
+    '{{model}}: the last self-test failed: the detector did not answer.'
+  ],
+  not_applied: [
+    'watermark.selfTestNotApplied',
+    '{{model}}: the last self-test failed: iHub did not request a watermark for the sample text.'
+  ],
+  default: [
+    'watermark.selfTestFailed',
+    '{{model}}: the last self-test failed: the watermark was not found in the sample text.'
+  ]
+};
+
+/**
+ * The watermark chain of a model marked by iHub: its detection endpoint and the
+ * last self-test.
+ */
+function watermarkChecks(model, { probe, urlPolicy, selfTest, base, params }) {
+  const out = [];
+
+  // The watermark chain: detector, self-test. The vLLM server holds the key; iHub
+  // proves the chain by finding the mark again. Errors: we must not claim marking
+  // we do not deliver.
+  const detector = detectorConfigOf(model);
+
   const detectorId = 'model.watermark.detector';
-  if (!marking.detectorUrl || !marking.detectorCredentialRef) {
+  const stId = 'model.watermark.selftest';
+  const stFix = { href: '/admin/eu-ai-act#text-watermark', labelKey: `${FIX}.runSelfTest` };
+  const stBase = { ...base, fix: stFix, params };
+  const selfTestFailed = () => {
+    // Name what failed: a detector that did not answer or a mark that was not
+    // requested is no "watermark not found".
+    const [key, text] =
+      SELF_TEST_FAILURE_TEXTS[selfTest?.diagnosis] || SELF_TEST_FAILURE_TEXTS.default;
+    return check(stId, LEVEL.ERROR, key, text, stBase);
+  };
+
+  if (!detector.detectorUrl) {
+    // The output is still watermarked; only "is this text ours?" cannot detect
+    // it. A hint, not a failure. The self-test needs a detector to run, so only
+    // a failure it already recorded is still reported.
     out.push(
       check(
         detectorId,
-        LEVEL.ERROR,
-        'watermark.detectorMissing',
-        '{{model}}: detector URL or credential is not set.',
+        LEVEL.WARN,
+        'watermark.detectorNotSet',
+        '{{model}}: no detector URL. Verify cannot detect the watermark and the self-test cannot run.',
         { ...base, params }
       )
     );
-  } else if (urlPolicy && urlPolicy.ok === false) {
+    if (selfTest?.state === SELF_TEST_STATE.FAILED) out.push(selfTestFailed());
+    return out;
+  }
+  if (urlPolicy?.ok === false) {
     out.push(
       check(
         detectorId,
@@ -306,10 +346,22 @@ export function modelChecks(
     out.push(
       check(
         detectorId,
-        LEVEL.ERROR,
-        'watermark.detectorMissing',
-        '{{model}}: detector URL or credential is not set.',
+        LEVEL.WARN,
+        'watermark.detectorNotChecked',
+        '{{model}}: the detection endpoint could not be checked.',
         { ...base, params }
+      )
+    );
+  } else if (probe.error === 'timeout') {
+    // The page's probe waits 3 s; a gateway that waits for its own detectors may
+    // need longer. Not answering in time is no proof of a dead detector.
+    out.push(
+      check(
+        detectorId,
+        LEVEL.WARN,
+        'watermark.detectorSlow',
+        '{{model}}: the detector did not answer within the 3 s of this check. Test the connection to wait longer.',
+        { ...base, params: { ...params, checkedAt: probe.checkedAt } }
       )
     );
   } else if (!probe.reachable) {
@@ -327,13 +379,7 @@ export function modelChecks(
     );
   } else if (!probe.authenticated) {
     out.push(
-      check(
-        detectorId,
-        LEVEL.ERROR,
-        'watermark.detectorUnauthorized',
-        '{{model}}: the detector rejected the credential.',
-        { ...base, params }
-      )
+      check(detectorId, LEVEL.ERROR, ...unauthorizedText(probe, detector), { ...base, params })
     );
   } else if (!probe.contractValid) {
     out.push(
@@ -361,9 +407,6 @@ export function modelChecks(
     );
   }
 
-  const stId = 'model.watermark.selftest';
-  const stFix = { href: '/admin/eu-ai-act#watermark-keys', labelKey: `${FIX}.runSelfTest` };
-  const stBase = { ...base, fix: stFix, params };
   switch (selfTest?.state) {
     case SELF_TEST_STATE.PASSED:
       out.push(
@@ -371,21 +414,13 @@ export function modelChecks(
           stId,
           LEVEL.OK,
           'watermark.selfTestPassed',
-          '{{model}}: the self-test found the active key.',
+          '{{model}}: the self-test found the watermark.',
           { ...stBase, fix: null }
         )
       );
       break;
     case SELF_TEST_STATE.FAILED:
-      out.push(
-        check(
-          stId,
-          LEVEL.ERROR,
-          'watermark.selfTestFailed',
-          '{{model}}: the last self-test failed. vLLM and iHub probably do not use the same key.',
-          stBase
-        )
-      );
+      out.push(selfTestFailed());
       break;
     case SELF_TEST_STATE.INCONCLUSIVE:
       out.push(
@@ -404,7 +439,7 @@ export function modelChecks(
           stId,
           LEVEL.WARN,
           'watermark.selfTestStale',
-          '{{model}}: the key changed since the last self-test. Update vLLM, then run it again.',
+          '{{model}}: the detection route changed since the last self-test. Run it again.',
           stBase
         )
       );

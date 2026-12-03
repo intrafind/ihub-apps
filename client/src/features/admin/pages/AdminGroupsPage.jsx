@@ -5,9 +5,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { makeAdminApiCall } from '../../../api/adminApi';
+import { getAdminApiErrorMessage, makeAdminApiCall } from '../../../api/adminApi';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { DataTable } from '../components/data-table';
+import { copyId } from '../utils/copyId';
 
 const PROTECTED_GROUP_IDS = new Set(['admins', 'users', 'anonymous', 'authenticated']);
 
@@ -41,7 +43,7 @@ function PermissionsCell({ group, t }) {
         </span>
         {isWildcard ? (
           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300">
-            All Apps (*)
+            {t('admin.groups.list.allApps', 'All Apps (*)')}
           </span>
         ) : (
           <>
@@ -55,7 +57,7 @@ function PermissionsCell({ group, t }) {
             ))}
             {apps.length > 3 && (
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                +{apps.length - 3} more
+                {t('admin.groups.list.more', '+{{count}} more', { count: apps.length - 3 })}
               </span>
             )}
           </>
@@ -64,7 +66,7 @@ function PermissionsCell({ group, t }) {
       {group.permissions?.adminAccess && (
         <div>
           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300">
-            Admin Access
+            {t('admin.groups.adminAccess', 'Admin Access')}
           </span>
         </div>
       )}
@@ -113,7 +115,12 @@ function AdminGroupsPage() {
       const data = response.data;
       setGroups(data.groups || {});
     } catch (error) {
-      setMessage({ type: 'error', text: `Failed to load groups: ${error.message}` });
+      setMessage({
+        type: 'error',
+        text: t('admin.groups.list.loadError', 'Failed to load groups: {{error}}', {
+          error: error.message
+        })
+      });
     } finally {
       setLoading(false);
     }
@@ -129,16 +136,49 @@ function AdminGroupsPage() {
       ),
       danger: true,
       onConfirm: async () => {
-        setConfirmDialog(null);
         try {
           await makeAdminApiCall(`/admin/groups/${groupId}`, { method: 'DELETE' });
-          setMessage({ type: 'success', text: 'Group deleted successfully!' });
+          setConfirmDialog(null);
+          setMessage({ type: 'success', text: t('admin.groups.list.deleted', 'Group deleted.') });
           void loadGroups();
         } catch (error) {
-          setMessage({ type: 'error', text: `Failed to delete group: ${error.message}` });
+          // A refusal (another group inherits from this one: GROUP_IN_USE) keeps
+          // the dialog open, says why, and leaves only Close.
+          const dependants = error?.response?.data?.details?.dependants;
+          setConfirmDialog({
+            title: t('admin.groups.deleteBlockedTitle', 'Cannot delete group'),
+            message: (
+              <div role="alert">
+                <p>
+                  {apiErrorMessage(
+                    error,
+                    t,
+                    getAdminApiErrorMessage(error) ||
+                      t('admin.groups.deleteFailed', 'The group could not be deleted.')
+                  )}
+                </p>
+                {Array.isArray(dependants) && dependants.length > 0 && (
+                  <ul className="mt-2 list-disc pl-5" data-testid="group-delete-dependants">
+                    {dependants.map(id => (
+                      <li key={id}>{groups[id]?.name || id}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ),
+            danger: true,
+            blocked: true
+          });
         }
       }
     });
+  };
+
+  // Like models and prompts, the clone opens as a new group with the ID `<id>-copy`
+  // (or the next free one) proposed and is only created on save.
+  const handleCloneGroup = group => {
+    const cloneId = copyId(group.id, Object.keys(groups));
+    navigate('/admin/groups/new', { state: { templateGroup: group, cloneId } });
   };
 
   const groupsArray = Object.values(groups);
@@ -173,6 +213,12 @@ function AdminGroupsPage() {
       onClick: g => navigate(`/admin/groups/${g.id}`)
     },
     {
+      id: 'clone',
+      label: t('admin.groups.clone', 'Clone'),
+      icon: 'copy',
+      onClick: g => handleCloneGroup(g)
+    },
+    {
       id: 'delete',
       label: t('common.delete', 'Delete'),
       icon: 'trash',
@@ -203,7 +249,7 @@ function AdminGroupsPage() {
               className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
             >
               <Icon name="plus" size="md" className="mr-2" />
-              Add Group
+              {t('admin.groups.list.addGroup', 'Add Group')}
             </button>
           </div>
         </div>
@@ -264,7 +310,9 @@ function AdminGroupsPage() {
         title={confirmDialog?.title ?? ''}
         message={confirmDialog?.message ?? ''}
         danger={confirmDialog?.danger}
-        onConfirm={() => confirmDialog?.onConfirm()}
+        hideConfirm={confirmDialog?.blocked === true}
+        denyLabel={confirmDialog?.blocked ? t('common.close', 'Close') : undefined}
+        onConfirm={() => confirmDialog?.onConfirm?.()}
         onDeny={() => setConfirmDialog(null)}
       />
     </div>
