@@ -9,7 +9,7 @@
 import { withOutboundRecording } from './outboundRecorder.js';
 import http from 'node:http';
 import https from 'node:https';
-import nodeFetch, { AbortError } from 'node-fetch';
+import nodeFetch from 'node-fetch';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import configCache from '../configCache.js';
@@ -1015,6 +1015,22 @@ function assertHttpScheme(url) {
   );
 }
 
+/**
+ * The error of a request whose signal fired before it started: shaped like
+ * node-fetch's `AbortError` (`name: 'AbortError'`, `type: 'aborted'`), the
+ * error node-fetch rejects with when the signal fires later, so callers
+ * classify both alike. Built here rather than imported, so a test that mocks
+ * `node-fetch` with its default export only still loads this module.
+ *
+ * @returns {Error}
+ */
+function abortedBeforeStart() {
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  error.type = 'aborted';
+  return error;
+}
+
 /** {@link httpFetch} without the recording. */
 async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
   assertHttpScheme(url);
@@ -1039,7 +1055,7 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
   // listens for it there: an uncaught exception that ends the process. No
   // request goes out, so no outbound metric is recorded, as for any request
   // the caller stopped.
-  if (callerOptions.signal?.aborted) throw new AbortError('The operation was aborted.');
+  if (callerOptions.signal?.aborted) throw abortedBeforeStart();
   // node-fetch 3 ignores `timeout`: it becomes a deadline on the signal here,
   // combined with the caller's own signal (see withDeadline).
   const { signal, deadline } = withDeadline(callerOptions.signal, timeout);
