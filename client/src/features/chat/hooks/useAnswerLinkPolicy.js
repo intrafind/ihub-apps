@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useMemo, useState } from 'react';
-import { fetchPlatformConfig } from '../../../api';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import {
   unverifiedLinkMode,
@@ -27,9 +26,10 @@ export function useUnverifiedLinkMode() {
   useEffect(() => {
     if (platformConfig) return undefined;
     let alive = true;
-    // Any failure, a synchronous one included, keeps the safe default.
-    Promise.resolve()
-      .then(() => fetchPlatformConfig())
+    // Loaded only here, for surfaces without the provider, so the chat's message list does
+    // not pull the whole API client in. Any failure keeps the safe default.
+    import('../../../api/endpoints/config')
+      .then(({ fetchPlatformConfig }) => fetchPlatformConfig())
       .then(config => {
         if (alive) setFetched(config?.answers?.unverifiedLinks ?? null);
       })
