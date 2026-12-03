@@ -888,6 +888,9 @@
         "defaultGroups": ["string"],
         "enabled": "boolean"
       },
+      "answers": {
+        "unverifiedLinks": "string"
+      },
       "artifacts": {
         "enabled": "boolean",
         "libraryKit": {
@@ -3477,6 +3480,7 @@
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
           "anonymousAuth": "object",
+          "answers": "object",
           "appGenerator": "object",
           "artifacts": "object",
           "audit": "object",
@@ -5189,6 +5193,9 @@
           "enabled": "boolean",
           "text": "object"
         }
+      },
+      "answers": {
+        "unverifiedLinks": "string"
       },
       "artifacts": {
         "libraryKit": {
