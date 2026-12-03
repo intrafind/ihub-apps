@@ -62,7 +62,7 @@ function modeOptions(t) {
 function AnswerLinksConfig({ onDirtyChange }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
-  const groupName = useId();
+  const groupId = useId();
   const [mode, setMode] = useState('confirm');
   // The mode as last loaded or saved; null until it loaded.
   const [savedMode, setSavedMode] = useState(null);
@@ -145,7 +145,7 @@ function AnswerLinksConfig({ onDirtyChange }) {
     );
   }
 
-  const legendId = `${groupName}-legend`;
+  const legendId = `${groupId}-legend`;
 
   return (
     <div
@@ -183,13 +183,13 @@ function AnswerLinksConfig({ onDirtyChange }) {
         </legend>
         <div className="mt-3 space-y-3">
           {modeOptions(t).map(option => {
-            const id = `${groupName}-${option.value}`;
+            const id = `${groupId}-${option.value}`;
             return (
               <div key={option.value} className="flex items-start gap-3">
                 <input
                   id={id}
                   type="radio"
-                  name={groupName}
+                  name={groupId}
                   value={option.value}
                   checked={mode === option.value}
                   onChange={() => setMode(option.value)}
