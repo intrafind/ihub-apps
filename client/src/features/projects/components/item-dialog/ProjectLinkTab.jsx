@@ -241,13 +241,10 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose }) {
                     {item.name}
                   </span>
                 ),
-                badge: linked ? (
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    {t('projects.addItem.linkAlready', 'Already linked')}
-                  </span>
-                ) : (
-                  <ProjectItemStatus item={item} />
-                )
+                // An unavailable link says why through its item state ("No
+                // access", "Source removed").
+                status: linked ? t('projects.addItem.linkAlready', 'Already linked') : undefined,
+                badge: linked ? undefined : <ProjectItemStatus item={item} />
               }))}
             />
           </fieldset>

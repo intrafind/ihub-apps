@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../shared/components/Modal';
 import Icon from '../../../shared/components/Icon';
@@ -14,6 +14,13 @@ import {
   projectUrls,
   visibleItemDialogTabs
 } from '../utils/projectItems';
+import {
+  itemDialogFillsHeight,
+  itemDialogHeaderClassName,
+  itemDialogModalSizing,
+  nextItemDialogTab
+} from '../utils/itemDialogLayout';
+import useItemDialogTabLayout from '../hooks/useItemDialogTabLayout';
 import ItemFormBody from './item-dialog/ItemFormBody';
 import ProjectLinkTab from './item-dialog/ProjectLinkTab';
 import ProjectUsageBar from './ProjectUsageBar';
@@ -21,6 +28,19 @@ import ProjectUsageBar from './ProjectUsageBar';
 // The cloud tab pulls in the cloud file browsers; load it only when a cloud
 // tab is opened (the admin editor never offers one).
 const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
+
+/** Id of the heading that names the dialog. */
+const TITLE_ID = 'add-project-item-title';
+/** Id of the one tab panel: the selected tab controls it and labels it. */
+const TABPANEL_ID = 'add-project-item-tabpanel';
+
+/**
+ * The id of a kind tab's button (the tab panel's `aria-labelledby`).
+ *
+ * @param {string} tabId
+ * @returns {string}
+ */
+const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
 
 /**
  * @typedef {Object} ProjectItemApi
@@ -45,6 +65,23 @@ const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
  */
 
 /**
+ * Props every tab component of the dialog receives besides its own, so that a
+ * tab can shape the dialog around it. Tabs that never collapse the header and
+ * hold nothing worth a discard question ignore them (all tabs today; the
+ * iFinder browser is the first to use them).
+ *
+ * @typedef {Object} ItemDialogTabLayoutProps
+ * @property {(compact: boolean) => void} onCompactChange - `true` collapses the
+ *   header (title, usage bar, kind tabs) to one 44 px row and moves the usage
+ *   bar to the foot of the dialog; `false` restores it.
+ * @property {(isDirty: boolean, dirtyTitle?: string) => void} onDirtyChange -
+ *   `true` while the tab holds input that closing the dialog would lose: Escape
+ *   then asks first and a backdrop click does nothing (`Modal` `isDirty`);
+ *   `dirtyTitle` names that input in the question. A tab reports `false` once
+ *   the input is saved or cleared.
+ */
+
+/**
  * Dialog that adds items to a project, with one tab per item kind (#1036,
  * spec 1 §4.1): file upload (multipart), pasted text, web page (URL, with a
  * preview of its text and a crawl that adds several pages of a site), iHub
@@ -52,6 +89,16 @@ const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
  * kinds (OneDrive / SharePoint, Google Drive, Nextcloud) through the cloud
  * file browsers. The admin project editor and the user project page share
  * it, each with its own API (`api`).
+ *
+ * The kind tabs follow the WAI-ARIA tabs pattern (as `AdminTabs`): only the
+ * selected tab is in the Tab order; ←/→ select and focus the previous / next
+ * enabled tab (wrapping), Home / End the first / last one; disabled tabs are
+ * skipped. The content sits in one `tabpanel` labelled by the selected tab.
+ *
+ * A tab with `wide: true` (from `buildItemDialogTabs`) turns the dialog into
+ * the wide sheet (`itemDialogModalSizing`: 1152 px, 88 vh, full screen below
+ * 640 px). Every tab receives {@link ItemDialogTabLayoutProps} to collapse the
+ * header and to report unsaved input.
  *
  * Mount it only while it is open (`{open && <AddProjectItemDialog … />}`):
  * every opening then starts from a clean draft. Pass a stable `api` object
@@ -78,6 +125,9 @@ const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
  *   kinds (a smart collection from iFinder takes `ifinder-document` and nothing
  *   else), without the name and pinned options. A tab list that ends up empty
  *   stays empty: the dialog says there is nothing to add.
+ * @param {string|null} [props.initialTab=null] - Id of the tab to open on (e.g.
+ *   `'url'`). Without it, and while that tab is not offered, the dialog opens
+ *   on the first usable tab.
  * @returns {JSX.Element|null}
  */
 function AddProjectItemDialog({
@@ -93,7 +143,8 @@ function AddProjectItemDialog({
   hideUnavailable = false,
   multipleUploads = false,
   project = null,
-  allowedKinds = null
+  allowedKinds = null,
+  initialTab = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
@@ -113,11 +164,40 @@ function AddProjectItemDialog({
   };
   const firstEnabled = tabs.find(tab => tab.enabled)?.id || tabs[0]?.id;
   // `null` until a tab is picked: follows the first usable one, which may
-  // change while the kinds are still loading.
-  const [chosenTab, setChosenTab] = useState(null);
-  const tab = tabs.find(candidate => candidate.id === (chosenTab ?? firstEnabled)) || tabs[0];
+  // change while the kinds are still loading. `initialTab` counts as picked;
+  // while it is not (yet) among the tabs, the first usable one shows.
+  const [chosenTab, setChosenTab] = useState(initialTab);
+  const tab =
+    tabs.find(candidate => candidate.id === (chosenTab ?? firstEnabled)) ||
+    tabs.find(candidate => candidate.id === firstEnabled) ||
+    tabs[0];
   const isCloudTab = Boolean(tab) && CLOUD_ITEM_KINDS.includes(tab.kind) && tab.enabled;
   const isLinkTab = Boolean(tab) && tab.kind === PROJECT_ITEM_KIND && tab.enabled;
+
+  const layout = useItemDialogTabLayout(tab?.id);
+  const showUsage = Boolean(project && (config?.limits || allowedKinds));
+
+  // The tab buttons by tab id, so the arrow keys can move focus along.
+  const tabButtonsRef = useRef(new Map());
+  const setTabButton = useCallback((tabId, element) => {
+    if (element) tabButtonsRef.current.set(tabId, element);
+    else tabButtonsRef.current.delete(tabId);
+  }, []);
+
+  /**
+   * ←/→/Home/End on a kind tab select the target tab and move focus to it.
+   * Keys with a modifier are left to the browser (Alt+← is "back").
+   *
+   * @param {React.KeyboardEvent} event
+   */
+  const handleTabKeyDown = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const nextId = nextItemDialogTab(tabs, tab?.id, event.key);
+    if (nextId === null) return;
+    event.preventDefault();
+    setChosenTab(nextId);
+    tabButtonsRef.current.get(nextId)?.focus();
+  };
 
   const tabLabel = candidate => {
     if (candidate.id === 'upload') return t('projects.addItem.tabs.upload', 'Upload');
@@ -126,94 +206,154 @@ function AddProjectItemDialog({
     return entry ? localizedText(entry.name, language) || candidate.id : candidate.id;
   };
 
+  /** Layout callbacks every tab gets ({@link ItemDialogTabLayoutProps}). */
+  const layoutProps = {
+    onCompactChange: layout.onCompactChange,
+    onDirtyChange: layout.onDirtyChange
+  };
+
+  let tabContent;
+  if (!tab) {
+    tabContent = (
+      <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
+        {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
+      </p>
+    );
+  } else if (isLinkTab) {
+    tabContent = (
+      <ProjectLinkTab
+        projectId={projectId}
+        project={project}
+        api={api}
+        onAdded={onAdded}
+        onClose={onClose}
+        {...layoutProps}
+      />
+    );
+  } else if (isCloudTab) {
+    tabContent = (
+      <Suspense
+        fallback={
+          <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+            {t('common.loading', 'Loading...')}
+          </p>
+        }
+      >
+        <CloudItemTab
+          key={tab.id}
+          kind={tab.kind}
+          kindEntry={(kinds || []).find(kind => kind.id === tab.kind)}
+          projectId={projectId}
+          api={api}
+          config={config}
+          onAdded={onAdded}
+          onClose={onClose}
+          {...layoutProps}
+        />
+      </Suspense>
+    );
+  } else {
+    tabContent = (
+      <ItemFormBody
+        tab={tab}
+        projectId={projectId}
+        config={config}
+        api={api}
+        multipleUploads={multipleUploads}
+        usage={project?.usage || null}
+        existingUrls={existingUrls}
+        onAdded={onAdded}
+        onClose={onClose}
+        onBusyChange={setBusy}
+        hideItemOptions={Boolean(allowedKinds)}
+        {...layoutProps}
+      />
+    );
+  }
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={closeUnlessBusy}
-      maxWidthClassName="max-w-3xl"
-      labelledBy="add-project-item-title"
+      {...itemDialogModalSizing(tab)}
+      labelledBy={TITLE_ID}
+      isDirty={layout.isDirty}
+      dirtyTitle={layout.dirtyTitle}
     >
-      <div className="px-6 pt-5 pb-3 border-b border-gray-200 dark:border-gray-700">
+      <div
+        className={itemDialogHeaderClassName(layout.compact)}
+        data-testid="add-item-header"
+        data-compact={layout.compact ? 'true' : 'false'}
+      >
         <h3
-          id="add-project-item-title"
-          className="text-lg font-medium text-gray-900 dark:text-gray-100"
+          id={TITLE_ID}
+          className={
+            layout.compact
+              ? 'min-w-0 shrink truncate text-base font-medium text-gray-900 dark:text-gray-100'
+              : 'text-lg font-medium text-gray-900 dark:text-gray-100'
+          }
         >
           {t('projects.addItem.title', 'Add item')}
         </h3>
-        {project && (config?.limits || allowedKinds) && (
+        {showUsage && !layout.compact && (
           <ProjectUsageBar project={project} config={config} className="mt-3" />
         )}
         <div
           role="tablist"
           aria-label={t('projects.addItem.kinds', 'Item kinds')}
-          className="mt-3 flex flex-wrap gap-1"
+          className={
+            layout.compact
+              ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
+              : 'mt-3 flex flex-wrap gap-1'
+          }
         >
-          {tabs.map(candidate => (
-            <button
-              key={candidate.id}
-              type="button"
-              role="tab"
-              aria-selected={candidate.id === tab?.id}
-              aria-disabled={!candidate.enabled || undefined}
-              onClick={() => setChosenTab(candidate.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md ${
-                candidate.id === tab?.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-              } ${candidate.enabled ? '' : 'opacity-50'}`}
-            >
-              <Icon name={kindIcon(candidate.id)} size="xs" />
-              {tabLabel(candidate)}
-            </button>
-          ))}
+          {tabs.map(candidate => {
+            const selected = candidate.id === tab?.id;
+            return (
+              <button
+                key={candidate.id}
+                ref={element => setTabButton(candidate.id, element)}
+                id={tabButtonId(candidate.id)}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={selected ? TABPANEL_ID : undefined}
+                aria-disabled={!candidate.enabled || undefined}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setChosenTab(candidate.id)}
+                onKeyDown={handleTabKeyDown}
+                className={`inline-flex items-center gap-1.5 rounded-md ${
+                  layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+                } ${
+                  selected
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                } ${candidate.enabled ? '' : 'opacity-50'}`}
+              >
+                <Icon name={kindIcon(candidate.id)} size="xs" />
+                {tabLabel(candidate)}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {!tab ? (
-        <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
-          {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
-        </p>
-      ) : isLinkTab ? (
-        <ProjectLinkTab
-          projectId={projectId}
-          project={project}
-          api={api}
-          onAdded={onAdded}
-          onClose={onClose}
-        />
-      ) : isCloudTab ? (
-        <Suspense
-          fallback={
-            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-              {t('common.loading', 'Loading...')}
-            </p>
-          }
+      <div
+        role="tabpanel"
+        id={TABPANEL_ID}
+        aria-labelledby={tab ? tabButtonId(tab.id) : TITLE_ID}
+        className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''}`}
+      >
+        {tabContent}
+      </div>
+
+      {showUsage && layout.compact && (
+        <div
+          className="px-6 py-2 border-t border-gray-200 dark:border-gray-700"
+          data-testid="add-item-footer-usage"
         >
-          <CloudItemTab
-            key={tab.id}
-            kind={tab.kind}
-            kindEntry={(kinds || []).find(kind => kind.id === tab.kind)}
-            projectId={projectId}
-            api={api}
-            config={config}
-            onAdded={onAdded}
-            onClose={onClose}
-          />
-        </Suspense>
-      ) : (
-        <ItemFormBody
-          tab={tab}
-          projectId={projectId}
-          config={config}
-          api={api}
-          multipleUploads={multipleUploads}
-          usage={project?.usage || null}
-          existingUrls={existingUrls}
-          onAdded={onAdded}
-          onClose={onClose}
-          onBusyChange={setBusy}
-          hideItemOptions={Boolean(allowedKinds)}
-        />
+          <ProjectUsageBar project={project} config={config} />
+        </div>
       )}
     </Modal>
   );

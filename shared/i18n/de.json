@@ -13434,6 +13434,11 @@
       "bytesOf": "{{used}} von {{limit}}",
       "items": "Elemente",
       "itemsOf": "{{used}} von {{limit}}",
+      "itemsPending": "{{used}} + {{pending}}",
+      "itemsPendingOf": "{{used}} + {{pending}} von {{limit}}",
+      "itemsPendingOfOver": "{{used}} + {{pending}} von {{limit}} (über dem Limit)",
+      "pendingValueText": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}}",
+      "pendingValueTextOver": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}}: über dem Limit",
       "storage": "Speicher",
       "documents": "Dokumente"
     },
