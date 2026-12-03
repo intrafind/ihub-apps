@@ -72,7 +72,10 @@ function ExportDialog({
       text:
         pdfDefaults.watermark?.enabled === false
           ? ''
-          : (pdfDefaults.watermark?.text ?? 'iHub Apps'),
+          : resolveTranslationRefs(
+              pdfDefaults.watermark?.text ?? t('product.name', 'iHub Apps'),
+              t
+            ),
       position: ['bottom-right', 'bottom-left', 'bottom-center'].includes(
         pdfDefaults.watermark?.position
       )

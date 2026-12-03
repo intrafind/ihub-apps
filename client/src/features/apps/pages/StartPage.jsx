@@ -11,6 +11,7 @@ import useChats, { useChatPersistence } from '../../../shared/hooks/useChats';
 import useFavorites from '../../../shared/hooks/useFavorites';
 import IHubLogo from '../../../shared/components/IHubLogo';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
 import { rankAppShortcuts, readAppShortcutConfig } from '../../../utils/appShortcuts';
 import { getRecentAppIds } from '../../../utils/recentApps';
 import { pickDefaultChatApp } from '../../../utils/homePage';
@@ -121,7 +122,9 @@ export default function StartPage() {
   const pendingDocument = useMemo(() => readPendingDocument(searchParams), [searchParams]);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
-  const logoAlt = getLocalizedContent(uiConfig?.header?.logo?.alt, currentLanguage) || 'iHub';
+  const logoAlt =
+    localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
+    t('product.nameShort', 'iHub');
 
   if (pendingDocument) {
     return <Navigate to={`/apps?${pendingDocumentQuery(pendingDocument)}`} replace />;
