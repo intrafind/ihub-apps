@@ -10,4 +10,5 @@ In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 - Already linked or added items have a readable label, no longer dimmed.
 - A screen reader announces the document preview as a dialog with the document's name. Enter and
   Shift+Enter step through the highlights.
-- Tab stays in the preview. Closing it returns the focus to the control that opened it.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
