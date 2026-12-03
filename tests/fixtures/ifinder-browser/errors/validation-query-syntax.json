@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "iFinder could not read the search query.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/q",
+      "code": "QUERY_SYNTAX",
+      "message": "iFinder could not read the search query. Check brackets and quotation marks."
+    }
+  ]
+}

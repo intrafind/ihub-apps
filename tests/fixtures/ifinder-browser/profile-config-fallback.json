@@ -1,0 +1,59 @@
+{
+  "id": "offers",
+  "name": "Angebote & Ausschreibungen",
+  "source": "fallback",
+  "fallbackReason": "unavailable",
+  "facets": [
+    {
+      "id": "sourceName.keyword",
+      "label": "Source",
+      "kind": "terms",
+      "expanded": true
+    },
+    {
+      "id": "application.keyword",
+      "label": "File type",
+      "kind": "terms",
+      "expanded": true
+    },
+    {
+      "id": "creators.keyword",
+      "label": "Author",
+      "kind": "terms",
+      "expanded": false
+    },
+    {
+      "id": "languages.keyword",
+      "label": "Language",
+      "kind": "terms",
+      "expanded": false
+    },
+    {
+      "id": "navigationTree",
+      "label": "Folder",
+      "kind": "tree",
+      "expanded": false
+    },
+    {
+      "id": "modificationDate",
+      "label": "Modified",
+      "kind": "date",
+      "expanded": false,
+      "presets": ["7d", "30d", "12m"]
+    }
+  ],
+  "sortOptions": [
+    {
+      "id": "relevance",
+      "label": "Relevance"
+    },
+    {
+      "id": "-modificationDate",
+      "label": "Newest first"
+    },
+    {
+      "id": "modificationDate",
+      "label": "Oldest first"
+    }
+  ]
+}

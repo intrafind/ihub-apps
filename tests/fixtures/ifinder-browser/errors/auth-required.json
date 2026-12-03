@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:AUTH_REQUIRED",
+  "title": "Authentication required. Please sign in.",
+  "status": 401,
+  "detail": "Authentication required",
+  "code": "AUTH_REQUIRED"
+}
