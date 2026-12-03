@@ -1,15 +1,15 @@
 # Fixes — 5.7.3
 
-## Thinking models no longer fail as "endpoint unreachable"
+## Models: thinking models no longer fail as unreachable
 
-Gemini models with a large prompt or a high thinking level, and image models, could fail with
-"could not be reached: it did not answer the connection attempt" although the endpoint was fine.
-The connect timeout also counted the time the model thought before its first chunk, because
-Google sends no response until then.
+**For:** users · admins
 
-- The connect timeout (`connectTimeoutMs`) now covers only establishing the connection: DNS, TCP,
-  TLS, or the proxy tunnel. Waiting for the model's first chunk falls under the overall request
-  deadline.
-- A raised `connectTimeoutMs` on a model, added only to keep a slow model from timing out, is no
-  longer needed and can be removed.
-- The error now reads "Could not connect to provider … within N ms".
+Image models and Gemini models with a large prompt or high thinking level could fail with this
+message, although the endpoint worked:
+
+> could not be reached: it did not answer the connection attempt
+
+The connect timeout now ends once the connection is open. Thinking time no longer counts.
+
+**For admins:** you can remove a `connectTimeoutMs` you raised on a model only for this reason.
+**Learn more:** [LLM client → Stream deadlines](../../llm-client.md#stream-deadlines)

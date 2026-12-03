@@ -7403,6 +7403,7 @@
       "contents": "In dieser Version",
       "backToContents": "Zurück zur Übersicht",
       "breakingChanges": "Breaking Changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Vor oder nach dem Upgrade ist eine Aktion erforderlich.",
       "features": "Neu & verbessert",
       "fixes": "Fehlerbehebungen",
