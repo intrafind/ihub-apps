@@ -181,12 +181,12 @@ function AdminEmbedAuthPage() {
             ← {t('admin.integrations.backToIntegrations', 'Back to Integrations')}
           </Link>
           <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-gray-100">
-            {t('admin.embedAuth.title', 'iHub in another site')}
+            {t('admin.embedAuth.title', '$t(product.nameShort) in another site')}
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.embedAuth.description',
-              'Show iHub in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.'
+              'Show $t(product.nameShort) in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.'
             )}
           </p>
         </div>
@@ -209,7 +209,10 @@ function AdminEmbedAuthPage() {
         {!ready ? (
           <AdminLoadGate
             load={load}
-            resourceLabel={t('admin.embedAuth.resource', 'settings for iHub in another site')}
+            resourceLabel={t(
+              'admin.embedAuth.resource',
+              'settings for $t(product.nameShort) in another site'
+            )}
           />
         ) : (
           <>
@@ -223,7 +226,7 @@ function AdminEmbedAuthPage() {
                 onChange={setEnabled}
                 label={t(
                   'admin.embedAuth.enabledLabel',
-                  'Allow sign-in when iHub is shown in another site'
+                  'Allow sign-in when $t(product.nameShort) is shown in another site'
                 )}
                 description={t(
                   'admin.embedAuth.enabledHint',
@@ -234,7 +237,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.noSiteWarning',
-                    'The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows iHub below.'
+                    'The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows $t(product.nameShort) below.'
                   )}
                 </p>
               )}
@@ -242,7 +245,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.offWithSitesNote',
-                    'The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and iHub is not limited to these sites.'
+                    'The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and $t(product.nameShort) is not limited to these sites.'
                   )}
                 </p>
               )}
@@ -250,7 +253,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.insecurePage',
-                    'iHub is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.'
+                    '$t(product.nameShort) is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.'
                   )}
                 </p>
               )}
@@ -258,12 +261,12 @@ function AdminEmbedAuthPage() {
 
             <div className={CARD}>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                {t('admin.embedAuth.originsTitle', 'Sites that may show iHub')}
+                {t('admin.embedAuth.originsTitle', 'Sites that may show $t(product.nameShort)')}
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                 {t(
                   'admin.embedAuth.originsDesc',
-                  'While the switch is on, only these sites, and iHub itself, can show iHub in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show iHub.'
+                  'While the switch is on, only these sites, and $t(product.nameShort) itself, can show $t(product.nameShort) in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show $t(product.nameShort).'
                 )}
               </p>
               <label
@@ -366,7 +369,7 @@ function AdminEmbedAuthPage() {
                 <li>
                   {t(
                     'admin.embedAuth.how2',
-                    'Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while iHub is shown by the site it was made for.'
+                    'Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while $t(product.nameShort) is shown by the site it was made for.'
                   )}
                 </li>
                 <li>

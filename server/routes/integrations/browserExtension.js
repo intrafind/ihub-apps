@@ -9,6 +9,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { buildPublicBaseUrl } from '../../utils/publicBaseUrl.js';
 import configCache from '../../configCache.js';
+import { resolveLocalizedRefs } from '../../utils/uiTextRefs.js';
 
 const router = express.Router();
 
@@ -64,8 +65,8 @@ router.get('/config', (req, res) => {
   res.json({
     baseUrl,
     clientId: cfg.oauthClientId || '',
-    displayName: sanitizeLocalizedObject(cfg.displayName),
-    description: sanitizeLocalizedObject(cfg.description),
+    displayName: sanitizeLocalizedObject(resolveLocalizedRefs(cfg.displayName)),
+    description: sanitizeLocalizedObject(resolveLocalizedRefs(cfg.description)),
     starterPrompts: sanitizeStarterPrompts(cfg.starterPrompts)
   });
 });

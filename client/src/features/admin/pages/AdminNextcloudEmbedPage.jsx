@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import AdminLoadGate from '../components/AdminLoadGate';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
@@ -12,6 +13,12 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 function AdminNextcloudEmbedPage() {
   const { t } = useTranslation();
@@ -37,21 +44,6 @@ function AdminNextcloudEmbedPage() {
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
-    title: {},
-    message: {}
-  });
-
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
-  };
-
   const fetchStatus = async () =>
     (await makeAdminApiCall('/admin/nextcloud-embed/status', { method: 'GET' })).data;
 
@@ -60,15 +52,7 @@ function AdminNextcloudEmbedPage() {
     setStatus(data);
     setDisplayName(sanitizeLocalized(data.displayName));
     setDescription(sanitizeLocalized(data.description));
-    setStarterPrompts(
-      Array.isArray(data.starterPrompts)
-        ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
-            title: sanitizeLocalized(p?.title),
-            message: sanitizeLocalized(p?.message)
-          }))
-        : []
-    );
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
     setAllowedHostOrigins(
       Array.isArray(data.allowedHostOrigins) ? data.allowedHostOrigins.slice() : []
     );
@@ -238,13 +222,13 @@ function AdminNextcloudEmbedPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = { ...current, [field]: value };
       return next;
     });
   };
 
-  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyPrompt()]);
+  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   const handleRemovePrompt = index => setStarterPrompts(prev => prev.filter((_, i) => i !== index));
   const handleMovePrompt = (index, direction) => {
     setStarterPrompts(prev => {
@@ -274,7 +258,7 @@ function AdminNextcloudEmbedPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.nextcloudEmbed.description',
-              'Configure the embedded iHub experience that opens inside Nextcloud when a user picks a document and starts a chat.'
+              'Configure the embedded $t(product.nameShort) experience that opens inside Nextcloud when a user picks a document and starts a chat.'
             )}
           </p>
         </div>
@@ -315,7 +299,7 @@ function AdminNextcloudEmbedPage() {
                     {status?.enabled
                       ? t(
                           'admin.nextcloudEmbed.statusEnabled',
-                          'The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe iHub.'
+                          'The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe $t(product.nameShort).'
                         )
                       : t(
                           'admin.nextcloudEmbed.statusDisabled',
@@ -382,7 +366,8 @@ function AdminNextcloudEmbedPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard?.writeText(embedUrl)}
+                    // The field beside it stays selectable when nothing could be copied.
+                    onClick={() => writeClipboardText(embedUrl).catch(() => {})}
                     className="shrink-0 rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
                     {t('admin.nextcloudEmbed.copy', 'Copy')}
@@ -399,7 +384,7 @@ function AdminNextcloudEmbedPage() {
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                 {t(
                   'admin.nextcloudEmbed.originsDesc',
-                  'Only these Nextcloud origins may iframe iHub or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.'
+                  'Only these Nextcloud origins may iframe $t(product.nameShort) or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.'
                 )}
               </p>
               <div className="flex items-center gap-3 mb-4">
@@ -428,7 +413,7 @@ function AdminNextcloudEmbedPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400 italic">
                   {t(
                     'admin.nextcloudEmbed.noOrigins',
-                    'No origins added yet. iframing iHub from a Nextcloud instance will be blocked until you add its origin here.'
+                    'No origins added yet. iframing $t(product.nameShort) from a Nextcloud instance will be blocked until you add its origin here.'
                   )}
                 </p>
               ) : (
@@ -460,11 +445,10 @@ function AdminNextcloudEmbedPage() {
                 {t('admin.nextcloudEmbed.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.nextcloudEmbed.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.nextcloudEmbed.descriptionField', 'Description')}
@@ -587,13 +571,13 @@ function AdminNextcloudEmbedPage() {
                   <li>
                     {t(
                       'admin.nextcloudEmbed.step3',
-                      'Build & install the bundled Nextcloud app skeleton (see nextcloud-app/README.md in the iHub repo).'
+                      'Build & install the bundled Nextcloud app skeleton (see nextcloud-app/README.md in the $t(product.nameShort) repo).'
                     )}
                   </li>
                   <li>
                     {t(
                       'admin.nextcloudEmbed.step4',
-                      'Users right-click any file in Nextcloud Files → "Chat with iHub" — the embed opens with the documents pre-attached.'
+                      'Users right-click any file in Nextcloud Files → "Chat with $t(product.nameShort)" — the embed opens with the documents pre-attached.'
                     )}
                   </li>
                 </ol>

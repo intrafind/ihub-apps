@@ -247,7 +247,7 @@ describe('platform.userApps', () => {
       upload: true,
       webSearch: false,
       skills: false,
-      projects: false,
+      projects: true,
       integrations: [],
       webSearchLimits: { maxPageReads: 10 }
     },
@@ -651,15 +651,20 @@ describe('the limit of pages a personal app may open (webSearchLimits)', () => {
 });
 
 describe('the switch for linked projects', () => {
-  it('is off by default, and reads only a boolean', () => {
-    assert.equal(userAppSettings({}).capabilities.projects, false);
-    for (const value of ['yes', 1, null, undefined, {}]) {
+  it('is on by default, and a value that is not a boolean never switches it on', () => {
+    assert.equal(userAppSettings({}).capabilities.projects, true);
+    assert.equal(
+      userAppSettings({ userApps: { capabilities: {} } }).capabilities.projects,
+      true,
+      'missing'
+    );
+    for (const value of ['yes', 'no', 1, 0, null, {}]) {
       const read = userAppSettings({ userApps: { capabilities: { projects: value } } });
       assert.equal(read.capabilities.projects, false, String(value));
     }
     assert.equal(
-      userAppSettings({ userApps: { capabilities: { projects: true } } }).capabilities.projects,
-      true
+      userAppSettings({ userApps: { capabilities: { projects: false } } }).capabilities.projects,
+      false
     );
   });
 
