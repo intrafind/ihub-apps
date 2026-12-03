@@ -171,12 +171,13 @@ Nothing enforced one server per directory, so a second container on a shared vol
 first and both executed the same scheduled runs. Now every start writes a record to
 `contents/data/run-boots/` and refuses while the server of the previous record still runs.
 
-- **Another host or container:** the start watches the record for 30 seconds. This happens only
-  after a crash; a clean shutdown marks the record.
+- **Another host or container:** the start watches the record for 30 seconds before it listens.
+  This happens only after a crash; a clean shutdown marks the record.
 - **Override:** start once with `IHUB_FORCE_BOOT=1` when you are sure no other server uses the
   directory. The start is logged and audited (`force_boot`).
 
-**What to do:** stop one of the servers before the upgrade.
+**What to do:** stop one of the servers before the upgrade. On Kubernetes, add a `startupProbe`,
+so the liveness probe does not kill a start that waits.
 
 **If you do nothing:** the second server refuses to start.
 
