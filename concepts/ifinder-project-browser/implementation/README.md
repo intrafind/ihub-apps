@@ -14,3 +14,4 @@ plan wins (its section 2.3 lists the resolved conflicts).
 | [product.md](product.md) | Senior product manager | Issue decision, success metrics, MVP cut line, rollout and go/no-go, release notes, docs, communication |
 | [security.md](security.md) | Security specialist | Threat model, controls by slice, GA gates |
 | [2026-12-03 S6b PR1 dialog groundwork](2026-12-03%20S6b%20PR1%20dialog%20groundwork.md) | Handover | What S6b PR 1 put in place (tab pattern, wide sheet, compact header, dirty plumbing, preview Escape, pending segment) and how S6b PR 2 / S6c use it |
+| [2026-12-03 S6b PR1 tests](2026-12-03%20S6b%20PR1%20tests.md) | Tester's handover | Criterion → test map of S6b PR 1, the two open focus defects with their failing tests, how to run the tests |

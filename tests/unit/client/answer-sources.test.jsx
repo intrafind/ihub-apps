@@ -69,6 +69,13 @@ jest.mock('../../../client/src/api/endpoints/integrationFiles', () => ({
   fetchIntegrationFileMetadata: jest.fn(() => Promise.resolve({}))
 }));
 
+// pdf.js and the API client behind it do not load in jest; the preview's
+// viewer is not what these tests look at.
+jest.mock('../../../client/src/features/documentPreview/components/PdfPassageViewer', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
 jest.mock('../../../client/src/features/workflows/components/AppSelectionModal', () => ({
   __esModule: true,
   default: () => null
@@ -417,6 +424,30 @@ describe('AnswerSources', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // S6b PR 1 (K14): the preview's Escape goes through the overlay stack.
+  test('a preview opened from the panel is a modal dialog and takes the first Escape; the panel stays open', async () => {
+    const {
+      fetchIntegrationFileContent
+    } = require('../../../client/src/api/endpoints/integrationFiles');
+    fetchIntegrationFileContent.mockReturnValue(new Promise(() => {}));
+    renderSources();
+    fireEvent.click(screen.getByRole('button', { name: /sources.resultsCount/ }));
+    const card = cardOf('Supplier contract ACME');
+    fireEvent.click(within(card).getByTitle('Actions'));
+    fireEvent.click(within(card).getByText('Preview (PDF)'));
+    const preview = await screen.findByRole('dialog', { name: 'Supplier contract ACME' });
+    expect(preview).toHaveAttribute('aria-modal', 'true');
+
+    fireEvent.keyDown(preview, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Supplier contract ACME' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Sources' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument();
   });
 
   test('the phone sheet is modal and keeps Tab inside it', () => {

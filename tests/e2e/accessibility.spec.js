@@ -478,6 +478,114 @@ test.describe('Accessibility — a user project page', () => {
       }
     }
   });
+
+  /**
+   * Switches user projects on, creates a project, opens its page and the
+   * "Add item" dialog, runs `body(dialog)`, and puts everything back.
+   *
+   * @param {import('@playwright/test').Page} page
+   * @param {(dialog: import('@playwright/test').Locator) => Promise<void>} body
+   */
+  async function withAddDialog(page, body) {
+    const features = await page.request.get('/api/admin/features');
+    const wasOn = (await features.json()).features?.find(f => f.id === 'userProjects')?.enabled;
+    await page.request.put('/api/admin/features', { data: { userProjects: true } });
+    let projectId = null;
+    try {
+      const created = await page.request.post('/api/projects', {
+        data: { name: 'Add dialog keyboard check', instructions: 'Answer briefly.' }
+      });
+      expect(created.status(), await created.text()).toBe(201);
+      projectId = (await created.json()).id;
+      await gotoSettled(page, `/projects/${projectId}`);
+      // The first-run disclaimer would hold the focus and take every click.
+      await acknowledgeDisclaimer(page);
+      await page.getByRole('button', { name: 'Add documents' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Add item' });
+      await expect(dialog).toBeVisible();
+      await body(dialog);
+    } finally {
+      if (projectId) await page.request.delete(`/api/projects/${projectId}`);
+      if (wasOn !== true) {
+        await page.request.put('/api/admin/features', { data: { userProjects: false } });
+      }
+    }
+  }
+
+  // S6b PR 1 (frontend concept F1, plan 6.6): the kind tabs of the add dialog
+  // follow the WAI-ARIA tabs pattern, and the open dialog has no blocking
+  // violation.
+  test('the add dialog: kind tabs by keyboard, one tab in the Tab order, no blocking violations', async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    await withAddDialog(page, async dialog => {
+      const tabs = dialog.getByRole('tab');
+      const count = await tabs.count();
+      expect(count, 'a fresh install offers at least two kinds').toBeGreaterThan(1);
+      const first = tabs.first();
+      // Focus on open is on the selected tab, the only one in the Tab order.
+      await expect(first).toHaveAttribute('aria-selected', 'true');
+      await expect(first).toBeFocused();
+      await expect(dialog.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+      const panel = dialog.getByRole('tabpanel');
+      await expect(panel).toHaveAttribute('id', await first.getAttribute('aria-controls'));
+
+      await page.keyboard.press('ArrowRight');
+      const second = tabs.nth(1);
+      await expect(second).toBeFocused();
+      await expect(second).toHaveAttribute('aria-selected', 'true');
+      await expect(dialog.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+      await expect(dialog.getByRole('tabpanel')).toHaveAttribute(
+        'aria-labelledby',
+        await second.getAttribute('id')
+      );
+
+      await page.keyboard.press('End');
+      await expect(tabs.last()).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(first).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(tabs.last()).toBeFocused();
+
+      // Tab leaves the tab list for the panel, not for the next tab.
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Tab');
+      const focusedInPanel = await dialog
+        .getByRole('tabpanel')
+        .evaluate(node => node.contains(document.activeElement));
+      expect(focusedInPanel).toBe(true);
+
+      // The dialog keeps its size: no wide sheet for the existing tabs.
+      await expect(dialog).toHaveClass(/max-w-3xl/);
+      await expect(dialog).not.toHaveClass(/max-w-6xl/);
+
+      await expectNoBlockingViolations(page, 'User project page — add dialog');
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    });
+  });
+
+  // DEFECT (S6b PR 1): with roving tabindex the Modal's focus trap still
+  // counts the first tab (tabindex="-1") as its first focusable element, so
+  // Shift+Tab from another selected tab is not wrapped and focus leaves the
+  // modal for the page behind it. useFocusTrap.js:12-19,
+  // AddProjectItemDialog.jsx:322. Remove test.fail() once fixed.
+  test('the add dialog: Shift+Tab from a tab other than the first stays inside the dialog', async ({
+    page
+  }) => {
+    test.fail();
+    test.setTimeout(150_000);
+    await withAddDialog(page, async dialog => {
+      await expect(dialog.getByRole('tab').first()).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(dialog.getByRole('tab').nth(1)).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      const inside = await dialog.evaluate(node => node.contains(document.activeElement));
+      expect(inside, 'focus left the modal dialog').toBe(true);
+    });
+  });
 });
 
 // The action detail of an installed integration (#2974): the drawer over the
