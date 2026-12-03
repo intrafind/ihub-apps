@@ -70,11 +70,11 @@ const MEDIA_TYPE_OF_APPLICATION = {
 /** Text as HTML-escaped as OpenSearch's `html` encoder writes it. */
 export function escapeHtml(text) {
   return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#x27;');
 }
 
 /** One snippet of the contract as the teaser fragment iFinder sent for it. */
@@ -116,7 +116,7 @@ function documentOfHit(hit, score) {
 /** `counts` (value → how many) less what `taken` already holds, as a list of values. */
 function remaining(counts, taken) {
   return Object.entries(counts).flatMap(([value, count]) =>
-    Array(count - (taken.get(value) ?? 0)).fill(value)
+    new Array(count - (taken.get(value) ?? 0)).fill(value)
   );
 }
 
