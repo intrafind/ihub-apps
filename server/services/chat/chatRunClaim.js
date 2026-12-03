@@ -539,9 +539,10 @@ export async function deleteChatRunClaims(chatId) {
 /**
  * The `activeRun` of a chat in the chat list: its run and where it stands,
  * read from the chat's highest run claim and its job (`ChatRunClaims.activeRun`).
- * A chat that is not running has none. A running chat that has no claim at all
- * holds a turn of the app chat POST with `platform.runs.chatJobs` off, which
- * takes none (the v5.7.2 path): its run is the one the chat names, running.
+ * A chat that is not running has none. A running chat whose highest claim is
+ * not of the run it names (no claim at all, or an ended claim of an earlier
+ * turn) holds a turn of the app chat POST with `platform.runs.chatJobs` off,
+ * which takes none (the v5.7.2 path): its run is the one the chat names, running.
  *
  * @param {Object} chat - A chat document of the list
  * @param {Object} [options]
@@ -555,7 +556,12 @@ export async function chatActiveRun(chat, { claims } = {}) {
     const source = claims || getChatRunClaims();
     const active = await source.activeRun(chat.id);
     if (active) return active;
-    return (await source.highest(chat.id)) ? null : { runId: chat.activeRunId, state: 'running' };
+    // A claim of the run the chat names that has ended: the run is settling
+    // (or recovery ends it). An ended claim of an earlier run, or none, leaves
+    // a turn that took no claim.
+    const top = await source.highest(chat.id);
+    if (top && top.data?.runId === chat.activeRunId) return null;
+    return { runId: chat.activeRunId, state: 'running' };
   } catch (error) {
     logger.warn('The run of a chat could not be read', {
       component: COMPONENT,

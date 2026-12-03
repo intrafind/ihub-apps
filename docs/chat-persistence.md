@@ -978,7 +978,7 @@ run.
 Each chat of `GET /api/chats` carries `activeRun`: `{ runId, state }` of the
 run the chat has (read from its run claim and the stored run), or `null`. A
 chat that runs a turn of the app chat POST without a claim names that run as
-`running`.
+`running`, also when the chat still has the ended claim of an earlier turn.
 
 ### How a turn runs
 
