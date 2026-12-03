@@ -155,7 +155,8 @@ export const REVISE_WARNINGS = Object.freeze({
  * was allowed to carry.
  *
  * - `personal`: the limits of the personal-app schema (`USER_APP_LIMITS`), so a
- *   personal app that can be saved can always be revised.
+ *   personal app that can be saved can be revised, except for instructions over
+ *   {@link REVISE_SYSTEM_MAX}: those are refused as they are for an admin app.
  * - `admin`: an admin app has no length limits in its schema. These are large
  *   enough for every app shipped in `server/defaults/apps` (the largest: 6
  *   input fields, 6 starters, 12 options, a default value of about 1,000

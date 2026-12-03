@@ -87,6 +87,33 @@ iFinder_search({
 `maxResults: 0` gives the distribution without the hits — a cheap way to decide
 where to look before fetching anything.
 
+## Find a document the user names
+
+"Find the supplier list and show me the current rating of GitHub." No file is
+called `Lieferantenliste`; a full-text search for it returns the audit findings
+that complain about the list. Search the stem in title and file name instead,
+newest first:
+
+```js
+// What is filed under that stem, and in which folders?
+iFinder_search({
+  query: 'title:*lieferant* OR file.name:*lieferant*',
+  sort: ['modificationDate:desc'],
+  maxResults: 30,
+  returnFacets: ['navigationTree', 'application.keyword']
+});
+// → L02-Lieferanten-Bewertung.xlsx, L01-Richtlinie zum Lieferantenmanagement.pdf, …
+
+// The fact inside it: read the document instead of searching for the fact.
+iFinder_getContent({ documentId: '<id of L02-Lieferanten-Bewertung.xlsx>' });
+```
+
+Check the `navigationTree` facet and the dates: copies in an archive folder
+(`Archiv`, `Archive`, `old`) are usually older versions. They are still
+results — say they exist rather than hiding them. If tickets or mails take
+the slots, add `application.keyword:(Excel OR Word OR PDF)` with values
+learned from the `application.keyword` facet.
+
 ## Everything in a profile, newest first
 
 ```js

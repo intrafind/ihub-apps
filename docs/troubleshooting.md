@@ -147,7 +147,7 @@ Start here when you see a problem but do not yet know the cause. Each entry list
 # Check Node.js version
 node --version
 
-# Required: Node.js 24.x or higher
+# Required: Node.js 24.15 or higher
 # Install using Node Version Manager (recommended)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
 nvm install 24

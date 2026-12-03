@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { v4 as uuidv4 } from 'uuid';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 const TEAMS_DEVELOPER_PORTAL_URL = 'https://dev.teams.microsoft.com/tools';
 
@@ -30,7 +32,7 @@ function CopyField({ label, value, hint }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await writeClipboardText(value);
     } catch (error) {
       console.error('Failed to copy to clipboard:', error);
       return;
@@ -125,7 +127,7 @@ function AdminCopilotAgentPage() {
     setStarters(
       Array.isArray(data.conversationStarters)
         ? data.conversationStarters.map(s => ({
-            _id: crypto.randomUUID(),
+            _id: uuidv4(),
             title: s?.title || '',
             text: s?.text || ''
           }))
@@ -647,10 +649,7 @@ function AdminCopilotAgentPage() {
                         type="button"
                         disabled={starters.length >= (limits.starters || 12)}
                         onClick={() =>
-                          setStarters(prev => [
-                            ...prev,
-                            { _id: crypto.randomUUID(), title: '', text: '' }
-                          ])
+                          setStarters(prev => [...prev, { _id: uuidv4(), title: '', text: '' }])
                         }
                         className={`${SECONDARY_BUTTON} mt-2`}
                       >

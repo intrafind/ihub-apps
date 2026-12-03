@@ -617,6 +617,10 @@ export const RESOURCES = [
         route: 'PUT /api/projects/:projectId/members',
         data: { members: [{ type: 'user', id: AUTHZ_USERS.bob.id, role: 'owner' }] }
       },
+      {
+        route: 'POST /api/projects/:projectId/members/_add',
+        data: { members: [{ type: 'user', id: AUTHZ_USERS.bob.id, role: 'user' }] }
+      },
       { route: 'POST /api/projects/:projectId/transfer', data: { ownerId: AUTHZ_USERS.bob.id } },
       { route: 'PUT /api/projects/:projectId/catalog', data: { listed: true } },
       { route: 'POST /api/projects/:projectId/subscription', data: {} },

@@ -7,6 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { highlightVariables } from '../../../utils/highlightVariables';
 import { buildPath } from '../../../utils/runtimeBasePath';
 import { PromptAttribution, PromptScopeBadge } from './PromptMeta';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 const secondaryButton =
   'px-3 py-1.5 text-sm border border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-900/50 inline-flex items-center gap-1';
@@ -57,7 +58,7 @@ function PromptModal({
   const handleCopyLink = async () => {
     const url = `${window.location.origin}${buildPath(`/prompts?id=${encodeURIComponent(prompt.id)}`)}`;
     try {
-      await navigator.clipboard.writeText(url);
+      await writeClipboardText(url);
       flash(setLinkStatus, 'success');
     } catch (err) {
       console.error('Failed to copy share link:', err);
