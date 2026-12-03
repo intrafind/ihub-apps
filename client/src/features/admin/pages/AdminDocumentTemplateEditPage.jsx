@@ -292,7 +292,7 @@ function PowerpointFindings({ info }) {
       <p className={HELP_CLASS}>
         {t(
           'admin.documentTemplates.pptx.found',
-          '{{count}} layouts, slide format {{size}}. iHub picks the layout of each kind of slide by itself:',
+          '{{count}} layouts, slide format {{size}}. $t(product.nameShort) picks the layout of each kind of slide by itself:',
           { count: info.layouts.length, size: info.slideSize?.aspectRatio }
         )}
       </p>

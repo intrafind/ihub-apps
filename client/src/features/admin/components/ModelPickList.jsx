@@ -94,7 +94,7 @@ function ModelPickList({
               </th>
             )}
             <th className="px-3 py-2 text-left font-medium text-gray-500 dark:text-gray-400">
-              {t('admin.models.import.targetId', 'iHub model ID')}
+              {t('admin.models.import.targetId', '$t(product.nameShort) model ID')}
             </th>
           </tr>
         </thead>
@@ -133,7 +133,7 @@ function ModelPickList({
                       >
                         {t(
                           'admin.models.import.unsupported',
-                          'iHub cannot run this model from this provider'
+                          '$t(product.nameShort) cannot run this model from this provider'
                         )}
                       </span>
                     )}
@@ -198,9 +198,13 @@ function ModelPickList({
                     value={targetIdOf(model)}
                     onChange={e => onIdChange(model.id, e.target.value)}
                     disabled={!checked}
-                    aria-label={t('admin.models.import.targetIdFor', 'iHub model ID for {{name}}', {
-                      name: model.name
-                    })}
+                    aria-label={t(
+                      'admin.models.import.targetIdFor',
+                      '$t(product.nameShort) model ID for {{name}}',
+                      {
+                        name: model.name
+                      }
+                    )}
                     className={`${FIELD} mt-0 disabled:opacity-60 ${problem ? 'border-red-400' : ''}`}
                   />
                   {problem && (
