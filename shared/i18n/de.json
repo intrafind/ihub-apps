@@ -986,7 +986,26 @@
     "readAloudStop": "Vorlesen beenden",
     "readAloudError": "Vorlesen fehlgeschlagen: {{error}}",
     "openImage": "Bild {{number}} öffnen",
-    "generatingResponse": "Antwort wird erstellt..."
+    "generatingResponse": "Antwort wird erstellt...",
+    "unverifiedLink": {
+      "name": "{{text}}, Link nicht aus einer Quelle",
+      "tooltip": "Nicht aus einer Quelle dieses Chats: {{host}}",
+      "tooltipNoHost": "Nicht aus einer Quelle dieses Chats",
+      "title": "Link zu {{host}} öffnen?",
+      "titleNoHost": "Diese Adresse verwenden?",
+      "message": "Der Assistent hat diesen Link geschrieben. Er führt nicht zu einer Quelle dieses Chats. Öffnen Sie ihn nur, wenn Sie dieser Website vertrauen.",
+      "website": "Website",
+      "address": "Vollständige Adresse",
+      "userInfo": "Der Text vor „@“ in dieser Adresse ist nicht die Website. Die Website ist {{host}}.",
+      "punycode": "Der Name dieser Website enthält nicht-lateinische Buchstaben und wird in seiner codierten Form angezeigt. Er kann wie eine bekannte Website aussehen.",
+      "copy": "Adresse kopieren",
+      "copied": "Adresse kopiert.",
+      "copyFailed": "Die Adresse konnte nicht kopiert werden. Markieren und kopieren Sie sie selbst.",
+      "open": "Link öffnen",
+      "opening": "Link wird geöffnet…",
+      "openFailed": "Der Link konnte hier nicht geöffnet werden. Kopieren Sie die Adresse und öffnen Sie sie im Browser.",
+      "openUnknown": "Falls sich kein Browserfenster geöffnet hat, kopieren Sie die Adresse und öffnen Sie sie im Browser."
+    }
   },
   "errors": {
     "componentError": "Komponenten-Fehler",

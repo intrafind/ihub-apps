@@ -10559,7 +10559,26 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "unverifiedLink": {
+      "name": "{{text}}, link not from a source",
+      "tooltip": "Not from a source of this chat: {{host}}",
+      "tooltipNoHost": "Not from a source of this chat",
+      "title": "Open link to {{host}}?",
+      "titleNoHost": "Use this address?",
+      "message": "The assistant wrote this link. It does not lead to a source of this chat. Open it only if you trust this website.",
+      "website": "Website",
+      "address": "Full address",
+      "userInfo": "The text before \"@\" in this address is not the website. The website is {{host}}.",
+      "punycode": "This website name uses non-Latin letters and is shown in its encoded form. It can look like a known website.",
+      "copy": "Copy address",
+      "copied": "Address copied.",
+      "copyFailed": "The address could not be copied. Select it and copy it yourself.",
+      "open": "Open link",
+      "opening": "Opening the link…",
+      "openFailed": "The link could not be opened here. Copy the address and open it in your browser.",
+      "openUnknown": "If no browser window opened, copy the address and open it in your browser."
+    }
   },
   "serverErrors": {
     "appNotFound": "Application not found",
