@@ -1,0 +1,244 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import Icon from '../../../shared/components/Icon';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import RunStateBadge from '../../../shared/components/RunStateBadge';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { sendHumanEvent } from '../../../api';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import {
+  badgeStateOf,
+  formatActivityTime,
+  kindText,
+  rowTitle,
+  serverText,
+  targetPath
+} from '../activityFormat';
+
+const SECONDARY =
+  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-900';
+const PRIMARY =
+  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900';
+
+const KIND_ICONS = { chat: 'chat', scheduled: 'calendar', workflow: 'workflow' };
+
+/**
+ * One row of the Activity page: what kind of run, its title (a link to where
+ * it is answered or followed), its state, why it needs the person and what
+ * they can do, and the actions the server offers.
+ *
+ * The page never answers anything itself: 'Open' goes to the card in the chat
+ * or task. Stop is the owner's stop of the run (`human-events`, `stop`); it
+ * asks first only when the run started other runs that a stop also ends.
+ *
+ * @param {Object} props
+ * @param {Object} props.row - One item of `GET /api/runs`
+ * @param {Function} props.onRetry - Ask the server again
+ * @param {Function} props.onStopped - Called with the run id once the stop was sent
+ * @param {number} [props.now] - The current time (decides whether a date is shown)
+ * @returns {JSX.Element}
+ */
+export default function ActivityRow({ row, onRetry, onStopped, now }) {
+  const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const titleId = useId();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const title = rowTitle(t, row);
+  const path = targetPath(row.target);
+  const kind = kindText(t, row);
+  const reason = serverText(t, row.reason);
+  const expected = serverText(t, row.expectedAction);
+  const actions = Array.isArray(row.actions) ? row.actions : [];
+  const language = i18n?.language;
+  const lastActivity = formatActivityTime(row.lastActivityAt, language, now);
+  const started = formatActivityTime(row.startedAt || row.createdAt, language, now);
+  const children = Number.isInteger(row.childCount) ? row.childCount : 0;
+
+  async function stop() {
+    setBusy(true);
+    setError(null);
+    try {
+      await sendHumanEvent(row.runId, { kind: 'stop' });
+      setConfirming(false);
+      announce(t('activity.stopRequested', '{{title}} is being stopped.', { title }));
+      onStopped?.(row.runId);
+    } catch (err) {
+      const message = apiErrorMessage(
+        err,
+        t,
+        t('activity.stopFailed', 'The run could not be stopped. Try again.')
+      );
+      setError(message);
+      // The page's one live region says it; the row and the dialog show it.
+      announce(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onAction(action) {
+    if (action.id === 'retry') {
+      onRetry?.();
+      return;
+    }
+    if (action.id === 'stop') {
+      if (children > 0) setConfirming(true);
+      else stop();
+    }
+  }
+
+  const stateBadge = row.stopping ? (
+    <span
+      className="inline-flex items-center gap-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+      data-testid="activity-row-stopping"
+    >
+      <Icon name="stop-circle" size="xs" />
+      {t('activity.stopping', 'Stopping…')}
+    </span>
+  ) : (
+    <RunStateBadge
+      state={badgeStateOf(row)}
+      since={row.stalled ? lastActivity || undefined : undefined}
+    />
+  );
+
+  return (
+    <li
+      className="py-4 first:pt-0 last:pb-0"
+      data-testid="activity-row"
+      data-run-id={row.runId}
+      data-section={row.section}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
+            <span className="inline-flex items-center gap-1">
+              <Icon name={KIND_ICONS[row.kind] || 'chat'} size="xs" />
+              {kind}
+            </span>
+            {stateBadge}
+          </div>
+          <h3
+            id={titleId}
+            className="mt-1 text-base font-medium text-gray-900 dark:text-gray-100 break-words"
+          >
+            {path ? (
+              <Link
+                to={path}
+                className="text-indigo-700 dark:text-indigo-300 underline-offset-2 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-sm"
+              >
+                {title}
+              </Link>
+            ) : (
+              title
+            )}
+          </h3>
+          {reason && (
+            <p
+              className="mt-1 text-sm text-gray-800 dark:text-gray-200 break-words"
+              data-testid="activity-row-reason"
+            >
+              {reason}
+            </p>
+          )}
+          {expected && (
+            <p
+              className="mt-1 text-sm text-gray-700 dark:text-gray-300 break-words"
+              data-testid="activity-row-expected"
+            >
+              <span className="font-medium">{t('activity.whatYouCanDo', 'What you can do:')}</span>{' '}
+              {expected}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+            {started && (
+              <span>
+                {t('activity.started', 'Started')}{' '}
+                <time dateTime={row.startedAt || row.createdAt}>{started}</time>
+              </span>
+            )}
+            {started && lastActivity && <span aria-hidden="true"> · </span>}
+            {lastActivity && (
+              <span>
+                {t('activity.lastActivity', 'Last activity')}{' '}
+                <time dateTime={row.lastActivityAt}>{lastActivity}</time>
+              </span>
+            )}
+          </p>
+          {error && !confirming && (
+            <p
+              className="mt-2 text-sm text-red-700 dark:text-red-300"
+              data-testid="activity-row-error"
+            >
+              {error}
+            </p>
+          )}
+        </div>
+        {actions.length > 0 && (
+          <div className="flex flex-wrap gap-2 sm:justify-end sm:shrink-0">
+            {actions.map(action => {
+              const label = serverText(t, action);
+              if (action.id === 'open') {
+                return path ? (
+                  <Link
+                    key={action.id}
+                    to={path}
+                    className={PRIMARY}
+                    aria-describedby={titleId}
+                    data-testid="activity-row-open"
+                  >
+                    {label}
+                  </Link>
+                ) : null;
+              }
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  className={SECONDARY}
+                  onClick={() => onAction(action)}
+                  disabled={busy}
+                  aria-describedby={titleId}
+                  data-testid={`activity-row-${action.id}`}
+                >
+                  {action.id === 'stop' && <Icon name="stop-circle" size="sm" />}
+                  {action.id === 'retry' && <Icon name="refresh" size="sm" />}
+                  {children > 0 && action.id === 'stop'
+                    ? t('activity.stopWithChildren', '{{label}}…', { label })
+                    : label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <ConfirmDialog
+        isOpen={confirming}
+        title={t('activity.stopConfirm.title', 'Stop "{{title}}" and the runs it started?', {
+          title
+        })}
+        message={t(
+          'activity.stopConfirm.message',
+          'This also stops {{count}} runs it started. What they did so far stays.',
+          { count: children }
+        )}
+        confirmLabel={t('activity.stopConfirm.confirm', 'Stop')}
+        busy={busy}
+        error={error}
+        danger
+        onConfirm={stop}
+        onDeny={() => {
+          setConfirming(false);
+          setError(null);
+        }}
+      />
+    </li>
+  );
+}

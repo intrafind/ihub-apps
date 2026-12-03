@@ -30,6 +30,7 @@ export const KNOWN_ROUTES = [
   'prompts', // Prompts listing
   'chats', // Chat history overview
   'tasks', // Scheduled tasks
+  'activity', // Your own running and waiting work
   'projects', // User projects (documents, instructions and chats)
   'share', // Read-only shared chat (public or sign-in gated per link)
   'artifacts', // One artifact of a chat on its own page (viewer, "Open in new tab")
