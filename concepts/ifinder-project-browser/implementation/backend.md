@@ -129,10 +129,16 @@ absolute `http(s)` URL; a hit has no `access` member (E3).
 selected }], hasMore }`. *Decided in S6a (2026-12-03):* confirmed as the shape of E3 `facets[]`; `selected` marks the
 values the request's `filters` name.
 
-**Cursor:** opaque `base64url(JSON.stringify({ v: 1, o: <offset>, h: <first 16 hex of sha256(canonical
-{ profileId, q, filters, sort, userId })> }))`, ≤ 200 chars. Decoded, `v === 1`, integer `o ≥ 0`, `h` equal to the
-request's hash, else `400 INVALID_CURSOR` (`apiErrors.js:46`). `o + limit ≤ 1000`; past that `nextCursor:
-null, truncated: true`. The hash binds the cursor to its search; no secret in it, nothing reversible.
+**Cursor:** *Decided in S6a (2026-12-03), built in S3b; supersedes security.md S-D8 ("no HMAC").* Opaque
+`base64url(JSON.stringify({ v: 1, o: <offset>, h }))`, ≤ 200 chars. `h` is HMAC-SHA-256 with a key only the server
+holds, over the canonical JSON of `{ v, profileId, q, filters, sort, userId }`, as lowercase hex truncated to at
+least 128 bits (the first 32 hex digits). Decoded, `v === 1`, integer `o ≥ 0`, and `h` equal to the `h` the server
+computes for this request, compared in constant time (`crypto.timingSafeEqual`), else `400 INVALID_CURSOR`
+(`apiErrors.js:46`). The decoded `o` is clamped to ≤ 1000 − `limit`, so no page reaches past result 1000; past that
+`nextCursor: null, truncated: true`. A cursor is never logged: not in a log line, a span or a metric. The cursor stays
+opaque to the client (the client sends `nextCursor` back unchanged and never reads it) and carries no authority: it
+only says where the next page starts, the HMAC binds it to its search and user, and the profile check and the
+caller's iFinder rights apply to every request as without a cursor.
 
 ### 1.4 Endpoints
 
@@ -141,7 +147,7 @@ null, truncated: true`. The hash binds the cursor to its search; no secret in it
 Response `200`:
 ```json
 { "items": [{ "id": "contracts", "name": "Verträge (SharePoint)", "isDefault": true }],
-  "defaultProfile": "contracts", "fixed": false, "hint": "…optional…",
+  "defaultProfile": "contracts", "fixed": false, "hint": null,
   "capabilities": { "tree": true }, "source": "ifinder" }
 ```
 From `iFinderScopes.listScopes({ user, app: null, signal })` (`iFinderScopes.js:150-171`); `source` is

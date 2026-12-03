@@ -70,14 +70,15 @@ export function decodeCursor(cursor) {
 
 /**
  * The decoded cursor of the fixtures: exactly `{ v: 1, o, h }`, `o` a
- * non-negative integer ≤ 1000, `h` 16 hex digits. The cursor is opaque to the
- * client; the server (S3b) computes `h` as a keyed hash, and nothing here
- * says how.
+ * non-negative integer ≤ 1000, `h` the HMAC-SHA-256 of backend.md 1.3 as
+ * lowercase hex, truncated to at least 128 bits (32 to 64 hex digits). The
+ * cursor is opaque to the client; only the server holds the key, so nothing
+ * here can check the value of `h`, only its form.
  */
 const cursorPayloadSchema = z.strictObject({
   v: z.literal(1),
   o: z.number().int().min(0).max(1000),
-  h: z.string().regex(/^[0-9a-f]{16}$/)
+  h: z.string().regex(/^[0-9a-f]{32,64}$/)
 });
 
 /** A fixture `nextCursor`: ≤ 200 characters, `base64url({ v: 1, o, h })`. */

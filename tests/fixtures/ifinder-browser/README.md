@@ -74,10 +74,11 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
    `iFinderScopes.listScopes` sets it.
 7. **Profile config.** `expanded` and the date facet's `presets` come from backend.md E2; frontend.md's
    `multi`, `defaultSort` and `browseSort` are not in the contract.
-8. **Cursors are opaque.** The client sends `nextCursor` back unchanged and never reads it. The fixtures
-   carry example values in the structure of plan 4.3, `base64url({ v: 1, o, h })`, with the offsets 20 and
-   40 of the pages; the server (S3b) computes `h` as a keyed hash of the search and the user. A server test
-   that checks the binding computes its own cursors.
+8. **Cursors are opaque** (backend.md 1.3). The client sends `nextCursor` back unchanged and never reads it.
+   The fixtures carry example values in the structure of plan 4.3, `base64url({ v: 1, o, h })`, with the
+   offsets 20 and 40 of the pages and a made-up `h` of 32 hex digits. The server (S3b) computes `h` as
+   HMAC-SHA-256 with its own key over the search and the user, truncated to at least 128 bits (32 hex
+   digits), and compares it in constant time. A server test that checks the binding computes its own cursors.
 9. **E3 body.** `q` is always sent (`''` browses, also for a `q` that is `undefined` or `null`); other
    `null` and `undefined` members are left out; members the plan does not list are dropped, because the
    server schema is strict.

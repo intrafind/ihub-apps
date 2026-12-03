@@ -771,7 +771,7 @@ describe('fixture shapes', () => {
     const first = decode(readFixture('search-page1').nextCursor);
     const second = decode(readFixture('search-page2').nextCursor);
 
-    expect(first).toEqual({ v: 1, o: 20, h: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    expect(first).toEqual({ v: 1, o: 20, h: expect.stringMatching(/^[0-9a-f]{32,64}$/) });
     expect(second).toEqual({ v: 1, o: 40, h: first.h });
   });
 

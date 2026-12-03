@@ -47,6 +47,11 @@ const issuesOf = (schema, value) => {
   return result.success ? [] : result.error.issues;
 };
 const encodeCursor = payload => Buffer.from(JSON.stringify(payload)).toString('base64url');
+/**
+ * An example `h` of the fixtures' cursors: 32 lowercase hex digits, the shortest truncation of
+ * the HMAC-SHA-256 backend.md 1.3 allows (128 bits). Made up; no server key computes it.
+ */
+const CURSOR_HMAC = '16166ae29f54f00d8c3b1e0a5d7f2964';
 
 describe('the strict schemas reject a fixture with one field outside plan 4.3', () => {
   const page1 = () => readFixture('search-page1');
@@ -136,20 +141,30 @@ describe('the strict schemas reject a fixture with one field outside plan 4.3', 
   test('Given page 1, when nextCursor is not base64url({ v: 1, o, h }), then E3 fails', () => {
     const bad = [
       'not-a-cursor',
-      encodeCursor({ v: 2, o: 20, h: '16166ae29f54f00d' }),
-      encodeCursor({ v: 1, o: -1, h: '16166ae29f54f00d' }),
-      encodeCursor({ v: 1, o: 20.5, h: '16166ae29f54f00d' }),
-      encodeCursor({ v: 1, o: 1020, h: '16166ae29f54f00d' }),
+      encodeCursor({ v: 2, o: 20, h: CURSOR_HMAC }),
+      encodeCursor({ v: 1, o: -1, h: CURSOR_HMAC }),
+      encodeCursor({ v: 1, o: 20.5, h: CURSOR_HMAC }),
+      encodeCursor({ v: 1, o: 1020, h: CURSOR_HMAC }),
       encodeCursor({ v: 1, o: 20, h: 'nothex' }),
-      encodeCursor({ v: 1, o: 20, h: '16166ae29f54f00d', userId: 'fixture-user' }),
-      Buffer.from(JSON.stringify({ v: 1, o: 20, h: '16166ae29f54f00d' })).toString('base64'),
-      encodeCursor({ v: 1, o: 20, h: '16166ae29f54f00d' }) + '='.repeat(2),
+      encodeCursor({ v: 1, o: 20, h: CURSOR_HMAC.toUpperCase() }),
+      encodeCursor({ v: 1, o: 20, h: CURSOR_HMAC, userId: 'fixture-user' }),
+      Buffer.from(JSON.stringify({ v: 1, o: 20, h: CURSOR_HMAC })).toString('base64'),
+      encodeCursor({ v: 1, o: 20, h: CURSOR_HMAC }) + '='.repeat(2),
       'x'.repeat(201)
     ];
     for (const cursor of bad) {
       expect(issuesOf(e3Schema, { ...page1(), nextCursor: cursor }).length).toBeGreaterThan(0);
     }
     expect(issuesOf(e3Schema, { ...page1(), nextCursor: null })).toEqual([]);
+    expect(
+      issuesOf(e3Schema, { ...page1(), nextCursor: encodeCursor({ v: 1, o: 20, h: CURSOR_HMAC }) })
+    ).toEqual([]);
+  });
+
+  test('Given page 1, when the cursor h is shorter than 128 bits (16 hex digits, the old plain-hash cut), then E3 fails', () => {
+    const short = encodeCursor({ v: 1, o: 20, h: CURSOR_HMAC.slice(0, 16) });
+
+    expect(issuesOf(e3Schema, { ...page1(), nextCursor: short }).length).toBeGreaterThan(0);
   });
 
   test('Given the profile listing, when hint or source is outside its set, then E1 fails', () => {
@@ -205,7 +220,8 @@ describe('the strict schemas reject a fixture with one field outside plan 4.3', 
 });
 
 // The cursor is opaque to the client. The fixtures carry example values in the structure of
-// plan 4.3; how the server (S3b) computes `h` (a keyed hash) is not asserted here.
+// backend.md 1.3; that `h` is an HMAC-SHA-256 with the server's key cannot be checked without
+// that key, so only its form (at least 128 bits as lowercase hex) is asserted here.
 describe('cursors (plan 4.3, backend.md 1.3)', () => {
   test('Given both cursors, then they decode to { v: 1, o, h } of the same search', () => {
     const first = decodeCursor(readFixture('search-page1').nextCursor);
@@ -213,6 +229,12 @@ describe('cursors (plan 4.3, backend.md 1.3)', () => {
 
     expect(first).toEqual({ v: 1, o: 20, h: expect.any(String) });
     expect(second).toEqual({ v: 1, o: 40, h: first.h });
+  });
+
+  test('Given both cursors, then h is the truncated HMAC of backend.md 1.3: at least 32 lowercase hex digits (128 bits)', () => {
+    for (const name of ['search-page1', 'search-page2']) {
+      expect(decodeCursor(readFixture(name).nextCursor).h).toMatch(/^[0-9a-f]{32,64}$/);
+    }
   });
 
   test('Given each cursor, then it is unpadded base64url and its offset is where the next page starts', () => {
