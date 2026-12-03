@@ -137,13 +137,32 @@ afterEach(() => {
   delete global.fetch;
 });
 
-test('a framed page does not navigate to the identity provider on its own', async () => {
+test('a framed page with auto-redirect starts the popup sign-in on its own', async () => {
   installServer();
 
   await runGate();
 
-  // The login is shown and waits for a click; nothing was opened or navigated.
+  expect(window.open).toHaveBeenCalledTimes(1);
+  expect(window.open.mock.calls[0][0]).toContain('/embed-auth/complete?challenge=');
+  expect(sessionStorage.getItem('autoRedirect_corp')).not.toBeNull();
+});
+
+test('an automatic popup the browser blocks leaves the login without an error', async () => {
+  installServer();
+
+  await runGate({ openPopup: false });
+
+  expect(window.open).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.ag-error')).toBeNull();
   expect(document.querySelector('.ag-btn').textContent).toContain('Corp SSO');
+});
+
+test('the automatic popup is not tried again within five minutes', async () => {
+  installServer();
+  sessionStorage.setItem('autoRedirect_corp', String(Date.now()));
+
+  await runGate();
+
   expect(window.open).not.toHaveBeenCalled();
 });
 

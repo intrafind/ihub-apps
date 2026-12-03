@@ -266,7 +266,7 @@ A page that is removed, renamed or turned into a redirect has to leave `CLEAN_PA
 
 The suite signs in once per worker: the auth API allows 50 requests per 15 minutes, which one login per test would exceed.
 
-**Continuous integration:** The `.github/workflows/accessibility.yml` workflow installs dependencies, boots the application, and runs `npm run test:a11y` against Chromium on every pull request targeting `main` or `develop`. The Playwright HTML report is uploaded as a build artifact.
+**Continuous integration:** The `.github/workflows/accessibility.yml` workflow installs dependencies, boots the application, and runs `npm run test:a11y` against Chromium on every pull request targeting `main` or `develop` that can change a rendered page (`client/`, `shared/`, `server/defaults/`, or the files every job depends on); a pull request that changes only docs, concepts or server code skips it ([What a pull request runs](developer-onboarding.md#what-a-pull-request-runs)). The Playwright HTML report is uploaded as a build artifact.
 
 #### Static Analysis
 

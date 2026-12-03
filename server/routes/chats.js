@@ -357,8 +357,9 @@ async function assertMayAttach(
   }
   // The chat's app decides too: one that takes no personal projects gets
   // none attached here either, as with a message (`resolveChatProjects`).
-  // A personal app takes none (`features.projects` is off in every one), and
-  // one the caller cannot use is refused inside `appOfChat`.
+  // A personal app takes them while the administrator lets personal apps use
+  // projects (`features` from the ceiling), and one the caller cannot use is
+  // refused inside `appOfChat`.
   const { app } = await appOfChat(chat.appId, req);
   if (app && !appAllowsUserProjects(app)) {
     throw new ServiceError('APP_PROJECTS_DISABLED', 'This app takes no projects');

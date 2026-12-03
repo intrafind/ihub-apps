@@ -14,6 +14,7 @@ import {
   canAttachFileToOutlookItem,
   isOutlookAttachmentHost
 } from '../../office/utilities/outlookAttachments';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * What the user can do with a source, whoever found it.
@@ -112,7 +113,7 @@ export function openSource(source) {
 export async function copySourceLink(source) {
   if (!hasHttpUrl(source)) return { ok: false, reason: 'unavailable' };
   try {
-    await navigator.clipboard.writeText(source.url);
+    await writeClipboardText(source.url);
     return { ok: true };
   } catch (error) {
     return { ok: false, reason: 'failed', error };
