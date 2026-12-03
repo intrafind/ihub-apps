@@ -253,28 +253,123 @@ describe("adminPage in a page's front-matter", () => {
 });
 
 describe('mdBook front-matter preprocessor', () => {
-  const script = path.join(rootDir, 'scripts', 'mdbook-strip-frontmatter.js');
+  const script = path.join(rootDir, 'scripts', 'mdbook-frontmatter.js');
+  const chapter = (name, content, subItems = []) => ({
+    Chapter: { name, content, sub_items: subItems }
+  });
+  const run = book => {
+    const result = spawnSync(process.execPath, [script], {
+      input: JSON.stringify([{ root: docsDir }, book])
+    });
+    expect(result.status).toBe(0);
+    return JSON.parse(result.stdout.toString());
+  };
 
   test('supports every renderer', () => {
     expect(spawnSync(process.execPath, [script, 'supports', 'html']).status).toBe(0);
   });
 
-  test('removes the front-matter of nested chapters', () => {
-    const chapter = (content, subItems = []) => ({ Chapter: { content, sub_items: subItems } });
-    const book = {
+  test('removes the front-matter of nested chapters and keeps the other items', () => {
+    const out = run({
       items: [
-        chapter('---\ndescription: "A: b"\n---\n\n# A\n', [chapter('---\nhidden: true\n---\n# B')]),
+        chapter('A', '---\ndescription: "A: b"\n---\n\n# A\n', [
+          chapter('B', '---\nhidden: true\n---\n# B')
+        ]),
         'Separator',
         { PartTitle: 'Part' }
       ]
-    };
-    const result = spawnSync(process.execPath, [script], {
-      input: JSON.stringify([{ root: docsDir }, book])
     });
-    expect(result.status).toBe(0);
-    const out = JSON.parse(result.stdout.toString());
-    expect(out.items[0].Chapter.content).toBe('# A\n');
-    expect(out.items[0].Chapter.sub_items[0].Chapter.content).toBe('# B');
+    expect(out.items[0].Chapter.content).not.toContain('---');
+    expect(out.items[0].Chapter.content).not.toContain('hidden: true');
+    expect(out.items[0].Chapter.sub_items[0].Chapter.content).not.toContain('hidden: true');
     expect(out.items.slice(1)).toEqual(['Separator', { PartTitle: 'Part' }]);
+  });
+
+  test('renders the page header: section, title and description, like the admin viewer', () => {
+    const out = run({
+      items: [
+        chapter('Start', '---\ndescription: Where to start.\n---\n\n# Start\n\nText\n'),
+        { PartTitle: 'Models & providers' },
+        chapter('Models', '---\ndescription: "Configure <models>."\n---\n\n# Models\n\nBody\n', [
+          chapter('Nested', '# Nested\n\nBody\n')
+        ])
+      ]
+    });
+    const start = out.items[0].Chapter.content;
+    // The start page, before any part, has no section above its title and no place in a tree.
+    expect(start).not.toContain('docs-eyebrow');
+    expect(start).not.toContain('data-docs-path');
+    expect(start).toContain('<p class="docs-lead">Where to start.</p>');
+
+    const models = out.items[2].Chapter.content;
+    expect(models).toBe(
+      [
+        '<header class="docs-page-header" data-docs-path="Models &amp; providers">',
+        '<p class="docs-eyebrow">Models &amp; providers</p>',
+        '',
+        '# Models',
+        '',
+        '<p class="docs-lead">Configure &lt;models&gt;.</p>',
+        '</header>',
+        '',
+        '',
+        'Body',
+        ''
+      ].join('\n')
+    );
+    // A nested page keeps the section of its part; no description, no lead.
+    const nested = out.items[2].Chapter.sub_items[0].Chapter.content;
+    expect(nested).toContain('<p class="docs-eyebrow">Models &amp; providers</p>');
+    expect(nested).not.toContain('docs-lead');
+    // Its path names the chapter it is nested under, below the section.
+    expect(nested).toContain('data-docs-path="Models &amp; providers › Models"');
+  });
+
+  test('writes the full SUMMARY path, quotes escaped, and resets it at each part', () => {
+    const out = run({
+      items: [
+        { PartTitle: 'Build "apps"' },
+        chapter('Apps', '# Apps\n', [
+          chapter('Renderers', '# Renderers\n', [chapter('Deep', '# Deep\n')])
+        ]),
+        { PartTitle: 'Operate' },
+        chapter('Rate Limiting', '# Rate Limiting\n')
+      ]
+    });
+    const pathOf = content => content.match(/data-docs-path="([^"]*)"/)?.[1];
+    const apps = out.items[1].Chapter;
+    expect(pathOf(apps.content)).toBe('Build &quot;apps&quot;');
+    expect(pathOf(apps.sub_items[0].Chapter.content)).toBe('Build &quot;apps&quot; › Apps');
+    expect(pathOf(apps.sub_items[0].Chapter.sub_items[0].Chapter.content)).toBe(
+      'Build &quot;apps&quot; › Apps › Renderers'
+    );
+    expect(pathOf(out.items[3].Chapter.content)).toBe('Operate');
+  });
+
+  test('takes the title from SUMMARY when the page has no level-1 heading', () => {
+    const out = run({
+      items: [chapter('Fenced', '```md\n# Not a title\n```\n\n## Section\n')]
+    });
+    const content = out.items[0].Chapter.content;
+    expect(content.startsWith('<header class="docs-page-header">\n\n<h1>Fenced</h1>')).toBe(true);
+    expect(content).toContain('```md\n# Not a title\n```');
+  });
+
+  test('reads quoted and plain descriptions as YAML does', () => {
+    const lead = description =>
+      run({
+        items: [chapter('A', `---\ndescription: ${description}\n---\n# A\n`)]
+      }).items[0].Chapter.content.match(/<p class="docs-lead">(.*)<\/p>/)?.[1];
+    expect(lead('"Say \\"hi\\": now"')).toBe('Say &quot;hi&quot;: now');
+    expect(lead("'It''s here'")).toBe("It's here");
+    expect(lead('Plain text # a comment')).toBe('Plain text');
+  });
+
+  test('the book runs the preprocessor and the theme renders the article', () => {
+    const template = readFileSync(path.join(docsDir, 'theme', 'index.hbs'), 'utf8');
+    expect(template).toContain('id="docs-article"');
+    expect(readFileSync(path.join(docsDir, 'book.toml'), 'utf8')).toContain(
+      'node ../scripts/mdbook-frontmatter.js'
+    );
   });
 });

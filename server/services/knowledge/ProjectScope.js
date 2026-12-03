@@ -93,22 +93,21 @@ export async function resolveProjectScope({
   // An app the admin switched projects off for (`features.projects: false`)
   // reaches none of its own: no container, no linked or attached project.
   // A workflow's links are the workflow's, not the app's.
-  // A personal app brings the projects it links and nothing else: a chat of it runs in no
-  // container project and attaches none, and the instructions of a linked project do not apply.
-  // Those instructions are written by the project's editors, who are not the app's owner, and
-  // they change without a revision of the app (design 07, section 2.4).
+  // A personal app runs inside the project its runner chose, takes the projects they attach and
+  // brings the instructions of the projects it links, like any other app. The runner must be
+  // allowed to use each project (below). A link of a personal app never writes into a project.
   const personal = isUserAppId(appConfig.id);
   if (appUsesProjects(appConfig)) {
-    if (typeof appConfig._projectId === 'string' && !personal)
+    if (typeof appConfig._projectId === 'string')
       add(appConfig._projectId, null, false, 'container', true);
     for (const link of Array.isArray(appConfig.projects) ? appConfig.projects : []) {
       const { id, mode, write } = normalizeProjectLink(link);
-      add(id, mode, personal ? false : write, 'app', !personal);
+      add(id, mode, personal ? false : write, 'app', true);
     }
     for (const id of Array.isArray(appConfig._attachedProjectIds)
       ? appConfig._attachedProjectIds
       : []) {
-      if (typeof id === 'string' && !personal) add(id, null, false, 'attached', false);
+      if (typeof id === 'string') add(id, null, false, 'attached', false);
     }
   }
   for (const link of Array.isArray(appConfig._workflowProjects)

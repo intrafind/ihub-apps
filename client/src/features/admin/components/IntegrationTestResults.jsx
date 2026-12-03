@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Renders the step-by-step result of an integration connection test
@@ -47,7 +48,7 @@ function CopyButton({ value, label }) {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -4,120 +4,81 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V272 specs — the `agentFactory` flag leaves features.json (and a
- * stale copy in platform.json); every other flag is left as it is.
+ * Migration V272 specs — the iFinder search app loads its skill on every turn.
+ *
+ * Set only on an app that still lists the skill with skills turned on, and
+ * never over an `autoActivate` an admin has set.
  */
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
-import assert from 'node:assert/strict';
 
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   up,
   precondition,
-  version,
-  description
-} from '../migrations/V272__remove_agent_factory_flag.js';
+  version
+} from '../migrations/V272__ifinder_search_autoactivate_skill.js';
 
-let baseDir = null;
+const APP_FILE = 'apps/ifinder-search.json';
 
-function makeCtx(dir) {
-  const writes = [];
+function fakeCtx(files) {
+  const logs = [];
   return {
-    writes,
-    fileExists: rel =>
-      fs
-        .stat(path.join(dir, rel))
-        .then(() => true)
-        .catch(() => false),
-    readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
-    writeJson: async (rel, data) => {
-      writes.push(rel);
-      await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
+    files,
+    logs,
+    fileExists: async p => p in files,
+    readJson: async p => JSON.parse(JSON.stringify(files[p])),
+    writeJson: async (p, d) => {
+      files[p] = d;
     },
-    log: () => {},
-    warn: () => {}
+    log: m => logs.push(m),
+    warn: m => logs.push(m)
   };
 }
 
-async function setUp({ features, platform }) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
-  await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  if (features) {
-    await fs.writeFile(path.join(dir, 'config/features.json'), JSON.stringify(features), 'utf8');
-  }
-  if (platform) {
-    await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
-  }
-  return dir;
+function shippedApp(skillSettings = { enabled: true }) {
+  return { id: 'ifinder-search', skills: ['ifinder-search'], skillSettings };
 }
 
-const readJson = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
-
-before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v272-'));
+test('version is 272', () => {
+  assert.equal(version, '272');
 });
 
-after(async () => {
-  await fs.rm(baseDir, { recursive: true, force: true });
+test('precondition is false when the app does not exist', async () => {
+  assert.equal(await precondition(fakeCtx({})), false);
+  assert.equal(await precondition(fakeCtx({ [APP_FILE]: shippedApp() })), true);
 });
 
-describe('V272 remove the agentFactory feature flag', () => {
-  it('exports its version and description', () => {
-    assert.equal(version, '272');
-    assert.equal(description, 'remove_agent_factory_flag');
-  });
+test('the shipped app gets autoActivate and nothing else changes', async () => {
+  const ctx = fakeCtx({ [APP_FILE]: shippedApp() });
 
-  it('runs only when there is a features or platform file', async () => {
-    const dir = await fs.mkdtemp(path.join(baseDir, 'empty-'));
-    assert.equal(await precondition(makeCtx(dir)), false);
-    assert.equal(await precondition(makeCtx(await setUp({ features: {} }))), true);
-    assert.equal(await precondition(makeCtx(await setUp({ platform: {} }))), true);
-  });
+  await up(ctx);
 
-  it('removes the flag from features.json, whatever its value, and keeps the others', async () => {
-    for (const value of [true, false]) {
-      const dir = await setUp({ features: { agentFactory: value, skills: true } });
-      await up(makeCtx(dir));
-      assert.deepEqual(await readJson(dir, 'config/features.json'), { skills: true });
-    }
-  });
+  assert.deepEqual(ctx.files[APP_FILE], shippedApp({ enabled: true, autoActivate: true }));
+});
 
-  it('removes a stale copy of the flag from platform.json', async () => {
-    const dir = await setUp({
-      platform: { defaultLanguage: 'en', features: { agentFactory: true, other: 1 } }
-    });
-    await up(makeCtx(dir));
-    assert.deepEqual(await readJson(dir, 'config/platform.json'), {
-      defaultLanguage: 'en',
-      features: { other: 1 }
-    });
-  });
+test('an autoActivate an admin set is preserved', async () => {
+  for (const configured of [false, true]) {
+    const app = shippedApp({ enabled: true, autoActivate: configured });
+    const ctx = fakeCtx({ [APP_FILE]: app });
 
-  it('writes nothing when no file names the flag, and a second run changes nothing', async () => {
-    const dir = await setUp({
-      features: { skills: true },
-      platform: { defaultLanguage: 'en', features: { other: 1 } }
-    });
-    const ctx = makeCtx(dir);
     await up(ctx);
-    assert.deepEqual(ctx.writes, []);
 
-    const named = await setUp({ features: { agentFactory: false } });
-    await up(makeCtx(named));
-    const again = makeCtx(named);
-    await up(again);
-    assert.deepEqual(again.writes, []);
-  });
+    assert.equal(ctx.files[APP_FILE].skillSettings.autoActivate, configured);
+  }
+});
 
-  it('the shipped defaults no longer carry the flag', async () => {
-    const defaults = JSON.parse(
-      await fs.readFile(
-        path.join(import.meta.dirname, '..', 'defaults', 'config', 'features.json'),
-        'utf8'
-      )
-    );
-    assert.equal(Object.hasOwn(defaults, 'agentFactory'), false);
-  });
+test('an app with skills turned off or without the skill is left alone', async () => {
+  for (const app of [
+    shippedApp({ enabled: false }),
+    { id: 'ifinder-search', skills: ['ifinder-search'] },
+    { id: 'ifinder-search', skills: ['other'], skillSettings: { enabled: true } },
+    { id: 'ifinder-search', skillSettings: { enabled: true } }
+  ]) {
+    const ctx = fakeCtx({ [APP_FILE]: app });
+
+    await up(ctx);
+
+    assert.deepEqual(ctx.files[APP_FILE], app);
+    assert.equal(ctx.logs.length, 0);
+  }
 });

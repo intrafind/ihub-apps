@@ -138,7 +138,59 @@ describe('a scheduled run whose server is killed', () => {
           })
           .sort(byCodeUnit);
       });
-    const before = listing();
+    // Whether the first server is done with run-admission and run-pools.
+    const admissionSettled = () => {
+      for (const [store, field] of [
+        ['run-admission', 'entries'],
+        ['run-pools', 'slots']
+      ]) {
+        const dir = path.join(stack.contentsPath, 'data', store);
+        if (!fs.existsSync(dir)) continue;
+        const entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true });
+        // A write in flight: its temporary file or its compare-and-set lock.
+        if (
+          entries.some(e => e.isFile() && (e.name.startsWith('.tmp_') || e.name.endsWith('.lock')))
+        ) {
+          return false;
+        }
+        const versions = new Map();
+        for (const name of fs.readdirSync(dir)) {
+          const match = /^(.+)__(\d+)\.json$/.exec(name);
+          if (!match) continue;
+          versions.set(match[1], [...(versions.get(match[1]) || []), name].sort(byCodeUnit));
+        }
+        for (const names of versions.values()) {
+          // More than two: the prune after the last write has not run yet.
+          if (names.length > 2) return false;
+          let data = null;
+          try {
+            data = JSON.parse(fs.readFileSync(path.join(dir, names.at(-1)), 'utf8')).data;
+          } catch {
+            return false;
+          }
+          if ((data?.[field] || []).length > 0) return false;
+        }
+      }
+      return true;
+    };
+    // The run of the first case shows failed before the first server gave
+    // back its place: the release of its slot and the removal of its quota
+    // entry (with the prune of the older versions) come after the run's own
+    // record. A listing taken in between sees the first server's writes, not
+    // the second's. So the listing is taken once that is done: no record of
+    // run-admission or run-pools names a run, every record is down to its
+    // two versions, no write is half done, and two looks in a row agree.
+    let previous = null;
+    const before = await until(
+      () => {
+        const now = listing();
+        const settled =
+          admissionSettled() && previous !== null && now.join('\n') === previous.join('\n');
+        previous = now;
+        return settled ? now : null;
+      },
+      { what: 'the first server to finish its writes', detail: () => `\n${previous?.join('\n')}` }
+    );
     assert.ok(before.length > 0, 'the first case left records to compare');
     const second = spawn(process.execPath, ['server.js'], {
       cwd: path.join(ROOT, 'server'),
