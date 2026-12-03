@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { v4 as uuidv4 } from 'uuid';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -213,7 +214,7 @@ function AdminOfficeIntegrationPage() {
   // Stable client-side ids are used as React keys while the prompt list is edited.
   // They are stripped before persisting so the server never sees them.
   const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
+    _id: uuidv4(),
     title: {},
     message: {}
   });
@@ -256,7 +257,7 @@ function AdminOfficeIntegrationPage() {
     setStarterPrompts(
       Array.isArray(data.starterPrompts)
         ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
+            _id: uuidv4(),
             title: sanitizeLocalized(p?.title),
             message: sanitizeLocalized(p?.message)
           }))

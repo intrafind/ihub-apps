@@ -116,6 +116,22 @@ export default [
     }
   },
   {
+    // crypto.randomUUID() exists only in secure contexts (HTTPS or localhost).
+    // iHub served over plain HTTP by host name (http://intranet-host:3000) has
+    // no such function, and the page that calls it crashes.
+    files: ['client/**/*.jsx', 'client/**/*.js'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: "Use v4 from 'uuid': crypto.randomUUID() is missing on plain-HTTP deployments."
+        }
+      ]
+    }
+  },
+  {
     files: ['server/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',

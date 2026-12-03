@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { v4 as uuidv4 } from 'uuid';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -38,7 +39,7 @@ function AdminNextcloudEmbedPage() {
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
   const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
+    _id: uuidv4(),
     title: {},
     message: {}
   });
@@ -63,7 +64,7 @@ function AdminNextcloudEmbedPage() {
     setStarterPrompts(
       Array.isArray(data.starterPrompts)
         ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
+            _id: uuidv4(),
             title: sanitizeLocalized(p?.title),
             message: sanitizeLocalized(p?.message)
           }))
