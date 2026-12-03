@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { NOTICES, supportLineOf } from '../errorStates';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { knownNoticeKind, NOTICES, noticeTitleOf, supportLineOf } from '../errorStates';
 
 const TONES = Object.freeze({
   error: {
@@ -54,18 +55,21 @@ function useCountdown(seconds) {
  * problem's code. The server's `detail` and the error's `message` are never
  * shown. A server error shows the code, the time and, when the server sent
  * one, the request id in small monospace text for support. "Try again" waits
- * out `Retry-After`.
+ * out `Retry-After`; at 0 s the title says "Try again now".
  *
- * Status is icon plus words; colour is never the only signal.
+ * Status is icon plus words; colour is never the only signal. The notice is
+ * not a live region (K15): the browser announces its title through
+ * `useAnnounce` when it appears.
+ *
+ * A kind the notice does not know renders as "unavailable" (`knownNoticeKind`).
  *
  * @param {Object} props
- * @param {keyof NOTICES} props.kind
+ * @param {string} props.kind - A key of `NOTICES`.
  * @param {import('../contract').IFinderBrowserError|null} [props.error]
  * @param {Object} [props.params] - Interpolation values (`profile`, `fallback`).
  * @param {number} [props.selectionCount=0]
  * @param {() => void} [props.onRetry]
  * @param {() => void} [props.onUploadInstead] - "Upload files instead" (`onRequestTab('upload')`).
- * @param {Date} [props.at] - When the error was seen.
  * @returns {JSX.Element}
  */
 export default function IFinderStateNotice({
@@ -74,18 +78,18 @@ export default function IFinderStateNotice({
   params = {},
   selectionCount = 0,
   onRetry,
-  onUploadInstead,
-  at
+  onUploadInstead
 }) {
   const { t, i18n } = useTranslation();
-  const notice = NOTICES[kind];
+  const shownKind = knownNoticeKind(kind);
+  const notice = NOTICES[shownKind];
   const tone = TONES[notice.tone];
-  const waitSeconds = useCountdown(kind === 'rateLimited' ? (error?.retryAfter ?? 0) : 0);
-  const [seenAt] = useState(() => at ?? new Date());
+  const waitSeconds = useCountdown(shownKind === 'rateLimited' ? (error?.retryAfter ?? 0) : 0);
+  const [seenAt] = useState(() => new Date());
   const values = { count: selectionCount, seconds: Math.max(waitSeconds, 0), ...params };
 
   return (
-    <div className={`flex gap-3 rounded-md border p-4 ${tone.box}`} data-notice={kind}>
+    <div className={`flex gap-3 rounded-md border p-4 ${tone.box}`} data-notice={shownKind}>
       <Icon
         name={tone.icon}
         size="md"
@@ -94,7 +98,7 @@ export default function IFinderStateNotice({
       />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="font-semibold text-gray-900 dark:text-gray-100">
-          {t(notice.titleKey, values)}
+          {noticeTitleOf(shownKind, values, t)}
         </p>
         {notice.bodyKey && (
           <p className="text-sm text-gray-700 dark:text-gray-300">{t(notice.bodyKey, values)}</p>
@@ -106,7 +110,7 @@ export default function IFinderStateNotice({
                 type="button"
                 onClick={onRetry}
                 disabled={waitSeconds > 0}
-                className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 pointer-coarse:min-h-11 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                className={`inline-flex items-center gap-1 px-3 py-1.5 ${PRIMARY_BUTTON_CLASS}`}
               >
                 <Icon name="arrow-path" size="sm" aria-hidden="true" />
                 {t('ifinderBrowser.states.retry')}
@@ -116,7 +120,7 @@ export default function IFinderStateNotice({
               <button
                 type="button"
                 onClick={onUploadInstead}
-                className="rounded-md border border-gray-500 px-3 py-1.5 text-sm font-medium text-gray-900 hover:bg-gray-50 pointer-coarse:min-h-11 dark:border-gray-400 dark:text-gray-100 dark:hover:bg-gray-700"
+                className={`px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
               >
                 {t('ifinderBrowser.states.uploadInstead')}
               </button>

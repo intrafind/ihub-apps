@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
+import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { datePresetLabel } from './IFinderFilterChips';
 import { FACET_VALUES_SHOWN } from '../config';
 import { isKnownDatePreset } from '../filters';
@@ -46,11 +47,21 @@ function FacetGroup({ label, initiallyOpen, children }) {
 /**
  * A terms facet: the values of page 1 (at most {@link FACET_VALUES_SHOWN}),
  * and "Show more" when the server holds more (`hasMore`), which opens the
- * full list (E4).
+ * full list (E4). "Show less" unmounts with its click and gives focus back to
+ * "Show more".
  */
 function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const showMoreRef = useRef(null);
+  const focusShowMoreRef = useRef(false);
+
+  useEffect(() => {
+    if (expanded || !focusShowMoreRef.current) return;
+    focusShowMoreRef.current = false;
+    showMoreRef.current?.focus();
+  }, [expanded]);
+
   if (expanded) {
     return (
       <IFinderFacetValues
@@ -58,7 +69,10 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
         filters={filters}
         isChecked={isChecked}
         onToggle={onToggle}
-        onShowLess={() => setExpanded(false)}
+        onShowLess={() => {
+          focusShowMoreRef.current = true;
+          setExpanded(false);
+        }}
         {...valuesContext}
       />
     );
@@ -79,9 +93,10 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
       </ul>
       {(block?.hasMore || values.length > shown.length) && (
         <button
+          ref={showMoreRef}
           type="button"
           onClick={() => setExpanded(true)}
-          className="mt-1 text-sm font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
+          className={`mt-1 ${LINK_BUTTON_CLASS}`}
         >
           {t('ifinderBrowser.facets.more')}
         </button>
@@ -131,9 +146,11 @@ function DateFacet({ facet, preset, onPreset }) {
  * a date facet offers presets. Tree facets are S8's (`IFinderTree`) and are
  * not rendered here.
  *
- * With the profile's config missing, the panel shows nothing but the note;
+ * While the profile's config loads the panel lists nothing (it does not say
+ * "no filters" yet); when it failed, it says the filters could not be loaded;
  * with `source: 'fallback'` it says the standard filters are shown. While a
- * search runs, the old counts stay, dimmed.
+ * search runs, the old counts stay, dimmed. "Reset" unmounts with its click
+ * and gives focus to the panel's heading.
  *
  * @param {Object} props
  * @param {import('../contract').IFinderFacetConfig[]} props.facets
@@ -143,6 +160,7 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {(facetId: string, preset: string|null) => void} props.onDatePreset
  * @param {() => void} props.onReset
  * @param {'ifinder'|'fallback'|null} props.source
+ * @param {'idle'|'loading'|'ready'|'error'} [props.configStatus='ready'] - Of the profile config (E2).
  * @param {boolean} props.busy
  * @param {{profileId: string|null, q: string, lang?: string}} props.valuesContext - For E4.
  * @returns {JSX.Element}
@@ -155,11 +173,13 @@ export default function IFinderFacetPanel({
   onDatePreset,
   onReset,
   source,
+  configStatus = 'ready',
   busy,
   valuesContext
 }) {
   const { t } = useTranslation();
   const headingId = useId();
+  const headingRef = useRef(null);
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
   const valuesOf = facetId =>
@@ -170,14 +190,22 @@ export default function IFinderFacetPanel({
   return (
     <section aria-labelledby={headingId} aria-busy={busy} className={busy ? 'opacity-70' : ''}>
       <div className="flex items-center justify-between">
-        <h3 id={headingId} className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h3
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+        >
           {t('ifinderBrowser.facets.title')}
         </h3>
         {filters.length > 0 && (
           <button
             type="button"
-            onClick={onReset}
-            className="text-sm font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
+            onClick={() => {
+              onReset();
+              headingRef.current?.focus();
+            }}
+            className={LINK_BUTTON_CLASS}
           >
             {t('ifinderBrowser.facets.reset')}
           </button>
@@ -188,7 +216,12 @@ export default function IFinderFacetPanel({
           {t('ifinderBrowser.facets.fallback')}
         </p>
       )}
-      {shown.length === 0 && (
+      {configStatus === 'error' && (
+        <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
+          {t('ifinderBrowser.facets.failed')}
+        </p>
+      )}
+      {configStatus === 'ready' && shown.length === 0 && (
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
           {t('ifinderBrowser.facets.none')}
         </p>

@@ -63,9 +63,22 @@ export function useRovingListbox({
   }
   const active = Math.min(activeIndex, Math.max(0, count - 1));
 
+  /**
+   * Make `index` the active option and focus it: at once when it is rendered,
+   * else as soon as it is. Focusing a rendered option at once matters for a
+   * key that cannot move (↑ or Home on row 1): the active index does not
+   * change, no render follows, and a request left behind would pull focus
+   * back into the list at some later render.
+   */
   const focusIndex = useCallback(index => {
     setActiveIndex(index);
-    pendingFocusRef.current = index;
+    const node = optionsRef.current.get(index);
+    if (node) {
+      pendingFocusRef.current = null;
+      node.focus();
+    } else {
+      pendingFocusRef.current = index;
+    }
   }, []);
 
   /** Focus `index` as soon as it is rendered (the first row of a page that is still loading). */

@@ -14702,7 +14702,8 @@
       "yourDefault": "Ihr Standard",
       "profiles": "Profile",
       "keepsSelection_one": "Beim Wechsel bleibt Ihr ausgewähltes Dokument erhalten.",
-      "keepsSelection_other": "Beim Wechsel bleiben Ihre {{count}} ausgewählten Dokumente erhalten."
+      "keepsSelection_other": "Beim Wechsel bleiben Ihre {{count}} ausgewählten Dokumente erhalten.",
+      "noMatch": "Keine passenden Profile"
     },
     "query": {
       "label": "Dokumente in iFinder suchen",
@@ -14712,21 +14713,19 @@
       "hint": "Suchen wie in iFinder: Wörter, \"Phrasen\", author:Name"
     },
     "results": {
-      "listLabel": "Suchergebnisse",
-      "forQuery_one": "{{count}} Treffer für „{{query}}“",
-      "forQuery_other": "{{count}} Treffer für „{{query}}“",
+      "forQuery_one": "{{count, number}} Treffer für „{{query}}“",
+      "forQuery_other": "{{count, number}} Treffer für „{{query}}“",
       "inFolder_one": "{{count}} Dokument in {{folder}}",
       "inFolder_other": "{{count}} Dokumente in {{folder}}",
-      "all_one": "{{count}} Dokument",
-      "all_other": "{{count}} Dokumente",
-      "inProfile": "in {{profile}}",
+      "all_one": "{{count, number}} Dokument",
+      "all_other": "{{count, number}} Dokumente",
       "sort": "Sortierung",
-      "selectPage": "Seite auswählen",
-      "keepSearch": "Suche behalten",
-      "loadMore_one": "{{count}} weiteren laden",
-      "loadMore_other": "{{count}} weitere laden",
-      "showing": "{{from}}–{{to}} von {{total}} angezeigt",
-      "truncated": "Grenzen Sie die Suche ein, um mehr als {{max}} Treffer zu sehen.",
+      "selectPage": "Alle angezeigten auswählen",
+      "keepSearch": "Diese Suche behalten",
+      "loadMore_one": "{{count}} weiteren Treffer laden",
+      "loadMore_other": "{{count}} weitere Treffer laden",
+      "showing": "{{from, number}}–{{to, number}} von {{total, number}} angezeigt",
+      "truncated": "Es werden nur die ersten {{max, number}} Treffer angezeigt. Grenzen Sie die Suche ein, um die übrigen zu finden.",
       "selectionKept": "Die Auswahl bleibt über Seiten und Profile hinweg erhalten",
       "inProject": "Im Projekt",
       "inSelection": "Ausgewählt",
@@ -14735,7 +14734,12 @@
       "noRoom": "Das Projekt nimmt keine weiteren Dokumente auf",
       "preview": "Vorschau",
       "openInIFinder": "In iFinder öffnen",
-      "untitled": "Dokument ohne Titel"
+      "untitled": "Dokument ohne Titel",
+      "forQueryInProfile_one": "{{count, number}} Treffer für „{{query}}“ in {{profile}}",
+      "forQueryInProfile_other": "{{count, number}} Treffer für „{{query}}“ in {{profile}}",
+      "allInProfile_one": "{{count, number}} Dokument in {{profile}}",
+      "allInProfile_other": "{{count, number}} Dokumente in {{profile}}",
+      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau."
     },
     "fileTypes": {
       "pdf": "PDF",
@@ -14751,12 +14755,10 @@
       "title": "Filter",
       "reset": "Zurücksetzen",
       "more": "Mehr anzeigen",
-      "showMore_one": "{{count}} weiteren anzeigen",
-      "showMore_other": "{{count}} weitere anzeigen",
       "showLess": "Weniger anzeigen",
       "filterValues": "{{facet}} filtern",
-      "value_one": "{{label}}, {{count}} Dokument",
-      "value_other": "{{label}}, {{count}} Dokumente",
+      "value_one": "{{label}}, {{count, number}} Dokument",
+      "value_other": "{{label}}, {{count, number}} Dokumente",
       "fallback": "Die Filter dieses Suchprofils konnten nicht gelesen werden; es werden Standardfilter angezeigt.",
       "none": "Dieses Suchprofil hat keine Filter.",
       "removedOnSwitch_one": "{{count}} Filter wurde beim Wechsel zu {{profile}} entfernt.",
@@ -14770,12 +14772,15 @@
         "7d": "Letzte 7 Tage",
         "30d": "Letzte 30 Tage",
         "12m": "Letzte 12 Monate"
-      }
+      },
+      "valuesFailed": "Die Werte dieses Filters konnten nicht geladen werden.",
+      "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden."
     },
     "chips": {
       "remove": "Filter {{label}} entfernen",
       "clearAll": "Alle entfernen",
-      "inFolder": "In: {{path}}"
+      "inFolder": "In: {{path}}",
+      "label": "{{facet}}: {{value}}"
     },
     "tree": {
       "subfolderCounts": "Anzahlen einschließlich Unterordner",
@@ -14810,7 +14815,13 @@
       "restoreFailed": "Ihre Auswahl konnte nicht wiederhergestellt werden. Versuchen Sie es gleich noch einmal.",
       "removeEntry": "{{title}} aus der Auswahl entfernen",
       "nudge": "Viele Dokumente? Behalten Sie stattdessen diese Suche: Sie bleibt immer aktuell.",
-      "discardTitle": "Dokumente hinzufügen"
+      "discardTitle": "Dokumente hinzufügen",
+      "restoreNoRoom_one": "{{count}} Dokument passte nicht mehr in das Projekt und wurde ausgelassen.",
+      "restoreNoRoom_other": "{{count}} Dokumente passten nicht mehr in das Projekt und wurden ausgelassen.",
+      "restored_one": "{{count}} Dokument wiederhergestellt.",
+      "restored_other": "{{count}} Dokumente wiederhergestellt.",
+      "announceUndone_one": "Auswahl wiederhergestellt. {{count}} Dokument ausgewählt.",
+      "announceUndone_other": "Auswahl wiederhergestellt. {{count}} Dokumente ausgewählt."
     },
     "preview": {
       "title": "Vorschau",
@@ -14826,7 +14837,8 @@
         "modified": "Geändert",
         "size": "Größe",
         "folder": "Ordner",
-        "profile": "Profil"
+        "profile": "Profil",
+        "type": "Typ"
       }
     },
     "states": {
@@ -14841,9 +14853,8 @@
       "forbiddenTitle": "Ihr Konto darf iFinder nicht durchsuchen.",
       "forbiddenBody": "Bitten Sie Ihre Administration um Zugriff.",
       "integrationAuthTitle": "Verbinden Sie zuerst Ihr iFinder-Konto.",
-      "integrationAuthBody": "iHub hat noch keine Anmeldung bei iFinder für Sie. Verbinden Sie Ihr Konto und versuchen Sie es dann erneut.",
+      "integrationAuthBody": "iHub ist noch nicht in Ihrem Namen bei iFinder angemeldet. Verbinden Sie Ihr Konto und versuchen Sie es dann erneut.",
       "signedOutTitle": "Ihre Sitzung ist abgelaufen.",
-      "signedOutBody": "Melden Sie sich erneut an. Ihre ausgewählten Dokumente bleiben in diesem Tab erhalten.",
       "invalidRequest": "iFinder konnte diese Suche nicht ausführen. Ändern Sie die Suche oder die Filter und versuchen Sie es erneut.",
       "noResults": "Keine Dokumente zu „{{query}}“ in {{profile}}",
       "didYouMean": "Meinten Sie {{suggestion}}?",
@@ -14856,12 +14867,18 @@
       "timeout": "iFinder hat nicht rechtzeitig geantwortet.",
       "rateLimited": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es in {{seconds}} s erneut.",
       "querySyntax": "iFinder kann diese Suche nicht lesen. Prüfen Sie Klammern und Anführungszeichen.",
-      "profileGone": "{{profile}} steht Ihnen nicht mehr zur Verfügung. Angezeigt wird {{fallback}}.",
-      "code": "Fehlercode {{code}}"
+      "profileGone": "{{profile}} steht Ihnen nicht mehr zur Verfügung. Stattdessen wird in {{fallback}} gesucht.",
+      "code": "Fehlercode {{code}}",
+      "unavailableBody_zero": "Versuchen Sie es gleich noch einmal oder fügen Sie Dateien auf anderem Weg hinzu.",
+      "signedOutBody_zero": "Melden Sie sich erneut an.",
+      "signedOutBody_one": "Melden Sie sich erneut an. Ihr ausgewähltes Dokument bleibt in diesem Tab erhalten.",
+      "signedOutBody_other": "Melden Sie sich erneut an. Ihre {{count}} ausgewählten Dokumente bleiben in diesem Tab erhalten.",
+      "noResultsBrowse": "Keine Dokumente in {{profile}}",
+      "rateLimitedNow": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut."
     },
     "announce": {
-      "results_one": "{{count}} Treffer für {{query}} in {{profile}}.",
-      "results_other": "{{count}} Treffer für {{query}} in {{profile}}.",
+      "results_one": "{{count, number}} Treffer für {{query}} in {{profile}}.",
+      "results_other": "{{count, number}} Treffer für {{query}} in {{profile}}.",
       "filtered": "Gefiltert nach {{filters}}."
     },
     "shortcuts": {

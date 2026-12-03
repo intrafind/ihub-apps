@@ -51,6 +51,7 @@ const {
 const {
   NOTICES,
   noticeKindOf,
+  noticeTitleOf,
   supportLineOf
 } = require('../../../client/src/features/ifinder-browser/errorStates');
 const IFinderStateNotice =
@@ -121,10 +122,10 @@ describe('codes without a fixture', () => {
       expect(noticeKindOf(error)).toBe(kind);
 
       const { container } = render(
-        <IFinderStateNotice kind={kind} error={error} at={AT} onRetry={() => {}} />
+        <IFinderStateNotice kind={kind} error={error} onRetry={() => {}} />
       );
       const text = container.textContent;
-      expect(text).toContain(enT(NOTICES[kind].titleKey, { count: 0, seconds: 0 }));
+      expect(text).toContain(noticeTitleOf(kind, { count: 0, seconds: 0 }, enT));
       expect(text).not.toMatch(/ifinderBrowser\./);
       expect(text).not.toContain('geheim-7f3a');
       expect(text).not.toContain(SECRET_DETAIL);
@@ -151,7 +152,7 @@ describe('codes without a fixture', () => {
     const error = browserErrorOf(answerError(status, data));
     expect(error.code).toBeNull();
     expect(noticeKindOf(error)).toBe(kind);
-    const { container } = render(<IFinderStateNotice kind={kind} error={error} at={AT} />);
+    const { container } = render(<IFinderStateNotice kind={kind} error={error} />);
     expect(container.textContent).not.toContain('Bad Gateway');
     expect(container.textContent).not.toContain('upstream connect error');
     if (NOTICES[kind].showCode) {
@@ -164,7 +165,7 @@ describe('codes without a fixture', () => {
   test('Given an error that is no axios error at all, then it is "unavailable" and nothing of it is shown', () => {
     const error = browserErrorOf(new TypeError('Failed to fetch https://ifinder?q=geheim-7f3a'));
     expect(noticeKindOf(error)).toBe('unavailable');
-    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} at={AT} />);
+    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} />);
     expect(container.textContent).not.toContain('geheim-7f3a');
     // No code and no status: the support line has the time only.
     expect(container.querySelector('.font-mono').textContent).toMatch(/^\d{1,2}:\d{2}(?: [AP]M)?$/);
@@ -199,7 +200,7 @@ describe('the request id of every 5xx', () => {
       );
       const kind = noticeKindOf(error);
       expect(NOTICES[kind].showCode).toBe(true);
-      const { container } = render(<IFinderStateNotice kind={kind} error={error} at={AT} />);
+      const { container } = render(<IFinderStateNotice kind={kind} error={error} />);
       expect(container.querySelector('.font-mono').textContent).toMatch(
         new RegExp(`^Error code ${data.code} · \\d{1,2}:\\d{2}(?: [AP]M)? · req_01HZX\\.9-a$`)
       );
@@ -248,8 +249,14 @@ describe('the request id must be a plain token', () => {
     expect(browserErrorOf(raw).requestId).toBe(expected);
   });
 
-  test('Given an invalid header and a valid id in the body, then nothing is shown (the header is what the server sent)', () => {
+  test("Given an invalid header and a valid id in the body, when the error is read, then the body's id is kept", () => {
     const data = { ...loadFixture('errors/upstream-error'), requestId: 'body-req' };
+    const raw = { response: { status: 502, data, headers: { 'x-request-id': 'bad id' } } };
+    expect(browserErrorOf(raw).requestId).toBe('body-req');
+  });
+
+  test('Given an invalid header and an invalid id in the body, when the error is read, then no id is kept', () => {
+    const data = { ...loadFixture('errors/upstream-error'), requestId: '<b>x</b>' };
     const raw = { response: { status: 502, data, headers: { 'x-request-id': 'bad id' } } };
     expect(browserErrorOf(raw).requestId).toBeNull();
   });
@@ -317,12 +324,60 @@ describe('the browser shows the request id of a failed search', () => {
     expect(window.__xssId).toBeUndefined();
   });
 
-  test('Given the server answers a code made of HTML, then it is shown as text and creates no element', async () => {
+  test('Given the server answers a code made of HTML, when the notice shows, then the code is left out for the HTTP status and creates no element', async () => {
     const data = problem('<img src=x onerror="window.__xssCode=1">', 500);
     await searchFailingWith(answerError(500, data));
     const line = document.querySelector('[data-notice="unavailable"] .font-mono');
-    expect(line.textContent).toContain('<img src=x onerror="window.__xssCode=1">');
+    expect(line.textContent).toMatch(/^Error code HTTP 500 · /);
+    expect(line.textContent).not.toContain('onerror');
     expect(document.querySelector('img')).toBeNull();
     expect(window.__xssCode).toBeUndefined();
+  });
+});
+
+describe('codes that are names of Object members (security L5)', () => {
+  test.each([['toString'], ['__proto__'], ['constructor'], ['hasOwnProperty']])(
+    'Given a 403 with the code %s, then it maps by status like any unknown code, never to an inherited member',
+    code => {
+      const kind = noticeKindOf({ code, status: 403 });
+      expect(kind).toBe('invalidRequest');
+      expect(typeof kind).toBe('string');
+    }
+  );
+
+  test.each([['toString'], ['__proto__'], ['constructor'], ['not-a-kind']])(
+    'Given the notice is asked for the kind %s, when it renders, then it shows the "unavailable" notice with real words',
+    kind => {
+      render(
+        <IFinderStateNotice kind={kind} error={{ code: null, status: 502 }} onRetry={() => {}} />
+      );
+      const notice = document.querySelector('[data-notice]');
+      expect(notice.getAttribute('data-notice')).toBe('unavailable');
+      expect(notice.textContent).toContain(enT(NOTICES.unavailable.titleKey));
+      expect(notice.textContent).not.toMatch(/ifinderBrowser\.|function|\[object/);
+    }
+  );
+
+  test('Given the title of an unknown kind, then it is the "unavailable" title', () => {
+    expect(noticeTitleOf('__proto__', {}, enT)).toBe(enT(NOTICES.unavailable.titleKey));
+  });
+});
+
+describe('the code on the support line must be a plain token (security I4)', () => {
+  test.each([
+    ['<img src=x onerror=alert(1)>'],
+    ['UPSTREAM_ERROR\nInjected line'],
+    ['A'.repeat(65)],
+    ['CODE WITH SPACES']
+  ])('Given the code %j, then the support line shows the HTTP status instead', code => {
+    const line = supportLineOf({ code, status: 502, requestId: 'req-1' }, AT, 'en', enT);
+    expect(line).toContain('HTTP 502');
+    expect(line).not.toContain(code);
+  });
+
+  test('Given a plain code, then the support line shows it', () => {
+    const line = supportLineOf({ code: 'UPSTREAM_ERROR', status: 502 }, AT, 'en', enT);
+    expect(line).toContain('UPSTREAM_ERROR');
+    expect(line).not.toContain('HTTP 502');
   });
 });

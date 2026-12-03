@@ -370,7 +370,14 @@ describe('selection: restore offer', () => {
       projectId: 'prj_1'
     });
     expect(request.cursor).toBeUndefined();
-    expect(outcome).toEqual({ restored: 2, unavailable: 0, droppedProfiles: 0, error: null });
+    expect(outcome).toEqual({
+      restored: 2,
+      unavailable: 0,
+      droppedProfiles: 0,
+      refusedForRoom: 0,
+      error: null,
+      cancelled: false
+    });
     expect(result.current.entries.map(entry => entry.title)).toEqual([
       HITS[1].title,
       PAGE2[0].title

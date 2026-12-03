@@ -4,6 +4,7 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { LINK_BUTTON_CLASS } from './buttonClasses';
 
 /**
  * The i18n keys of the date presets the browser knows (E2 `presets`). Picked,
@@ -24,6 +25,21 @@ export const DATE_PRESET_KEYS = Object.freeze({
  */
 export function datePresetLabel(t, preset) {
   return DATE_PRESET_KEYS[preset] ? t(DATE_PRESET_KEYS[preset]) : preset;
+}
+
+/**
+ * The text of a chip: "Dateityp: PDF", "Geändert: Last 30 days".
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {{facet: string, label: string, preset?: string}} chip
+ * @param {(facetId: string) => string} facetLabelOf
+ * @returns {string}
+ */
+export function chipLabelOf(t, chip, facetLabelOf) {
+  return t('ifinderBrowser.chips.label', {
+    facet: facetLabelOf(chip.facet),
+    value: chip.preset ? datePresetLabel(t, chip.preset) : chip.label
+  });
 }
 
 /**
@@ -82,11 +98,7 @@ export default function IFinderFilterChips({
               profile: switchNote.profileName
             })}
           </span>
-          <button
-            type="button"
-            onClick={onSwitchBack}
-            className="font-medium text-indigo-700 underline hover:text-indigo-900 pointer-coarse:min-h-11 dark:text-indigo-300 dark:hover:text-indigo-200"
-          >
+          <button type="button" onClick={onSwitchBack} className={`underline ${LINK_BUTTON_CLASS}`}>
             {t('ifinderBrowser.facets.switchBack')}
           </button>
         </p>
@@ -94,9 +106,7 @@ export default function IFinderFilterChips({
       {chips.length > 0 && (
         <ul ref={listRef} className="flex flex-wrap items-center gap-2">
           {chips.map((chip, index) => {
-            const label = `${facetLabelOf(chip.facet)}: ${
-              chip.preset ? datePresetLabel(t, chip.preset) : chip.label
-            }`;
+            const label = chipLabelOf(t, chip, facetLabelOf);
             return (
               <li key={`${chip.facet}\u0000${chip.value ?? chip.preset}`}>
                 <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pr-1 pl-3 text-sm text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-100 dark:ring-indigo-800">
@@ -122,7 +132,7 @@ export default function IFinderFilterChips({
                 onClearAll();
                 onFocusQuery();
               }}
-              className="text-sm font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
+              className={LINK_BUTTON_CLASS}
             >
               {t('ifinderBrowser.chips.clearAll')}
             </button>

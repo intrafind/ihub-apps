@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderFacetValues } from '../hooks/useIFinderFacetValues';
-import { NOTICES, noticeKindOf } from '../errorStates';
+import { noticeKindOf, noticeTitleOf } from '../errorStates';
 
 /**
  * One facet value as a checkbox: the label as text, the count in tabular
- * numerals; the accessible name says both ("PDF, 64 documents").
+ * numerals in the reader's number format; the accessible name says both
+ * ("PDF, 64 documents").
  *
  * @param {Object} props
  * @param {{value: string, label: string, count: number}} props.value
@@ -17,7 +20,7 @@ import { NOTICES, noticeKindOf } from '../errorStates';
  * @returns {JSX.Element}
  */
 export function FacetCheckbox({ value, checked, onChange }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <li>
       <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50 pointer-coarse:min-h-11 dark:hover:bg-gray-700/50">
@@ -32,11 +35,25 @@ export function FacetCheckbox({ value, checked, onChange }) {
           {value.label}
         </span>
         <span aria-hidden="true" className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
-          {value.count}
+          {new Intl.NumberFormat(i18n.language).format(value.count)}
         </span>
       </label>
     </li>
   );
+}
+
+/**
+ * The text under the value list when E4 failed: the rate limit with its wait,
+ * anything else "The values of this filter could not be loaded."
+ *
+ * @param {import('../contract').IFinderBrowserError} error
+ * @param {(key: string, options?: Object) => string} t
+ * @returns {string}
+ */
+function valuesErrorTextOf(error, t) {
+  return noticeKindOf(error) === 'rateLimited'
+    ? noticeTitleOf('rateLimited', { seconds: error.retryAfter ?? 0 }, t)
+    : t('ifinderBrowser.facets.valuesFailed');
 }
 
 /**
@@ -45,10 +62,14 @@ export function FacetCheckbox({ value, checked, onChange }) {
  * (frontend.md 1.6). Loaded once on mount; counts are taken without the
  * facet's own filter.
  *
+ * "Show more" unmounts with its click, so the value filter field takes focus
+ * when this opens. A failure is shown under the field and announced through
+ * the page's one live region (`useAnnounce`, K15).
+ *
  * @param {Object} props
  * @param {{id: string, label: string}} props.facet
  * @param {string|null} props.profileId
- * @param {string} props.q
+ * @param {string} props.q - The submitted query.
  * @param {import('../filters').BrowserFilter[]} props.filters
  * @param {string} [props.lang]
  * @param {(value: string) => boolean} props.isChecked
@@ -67,37 +88,43 @@ export default function IFinderFacetValues({
   onShowLess
 }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const inputId = useId();
+  const inputRef = useRef(null);
   const values = useIFinderFacetValues({ profileId, facetId: facet.id, q, filters, lang });
-  const { load } = values;
+  const { load, error } = values;
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const kind = noticeKindOf(values.error);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const errorText = error ? valuesErrorTextOf(error, t) : null;
+  useEffect(() => {
+    if (errorText) announce(errorText);
+  }, [error, errorText, announce]);
 
   return (
     <div className="space-y-2">
       <input
+        ref={inputRef}
         id={inputId}
         type="search"
         value={values.prefix}
         onChange={event => values.setPrefix(event.target.value)}
         aria-label={t('ifinderBrowser.facets.filterValues', { facet: facet.label })}
         placeholder={t('ifinderBrowser.facets.filterValues', { facet: facet.label })}
-        className="w-full rounded-md border border-gray-500 bg-white px-2 py-1 text-sm text-gray-900 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
+        className="w-full rounded-md border border-gray-500 bg-white px-2 py-1 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
       />
       {values.status === 'loading' && values.items.length === 0 && (
         <p className="text-sm text-gray-600 dark:text-gray-400">
           {t('ifinderBrowser.states.searching')}
         </p>
       )}
-      {kind && (
-        <p className="text-sm text-red-700 dark:text-red-300">
-          {t(NOTICES[kind].titleKey, { seconds: values.error.retryAfter ?? 0 })}
-        </p>
-      )}
+      {errorText && <p className="text-sm text-red-700 dark:text-red-300">{errorText}</p>}
       <ul
         aria-busy={values.status === 'loading'}
         className={`max-h-64 overflow-y-auto ${values.status === 'loading' ? 'opacity-60' : ''}`}
@@ -111,11 +138,7 @@ export default function IFinderFacetValues({
           />
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={onShowLess}
-        className="text-sm font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
-      >
+      <button type="button" onClick={onShowLess} className={LINK_BUTTON_CLASS}>
         {t('ifinderBrowser.facets.showLess')}
       </button>
     </div>

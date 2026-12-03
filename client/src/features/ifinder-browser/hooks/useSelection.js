@@ -31,9 +31,23 @@ import {
  * @property {number} unavailable - Stored ids iFinder did not return to the current user
  *   (deleted, or no longer readable); never named.
  * @property {number} droppedProfiles - Entries of a profile the user can no longer search in.
+ * @property {number} refusedForRoom - Entries iFinder returned that did not fit into the room
+ *   left (destination room, the cap of 200).
  * @property {import('../contract').IFinderBrowserError|null} error - The restore failed; the
  *   offer stays.
+ * @property {boolean} cancelled - The restore was dropped: the user or the destination changed
+ *   while it ran, the hook unmounted, or `signal` aborted. Nothing was changed; show nothing.
  */
+
+/** A restore that changed nothing. */
+const NOTHING_RESTORED = Object.freeze({
+  restored: 0,
+  unavailable: 0,
+  droppedProfiles: 0,
+  refusedForRoom: 0,
+  error: null,
+  cancelled: false
+});
 
 /** A hit as a selection entry: only what the selection bar, popover and review show. */
 export function entryOf(hit, profile) {
@@ -77,18 +91,27 @@ function chunksOf(list, size) {
  *   are counted as unavailable and never shown.
  * - **User change.** Keys of every other user are removed when the hook mounts
  *   and when `userId` changes; the in-memory selection of the previous user is
- *   dropped too.
+ *   dropped too, and so is a storage write the throttle still holds for them.
+ *   A restore still running for the previous user or destination changes
+ *   nothing when it answers (`cancelled`).
+ * - **No user id** (`undefined`, `null`, `''`): the selection lives in memory
+ *   only; storage is neither read nor written nor cleaned up.
  * - Blocked or full storage: the selection lives in memory, without an error.
  *
  * @param {Object} options
- * @param {string} options.userId - The signed-in user's id.
+ * @param {string} options.userId - The signed-in user's id; anything but a non-empty string
+ *   keeps the selection in memory only.
  * @param {string} options.destinationKey - `project:<id>`, `adminProject:<id>`.
  * @param {{remaining: number}|null} [options.room] - Free places of the destination.
  * @param {Storage|null} [options.storage] - Defaults to the tab's `sessionStorage`.
  * @returns {Object} The selection; see the members below.
  */
 export function useSelection({ userId, destinationKey, room = null, storage: given }) {
-  const storage = useMemo(() => (given === undefined ? getSelectionStorage() : given), [given]);
+  const storable = typeof userId === 'string' && userId.length > 0;
+  const storage = useMemo(() => {
+    if (!storable) return null;
+    return given === undefined ? getSelectionStorage() : given;
+  }, [given, storable]);
   const [entries, setEntries] = useState(() => new Map());
   const [restoreOffer, setRestoreOffer] = useState(null);
   const [owner, setOwner] = useState(null);
@@ -99,6 +122,10 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   const offerRef = useRef(null);
 
   const ownerKey = `${userId}\u0000${destinationKey}`;
+  /** The owner of this render, read after an `await` and by a throttled write. */
+  const ownerKeyRef = useRef(ownerKey);
+  ownerKeyRef.current = ownerKey;
+  const mountedRef = useRef(true);
 
   const flush = useCallback(() => {
     clearTimeout(writeTimerRef.current);
@@ -106,6 +133,8 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
     const pending = pendingWriteRef.current;
     if (!pending) return;
     pendingWriteRef.current = null;
+    // A write held for a previous user or destination is never written.
+    if (pending.ownerKey !== ownerKeyRef.current) return;
     // Removing an empty selection is not a write the throttle counts: the
     // first tick after it is stored at once.
     if (pending.entries.length > 0) lastWriteRef.current = Date.now();
@@ -124,7 +153,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   useEffect(() => {
     if (owner !== ownerKey || offerRef.current) return;
     const list = [...entries.values()];
-    pendingWriteRef.current = { userId, destinationKey, entries: list };
+    pendingWriteRef.current = { ownerKey, userId, destinationKey, entries: list };
     if (list.length === 0) {
       flush();
       return;
@@ -135,8 +164,14 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   }, [entries, owner, ownerKey, userId, destinationKey, flush, scheduleFlush]);
 
   // Unmount or a new storage: write what is pending (this also clears the timer).
-
   useEffect(() => flush, [flush]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const count = entries.size;
   const roomLeft = room && Number.isFinite(room.remaining) ? Math.max(0, room.remaining) : Infinity;
@@ -159,6 +194,10 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   // state derived during render: it reads and cleans up sessionStorage.
   /* eslint-disable @eslint-react/set-state-in-effect */
   useEffect(() => {
+    // A write still held for the previous owner goes with them.
+    clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = null;
+    pendingWriteRef.current = null;
     removeOtherUsersSelections(storage, userId);
     const stored = readSelection(storage, userId, destinationKey);
     offerRef.current = stored;
@@ -272,7 +311,13 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
    * Select the stored documents again, as the current user: E3 with
    * `documentIds`, one call per profile (and per 200 ids). Only what iFinder
    * returns is selected, with the title it returns now; a document already in
-   * the project is left out without counting as unavailable.
+   * the project is left out without counting as unavailable; a document named
+   * twice in the answer counts once; what does not fit into the room left is
+   * counted (`refusedForRoom`).
+   *
+   * The restore belongs to the user and destination it started for: when
+   * either changes while it runs, or the hook unmounts, or `signal` aborts, it
+   * changes nothing and returns `cancelled: true`.
    *
    * @param {Object} options
    * @param {import('../contract').IFinderProfileListing|null} options.listing - Entries of a
@@ -285,7 +330,10 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
   const acceptRestore = useCallback(
     async ({ listing, projectId = null, lang, signal } = {}) => {
       const stored = offerRef.current;
-      if (!stored) return { restored: 0, unavailable: 0, droppedProfiles: 0, error: null };
+      if (!stored) return NOTHING_RESTORED;
+      const owner = ownerKeyRef.current;
+      const stale = () =>
+        ownerKeyRef.current !== owner || !mountedRef.current || signal?.aborted === true;
       const usable = new Set((listing?.items ?? []).map(item => item.id));
       const byProfile = new Map();
       let droppedProfiles = 0;
@@ -300,6 +348,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
       }
 
       const found = [];
+      const seen = new Set();
       let inProject = 0;
       try {
         for (const [profile, ids] of byProfile) {
@@ -312,16 +361,20 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
               lang,
               signal
             });
+            if (stale()) return { ...NOTHING_RESTORED, cancelled: true };
             const asked = new Set(documentIds);
             for (const hit of page.items) {
-              if (!asked.has(hit.documentId)) continue;
+              if (!asked.has(hit.documentId) || seen.has(hit.documentId)) continue;
+              seen.add(hit.documentId);
               if (hit.inProject) inProject += 1;
               else found.push(entryOf(hit, profile));
             }
           }
         }
       } catch (caught) {
-        return { restored: 0, unavailable: 0, droppedProfiles: 0, error: browserErrorOf(caught) };
+        if (stale()) return { ...NOTHING_RESTORED, cancelled: true };
+        const error = browserErrorOf(caught);
+        return error ? { ...NOTHING_RESTORED, error } : { ...NOTHING_RESTORED, cancelled: true };
       }
 
       const asked = stored.entries.length - droppedProfiles;
@@ -330,15 +383,18 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
       setRestoreOffer(null);
       const next = new Map(entriesRef.current);
       let restored = 0;
+      let refusedForRoom = 0;
       for (const entry of found) {
-        if (next.size >= capRef.current) break;
-        if (!next.has(entry.documentId)) {
-          next.set(entry.documentId, entry);
-          restored += 1;
+        if (next.has(entry.documentId)) continue;
+        if (next.size >= capRef.current) {
+          refusedForRoom += 1;
+          continue;
         }
+        next.set(entry.documentId, entry);
+        restored += 1;
       }
       commit(next);
-      return { restored, unavailable, droppedProfiles, error: null };
+      return { ...NOTHING_RESTORED, restored, unavailable, droppedProfiles, refusedForRoom };
     },
     [commit]
   );

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useImperativeHandle, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import IFinderResultRow from './IFinderResultRow';
+import { SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { BUSY_TEXT_AFTER_MS, MAX_RESULTS, PAGE_SIZE } from '../config';
 import { useRovingListbox } from '../hooks/useRovingListbox';
 
@@ -19,7 +20,13 @@ const SKELETON_ROWS = 5;
  * rows (hidden from screen readers) appear only when there is nothing to keep.
  *
  * Focus: PageDown on the last row and the "Load more" button both put focus on
- * the first new row once it arrives.
+ * the first new row once it arrives. "Load more" is disabled while a search
+ * runs, and asks nothing while one waits for its debounce (`onLoadMore`
+ * returns `false`).
+ *
+ * The listbox is rendered only while it has options: before the first search
+ * there is no results heading to name it, and an unnamed, empty listbox is
+ * an axe violation. A visually hidden hint names the keys (`aria-describedby`).
  *
  * @param {Object} props
  * @param {import('../contract').IFinderHit[]} props.hits
@@ -39,6 +46,7 @@ const SKELETON_ROWS = 5;
  * @param {(index: number) => void} [props.onActiveChange]
  * @param {number|null} props.previewedIndex
  * @param {import('react').Ref<{focusIndex: (index: number) => void}>} [props.apiRef]
+ *   `focusIndex` focuses a row; ↓ in the query field uses it to enter the list.
  * @returns {JSX.Element}
  */
 export default function IFinderResultList({
@@ -61,7 +69,7 @@ export default function IFinderResultList({
   apiRef
 }) {
   const { t } = useTranslation();
-  const listId = useId();
+  const hintId = useId();
   const busy = status === 'loading' || status === 'loadingMore';
   const [showBusyText, setShowBusyText] = useState(false);
 
@@ -103,37 +111,46 @@ export default function IFinderResultList({
   };
 
   const remaining = Math.max(0, Math.min(total, MAX_RESULTS) - hits.length);
+  /** Only the first {@link MAX_RESULTS} can ever be listed: the set is no larger. */
+  const setSize = Math.min(total, MAX_RESULTS);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        ref={roving.listRef}
-        role="listbox"
-        aria-multiselectable="true"
-        tabIndex={-1}
-        aria-labelledby={labelledBy}
-        aria-busy={busy}
-        onKeyDown={roving.onKeyDown}
-        className={`min-h-0 flex-1 overflow-y-auto scroll-pb-24 ${busy && hits.length > 0 ? 'opacity-60' : ''}`}
-      >
-        {hits.map((hit, index) => (
-          <IFinderResultRow
-            key={hit.documentId}
-            hit={hit}
-            index={index}
-            setSize={total}
-            selected={isSelected(hit)}
-            disabledReason={disabledReasonOf(hit)}
-            previewed={previewedIndex === index}
-            idBase={listId}
-            tabbable={index === roving.activeIndex}
-            registerOption={roving.registerOption}
-            onOptionFocus={roving.onOptionFocus}
-            onClick={handleClick}
-            onPreview={onPreview}
-          />
-        ))}
-      </div>
+      {hits.length > 0 && (
+        <span id={hintId} className="sr-only">
+          {t('ifinderBrowser.results.keyboardHint')}
+        </span>
+      )}
+      {hits.length > 0 && (
+        <div
+          ref={roving.listRef}
+          role="listbox"
+          aria-multiselectable="true"
+          tabIndex={-1}
+          aria-labelledby={labelledBy}
+          aria-describedby={hintId}
+          aria-busy={busy}
+          onKeyDown={roving.onKeyDown}
+          className={`min-h-48 flex-1 overflow-y-auto scroll-pb-24 ${busy ? 'opacity-60' : ''}`}
+        >
+          {hits.map((hit, index) => (
+            <IFinderResultRow
+              key={hit.documentId}
+              hit={hit}
+              index={index}
+              setSize={setSize}
+              selected={isSelected(hit)}
+              disabledReason={disabledReasonOf(hit)}
+              previewed={previewedIndex === index}
+              tabbable={index === roving.activeIndex}
+              registerOption={roving.registerOption}
+              onOptionFocus={roving.onOptionFocus}
+              onClick={handleClick}
+              onPreview={onPreview}
+            />
+          ))}
+        </div>
+      )}
       {busy && hits.length === 0 && (
         <div aria-hidden="true" className="space-y-px">
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -158,8 +175,8 @@ export default function IFinderResultList({
             <button
               type="button"
               onClick={handleLoadMore}
-              disabled={status === 'loadingMore'}
-              className="rounded-md border border-gray-500 px-3 py-1.5 font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-60 pointer-coarse:min-h-11 dark:border-gray-400 dark:text-gray-100 dark:hover:bg-gray-700"
+              disabled={busy}
+              className={`px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
             >
               {t('ifinderBrowser.results.loadMore', { count: Math.min(PAGE_SIZE, remaining) })}
             </button>

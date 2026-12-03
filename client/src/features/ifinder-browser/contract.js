@@ -855,14 +855,30 @@ function retryAfterOf(response) {
   return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
 }
 
-/** A request id as support reads it: 1–64 letters, digits, `-`, `_` or `.`. */
-const REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+/** A token as support reads it: 1–64 letters, digits, `-`, `_` or `.`. */
+const PLAIN_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Whether a value is a plain token: a string of 1–64 letters, digits, `-`,
+ * `_` or `.`. Request ids and error codes pass this test before they are
+ * shown, so nothing the server echoed from the request (a query, a path) can
+ * reach the screen through them.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ *
+ * @example
+ * isPlainToken('req_7f3a.1');      // true
+ * isPlainToken('<img onerror=x>'); // false
+ */
+export function isPlainToken(value) {
+  return typeof value === 'string' && PLAIN_TOKEN.test(value);
+}
 
 /**
  * The id of a failed request, for the "Error code" line of a server error:
- * the `X-Request-Id` response header, else the problem's `requestId`. Only a
- * plain token passes, so nothing the server echoed from the request (a query,
- * a path) can reach the screen through it.
+ * the `X-Request-Id` response header when it is a plain token, else the
+ * problem's `requestId` when that is one ({@link isPlainToken}).
  *
  * @param {Object|null} response - The axios response of the failed call.
  * @param {Problem|null} problem
@@ -874,8 +890,8 @@ function requestIdOf(response, problem) {
     typeof headers?.get === 'function'
       ? headers.get('x-request-id')
       : (headers?.['x-request-id'] ?? headers?.['X-Request-Id']);
-  const candidate = typeof header === 'string' ? header : problem?.requestId;
-  return typeof candidate === 'string' && REQUEST_ID.test(candidate) ? candidate : null;
+  if (isPlainToken(header)) return header;
+  return isPlainToken(problem?.requestId) ? problem.requestId : null;
 }
 
 /** axios' codes for a request that ran into its own timeout. */

@@ -380,17 +380,17 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.query.submit` | Search | Suchen |
 | `ifinderBrowser.query.clear` | Clear search | Suche leeren |
 | `ifinderBrowser.query.hint` | Search like in iFinder: words, "phrases", author:name | Suchen wie in iFinder: Wörter, "Phrasen", author:Name |
-| `ifinderBrowser.results.listLabel` | Search results | Suchergebnisse |
-| `ifinderBrowser.results.forQuery_one/_other` | {{count}} result for "{{query}}" / {{count}} results for "{{query}}" | {{count}} Treffer für „{{query}}“ (both) |
+| `ifinderBrowser.results.forQuery_one/_other` | {{count, number}} result for "{{query}}" / {{count, number}} results for "{{query}}" | {{count, number}} Treffer für „{{query}}“ (both) |
+| `ifinderBrowser.results.forQueryInProfile_one/_other` | {{count, number}} result for "{{query}}" in {{profile}} / {{count, number}} results for "{{query}}" in {{profile}} | {{count, number}} Treffer für „{{query}}“ in {{profile}} (both) |
 | `ifinderBrowser.results.inFolder_one/_other` | {{count}} document in {{folder}} / {{count}} documents in {{folder}} | {{count}} Dokument in {{folder}} / {{count}} Dokumente in {{folder}} |
-| `ifinderBrowser.results.all_one/_other` | {{count}} document / {{count}} documents | {{count}} Dokument / {{count}} Dokumente |
-| `ifinderBrowser.results.inProfile` | in {{profile}} | in {{profile}} |
+| `ifinderBrowser.results.all_one/_other` | {{count, number}} document / {{count, number}} documents | {{count, number}} Dokument / {{count, number}} Dokumente |
+| `ifinderBrowser.results.allInProfile_one/_other` | {{count, number}} document in {{profile}} / {{count, number}} documents in {{profile}} | {{count, number}} Dokument in {{profile}} / {{count, number}} Dokumente in {{profile}} |
 | `ifinderBrowser.results.sort` | Sort | Sortierung |
-| `ifinderBrowser.results.selectPage` | Select page | Seite auswählen |
-| `ifinderBrowser.results.keepSearch` | Keep this search | Suche behalten |
-| `ifinderBrowser.results.loadMore_one/_other` | Load {{count}} more | {{count}} weitere laden |
-| `ifinderBrowser.results.showing` | Showing {{from}}–{{to}} of {{total}} | {{from}}–{{to}} von {{total}} angezeigt |
-| `ifinderBrowser.results.truncated` | Narrow your search to see more than {{max}} results. | Grenzen Sie die Suche ein, um mehr als {{max}} Treffer zu sehen. |
+| `ifinderBrowser.results.selectPage` | Select all shown | Alle angezeigten auswählen |
+| `ifinderBrowser.results.keepSearch` | Keep this search | Diese Suche behalten |
+| `ifinderBrowser.results.loadMore_one/_other` | Load {{count}} more | {{count}} weiteren Treffer laden / {{count}} weitere Treffer laden |
+| `ifinderBrowser.results.showing` | Showing {{from, number}}–{{to, number}} of {{total, number}} | {{from, number}}–{{to, number}} von {{total, number}} angezeigt |
+| `ifinderBrowser.results.truncated` | Only the first {{max, number}} results are shown. Narrow your search to find the others. | Es werden nur die ersten {{max, number}} Treffer angezeigt. Grenzen Sie die Suche ein, um die übrigen zu finden. |
 | `ifinderBrowser.results.selectionKept` | Selection is kept across pages and profiles | Die Auswahl bleibt über Seiten und Profile hinweg erhalten |
 | `ifinderBrowser.results.inProject` | In project | Im Projekt |
 | `ifinderBrowser.results.inSelection` | In selection | Ausgewählt |
@@ -401,16 +401,16 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.results.openInIFinder` | Open in iFinder | In iFinder öffnen |
 | `ifinderBrowser.facets.title` | Filters | Filter |
 | `ifinderBrowser.facets.reset` | Reset | Zurücksetzen |
-| `ifinderBrowser.facets.showMore_one/_other` | Show {{count}} more | {{count}} weitere anzeigen |
 | `ifinderBrowser.facets.showLess` | Show less | Weniger anzeigen |
 | `ifinderBrowser.facets.filterValues` | Filter {{facet}} | {{facet}} filtern |
-| `ifinderBrowser.facets.value_one/_other` | {{label}}, {{count}} document / {{label}}, {{count}} documents | {{label}}, {{count}} Dokument / {{label}}, {{count}} Dokumente |
+| `ifinderBrowser.facets.value_one/_other` | {{label}}, {{count, number}} document / {{label}}, {{count, number}} documents | {{label}}, {{count, number}} Dokument / {{label}}, {{count, number}} Dokumente |
 | `ifinderBrowser.facets.fallback` | The filters of this search profile could not be read; standard filters are shown. | Die Filter dieses Suchprofils konnten nicht gelesen werden; es werden Standardfilter angezeigt. |
 | `ifinderBrowser.facets.none` | This search profile has no filters. | Dieses Suchprofil hat keine Filter. |
 | `ifinderBrowser.facets.removedOnSwitch_one/_other` | {{count}} filter was removed: it does not exist in {{profile}}. / {{count}} filters were removed: they do not exist in {{profile}}. | {{count}} Filter wurde entfernt: Er existiert in {{profile}} nicht. / {{count}} Filter wurden entfernt: Sie existieren in {{profile}} nicht. |
 | `ifinderBrowser.facets.switchBack` | Switch back | Zurückwechseln |
 | `ifinderBrowser.facets.open` | Filters ({{count}}) | Filter ({{count}}) |
 | `ifinderBrowser.facets.apply_one/_other` | Show {{count}} result / Show {{count}} results | {{count}} Treffer anzeigen (both) |
+| `ifinderBrowser.chips.label` | {{facet}}: {{value}} | {{facet}}: {{value}} |
 | `ifinderBrowser.chips.remove` | Remove filter {{label}} | Filter {{label}} entfernen |
 | `ifinderBrowser.chips.clearAll` | Clear all | Alle entfernen |
 | `ifinderBrowser.chips.inFolder` | In: {{path}} | In: {{path}} |
@@ -508,9 +508,9 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.states.timeout` | iFinder did not answer in time. | iFinder hat nicht rechtzeitig geantwortet. |
 | `ifinderBrowser.states.rateLimited` | Too many searches in a short time. Try again in {{seconds}} s. | Zu viele Suchen in kurzer Zeit. Versuchen Sie es in {{seconds}} s erneut. |
 | `ifinderBrowser.states.querySyntax` | iFinder cannot read this query. Check brackets and quotes. | iFinder kann diese Suche nicht lesen. Prüfen Sie Klammern und Anführungszeichen. |
-| `ifinderBrowser.states.profileGone` | {{profile}} is no longer available to you. Showing {{fallback}}. | {{profile}} steht Ihnen nicht mehr zur Verfügung. Angezeigt wird {{fallback}}. |
+| `ifinderBrowser.states.profileGone` | {{profile}} is no longer available to you. Searching in {{fallback}} instead. | {{profile}} steht Ihnen nicht mehr zur Verfügung. Stattdessen wird in {{fallback}} gesucht. |
 | `ifinderBrowser.states.code` | Error code {{code}} | Fehlercode {{code}} |
-| `ifinderBrowser.announce.results_one/_other` | {{count}} result for {{query}} in {{profile}}. / {{count}} results … | {{count}} Treffer für {{query}} in {{profile}}. (both) |
+| `ifinderBrowser.announce.results_one/_other` | {{count, number}} result for {{query}} in {{profile}}. / {{count, number}} results … | {{count, number}} Treffer für {{query}} in {{profile}}. (both) |
 | `ifinderBrowser.announce.filtered` | Filtered by {{filters}}. | Gefiltert nach {{filters}}. |
 | `ifinderBrowser.shortcuts.title` | Keyboard shortcuts | Tastenkürzel |
 | `ifinderBrowser.shortcuts.slash` | / focuses the search field | / setzt den Fokus in das Suchfeld |

@@ -44,7 +44,8 @@ export function isKnownDatePreset(preset) {
 
 /**
  * The range of a date preset, open at the end: `30d` on 2026-12-03 is
- * `{ from: '2026-11-03' }`.
+ * `{ from: '2026-11-03' }`. Months and years end on the last day of a shorter
+ * month: `1m` on 2026-03-31 is `{ from: '2026-02-28' }`.
  *
  * @param {string} preset - E2 `presets[]` entry.
  * @param {Date} [now]
@@ -54,11 +55,15 @@ export function datePresetRange(preset, now = new Date()) {
   const match = PRESET.exec(preset ?? '');
   if (!match) return null;
   const amount = Number.parseInt(match[1], 10);
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (match[2] === 'd') from.setDate(from.getDate() - amount);
-  if (match[2] === 'm') from.setMonth(from.getMonth() - amount);
-  if (match[2] === 'y') from.setFullYear(from.getFullYear() - amount);
-  return { from: isoDay(from) };
+  if (match[2] === 'd') {
+    return { from: isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - amount)) };
+  }
+  const months = match[2] === 'm' ? amount : amount * 12;
+  // Day 0 of the month after the target month is the target month's last day:
+  // 31 March minus 1 month is 28 (or 29) February, not 3 March.
+  const lastDay = new Date(now.getFullYear(), now.getMonth() - months + 1, 0).getDate();
+  const day = Math.min(now.getDate(), lastDay);
+  return { from: isoDay(new Date(now.getFullYear(), now.getMonth() - months, day)) };
 }
 
 /**

@@ -8,21 +8,39 @@ import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import Icon from '../../../shared/components/Icon';
 import IFinderQueryBar from './IFinderQueryBar';
 import IFinderResultsHeader, { countTextOf } from './IFinderResultsHeader';
-import IFinderFilterChips, { datePresetLabel } from './IFinderFilterChips';
+import IFinderFilterChips, { chipLabelOf } from './IFinderFilterChips';
 import IFinderFacetPanel from './IFinderFacetPanel';
 import IFinderResultList from './IFinderResultList';
 import IFinderPreviewPane from './IFinderPreviewPane';
 import IFinderSelectionBar from './IFinderSelectionBar';
 import IFinderStateNotice from './IFinderStateNotice';
+import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
 import { useSelection } from '../hooks/useSelection';
-import { isQuerySyntaxError, listingNoticeKindOf, noticeKindOf } from '../errorStates';
+import {
+  isQuerySyntaxError,
+  listingNoticeKindOf,
+  noticeKindOf,
+  noticeTitleOf
+} from '../errorStates';
 import { chipsOf } from '../filters';
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
+
+/**
+ * Quiet time before a selection change is announced: ticking several rows in
+ * a row says the last count once, not every step (trailing edge).
+ */
+const SELECTION_ANNOUNCE_MS = 400;
+
+/** Below this width the rail folds into "Filters (n)" and the preview covers the browser. */
+const NARROW_QUERY = '(max-width: 1023px)';
+
+/** The refusal of a profile the user may no longer search in (E2, E3). */
+const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
 
 /**
  * @typedef {Object} BrowserDestination
@@ -38,11 +56,11 @@ const PREVIEW_FOLLOW_MS = 250;
  * itself and the folder tree come later (S6c, S8); S6c renders this inside
  * the add dialog's `ifinder` tab and passes the dialog's layout callbacks.
  *
- * It composes the hooks and keeps only what belongs to the screen: which hit
- * is previewed, whether the filters are folded out, the note after a profile
- * switch. It speaks through the page's one live region (`useAnnounce`, K15):
- * results, "Showing 21–40 of 143", ticks, a capped "Select page", a profile
- * switch that removed filters.
+ * **A user change starts over.** Everything the browser holds — the search
+ * and its hits, the profile listing, the profile configs, the facet values,
+ * the selection — belongs to the user who saw it. When `userId` changes the
+ * browser mounts afresh for the new user (security L2). S6c renders it with
+ * `key={userId}` as well; this keeps the browser safe when a caller does not.
  *
  * @param {Object} props
  * @param {BrowserDestination} props.destination
@@ -56,8 +74,33 @@ const PREVIEW_FOLLOW_MS = 250;
  * @param {(pending: number) => import('react').ReactNode} [props.renderUsage] - The usage meter.
  * @param {() => void} [props.onKeepSearch] - "Keep this search" (S6c/S7).
  * @returns {JSX.Element}
+ *
+ * @example
+ * <IFinderBrowser
+ *   key={user.id}
+ *   userId={user.id}
+ *   destination={{ key: `project:${id}`, projectId: id, room }}
+ *   onReview={entries => setStep({ name: 'review', entries })}
+ * />
  */
-export default function IFinderBrowser({
+export default function IFinderBrowser(props) {
+  return <IFinderBrowserForUser key={String(props.userId ?? '')} {...props} />;
+}
+
+/**
+ * The browser for one user; see {@link IFinderBrowser}.
+ *
+ * It composes the hooks and keeps only what belongs to the screen: which hit
+ * is previewed, whether the filters are folded out, the note after a profile
+ * switch. It speaks through the page's one live region (`useAnnounce`, K15):
+ * results, "Showing 21–40 of 143", a failed search, a slow search, a profile
+ * taken away, selection changes (after {@link SELECTION_ANNOUNCE_MS} of quiet),
+ * a profile switch that removed filters, a restore.
+ *
+ * @param {Object} props - As {@link IFinderBrowser}.
+ * @returns {JSX.Element}
+ */
+function IFinderBrowserForUser({
   destination,
   userId,
   start = {},
@@ -72,9 +115,16 @@ export default function IFinderBrowser({
   const announce = useAnnounce();
   const lang = i18n.language;
   const headingId = useId();
+  const filtersPanelId = useId();
   const queryRef = useRef(null);
+  const scopeButtonRef = useRef(null);
   const listApiRef = useRef(null);
   const followTimerRef = useRef(null);
+  const selectionAnnounceRef = useRef(null);
+  const restoreControllerRef = useRef(null);
+  const aliveRef = useRef(true);
+  /** The row focus returns to once the closed preview is gone. */
+  const returnFocusRef = useRef(null);
   const [previewIndex, setPreviewIndex] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [switchNote, setSwitchNote] = useState(null);
@@ -82,6 +132,17 @@ export default function IFinderBrowser({
   const [cleared, setCleared] = useState(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreMessages, setRestoreMessages] = useState([]);
+  const narrow = useMediaQuery(NARROW_QUERY);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      clearTimeout(followTimerRef.current);
+      clearTimeout(selectionAnnounceRef.current);
+      restoreControllerRef.current?.abort();
+    };
+  }, []);
 
   const profiles = useIFinderProfiles({ lang });
   const listing = profiles.listing;
@@ -91,8 +152,10 @@ export default function IFinderBrowser({
   );
 
   const announceSettledRef = useRef(null);
+  // No profile until the listing says which ones the user may search in: a
+  // start profile that is not listed falls back to the default (below).
   const search = useIFinderSearch({
-    initialProfileId: start.profile ?? null,
+    initialProfileId: null,
     projectId: destination.projectId ?? null,
     lang,
     initial: start,
@@ -120,7 +183,11 @@ export default function IFinderBrowser({
       return;
     }
     if (settled.total === 0) {
-      announce(t('ifinderBrowser.states.noResults', { query: settled.q, profile: profileName }));
+      announce(
+        settled.q
+          ? t('ifinderBrowser.states.noResults', { query: settled.q, profile: profileName })
+          : t('ifinderBrowser.states.noResultsBrowse', { profile: profileName })
+      );
       return;
     }
     const text = settled.q
@@ -129,11 +196,8 @@ export default function IFinderBrowser({
           query: settled.q,
           profile: profileName
         })
-      : countTextOf(t, { q: '', total: settled.total, profileName });
-    const filterLabels = chipsOf(settled.filters).map(
-      chip =>
-        `${facetLabelOf(chip.facet)}: ${chip.preset ? datePresetLabel(t, chip.preset) : chip.label}`
-    );
+      : `${countTextOf(t, { q: '', total: settled.total, profileName })}.`;
+    const filterLabels = chipsOf(settled.filters).map(chip => chipLabelOf(t, chip, facetLabelOf));
     announce(
       filterLabels.length > 0
         ? `${text} ${t('ifinderBrowser.announce.filtered', { filters: filterLabels.join(', ') })}`
@@ -154,30 +218,56 @@ export default function IFinderBrowser({
     initProfile(usable ? start.profile : initialProfileOf(listing));
   }, [listing, start.profile, initProfile]);
 
-  // A profile taken away while the dialog is open: read the listing again and
-  // fall back to the default. Each refusal is handled once.
+  // The query field takes focus once, when it first appears (frontend.md 1.9).
+  const queryFocusedRef = useRef(false);
+  useEffect(() => {
+    if (!listing || queryFocusedRef.current) return;
+    queryFocusedRef.current = true;
+    queryRef.current?.focus();
+  }, [listing]);
+
+  // A profile taken away while the dialog is open, refused by a search (E3)
+  // or by its config (E2): read the listing again and fall back to the
+  // default. Each refusal is handled once.
   const handledScopeErrorRef = useRef(null);
   const [scopeLost, setScopeLost] = useState(false);
   const { error: searchError, profileId: searchProfileId, setProfile } = search;
   const { reload: reloadProfiles } = profiles;
+  const scopeError =
+    [searchError, config.error].find(error => error?.code === SCOPE_NOT_ALLOWED) ?? null;
   useEffect(() => {
-    if (searchError?.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') return;
-    if (handledScopeErrorRef.current === searchError) return;
-    handledScopeErrorRef.current = searchError;
+    if (!scopeError || handledScopeErrorRef.current === scopeError) return;
+    handledScopeErrorRef.current = scopeError;
     reloadProfiles().then(next => {
+      if (!aliveRef.current) return;
       const fallback = initialProfileOf(next);
       if (!fallback || fallback === searchProfileId) {
         setScopeLost(true);
+        announce(t('ifinderBrowser.states.forbiddenTitle'));
         return;
       }
-      const fallbackName = next.items.find(item => item.id === fallback)?.name ?? fallback;
-      setProfileGone({
+      const gone = {
         profile: nameOf(searchProfileId) ?? searchProfileId ?? '',
-        fallback: fallbackName
-      });
+        fallback: next.items.find(item => item.id === fallback)?.name ?? fallback
+      };
+      setProfileGone(gone);
+      announce(t('ifinderBrowser.states.profileGone', gone));
       setProfile(fallback);
     });
-  }, [searchError, searchProfileId, setProfile, reloadProfiles, nameOf]);
+  }, [scopeError, searchProfileId, setProfile, reloadProfiles, nameOf, announce, t]);
+
+  // A failed search or "Load more" says so (frontend.md 1.9: focus stays, the
+  // notice is announced). A profile taken away is announced above.
+  useEffect(() => {
+    const kind = noticeKindOf(searchError);
+    if (!kind || kind === 'profileGone') return;
+    announce(noticeTitleOf(kind, { seconds: searchError.retryAfter ?? 0 }, t));
+  }, [searchError, announce, t]);
+
+  // "iFinder is taking longer than usual…", once per slow search.
+  useEffect(() => {
+    if (search.slow) announce(t('ifinderBrowser.states.slow'));
+  }, [search.slow, announce, t]);
 
   const hasSearched = search.ran !== null || search.status !== 'idle';
   const lowScreen = useMediaQuery('(max-height: 819px)');
@@ -189,13 +279,12 @@ export default function IFinderBrowser({
     onDirtyChange?.(selection.count > 0);
   }, [selection.count, onDirtyChange]);
 
-  useEffect(() => () => clearTimeout(followTimerRef.current), []);
-
-  // Hits by index for the stable callbacks below.
+  // Hits by index for the stable callbacks below. A tick records the profile
+  // the hit was found in, which is not the chosen profile while a switch runs.
   const hitsRef = useRef(search.hits);
   hitsRef.current = search.hits;
-  const profileRef = useRef(search.profileId);
-  profileRef.current = search.profileId;
+  const hitsProfileRef = useRef(search.hitsProfileId);
+  hitsProfileRef.current = search.hitsProfileId;
   const anchorRef = useRef(null);
 
   const disabledReasonOf = useCallback(
@@ -211,14 +300,29 @@ export default function IFinderBrowser({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
+  /** Say a selection change once the user pauses ({@link SELECTION_ANNOUNCE_MS}). */
+  const announceSelection = useCallback(
+    text => {
+      clearTimeout(selectionAnnounceRef.current);
+      selectionAnnounceRef.current = setTimeout(() => announce(text), SELECTION_ANNOUNCE_MS);
+    },
+    [announce]
+  );
+
+  /** A change of the selection: an earlier "Selection cleared." or restore note no longer holds. */
+  const selectionChanged = useCallback(() => {
+    setCleared(null);
+    setRestoreMessages([]);
+  }, []);
+
   const announceToggle = useCallback(
     (outcome, count) => {
-      if (outcome === 'refused') announce(t('ifinderBrowser.results.noRoom'));
+      if (outcome === 'refused') announceSelection(t('ifinderBrowser.results.noRoom'));
       else if (outcome === 'added')
-        announce(t('ifinderBrowser.selection.announceSelected', { count }));
-      else announce(t('ifinderBrowser.selection.announceDeselected', { count }));
+        announceSelection(t('ifinderBrowser.selection.announceSelected', { count }));
+      else announceSelection(t('ifinderBrowser.selection.announceDeselected', { count }));
     },
-    [announce, t]
+    [announceSelection, t]
   );
 
   const onToggle = useCallback(
@@ -226,18 +330,23 @@ export default function IFinderBrowser({
       const hits = hitsRef.current;
       const hit = hits[index];
       const current = selectionRef.current;
-      if (!hit || hit.inProject) return;
-      setCleared(null);
+      if (!hit) return;
+      if (hit.inProject) {
+        // Space on a row already in the project: say why nothing changed.
+        announceSelection(t('ifinderBrowser.results.inProject'));
+        return;
+      }
+      selectionChanged();
       if (shift && anchorRef.current !== null && anchorRef.current !== index) {
         const [from, to] = [Math.min(anchorRef.current, index), Math.max(anchorRef.current, index)];
         const range = hits.slice(from, to + 1).filter(entry => !entry.inProject);
-        const { added, refusedForRoom } = current.addMany(range, profileRef.current);
+        const { added, refusedForRoom } = current.addMany(range, hitsProfileRef.current);
         if (refusedForRoom > 0) {
-          announce(
+          announceSelection(
             t('ifinderBrowser.selection.pageCapped', { selected: added, total: range.length })
           );
         } else {
-          announce(
+          announceSelection(
             t('ifinderBrowser.selection.announceSelected', { count: current.count + added })
           );
         }
@@ -245,11 +354,11 @@ export default function IFinderBrowser({
         return;
       }
       anchorRef.current = index;
-      const outcome = current.toggle(hit, profileRef.current);
+      const outcome = current.toggle(hit, hitsProfileRef.current);
       const count = current.count + (outcome === 'added' ? 1 : outcome === 'removed' ? -1 : 0);
       announceToggle(outcome, count);
     },
-    [announce, announceToggle, t]
+    [announceSelection, announceToggle, selectionChanged, t]
   );
 
   const onExtend = useCallback(
@@ -257,39 +366,59 @@ export default function IFinderBrowser({
       const hit = hitsRef.current[index];
       const current = selectionRef.current;
       if (!hit || hit.inProject || current.has(hit.documentId)) return;
-      const outcome = current.toggle(hit, profileRef.current);
+      selectionChanged();
+      const outcome = current.toggle(hit, hitsProfileRef.current);
       announceToggle(outcome, current.count + (outcome === 'added' ? 1 : 0));
     },
-    [announceToggle]
+    [announceToggle, selectionChanged]
   );
 
+  /** "Select all shown" and Ctrl/Cmd+A: every hit loaded so far, as many as fit. */
   const onSelectPage = useCallback(() => {
-    const page = hitsRef.current.filter(hit => !hit.inProject);
+    const shown = hitsRef.current.filter(hit => !hit.inProject);
     const current = selectionRef.current;
-    const { added, refusedForRoom } = current.addMany(page, profileRef.current);
-    const selectedOnPage = page.length - refusedForRoom;
+    selectionChanged();
+    const { added, refusedForRoom } = current.addMany(shown, hitsProfileRef.current);
+    const selectedOfShown = shown.length - refusedForRoom;
     if (refusedForRoom > 0) {
-      announce(
-        t('ifinderBrowser.selection.pageCapped', { selected: selectedOnPage, total: page.length })
+      announceSelection(
+        t('ifinderBrowser.selection.pageCapped', { selected: selectedOfShown, total: shown.length })
       );
     } else {
-      announce(t('ifinderBrowser.selection.announceSelected', { count: current.count + added }));
+      announceSelection(
+        t('ifinderBrowser.selection.announceSelected', { count: current.count + added })
+      );
     }
-  }, [announce, t]);
+  }, [announceSelection, selectionChanged, t]);
+
+  const previewOpen = previewIndex !== null;
+  const previewOpenRef = useRef(previewOpen);
+  previewOpenRef.current = previewOpen;
 
   const onPreview = useCallback(index => setPreviewIndex(index), []);
   const closePreview = useCallback(() => {
-    const index = previewIndex;
+    clearTimeout(followTimerRef.current);
+    returnFocusRef.current = previewIndex;
     setPreviewIndex(null);
-    if (index !== null) listApiRef.current?.focusIndex(index);
   }, [previewIndex]);
 
-  const previewOpen = previewIndex !== null;
+  // Focus goes back to the row once the preview is gone (and the list is no
+  // longer inert under a full-screen preview).
+  useEffect(() => {
+    if (previewIndex !== null || returnFocusRef.current === null) return;
+    const index = returnFocusRef.current;
+    returnFocusRef.current = null;
+    listApiRef.current?.focusIndex(index);
+  }, [previewIndex]);
+
   const onActiveChange = useCallback(
     index => {
       if (!previewOpen) return;
       clearTimeout(followTimerRef.current);
-      followTimerRef.current = setTimeout(() => setPreviewIndex(index), PREVIEW_FOLLOW_MS);
+      followTimerRef.current = setTimeout(() => {
+        // The preview may have closed, or the list been replaced, meanwhile.
+        if (previewOpenRef.current) setPreviewIndex(index);
+      }, PREVIEW_FOLLOW_MS);
     },
     [previewOpen]
   );
@@ -300,6 +429,9 @@ export default function IFinderBrowser({
     setSeenGeneration(search.generation);
     setPreviewIndex(null);
   }
+  useEffect(() => {
+    clearTimeout(followTimerRef.current);
+  }, [search.generation]);
 
   const handleProfileChange = profileId => {
     const { removed, previousProfileId } = search.setProfile(profileId);
@@ -319,22 +451,52 @@ export default function IFinderBrowser({
     if (!switchNote) return;
     search.restoreProfile({ profileId: switchNote.previousProfileId, filters: switchNote.removed });
     setSwitchNote(null);
+    // "Switch back" goes with the note; focus to where the profile is chosen.
+    (scopeButtonRef.current ?? queryRef.current)?.focus();
   };
 
-  const handleClear = () => setCleared(selection.clear());
+  const cancelSlow = () => {
+    search.cancel();
+    queryRef.current?.focus();
+  };
+
+  const handleClear = () => {
+    setRestoreMessages([]);
+    // The count goes with the token: after Undo the hook's count is not new until the next render.
+    setCleared({ token: selection.clear(), count: selection.count });
+    announceSelection(t('ifinderBrowser.selection.cleared'));
+  };
   const handleUndoClear = () => {
-    if (cleared) selection.undoClear(cleared);
+    if (cleared && selection.undoClear(cleared.token)) {
+      announceSelection(t('ifinderBrowser.selection.announceUndone', { count: cleared.count }));
+    }
     setCleared(null);
   };
+  const handleRemove = documentId => {
+    const current = selectionRef.current;
+    if (!current.has(documentId)) return;
+    selectionChanged();
+    current.remove(documentId);
+    announceSelection(
+      t('ifinderBrowser.selection.announceDeselected', { count: current.count - 1 })
+    );
+  };
 
+  /** Restore the stored selection; resolves to the outcome for the footer's focus. */
   const handleRestore = async () => {
+    restoreControllerRef.current?.abort();
+    const controller = new AbortController();
+    restoreControllerRef.current = controller;
     setRestoring(true);
     const outcome = await selection.acceptRestore({
       listing,
       projectId: destination.projectId ?? null,
-      lang
+      lang,
+      signal: controller.signal
     });
+    if (!aliveRef.current) return outcome;
     setRestoring(false);
+    if (outcome.cancelled) return outcome;
     const messages = [];
     if (outcome.unavailable > 0) {
       messages.push(
@@ -346,9 +508,29 @@ export default function IFinderBrowser({
         t('ifinderBrowser.selection.restoreDropped', { count: outcome.droppedProfiles })
       );
     }
+    if (outcome.refusedForRoom > 0) {
+      messages.push(t('ifinderBrowser.selection.restoreNoRoom', { count: outcome.refusedForRoom }));
+    }
     if (outcome.error) messages.push(t('ifinderBrowser.selection.restoreFailed'));
     setRestoreMessages(messages);
-    if (messages.length > 0) announce(messages.join(' '));
+    const said =
+      outcome.restored > 0
+        ? [t('ifinderBrowser.selection.restored', { count: outcome.restored })]
+        : [];
+    if (said.length + messages.length > 0) announce([...said, ...messages].join(' '));
+    return outcome;
+  };
+
+  const handleDiscardRestore = () => {
+    setRestoreMessages([]);
+    selection.dismissRestore();
+  };
+
+  /** ↓ in the query field: into the list at row 1, when there is one. */
+  const enterList = () => {
+    if (hitsRef.current.length === 0) return false;
+    listApiRef.current?.focusIndex(0);
+    return true;
   };
 
   // ── which state to show ──
@@ -356,16 +538,20 @@ export default function IFinderBrowser({
     profiles.status === 'error' ? noticeKindOf(profiles.error) : listingNoticeKindOf(listing);
   const searchKind = noticeKindOf(search.error);
   const querySyntax = isQuerySyntaxError(search.error);
-  const facetsFolded = previewOpen;
   const chips = chipsOf(search.filters);
   const previewHit = previewIndex !== null ? search.hits[previewIndex] : null;
+  // Below lg the preview covers the browser; everything under it is inert.
+  const previewLayer = narrow && Boolean(previewHit);
+  // The rail beside the results: wide screens, while no preview takes its place.
+  const railShown = !narrow && !previewOpen;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
   const countText = useMemo(
     () => (search.ran ? countTextOf(t, { q: search.ran.q, total: search.total, profileName }) : ''),
     [search.ran, search.total, profileName, t]
   );
 
-  const facetPanel = (
+  // One facet panel, mounted once: in the rail, or behind "Filters (n)".
+  const facetPanel = hasSearched && (railShown || filtersOpen) && (
     <IFinderFacetPanel
       facets={config.config?.facets ?? []}
       blocks={search.facetBlocks}
@@ -374,181 +560,200 @@ export default function IFinderBrowser({
       onDatePreset={search.setDatePreset}
       onReset={search.clearFilters}
       source={config.config?.source ?? null}
+      configStatus={config.status}
       busy={search.status === 'loading'}
-      valuesContext={{ profileId: search.profileId, q: search.ran?.q ?? '', lang }}
+      valuesContext={{
+        profileId: search.profileId,
+        q: search.submittedQuery.trim(),
+        lang
+      }}
     />
   );
 
-  const filtersButton = (
+  const filtersButton = !railShown && (
     <button
       type="button"
       aria-expanded={filtersOpen}
+      aria-controls={filtersOpen ? filtersPanelId : undefined}
       onClick={() => setFiltersOpen(open => !open)}
-      className={`inline-flex items-center gap-1 rounded-md border border-gray-500 px-3 py-1.5 text-sm font-medium text-gray-900 hover:bg-gray-50 pointer-coarse:min-h-11 dark:border-gray-400 dark:text-gray-100 dark:hover:bg-gray-700 ${facetsFolded ? '' : 'lg:hidden'}`}
+      className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
     >
       <Icon name="funnel" size="sm" aria-hidden="true" />
       {t('ifinderBrowser.facets.open', { count: chips.length })}
     </button>
   );
 
+  const preview = previewHit && (
+    <IFinderPreviewPane
+      hit={previewHit}
+      profileId={search.hitsProfileId ?? search.profileId}
+      profileName={nameOf(search.hitsProfileId) ?? profileName}
+      selected={selection.has(previewHit.documentId)}
+      disabledReason={disabledReasonOf(previewHit)}
+      onToggleSelect={() => onToggle(previewIndex)}
+      onClose={closePreview}
+    />
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">
-      {listingKind ? (
-        <div className="p-4">
-          <IFinderStateNotice
-            kind={listingKind}
-            error={profiles.error}
-            selectionCount={selection.count}
-            onRetry={profiles.reload}
-            onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
-          />
-        </div>
-      ) : (
-        <>
-          <div className="border-b border-gray-200 p-3 dark:border-gray-700">
-            {listing && (
-              <IFinderQueryBar
-                listing={listing}
-                profileId={search.profileId}
-                onProfileChange={handleProfileChange}
-                query={search.query}
-                onQueryChange={search.setQuery}
-                onSubmit={search.submit}
-                queryError={querySyntax ? t('ifinderBrowser.states.querySyntax') : null}
-                selectionCount={selection.count}
-                inputRef={queryRef}
-              />
-            )}
+    // Below a usable height (400 % zoom) the browser scrolls as one page; the
+    // list keeps a floor of 12rem instead of shrinking to nothing.
+    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">
+      <div inert={previewLayer || undefined} className="flex min-h-0 flex-1 flex-col">
+        {listingKind ? (
+          <div className="p-4">
+            <IFinderStateNotice
+              kind={listingKind}
+              error={profiles.error}
+              selectionCount={selection.count}
+              onRetry={profiles.reload}
+              onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
+            />
           </div>
-          <div className="flex min-h-0 flex-1">
-            {hasSearched && !facetsFolded && (
-              <aside className="hidden min-h-0 w-62 shrink-0 overflow-y-auto border-r border-gray-200 p-3 lg:block dark:border-gray-700">
-                {facetPanel}
-              </aside>
-            )}
-            <div className="flex min-w-0 flex-1 flex-col">
-              {profileGone && (
-                <div className="px-3 pt-3">
-                  <IFinderStateNotice kind="profileGone" params={profileGone} />
-                </div>
-              )}
-              {search.ran && (
-                <IFinderResultsHeader
-                  headingId={headingId}
-                  countText={countText}
-                  sortOptions={config.config?.sortOptions ?? []}
-                  sort={search.sort}
-                  onSortChange={search.setSort}
-                  onSelectPage={onSelectPage}
-                  canSelectPage={search.hits.some(hit => !hit.inProject) && selection.remaining > 0}
-                  onKeepSearch={onKeepSearch}
-                  filtersButton={filtersButton}
+        ) : (
+          <>
+            <div className="border-b border-gray-200 p-3 dark:border-gray-700">
+              {listing && (
+                <IFinderQueryBar
+                  listing={listing}
+                  profileId={search.profileId}
+                  onProfileChange={handleProfileChange}
+                  query={search.query}
+                  onQueryChange={search.setQuery}
+                  onSubmit={search.submit}
+                  queryError={querySyntax ? t('ifinderBrowser.states.querySyntax') : null}
+                  selectionCount={selection.count}
+                  inputRef={queryRef}
+                  scopeButtonRef={scopeButtonRef}
+                  onArrowDown={enterList}
                 />
               )}
-              <IFinderFilterChips
-                chips={chips}
-                facetLabelOf={facetLabelOf}
-                onRemove={search.removeFilter}
-                onClearAll={search.clearFilters}
-                switchNote={switchNote}
-                onSwitchBack={switchBack}
-                onFocusQuery={() => queryRef.current?.focus()}
-              />
-              {filtersOpen && hasSearched && (
-                <div
-                  className={`border-y border-gray-200 p-3 dark:border-gray-700 ${facetsFolded ? '' : 'lg:hidden'}`}
-                >
-                  {facetPanel}
-                </div>
-              )}
-              {search.slow && (
-                <div className="mx-3 mb-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                  <span>{t('ifinderBrowser.states.slow')}</span>
-                  <button
-                    type="button"
-                    onClick={search.cancel}
-                    className="rounded px-2 py-1 font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
-                  >
-                    {t('ifinderBrowser.states.cancel')}
-                  </button>
-                </div>
-              )}
-              {scopeLost && searchKind === 'profileGone' && (
-                <div className="px-3 pb-3">
-                  <IFinderStateNotice kind="forbidden" error={search.error} />
-                </div>
-              )}
-              {searchKind && !querySyntax && searchKind !== 'profileGone' && (
-                <div className="px-3 pb-3">
-                  <IFinderStateNotice
-                    key={search.error?.code ?? search.error?.status ?? 'error'}
-                    kind={searchKind}
-                    error={search.error}
-                    selectionCount={selection.count}
-                    onRetry={search.retry}
-                    onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
-                  />
-                </div>
-              )}
-              {search.ran && search.status === 'ready' && search.total === 0 && (
-                <p className="px-3 py-6 text-center font-medium text-gray-900 dark:text-gray-100">
-                  {t('ifinderBrowser.states.noResults', {
-                    query: search.ran.q,
-                    profile: profileName ?? ''
-                  })}
-                </p>
-              )}
-              <IFinderResultList
-                hits={search.hits}
-                total={search.total}
-                hasMore={search.hasMore}
-                truncated={search.truncated}
-                status={search.status}
-                generation={search.generation}
-                labelledBy={headingId}
-                isSelected={isSelected}
-                disabledReasonOf={disabledReasonOf}
-                onToggle={onToggle}
-                onExtend={onExtend}
-                onSelectPage={onSelectPage}
-                onPreview={onPreview}
-                onLoadMore={search.loadMore}
-                onActiveChange={onActiveChange}
-                previewedIndex={previewIndex}
-                apiRef={listApiRef}
-              />
             </div>
-            {previewHit && (
-              <div className="flex w-full max-w-sm shrink-0 lg:w-96">
-                <IFinderPreviewPane
-                  hit={previewHit}
-                  profileId={search.ran?.profileId ?? search.profileId}
-                  profileName={profileName}
-                  selected={selection.has(previewHit.documentId)}
-                  disabledReason={disabledReasonOf(previewHit)}
-                  onToggleSelect={() => onToggle(previewIndex)}
-                  onClose={closePreview}
+            <div className="flex min-h-48 flex-1">
+              {railShown && facetPanel && (
+                <aside className="min-h-0 w-62 shrink-0 overflow-y-auto border-r border-gray-200 p-3 dark:border-gray-700">
+                  {facetPanel}
+                </aside>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col">
+                {profileGone && (
+                  <div className="px-3 pt-3">
+                    <IFinderStateNotice kind="profileGone" params={profileGone} />
+                  </div>
+                )}
+                {search.ran && (
+                  <IFinderResultsHeader
+                    headingId={headingId}
+                    countText={countText}
+                    sortOptions={config.config?.sortOptions ?? []}
+                    sort={search.sort}
+                    browsing={search.ran.q === ''}
+                    onSortChange={search.setSort}
+                    onSelectPage={onSelectPage}
+                    canSelectPage={
+                      search.hits.some(hit => !hit.inProject) && selection.remaining > 0
+                    }
+                    onKeepSearch={onKeepSearch}
+                    filtersButton={filtersButton}
+                  />
+                )}
+                {!railShown && filtersOpen && facetPanel && (
+                  <div
+                    id={filtersPanelId}
+                    className="border-y border-gray-200 p-3 dark:border-gray-700"
+                  >
+                    {facetPanel}
+                  </div>
+                )}
+                <IFinderFilterChips
+                  chips={chips}
+                  facetLabelOf={facetLabelOf}
+                  onRemove={search.removeFilter}
+                  onClearAll={search.clearFilters}
+                  switchNote={switchNote}
+                  onSwitchBack={switchBack}
+                  onFocusQuery={() => queryRef.current?.focus()}
+                />
+                {search.slow && (
+                  <div className="mx-3 mb-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <span>{t('ifinderBrowser.states.slow')}</span>
+                    <button
+                      type="button"
+                      onClick={cancelSlow}
+                      className={`px-2 py-1 ${LINK_BUTTON_CLASS}`}
+                    >
+                      {t('ifinderBrowser.states.cancel')}
+                    </button>
+                  </div>
+                )}
+                {scopeLost && searchKind === 'profileGone' && (
+                  <div className="px-3 pb-3">
+                    <IFinderStateNotice kind="forbidden" error={search.error} />
+                  </div>
+                )}
+                {searchKind && !querySyntax && searchKind !== 'profileGone' && (
+                  <div className="px-3 pb-3">
+                    <IFinderStateNotice
+                      key={search.error?.code ?? search.error?.status ?? 'error'}
+                      kind={searchKind}
+                      error={search.error}
+                      selectionCount={selection.count}
+                      onRetry={search.retry}
+                      onUploadInstead={onRequestTab ? () => onRequestTab('upload') : undefined}
+                    />
+                  </div>
+                )}
+                {search.ran && search.status === 'ready' && search.total === 0 && (
+                  <p className="px-3 py-6 text-center font-medium text-gray-900 dark:text-gray-100">
+                    {search.ran.q
+                      ? t('ifinderBrowser.states.noResults', {
+                          query: search.ran.q,
+                          profile: profileName ?? ''
+                        })
+                      : t('ifinderBrowser.states.noResultsBrowse', { profile: profileName ?? '' })}
+                  </p>
+                )}
+                <IFinderResultList
+                  hits={search.hits}
+                  total={search.total}
+                  hasMore={search.hasMore}
+                  truncated={search.truncated}
+                  status={search.status}
+                  generation={search.generation}
+                  labelledBy={headingId}
+                  isSelected={isSelected}
+                  disabledReasonOf={disabledReasonOf}
+                  onToggle={onToggle}
+                  onExtend={onExtend}
+                  onSelectPage={onSelectPage}
+                  onPreview={onPreview}
+                  onLoadMore={search.loadMore}
+                  onActiveChange={onActiveChange}
+                  previewedIndex={previewIndex}
+                  apiRef={listApiRef}
                 />
               </div>
-            )}
-          </div>
-        </>
-      )}
-      <IFinderSelectionBar
-        entries={selection.entries}
-        profileCount={selection.profiles.length}
-        onRemove={selection.remove}
-        onClear={handleClear}
-        cleared={cleared !== null}
-        onUndoClear={handleUndoClear}
-        restoreOffer={listing && !listingKind ? selection.restoreOffer : null}
-        onRestore={handleRestore}
-        onDiscardRestore={selection.dismissRestore}
-        restoring={restoring}
-        restoreMessages={restoreMessages}
-        usage={renderUsage?.(selection.count)}
-        onReview={onReview ? () => onReview(selection.entries) : undefined}
-      />
+              {preview && !previewLayer && <div className="flex w-96 shrink-0">{preview}</div>}
+            </div>
+          </>
+        )}
+        <IFinderSelectionBar
+          entries={selection.entries}
+          profileCount={selection.profiles.length}
+          onRemove={handleRemove}
+          onClear={handleClear}
+          cleared={cleared !== null}
+          onUndoClear={handleUndoClear}
+          restoreOffer={listing && !listingKind ? selection.restoreOffer : null}
+          onRestore={handleRestore}
+          onDiscardRestore={handleDiscardRestore}
+          restoring={restoring}
+          restoreMessages={restoreMessages}
+          usage={renderUsage?.(selection.count)}
+          onReview={onReview ? () => onReview(selection.entries) : undefined}
+        />
+      </div>
+      {previewLayer && <div className="absolute inset-0 z-30 flex">{preview}</div>}
     </div>
   );
 }

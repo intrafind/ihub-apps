@@ -36,6 +36,9 @@ export function scopeGroupsOf(listing, filter = '') {
  *   to the button. With documents selected, the popup says that switching
  *   keeps them.
  *
+ * The active option scrolls into view as ↑/↓ move it; a filter that matches
+ * nothing says "No profiles match".
+ *
  * Profile names are the server's and render as text.
  *
  * @param {Object} props
@@ -43,9 +46,17 @@ export function scopeGroupsOf(listing, filter = '') {
  * @param {string|null} props.value - The profile searched in.
  * @param {(profileId: string) => void} props.onChange
  * @param {number} props.selectionCount
+ * @param {import('react').RefObject<HTMLButtonElement>} [props.buttonRef] - The button that
+ *   opens the popup ("Switch back" returns focus to it).
  * @returns {JSX.Element|null}
  */
-export default function IFinderScopeSelect({ listing, value, onChange, selectionCount }) {
+export default function IFinderScopeSelect({
+  listing,
+  value,
+  onChange,
+  selectionCount,
+  buttonRef: givenButtonRef
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
@@ -82,31 +93,39 @@ export default function IFinderScopeSelect({ listing, value, onChange, selection
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
 
+  // Keep the active option in view while ↑/↓ move it through a long list.
+  useEffect(() => {
+    if (!open) return;
+    const node = document.getElementById(`${optionId}-${active}`);
+    node?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, active, optionId]);
+
   if (listing.items.length === 0) return null;
 
   const label = (
-    <span id={labelId} className="text-gray-600 dark:text-gray-400">
+    <span id={labelId} className="shrink-0 text-gray-600 dark:text-gray-300">
       {t('ifinderBrowser.scope.label')}
     </span>
   );
 
   if (listing.items.length === 1 || listing.fixed) {
     return (
-      <div className="flex min-w-0 shrink-0 items-center gap-1.5 px-3 py-2 text-sm">
+      <div className="flex min-w-0 shrink items-center gap-1.5 px-3 py-2 text-sm">
         {listing.fixed && (
           <Icon
             name="lock-closed"
             size="sm"
-            className="text-gray-500 dark:text-gray-400"
+            className="shrink-0 text-gray-500 dark:text-gray-400"
             aria-hidden="true"
           />
         )}
         {label}
-        <span className="truncate font-medium text-gray-900 dark:text-gray-100">
+        <span className="min-w-0 truncate font-medium text-gray-900 dark:text-gray-100">
           {current?.name ?? listing.items[0].name}
         </span>
         {listing.fixed && (
-          <span className="text-xs text-gray-600 dark:text-gray-400">
+          // Below md the row has no room for the note; a screen reader still reads it.
+          <span className="sr-only shrink-0 text-xs text-gray-600 md:not-sr-only dark:text-gray-400">
             {t('ifinderBrowser.scope.fixed')}
           </span>
         )}
@@ -161,7 +180,10 @@ export default function IFinderScopeSelect({ listing, value, onChange, selection
   return (
     <div className="relative shrink-0">
       <button
-        ref={buttonRef}
+        ref={node => {
+          buttonRef.current = node;
+          if (givenButtonRef) givenButtonRef.current = node;
+        }}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -204,7 +226,7 @@ export default function IFinderScopeSelect({ listing, value, onChange, selection
               setActive(0);
             }}
             onKeyDown={onInputKeyDown}
-            className="mb-2 w-full rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
+            className="mb-2 w-full rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
           />
           <ul
             id={listId}
@@ -241,6 +263,11 @@ export default function IFinderScopeSelect({ listing, value, onChange, selection
               </li>
             )}
           </ul>
+          {options.length === 0 && (
+            <p className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300">
+              {t('ifinderBrowser.scope.noMatch')}
+            </p>
+          )}
           {selectionCount > 0 && (
             <p className="mt-2 border-t border-gray-200 px-3 pt-2 text-xs text-gray-600 dark:border-gray-600 dark:text-gray-400">
               {t('ifinderBrowser.scope.keepsSelection', { count: selectionCount })}

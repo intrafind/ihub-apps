@@ -42,16 +42,12 @@ export function SegmentText({ segments }) {
  *
  * @param {Object} props
  * @param {import('../contract').IFinderSnippetSegment[][]} props.snippets
- * @param {string} [props.id]
  * @returns {JSX.Element|null}
  */
-export default function SnippetText({ snippets, id }) {
+export default function SnippetText({ snippets }) {
   if (!Array.isArray(snippets) || snippets.length === 0) return null;
   return (
-    <p
-      id={id}
-      className="line-clamp-2 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300"
-    >
+    <p className="line-clamp-2 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
       {snippets.map((segments, index) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key
         <Fragment key={index}>

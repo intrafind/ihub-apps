@@ -190,10 +190,31 @@ export function readSelection(storage, userId, destinationKey, now = Date.now())
 }
 
 /**
+ * The size of a string in UTF-8 bytes, without `TextEncoder` (missing in some
+ * embedded browsers and in jsdom).
+ *
+ * @param {string} text
+ * @returns {number}
+ */
+export function utf8ByteLength(text) {
+  let bytes = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code < 0x10000) bytes += 3;
+    else bytes += 4;
+  }
+  return bytes;
+}
+
+/**
  * Store a selection: at most {@link SELECTION_CAP} entries, each reduced to
  * `{ documentId, profile }` whatever the caller passes (titles never reach
- * storage). An empty selection removes the key. A value above 64 KB, a full
- * or a blocked storage is not written.
+ * storage). An empty selection removes the key. A value above 64 KB (UTF-8
+ * bytes), a full or a blocked storage is not written, and an older stored
+ * selection under the key is removed: a later restore must never offer a
+ * selection the user has since changed.
  *
  * @param {Storage|null} storage
  * @param {string} userId
@@ -214,11 +235,15 @@ export function writeSelection(storage, userId, destinationKey, entries, now = D
     return true;
   }
   const serialized = JSON.stringify({ v: 1, userId, savedAt: now, entries: stored });
-  if (serialized.length > SELECTION_MAX_BYTES) return false;
+  if (utf8ByteLength(serialized) > SELECTION_MAX_BYTES) {
+    removeSelection(storage, userId, destinationKey);
+    return false;
+  }
   try {
     storage.setItem(selectionKey(userId, destinationKey), serialized);
     return true;
   } catch {
+    removeSelection(storage, userId, destinationKey);
     return false;
   }
 }

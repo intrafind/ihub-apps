@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import IFinderSelectionPopover from './IFinderSelectionPopover';
+import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
-const LINK =
-  'rounded px-2 py-1 text-sm font-medium text-indigo-700 hover:underline disabled:opacity-60 pointer-coarse:min-h-11 dark:text-indigo-300';
+const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
 
 /**
  * The footer of the browser (frontend.md 1.2; mockup s2 ⑥): what is selected
@@ -19,6 +19,12 @@ const LINK =
  * The restore offer names a count only, never a title; nothing is selected
  * until "Restore" (plan decision 10).
  *
+ * Focus never falls to the page when the pressed control goes away
+ * (frontend.md 1.9): Clear → Undo; Undo, Discard and a finished Restore → the
+ * selection count; removing the last entry in View closes it → the count.
+ * View closes itself when the selection becomes empty, and does not open
+ * again on its own.
+ *
  * @param {Object} props
  * @param {import('../hooks/useSelection').SelectionEntry[]} props.entries
  * @param {number} props.profileCount
@@ -27,7 +33,7 @@ const LINK =
  * @param {boolean} props.cleared - Just cleared: shows "Selection cleared." and Undo.
  * @param {() => void} props.onUndoClear
  * @param {{count: number}|null} props.restoreOffer
- * @param {() => void} props.onRestore
+ * @param {() => Promise<import('../hooks/useSelection').RestoreOutcome|undefined>} props.onRestore
  * @param {() => void} props.onDiscardRestore
  * @param {boolean} props.restoring
  * @param {string[]} props.restoreMessages - What a restore left out, as text.
@@ -53,11 +59,44 @@ export default function IFinderSelectionBar({
   const { t } = useTranslation();
   const [viewOpen, setViewOpen] = useState(false);
   const viewRef = useRef(null);
+  const countRef = useRef(null);
+  const undoRef = useRef(null);
+  /** `'count'` or `'undo'`: focused after the next render, once it exists. */
+  const focusTargetRef = useRef(null);
+  const [focusRequest, setFocusRequest] = useState(0);
   const count = entries.length;
+
+  // An emptied selection closes View; it must not open again (and take focus)
+  // when something is selected later.
+  if (viewOpen && count === 0) setViewOpen(false);
+
+  const requestFocus = target => {
+    focusTargetRef.current = target;
+    setFocusRequest(value => value + 1);
+  };
+
+  // After the render that a request caused (the pressed control is gone by then).
+  useLayoutEffect(() => {
+    const target = focusTargetRef.current;
+    if (!target) return;
+    focusTargetRef.current = null;
+    (target === 'undo' ? undoRef : countRef).current?.focus();
+  }, [focusRequest]);
 
   const closeView = () => {
     setViewOpen(false);
     viewRef.current?.focus();
+  };
+
+  const clear = () => {
+    onClear();
+    setViewOpen(false);
+    requestFocus('undo');
+  };
+
+  const restore = async () => {
+    const outcome = await onRestore();
+    if (outcome && !outcome.error && !outcome.cancelled) requestFocus('count');
   };
 
   return (
@@ -70,13 +109,21 @@ export default function IFinderSelectionBar({
           </span>
           <button
             type="button"
-            onClick={onRestore}
+            onClick={restore}
             disabled={restoring}
-            className="rounded-md bg-indigo-600 px-3 py-1 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 pointer-coarse:min-h-11 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            className={`px-3 py-1 ${PRIMARY_BUTTON_CLASS}`}
           >
             {t('ifinderBrowser.selection.restoreAction')}
           </button>
-          <button type="button" onClick={onDiscardRestore} disabled={restoring} className={LINK}>
+          <button
+            type="button"
+            onClick={() => {
+              onDiscardRestore();
+              requestFocus('count');
+            }}
+            disabled={restoring}
+            className={LINK}
+          >
             {t('ifinderBrowser.selection.restoreDiscard')}
           </button>
         </div>
@@ -93,16 +140,32 @@ export default function IFinderSelectionBar({
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {cleared && count === 0 ? (
             <>
-              <span className="text-sm text-gray-700 dark:text-gray-300">
+              <span
+                ref={countRef}
+                tabIndex={-1}
+                className="text-sm text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300"
+              >
                 {t('ifinderBrowser.selection.cleared')}
               </span>
-              <button type="button" onClick={onUndoClear} className={LINK}>
+              <button
+                ref={undoRef}
+                type="button"
+                onClick={() => {
+                  onUndoClear();
+                  requestFocus('count');
+                }}
+                className={LINK}
+              >
                 {t('ifinderBrowser.selection.undo')}
               </button>
             </>
           ) : (
             <>
-              <span className="text-sm text-gray-900 tabular-nums dark:text-gray-100">
+              <span
+                ref={countRef}
+                tabIndex={-1}
+                className="text-sm text-gray-900 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+              >
                 <span className="font-semibold">
                   {t('ifinderBrowser.selection.count', { count })}
                 </span>
@@ -117,13 +180,14 @@ export default function IFinderSelectionBar({
                 ref={viewRef}
                 type="button"
                 aria-expanded={viewOpen}
+                aria-haspopup="dialog"
                 onClick={() => setViewOpen(open => !open)}
                 disabled={count === 0}
                 className={LINK}
               >
                 {t('ifinderBrowser.selection.view')}
               </button>
-              <button type="button" onClick={onClear} disabled={count === 0} className={LINK}>
+              <button type="button" onClick={clear} disabled={count === 0} className={LINK}>
                 {t('ifinderBrowser.selection.clear')}
               </button>
             </>
@@ -133,7 +197,7 @@ export default function IFinderSelectionBar({
               type="button"
               onClick={onReview}
               disabled={count === 0}
-              className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 pointer-coarse:min-h-11 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              className={`inline-flex items-center gap-1 px-4 py-2 ${PRIMARY_BUTTON_CLASS}`}
             >
               {t('ifinderBrowser.selection.review', { count })}
               <Icon name="arrow-right" size="sm" aria-hidden="true" />
@@ -145,11 +209,11 @@ export default function IFinderSelectionBar({
         <IFinderSelectionPopover
           entries={entries}
           profileCount={profileCount}
-          onRemove={onRemove}
-          onClear={() => {
-            onClear();
-            closeView();
+          onRemove={documentId => {
+            if (count === 1) requestFocus('count');
+            onRemove(documentId);
           }}
+          onClear={clear}
           onClose={closeView}
         />
       )}

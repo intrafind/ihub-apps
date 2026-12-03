@@ -13,6 +13,8 @@
  * @module features/ifinder-browser/errorStates
  */
 
+import { isPlainToken } from './contract';
+
 /**
  * The notices, by kind. `titleKey` / `bodyKey` are i18n keys under
  * `ifinderBrowser.*` (picked here, not passed to `t()` literally, so
@@ -93,10 +95,17 @@ export const NOTICES = Object.freeze({
   }
 });
 
-/** Codes whose notice does not depend on anything but the code (plan 4.4). */
+/**
+ * Codes whose notice does not depend on anything but the code (plan 4.4).
+ *
+ * `FORBIDDEN` is iFinder's own 401 passed on: iHub's sign-in to iFinder for
+ * this user was refused, so the user can connect again and retry
+ * (`integrationAuth`). `INTEGRATION_NOT_GRANTED` is iHub saying the user may
+ * not use iFinder at all (`forbidden`, nothing to retry).
+ */
 const KIND_BY_CODE = Object.freeze({
   INTEGRATION_NOT_GRANTED: 'forbidden',
-  FORBIDDEN: 'forbidden',
+  FORBIDDEN: 'integrationAuth',
   INTEGRATION_NOT_CONFIGURED: 'notSetUp',
   INTEGRATION_NOT_FOUND: 'notSetUp',
   INTEGRATION_SCOPE_NOT_ALLOWED: 'profileGone',
@@ -150,7 +159,10 @@ export function noticeKindOf(error) {
   if (error.code === 'VALIDATION_FAILED') {
     return isQuerySyntaxError(error) ? 'querySyntax' : 'invalidRequest';
   }
-  if (error.code && KIND_BY_CODE[error.code]) return KIND_BY_CODE[error.code];
+  // Own members only: a code such as `toString` or `__proto__` names no notice.
+  if (typeof error.code === 'string' && Object.hasOwn(KIND_BY_CODE, error.code)) {
+    return KIND_BY_CODE[error.code];
+  }
   if (error.timeout || error.status === 504) return 'timeout';
   if (error.status === 429) return 'rateLimited';
   if (error.status === 401) return 'signedOut';
@@ -168,7 +180,7 @@ export function noticeKindOf(error) {
  */
 export function listingNoticeKindOf(listing) {
   if (!listing) return null;
-  if (listing.hint && KIND_BY_HINT[listing.hint]) {
+  if (typeof listing.hint === 'string' && Object.hasOwn(KIND_BY_HINT, listing.hint)) {
     // A configured default to search in is still usable when iFinder was only unreachable.
     if (listing.hint === 'unavailable' && listing.items.length > 0) return null;
     return KIND_BY_HINT[listing.hint];
@@ -177,9 +189,40 @@ export function listingNoticeKindOf(listing) {
 }
 
 /**
+ * A notice kind the browser knows, or `'unavailable'` for anything else, so
+ * a notice always renders (an own member of {@link NOTICES} only).
+ *
+ * @param {unknown} kind
+ * @returns {keyof NOTICES}
+ */
+export function knownNoticeKind(kind) {
+  return typeof kind === 'string' && Object.hasOwn(NOTICES, kind) ? kind : 'unavailable';
+}
+
+/**
+ * The title of a notice as text, for the notice itself and for the
+ * announcement of it. A rate limit with no wait left says "Try again now"
+ * instead of "in 0 s".
+ *
+ * @param {string} kind
+ * @param {Object} values - Interpolation values: `seconds`, `count`, `profile`, `fallback`.
+ * @param {(key: string, options?: Object) => string} t
+ * @returns {string}
+ */
+export function noticeTitleOf(kind, values, t) {
+  const known = knownNoticeKind(kind);
+  if (known === 'rateLimited' && !(values?.seconds > 0)) {
+    return t('ifinderBrowser.states.rateLimitedNow');
+  }
+  return t(NOTICES[known].titleKey, values);
+}
+
+/**
  * The support line of a server error: "Error code UPSTREAM_ERROR", the time
  * and the request id when the server sent one, joined with " · " (mockup 7a).
- * Never the detail or the message.
+ * Never the detail or the message. A code that is not a plain token
+ * (`isPlainToken`, the rule of the request id) is not shown; the HTTP status
+ * stands in for it.
  *
  * @param {import('./contract').IFinderBrowserError} error
  * @param {Date} at - When the error was seen.
@@ -189,7 +232,8 @@ export function listingNoticeKindOf(listing) {
  */
 export function supportLineOf(error, at, locale, t) {
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at);
-  const code = error?.code || (error?.status ? `HTTP ${error.status}` : null);
+  const status = Number.isInteger(error?.status) ? `HTTP ${error.status}` : null;
+  const code = isPlainToken(error?.code) ? error.code : status;
   return [code && t('ifinderBrowser.states.code', { code }), time, error?.requestId]
     .filter(Boolean)
     .join(' · ');

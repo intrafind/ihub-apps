@@ -217,17 +217,19 @@ describe('a hit that is in the project, and the room', () => {
     fireEvent.click(options()[3]);
     expect(options()[3].getAttribute('aria-selected')).toBe('false');
     expect(screen.getByText('2 selected')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(400));
     expect(spoken().at(-1)).toBe('The project takes no more documents');
     expect(within(options()[3]).getByText('The project takes no more documents')).toBeTruthy();
   });
 
-  test('Given room 5, when "Select page" is pressed, then 5 are selected and "Selected 5 of 19; the project is full." is announced', async () => {
+  test('Given room 5, when "Select all shown" is pressed, then 5 are selected and "Selected 5 of 19; the project is full." is announced', async () => {
     await renderBrowser({
       destination: { ...PROJECT, room: { used: 45, limit: 50, remaining: 5 } }
     });
     await search('rahmenvertrag');
-    fireEvent.click(screen.getByRole('button', { name: 'Select page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select all shown' }));
     expect(screen.getByText('5 selected')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(400));
     expect(spoken().at(-1)).toBe('Selected 5 of 19; the project is full.');
   });
 
@@ -237,6 +239,7 @@ describe('a hit that is in the project, and the room', () => {
     await search('rahmenvertrag');
     fireEvent.click(options()[1]);
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    act(() => jest.advanceTimersByTime(400));
     expect(spoken().at(-1)).toBe('Selected. 1 document selected.');
   });
 });
@@ -339,7 +342,7 @@ describe('restoring a stored selection', () => {
     expect(request.projectId).toBe('prj_1');
     expect(screen.getByText('2 selected')).toBeTruthy();
     expect(screen.getByText('1 document is no longer available.')).toBeTruthy();
-    expect(spoken()).toContain('1 document is no longer available.');
+    expect(spoken()).toContain('2 documents restored. 1 document is no longer available.');
     expect(document.body.innerHTML).not.toContain('revoked-0000');
     expect(screen.queryByText('Restore your 3 selected documents?')).toBeNull();
   });
@@ -427,7 +430,10 @@ describe('preview', () => {
       id: `ifinder:${PAGE1.items[1].documentId}`,
       provider: 'ifinder',
       kind: 'document',
-      ref: { id: PAGE1.items[1].documentId, scope: 'contracts' }
+      ref: { id: PAGE1.items[1].documentId, scope: 'contracts' },
+      // A download is named after the file, never after the document id.
+      fileName: PAGE1.items[1].fileName,
+      title: PAGE1.items[1].title
     });
     // A click inside the portalled preview does not reach the row behind it.
     fireEvent.click(modal);

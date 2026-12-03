@@ -117,7 +117,11 @@ function tableKeys() {
   return keys.filter(key => !LATER.some(pattern => pattern.test(key)));
 }
 
-const placeholdersOf = text => [...text.matchAll(/\{\{(\w+)\}\}/g)].map(match => match[1]).sort();
+/** The `{{name}}` placeholders of a text; a format (`{{count, number}}`) counts with its name. */
+const placeholdersOf = text =>
+  [...text.matchAll(/\{\{(\w+)(?:,\s*(\w+))?\}\}/g)]
+    .map(match => (match[2] ? `${match[1]}, ${match[2]}` : match[1]))
+    .sort();
 
 describe('iFinder browser texts', () => {
   const literal = literalKeys();

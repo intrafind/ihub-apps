@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import FileTypeTile from './FileTypeTile';
+import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { displayTitleOf } from '../format';
 
 /**
@@ -13,6 +14,10 @@ import { displayTitleOf } from '../format';
  * each with a remove button, and "Clear". A non-modal dialog: its heading
  * takes focus when it opens, Escape closes it through the overlay stack, and
  * the caller puts focus back on the "View" button (`onClose`).
+ *
+ * Removing an entry moves focus to the remove button that takes its place
+ * (the next entry's, else the previous one's), else to the heading; the caller
+ * closes the panel when the last entry goes.
  *
  * Titles here come from memory, from the search the user ticked them in; an
  * entry without a title shows "Untitled document", never its id.
@@ -35,11 +40,25 @@ export default function IFinderSelectionPopover({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef(null);
+  const listRef = useRef(null);
+  /** The position of a removed entry: focus goes to the remove button now there. */
+  const removedAtRef = useRef(null);
   useOverlayStack(true, onClose);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+
+  // After the render without the removed entry. Runs after every render on
+  // purpose; it acts only on a removal.
+  useLayoutEffect(() => {
+    const at = removedAtRef.current;
+    if (at === null) return;
+    removedAtRef.current = null;
+    const buttons = listRef.current?.querySelectorAll('button[data-remove]') ?? [];
+    const next = buttons[Math.min(at, buttons.length - 1)];
+    (next ?? headingRef.current)?.focus();
+  });
 
   return (
     <div
@@ -62,11 +81,7 @@ export default function IFinderSelectionPopover({
           </span>
         </h3>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onClear}
-            className="rounded px-2 py-1 text-sm font-medium text-indigo-700 hover:underline pointer-coarse:min-h-11 dark:text-indigo-300"
-          >
+          <button type="button" onClick={onClear} className={`px-2 py-1 ${LINK_BUTTON_CLASS}`}>
             {t('ifinderBrowser.selection.clear')}
           </button>
           <button
@@ -79,8 +94,8 @@ export default function IFinderSelectionPopover({
           </button>
         </div>
       </div>
-      <ul className="max-h-72 overflow-y-auto py-1">
-        {entries.map(entry => {
+      <ul ref={listRef} className="max-h-72 overflow-y-auto py-1">
+        {entries.map((entry, index) => {
           const title = displayTitleOf(entry, t);
           return (
             <li key={entry.documentId} className="flex items-center gap-2 px-3 py-1.5">
@@ -90,7 +105,11 @@ export default function IFinderSelectionPopover({
               </span>
               <button
                 type="button"
-                onClick={() => onRemove(entry.documentId)}
+                data-remove
+                onClick={() => {
+                  removedAtRef.current = index;
+                  onRemove(entry.documentId);
+                }}
                 aria-label={t('ifinderBrowser.selection.removeEntry', { title })}
                 className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
               >

@@ -15,9 +15,8 @@
  * - storage that refuses listing, a quota error followed by room again, and the
  *   last tick before unmount;
  * - a failed restore keeps the offer and changes nothing.
- *
- * Known gaps of the code under test (a restore outliving its user, a duplicate
- * in the restore answer) are in `ifinder-browser-defects.test.jsx` (D5, D6).
+ * - a restore that outlives its user or destination, and a restore answer
+ *   that names a document twice.
  */
 import { act, renderHook } from '@testing-library/react';
 
@@ -311,7 +310,14 @@ describe('restore that fails or is limited', () => {
     await act(async () => {
       outcome = await result.current.acceptRestore({ listing: LISTING });
     });
-    expect(outcome).toEqual({ restored: 0, unavailable: 0, droppedProfiles: 0, error: null });
+    expect(outcome).toEqual({
+      restored: 0,
+      unavailable: 0,
+      droppedProfiles: 0,
+      refusedForRoom: 0,
+      error: null,
+      cancelled: false
+    });
     expect(api.searchIFinderDocuments).not.toHaveBeenCalled();
   });
 
@@ -498,5 +504,206 @@ describe('storage that misbehaves', () => {
     act(() => jest.advanceTimersByTime(600));
     expect(result.current.count).toBe(1);
     await flush();
+  });
+});
+
+const RAW_PAGE1 = loadFixture('search-page1');
+
+describe('a restore that outlives its user or destination', () => {
+  test("Given user A's restore is still running, when user B takes over the tab, then B's selection stays empty and B's key never holds A's documents", async () => {
+    writeSelection(sessionStorage, 'user-a', DESTINATION, [
+      { documentId: RAW_PAGE1.items[1].documentId, profile: 'contracts' },
+      { documentId: RAW_PAGE1.items[2].documentId, profile: 'contracts' }
+    ]);
+    const answer = api.__control.deferNext('searchIFinderDocuments');
+    const { result, rerender } = renderHook(props => useSelection(props), {
+      initialProps: { userId: 'user-a', destinationKey: DESTINATION }
+    });
+    let restoring;
+    act(() => {
+      restoring = result.current.acceptRestore({ listing: LISTING });
+    });
+
+    rerender({ userId: 'user-b', destinationKey: DESTINATION });
+    await act(async () => {
+      answer.resolve({
+        ...RAW_PAGE1,
+        items: RAW_PAGE1.items.slice(1, 3),
+        nextCursor: null,
+        total: 2
+      });
+      await restoring;
+    });
+    act(() => jest.advanceTimersByTime(600));
+
+    expect(sessionStorage.getItem(selectionKey('user-b', DESTINATION))).toBeNull();
+    expect(result.current.entries).toEqual([]);
+  });
+
+  test("Given project X's restore is still running, when the browser moves to project Y, then Y's selection stays empty", async () => {
+    writeSelection(sessionStorage, 'user-a', 'project:x', [
+      { documentId: RAW_PAGE1.items[1].documentId, profile: 'contracts' }
+    ]);
+    const answer = api.__control.deferNext('searchIFinderDocuments');
+    const { result, rerender } = renderHook(props => useSelection(props), {
+      initialProps: { userId: 'user-a', destinationKey: 'project:x' }
+    });
+    let restoring;
+    act(() => {
+      restoring = result.current.acceptRestore({ listing: LISTING });
+    });
+
+    rerender({ userId: 'user-a', destinationKey: 'project:y' });
+    await act(async () => {
+      answer.resolve({
+        ...RAW_PAGE1,
+        items: RAW_PAGE1.items.slice(1, 2),
+        nextCursor: null,
+        total: 1
+      });
+      await restoring;
+    });
+
+    expect(result.current.entries).toEqual([]);
+  });
+});
+
+describe('a restore answer with a duplicate', () => {
+  test('Given 2 stored documents, when E3 returns the first twice and not the second, then 1 is restored and 1 is counted as no longer available', async () => {
+    const [first, second] = [RAW_PAGE1.items[1], RAW_PAGE1.items[2]];
+    writeSelection(sessionStorage, 'user-a', DESTINATION, [
+      { documentId: first.documentId, profile: 'contracts' },
+      { documentId: second.documentId, profile: 'contracts' }
+    ]);
+    api.__control.resolveNext('searchIFinderDocuments', {
+      ...RAW_PAGE1,
+      items: [first, first],
+      nextCursor: null,
+      total: 2
+    });
+    const { result } = renderHook(props => useSelection(props), {
+      initialProps: { userId: 'user-a', destinationKey: DESTINATION }
+    });
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.acceptRestore({ listing: LISTING });
+    });
+    expect(outcome).toMatchObject({ restored: 1, unavailable: 1 });
+  });
+});
+
+describe('the size limit counts UTF-8 bytes (review S11)', () => {
+  /** 200 ids of 150 "€": about 39 000 UTF-16 units, but about 99 000 UTF-8 bytes. */
+  const WIDE = Array.from({ length: 200 }, (_, index) => ({
+    documentId: `${String(index).padStart(3, '0')}${'€'.repeat(150)}`,
+    profile: 'contracts'
+  }));
+
+  test('Given a selection under 64 KB in UTF-16 units but over it in UTF-8 bytes, when it is written, then it is not stored', () => {
+    expect(writeSelection(sessionStorage, 'user-a', DESTINATION, WIDE, NOW)).toBe(false);
+    expect(sessionStorage.getItem(KEY_A)).toBeNull();
+  });
+
+  test('Given an older stored selection, when a selection too large to store is written, then the older one is removed too', () => {
+    writeSelection(sessionStorage, 'user-a', DESTINATION, WIDE.slice(0, 2), NOW);
+    expect(sessionStorage.getItem(KEY_A)).not.toBeNull();
+
+    expect(writeSelection(sessionStorage, 'user-a', DESTINATION, WIDE, NOW)).toBe(false);
+    expect(sessionStorage.getItem(KEY_A)).toBeNull();
+  });
+
+  test('Given an older stored selection, when the storage is full for the new one, then the older one is removed', () => {
+    writeSelection(sessionStorage, 'user-a', DESTINATION, WIDE.slice(0, 1), NOW);
+    const storage = {
+      getItem: key => sessionStorage.getItem(key),
+      removeItem: key => sessionStorage.removeItem(key),
+      setItem: () => {
+        const error = new Error('quota');
+        error.name = 'QuotaExceededError';
+        throw error;
+      }
+    };
+    expect(writeSelection(storage, 'user-a', DESTINATION, WIDE.slice(0, 2), NOW)).toBe(false);
+    expect(sessionStorage.getItem(KEY_A)).toBeNull();
+  });
+});
+
+describe('a selection without a user is kept in memory only (security I2)', () => {
+  test.each([[undefined], [null], ['']])(
+    'Given userId %p, when hits are ticked, then nothing is written to sessionStorage and nothing is offered',
+    userId => {
+      sessionStorage.setItem(
+        selectionKey(String(userId ?? ''), DESTINATION),
+        JSON.stringify(storedValue({ userId: String(userId ?? '') }))
+      );
+      const before = Object.keys(sessionStorage).sort();
+      const { result, unmount } = renderSelection({ userId });
+      expect(result.current.restoreOffer).toBeNull();
+      act(() => {
+        result.current.toggle(HITS[1], 'contracts');
+      });
+      act(() => {
+        result.current.toggle(HITS[2], 'contracts');
+      });
+      act(() => jest.advanceTimersByTime(2000));
+      unmount();
+
+      expect(result.current.count).toBe(2);
+      expect(Object.keys(sessionStorage).sort()).toEqual(before);
+    }
+  );
+});
+
+describe('a pending write and a user change (review S5)', () => {
+  test("Given user A's tick waiting for the throttle and a stored selection of user B, when B takes over (B's offer open), then A's key does not come back", () => {
+    const { result, rerender } = renderSelection();
+    act(() => {
+      result.current.toggle(HITS[1], 'contracts');
+    });
+    act(() => {
+      result.current.toggle(HITS[2], 'contracts');
+    });
+    writeSelection(sessionStorage, 'user-b', DESTINATION, [
+      { documentId: HITS[5].documentId, profile: 'contracts' }
+    ]);
+
+    rerender({ userId: 'user-b', destinationKey: DESTINATION, room: null });
+    expect(result.current.restoreOffer).toEqual({ count: 1 });
+    act(() => jest.advanceTimersByTime(2000));
+
+    expect(sessionStorage.getItem(KEY_A)).toBeNull();
+    expect(Object.keys(sessionStorage)).toEqual([selectionKey('user-b', DESTINATION)]);
+  });
+
+  test("Given user A's tick waiting for the throttle, when user B takes over and the browser closes at once, then A's key does not come back", () => {
+    const { result, rerender, unmount } = renderSelection();
+    act(() => {
+      result.current.toggle(HITS[1], 'contracts');
+    });
+    act(() => {
+      result.current.toggle(HITS[2], 'contracts');
+    });
+    rerender({ userId: 'user-b', destinationKey: DESTINATION, room: null });
+    unmount();
+
+    expect(sessionStorage.getItem(KEY_A)).toBeNull();
+    expect(sessionStorage.getItem(selectionKey('user-b', DESTINATION))).toBeNull();
+  });
+});
+
+describe('a restore beyond the room says so (review S10)', () => {
+  test('Given room for 1 and 3 stored documents that all come back, then the outcome counts 2 refused for room', async () => {
+    writeSelection(
+      sessionStorage,
+      'user-a',
+      DESTINATION,
+      HITS.slice(1, 4).map(hit => ({ documentId: hit.documentId, profile: 'contracts' }))
+    );
+    const { result } = renderSelection({ room: { remaining: 1 } });
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.acceptRestore({ listing: LISTING });
+    });
+    expect(outcome).toMatchObject({ restored: 1, refusedForRoom: 2, unavailable: 0 });
   });
 });

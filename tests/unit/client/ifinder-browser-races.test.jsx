@@ -12,10 +12,11 @@
  * can settle a request after it was aborted, and only the sequence guard then
  * keeps the answer off the screen.
  *
- * Known gaps of the code under test are not here but in
- * `ifinder-browser-defects.test.jsx` (D1–D4).
+ * "Load more" is refused while a filter change waits for its debounce, while
+ * a new first page loads and while a page is already loading, and an answer
+ * that arrives after the hook unmounted is not announced.
  */
-import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -314,5 +315,130 @@ describe('the browser unmounts mid-request', () => {
     expect(request.signal.aborted).toBe(false);
     view.unmount();
     expect(request.signal.aborted).toBe(true);
+  });
+});
+
+const PAGE2 = loadFixture('search-page2');
+const PROJECT = {
+  key: 'project:prj_1',
+  projectId: 'prj_1',
+  room: { used: 10, limit: 200, remaining: 190 }
+};
+const resultOptions = () =>
+  screen.getAllByRole('option').filter(option => option.closest('[aria-multiselectable]'));
+const resultList = () =>
+  screen.getAllByRole('listbox').find(list => list.getAttribute('aria-multiselectable'));
+
+async function renderBrowser() {
+  const view = render(<IFinderBrowser destination={PROJECT} userId="user-a" />);
+  await flush();
+  return view;
+}
+
+async function searchInBrowser(query) {
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents in iFinder' }), {
+    target: { value: query }
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await flush();
+}
+
+describe('"Load more" while a filter change waits for its debounce', () => {
+  test('Given 20 of 143 and a filter ticked less than 300 ms ago, when loadMore runs, then the filtered first page is still searched and no page of the unfiltered list is appended', async () => {
+    const { result } = renderHook(() =>
+      useIFinderSearch({ initialProfileId: 'contracts', projectId: 'prj_1', lang: 'en' })
+    );
+    act(() => result.current.setQuery('rahmenvertrag'));
+    act(() => result.current.submit());
+    await flush();
+    expect(result.current.hits).toHaveLength(20);
+
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => jest.advanceTimersByTime(100));
+    act(() => {
+      result.current.loadMore();
+    });
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+
+    const last = searchCalls().at(-1);
+    expect(last.filters).toEqual([{ facet: 'application.keyword', values: ['PDF'] }]);
+    expect(last.cursor).toBeUndefined();
+    expect(result.current.filters).toHaveLength(1);
+    expect(result.current.hits).toHaveLength(20);
+  });
+
+  test('Given the browser with 20 of 143 and focus on row 20, when a facet is ticked and PageDown is pressed within 300 ms, then the filtered search runs and the list is not extended with unfiltered hits', async () => {
+    await renderBrowser();
+    await searchInBrowser('rahmenvertrag');
+    act(() => resultOptions()[19].focus());
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'PDF, 64 documents' })[0]);
+    act(() => jest.advanceTimersByTime(100));
+    fireEvent.keyDown(resultList(), { key: 'PageDown' });
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+
+    expect(searchCalls().some(call => call.filters.length === 1 && !call.cursor)).toBe(true);
+    expect(searchCalls().some(call => call.cursor && call.filters.length === 0)).toBe(false);
+    expect(resultOptions()).toHaveLength(20);
+  });
+});
+
+describe('"Load more" while a new first page loads', () => {
+  test('Given 20 of 143 and a new query submitted, when loadMore runs before it answers, then the new first page is not aborted and no request mixes the new query with the old cursor', async () => {
+    const { result } = renderHook(() =>
+      useIFinderSearch({ initialProfileId: 'contracts', projectId: 'prj_1', lang: 'en' })
+    );
+    act(() => result.current.setQuery('rahmenvertrag'));
+    act(() => result.current.submit());
+    await flush();
+
+    const pending = api.__control.deferNext('searchIFinderDocuments');
+    act(() => result.current.setQuery('hosting'));
+    act(() => result.current.submit());
+    const newFirstPage = searchCalls()[1];
+    act(() => {
+      result.current.loadMore();
+    });
+
+    expect(newFirstPage.signal.aborted).toBe(false);
+    expect(searchCalls().filter(call => call.q === 'hosting' && call.cursor)).toHaveLength(0);
+    await act(async () => pending.resolve(loadFixture('search-page1')));
+    await flush();
+  });
+});
+
+describe('PageDown again while page 2 loads', () => {
+  test('Given page 2 is loading after PageDown on row 20, when PageDown is pressed again, then no second request for page 2 is sent and the first is not aborted', async () => {
+    await renderBrowser();
+    await searchInBrowser('rahmenvertrag');
+    act(() => resultOptions()[19].focus());
+
+    const page2 = api.__control.deferNext('searchIFinderDocuments');
+    fireEvent.keyDown(resultList(), { key: 'PageDown' });
+    const firstMore = searchCalls()[1];
+    fireEvent.keyDown(resultList(), { key: 'PageDown' });
+
+    expect(firstMore.signal.aborted).toBe(false);
+    expect(searchCalls()).toHaveLength(2);
+    await act(async () => page2.resolve(PAGE2));
+    await flush();
+  });
+});
+
+describe('an answer after the hook unmounted', () => {
+  test('Given a running search, when the hook unmounts and the answer still arrives, then onSettled is not called (nothing is announced for a closed browser)', async () => {
+    const late = manualAnswer();
+    api.searchIFinderDocuments.mockImplementationOnce(() => late.promise);
+    const onSettled = jest.fn();
+    const { result, unmount } = renderHook(() =>
+      useIFinderSearch({ initialProfileId: 'contracts', lang: 'en', onSettled })
+    );
+    act(() => result.current.submit());
+    unmount();
+
+    await act(async () => late.resolve(normalizeSearchPage(loadFixture('search-page1'))));
+    expect(onSettled).not.toHaveBeenCalled();
   });
 });

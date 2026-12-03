@@ -6,13 +6,15 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack, { OverlayOwner } from '../../../shared/hooks/useOverlayStack';
-import FileTypeTile from './FileTypeTile';
+import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { InProjectBadge } from './IFinderResultRow';
 import { SegmentText } from './SnippetText';
 import { displayTitleOf, formatBytes, formatDate, snippetTextOf } from '../format';
 
 /** The i18n keys of the preview's metadata rows (picked, so the i18n test checks them). */
 export const PREVIEW_META_KEYS = Object.freeze({
+  type: 'ifinderBrowser.preview.meta.type',
   source: 'ifinderBrowser.preview.meta.source',
   author: 'ifinderBrowser.preview.meta.author',
   modified: 'ifinderBrowser.preview.meta.modified',
@@ -29,19 +31,24 @@ const DocumentPreviewModal = lazy(
 /**
  * The document a hit names, as a source of the `ifinder` provider
  * (`shared/sources/source.js`): read through iFinder with the viewer's rights,
- * in the profile it was found in.
+ * in the profile it was found in. `fileName` and `title` name a download, so
+ * a saved file is never called by the document id.
  *
  * @param {import('../contract').IFinderHit} hit
  * @param {string|null} profileId
+ * @param {string} [title] - The title as shown ("Untitled document" for none).
  * @returns {Object}
  */
-export function hitSource(hit, profileId) {
-  return {
+export function hitSource(hit, profileId, title) {
+  const source = {
     id: `ifinder:${hit.documentId}`,
     provider: 'ifinder',
     kind: 'document',
     ref: profileId ? { id: hit.documentId, scope: profileId } : { id: hit.documentId }
   };
+  if (hit.fileName) source.fileName = hit.fileName;
+  if (title) source.title = title;
+  return source;
 }
 
 /**
@@ -60,6 +67,9 @@ export function hitSource(hit, profileId) {
  * - The pane takes part in the overlay stack: Escape closes it and focus goes
  *   back to the row it came from (`onClose`). Its heading takes focus when it
  *   opens; moving through the list later updates it without taking focus.
+ * - Select is one toggle button with a constant label and `aria-pressed`. When
+ *   the project has no room left it is disabled and the reason stands next to
+ *   it (`aria-describedby`).
  * - No "Open in iFinder" link here: S6c adds it through `openExternalUrl` (C33).
  *
  * @param {Object} props
@@ -84,6 +94,7 @@ export default function IFinderPreviewPane({
   const { t, i18n } = useTranslation();
   const headingRef = useRef(null);
   const headingId = useId();
+  const noRoomId = useId();
   const [passage, setPassage] = useState(-1);
   const [passageFor, setPassageFor] = useState(hit.documentId);
   const [documentOpen, setDocumentOpen] = useState(false);
@@ -108,6 +119,7 @@ export default function IFinderPreviewPane({
   }, []);
 
   const meta = [
+    ['type', fileTypeLabelOf(t, hit.fileType)],
     ['source', hit.source],
     ['author', hit.creators.join(', ')],
     ['modified', formatDate(hit.modifiedAt, i18n.language)],
@@ -117,11 +129,12 @@ export default function IFinderPreviewPane({
   ].filter(([, value]) => value);
 
   const inProject = disabledReason === 'inProject';
+  const noRoom = !selected && disabledReason === 'noRoom';
 
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-h-0 flex-col border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+      className="flex min-h-0 w-full flex-col border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
     >
       <div className="flex items-start gap-3 border-b border-gray-200 p-4 dark:border-gray-700">
         <FileTypeTile fileType={hit.fileType} />
@@ -187,7 +200,7 @@ export default function IFinderPreviewPane({
         <button
           type="button"
           onClick={() => setDocumentOpen(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-gray-500 px-3 py-1.5 text-sm font-medium text-gray-900 hover:bg-gray-50 pointer-coarse:min-h-11 dark:border-gray-400 dark:text-gray-100 dark:hover:bg-gray-700"
+          className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
         >
           <Icon name="document-text" size="sm" aria-hidden="true" />
           {t('ifinderBrowser.preview.showDocument')}
@@ -196,12 +209,19 @@ export default function IFinderPreviewPane({
           <button
             type="button"
             aria-pressed={selected}
+            aria-describedby={noRoom ? noRoomId : undefined}
             onClick={onToggleSelect}
-            disabled={!selected && disabledReason === 'noRoom'}
-            className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60 pointer-coarse:min-h-11 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            disabled={noRoom}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 ${PRIMARY_BUTTON_CLASS}`}
           >
-            {selected ? t('ifinderBrowser.preview.selected') : t('ifinderBrowser.preview.select')}
+            {selected && <Icon name="check" size="sm" aria-hidden="true" />}
+            {t('ifinderBrowser.preview.select')}
           </button>
+        )}
+        {noRoom && (
+          <p id={noRoomId} className="self-center text-sm text-amber-800 dark:text-amber-300">
+            {t('ifinderBrowser.results.noRoom')}
+          </p>
         )}
       </div>
       {documentOpen &&
@@ -209,7 +229,7 @@ export default function IFinderPreviewPane({
           <OverlayOwner owner={owner}>
             <Suspense fallback={null}>
               <DocumentPreviewModal
-                source={hitSource(hit, profileId)}
+                source={hitSource(hit, profileId, title)}
                 title={title}
                 passages={passages}
                 initialPassageIndex={initialPassageIndex}

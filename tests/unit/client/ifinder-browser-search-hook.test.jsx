@@ -261,3 +261,98 @@ describe('useIFinderSearch: profile switch', () => {
     expect(api.searchIFinderDocuments.mock.calls.at(-1)[0].filters).toHaveLength(2);
   });
 });
+
+describe('useIFinderSearch: the submitted query (security L3, review B1)', () => {
+  const searchCalls = () => api.searchIFinderDocuments.mock.calls.map(([request]) => request);
+
+  /** "rahmenvertrag" searched, then "rahm" typed and not submitted. */
+  async function submittedThenTyped() {
+    const view = renderSearch();
+    act(() => view.result.current.setQuery('rahmenvertrag'));
+    act(() => view.result.current.submit());
+    await flush();
+    act(() => view.result.current.setQuery('rahm'));
+    return view;
+  }
+
+  test('Given "rahmenvertrag" searched and "rahm" typed, when a facet is ticked, then the filtered search sends q "rahmenvertrag"', async () => {
+    const { result } = await submittedThenTyped();
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+
+    expect(searchCalls().at(-1)).toMatchObject({
+      q: 'rahmenvertrag',
+      filters: [expect.anything()]
+    });
+    expect(result.current.submittedQuery).toBe('rahmenvertrag');
+    expect(result.current.query).toBe('rahm');
+  });
+
+  test('Given "rahm" typed after a search, when the sort changes, then q is the submitted "rahmenvertrag"', async () => {
+    const { result } = await submittedThenTyped();
+    act(() => result.current.setSort('-modificationDate'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(searchCalls().at(-1)).toMatchObject({ q: 'rahmenvertrag', sort: '-modificationDate' });
+  });
+
+  test('Given "rahm" typed after a search, when the profile changes, then the new profile is searched with "rahmenvertrag"', async () => {
+    const { result } = await submittedThenTyped();
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(searchCalls().at(-1)).toMatchObject({ profileId: 'offers', q: 'rahmenvertrag' });
+  });
+
+  test('Given a failed search and "rahm" typed afterwards, when Try again runs, then the failed request is repeated with "rahmenvertrag"', async () => {
+    const { result } = renderSearch();
+    act(() => result.current.setQuery('rahmenvertrag'));
+    api.__control.rejectNext('searchIFinderDocuments', 'upstream-error');
+    act(() => result.current.submit());
+    await flush();
+    expect(result.current.status).toBe('error');
+
+    act(() => result.current.setQuery('rahm'));
+    act(() => result.current.retry());
+    await flush();
+    expect(searchCalls().at(-1)).toMatchObject({ q: 'rahmenvertrag' });
+  });
+
+  test('Given "rahm" typed after a search, when "Load more" meets an expired cursor, then page 1 is searched again with "rahmenvertrag"', async () => {
+    const { result } = await submittedThenTyped();
+    api.__control.rejectNext('searchIFinderDocuments', 'invalid-cursor');
+    act(() => {
+      result.current.loadMore();
+    });
+    await flush();
+    await flush();
+
+    const restart = searchCalls().at(-1);
+    expect(restart.q).toBe('rahmenvertrag');
+    expect(restart.cursor).toBeUndefined();
+  });
+});
+
+describe('useIFinderSearch: the profile of the shown hits (security L4, review S2)', () => {
+  test('Given hits of "contracts", when the profile switches and its search still runs, then hitsProfileId stays "contracts" until the new page arrives', async () => {
+    const { result } = renderSearch();
+    act(() => result.current.submit());
+    await flush();
+    expect(result.current.hitsProfileId).toBe('contracts');
+
+    const pending = api.__control.deferNext('searchIFinderDocuments');
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    act(() => jest.advanceTimersByTime(300));
+    expect(result.current.profileId).toBe('offers');
+    expect(result.current.hitsProfileId).toBe('contracts');
+
+    await act(async () => pending.resolve({ ...loadFixture('search-page1'), profileId: 'offers' }));
+    await flush();
+    expect(result.current.hitsProfileId).toBe('offers');
+  });
+});

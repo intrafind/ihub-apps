@@ -117,17 +117,20 @@ describe('listbox semantics', () => {
     expect(options()[0].getAttribute('aria-setsize')).toBe('143');
   });
 
-  test('Given a hit, then its option is named by the title and described by folder and metadata', () => {
+  test('Given a hit, when the list renders, then its option is named from its whole visible content (title, folder, file type, metadata) with no aria-labelledby or aria-describedby', () => {
     renderList();
     const option = options()[1];
-    const name = document.getElementById(option.getAttribute('aria-labelledby')).textContent;
-    expect(name).toBe(PAGE1.items[1].title);
-    const description = option
-      .getAttribute('aria-describedby')
-      .split(' ')
-      .map(id => document.getElementById(id).textContent)
-      .join(' | ');
-    expect(description).toContain('›');
+    expect(option.getAttribute('aria-labelledby')).toBeNull();
+    expect(option.getAttribute('aria-describedby')).toBeNull();
+    const hit = PAGE1.items[1];
+    const named = screen.getByRole('option', {
+      name: new RegExp(`^${hit.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
+    });
+    expect(named).toBe(option);
+    expect(option.textContent).toContain('›');
+    // The tile is a picture; the type is said in text.
+    const typeText = within(option).getByText((_, node) => node.className === 'sr-only');
+    expect(typeText.textContent).toMatch(/^(PDF|DOC|XLS|PPT|Mail|Web|IMG|File)/);
   });
 
   test('Given any row, then no id, aria attribute or title holds a document id', () => {
@@ -256,8 +259,8 @@ describe('hits that cannot be chosen', () => {
     expect(badge.className).toMatch(/text-green-800/);
     expect(badge.className).toMatch(/dark:text-green-200/);
     expect(badge.querySelector('[data-icon="check-circle"]')).not.toBeNull();
-    // The reason is part of the option's description.
-    expect(option.getAttribute('aria-describedby').split(' ')).toContain(badge.id);
+    // The reason is part of the option's name, which comes from its content.
+    expect(option.textContent).toContain('In project');
     expect(options()[1].getAttribute('aria-disabled')).toBeNull();
   });
 
@@ -277,7 +280,7 @@ describe('footer', () => {
     expect(screen.getByRole('button', { name: 'Load 20 more' })).toBeTruthy();
   });
 
-  test('Given a search running longer than 400 ms, then "Searching…" is shown and the list is aria-busy', () => {
+  test('Given a new search running over the old hits for longer than 400 ms, then "Searching…" is shown and the list is aria-busy', () => {
     const callbacks = {
       onToggle: jest.fn(),
       onExtend: jest.fn(),
@@ -287,8 +290,8 @@ describe('footer', () => {
     };
     render(
       <IFinderResultList
-        hits={[]}
-        total={0}
+        hits={PAGE1.items}
+        total={143}
         hasMore={false}
         truncated={false}
         status="loading"

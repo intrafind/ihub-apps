@@ -44,7 +44,8 @@ const { enT } = require('./helpers/i18nMock');
  */
 const CASES = [
   ['auth-required', 'AUTH_REQUIRED', 'signedOut', 'Your session has ended.'],
-  ['forbidden-upstream', 'FORBIDDEN', 'forbidden', 'Your account may not search iFinder.'],
+  // iFinder's own 401 passed on: iHub's sign-in to iFinder was refused (decision 9).
+  ['forbidden-upstream', 'FORBIDDEN', 'integrationAuth', 'Connect your iFinder account first.'],
   [
     'ifinder-facet-unavailable',
     'IFINDER_FACET_UNAVAILABLE',
@@ -113,8 +114,6 @@ const CASES = [
   ]
 ];
 
-const AT = new Date('2026-12-03T09:41:00Z');
-
 /** An axios error of a problem fixture with an `X-Request-Id` header. */
 function withRequestId(problemName, requestId) {
   const data = loadFixture(`errors/${problemName}`);
@@ -148,9 +147,10 @@ describe('every error code renders its notice', () => {
 
       const params = kind === 'profileGone' ? { profile: 'Angebote', fallback: 'Verträge' } : {};
       const { container } = render(
-        <IFinderStateNotice kind={kind} error={error} params={params} at={AT} onRetry={() => {}} />
+        <IFinderStateNotice kind={kind} error={error} params={params} onRetry={() => {}} />
       );
-      const expectedTitle = title ?? 'Angebote is no longer available to you. Showing Verträge.';
+      const expectedTitle =
+        title ?? 'Angebote is no longer available to you. Searching in Verträge instead.';
       expect(screen.getByText(expectedTitle)).toBeTruthy();
 
       // Never the server's detail, the validation messages or the axios message.
@@ -230,7 +230,7 @@ describe('the request id of a server error', () => {
   test('Given a 5xx with an X-Request-Id header, then the notice shows code, time and request id', () => {
     const error = browserErrorOf(withRequestId('upstream-error', 'req-7f3a9c'));
     expect(error.requestId).toBe('req-7f3a9c');
-    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} at={AT} />);
+    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} />);
     const line = container.querySelector('.font-mono').textContent;
     expect(line).toMatch(/^Error code UPSTREAM_ERROR · \d{1,2}:\d{2}(?: [AP]M)? · req-7f3a9c$/);
   });
@@ -238,7 +238,7 @@ describe('the request id of a server error', () => {
   test('Given a 5xx without a request id (the server sends none before S1b), then the line has code and time only', () => {
     const error = browserErrorOf(problemError('service-unavailable'));
     expect(error.requestId).toBeNull();
-    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} at={AT} />);
+    const { container } = render(<IFinderStateNotice kind="unavailable" error={error} />);
     expect(container.querySelector('.font-mono').textContent).toMatch(
       /^Error code SERVICE_UNAVAILABLE · \d{1,2}:\d{2}(?: [AP]M)?$/
     );

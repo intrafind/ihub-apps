@@ -14703,7 +14703,8 @@
       "yourDefault": "Your default",
       "profiles": "Profiles",
       "keepsSelection_one": "Switching keeps your selected document.",
-      "keepsSelection_other": "Switching keeps your {{count}} selected documents."
+      "keepsSelection_other": "Switching keeps your {{count}} selected documents.",
+      "noMatch": "No profiles match"
     },
     "query": {
       "label": "Search documents in iFinder",
@@ -14713,21 +14714,19 @@
       "hint": "Search like in iFinder: words, \"phrases\", author:name"
     },
     "results": {
-      "listLabel": "Search results",
-      "forQuery_one": "{{count}} result for \"{{query}}\"",
-      "forQuery_other": "{{count}} results for \"{{query}}\"",
+      "forQuery_one": "{{count, number}} result for \"{{query}}\"",
+      "forQuery_other": "{{count, number}} results for \"{{query}}\"",
       "inFolder_one": "{{count}} document in {{folder}}",
       "inFolder_other": "{{count}} documents in {{folder}}",
-      "all_one": "{{count}} document",
-      "all_other": "{{count}} documents",
-      "inProfile": "in {{profile}}",
+      "all_one": "{{count, number}} document",
+      "all_other": "{{count, number}} documents",
       "sort": "Sort",
-      "selectPage": "Select page",
+      "selectPage": "Select all shown",
       "keepSearch": "Keep this search",
       "loadMore_one": "Load {{count}} more",
       "loadMore_other": "Load {{count}} more",
-      "showing": "Showing {{from}}–{{to}} of {{total}}",
-      "truncated": "Narrow your search to see more than {{max}} results.",
+      "showing": "Showing {{from, number}}–{{to, number}} of {{total, number}}",
+      "truncated": "Only the first {{max, number}} results are shown. Narrow your search to find the others.",
       "selectionKept": "Selection is kept across pages and profiles",
       "inProject": "In project",
       "inSelection": "In selection",
@@ -14736,7 +14735,12 @@
       "noRoom": "The project takes no more documents",
       "preview": "Preview",
       "openInIFinder": "Open in iFinder",
-      "untitled": "Untitled document"
+      "untitled": "Untitled document",
+      "forQueryInProfile_one": "{{count, number}} result for \"{{query}}\" in {{profile}}",
+      "forQueryInProfile_other": "{{count, number}} results for \"{{query}}\" in {{profile}}",
+      "allInProfile_one": "{{count, number}} document in {{profile}}",
+      "allInProfile_other": "{{count, number}} documents in {{profile}}",
+      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview."
     },
     "fileTypes": {
       "pdf": "PDF",
@@ -14752,12 +14756,10 @@
       "title": "Filters",
       "reset": "Reset",
       "more": "Show more",
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more",
       "showLess": "Show less",
       "filterValues": "Filter {{facet}}",
-      "value_one": "{{label}}, {{count}} document",
-      "value_other": "{{label}}, {{count}} documents",
+      "value_one": "{{label}}, {{count, number}} document",
+      "value_other": "{{label}}, {{count, number}} documents",
       "fallback": "The filters of this search profile could not be read; standard filters are shown.",
       "none": "This search profile has no filters.",
       "removedOnSwitch_one": "{{count}} filter was removed when you switched to {{profile}}.",
@@ -14771,12 +14773,15 @@
         "7d": "Last 7 days",
         "30d": "Last 30 days",
         "12m": "Last 12 months"
-      }
+      },
+      "valuesFailed": "The values of this filter could not be loaded.",
+      "failed": "The filters of this search profile could not be loaded."
     },
     "chips": {
       "remove": "Remove filter {{label}}",
       "clearAll": "Clear all",
-      "inFolder": "In: {{path}}"
+      "inFolder": "In: {{path}}",
+      "label": "{{facet}}: {{value}}"
     },
     "tree": {
       "subfolderCounts": "Counts include subfolders",
@@ -14811,7 +14816,13 @@
       "restoreFailed": "Your selection could not be restored. Try again in a moment.",
       "removeEntry": "Remove {{title}} from the selection",
       "nudge": "Adding many documents? Keep this search instead: it stays up to date.",
-      "discardTitle": "Add documents"
+      "discardTitle": "Add documents",
+      "restoreNoRoom_one": "{{count}} document did not fit into the project and was left out.",
+      "restoreNoRoom_other": "{{count}} documents did not fit into the project and were left out.",
+      "restored_one": "{{count}} document restored.",
+      "restored_other": "{{count}} documents restored.",
+      "announceUndone_one": "Selection restored. {{count}} document selected.",
+      "announceUndone_other": "Selection restored. {{count}} documents selected."
     },
     "preview": {
       "title": "Preview",
@@ -14827,7 +14838,8 @@
         "modified": "Modified",
         "size": "Size",
         "folder": "Folder",
-        "profile": "Profile"
+        "profile": "Profile",
+        "type": "Type"
       }
     },
     "states": {
@@ -14842,9 +14854,8 @@
       "forbiddenTitle": "Your account may not search iFinder.",
       "forbiddenBody": "Ask your administrator for access.",
       "integrationAuthTitle": "Connect your iFinder account first.",
-      "integrationAuthBody": "iHub has no sign-in to iFinder for you yet. Connect your account, then try again.",
+      "integrationAuthBody": "iHub is not signed in to iFinder for you yet. Connect your account, then try again.",
       "signedOutTitle": "Your session has ended.",
-      "signedOutBody": "Sign in again. Your selected documents are kept in this tab.",
       "invalidRequest": "iFinder could not run this search. Change the search or the filters and try again.",
       "noResults": "No documents match \"{{query}}\" in {{profile}}",
       "didYouMean": "Did you mean {{suggestion}}?",
@@ -14857,12 +14868,18 @@
       "timeout": "iFinder did not answer in time.",
       "rateLimited": "Too many searches in a short time. Try again in {{seconds}} s.",
       "querySyntax": "iFinder cannot read this query. Check brackets and quotes.",
-      "profileGone": "{{profile}} is no longer available to you. Showing {{fallback}}.",
-      "code": "Error code {{code}}"
+      "profileGone": "{{profile}} is no longer available to you. Searching in {{fallback}} instead.",
+      "code": "Error code {{code}}",
+      "unavailableBody_zero": "Try again in a moment, or add files another way.",
+      "signedOutBody_zero": "Sign in again.",
+      "signedOutBody_one": "Sign in again. Your selected document is kept in this tab.",
+      "signedOutBody_other": "Sign in again. Your {{count}} selected documents are kept in this tab.",
+      "noResultsBrowse": "No documents in {{profile}}",
+      "rateLimitedNow": "Too many searches in a short time. Try again now."
     },
     "announce": {
-      "results_one": "{{count}} result for {{query}} in {{profile}}.",
-      "results_other": "{{count}} results for {{query}} in {{profile}}.",
+      "results_one": "{{count, number}} result for {{query}} in {{profile}}.",
+      "results_other": "{{count, number}} results for {{query}} in {{profile}}.",
       "filtered": "Filtered by {{filters}}."
     },
     "shortcuts": {

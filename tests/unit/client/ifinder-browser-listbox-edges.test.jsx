@@ -11,10 +11,12 @@
  * The list is `IFinderResultList` with jest.fn callbacks; `hits`, `hasMore`
  * and `generation` are props, so each test sets the state it needs.
  *
- * PageDown while a page is loading is a known gap: see
- * `ifinder-browser-defects.test.jsx` (D1–D3).
+ * A key that cannot move (↑ or Home on row 1, ↓ or End on the last row) must
+ * not leave a focus request behind that a later render would serve. The last
+ * test checks that in the whole browser, which is why the API, the announcer
+ * and the preview modal are mocked here.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -27,9 +29,23 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: ({ name }) =>
     require('react').createElement('svg', { 'data-icon': name, 'aria-hidden': 'true' })
 }));
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  __esModule: true,
+  useAnnounce: () => () => {}
+}));
+jest.mock('../../../client/src/features/documentPreview/components/DocumentPreviewModal', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
+  require('./helpers/ifinderBrowserApiMock').sharedIFinderBrowserApiMock()
+);
 
 const IFinderResultList =
   require('../../../client/src/features/ifinder-browser/components/IFinderResultList').default;
+const {
+  useRovingListbox
+} = require('../../../client/src/features/ifinder-browser/hooks/useRovingListbox');
 const { normalizeSearchPage } = require('../../../client/src/features/ifinder-browser/contract');
 const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
 
@@ -97,19 +113,41 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe('an empty list', () => {
-  test('Given no hits, then the listbox has no option and no Tab stop, and the footer is not shown', () => {
+  test('Given no hits, when the list renders, then there is no listbox (it would have no name before the first search), no option, no Tab stop and no footer', () => {
     renderList([]);
+    expect(screen.queryByRole('listbox')).toBeNull();
     expect(options()).toHaveLength(0);
-    expect(listbox().getAttribute('tabindex')).toBe('-1');
+    expect(document.querySelector('[tabindex="0"]')).toBeNull();
     expect(screen.queryByText(/Showing/)).toBeNull();
+    expect(screen.queryByText(/Arrow keys move/)).toBeNull();
   });
 
   test.each(ALL_KEYS)(
-    'Given no hits, when %o is pressed on the list, then no callback runs and nothing throws',
+    'Given the keys of a list without options, when %o is pressed, then no callback runs and nothing throws',
     init => {
-      const { cb } = renderList([]);
-      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
-      expect(() => act(() => listbox().dispatchEvent(event))).not.toThrow();
+      const cb = callbacks();
+      const { result } = renderHook(() =>
+        useRovingListbox({
+          count: 0,
+          generation: 1,
+          onToggle: cb.onToggle,
+          onExtend: cb.onExtend,
+          onSelectAll: cb.onSelectPage,
+          onActivate: cb.onPreview,
+          onLoadMore: cb.onLoadMore
+        })
+      );
+      const event = {
+        ...init,
+        shiftKey: Boolean(init.shiftKey),
+        ctrlKey: Boolean(init.ctrlKey),
+        metaKey: Boolean(init.metaKey),
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        }
+      };
+      expect(() => act(() => result.current.onKeyDown(event))).not.toThrow();
       expect(cb.onToggle).not.toHaveBeenCalled();
       expect(cb.onExtend).not.toHaveBeenCalled();
       expect(cb.onSelectPage).not.toHaveBeenCalled();
@@ -300,5 +338,91 @@ describe('keys that do nothing', () => {
     }));
     renderList(hits, callbacks(), { hasMore: true, total: 5000 });
     expect(screen.getByRole('button', { name: 'Load 10 more' })).toBeTruthy();
+  });
+});
+
+const api = require('../../../client/src/api/endpoints/ifinderBrowser');
+const IFinderBrowser =
+  require('../../../client/src/features/ifinder-browser/components/IFinderBrowser').default;
+const resultOptions = () =>
+  screen.getAllByRole('option').filter(option => option.closest('[aria-multiselectable]'));
+const browserList = () =>
+  screen.getAllByRole('listbox').find(list => list.getAttribute('aria-multiselectable'));
+const flush = async () => {
+  await act(async () => {});
+  await act(async () => {});
+};
+
+async function renderBrowser() {
+  api.__control.reset();
+  sessionStorage.clear();
+  const view = render(
+    <IFinderBrowser destination={{ key: 'project:prj_1', projectId: 'prj_1' }} userId="user-a" />
+  );
+  await flush();
+  return view;
+}
+
+async function searchInBrowser(query) {
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents in iFinder' }), {
+    target: { value: query }
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await flush();
+}
+
+describe('a key that cannot move leaves no focus request behind', () => {
+  test.each([['ArrowUp'], ['Home']])(
+    'Given focus on row 1, when %s is pressed and focus then moves to a field outside the list, then the next render of the list does not take focus back',
+    key => {
+      const view = render(
+        <>
+          <input aria-label="outside" />
+          <IFinderResultList
+            {...listProps(PAGE1.items, callbacks({ onLoadMore: jest.fn(() => true) }), {
+              total: 143,
+              hasMore: true,
+              status: 'ready'
+            })}
+          />
+        </>
+      );
+      const rows = screen.getAllByRole('option');
+      act(() => rows[0].focus());
+      fireEvent.keyDown(screen.getByRole('listbox'), { key });
+      const outside = screen.getByRole('textbox', { name: 'outside' });
+      act(() => outside.focus());
+
+      view.rerender(
+        <>
+          <input aria-label="outside" />
+          <IFinderResultList
+            {...listProps(PAGE1.items, callbacks({ onLoadMore: jest.fn(() => true) }), {
+              total: 143,
+              hasMore: true,
+              status: 'loading'
+            })}
+          />
+        </>
+      );
+      expect(document.activeElement).toBe(outside);
+    }
+  );
+
+  test('Given the browser with results and focus on row 1, when Home is pressed and the user goes back to the query and submits a new search, then focus stays in the query field', async () => {
+    await renderBrowser();
+    await searchInBrowser('rahmenvertrag');
+    act(() => resultOptions()[0].focus());
+    fireEvent.keyDown(browserList(), { key: 'Home' });
+
+    const field = screen.getByRole('searchbox', { name: 'Search documents in iFinder' });
+    act(() => field.focus());
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.change(field, { target: { value: 'hosting' } });
+    // Enter in the field submits its form; focus never leaves the field.
+    fireEvent.submit(field.closest('form'));
+    await flush();
+
+    expect(document.activeElement).toBe(field);
   });
 });

@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import IFinderScopeSelect from './IFinderScopeSelect';
+import { PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
 /**
  * The search row: "Search in", the query field and Search (frontend.md 1.2;
@@ -14,6 +15,10 @@ import IFinderScopeSelect from './IFinderScopeSelect';
  * When iFinder cannot read the query (`QUERY_SYNTAX`), the field is
  * `aria-invalid` and the reason stands under it, linked by
  * `aria-describedby`.
+ *
+ * The field has a real (visually hidden) `<label>`; the browser's own clear
+ * button of a search field is hidden, the "Clear search" button replaces it.
+ * ↓ in the field enters the result list at row 1 (`onArrowDown`, frontend.md 1.9).
  *
  * @param {Object} props
  * @param {import('../contract').IFinderProfileListing} props.listing
@@ -25,6 +30,8 @@ import IFinderScopeSelect from './IFinderScopeSelect';
  * @param {string|null} [props.queryError] - Text under the field (query syntax).
  * @param {number} props.selectionCount
  * @param {import('react').Ref<HTMLInputElement>} [props.inputRef]
+ * @param {import('react').RefObject<HTMLButtonElement>} [props.scopeButtonRef]
+ * @param {() => boolean} [props.onArrowDown] - ↓ in the field; `true` when it moved focus.
  * @returns {JSX.Element}
  */
 export default function IFinderQueryBar({
@@ -36,11 +43,14 @@ export default function IFinderQueryBar({
   onSubmit,
   queryError,
   selectionCount,
-  inputRef
+  inputRef,
+  scopeButtonRef,
+  onArrowDown
 }) {
   const { t } = useTranslation();
   const errorId = useId();
   const hintId = useId();
+  const inputId = useId();
 
   return (
     <form
@@ -57,6 +67,7 @@ export default function IFinderQueryBar({
           value={profileId}
           onChange={onProfileChange}
           selectionCount={selectionCount}
+          buttonRef={scopeButtonRef}
         />
         <div className="flex min-w-0 flex-1 items-center gap-1 border-t border-gray-200 pl-3 sm:border-t-0 sm:border-l dark:border-gray-600">
           <Icon
@@ -65,17 +76,24 @@ export default function IFinderQueryBar({
             className="shrink-0 text-gray-500 dark:text-gray-400"
             aria-hidden="true"
           />
+          <label htmlFor={inputId} className="sr-only">
+            {t('ifinderBrowser.query.label')}
+          </label>
           <input
             ref={inputRef}
+            id={inputId}
             type="search"
             value={query}
             onChange={event => onQueryChange(event.target.value)}
-            aria-label={t('ifinderBrowser.query.label')}
+            onKeyDown={event => {
+              const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+              if (event.key === 'ArrowDown' && plain && onArrowDown?.()) event.preventDefault();
+            }}
             placeholder={t('ifinderBrowser.query.placeholder')}
             aria-invalid={queryError ? true : undefined}
             aria-describedby={queryError ? `${errorId} ${hintId}` : hintId}
             maxLength={1000}
-            className="min-w-0 flex-1 bg-transparent py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none pointer-coarse:min-h-11 dark:text-gray-100 dark:placeholder:text-gray-400"
+            className="min-w-0 flex-1 bg-transparent py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none pointer-coarse:min-h-11 dark:text-gray-100 dark:placeholder:text-gray-400 [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query && (
             <button
@@ -87,10 +105,7 @@ export default function IFinderQueryBar({
               <Icon name="x-mark" size="sm" aria-hidden="true" />
             </button>
           )}
-          <button
-            type="submit"
-            className="m-1 rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none pointer-coarse:min-h-11 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-          >
+          <button type="submit" className={`m-1 px-4 py-1.5 ${PRIMARY_BUTTON_CLASS}`}>
             {t('ifinderBrowser.query.submit')}
           </button>
         </div>

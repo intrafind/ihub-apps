@@ -4,7 +4,7 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import FileTypeTile from './FileTypeTile';
+import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
 import SnippetText from './SnippetText';
 import { displayTitleOf, formatBytes, formatDate, shortPathOf } from '../format';
 
@@ -13,17 +13,12 @@ import { displayTitleOf, formatBytes, formatDate, shortPathOf } from '../format'
  * the destination, everywhere in the browser (row, preview, selection). Green
  * ok tone, a check icon and the word, so the state never rests on colour.
  *
- * @param {Object} props
- * @param {string} [props.id] - For `aria-describedby` of the option.
  * @returns {JSX.Element}
  */
-export function InProjectBadge({ id }) {
+export function InProjectBadge() {
   const { t } = useTranslation();
   return (
-    <span
-      id={id}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800 ring-1 ring-green-600/30 ring-inset dark:bg-green-900/30 dark:text-green-200 dark:ring-green-400/30"
-    >
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800 ring-1 ring-green-600/30 ring-inset dark:bg-green-900/30 dark:text-green-200 dark:ring-green-400/30">
       <Icon name="check-circle" size="xs" aria-hidden="true" />
       {t('ifinderBrowser.results.inProject')}
     </span>
@@ -45,30 +40,31 @@ export function metaLineOf(hit, locale) {
 
 /**
  * One option of the result list (frontend.md 1.2, 1.8). The option is the
- * only interactive element of the row: its name is the title
- * (`aria-labelledby`), its description the folder, the metadata line and, when
- * it cannot be chosen, why (`aria-describedby`). The checkbox is a picture of
- * the state (`aria-selected` carries it); the eye is a mouse shortcut to the
- * preview without a role, whose keyboard path is Enter.
+ * only interactive element of the row and is **named from its whole visible
+ * content**: title, "In project", folder, passage, file type, metadata and,
+ * when it cannot be chosen, why. There is no split into `aria-labelledby` and
+ * `aria-describedby`: a name that differs from the visible text fails "label
+ * in name" (WCAG 2.5.3), which S6c's axe scan would report. The file type is
+ * said in visually hidden text, because the tile is a picture. The checkbox
+ * is a picture of the state (`aria-selected` carries it); the eye is a mouse
+ * shortcut to the preview without a role, whose keyboard path is Enter.
  *
  * A hit already in the project is checked and `aria-disabled`, with
  * "In project" as text. A hit that does not fit any more is `aria-disabled`
  * with "The project takes no more documents".
  *
  * Every text comes from the server's fields and is rendered as text. The
- * document id appears nowhere in the DOM: element ids are built from the
- * list's id and the row index.
+ * document id appears nowhere in the DOM.
  *
  * Memoised: ticking one row re-renders only that row (and the footer).
  *
  * @param {Object} props
  * @param {import('../contract').IFinderHit} props.hit
  * @param {number} props.index - 0-based position in the list.
- * @param {number} props.setSize - The search's total (`aria-setsize`).
+ * @param {number} props.setSize - `aria-setsize`: the search's total, at most 1000.
  * @param {boolean} props.selected
  * @param {'inProject'|'noRoom'|null} props.disabledReason
  * @param {boolean} props.previewed - Shown in the preview pane (inset edge, not the checked look).
- * @param {string} props.idBase
  * @param {boolean} props.tabbable - The roving Tab stop of the list.
  * @param {(index: number, node: HTMLElement|null) => void} props.registerOption - `useRovingListbox`.
  * @param {(index: number) => void} props.onOptionFocus - `useRovingListbox`.
@@ -83,7 +79,6 @@ function IFinderResultRow({
   selected,
   disabledReason,
   previewed,
-  idBase,
   tabbable,
   registerOption,
   onOptionFocus,
@@ -94,16 +89,7 @@ function IFinderResultRow({
   const title = displayTitleOf(hit, t);
   const path = shortPathOf(hit.path);
   const meta = metaLineOf(hit, i18n.language);
-  const ids = {
-    title: `${idBase}-${index}-title`,
-    path: `${idBase}-${index}-path`,
-    meta: `${idBase}-${index}-meta`,
-    reason: `${idBase}-${index}-reason`
-  };
   const checked = selected || disabledReason === 'inProject';
-  const describedBy = [path.length > 0 && ids.path, meta && ids.meta, disabledReason && ids.reason]
-    .filter(Boolean)
-    .join(' ');
 
   return (
     // The option is the interactive element; its keys are handled by the listbox.
@@ -114,8 +100,6 @@ function IFinderResultRow({
       aria-disabled={disabledReason ? true : undefined}
       aria-posinset={index + 1}
       aria-setsize={setSize}
-      aria-labelledby={ids.title}
-      aria-describedby={describedBy || undefined}
       ref={node => registerOption(index, node)}
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onOptionFocus(index)}
@@ -144,24 +128,22 @@ function IFinderResultRow({
       <FileTypeTile fileType={hit.fileType} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span id={ids.title} className="font-medium break-words text-gray-900 dark:text-gray-100">
-            {title}
-          </span>
-          {disabledReason === 'inProject' && <InProjectBadge id={ids.reason} />}
+          <span className="font-medium break-words text-gray-900 dark:text-gray-100">{title}</span>
+          {disabledReason === 'inProject' && <InProjectBadge />}
         </div>
         {path.length > 0 && (
-          <p id={ids.path} className="truncate text-xs text-gray-600 dark:text-gray-400">
-            {path.join(' › ')}
-          </p>
+          <p className="truncate text-xs text-gray-600 dark:text-gray-400">{path.join(' › ')}</p>
         )}
         <SnippetText snippets={hit.snippets} />
-        {meta && (
-          <p id={ids.meta} className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
-            {meta}
-          </p>
-        )}
+        <p className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
+          <span className="sr-only">
+            {fileTypeLabelOf(t, hit.fileType)}
+            {meta ? ' · ' : ''}
+          </span>
+          {meta}
+        </p>
         {disabledReason === 'noRoom' && (
-          <p id={ids.reason} className="text-xs font-medium text-amber-800 dark:text-amber-300">
+          <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
             {t('ifinderBrowser.results.noRoom')}
           </p>
         )}
@@ -174,7 +156,7 @@ function IFinderResultRow({
           event.stopPropagation();
           onPreview(index);
         }}
-        className="self-start rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+        className="inline-flex items-center justify-center self-start rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
       >
         <Icon name="eye" size="sm" />
       </span>

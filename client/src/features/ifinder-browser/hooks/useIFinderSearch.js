@@ -20,6 +20,8 @@ import { removeChip, setDateFilter, toggleTermFilter, toWireFilters } from '../f
 
 const EMPTY_RESULT = Object.freeze({
   hits: [],
+  /** The profile the hits were found in: a tick records this one, not the profile chosen now. */
+  profileId: null,
   total: 0,
   nextCursor: null,
   facetBlocks: null,
@@ -30,9 +32,16 @@ const EMPTY_RESULT = Object.freeze({
 /**
  * The search state machine of the iFinder browser (frontend.md 1.3, plan S6b).
  *
+ * - **The submitted query.** Only `submit()` (Enter, the Search button) takes
+ *   the typed query. Filters, sort, a profile switch, "Try again" and the
+ *   silent restart after an expired cursor search the query submitted last, so
+ *   ticking a facet never runs a half-typed query.
  * - **One request at a time.** Every request gets its own `AbortController`;
  *   a newer search aborts the running one, and a new search also aborts a
- *   running "Load more". Unmount aborts.
+ *   running "Load more". "Load more" itself runs only on a settled list: never
+ *   while a first page loads, a page is being added, or a filter change waits
+ *   for its debounce (it returns `false` then). Unmount aborts and drops every
+ *   answer still on its way.
  * - **Sequence guard.** Each request takes `seq = ++seqRef.current`; an answer
  *   whose `seq` is no longer current is dropped even when it arrives (axios can
  *   resolve after an abort).
@@ -84,12 +93,21 @@ export function useIFinderSearch({
   const [slow, setSlow] = useState(false);
   /** The query and profile of the last first page, for headers and announcements. */
   const [ran, setRan] = useState(null);
+  const [submittedQuery, setSubmittedQuery] = useState(initial.query ?? '');
 
   const seqRef = useRef(0);
+  /** The query of the last `submit()`: every first page searches it. */
+  const submittedRef = useRef(initial.query ?? '');
+  /** The status as the actions see it between renders. */
+  const statusRef = useRef('idle');
   const controllerRef = useRef(null);
   const debounceRef = useRef(null);
   const slowRef = useRef(null);
-  /** The body of the last first page: "Load more" repeats it with the cursor. */
+  /**
+   * The last first page: `body` as sent (without a cursor) and the browser
+   * `filters` it was made from. "Load more" repeats `body` with the cursor;
+   * "Try again" and the restart after an expired cursor repeat it as it is.
+   */
   const ranBodyRef = useRef(null);
   /** What `retry()` repeats: `{ kind, overrides }`. */
   const lastRunRef = useRef(null);
@@ -100,6 +118,11 @@ export function useIFinderSearch({
   /** The latest inputs, read by a debounced run after the render that changed them. */
   const latestRef = useRef(null);
   latestRef.current = { profileId, query, filters, sort: sortOrder, projectId, lang };
+
+  const changeStatus = next => {
+    statusRef.current = next;
+    setStatus(next);
+  };
 
   const stopTimers = () => {
     clearTimeout(debounceRef.current);
@@ -114,8 +137,15 @@ export function useIFinderSearch({
     seqRef.current += 1;
   }, []);
 
+  /**
+   * Send one request. `kind` is `'page'` (a first page) or `'more'` (the next
+   * page of the shown list). `overrides` change the inputs of a first page
+   * (`profileId`, `filters`); `{ repeat: true }` sends the last first page again.
+   */
   const run = useCallback(
     (kind, overrides = {}) => {
+      // Nothing to add to: leave the running request and its state alone.
+      if (kind === 'more' && (!ranBodyRef.current || !resultRef.current.nextCursor)) return;
       stopTimers();
       invalidate();
       const seq = seqRef.current;
@@ -124,15 +154,18 @@ export function useIFinderSearch({
       lastRunRef.current = { kind, overrides };
 
       let body;
+      let ranFilters;
       if (kind === 'more') {
-        const cursor = resultRef.current.nextCursor;
-        if (!ranBodyRef.current || !cursor) return;
-        body = { ...ranBodyRef.current, cursor, facets: false };
+        body = { ...ranBodyRef.current.body, cursor: resultRef.current.nextCursor, facets: false };
+        ranFilters = ranBodyRef.current.filters;
+      } else if (overrides.repeat && ranBodyRef.current) {
+        body = { ...ranBodyRef.current.body };
+        ranFilters = ranBodyRef.current.filters;
       } else {
         const input = { ...latestRef.current, ...overrides };
         body = {
           profileId: input.profileId || undefined,
-          q: input.query.trim(),
+          q: submittedRef.current.trim(),
           filters: toWireFilters(input.filters),
           sort: input.sort || undefined,
           limit: PAGE_SIZE,
@@ -140,11 +173,11 @@ export function useIFinderSearch({
           projectId: input.projectId || undefined,
           lang: input.lang || undefined
         };
-        ranBodyRef.current = body;
+        ranFilters = input.filters;
+        ranBodyRef.current = { body, filters: ranFilters };
       }
-      const ranInput = { ...latestRef.current, ...overrides };
 
-      setStatus(kind === 'more' ? 'loadingMore' : 'loading');
+      changeStatus(kind === 'more' ? 'loadingMore' : 'loading');
       setError(null);
       setSlow(false);
       slowRef.current = setTimeout(() => {
@@ -157,6 +190,7 @@ export function useIFinderSearch({
           clearTimeout(slowRef.current);
           controllerRef.current = null;
           const previous = resultRef.current;
+          const pageProfileId = page.profileId ?? body.profileId ?? null;
           let hits = page.items;
           let from = page.items.length > 0 ? 1 : 0;
           if (kind === 'more') {
@@ -167,6 +201,7 @@ export function useIFinderSearch({
           }
           const next = {
             hits,
+            profileId: kind === 'more' ? previous.profileId : pageProfileId,
             total: page.total,
             nextCursor: hits.length >= MAX_RESULTS ? null : page.nextCursor,
             facetBlocks: kind === 'more' ? previous.facetBlocks : page.facets,
@@ -175,16 +210,14 @@ export function useIFinderSearch({
           };
           resultRef.current = next;
           setResult(next);
-          setStatus('ready');
+          changeStatus('ready');
           setSlow(false);
-          if (kind !== 'more') {
-            setRan({ q: body.q, profileId: page.profileId ?? body.profileId ?? null });
-          }
+          if (kind !== 'more') setRan({ q: body.q, profileId: pageProfileId });
           onSettledRef.current?.({
             kind: kind === 'more' ? 'more' : 'page',
             q: body.q,
-            profileId: page.profileId ?? body.profileId ?? null,
-            filters: kind === 'more' ? latestRef.current.filters : ranInput.filters,
+            profileId: next.profileId,
+            filters: ranFilters,
             total: page.total,
             from,
             to: from === 0 ? 0 : hits.length
@@ -197,11 +230,12 @@ export function useIFinderSearch({
           const failure = browserErrorOf(caught);
           if (!failure) return;
           if (kind === 'more' && failure.code === 'INVALID_CURSOR') {
-            run('page');
+            // The list is too old to go on: its first page again, silently.
+            run('page', { repeat: true });
             return;
           }
           setError(failure);
-          setStatus('error');
+          changeStatus('error');
           setSlow(false);
         }
       );
@@ -213,11 +247,19 @@ export function useIFinderSearch({
   const schedule = useCallback(() => {
     invalidate();
     clearTimeout(debounceRef.current);
-    setStatus(current => (current === 'idle' ? 'idle' : 'loading'));
-    debounceRef.current = setTimeout(() => run('page'), SEARCH_DEBOUNCE_MS);
+    if (statusRef.current !== 'idle') changeStatus('loading');
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      run('page');
+    }, SEARCH_DEBOUNCE_MS);
   }, [invalidate, run]);
 
-  const submit = useCallback(() => run('page'), [run]);
+  /** Search the typed query now: it becomes the submitted query. */
+  const submit = useCallback(() => {
+    submittedRef.current = latestRef.current.query;
+    setSubmittedQuery(latestRef.current.query);
+    run('page');
+  }, [run]);
 
   const toggleFilter = useCallback(
     (facet, value, label) => {
@@ -288,16 +330,31 @@ export function useIFinderSearch({
   /** Choose the first profile without searching (the listing just arrived). */
   const initProfile = useCallback(id => setProfileId(current => current ?? id), []);
 
+  /**
+   * The next page of the shown list. Refused (`false`) unless the list has
+   * settled: not while a first page loads, a page is being added, or a filter
+   * or sort change waits for its debounce. A key held down or a button pressed
+   * twice therefore never aborts the page it asked for, and a page of the old
+   * list never lands under new filters.
+   *
+   * @returns {boolean} Whether a page was asked for.
+   */
   const loadMore = useCallback(() => {
     const { nextCursor, hits } = resultRef.current;
-    if (!nextCursor || hits.length >= MAX_RESULTS) return false;
+    if (!nextCursor || hits.length >= MAX_RESULTS || !ranBodyRef.current) return false;
+    if (debounceRef.current || controllerRef.current || statusRef.current !== 'ready') {
+      return false;
+    }
     run('more');
     return true;
   }, [run]);
 
+  /** "Try again": the failed request once more, with the submitted query. */
   const retry = useCallback(() => {
     const last = lastRunRef.current;
-    if (last) run(last.kind, last.overrides);
+    if (!last) return;
+    if (last.kind === 'more') run('more');
+    else run('page', { repeat: true });
   }, [run]);
 
   /** Stop the running search; the previous hits stay. */
@@ -305,15 +362,17 @@ export function useIFinderSearch({
     stopTimers();
     invalidate();
     setSlow(false);
-    setStatus(resultRef.current.generation > 0 ? 'ready' : 'idle');
+    changeStatus(resultRef.current.generation > 0 ? 'ready' : 'idle');
   }, [invalidate]);
 
+  // Unmount: abort, and make every answer still on its way stale, so a closed
+  // browser announces nothing.
   useEffect(
     () => () => {
       stopTimers();
-      controllerRef.current?.abort();
+      invalidate();
     },
-    []
+    [invalidate]
   );
 
   return {
@@ -322,6 +381,8 @@ export function useIFinderSearch({
     filters,
     sort: sortOrder,
     hits: result.hits,
+    /** The profile the shown hits were found in (`null` before the first page). */
+    hitsProfileId: result.profileId,
     total: result.total,
     nextCursor: result.nextCursor,
     facetBlocks: result.facetBlocks,
@@ -330,6 +391,8 @@ export function useIFinderSearch({
     generation: result.generation,
     hasMore: Boolean(result.nextCursor) && result.hits.length < MAX_RESULTS,
     ran,
+    /** The query of the last `submit()`: what filters, sort and E4 search. */
+    submittedQuery,
     status,
     error,
     slow,
