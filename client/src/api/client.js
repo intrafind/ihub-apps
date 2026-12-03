@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import axios from 'axios';
+import axios, { CanceledError } from 'axios';
 import { getSessionId, shouldRenewSession, renewSession } from '../utils/sessionManager';
 import { buildApiUrl } from '../utils/runtimeBasePath';
 import { expireSession, isAbort } from './utils/apiErrors';
@@ -17,6 +17,37 @@ const API_REQUEST_TIMEOUT = 30000; // 30 seconds timeout
  */
 const IS_DEV_BUILD = import.meta.env.DEV;
 const STREAMING_REQUEST_TIMEOUT = 300000; // 5 minutes for streaming requests
+/** How long a GET that got no response waits before its one retry. */
+const GET_RETRY_DELAY_MS = 1000;
+
+/**
+ * Wait before the one GET retry, unless the request's `AbortSignal` aborts
+ * first: the caller no longer wants the answer (a newer search replaced it,
+ * the dialog closed), so the retry must not run.
+ *
+ * Settles exactly once. On abort it rejects with axios' `CanceledError`,
+ * which `isAbort` (`utils/apiErrors.js`) recognises, so the caller shows
+ * nothing; the timer is cleared. When the time is up it resolves and removes
+ * its abort listener, so a long-lived signal collects none.
+ *
+ * @param {number} ms - Milliseconds to wait.
+ * @param {AbortSignal|undefined} signal - The request's signal, if any.
+ * @param {Object} config - The axios request config, for the cancellation error.
+ * @returns {Promise<void>}
+ */
+function waitBeforeRetry(ms, signal, config) {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new CanceledError(undefined, config));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 // Create axios instance with request timeout
 const apiClient = axios.create({
@@ -121,11 +152,15 @@ const addResponseInterceptor = client => {
         !error.response &&
         !isAbort(error)
       ) {
+        // Aborted between the failure and here: no wait, no retry.
+        if (originalRequest.signal?.aborted) {
+          return Promise.reject(new CanceledError(undefined, originalRequest));
+        }
         originalRequest._retry = true;
         console.log('Network error, retrying request once:', originalRequest.url);
 
-        // Wait a moment before retrying
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        // Wait a moment before retrying; an abort during the wait ends the request.
+        await waitBeforeRetry(GET_RETRY_DELAY_MS, originalRequest.signal, originalRequest);
         return client(originalRequest);
       }
 

@@ -132,6 +132,94 @@ describe('abort while the GET retry interceptor waits', () => {
     }
   );
 
+  test('Given a GET waiting to retry, when its signal aborts, then it rejects as an abort at once, before the second is up, and leaves no timer behind', async () => {
+    const calls = networkDown();
+    const controller = new AbortController();
+    let settled = false;
+
+    const pending = fetchIFinderProfiles({ signal: controller.signal })
+      .catch(caught => caught)
+      .finally(() => {
+        settled = true;
+      });
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(jest.getTimerCount()).toBe(1); // the retry wait
+    controller.abort();
+    await jest.advanceTimersByTimeAsync(0); // runs pending callbacks; the clock does not move
+
+    expect(settled).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+    const error = await pending;
+    expect(isAbort(error)).toBe(true);
+    expect(browserErrorOf(error)).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  test('Given a GET whose signal aborted between the failure and the interceptor, then it is not retried and rejects as an abort without waiting', async () => {
+    const controller = new AbortController();
+    const calls = [];
+    apiClient.defaults.adapter = config => {
+      calls.push(config.url);
+      // The caller gave up while the failed answer was on its way. axios itself already turns
+      // this failure into a cancellation (dispatchRequest checks the signal); the interceptor's
+      // own check of an aborted signal keeps it so if that ever changes.
+      controller.abort();
+      return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config));
+    };
+    let settled = false;
+
+    const pending = fetchIFinderProfiles({ signal: controller.signal })
+      .catch(caught => caught)
+      .finally(() => {
+        settled = true;
+      });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(settled).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+    expect(isAbort(await pending)).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(console.log).not.toHaveBeenCalledWith(
+      'Network error, retrying request once:',
+      expect.anything()
+    );
+  });
+
+  test('Given a GET with a signal that stays active, when the network fails once, then it is retried once after the second and the abort listener of the wait is removed', async () => {
+    const controller = new AbortController();
+    const added = jest.spyOn(controller.signal, 'addEventListener');
+    const removed = jest.spyOn(controller.signal, 'removeEventListener');
+    const calls = [];
+    apiClient.defaults.adapter = config => {
+      calls.push(config._retry === true);
+      if (calls.length === 1) {
+        return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config));
+      }
+      return Promise.resolve({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: { items: [], defaultProfile: null, fixed: false, hint: null },
+        config
+      });
+    };
+
+    const pending = fetchIFinderProfiles({ signal: controller.signal });
+    await flush();
+    await jest.advanceTimersByTimeAsync(999);
+    expect(calls).toEqual([false]);
+    await jest.advanceTimersByTimeAsync(1);
+    const listing = await pending;
+
+    expect(calls).toEqual([false, true]);
+    expect(listing.items).toEqual([]);
+    const abortListeners = spy =>
+      spy.mock.calls.filter(([type]) => type === 'abort').map(([, listener]) => listener);
+    expect(abortListeners(added)).toHaveLength(1);
+    expect(abortListeners(removed)).toEqual(abortListeners(added));
+  });
+
   test('Given a GET that hangs, when its signal aborts, then it rejects as an abort at once: the interceptor does not retry a cancellation', async () => {
     const calls = networkDown({ hang: true });
     const controller = new AbortController();
