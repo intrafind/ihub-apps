@@ -520,8 +520,10 @@ export async function refreshTaskFiles(
           taskId,
           fileId: file.id,
           kind: file.source?.kind,
+          // The code and status only: a connector's message can name the document
+          // (an iFinder refusal carries its id), which stays out of the log.
           code: error.code,
-          error: error.message
+          status: error.status
         }
       );
       results.push({

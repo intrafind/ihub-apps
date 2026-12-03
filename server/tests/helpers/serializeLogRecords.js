@@ -22,7 +22,11 @@
 export function serializeLogRecords(records) {
   return (
     JSON.stringify(records, (_key, value) => {
-      if (value instanceof Error) return { message: value.message, stack: value.stack, ...value };
+      if (value instanceof Error) {
+        // `cause`, like `message` and `stack`, is not enumerable on an Error
+        // made with `new Error(text, { cause })`, so the spread does not copy it.
+        return { message: value.message, stack: value.stack, cause: value.cause, ...value };
+      }
       if (value instanceof Set) return [...value];
       return value;
     }) ?? ''
