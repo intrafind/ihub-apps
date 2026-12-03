@@ -600,17 +600,16 @@ describe('IFinderDocumentPicker cancels what it no longer needs (CR1)', () => {
   }
 
   async function renderPicker(props) {
-    let view;
-    await act(async () => {
-      view = render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-          errorMessage={errorMessage}
-          {...props}
-        />
-      );
-    });
+    const view = render(
+      <WithDraft
+        picker={IFinderDocumentPicker}
+        initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
+        errorMessage={errorMessage}
+        {...props}
+      />
+    );
+    // Let the profile list the picker loads on mount settle.
+    await act(async () => {});
     return view;
   }
 

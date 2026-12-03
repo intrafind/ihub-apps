@@ -261,7 +261,7 @@ export function factsOf(error) {
       if (facts[name] === undefined && isFact(current[name])) facts[name] = current[name];
     }
   }
-  if (facts.kind === undefined && SIGN_IN_CODES.has(facts.code)) facts.kind = 'auth';
+  if (!Object.hasOwn(facts, 'kind') && SIGN_IN_CODES.has(facts.code)) facts.kind = 'auth';
   return facts;
 }
 
