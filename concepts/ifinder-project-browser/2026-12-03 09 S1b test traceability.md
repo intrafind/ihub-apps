@@ -88,7 +88,9 @@ npx jest --config tests/config/jest.config.js tests/unit/client/api-retry-policy
   adds `requestId` to every log line of a request, so the id a user quotes finds the lines.
 - `ihub.projects.items.linked` counts the JSON adds of the user and admin routes (`origin` `single` /
   `admin`, `count_bucket` `1`); uploads are counted by `ihub.upload.requests`.
-- A page item's read failure is classified by facts too (`SOURCE_FAILED` instead of `SOURCE_GONE`).
+- Only iFinder items are classified by the typed error's status (`knowledgeCodeOf`). A page item keeps
+  S1a's rule, `fetchFailureCode(message)`, which reads the fetch message. S1a and S1b both changed this
+  catch, and the merge of S1a at 9e549d0fe kept both rules.
 - A saved search with 0 hits is not cached ("no matches now"); any other result keeps the handler's TTL.
 - The outcome label is taken from the mapped answer, so a 400 on the search is `invalid_query`.
 
