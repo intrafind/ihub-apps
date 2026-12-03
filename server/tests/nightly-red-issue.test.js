@@ -471,7 +471,9 @@ test('the nightly runs on a schedule, by hand and on a pull request with the lab
 test('the pull request workflow runs the fault tests tagged smoke', () => {
   const e2e = fs.readFileSync(path.join(root, '.github', 'workflows', 'e2e.yml'), 'utf8');
   const job = e2e.slice(e2e.indexOf('\n  faults-smoke:'), e2e.indexOf('\n  difference-list:'));
-  assert.match(job, /if: github\.event_name == 'pull_request' && inputs\.suite != 'full'/);
+  // The condition is a folded `>-` block that also skips the job when the server did not change.
+  const condition = job.match(/\n    if: >-\n((?:      .*\n)+)/)?.[1].replace(/\s+/g, ' ') ?? '';
+  assert.match(condition, /github\.event_name == 'pull_request' && inputs\.suite != 'full'/);
   assert.match(job, /run: npm run test:faults:smoke/);
   assert.doesNotMatch(job, /continue-on-error/);
 });
