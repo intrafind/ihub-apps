@@ -451,7 +451,7 @@ describe('the gate and the limiter of the browser routes', () => {
     expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/auth-required.json')));
   });
 
-  test('Given no iFinder installation, when a user without the grant lists the profiles, then the answer is 404 INTEGRATION_NOT_CONFIGURED as problem+json', async () => {
+  test('Given no iFinder installation, when a user with or without the grant reads a profile (E2), then the answer is 404 INTEGRATION_NOT_CONFIGURED as problem+json', async () => {
     configure({ baseUrl: '' });
     for (const user of ['ada', 'bob']) {
       const res = await get(app.url, '/profiles/contracts', { 'x-test-user': user });
@@ -601,11 +601,13 @@ describe('the gate and the limiter of the browser routes', () => {
 describe('failures and aborts', () => {
   const SENTINEL = 'zq-sentinel-profile-4e2c';
 
+  // The route itself never sees these: listScopes falls back on an iFinder
+  // failure. A stub throws them, so this proves only the runner's mapping.
   test.each([
-    ['answers 500', { kind: 'http', status: 500 }, 502, 'UPSTREAM_ERROR'],
-    ['does not answer in time', { kind: 'timeout' }, 504, 'TIMEOUT']
+    ['an iFinder 500', { kind: 'http', status: 500 }, 502, 'UPSTREAM_ERROR'],
+    ['an iFinder timeout', { kind: 'timeout' }, 504, 'TIMEOUT']
   ])(
-    'Given iFinder %s, when the user reads a profile, then the failure maps through toServiceError and the detail names neither the profile nor the upstream text',
+    'Given the profile listing throws an IFinderError (%s), when the user reads a profile, then runIFinderRequest maps it through toServiceError and the detail names neither the profile nor the upstream text',
     async (_label, facts, status, code) => {
       const original = iFinderScopes.listScopes;
       iFinderScopes.listScopes = async () => {

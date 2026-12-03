@@ -229,7 +229,7 @@ describe('facets from a facetConfig', () => {
     expect(facets.map(facet => facet.id)).toEqual(standard.slice(0, 10));
   });
 
-  test('Given names that are not field ids (an unresolved $$LANG$$, a #), then they are dropped and the others kept', () => {
+  test('Given names that are not field ids (a $$LANG$$ marker, a # as in sourceName#de.keyword), then they are dropped and the others kept', () => {
     const { facets } = facetsFromConfig(
       readConfig({
         standard: ['sourceName#$$LANG$$.keyword', 'title.$$LANG$$', 'creators.keyword']

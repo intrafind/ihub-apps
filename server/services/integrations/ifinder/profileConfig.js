@@ -23,9 +23,13 @@
  *     before date filters); at most {@link MAX_FACETS};
  *   - kind: `tree` for a field in `hierarchical`, `date` for one in
  *     `dateFilter`, `terms` otherwise; `expanded` when it is in `expanded`;
- *   - a name that is not a plain field id is dropped: an unresolved
- *     `$$LANG$$` marker (iHub sends no UI language, so iFinder cannot resolve
- *     it), a `#` or anything else the browser could not send back as a facet;
+ *   - a name that is not a plain field id is dropped: a `#` or anything else
+ *     the browser could not send back as a facet. That includes a language
+ *     field: iFinder resolves its `$$LANG$$` marker before it answers, with
+ *     the installation's default UI language since iHub sends no
+ *     `appLanguage` (`SourcesHandler.java:77-78`, `Locales.java:17-28`), and
+ *     the resulting name, such as `sourceName#de.keyword`, holds a `#`. A
+ *     marker that is still there is dropped the same way;
  *   - a `_facet.*` name is the pre-6 form the public search API cannot filter
  *     on: the whole profile falls back (`legacy_facets`).
  *
