@@ -1,0 +1,206 @@
+{
+  "_source": [
+    "Derived from source, not recorded: the iFinder 6.x wire form of GET /internal-api/v2/search?action=getconfiguration.",
+    "Envelope { results, systemData: { version, username } }: ifinder/webapp/service/src/main/java/com/intrafind/ifinder/searchbar/results/BasicResult.java:17-34, serialized by Gson (field names, nulls omitted, no HTML escaping): core/common/src/main/java/com/intrafind/common/json/Json.java:21-26.",
+    "Blocks in order: ifinder/webapp/service/src/main/java/com/intrafind/ifinder/searchbar/action/GetConfigurationAction.java:20-35 (configuration blocks from Configuration.java:67-87, then roles, sources, customSearchProfiles, defaultSource, publicSearchProfiles, favoritesSearchProfiles, session).",
+    "Source fields value, name, filter, isDefault (first assigned profile), searchFieldConfig, facetConfig: ifinder/webapp/service/src/main/java/com/intrafind/ifinder/searchbar/handlers/SourcesHandler.java:63-91 and 219-241; facetConfig is SourcesHandler.Facets (lines 105-141): hierarchical, expanded, alphabetical (= sorted), standard, knowledgemap, dateFilter (= datepicker), languageFilter (standard entries that are a language field, with hasMonolingual).",
+    "Shape confirmed by ifinder/webapp/app/src/test/java/it/MiddlewareIntegrationTest.java:81-82.",
+    "Profiles and facet lists: ifinder/configstore/service/src/main/resources/defaultConfiguration.yaml:199-247 (facetconfig-confluence, facetconfig-default) and :301-325 (searchprofile-standard \"Global\", searchprofile-confluence \"Confluence\").",
+    "Translations block { translations: { <key>: { label_<lang>_<LANG>: text } } }: ifinder/webapp/service/src/main/java/com/intrafind/ifinder/configuration/ConfigurationHandler.java:43-50, 115-161; customField from ifinder/webapp/app/src/test/resources-filtered/application-ifinder-middleware-it.yaml:33-39. The ifs.filter.creators entry is an administrator override of a facet label, the key the searchbar reads (searchbar/app/js/services/ifs-language.ts:336-353, ifs-constants.ts:11).",
+    "The _source member is not part of the wire form; tests strip it."
+  ],
+  "results": [
+    {
+      "languages": {
+        "de_DE": "Deutsch",
+        "en_EN": "English"
+      }
+    },
+    {
+      "translations": {
+        "customField": {
+          "label_de_DE": "Kunden",
+          "label_en_EN": "Customers",
+          "label_es_ES": "Clientes",
+          "label_fr_FR": "Clients",
+          "label_it_IT": "Clienti"
+        },
+        "ifs.filter.creators": {
+          "label_de_DE": "Verfasser",
+          "label_en_EN": "Written by"
+        }
+      }
+    },
+    {
+      "roles": []
+    },
+    {
+      "sources": [
+        {
+          "value": "c2VhcmNocHJvZmlsZS1zdGFuZGFyZA==",
+          "name": "Global",
+          "filter": "",
+          "isDefault": true,
+          "searchFieldConfig": [],
+          "facetConfig": {
+            "hierarchical": [
+              {
+                "name": "navigationTree"
+              }
+            ],
+            "expanded": [
+              {
+                "name": "sourceName.keyword"
+              }
+            ],
+            "alphabetical": [
+              {
+                "name": "creators.keyword"
+              }
+            ],
+            "standard": [
+              {
+                "name": "sourceName.keyword"
+              },
+              {
+                "name": "application.keyword"
+              },
+              {
+                "name": "labels.keyword"
+              },
+              {
+                "name": "creators.keyword"
+              },
+              {
+                "name": "navigationTree"
+              },
+              {
+                "name": "languages.keyword"
+              },
+              {
+                "name": "message.sender.keyword"
+              },
+              {
+                "name": "message.recipients.keyword"
+              },
+              {
+                "name": "task.status.keyword"
+              }
+            ],
+            "knowledgemap": [
+              {
+                "name": "sourceType.keyword"
+              },
+              {
+                "name": "application.keyword"
+              },
+              {
+                "name": "labels.keyword"
+              },
+              {
+                "name": "creators.keyword"
+              },
+              {
+                "name": "navigationTree"
+              },
+              {
+                "name": "languages.keyword"
+              },
+              {
+                "name": "message.sender.keyword"
+              },
+              {
+                "name": "message.recipients.keyword"
+              },
+              {
+                "name": "task.status.keyword"
+              }
+            ],
+            "dateFilter": [
+              {
+                "name": "modificationDate"
+              }
+            ],
+            "languageFilter": [
+              {
+                "name": "languages.keyword",
+                "hasMonolingual": false
+              }
+            ]
+          }
+        },
+        {
+          "value": "c2VhcmNocHJvZmlsZS1jb25mbHVlbmNl",
+          "name": "Confluence",
+          "filter": "",
+          "isDefault": false,
+          "searchFieldConfig": [],
+          "facetConfig": {
+            "hierarchical": [
+              {
+                "name": "navigationTree"
+              }
+            ],
+            "expanded": [],
+            "alphabetical": [
+              {
+                "name": "creators.keyword"
+              }
+            ],
+            "standard": [
+              {
+                "name": "languages.keyword"
+              },
+              {
+                "name": "creators.keyword"
+              },
+              {
+                "name": "application.keyword"
+              },
+              {
+                "name": "sourceLabels.keyword"
+              }
+            ],
+            "knowledgemap": [
+              {
+                "name": "languages.keyword"
+              }
+            ],
+            "dateFilter": [
+              {
+                "name": "modificationDate"
+              }
+            ],
+            "languageFilter": [
+              {
+                "name": "languages.keyword",
+                "hasMonolingual": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "customSearchProfiles": []
+    },
+    {
+      "defaultSource": "c2VhcmNocHJvZmlsZS1zdGFuZGFyZA=="
+    },
+    {
+      "publicSearchProfiles": []
+    },
+    {
+      "favoritesSearchProfiles": []
+    },
+    {
+      "session": {
+        "timeout": 1800
+      }
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0",
+    "username": "jane.doe"
+  }
+}
