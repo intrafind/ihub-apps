@@ -377,6 +377,23 @@ describe('E2 GET /api/integrations/ifinder/profiles/{profileId}', () => {
     expect(english.status).toBe(200);
     expect(english.headers.get('etag')).not.toBe(etag);
   });
+
+  test('Given a profile answered with the fallback facets, when the user reads it, then it says private, no-cache and keeps its ETag, which still answers 304', async () => {
+    const first = await get(app.url, '/profiles/offers', AS_ADA);
+    expect(first.body.source).toBe('fallback');
+    expect(first.headers.get('cache-control')).toBe('private, no-cache');
+    const etag = first.headers.get('etag');
+    expect(etag).toMatch(/^".+"$/);
+    const second = await get(app.url, '/profiles/offers', { ...AS_ADA, 'If-None-Match': etag });
+    expect(second.status).toBe(304);
+    expect(second.headers.get('cache-control')).toBe('private, no-cache');
+  });
+
+  test('Given the profile list, when the user reads it, then it says private, no-cache', async () => {
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-cache');
+  });
 });
 
 describe('the gate and the limiter of the browser routes', () => {

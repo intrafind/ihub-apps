@@ -48,8 +48,27 @@ const router = express.Router();
 /** The browser's log component. */
 const BROWSER_COMPONENT = 'IFinderBrowser';
 
-/** How long a browser may reuse a profile configuration without asking again. */
+/** How long a browser may reuse a profile configuration iFinder described. */
 const PROFILE_CONFIG_MAX_AGE_SECONDS = 300;
+
+/**
+ * The `Cache-Control` of an answer the browser must check again before it
+ * reuses it: the profile list, and a profile configuration that is only the
+ * fallback (iFinder may answer the next time).
+ */
+const REVALIDATE = 'private, no-cache';
+
+/**
+ * Send the profile list: never reused without asking, since the user's
+ * profiles change with their iFinder assignments.
+ *
+ * @param {import('express').Response} res
+ * @param {Object} body
+ */
+function sendProfiles(res, body) {
+  res.setHeader('Cache-Control', REVALIDATE);
+  res.json(body);
+}
 
 /**
  * The `ihub.ifinder.operation` of a browser route, by the path it is mounted on.
@@ -172,7 +191,10 @@ function matchesEtag(header, etag) {
 }
 
 /**
- * Send a profile configuration with its ETag: 304 when the caller holds it already.
+ * Send a profile configuration with its ETag: 304 when the caller holds it
+ * already. One iFinder described is kept for
+ * {@link PROFILE_CONFIG_MAX_AGE_SECONDS}; a fallback is checked again every
+ * time ({@link REVALIDATE}), with the same ETag.
  *
  * @param {import('express').Response} res
  * @param {Object} body
@@ -180,7 +202,10 @@ function matchesEtag(header, etag) {
 function sendWithEtag(res, body) {
   const etag = responseEtag(`"${shortHash(JSON.stringify(body))}"`);
   res.setHeader('ETag', etag);
-  res.setHeader('Cache-Control', `private, max-age=${PROFILE_CONFIG_MAX_AGE_SECONDS}`);
+  res.setHeader(
+    'Cache-Control',
+    body.source === 'fallback' ? REVALIDATE : `private, max-age=${PROFILE_CONFIG_MAX_AGE_SECONDS}`
+  );
   if (matchesEtag(res.req?.headers?.['if-none-match'], etag)) {
     res.status(304).end();
     return;
@@ -214,6 +239,11 @@ function sendWithEtag(res, body) {
  *     responses:
  *       200:
  *         description: The profiles
+ *         headers:
+ *           Cache-Control:
+ *             schema:
+ *               type: string
+ *               example: private, no-cache
  *         content:
  *           application/json:
  *             schema:
@@ -253,6 +283,8 @@ function sendWithEtag(res, body) {
  *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`)
  *       429:
  *         description: Too many requests (`RATE_LIMITED`, with `Retry-After`)
+ *       504:
+ *         description: The request ran past its deadline (`TIMEOUT`)
  */
 router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, async (req, res) => {
   await runIFinderRequest(
@@ -274,7 +306,7 @@ router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, a
         outcome: listing.source === 'ifinder' ? 'ok' : 'fallback'
       };
     },
-    { component: BROWSER_COMPONENT }
+    { component: BROWSER_COMPONENT, send: sendProfiles }
   );
 });
 
@@ -291,7 +323,9 @@ router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, a
  *       can use, a fixed set of common fields is answered instead
  *       (`source: fallback`) and `fallbackReason` says why (`forbidden`,
  *       `unavailable`, `unreadable`, `legacy_facets`). Labels are plain text.
- *       Sent with an `ETag`; `If-None-Match` answers 304.
+ *       Sent with an `ETag`; `If-None-Match` answers 304. A configuration iFinder
+ *       described may be reused for five minutes (`private, max-age=300`); a
+ *       fallback is checked again every time (`private, no-cache`).
  *     tags:
  *       - Integrations
  *     security:
@@ -323,6 +357,7 @@ router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, a
  *             schema:
  *               type: string
  *           Cache-Control:
+ *             description: '`private, max-age=300` for `source: ifinder`, `private, no-cache` for `source: fallback`'
  *             schema:
  *               type: string
  *               example: private, max-age=300
@@ -378,10 +413,8 @@ router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, a
  *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`)
  *       429:
  *         description: Too many requests (`RATE_LIMITED`, with `Retry-After`)
- *       502:
- *         description: iFinder failed (`UPSTREAM_ERROR`)
  *       504:
- *         description: iFinder did not answer in time (`TIMEOUT`)
+ *         description: The request ran past its deadline (`TIMEOUT`). A failing iFinder is not an error here; the fallback is answered
  */
 router.get(
   '/profiles/:profileId',
