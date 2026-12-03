@@ -19,7 +19,8 @@
  *     any iFinder call and before naming it (security review #1);
  *   - a link to another project's item is named after its original: for a
  *     reader without the grant it is refused or listed unnamed when its
- *     original is an iFinder item, and also when its original cannot be
+ *     original is an iFinder item (also one that is not ready: the grant is
+ *     checked before readiness), and also when its original cannot be
  *     loaded (gone, or in a project the reader may not open), since the link
  *     does not record its original's kind (fail closed).
  *
@@ -521,6 +522,53 @@ describe('Given a link whose original cannot be loaded for the reader, when a re
 
     expect(ungranted).toEqual([{ document: 'itm_link', reason: 'failed' }]);
     expect(granted).toEqual([{ document: 'itm_link', name: SECRET_TITLE, reason: 'failed' }]);
+  });
+
+  test('Given a ready link whose iFinder original is not ready, when a reader without the grant lists what could not be read, then the link is refused for the grant and unnamed; a granted reader still sees it not ready, by name', async () => {
+    const sourceId = await projectOf(
+      ADA,
+      'Source',
+      [{ ...ifinderItem, status: 'failed' }],
+      [NONE, BEA]
+    );
+    const linkId = await projectOf(ADA, 'Links', [linkTo(sourceId)], [NONE, BEA]);
+    const project = await getProjectRepository().get(linkId);
+    ifinder.reset();
+
+    const ungranted = (await provider.loadAll(project, { user: NONE })).unavailable;
+    const granted = (await provider.loadAll(project, { user: BEA })).unavailable;
+
+    expect(ungranted).toEqual([
+      expect.objectContaining({ document: 'itm_link', reason: 'SOURCE_FORBIDDEN' })
+    ]);
+    expect(ungranted[0].name).toBeUndefined();
+    expect(JSON.stringify(ungranted)).not.toContain(SECRET_TITLE);
+    expect(granted).toEqual([
+      expect.objectContaining({
+        document: 'itm_link',
+        name: SECRET_TITLE,
+        reason: 'ITEM_NOT_READY'
+      })
+    ]);
+    expect(ifinder.requests).toEqual([]);
+  });
+
+  test('Given a ready link whose uploaded original is not ready, when a reader without the grant lists what could not be read, then the link keeps its name (control)', async () => {
+    const upload = { id: 'itm_doc', kind: 'upload', name: 'notes.txt', status: 'failed', ref: {} };
+    const sourceId = await projectOf(ADA, 'Source', [upload], [NONE, BEA]);
+    const linkId = await projectOf(
+      ADA,
+      'Links',
+      [linkTo(sourceId, { name: 'notes.txt' })],
+      [NONE, BEA]
+    );
+    const project = await getProjectRepository().get(linkId);
+
+    const { unavailable } = await provider.loadAll(project, { user: NONE });
+
+    expect(unavailable).toEqual([
+      expect.objectContaining({ document: 'itm_link', name: 'notes.txt', reason: 'ITEM_NOT_READY' })
+    ]);
   });
 
   test('Given a link to the iFinder item of a project the reader may open, when a reader without the grant lists the project, then the link is unnamed and out of the catalog', async () => {

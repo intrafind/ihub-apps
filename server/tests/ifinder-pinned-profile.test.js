@@ -276,6 +276,26 @@ describe('a profile outside the allow-list', () => {
     assert.deepEqual(ifinder.calls('docs'), []);
   });
 
+  it('Given a user whose listed profiles leave out the configured default, when the files route refuses a profile, then `available` names the listed profiles and the default, which is read as asked', async () => {
+    allowList();
+    // iFinder lists `legal` and `secret`; the allow-list keeps `legal` only.
+    ifinder.setSearchProfiles(['legal', 'secret']);
+    iFinderSearchProfiles.reset();
+
+    const refused = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=secret'
+    );
+    const opened = await request(filesApp(ADA)).get(
+      '/api/integrations/ifinder/files/doc-a?scope=standard'
+    );
+
+    assert.equal(refused.status, 403, refused.text);
+    assert.equal(refused.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED');
+    assert.deepEqual(refused.body.details?.available?.sort(), ['legal', 'standard']);
+    assert.equal(opened.status, 200, opened.text);
+    assert.deepEqual(searchedProfiles(), ['standard']);
+  });
+
   it('an allowed profile is searched as asked', async () => {
     allowList();
     const picked = await drive(route.search, {

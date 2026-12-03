@@ -30,7 +30,7 @@ import { KnowledgeError } from './types.js';
 import { PROJECT_ITEM_KIND, loadLinkedItem } from '../projects/projectItemLinks.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { itemTextCacheBytes } from '../../utils/cacheBudgets.js';
-import { mayUseIFinder } from '../integrations/ifinderGrant.js';
+import { isIFinderItem, mayUseIFinder } from '../integrations/ifinderGrant.js';
 import { knowledgeCodeOf, unreadableReasonOf } from '../integrations/ifinder/IFinderError.js';
 import { recordProjectItemUnreadable } from '../../telemetry/metrics.js';
 
@@ -302,6 +302,44 @@ function assertPageReadable(pageId, user, where) {
 }
 
 /**
+ * The iFinder grant, applied to the reader of an iFinder item (any
+ * `ifinder-*` kind, as `mayReadItemOf` decides), whatever the item's status
+ * or storage. Nothing else is checked here.
+ *
+ * The reader's groups must grant iFinder (the O5 default: reading needs the
+ * grant as adding does). Checked before any iFinder call; the message names
+ * nothing of the item, so a member without the grant learns no more than that
+ * one item cannot be read. A read is not counted as a security event: a shared
+ * project is read many times a turn (`mayUseIFinder`, not `checkIFinderGrant`).
+ *
+ * @param {Object|null|undefined} item
+ * @param {Object|null|undefined} user - The reader.
+ * @param {Object} where - The project and item ids of the error.
+ * @throws {KnowledgeError} `SOURCE_FORBIDDEN`: without a reader, or, marked
+ *   `unnamed` and `notGranted`, for a reader whose groups do not grant iFinder.
+ */
+function assertIFinderReadable(item, user, where) {
+  if (!isIFinderItem(item)) return;
+  if (!user) {
+    recordProjectItemUnreadable(item.kind, 'forbidden');
+    throw new KnowledgeError('SOURCE_FORBIDDEN', 'iFinder items need a signed-in reader', where);
+  }
+  if (mayUseIFinder(user)) return;
+  // Not a security event, but counted: an operator sees how many reads the
+  // grant refuses (`ihub.projects.items.unreadable{reason=not_granted}`).
+  recordProjectItemUnreadable(item.kind, 'not_granted');
+  const refused = new KnowledgeError('SOURCE_FORBIDDEN', UNREADABLE_IFINDER_MESSAGE, where);
+  // The item's name is the adder's (a saved search is named after its terms
+  // by default): whoever lists what could not be read leaves it out.
+  refused.unnamed = true;
+  // Refused for the grant, not for the source: the `project` source provider
+  // answers it as 403 `INTEGRATION_NOT_GRANTED`, also when it is reached
+  // through a link.
+  refused.notGranted = true;
+  throw refused;
+}
+
+/**
  * The text of one item.
  *
  * @param {Object} project
@@ -324,6 +362,10 @@ function assertPageReadable(pageId, user, where) {
  */
 export async function getItemText(project, item, ctx = {}) {
   const where = { projectId: project?.id, itemId: item?.id };
+  // Before the readiness check: an iFinder item that is not ready, reached
+  // through a ready link, would otherwise be refused as not ready, unmarked,
+  // and its link listed by name to a reader without the grant.
+  assertIFinderReadable(item, ctx.user, where);
   if (!item || (item.status !== 'ready' && item.status !== 'stale')) {
     throw new KnowledgeError('ITEM_NOT_READY', `Item ${item?.id || ''} is not ready`, where);
   }
@@ -362,30 +404,6 @@ export async function getItemText(project, item, ctx = {}) {
   const call = handlerCallOf(item, ctx);
   if (!call) throw new KnowledgeError('KIND_UNKNOWN', `Unknown item kind ${item.kind}`, where);
   if (call.type === 'page') assertPageReadable(call.config.pageId, ctx.user, where);
-  if (call.type === 'ifinder' && !ctx.user) {
-    recordProjectItemUnreadable(item.kind, 'forbidden');
-    throw new KnowledgeError('SOURCE_FORBIDDEN', 'iFinder items need a signed-in reader', where);
-  }
-  // The reader's groups must grant iFinder (the O5 default: reading needs the
-  // grant as adding does). Checked before any iFinder call; the message names
-  // nothing of the item, so a member without the grant learns no more than
-  // that one item cannot be read. A read is not counted as a security event:
-  // a shared project is read many times a turn (`mayUseIFinder`, not
-  // `checkIFinderGrant`).
-  if (call.type === 'ifinder' && !mayUseIFinder(ctx.user)) {
-    // Not a security event, but counted: an operator sees how many reads the
-    // grant refuses (`ihub.projects.items.unreadable{reason=not_granted}`).
-    recordProjectItemUnreadable(item.kind, 'not_granted');
-    const refused = new KnowledgeError('SOURCE_FORBIDDEN', UNREADABLE_IFINDER_MESSAGE, where);
-    // The item's name is the adder's (a saved search is named after its terms
-    // by default): whoever lists what could not be read leaves it out.
-    refused.unnamed = true;
-    // Refused for the grant, not for the source: the `project` source provider
-    // answers it as 403 `INTEGRATION_NOT_GRANTED`, also when it is reached
-    // through a link.
-    refused.notGranted = true;
-    throw refused;
-  }
   if (call.type === 'ifinder' && !call.config.documentId && !call.config.query) {
     throw new KnowledgeError('INVALID_REF', 'This iFinder search needs a query', where);
   }

@@ -707,8 +707,9 @@ question goes. The iAssistant is picked the same way. The list is the user's own
   allow-list, refuses the turn (`403 INTEGRATION_SCOPE_NOT_ALLOWED`).
 - When iFinder cannot be asked for the list (403 for a user without `fi_ifinder_allow`, or iFinder is
   down), the picker offers the configured default and the allow-list with a short hint.
-  A document's preview, download or details then open only in the configured default profile or in
-  the profile the app pins or starts in, as iHub cannot confirm any other.
+  A document's preview, download or details then open only in the configured default profile, as
+  iHub cannot confirm any other. The profile an app pins or starts in opens too when the request
+  names an app the user may use (`?appId=`); iHub's own previews and downloads do not send it yet.
 - With **Users may change the search profile** off, or an app's `integrations.ifinder.pinnedScope`,
   the profile is fixed and the picker only shows it.
 
