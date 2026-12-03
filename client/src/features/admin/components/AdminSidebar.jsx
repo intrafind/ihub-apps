@@ -20,7 +20,8 @@ import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useIntegrationRequestCount from '../hooks/useIntegrationRequestCount';
-import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
+import BrandTitle from '../../../shared/components/BrandTitle';
 import { buildAssetUrl } from '../../../utils/runtimeBasePath';
 import IHubLogo from '../../../shared/components/IHubLogo';
 
@@ -233,23 +234,9 @@ export default function AdminSidebar({ onMobileToggle }) {
   const drawerRef = useRef(null);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
-  const logoAlt = getLocalizedContent(uiConfig?.header?.logo?.alt, currentLanguage) || 'iHub';
-  const brandTitle =
-    uiConfig?.header?.titleLight || uiConfig?.header?.titleBold ? (
-      <>
-        <span className="font-light">
-          {getLocalizedContent(uiConfig.header.titleLight, currentLanguage)}
-        </span>
-        <span className="font-extrabold">
-          {getLocalizedContent(uiConfig.header.titleBold, currentLanguage)}
-        </span>
-      </>
-    ) : (
-      <>
-        <span className="font-light">iHub </span>
-        <span className="font-extrabold">Apps</span>
-      </>
-    );
+  const logoAlt =
+    localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
+    t('product.nameShort', 'iHub');
 
   const adminPages = platformConfig?.admin?.pages || {};
   const showAdminPage = key => adminPages[key] !== false;
@@ -338,7 +325,7 @@ export default function AdminSidebar({ onMobileToggle }) {
             )}
             <div className="flex-1 min-w-0 leading-tight">
               <div className="text-base text-gray-900 dark:text-gray-100 truncate">
-                {brandTitle}
+                <BrandTitle uiConfig={uiConfig} currentLanguage={currentLanguage} />
               </div>
               <div className="text-[0.625rem] text-gray-500 dark:text-gray-400 tracking-wide uppercase">
                 {t('admin.sidebar.adminPanel', 'Admin Panel')}

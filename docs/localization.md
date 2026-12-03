@@ -34,20 +34,31 @@ Save this as `contents/locales/de.json`. During startup the server merges these 
 
 ## The Product Name and Tagline
 
-The product name has one translation key, `product.name` ("iHub Apps"). Every other text that
-mentions it, such as the footer copyright, the welcome title or the share-link button, refers to it
-as `$t(product.name)`, which i18next fills in from the same file. Override that one key and the
-name changes everywhere:
+The product name has three translation keys:
+
+| Key                    | Shipped text                                     | Used for                                                       |
+| ---------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| `product.nameShort`    | "iHub"                                           | Every text that names the product in a sentence: "iHub is busy", "the iHub server" |
+| `product.nameAdditive` | "Apps"                                           | The bold second part of the header brand                       |
+| `product.name`         | `$t(product.nameShort) $t(product.nameAdditive)` | The full name: site title, footer copyright, PWA name          |
+
+Every text that mentions the product refers to one of them, as `$t(product.nameShort)` or
+`$t(product.name)`, which i18next fills in from the same file. Override the short name and the
+additive, and the name changes everywhere:
 
 ```json
 {
   "product": {
-    "name": "Acme Assistant"
+    "nameShort": "Acme",
+    "nameAdditive": "Assistant"
   }
 }
 ```
 
-Use the same reference in your own overrides (`"Welcome to $t(product.name)"`) instead of
+`product.name` follows the two parts. Override it as well to give the full name its own wording
+(`"name": "Acme AI Assistant"`); the texts that use the short name keep "Acme".
+
+Use the same references in your own overrides (`"Welcome to $t(product.name)"`) instead of
 spelling the name out. A key can refer to any other key the same way.
 
 The header tagline ("by IntraFind") is `product.tagline`, and the footer line ("© 2026 IntraFind
@@ -56,9 +67,13 @@ The shipped `header.tagline` and `footer.text` in `contents/config/ui.json` poin
 `$t(product.tagline)` and `$t(footer.legal)`; text you type into those fields instead, or an empty
 value, takes their place.
 
-The shipped site title (`title`) and PWA name (`pwa.name`) refer to `product.name` the same way
-(`$t(product.name)`). The client resolves `$t(key)` in the tagline, the footer text, the site title and
-the sidebar's brand fallback. The server resolves it for the PWA manifest (`name`, `short_name`,
+The shipped site title (`title`), apps list title (`appsList.title`), logo text
+(`header.logo.alt`, `$t(product.name) Logo`) and PWA name (`pwa.name`) refer to `product.name` the
+same way. The header brand refers to the two parts: `header.titleLight` is `$t(product.nameShort)` and
+`header.titleBold` is ` $t(product.nameAdditive)`; the PWA short name (`pwa.shortName`) is
+`$t(product.nameShort)`. The client resolves `$t(key)` in the tagline, the footer text, the site title,
+the header brand, the logo text and the apps list title. The server also resolves it in its error
+messages. The server resolves it for the PWA manifest (`name`, `short_name`,
 `description` and the `apple-mobile-web-app-title` tag) and for the sign-in screen, in the language of the
 request (`Accept-Language`, then the platform default language, then English), from the built-in texts
 plus your overrides. A text that resolves to nothing falls back to "iHub Apps", never to the key. An

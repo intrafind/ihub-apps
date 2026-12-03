@@ -74,8 +74,8 @@ The `header` section controls the appearance and content of the application head
   "logo": {
     "url": "/logo-custom-2.png",
     "alt": {
-      "en": "iHub Apps Logo",
-      "de": "KI-Hub Apps Logo"
+      "en": "$t(product.name) Logo",
+      "de": "$t(product.name) Logo"
     },
     "containerStyle": {
       "backgroundColor": "#fff",
@@ -105,8 +105,8 @@ The `header` section controls the appearance and content of the application head
 
 | Property                   | Type    | Description                                  |
 | -------------------------- | ------- | -------------------------------------------- |
-| `titleLight`               | Object  | Localized text for the light-weight part of the header title (e.g., `"iHub"`) |
-| `titleBold`                | Object  | Localized text for the bold part of the header title (e.g., `" Apps"`) |
+| `titleLight`               | Object  | Localized text for the light-weight part of the header title. Shipped as `"$t(product.nameShort)"` ("iHub") |
+| `titleBold`                | Object  | Localized text for the bold part of the header title. Shipped as `" $t(product.nameAdditive)"` (" Apps") |
 | `tagline`                  | Object  | Localized tagline displayed beneath the title (e.g., `"by IntraFind"`) |
 | `defaultColor`             | String  | Background color of the classic top header (embedded contexts and `?sidebar=false`, see below) |
 | `favicon`                  | String  | Path to the browser tab icon (favicon). Leave empty to use the built-in default. Configurable from the admin **UI Customization > Branding** tab |

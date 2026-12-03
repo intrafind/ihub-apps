@@ -21,6 +21,21 @@
  */
 const en = require('../../../../shared/i18n/en.json');
 const de = require('../../../../shared/i18n/de.json');
+const { resolveTranslationRefsWith } = require('../../../../shared/translationRefs.js');
+
+/**
+ * A text of `dictionary` with its `$t(key)` references resolved, as i18next nests
+ * them (`$t(product.nameShort)` becomes "iHub").
+ *
+ * @param {string} text
+ * @param {Object} [dictionary] - The parsed `shared/i18n/<lang>.json`; English by default.
+ * @returns {string}
+ */
+function resolveRefs(text, dictionary = en) {
+  return resolveTranslationRefsWith(text, key =>
+    key.split('.').reduce((node, part) => node?.[part], dictionary)
+  );
+}
 
 /**
  * A `t` like `enT` over another dictionary.
@@ -43,7 +58,9 @@ function makeT(dictionary) {
     }
     if (typeof text !== 'string') text = fallback;
     if (typeof text !== 'string') return key;
-    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options[name] ?? ''));
+    return resolveRefs(text, dictionary).replace(/\{\{(\w+)\}\}/g, (_, name) =>
+      String(options[name] ?? '')
+    );
   };
 }
 
@@ -70,7 +87,7 @@ function enT(key, fallbackOrOptions, maybeOptions) {
   }
   if (typeof text !== 'string') text = fallback;
   if (typeof text !== 'string') return key;
-  return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options[name] ?? ''));
+  return resolveRefs(text).replace(/\{\{(\w+)\}\}/g, (_, name) => String(options[name] ?? ''));
 }
 
-module.exports = { enT, deT, makeT };
+module.exports = { enT, deT, makeT, resolveRefs };
