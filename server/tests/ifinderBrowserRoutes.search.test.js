@@ -1237,6 +1237,21 @@ describe('gate parity of E1, E2 and E3', () => {
     }
   );
 
+  test('Given a same-site request (a sibling host) with an Origin outside the CORS allow-list, when it posts a search, then the gate refuses it with 403 FORBIDDEN and iFinder is not asked', async () => {
+    const res = await post(
+      app.url,
+      SEARCH,
+      { q: CONTRACT_QUERY },
+      { ...AS_ADA, Origin: 'https://wiki.intranet.example.com', 'Sec-Fetch-Site': 'same-site' }
+    );
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('FORBIDDEN');
+    expect(standIn.requests).toEqual([]);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'forbidden' }
+    ]);
+  });
+
   test('Given a cross-site HTML form that posts a search, when it arrives, then the gate refuses it with 403 FORBIDDEN', async () => {
     const res = await post(app.url, SEARCH, `q=${encodeURIComponent(CONTRACT_QUERY)}`, {
       ...AS_ADA,

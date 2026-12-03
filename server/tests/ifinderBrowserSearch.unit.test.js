@@ -305,6 +305,8 @@ describe('the restore rules of E3 (documentIds)', () => {
     ['a space inside', 'a b'],
     ['a tab', 'a\tb'],
     ['NUL', 'a\u0000b'],
+    // U+001F joins iFinder's folder levels: no id may carry it.
+    ['U+001F (the unit separator)', 'a\u001Fb'],
     ['DEL', 'a\u007Fb'],
     ['a C1 control character', 'a\u0085b'],
     ['1025 characters', 'x'.repeat(1025)],
