@@ -304,6 +304,9 @@ tools in a chat already did. The **Integrations** permission must hold `*`, `ifi
 - A member without the grant can open a shared project, but its iFinder items are unavailable and
   iHub sends iFinder no request. A chat answers without them and does not name them. The project
   page still lists them by name.
+- A document linked from another project is named after its original. Such a member does not see
+  that name in a chat or in the link's details when the original is an iFinder item, or when iHub
+  cannot check it for them because its project was deleted or is not theirs.
 - Refused requests count as the security event `integration_not_granted`.
 
 **What to do:** in **Admin → Groups**, add `ifinder` to the **Integrations** permission of each

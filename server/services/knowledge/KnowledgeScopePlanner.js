@@ -57,7 +57,7 @@ import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimat
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
-import { mayReadItemOf } from '../integrations/ifinderGrant.js';
+import { mayNameItem } from '../projects/projectItemLinks.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
@@ -503,6 +503,8 @@ export async function planKnowledgeScope(
     }
     tokens = injected.reduce((sum, doc) => sum + (doc.tokens ?? estimateTokens(doc.text)), 0);
     remaining = Math.max(0, remaining - tokens);
+    // Who may be shown each usable document's name, for the catalog below.
+    const named = await Promise.all(usable.map(item => mayNameItem(project, item, ctx?.user)));
     projects.push({
       id: project.id,
       name,
@@ -527,9 +529,9 @@ export async function planKnowledgeScope(
       // The usable documents, for the list a searched project shows the model.
       // An iFinder item of a reader without the iFinder grant is left out: it
       // cannot be read, and its name (search terms, a title) is the adder's.
-      catalog: usable
-        .filter(item => mayReadItemOf(item, ctx?.user))
-        .map(item => docOf(project, item))
+      // So is a link named after such an item, or one whose original cannot
+      // be loaded for that reader (`mayNameItem`, fail closed).
+      catalog: usable.filter((_item, index) => named[index]).map(item => docOf(project, item))
     });
   }
   // The hard limit bounds the whole prompt, not each project of it, and

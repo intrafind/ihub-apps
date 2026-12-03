@@ -304,7 +304,9 @@ function assertPageReadable(pageId, user, where) {
  *   missing from the text.
  * @throws {KnowledgeError} `ITEM_NOT_READY`, `TEXT_UNAVAILABLE`, `SOURCE_FORBIDDEN`,
  *   `SOURCE_GONE`, `KIND_UNKNOWN`. A `SOURCE_FORBIDDEN` for a reader whose groups do
- *   not grant iFinder carries `unnamed: true`: the item is listed without its name.
+ *   not grant iFinder carries `unnamed: true` (the item is listed without its name) and
+ *   `notGranted: true`. A link whose original cannot be loaded for such a reader is
+ *   `unnamed` too: the link does not record whether its original is an iFinder item.
  */
 export async function getItemText(project, item, ctx = {}) {
   const where = { projectId: project?.id, itemId: item?.id };
@@ -330,7 +332,17 @@ export async function getItemText(project, item, ctx = {}) {
     return { text, cached: false, truncated, failed: [] };
   }
   if (item.kind === PROJECT_ITEM_KIND) {
-    const linked = await loadLinkedItem(project, item, ctx.user);
+    let linked;
+    try {
+      linked = await loadLinkedItem(project, item, ctx.user);
+    } catch (error) {
+      // A link is named after its original and does not record its kind: when
+      // the original cannot be loaded, a reader whose groups do not grant
+      // iFinder is not told the link's name, since it may be an iFinder
+      // document's title (fail closed, slice S1a; `mayNameItem`).
+      if (!mayUseIFinder(ctx.user)) error.unnamed = true;
+      throw error;
+    }
     return getItemText(linked.project, linked.item, ctx);
   }
   const call = handlerCallOf(item, ctx);
@@ -350,6 +362,10 @@ export async function getItemText(project, item, ctx = {}) {
     // The item's name is the adder's (a saved search is named after its terms
     // by default): whoever lists what could not be read leaves it out.
     refused.unnamed = true;
+    // Refused for the grant, not for the source: the `project` source provider
+    // answers it as 403 `INTEGRATION_NOT_GRANTED`, also when it is reached
+    // through a link.
+    refused.notGranted = true;
     throw refused;
   }
   if (call.type === 'ifinder' && !call.config.documentId && !call.config.query) {
