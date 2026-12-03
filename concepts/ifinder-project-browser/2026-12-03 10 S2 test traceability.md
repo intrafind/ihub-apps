@@ -71,8 +71,13 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
   `expanded`, `alphabetical` (= sorted), `standard`, `knowledgemap`, `dateFilter` (= datepicker), and
   `languageFilter` with `hasMonolingual`.
 - `isDefault` is true for the **first** assigned profile (`SourcesHandler.java:70-85`), not the user's
-  choice; that is the separate `{ defaultSource }` block (`DefaultSourceHandler.java:10-29`). S1a reads
-  `isDefault` as the user's choice. Not changed in S2; to be settled by the coordinator.
+  choice; that is the separate `{ defaultSource }` block (`GetConfigurationAction.java:27`,
+  `DefaultSourceHandler.java:10-29`), the stored source `value` or `""` (`DefaultSourceProcessor.java:41-48`).
+  S1a read `isDefault` as the user's choice. The S2 follow-up applies the searchbar's order
+  (`SearchProfiles.ts:218-244`): `defaultSource` when it names a listed source, then `isDefault` (or the
+  legacy `default`), then the first source. Tests: the `E1 default profile` block of
+  `ifinderBrowserRoutes.profiles.test.js`. Note that a listed installation `defaultSearchProfile` still
+  comes first in `iFinderScopes.listScopes`, before the user's choice.
 - `$$LANG$$` in a facet name is resolved with the UI language (`FacetsConfiguration.java:43, 328-357`).
   iHub sends none, so such names stay unresolved and are dropped.
 - Translations: `{ translations: { <key>: { label_<lang>_<LANG> } } }` (`ConfigurationHandler.java:43-50,

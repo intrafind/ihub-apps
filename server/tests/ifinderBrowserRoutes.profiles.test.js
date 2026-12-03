@@ -40,8 +40,16 @@ const RITA = {
 };
 const h = await createHarness({ users: [ADA, BOB, RITA] });
 
-const { startBrowserStandIn, startBrowserApp, get, configurationOf, source, facetConfig, MOUNT } =
-  await import('./helpers/ifinderBrowserApp.js');
+const {
+  startBrowserStandIn,
+  startBrowserApp,
+  get,
+  configurationOf,
+  source,
+  facetConfig,
+  b64,
+  MOUNT
+} = await import('./helpers/ifinderBrowserApp.js');
 const { default: router } = await import('../routes/integrations/ifinderBrowser.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: logger } = await import('../utils/logger.js');
@@ -185,6 +193,67 @@ describe('E1 GET /api/integrations/ifinder/profiles', () => {
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'fallback' }
     ]);
+  });
+});
+
+/**
+ * Which profile E1 names as the default, in the searchbar's order
+ * (`SearchProfiles.ts:218-244`): the user's own choice, the `defaultSource`
+ * block, when it names a listed profile; otherwise the administrator's default,
+ * the source marked `isDefault`; otherwise the first source.
+ *
+ * The installation's `defaultSearchProfile` still comes before all three when
+ * it is listed (`iFinderScopes.listScopes`), so these cases name one that
+ * iFinder does not list.
+ */
+describe('E1 default profile: the user default, then the administrator default, then the first', () => {
+  const PROFILES = [
+    source('contracts', 'Verträge', { isDefault: true }),
+    source('offers', 'Angebote'),
+    source('intranet', 'Intranet (English)')
+  ];
+  const defaultsOf = body => body.items.filter(item => item.isDefault).map(item => item.id);
+
+  beforeEach(() => configure({ defaultSearchProfile: 'not-listed' }));
+
+  test('Given the user chose the second profile in iFinder (defaultSource), when the user lists the profiles, then defaultProfile and the one isDefault item are the second profile', async () => {
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('offers') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe('ifinder');
+    expect(res.body.defaultProfile).toBe('offers');
+    expect(defaultsOf(res.body)).toEqual(['offers']);
+    expect(JSON.stringify(aboutRequests())).not.toContain('offers');
+  });
+
+  test('Given a defaultSource that names a profile iFinder does not list, when the user lists the profiles, then the source marked isDefault is the default', async () => {
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('archive') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.defaultProfile).toBe('contracts');
+    expect(defaultsOf(res.body)).toEqual(['contracts']);
+  });
+
+  test('Given no defaultSource block and no source marked isDefault, when the user lists the profiles, then the first source is the default', async () => {
+    standIn.state.configuration = configurationOf(
+      [source('offers', 'Angebote'), source('intranet', 'Intranet (English)')],
+      { defaultSource: null }
+    );
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.defaultProfile).toBe('offers');
+    expect(defaultsOf(res.body)).toEqual(['offers']);
+  });
+
+  test('Given an empty defaultSource (the user chose none), when the user lists the profiles, then it is ignored and the source marked isDefault is the default', async () => {
+    standIn.state.configuration = configurationOf(
+      [source('offers', 'Angebote'), source('contracts', 'Verträge', { isDefault: true })],
+      { defaultSource: '' }
+    );
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.defaultProfile).toBe('contracts');
+    expect(defaultsOf(res.body)).toEqual(['contracts']);
   });
 });
 

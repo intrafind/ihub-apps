@@ -27,7 +27,7 @@ export const MOUNT = '/api/integrations/ifinder';
 const CONFIGURATION = '/internal-api/v2/search';
 const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
 
-const b64 = id => Buffer.from(id, 'utf8').toString('base64');
+export const b64 = id => Buffer.from(id, 'utf8').toString('base64');
 const names = list => list.map(name => ({ name }));
 
 /** A `facetConfig` as iFinder writes it, every role present. */
@@ -62,14 +62,21 @@ export function source(id, name, { isDefault = false, facets } = {}) {
   };
 }
 
-/** A whole `getconfiguration` answer around a list of sources. */
-export function configurationOf(sources, { translations } = {}) {
+/**
+ * A whole `getconfiguration` answer around a list of sources.
+ *
+ * `defaultSource` is the wire value of the user's chosen profile: left out,
+ * it is the first source's `value` (the user chose the first); a string is
+ * sent as it is (`''` when the user chose none); `null` leaves the block out.
+ */
+export function configurationOf(sources, { translations, defaultSource } = {}) {
+  const userDefault = defaultSource === undefined ? (sources[0]?.value ?? '') : defaultSource;
   return {
     results: [
       ...(translations ? [{ translations }] : []),
       { roles: [] },
       { sources },
-      { defaultSource: sources[0]?.value ?? '' }
+      ...(userDefault === null ? [] : [{ defaultSource: userDefault }])
     ],
     systemData: { version: '6.9.0' }
   };

@@ -15,15 +15,26 @@
  *
  *   - `value` is the profile id, Base64-encoded;
  *   - `name` is the display name;
- *   - `isDefault` marks the user's default profile, the one the user chose
- *     in iFinder; `default` (what older answers and stand-ins send) marks the
- *     first profile.
+ *   - `isDefault` marks the administrator's default, the first profile in
+ *     iFinder's sort order (`SourcesHandler.java:70-85`); `default` (what
+ *     older answers and stand-ins send) means the same.
  *
- * Which profile is the default, in this order: the first source marked
- * `isDefault`; when no source carries `isDefault: true`, the first marked
- * `default`; when none is marked, the first. Exactly one profile is the
- * default, so an answer that marks the first `default` and the second
- * `isDefault` makes the second the default, not the first.
+ * The profile the user chose is a separate block, `{ defaultSource: <value> }`
+ * (`GetConfigurationAction.java:27`): the `value` of the source the user
+ * stored, or `""` when the user stored none (`DefaultSourceProcessor.java:41-48`).
+ *
+ * Which profile is the default, in the searchbar's order
+ * (`SearchProfiles.ts:218-244`, `searchProfilesData.ts:33-39, 85-90`):
+ *
+ *   1. the user's `defaultSource`, when it names a listed source; an empty,
+ *      undecodable or unlisted one is ignored;
+ *   2. otherwise the administrator's default: the first source marked
+ *      `isDefault`, else the first marked `default`;
+ *   3. otherwise the first source.
+ *
+ * Exactly one profile is the default, so an answer that marks the first
+ * `default` and the second `isDefault` makes the second the default, not the
+ * first.
  *
  * iHub reads the same list, as the user (the iFinder JWT), so what it calls
  * "available" is exactly what the searchbar offers that user. iFinder still
@@ -109,6 +120,22 @@ function decodeProfileId(value) {
   if (!encoded || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) return null;
   const decoded = Buffer.from(encoded, 'base64').toString('utf8').trim();
   return decoded && !decoded.includes('�') ? decoded : null;
+}
+
+/**
+ * The profile id the user chose as their default in iFinder, from the
+ * `{ defaultSource }` block of a `getconfiguration` response.
+ *
+ * iFinder sends the `value` of the chosen source (the Base64 id), or `""`
+ * when the user chose none. The id is only returned, never logged.
+ *
+ * @param {Array} blocks - the blocks of the response
+ * @returns {string|null} the decoded profile id, or null when the block is
+ *   missing, empty or not a Base64 id
+ */
+function readUserDefault(blocks) {
+  const block = blocks.find(entry => isObject(entry) && 'defaultSource' in entry);
+  return decodeProfileId(block?.defaultSource);
 }
 
 /** The blocks of a `getconfiguration` response, `{ results: [...] }` or a bare list. */
@@ -312,8 +339,11 @@ export function parseSearchConfiguration(payload, { strict = false } = {}) {
       legacy: source.default === true
     });
   }
-  // The precedence of the module comment: `isDefault`, then `default`, then the first.
+  // The precedence of the module comment: the user's `defaultSource`, then
+  // `isDefault`, then `default`, then the first.
+  const userDefault = readUserDefault(blocks);
   const chosen =
+    (userDefault && profiles.find(profile => profile.id === userDefault)) ||
     profiles.find(profile => profile.explicit) ||
     profiles.find(profile => profile.legacy) ||
     profiles[0];
