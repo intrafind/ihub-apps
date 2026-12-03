@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "value": "SharePoint Einkauf",
+      "label": "SharePoint Einkauf",
+      "count": 61
+    },
+    {
+      "value": "SharePoint Vertrieb",
+      "label": "SharePoint Vertrieb",
+      "count": 38
+    },
+    {
+      "value": "Fileshare Recht",
+      "label": "Fileshare Recht",
+      "count": 33
+    },
+    {
+      "value": "Exchange Ausschreibungen",
+      "label": "Exchange Ausschreibungen",
+      "count": 11
+    },
+    {
+      "value": "SharePoint Personal",
+      "label": "SharePoint Personal",
+      "count": 7
+    },
+    {
+      "value": "Fileshare Technik",
+      "label": "Fileshare Technik",
+      "count": 4
+    },
+    {
+      "value": "Wiki Qualitätsmanagement",
+      "label": "Wiki Qualitätsmanagement",
+      "count": 2
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

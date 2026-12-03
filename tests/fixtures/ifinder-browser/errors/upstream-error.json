@@ -1,0 +1,10 @@
+{
+  "type": "urn:ihub:problem:UPSTREAM_ERROR",
+  "title": "A connected service failed. Please try again later.",
+  "status": 502,
+  "detail": "A connected service failed. Please try again later.",
+  "code": "UPSTREAM_ERROR",
+  "details": {
+    "reason": "unreachable"
+  }
+}

@@ -130,6 +130,25 @@ export const addProjectItem = async (projectId, item) => {
 };
 
 /**
+ * Link several iFinder documents at once (`POST /api/projects/{projectId}/items`
+ * with `{ items }`, route E5 of the iFinder browser plan). The server checks
+ * that the caller can see each document, names it from iFinder (a sent name is
+ * ignored), skips duplicates and fills up to the project's limit.
+ *
+ * Answers `201` when at least one was added, `200` when nothing was new, and
+ * rejects with `QUOTA_FILES` (413) when there was no room at all, or with
+ * `VALIDATION_FAILED` (400) and nothing written when an entry is invalid.
+ *
+ * @param {string} projectId
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
+ * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
+ *   `added` and `alreadyMember`; `added`, `alreadyMember` and `skipped` name document ids.
+ */
+export const addProjectItems = (projectId, items) =>
+  call(() => apiClient.post(`${projectPath(projectId)}/items`, { items }));
+
+/**
  * Upload a file as a new item (multipart, field `file`).
  *
  * @param {string} projectId

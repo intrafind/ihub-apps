@@ -1,0 +1,52 @@
+{
+  "id": "contracts",
+  "name": "Verträge (SharePoint)",
+  "source": "ifinder",
+  "facets": [
+    {
+      "id": "sourceName.keyword",
+      "label": "Quelle",
+      "kind": "terms",
+      "expanded": true
+    },
+    {
+      "id": "application.keyword",
+      "label": "Dateityp",
+      "kind": "terms",
+      "expanded": true
+    },
+    {
+      "id": "creators.keyword",
+      "label": "Autor",
+      "kind": "terms",
+      "expanded": false
+    },
+    {
+      "id": "navigationTree",
+      "label": "Ordner",
+      "kind": "tree",
+      "expanded": false
+    },
+    {
+      "id": "modificationDate",
+      "label": "Geändert",
+      "kind": "date",
+      "expanded": false,
+      "presets": ["7d", "30d", "12m"]
+    }
+  ],
+  "sortOptions": [
+    {
+      "id": "relevance",
+      "label": "Relevanz"
+    },
+    {
+      "id": "-modificationDate",
+      "label": "Neueste zuerst"
+    },
+    {
+      "id": "modificationDate",
+      "label": "Älteste zuerst"
+    }
+  ]
+}

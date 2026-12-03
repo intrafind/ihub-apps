@@ -787,6 +787,26 @@ export const addAdminProjectItem = async (projectId, item) => {
 };
 
 /**
+ * Link several iFinder documents to an admin project at once
+ * (`POST /api/admin/projects/{projectId}/items` with `{ items }`, route E6 of
+ * the iFinder browser plan). Same body and answer as the user route
+ * (`addProjectItems` in `endpoints/projects.js`); the documents are checked
+ * with the admin's own iFinder rights.
+ *
+ * @param {string} projectId
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
+ * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
+ *   skipped: Array<{documentId: string, code: string}>}>}
+ */
+export const addAdminProjectItems = async (projectId, items) => {
+  const response = await makeAdminApiCall(`${adminProjectPath(projectId)}/items`, {
+    method: 'POST',
+    body: { items }
+  });
+  return response.data;
+};
+
+/**
  * Upload a file as a new item (multipart, field `file`).
  *
  * @param {string} projectId

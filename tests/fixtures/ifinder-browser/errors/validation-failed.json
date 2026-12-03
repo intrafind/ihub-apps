@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "Some of the entered data is not valid.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/filters/1/facet",
+      "code": "UNKNOWN_FACET",
+      "message": "This search profile has no facet \"department.keyword\"."
+    }
+  ]
+}

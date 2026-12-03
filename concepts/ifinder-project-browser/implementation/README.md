@@ -13,3 +13,9 @@ plan wins (its section 2.3 lists the resolved conflicts).
 | [qa.md](qa.md) | Senior QA and automation engineer | Test pyramid, recordings and anonymiser, stand-in, parity harness, accessibility, performance, charters, exit criteria |
 | [product.md](product.md) | Senior product manager | Issue decision, success metrics, MVP cut line, rollout and go/no-go, release notes, docs, communication |
 | [security.md](security.md) | Security specialist | Threat model, controls by slice, GA gates |
+
+Handover notes of built slices:
+
+| Note | Slice | Main content |
+| --- | --- | --- |
+| [2026-12-03 S6a client contract (handover)](2026-12-03%20S6a%20client%20contract%20(handover).md) | S6a | What the API client, contract module, fixtures and mocks offer, how S6b uses them, and the choices S6a made where the plan was open |

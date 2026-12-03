@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "value": "Verträge",
+      "label": "Verträge",
+      "count": 37,
+      "hasChildren": true,
+      "node": ["SharePoint", "Einkauf", "Verträge"]
+    },
+    {
+      "value": "Lieferantenbewertung",
+      "label": "Lieferantenbewertung",
+      "count": 12,
+      "hasChildren": true,
+      "node": ["SharePoint", "Einkauf", "Lieferantenbewertung"]
+    },
+    {
+      "value": "Planung",
+      "label": "Planung",
+      "count": 8,
+      "hasChildren": true,
+      "node": ["SharePoint", "Einkauf", "Planung"]
+    },
+    {
+      "value": "Prüfberichte [alt]",
+      "label": "Prüfberichte [alt]",
+      "count": 3,
+      "hasChildren": false,
+      "node": ["SharePoint", "Einkauf", "Prüfberichte [alt]"]
+    },
+    {
+      "value": "Organisation",
+      "label": "Organisation",
+      "count": 1,
+      "hasChildren": false,
+      "node": ["SharePoint", "Einkauf", "Organisation"]
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

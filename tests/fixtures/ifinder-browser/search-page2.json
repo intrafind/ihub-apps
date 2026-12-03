@@ -1,0 +1,550 @@
+{
+  "items": [
+    {
+      "documentId": "sharepoint-einkauf:7b6d3119-99c5-f3e6-0f09-81dcb85f7d2a",
+      "title": "Rahmenvertrag Druckdienstleistungen 2023",
+      "fileName": "Rahmenvertrag_Druckdienstleistungen_2023.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 473909,
+      "modifiedAt": "2024-04-08T10:20:00.000Z",
+      "creators": ["Mustermann, Erika"],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Verträge", "2023"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Vertr%C3%A4ge/2023/Rahmenvertrag_Druckdienstleistungen_2023.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " Druck und Versand, Laufzeit 36 Monate",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-vertrieb:682bda38-cbd6-e941-47f7-9971204b36b9",
+      "title": "Angebot Cloud-Migration (Lose 1–3)",
+      "fileName": "Angebot_Cloud_Migration_Lose_1_3.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1553922,
+      "modifiedAt": "2024-03-07T11:27:00.000Z",
+      "creators": ["Mustermann, Max"],
+      "source": "SharePoint Vertrieb",
+      "path": ["SharePoint", "Vertrieb", "Angebote", "Öffentliche Ausschreibungen"],
+      "deepLink": "https://sharepoint.example.com/sites/vertrieb/Freigegebene%20Dokumente/Angebote/%C3%96ffentliche%20Ausschreibungen/Angebot_Cloud_Migration_Lose_1_3.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Los 2 setzt den ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " Hosting voraus.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "fileshare-recht:d2d60e89-6a58-3c3c-7314-66bc58e20d8d",
+      "title": "Kündigung Rahmenvertrag Telefonie",
+      "fileName": "Kündigung_Rahmenvertrag_Telefonie.docx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "fileType": "word",
+      "sizeBytes": 720518,
+      "modifiedAt": "2024-02-06T12:34:00.000Z",
+      "creators": ["Doe, Jane"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Verträge", "Kündigungen"],
+      "deepLink": "https://files.example.com/recht/Vertr%C3%A4ge/K%C3%BCndigungen/K%C3%BCndigung_Rahmenvertrag_Telefonie.docx",
+      "snippets": [
+        [
+          {
+            "text": "hiermit kündigen wir den ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " fristgerecht zum 31.12.2025.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:434b5b62-d484-2b37-fddd-84defbc73be9",
+      "title": "Budgetplanung Einkauf 2026",
+      "fileName": "Budgetplanung_Einkauf_2026.xlsx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "fileType": "excel",
+      "sizeBytes": 1157383,
+      "modifiedAt": "2024-01-05T13:41:00.000Z",
+      "creators": ["Doe, John"],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Planung"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Planung/Budgetplanung_Einkauf_2026.xlsx",
+      "snippets": [
+        [
+          {
+            "text": "Abrufe aus dem ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " Hosting: 420.000 €",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:a620a65f-e73d-f40a-50ae-42b9a20da515",
+      "title": "Kick-off Lieferantengespräch",
+      "fileName": "Kick_off_Lieferantengespräch.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "fileType": "powerpoint",
+      "sizeBytes": 1742110,
+      "modifiedAt": "2024-12-04T14:48:00.000Z",
+      "creators": [],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Lieferantenbewertung", "Termine"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Lieferantenbewertung/Termine/Kick_off_Lieferantengespr%C3%A4ch.pptx",
+      "snippets": [
+        [
+          {
+            "text": "Agenda: Leistungen aus dem ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "exchange-ausschreibungen:289d8fc1-3b18-901d-789a-599042e13c27",
+      "title": "WG: Unterlagen Ausschreibung Rechenzentrum",
+      "fileName": "WG_Unterlagen_Ausschreibung_Rechenzentrum.msg",
+      "mediaType": "message/rfc822",
+      "fileType": "email",
+      "sizeBytes": 936107,
+      "modifiedAt": "2024-11-03T15:55:00.000Z",
+      "creators": ["Mustermann, Erika"],
+      "source": "Exchange Ausschreibungen",
+      "path": ["Exchange", "Ausschreibungen", "2025", "Januar"],
+      "deepLink": "https://mail.example.com/owa/ausschreibungen/2025/Januar/WG_Unterlagen_Ausschreibung_Rechenzentrum.msg",
+      "snippets": [
+        [
+          {
+            "text": "anbei die Unterlagen; der ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " liegt als PDF bei.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "fileshare-recht:17aef528-4997-efb3-795f-0e4cc01fb70b",
+      "title": "Intranet: Vertragsmanagement",
+      "fileName": "Intranet_Vertragsmanagement.aspx",
+      "mediaType": "text/html",
+      "fileType": "web",
+      "sizeBytes": 78921,
+      "modifiedAt": "2024-10-02T16:02:00.000Z",
+      "creators": ["Mustermann, Max"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Prozesse"],
+      "deepLink": "https://files.example.com/recht/Prozesse/Intranet_Vertragsmanagement.aspx",
+      "snippets": [
+        [
+          {
+            "text": "Alle ",
+            "match": false
+          },
+          {
+            "text": "Rahmenverträge",
+            "match": true
+          },
+          {
+            "text": " werden zentral im Vertragsmanagement erfasst.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:bf25f14c-efce-daaf-69d5-68b3a72d0ae3",
+      "title": "Rahmenvertrag Personaldienstleistungen",
+      "fileName": "Rahmenvertrag_Personaldienstleistungen.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1615445,
+      "modifiedAt": "2024-09-28T08:09:00.000Z",
+      "creators": ["Doe, Jane"],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Verträge", "2024"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Vertr%C3%A4ge/2024/Rahmenvertrag_Personaldienstleistungen.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " Arbeitnehmerüberlassung",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "fileshare-recht:87aae1a2-97a3-f198-6838-e3487b9e6b10",
+      "title": "Statement of Work No. 4 – Hosting",
+      "fileName": "Statement_of_Work_No_4_Hosting.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1623717,
+      "modifiedAt": "2024-08-27T09:16:00.000Z",
+      "creators": ["Doe, John"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Verträge", "Englisch"],
+      "deepLink": "https://files.example.com/recht/Vertr%C3%A4ge/Englisch/Statement_of_Work_No_4_Hosting.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Issued under the ",
+            "match": false
+          },
+          {
+            "text": "framework agreement",
+            "match": true
+          },
+          {
+            "text": " dated 1 January 2025.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:1533f6c1-7b3c-ae45-38a9-73409589f6ee",
+      "title": "Protokoll Jahresgespräch Hosting-Partner",
+      "fileName": "Protokoll_Jahresgespräch_Hosting_Partner.docx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "fileType": "word",
+      "sizeBytes": 823918,
+      "modifiedAt": "2024-07-26T10:23:00.000Z",
+      "creators": [],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Lieferantenbewertung", "Protokolle"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Lieferantenbewertung/Protokolle/Protokoll_Jahresgespr%C3%A4ch_Hosting_Partner.docx",
+      "snippets": [
+        [
+          {
+            "text": "Verlängerung des ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrags",
+            "match": true
+          },
+          {
+            "text": " um 12 Monate vereinbart.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-vertrieb:58078c5e-fea4-1fb5-8967-b0e494e447b4",
+      "title": "Angebotsvergleich Wartung Aufzüge",
+      "fileName": "Angebotsvergleich_Wartung_Aufzüge.xlsx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "fileType": "excel",
+      "sizeBytes": 587132,
+      "modifiedAt": "2024-06-25T11:30:00.000Z",
+      "creators": ["Mustermann, Erika"],
+      "source": "SharePoint Vertrieb",
+      "path": ["SharePoint", "Vertrieb", "Angebote", "Facility"],
+      "deepLink": "https://sharepoint.example.com/sites/vertrieb/Freigegebene%20Dokumente/Angebote/Facility/Angebotsvergleich_Wartung_Aufz%C3%BCge.xlsx",
+      "snippets": [
+        [
+          {
+            "text": "Vergleich ohne ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:d8c68a1f-ad1a-41fb-a168-d9d6798e9a0c",
+      "title": "Vertragsdatenblatt Hosting",
+      "fileName": "Vertragsdatenblatt_Hosting.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1363666,
+      "modifiedAt": "2024-05-24T12:37:00.000Z",
+      "creators": ["Mustermann, Max"],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Verträge", "2025"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Vertr%C3%A4ge/2025/Vertragsdatenblatt_Hosting.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Vertragsnummer, Laufzeit und Volumen zum ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "fileshare-recht:51bfbd28-b3ea-4c0a-ddfa-918adf3d174f",
+      "title": "Anlage 5 Datenschutzvereinbarung (AVV)",
+      "fileName": "Anlage_5_Datenschutzvereinbarung_AVV.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 794449,
+      "modifiedAt": "2024-04-23T13:44:00.000Z",
+      "creators": ["Doe, Jane"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Verträge", "2025", "Anlagen"],
+      "deepLink": "https://files.example.com/recht/Vertr%C3%A4ge/2025/Anlagen/Anlage_5_Datenschutzvereinbarung_AVV.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Diese Vereinbarung ist Bestandteil des ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": "s.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "exchange-ausschreibungen:4d3aaf23-a405-4da3-a3b4-c61c1490a3d5",
+      "title": "Freigabe Abruf 2025-04",
+      "fileName": "Freigabe_Abruf_2025_04.msg",
+      "mediaType": "message/rfc822",
+      "fileType": "email",
+      "sizeBytes": 687947,
+      "modifiedAt": "2024-03-22T14:51:00.000Z",
+      "creators": ["Doe, John"],
+      "source": "Exchange Ausschreibungen",
+      "path": ["Exchange", "Ausschreibungen", "2025", "April"],
+      "deepLink": "https://mail.example.com/owa/ausschreibungen/2025/April/Freigabe_Abruf_2025_04.msg",
+      "snippets": [
+        [
+          {
+            "text": "Abruf aus dem ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " freigegeben.",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:abc77f87-8518-3f1d-a54d-390c1eb98453",
+      "title": "Organigramm Einkauf",
+      "fileName": "Organigramm_Einkauf.png",
+      "mediaType": "image/png",
+      "fileType": "image",
+      "sizeBytes": 911291,
+      "modifiedAt": "2024-02-21T15:58:00.000Z",
+      "creators": [],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Organisation"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Organisation/Organigramm_Einkauf.png",
+      "snippets": []
+    },
+    {
+      "documentId": "fileshare-recht:a31f8223-756c-affd-bccc-d5e91e7ce7bf",
+      "title": "Leitfaden Vergabe unterhalb der Schwellenwerte",
+      "fileName": "Leitfaden_Vergabe_unterhalb_der_Schwellenwerte.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1276810,
+      "modifiedAt": "2024-01-20T16:05:00.000Z",
+      "creators": ["Mustermann, Erika"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Vergabe"],
+      "deepLink": "https://files.example.com/recht/Vergabe/Leitfaden_Vergabe_unterhalb_der_Schwellenwerte.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Wann ein ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " sinnvoll ist",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-vertrieb:773285ce-6956-d499-bd38-db65f84bb586",
+      "title": "Angebot Schulungen Vertragsrecht",
+      "fileName": "Angebot_Schulungen_Vertragsrecht.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 1940121,
+      "modifiedAt": "2024-12-19T08:12:00.000Z",
+      "creators": ["Mustermann, Max"],
+      "source": "SharePoint Vertrieb",
+      "path": ["SharePoint", "Vertrieb", "Angebote", "Schulungen"],
+      "deepLink": "https://sharepoint.example.com/sites/vertrieb/Freigegebene%20Dokumente/Angebote/Schulungen/Angebot_Schulungen_Vertragsrecht.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Modul 3: Der ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " in der Praxis",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "fileshare-recht:ae792ad9-1246-9884-39c2-748771f0cf92",
+      "title": "Mustervertrag Einzelabruf",
+      "fileName": "Mustervertrag_Einzelabruf.docx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "fileType": "word",
+      "sizeBytes": 1198226,
+      "modifiedAt": "2024-11-18T09:19:00.000Z",
+      "creators": ["Doe, Jane"],
+      "source": "Fileshare Recht",
+      "path": ["Fileshare", "Rechtsabteilung", "Vorlagen"],
+      "deepLink": "https://files.example.com/recht/Vorlagen/Mustervertrag_Einzelabruf.docx",
+      "snippets": [
+        [
+          {
+            "text": "Einzelabruf auf Grundlage des ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": "s",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:abddde8e-626b-f987-07c3-704afb6c6448",
+      "title": "Auswertung Abrufe 2024",
+      "fileName": "Auswertung_Abrufe_2024.xlsx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "fileType": "excel",
+      "sizeBytes": 1804150,
+      "modifiedAt": "2024-10-17T10:26:00.000Z",
+      "creators": ["Doe, John"],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Planung", "Auswertungen"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Planung/Auswertungen/Auswertung_Abrufe_2024.xlsx",
+      "snippets": [
+        [
+          {
+            "text": "Abrufe je ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " und Quartal",
+            "match": false
+          }
+        ]
+      ]
+    },
+    {
+      "documentId": "sharepoint-einkauf:a7e04eb0-78a2-8ce1-3cd5-5000b5d8cc3b",
+      "title": "Präsentation Strategie Einkauf 2026",
+      "fileName": "Präsentation_Strategie_Einkauf_2026.pptx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "fileType": "powerpoint",
+      "sizeBytes": 1018310,
+      "modifiedAt": "2024-09-16T11:33:00.000Z",
+      "creators": [],
+      "source": "SharePoint Einkauf",
+      "path": ["SharePoint", "Einkauf", "Planung"],
+      "deepLink": "https://sharepoint.example.com/sites/einkauf/Freigegebene%20Dokumente/Planung/Pr%C3%A4sentation_Strategie_Einkauf_2026.pptx",
+      "snippets": [
+        [
+          {
+            "text": "Bündelung über ",
+            "match": false
+          },
+          {
+            "text": "Rahmenverträge",
+            "match": true
+          }
+        ]
+      ]
+    }
+  ],
+  "nextCursor": "eyJ2IjoxLCJvIjo0MCwiaCI6IjE2MTY2YWUyOWY1NGYwMGQifQ",
+  "total": 143,
+  "truncated": false,
+  "facets": null,
+  "profileId": "contracts"
+}

@@ -1,0 +1,109 @@
+{
+  "items": [
+    {
+      "id": "itm_Hc3Lw8RfT1nB6yQe0KsD5g",
+      "kind": "ifinder-document",
+      "name": "Rahmenvertrag Hosting 2025 – Anlage 3 Service Level",
+      "ref": {
+        "documentId": "sharepoint-einkauf:8798f082-5bac-dd3c-d061-14840e95b866",
+        "searchProfile": "contracts"
+      },
+      "storage": "link",
+      "pinned": false,
+      "status": "ready",
+      "error": null,
+      "provenance": {
+        "origin": "linked",
+        "by": {
+          "id": "fixture-user",
+          "name": "Fixture User"
+        },
+        "at": "2026-12-02T09:15:00.000Z",
+        "run": null,
+        "source": {
+          "site": "iFinder"
+        }
+      },
+      "snapshotAt": null,
+      "createdAt": "2026-12-02T09:15:00.000Z",
+      "updatedAt": "2026-12-02T09:15:00.000Z",
+      "hasOriginal": false,
+      "text": null
+    },
+    {
+      "id": "itm_Pz9aM4vG2jX7uE1oWb6NcQ",
+      "kind": "ifinder-document",
+      "name": "Angebot Rechenzentrumsbetrieb Muster GmbH",
+      "ref": {
+        "documentId": "sharepoint-vertrieb:ae3677d2-dbd9-20b1-92f8-6748906172be",
+        "searchProfile": "contracts"
+      },
+      "storage": "link",
+      "pinned": false,
+      "status": "ready",
+      "error": null,
+      "provenance": {
+        "origin": "linked",
+        "by": {
+          "id": "fixture-user",
+          "name": "Fixture User"
+        },
+        "at": "2026-12-02T09:15:00.000Z",
+        "run": null,
+        "source": {
+          "site": "iFinder"
+        }
+      },
+      "snapshotAt": null,
+      "createdAt": "2026-12-02T09:15:00.000Z",
+      "updatedAt": "2026-12-02T09:15:00.000Z",
+      "hasOriginal": false,
+      "text": null
+    },
+    {
+      "id": "itm_V7mQ2xK9pLr4tZc8NwYb3A",
+      "kind": "ifinder-document",
+      "name": "Rahmenvertrag Hosting 2025",
+      "ref": {
+        "documentId": "sharepoint-einkauf:5be038bf-510b-f2df-e33e-7e3afebaa7ee",
+        "searchProfile": "contracts"
+      },
+      "storage": "link",
+      "pinned": false,
+      "status": "ready",
+      "error": null,
+      "provenance": {
+        "origin": "linked",
+        "by": {
+          "id": "fixture-user",
+          "name": "Fixture User"
+        },
+        "at": "2026-11-20T14:02:11.000Z",
+        "run": null,
+        "source": {
+          "site": "iFinder"
+        }
+      },
+      "snapshotAt": null,
+      "createdAt": "2026-11-20T14:02:11.000Z",
+      "updatedAt": "2026-11-20T14:02:11.000Z",
+      "hasOriginal": false,
+      "text": null
+    }
+  ],
+  "added": [
+    "sharepoint-einkauf:8798f082-5bac-dd3c-d061-14840e95b866",
+    "sharepoint-vertrieb:ae3677d2-dbd9-20b1-92f8-6748906172be"
+  ],
+  "alreadyMember": ["sharepoint-einkauf:5be038bf-510b-f2df-e33e-7e3afebaa7ee"],
+  "skipped": [
+    {
+      "documentId": "sharepoint-einkauf:bea89e6e-3f66-6462-a516-c48f926d9122",
+      "code": "QUOTA_FILES"
+    },
+    {
+      "documentId": "sharepoint-einkauf:00000000-0000-4000-8000-000000000000",
+      "code": "NOT_FOUND"
+    }
+  ]
+}
