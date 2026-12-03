@@ -227,7 +227,13 @@ export const runQueuedData = z.object({
 });
 
 export const runResumedData = z.object({
-  interactionId: z.string().optional()
+  interactionId: z.string().optional(),
+  /**
+   * A run continued after a restart: the attempt it continues as and why
+   * (`pickup`). The client discards what it showed of the attempt before.
+   */
+  attempt: z.number().int().positive().optional(),
+  reason: z.enum(['pickup']).optional()
 });
 
 export const stepDeltaData = z.object({
