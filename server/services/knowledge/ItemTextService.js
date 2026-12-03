@@ -272,6 +272,34 @@ function completenessOf(metadata) {
   return { truncated, failed };
 }
 
+/** The codes of a link whose original cannot be loaded that count as an unreadable read. */
+const UNREADABLE_LINK_CODES = new Set(['SOURCE_GONE', 'SOURCE_FORBIDDEN']);
+
+/**
+ * Count a read of a project item that could not be served
+ * (`ihub.projects.items.unreadable`), except a read for a size estimate
+ * (`purpose: 'estimate'`): an estimate reads every item of the project each
+ * time it is shown, and would count one broken item over and over.
+ *
+ * What is counted, by reason: an iFinder item the reader's groups do not
+ * grant (`not_granted`) or read without a reader (`forbidden`); an iFinder
+ * or page item whose source refused (`forbidden`), is gone (`gone`), refused
+ * the stored search profile (`scope`), did not answer in time (`timeout`) or
+ * failed otherwise (`failed`); a page item whose page is gone or closed to
+ * the reader; a link item whose original is gone or closed to the reader.
+ * Not counted: an item that is not ready, a stored text that cannot be read,
+ * a saved search without a query and a link to a link (`INVALID_REF`), an
+ * item of an unknown kind.
+ *
+ * @param {Object} item
+ * @param {string} reason - One of `PROJECT_ITEM_UNREADABLE_REASONS`.
+ * @param {{purpose?: string}} [ctx] - The read's context.
+ */
+function countUnreadable(item, reason, ctx) {
+  if (ctx?.purpose === 'estimate') return;
+  recordProjectItemUnreadable(item?.kind, reason);
+}
+
 /**
  * The page routes' policy (`authRequired`, `allowedGroups` on the page in
  * `ui.pages`), applied to the reader of a page item: a project is not a way
@@ -313,21 +341,22 @@ function assertPageReadable(pageId, user, where) {
  * project is read many times a turn (`mayUseIFinder`, not `checkIFinderGrant`).
  *
  * @param {Object|null|undefined} item
- * @param {Object|null|undefined} user - The reader.
+ * @param {{user?: Object, purpose?: string}} ctx - The read's context: its reader and purpose.
  * @param {Object} where - The project and item ids of the error.
  * @throws {KnowledgeError} `SOURCE_FORBIDDEN`: without a reader, or, marked
  *   `unnamed` and `notGranted`, for a reader whose groups do not grant iFinder.
  */
-function assertIFinderReadable(item, user, where) {
+function assertIFinderReadable(item, ctx, where) {
   if (!isIFinderItem(item)) return;
+  const user = ctx?.user;
   if (!user) {
-    recordProjectItemUnreadable(item.kind, 'forbidden');
+    countUnreadable(item, 'forbidden', ctx);
     throw new KnowledgeError('SOURCE_FORBIDDEN', 'iFinder items need a signed-in reader', where);
   }
   if (mayUseIFinder(user)) return;
   // Not a security event, but counted: an operator sees how many reads the
   // grant refuses (`ihub.projects.items.unreadable{reason=not_granted}`).
-  recordProjectItemUnreadable(item.kind, 'not_granted');
+  countUnreadable(item, 'not_granted', ctx);
   const refused = new KnowledgeError('SOURCE_FORBIDDEN', UNREADABLE_IFINDER_MESSAGE, where);
   // The item's name is the adder's (a saved search is named after its terms
   // by default): whoever lists what could not be read leaves it out.
@@ -357,15 +386,16 @@ function assertIFinderReadable(item, user, where) {
  *   carries `unnamed: true` (the item is listed without its name) and `notGranted: true`.
  *   A link whose original cannot be loaded for such a reader is `unnamed` too: the link
  *   does not record whether its original is an iFinder item. A saved search that finds
- *   nothing now is not an error: its text is empty. Every refused or failed read of a
- *   link item is counted in `ihub.projects.items.unreadable`.
+ *   nothing now is not an error: its text is empty. A refused or failed read is counted
+ *   in `ihub.projects.items.unreadable` as {@link countUnreadable} says, never one for a
+ *   size estimate (`ctx.purpose === 'estimate'`).
  */
 export async function getItemText(project, item, ctx = {}) {
   const where = { projectId: project?.id, itemId: item?.id };
   // Before the readiness check: an iFinder item that is not ready, reached
   // through a ready link, would otherwise be refused as not ready, unmarked,
   // and its link listed by name to a reader without the grant.
-  assertIFinderReadable(item, ctx.user, where);
+  assertIFinderReadable(item, ctx, where);
   if (!item || (item.status !== 'ready' && item.status !== 'stale')) {
     throw new KnowledgeError('ITEM_NOT_READY', `Item ${item?.id || ''} is not ready`, where);
   }
@@ -392,6 +422,11 @@ export async function getItemText(project, item, ctx = {}) {
     try {
       linked = await loadLinkedItem(project, item, ctx.user);
     } catch (error) {
+      // A link whose original is gone or closed to the reader cannot be
+      // read; a link to a link (`INVALID_REF`) is a broken item, not a read.
+      if (UNREADABLE_LINK_CODES.has(error?.code)) {
+        countUnreadable(item, unreadableReasonOf(error.code), ctx);
+      }
       // A link is named after its original and does not record its kind: when
       // the original cannot be loaded, a reader whose groups do not grant
       // iFinder is not told the link's name, since it may be an iFinder
@@ -403,7 +438,14 @@ export async function getItemText(project, item, ctx = {}) {
   }
   const call = handlerCallOf(item, ctx);
   if (!call) throw new KnowledgeError('KIND_UNKNOWN', `Unknown item kind ${item.kind}`, where);
-  if (call.type === 'page') assertPageReadable(call.config.pageId, ctx.user, where);
+  if (call.type === 'page') {
+    try {
+      assertPageReadable(call.config.pageId, ctx.user, where);
+    } catch (error) {
+      countUnreadable(item, unreadableReasonOf(error.code), ctx);
+      throw error;
+    }
+  }
   if (call.type === 'ifinder' && !call.config.documentId && !call.config.query) {
     throw new KnowledgeError('INVALID_REF', 'This iFinder search needs a query', where);
   }
@@ -423,7 +465,7 @@ export async function getItemText(project, item, ctx = {}) {
     // deadline → SOURCE_TIMEOUT, anything else → SOURCE_FAILED. Other link
     // items (pages) carry no such facts and keep the message rule.
     const code = call.type === 'ifinder' ? knowledgeCodeOf(error) : fetchFailureCode(message);
-    recordProjectItemUnreadable(item.kind, unreadableReasonOf(code));
+    countUnreadable(item, unreadableReasonOf(code), ctx);
     // The handler's message can name what was searched for (an iFinder
     // search's terms); the log line carries the outcome only.
     logger.warn('Could not fetch a link item', {

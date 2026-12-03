@@ -110,11 +110,35 @@ describe('redactIdSegments', () => {
       '/api/integrations/ifinder/files/doc-1/content',
       '/api/integrations/ifinder/files/{id}/content'
     ],
-    ['/x/docs/a%2Fb', '/x/docs/{id}'],
+    ['/x/search-profiles/p/docs/a%2Fb', '/x/search-profiles/{profile}/docs/{id}'],
     ['/api/apps/chat', '/api/apps/chat'],
     ['/api/projects/p1/items', '/api/projects/p1/items']
   ])('%s → %s', (input, output) => {
     expect(redactIdSegments(input)).toBe(output);
+  });
+
+  // RV2: the patterns run on every span; a `/docs/` that is not an iFinder
+  // document path is not an id.
+  test.each([
+    '/api/docs/normal/swagger.json',
+    'https://ihub.example.com/ihub/api/docs/admin/swagger.json',
+    'https://www.example.com/docs/getting-started',
+    '/x/docs/a%2Fb'
+  ])(
+    'Given %s, which is no iFinder document path, when the ids are redacted, then it is unchanged',
+    path => {
+      expect(redactIdSegments(path)).toBe(path);
+    }
+  );
+
+  test('Given an iFinder document path, when the ids are redacted, then both the profile and the document id are replaced', () => {
+    expect(
+      redactIdSegments(
+        'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/board/docs/doc-9'
+      )
+    ).toBe(
+      'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/docs/{id}'
+    );
   });
 
   test('a value that is not a string is left as it is', () => {

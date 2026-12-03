@@ -49,12 +49,15 @@ const PATH_ATTRIBUTES = ['url.path'];
  *   `…/search-profiles/<profile>/_search` (CLIENT spans of `httpFetch`).
  *
  * The route family stays readable (`/files/{id}/content`); the value is gone.
+ * The patterns are anchored to these paths: they run on every span, and a
+ * `/docs/` elsewhere (iHub's own `/api/docs/…`, a crawled site) is left as it
+ * is.
  */
 const ID_SEGMENTS = [
   [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/g, '$1{id}$2{name}'],
   [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/g, '$1{id}'],
-  [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}'],
-  [/(\/docs\/)[^/?#]+/g, '$1{id}']
+  [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/g, '$1{profile}$2{id}'],
+  [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}']
 ];
 
 /**

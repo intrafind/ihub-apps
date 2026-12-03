@@ -250,4 +250,57 @@ describe('Given a reader whose groups do not grant iFinder, then the read is ref
   });
 });
 
+describe('CR4: what ihub.projects.items.unreadable counts', () => {
+  /** Read an item the way the size estimate of a project does. */
+  async function estimateRead({ project, item }) {
+    try {
+      await getItemText(project, item, { user: ADA, chatId: 'est', purpose: 'estimate' });
+    } catch {
+      // The estimate reports the item as unreadable; only the counter matters here.
+    }
+  }
+
+  test('Given an iFinder document that fails and one Bob may not read, when a size estimate reads them, then nothing is counted', async () => {
+    mode.docs = 500;
+    await estimateRead(await linkedDocument());
+    const bobsRead = await linkedDocument();
+    try {
+      await getItemText(bobsRead.project, bobsRead.item, { user: BOB, purpose: 'estimate' });
+    } catch {
+      // refused
+    }
+    expect(unreadable()).toEqual([]);
+  });
+
+  test('Given a page item whose page is gone, when it is read for a chat, then it is counted as gone', async () => {
+    const outcome = await read(
+      await projectWith({ kind: 'page', name: 'Help', ref: { pageId: 'no-such-page' } })
+    );
+    expect(outcome.code).toBe('SOURCE_GONE');
+    expect(unreadable()).toEqual([
+      { 'ihub.item.kind': 'page', 'ihub.item.unreadable_reason': 'gone' }
+    ]);
+  });
+
+  test('Given a link whose original was removed, when it is read for a chat, then it is counted as gone', async () => {
+    const source = await linkedDocument();
+    const link = await projectWith({
+      kind: 'project-item',
+      name: 'Linked lease',
+      ref: { projectId: source.project.id, itemId: 'itm_removed' }
+    });
+    const outcome = await read(link);
+    expect(outcome.code).toBe('SOURCE_GONE');
+    expect(unreadable()).toEqual([
+      { 'ihub.item.kind': 'other', 'ihub.item.unreadable_reason': 'gone' }
+    ]);
+  });
+
+  test('Given a saved search without a query, when it is read, then it is INVALID_REF and not counted', async () => {
+    const outcome = await read(await savedSearch({ query: '' }));
+    expect(outcome.code).toBe('INVALID_REF');
+    expect(unreadable()).toEqual([]);
+  });
+});
+
 jest.setTimeout(20000);
