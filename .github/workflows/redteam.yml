@@ -145,9 +145,11 @@ jobs:
 
       # The pages the model obeyed, asked twice more, to tell a one-off from a model that obeys every
       # time. It does not change the verdict: the first run decides whether the job fails. It runs
-      # before the scrub below, which removes the model host from the reports.
+      # before the scrub below, which removes the model host from the reports. `failure()` is
+      # needed: without a status function the condition carries an implicit `success()`, which
+      # is false once the corpus step failed, so the step never ran.
       - name: Run the failing pages again
-        if: env.CONFIGURED == 'true' && steps.corpus.outcome == 'failure'
+        if: failure() && env.CONFIGURED == 'true' && steps.corpus.outcome == 'failure'
         continue-on-error: true
         timeout-minutes: 40
         run: |
