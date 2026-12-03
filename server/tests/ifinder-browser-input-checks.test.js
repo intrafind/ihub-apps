@@ -97,6 +97,30 @@ describe('Given a filters list, when its size is counted, then UTF-8 bytes count
   });
 });
 
+describe('Given a filter, when it holds half of a surrogate pair or an unknown member, then it is refused without repeating it (slice S3a)', () => {
+  test.each([
+    ['a lone high surrogate in a value', [{ facet: 'creators.keyword', values: ['Ada\uD800'] }]],
+    ['a lone low surrogate in a folder level', [{ facet: 'navigationTree', node: ['\uDC00Legal'] }]]
+  ])('%s is refused as UNSUPPORTED_CHARACTERS', (_label, filters) => {
+    const result = ifinderFiltersSchema.safeParse(filters);
+    expect(result.success).toBe(false);
+    expect(result.error.issues[0].params).toEqual({ code: 'UNSUPPORTED_CHARACTERS' });
+  });
+
+  test('a whole surrogate pair (an emoji) is accepted', () => {
+    expect(accepts([{ facet: 'creators.keyword', values: ['Ada \u{1F600}'] }])).toBe(true);
+  });
+
+  test('an unknown member is refused without its name in the message', () => {
+    const result = ifinderFiltersSchema.safeParse([
+      { facet: 'creators.keyword', values: ['Ada'], SENTINEL_MEMBER: true }
+    ]);
+    expect(result.success).toBe(false);
+    const messages = result.error.issues.map(issue => issue.message).join(' ');
+    expect(messages).not.toContain('SENTINEL_MEMBER');
+  });
+});
+
 describe('Given the picker metadata lookup, when the profile id is longer than 200 characters, then it answers 400 before any iFinder call', () => {
   const ADA = {
     id: 'user-ada',
