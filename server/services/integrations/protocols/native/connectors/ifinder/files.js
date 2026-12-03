@@ -55,10 +55,20 @@ const MESSAGE_BY_STATUS = Object.freeze({
   504: 'iFinder did not answer in time'
 });
 
-/** Throw an iFinder service error as a provider error with the status it stands for. */
+/**
+ * Throw an iFinder service error as a provider error with the status it stands for. A document
+ * iFinder offers no original of stays marked `noOriginal`, so a reader can take its text instead
+ * (`chatFiles/fileSources.js`); its status stays what it was (500), as the browser's attach falls
+ * back to the text on that status and not on a 404.
+ */
 function rethrow(error) {
   const status = statusOf(error);
-  throw sourceProviderError(status, MESSAGE_BY_STATUS[status] || 'iFinder request failed');
+  const failure = sourceProviderError(
+    status,
+    MESSAGE_BY_STATUS[status] || 'iFinder request failed'
+  );
+  if (error?.noOriginal === true) failure.noOriginal = true;
+  throw failure;
 }
 
 /** A provider error with a registry code, the status it stands for and optional details. */

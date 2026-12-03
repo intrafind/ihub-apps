@@ -25,6 +25,7 @@ import {
   shouldIgnoreSSLForURL
 } from '../../utils/httpConfig.js';
 import { isPrivateIP } from '../../utils/ssrfGuard.js';
+import { isDnsFailure } from '../../utils/dnsGuard.js';
 
 export const STATUS = {
   OK: 'ok',
@@ -560,6 +561,14 @@ export function truncateBody(body, max = 2000) {
 
 /**
  * Turn a transport-level error into an explanation plus next steps.
+ *
+ * Branches on the error's `code` (and, for DNS, `erroredSysCall` and the
+ * `cause` chain, through `isDnsFailure`), not on its message: `httpFetch`
+ * rewrites a node-fetch message to `request to <host> failed, reason: <code>`
+ * (`withHostOnlyMessage`), so `getaddrinfo EAI_AGAIN <host>` no longer reads
+ * as such. The message patterns stay for callers that pass a raw system error
+ * (the DNS and TCP/TLS probes).
+ *
  * @param {Error} error
  * @param {Object} context
  * @param {string} [context.hostname]
@@ -572,7 +581,7 @@ export function describeNetworkError(error, { hostname, port, timeout } = {}) {
   const message = error?.message || String(error);
   const hints = [];
 
-  if (code === 'ENOTFOUND' || /getaddrinfo/i.test(message)) {
+  if (isDnsFailure(error) || /getaddrinfo/i.test(message)) {
     hints.push(
       `DNS lookup for "${hostname}" failed on the iHub server. Verify the hostname, use the fully qualified domain name, and check /etc/hosts or the DNS resolver of the iHub container.`
     );

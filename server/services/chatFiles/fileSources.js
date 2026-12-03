@@ -61,6 +61,18 @@ const STATUS_BY_SOURCE_CODE = {
 };
 
 /**
+ * Refusals of the integration a document comes from (`connectors/ifinder/files.js` `checkedRef`):
+ * its groups do not grant the user the integration, or the search profile is not one the user (or
+ * the app the request names) may read in. Answered as `SOURCE_FORBIDDEN` (403), as a refused grant
+ * already is before the provider is asked: a refusal the client reports and does not retry in the
+ * browser, where the same check refuses it.
+ */
+const FORBIDDEN_INTEGRATION_CODES = new Set([
+  'INTEGRATION_NOT_GRANTED',
+  'INTEGRATION_SCOPE_NOT_ALLOWED'
+]);
+
+/**
  * Read a provider's content (a buffer, a string or a stream) into a buffer,
  * stopping at `maxBytes`.
  *
@@ -104,6 +116,12 @@ async function readContent(content, maxBytes) {
 function failureOf(error, kind) {
   if (error instanceof ChatFileError || error instanceof ChatFileQuotaError) return error;
   const code = error?.code;
+  if (FORBIDDEN_INTEGRATION_CODES.has(code) || (!code && error?.status === 403)) {
+    return new ChatFileError('SOURCE_FORBIDDEN', error.message, 403);
+  }
+  if (!code && error?.status === 404) {
+    return new ChatFileError('SOURCE_GONE', error.message, 404);
+  }
   if (code && STATUS_BY_SOURCE_CODE[code]) {
     return new ChatFileError(
       code === 'SOURCE_FORBIDDEN' || code === 'SOURCE_GONE' ? code : 'SOURCE_UNAVAILABLE',
@@ -150,12 +168,33 @@ function dispositionFileName(header) {
 }
 
 /**
+ * Whether the original of an iFinder document is not there to download, while its text may be:
+ * iFinder offers no download link for it (`noOriginal`), or answers 404 for it. A refusal (403), a
+ * timeout or an iFinder that is down is none of these: the text would fail the same way, and is
+ * not asked for.
+ *
+ * @param {unknown} error - What the provider threw for the original.
+ * @returns {boolean}
+ */
+function originalMissing(error) {
+  return error?.noOriginal === true || error?.status === 404 || error?.code === 'SOURCE_GONE';
+}
+
+/**
  * Fetch one iFinder document. iFinder serves the original through its document
  * link; a document without one is read as text.
  *
+ * The search profile of the reference is checked by the provider (`checkedRef`): a profile that is
+ * not on the user's own list is accepted when it is the one the app (`appId`) pins or starts in.
+ *
+ * @param {Object} params
+ * @param {{documentId: string, searchProfile?: string}} params.ref
+ * @param {Object} params.user
+ * @param {number} params.maxBytes
+ * @param {string} [params.appId] - The app the file is attached for.
  * @returns {Promise<{bytes: Buffer, contentType: string, name: string, lastModified: null, ref: Object}>}
  */
-async function fetchIfinderDocument({ ref, user, maxBytes }) {
+async function fetchIfinderDocument({ ref, user, maxBytes, appId }) {
   // The one iFinder grant (`ifinderGrant.js`, as for project items and the pickers): a user
   // whose groups may not use the iFinder integration may not pull its documents through a chat
   // either. Without an installed `ifinder` (an iFinder set up by environment only) the built-in
@@ -168,12 +207,14 @@ async function fetchIfinderDocument({ ref, user, maxBytes }) {
     id: ref.documentId,
     ...(ref.searchProfile ? { scope: ref.searchProfile } : {})
   };
+  const app = typeof appId === 'string' && appId ? { appId } : {};
   let content;
   let text = false;
   try {
-    content = await provider.content({ ref: request, user, format: 'original' });
-  } catch {
-    content = await provider.content({ ref: request, user, format: 'text' });
+    content = await provider.content({ ref: request, user, format: 'original', ...app });
+  } catch (error) {
+    if (!originalMissing(error)) throw error;
+    content = await provider.content({ ref: request, user, format: 'text', ...app });
     text = true;
   }
   const bytes = await readContent(content, maxBytes);
@@ -256,11 +297,13 @@ async function fetchCopySource({ kind, ref, user, maxBytes }) {
  * @param {Object} params.user - The principal whose stored credentials are used.
  * @param {number} [params.maxBytes] - Size cap (`maxFileBytes` of the policy).
  * @param {AbortSignal} [params.signal]
+ * @param {string} [params.appId] - The app the file is fetched for (`appConfig.id`): an iFinder
+ *   document may be read in the search profile that app pins or starts in.
  * @returns {Promise<{bytes: Buffer, contentType: string, name: string, lastModified: string|null, ref: Object}>}
  * @throws {ChatFileError} `SOURCE_INVALID` (400), `SOURCE_UNAVAILABLE` (400/403/504), `SOURCE_FORBIDDEN` (403),
  *   `SOURCE_GONE` (404), `SOURCE_FAILED` (502); `ChatFileQuotaError` for a file over the size cap.
  */
-export async function fetchSourceFile({ source, user, maxBytes = 0, signal } = {}) {
+export async function fetchSourceFile({ source, user, maxBytes = 0, signal, appId } = {}) {
   const kind = source?.kind;
   if (COPY_SOURCE_KINDS.includes(kind)) {
     return fetchCopySource({ kind, ref: source.ref, user, maxBytes });
@@ -308,7 +351,7 @@ export async function fetchSourceFile({ source, user, maxBytes = 0, signal } = {
 
   try {
     if (kind === 'ifinder-document') {
-      return await fetchIfinderDocument({ ref, user, maxBytes });
+      return await fetchIfinderDocument({ ref, user, maxBytes, appId });
     }
     const fetched = await definition.fetch({ ref }, { user, signal });
     const bytes = Buffer.isBuffer(fetched.bytes) ? fetched.bytes : Buffer.from(fetched.bytes || []);
@@ -372,7 +415,8 @@ export async function ingestFromSource({
       source,
       user,
       maxBytes: settings.quotas?.maxFileBytes ?? settings.maxFileBytes ?? 0,
-      signal
+      signal,
+      appId: appConfig?.id
     }));
   const mode =
     settings.storageMode === 'client_text_only' ? 'server_text_only' : settings.storageMode;
@@ -447,7 +491,8 @@ export async function refreshTaskFiles(
         source: file.source,
         user,
         maxBytes: chatFilePolicy(appConfig).quotas.maxFileBytes,
-        signal
+        signal,
+        appId: appConfig?.id
       });
       const unchanged =
         before && (await sha256Of(fetched.bytes)) === before && file.hasOriginal === true;
@@ -475,8 +520,10 @@ export async function refreshTaskFiles(
           taskId,
           fileId: file.id,
           kind: file.source?.kind,
+          // The code and status only: a connector's message can name the document
+          // (an iFinder refusal carries its id), which stays out of the log.
           code: error.code,
-          error: error.message
+          status: error.status
         }
       );
       results.push({
