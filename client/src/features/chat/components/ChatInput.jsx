@@ -1160,7 +1160,7 @@ function ChatInput({
               <span id={steerHintId} className="sr-only">
                 {t(
                   'chat.steer.hint',
-                  'iHub reads it at the next step of the running answer. Alt+Enter sends it after this answer.'
+                  '$t(product.nameShort) reads it at the next step of the running answer. Alt+Enter sends it after this answer.'
                 )}
               </span>
             )}

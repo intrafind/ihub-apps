@@ -574,7 +574,7 @@ function AdminIntegrationsPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-1 max-w-3xl">
             {t(
               'admin.integrations.subtitle',
-              'The systems iHub works with: install an integration from the catalog, point it at your system and bind it to apps. Inbound lists what connects to iHub.'
+              'The systems $t(product.nameShort) works with: install an integration from the catalog, point it at your system and bind it to apps. Inbound lists what connects to $t(product.nameShort).'
             )}
           </p>
         </div>

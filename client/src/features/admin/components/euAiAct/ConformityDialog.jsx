@@ -197,7 +197,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
                   <p>
                     {t(
                       'admin.euAiAct.master.vllm',
-                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of iHub. Restart vLLM without that option to stop marking at the source.'
+                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of $t(product.nameShort). Restart vLLM without that option to stop marking at the source.'
                     )}
                   </p>
                 </div>

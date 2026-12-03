@@ -175,7 +175,7 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
         >
           {t(
             'admin.marketplace.incompatible',
-            'Needs iHub {{requires}}; this server runs {{version}}.',
+            'Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.',
             {
               requires: item.requires,
               version: item.serverVersion || '?'
@@ -195,7 +195,10 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
           disabled={installing || (isInstalled && !hasUpdate) || incompatible}
           title={
             incompatible
-              ? t('admin.marketplace.incompatibleShort', 'Not compatible with this iHub version')
+              ? t(
+                  'admin.marketplace.incompatibleShort',
+                  'Not compatible with this $t(product.nameShort) version'
+                )
               : undefined
           }
           className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${

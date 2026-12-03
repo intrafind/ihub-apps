@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import AdminLoadGate from '../components/AdminLoadGate';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
@@ -257,7 +258,7 @@ function AdminNextcloudEmbedPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.nextcloudEmbed.description',
-              'Configure the embedded iHub experience that opens inside Nextcloud when a user picks a document and starts a chat.'
+              'Configure the embedded $t(product.nameShort) experience that opens inside Nextcloud when a user picks a document and starts a chat.'
             )}
           </p>
         </div>
@@ -298,7 +299,7 @@ function AdminNextcloudEmbedPage() {
                     {status?.enabled
                       ? t(
                           'admin.nextcloudEmbed.statusEnabled',
-                          'The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe iHub.'
+                          'The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe $t(product.nameShort).'
                         )
                       : t(
                           'admin.nextcloudEmbed.statusDisabled',
@@ -383,7 +384,7 @@ function AdminNextcloudEmbedPage() {
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                 {t(
                   'admin.nextcloudEmbed.originsDesc',
-                  'Only these Nextcloud origins may iframe iHub or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.'
+                  'Only these Nextcloud origins may iframe $t(product.nameShort) or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.'
                 )}
               </p>
               <div className="flex items-center gap-3 mb-4">
@@ -412,7 +413,7 @@ function AdminNextcloudEmbedPage() {
                 <p className="text-sm text-gray-500 dark:text-gray-400 italic">
                   {t(
                     'admin.nextcloudEmbed.noOrigins',
-                    'No origins added yet. iframing iHub from a Nextcloud instance will be blocked until you add its origin here.'
+                    'No origins added yet. iframing $t(product.nameShort) from a Nextcloud instance will be blocked until you add its origin here.'
                   )}
                 </p>
               ) : (
@@ -444,11 +445,10 @@ function AdminNextcloudEmbedPage() {
                 {t('admin.nextcloudEmbed.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.nextcloudEmbed.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.nextcloudEmbed.descriptionField', 'Description')}
@@ -571,13 +571,13 @@ function AdminNextcloudEmbedPage() {
                   <li>
                     {t(
                       'admin.nextcloudEmbed.step3',
-                      'Build & install the bundled Nextcloud app skeleton (see nextcloud-app/README.md in the iHub repo).'
+                      'Build & install the bundled Nextcloud app skeleton (see nextcloud-app/README.md in the $t(product.nameShort) repo).'
                     )}
                   </li>
                   <li>
                     {t(
                       'admin.nextcloudEmbed.step4',
-                      'Users right-click any file in Nextcloud Files → "Chat with iHub" — the embed opens with the documents pre-attached.'
+                      'Users right-click any file in Nextcloud Files → "Chat with $t(product.nameShort)" — the embed opens with the documents pre-attached.'
                     )}
                   </li>
                 </ol>

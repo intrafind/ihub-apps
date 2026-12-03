@@ -47,7 +47,7 @@ function ProjectTierBadge({ project, readOnly: readOnlyOverride }) {
         readOnly
           ? t(
               'projects.tier.ifinderHint',
-              'A smart collection from iFinder. iHub only reads it; change it in iFinder.'
+              'A smart collection from iFinder. $t(product.nameShort) only reads it; change it in iFinder.'
             )
           : t(
               'projects.tier.ifinderManageHint',
