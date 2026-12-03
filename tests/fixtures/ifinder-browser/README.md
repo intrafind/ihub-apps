@@ -13,52 +13,86 @@ they are.
 
 The shapes are checked by `tests/unit/client/ifinder-browser-api.test.jsx` ("fixture shapes") against the
 strict schemas in `tests/unit/client/helpers/ifinderBrowserSchemas.js`, and the rules a schema cannot
-express (cursor hash, denied hit, batch partition, problem titles against `shared/i18n/en.json`, sample
-data) by `tests/unit/client/ifinder-browser-fixtures-contract.test.jsx`: a file that no longer matches
-plan 4.3 fails there before it misleads anyone.
+express (cursor structure, facet counts, profile variants, batch partition, problem titles against
+`shared/i18n/en.json`, sample data) by `tests/unit/client/ifinder-browser-fixtures-contract.test.jsx`: a
+file that no longer matches plan 4.3 fails there before it misleads anyone.
 
 ## Who reads them
 
-| Reader                            | File                                                                    |
-| --------------------------------- | ----------------------------------------------------------------------- |
-| Client unit tests                 | `tests/unit/client/helpers/ifinderBrowserApiMock.js` (jest module mock) |
-| Playwright specs                  | `tests/e2e/helpers/ifinderBrowserRoutes.js` (`page.route` handlers)     |
-| Server route tests (slices S2–S5) | import the file and compare the route's answer with it                  |
+| Reader                            | File                                                                                    |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| Both mocks                        | `tests/utils/ifinderBrowserAnswers.js`: which fixture answers which request (one table) |
+| Client unit tests                 | `tests/unit/client/helpers/ifinderBrowserApiMock.js` (jest module mock)                 |
+| Playwright specs                  | `tests/e2e/helpers/ifinderBrowserRoutes.js` (`page.route` handlers)                     |
+| Server route tests (slices S2–S5) | import the file and compare the route's answer with it                                  |
 
 ## Responses
 
-| File                           | Route                                                                                                                | Plan        | What it shows                                                                                                                                                                                                  |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profiles.json`                | E1 `GET /api/integrations/ifinder/profiles`                                                                          | 4.3 E1      | Three profiles, `contracts` the default, nothing fixed, folder facet available                                                                                                                                 |
-| `profile-config.json`          | E2 `GET /api/integrations/ifinder/profiles/contracts`                                                                | 4.3 E2      | The profile's own facets (terms, tree, date) and sort options, German labels                                                                                                                                   |
-| `profile-config-fallback.json` | E2 `GET /api/integrations/ifinder/profiles/offers`                                                                   | 4.3 E2      | `source: "fallback"` with `fallbackReason`: the fallback facet set, English labels                                                                                                                             |
-| `search-page1.json`            | E3 `POST /api/integrations/ifinder/documents/_search`                                                                | 4.3 E3      | Page 1 of 143 for `q: "rahmenvertrag"` in `contracts`, 20 hits with facet counts. Hit 1 is already in the project (`inProject`), hit 7 has `access: "denied"` with its fields blanked; every `fileType` occurs |
-| `search-page2.json`            | E3 with `cursor` = page 1's `nextCursor`, `facets: false`                                                            | 4.3 E3      | Page 2: hits 21–40, `facets: null`, a cursor for page 3 (which no fixture answers)                                                                                                                             |
-| `search-empty.json`            | E3, a search without hits                                                                                            | 4.3 E3      | `items: []`, `total: 0`, `facets: []`                                                                                                                                                                          |
-| `facet-values.json`            | E4 `POST /api/integrations/ifinder/facets/sourceName.keyword/_search`                                                | 4.3 E4      | All values of a terms facet ("Show more")                                                                                                                                                                      |
-| `tree-root.json`               | E4 `POST …/facets/navigationTree/_search` with `node: []`                                                            | 4.3 E4, 4.7 | The top level of the folder tree                                                                                                                                                                               |
-| `tree-child.json`              | E4 `POST …/facets/navigationTree/_search` with `node: ["SharePoint", "Einkauf"]`                                     | 4.3 E4, 4.7 | The children of `SharePoint › Einkauf`                                                                                                                                                                         |
-| `batch-partial.json`           | E5 `POST /api/projects/{projectId}/items` and E6 `POST /api/admin/projects/{projectId}/items` with `{ items }` (201) | 4.3 E5      | Five documents asked: two added, one already a member (hit 1), one skipped for the quota, one not found                                                                                                        |
+| File                           | Route                                                                                                                | Plan        | What it shows                                                                                                                                            |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profiles.json`                | E1 `GET /api/integrations/ifinder/profiles`                                                                          | 4.3 E1      | Three profiles, `contracts` the default, nothing fixed, folder facet available                                                                           |
+| `profiles-fixed.json`          | E1                                                                                                                   | 4.3 E1      | One profile that is fixed: only the default may be used                                                                                                  |
+| `profiles-single.json`         | E1                                                                                                                   | 4.3 E1      | The caller has exactly one profile, not fixed                                                                                                            |
+| `profiles-hint-forbidden.json` | E1                                                                                                                   | 4.3 E1      | iFinder refused the profile list (`hint: "forbidden"`): the configured default and allow-list, `source: "configured-default"`, names are the ids         |
+| `profiles-no-tree.json`        | E1                                                                                                                   | 4.3 E1      | As `profiles.json`, with `capabilities.tree: false`: no Folder facet                                                                                     |
+| `profile-config.json`          | E2 `GET /api/integrations/ifinder/profiles/contracts`                                                                | 4.3 E2      | The profile's own facets (terms, tree, date) and sort options, German labels                                                                             |
+| `profile-config-fallback.json` | E2 `GET /api/integrations/ifinder/profiles/offers`                                                                   | 4.3 E2      | `source: "fallback"` with `fallbackReason`: the fallback facet set, English labels                                                                       |
+| `search-page1.json`            | E3 `POST /api/integrations/ifinder/documents/_search`                                                                | 4.3 E3      | Page 1 of 143 for `q: "rahmenvertrag"` in `contracts`, 20 hits with facet counts. Hit 1 is already in the project (`inProject`); every `fileType` occurs |
+| `search-page2.json`            | E3 with `cursor` = page 1's `nextCursor`, `facets: false`                                                            | 4.3 E3      | Page 2: hits 21–40, `facets: null`, a cursor for page 3 (which no fixture answers)                                                                       |
+| `search-empty.json`            | E3, a search without hits                                                                                            | 4.3 E3      | `items: []`, `total: 0`, `facets: []`                                                                                                                    |
+| `facet-values.json`            | E4 `POST /api/integrations/ifinder/facets/application.keyword/_search`                                               | 4.3 E4      | All values of the terms facet whose page 1 block says `hasMore` ("Show more"); its first five are page 1's, the counts add up to the total of 143        |
+| `tree-root.json`               | E4 `POST …/facets/navigationTree/_search` with `node: []`                                                            | 4.3 E4, 4.7 | The top level of the folder tree                                                                                                                         |
+| `tree-child.json`              | E4 `POST …/facets/navigationTree/_search` with `node: ["SharePoint", "Einkauf"]`                                     | 4.3 E4, 4.7 | The children of `SharePoint › Einkauf`                                                                                                                   |
+| `batch-partial.json`           | E5 `POST /api/projects/{projectId}/items` and E6 `POST /api/admin/projects/{projectId}/items` with `{ items }` (201) | 4.3 E5      | Five documents asked: two added, one already a member (hit 1), one skipped for the quota, one not found                                                  |
 
-Notes on choices the plan leaves open (each also listed in the S6a pull request):
+### Decisions the plan left open
 
-- **Hits.** `source` is iFinder's source name as a string. `fileType` is the closed set `pdf`, `word`,
-  `excel`, `powerpoint`, `email`, `web`, `image`, `other`, decided by the server. `access` is absent on a
-  readable hit; a denied hit keeps `documentId` (and `inProject` when set) and sends every other field as
-  `null` or `[]`. `modifiedAt` is ISO 8601 in UTC.
-- **Snippets** are segments, never HTML: only iFinder's `<em>` became `match: true`. Text such as
-  `<Stand 03/2025>` in hit 3 is text, as the server decodes entities.
-- **Tree values.** `value` and `label` are the last level only; `node` is the whole path the server built
-  from the request's `node` plus that level, ready to send as the next `node` or as a filter
-  `{ facet, node }`. `count` is a number (iFinder sends a string).
-- **Facet blocks** of page 1 (`facets[]`) have the shape of backend.md 1.3: `{ id, label, kind, values:
-[{ value, label, count, selected }], hasMore }`. Only terms facets carry counts in v1.
-- **Profile config.** `expanded` and the date facet's `presets` come from backend.md E2.
-- **Cursors** have the real format, `base64url({ v: 1, o, h })`, with `h` the first 16 hex digits of the
-  SHA-256 of `{"profileId":"contracts","q":"rahmenvertrag","filters":[],"sort":"relevance","userId":"fixture-user"}`.
-  A server test that checks the binding computes its own.
-- **Batch items** are serialized as the project routes serialize items, with `provenance.origin: "linked"`
-  (what a linked item gets today). The `items` are those of `added` and `alreadyMember`, in that order.
+These are the S6a decisions (2026-12-03), with the review's corrections. The S6a handover note links here;
+the route owners review them with the fixtures. Each one marked "backend.md" is recorded there too.
+
+1. **No access mark on E3 hits** (backend.md E3). E3 searches as the caller, so iFinder returns only what
+   the caller may open; a restore with `documentIds` simply leaves out ids that are no longer readable. Plan
+   2.3 "Redacted items" (`access: 'denied'`) is about project items (S9b), not search hits. As defence in
+   depth, `normalizeHit` blanks a hit to its `documentId` (and `inProject`) when it carries an `access`
+   member that is not exactly `'granted'`; that member is not part of the contract.
+2. **Hits.** `source` is iFinder's source name as a string, not frontend.md's `{ label }`. `fileType` is
+   the closed set `pdf`, `word`, `excel`, `powerpoint`, `email`, `web`, `image`, `other`, decided by the
+   server (backend.md 1.3); frontend.md's `fileTypeLabel`, `restricted`, `addable` and `notAddableCode` are
+   not in the contract. `deepLink` is an absolute `http:` or `https:` URL; the client drops any other.
+   `modifiedAt` is ISO 8601 in UTC.
+3. **Snippets** are segments, never HTML: only iFinder's `<em>` became `match: true`. Text such as
+   `<Stand 03/2025>` in hit 3 is text, as the server decodes entities.
+4. **Tree values carry no `node`** (backend.md E4): `{ value, label, count, hasChildren }`, with `value` and
+   `label` one folder level. The client builds the child's path as `[...requestNode, value]`
+   (`childNodeOf` in `contract.js`), always as an array, never joined. `count` is a number (iFinder sends a
+   string).
+5. **Facet blocks** of page 1 (`facets[]`) have the shape of backend.md 1.3: `{ id, label, kind, values:
+[{ value, label, count, selected }], hasMore }`, not frontend.md's (`items`, `complete`). `selected` marks the
+   values the request's `filters` name. Only terms facets carry counts in v1.
+6. **Profile listing.** `hint` is `forbidden`, `unavailable` or `no-profiles`, and `null` when there is
+   nothing to explain (backend.md E1); every hint comes with `source: "configured-default"`, as
+   `iFinderScopes.listScopes` sets it.
+7. **Profile config.** `expanded` and the date facet's `presets` come from backend.md E2; frontend.md's
+   `multi`, `defaultSort` and `browseSort` are not in the contract.
+8. **Cursors are opaque.** The client sends `nextCursor` back unchanged and never reads it. The fixtures
+   carry example values in the structure of plan 4.3, `base64url({ v: 1, o, h })`, with the offsets 20 and
+   40 of the pages; the server (S3b) computes `h` as a keyed hash of the search and the user. A server test
+   that checks the binding computes its own cursors.
+9. **E3 body.** `q` is always sent (`''` browses, also for a `q` that is `undefined` or `null`); other
+   `null` and `undefined` members are left out; members the plan does not list are dropped, because the
+   server schema is strict.
+10. **Batch answer** (backend.md E5). `items` are the project items of `added` only, in that order: Undo
+    removes exactly `items`, and an `alreadyMember` document was in the project before. They are serialized
+    as the project routes serialize items, with `provenance.origin: "linked"` (what a linked item gets today;
+    the metric's `origin: batch` is a telemetry label) and `cache: { ttlSeconds: 7200 }` as `buildItem` sets
+    it for a link.
+11. **Problems** (backend.md 1.5). `errors[]` entries are `{ pointer, code, message }`; `detail` and
+    `message` are iHub's text and never echo `q`, `prefix` or filter values. The client reads a body as a
+    problem only when its `type` starts with `urn:ihub:problem:`.
+12. **`IFINDER_FACET_UNAVAILABLE`** fixture title "The folder view of iFinder is not available." is a
+    proposal; S4b registers the code and the text in `shared/i18n`.
+13. **`INTEGRATION_SCOPE_NOT_ALLOWED` `details.available`** lists profile ids.
+14. **No client cache** in the API module: the hooks cache per dialog (frontend.md 1.6).
 
 ## Errors (`errors/`, `application/problem+json`)
 

@@ -8,7 +8,7 @@
     {
       "pointer": "/filters/1/facet",
       "code": "UNKNOWN_FACET",
-      "message": "This search profile has no facet \"department.keyword\"."
+      "message": "This search profile has no such facet."
     }
   ]
 }

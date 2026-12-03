@@ -1,38 +1,38 @@
 {
   "items": [
     {
-      "value": "SharePoint Einkauf",
-      "label": "SharePoint Einkauf",
-      "count": 61
+      "value": "PDF",
+      "label": "PDF",
+      "count": 64
     },
     {
-      "value": "SharePoint Vertrieb",
-      "label": "SharePoint Vertrieb",
-      "count": 38
+      "value": "Word",
+      "label": "Word",
+      "count": 31
     },
     {
-      "value": "Fileshare Recht",
-      "label": "Fileshare Recht",
-      "count": 33
+      "value": "Excel",
+      "label": "Excel",
+      "count": 22
     },
     {
-      "value": "Exchange Ausschreibungen",
-      "label": "Exchange Ausschreibungen",
+      "value": "Outlook",
+      "label": "Outlook",
       "count": 11
     },
     {
-      "value": "SharePoint Personal",
-      "label": "SharePoint Personal",
-      "count": 7
+      "value": "PowerPoint",
+      "label": "PowerPoint",
+      "count": 9
     },
     {
-      "value": "Fileshare Technik",
-      "label": "Fileshare Technik",
+      "value": "HTML",
+      "label": "HTML",
       "count": 4
     },
     {
-      "value": "Wiki Qualitätsmanagement",
-      "label": "Wiki Qualitätsmanagement",
+      "value": "Bild",
+      "label": "Bild",
       "count": 2
     }
   ],

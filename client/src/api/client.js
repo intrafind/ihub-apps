@@ -4,7 +4,7 @@
 import axios from 'axios';
 import { getSessionId, shouldRenewSession, renewSession } from '../utils/sessionManager';
 import { buildApiUrl } from '../utils/runtimeBasePath';
-import { expireSession } from './utils/apiErrors';
+import { expireSession, isAbort } from './utils/apiErrors';
 
 // Use dynamic API URL based on runtime base path detection
 const API_URL = import.meta.env.VITE_API_URL || buildApiUrl('');
@@ -113,8 +113,14 @@ const addResponseInterceptor = client => {
         return Promise.reject(error);
       }
 
-      // Only retry GET requests, and only once
-      if (originalRequest?.method === 'get' && !originalRequest._retry && !error.response) {
+      // Only retry GET requests, and only once. A cancelled request got no
+      // response either, but its caller no longer wants the answer.
+      if (
+        originalRequest?.method === 'get' &&
+        !originalRequest._retry &&
+        !error.response &&
+        !isAbort(error)
+      ) {
         originalRequest._retry = true;
         console.log('Network error, retrying request once:', originalRequest.url);
 

@@ -4,22 +4,19 @@
       "value": "SharePoint",
       "label": "SharePoint",
       "count": 99,
-      "hasChildren": true,
-      "node": ["SharePoint"]
+      "hasChildren": true
     },
     {
       "value": "Fileshare",
       "label": "Fileshare",
       "count": 33,
-      "hasChildren": true,
-      "node": ["Fileshare"]
+      "hasChildren": true
     },
     {
       "value": "Exchange",
       "label": "Exchange",
       "count": 11,
-      "hasChildren": true,
-      "node": ["Exchange"]
+      "hasChildren": true
     }
   ],
   "nextCursor": null,

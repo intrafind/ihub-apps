@@ -2,7 +2,6 @@
 
 **Date:** 2026-12-03
 **Slice:** S6a "Client contract, API client, mocks" of the [implementation plan](../2026-12-02%2007%20Implementation%20plan.md) (section 5.2; F0 in [frontend.md](frontend.md)).
-**Status:** Built on branch `feat/ifinder-browser-s6a`. No server route exists yet; everything runs against fixtures.
 **Next:** S6b (browser core) uses this; S2, S3b, S4a/b and S5 import the same fixtures in their route tests.
 
 This note says what S6a left behind, how to use it, and which choices it made where the plan was open.
@@ -12,20 +11,24 @@ The plan stays the source of truth; where this note and the plan disagree, fix t
 
 | File | What it is |
 | --- | --- |
-| `client/src/api/endpoints/ifinderBrowser.js` | `fetchIFinderProfiles`, `fetchIFinderProfileConfig`, `searchIFinderDocuments`, `searchIFinderFacetValues`. All take `signal`. Re-exported from `client/src/api/index.js` |
+| `client/src/api/endpoints/ifinderBrowser.js` | `fetchIFinderProfiles`, `fetchIFinderProfileConfig`, `searchIFinderDocuments`, `searchIFinderFacetValues`. All take `signal` and resolve with the normalised answer. Re-exported from `client/src/api/index.js` |
 | `client/src/api/endpoints/projects.js` | `addProjectItems(projectId, items)`: E5 batch add. The single-item `addProjectItem` is unchanged |
 | `client/src/api/adminApi.js` | `addAdminProjectItems(projectId, items)`: E6. `addAdminProjectItem` is unchanged |
-| `client/src/features/ifinder-browser/contract.js` | Typedefs of every shape of plan 4.2/4.3, closed value sets, `normalizeHit`, `normalizeSearchPage`, `isAbort`, `problemOf`, `errorCodeOf`, `browserErrorOf` |
-| `tests/fixtures/ifinder-browser/` | The contract as data. Its `README.md` lists each file, the route it answers and why it looks as it does |
-| `tests/unit/client/helpers/ifinderBrowserApiMock.js` | Jest module mock of the API, answered from the fixtures, with `__control` to inject errors, hang until abort, or defer an answer |
-| `tests/e2e/helpers/ifinderBrowserRoutes.js` | `mockIFinderBrowser(page, { errors, answers })`: Playwright `page.route` handlers for E1–E6 and the `_config` kinds patch |
-| `tests/unit/client/ifinder-browser-api.test.jsx` | Routes and bodies, normalisation, aborts, problem codes, the fixture schema, and the mock helper |
+| `client/src/api/utils/pathSegment.js` | `pathSegment(id)`: an id as one path segment; throws a `TypeError` for a non-string, `''`, `.` or `..`. Used for `profileId`, `facetId` and the batch adds' `projectId` |
+| `client/src/api/utils/apiErrors.js` | `isAbort(error)`, the client's one test for a cancelled request. `handleApiResponse` no longer logs an abort, and the GET retry of `api/client.js` no longer retries one |
+| `client/src/features/ifinder-browser/contract.js` | Typedefs of every shape of plan 4.2/4.3, closed value sets, the normalisers (`normalizeHit`, `normalizeSearchPage`, `normalizeFacetBlocks`, `normalizeProfileListing`, `normalizeProfileConfig`, `normalizeFacetValuesPage`), `childNodeOf`, `isAbort` (re-exported), `problemOf`, `errorCodeOf`, `browserErrorOf` |
+| `tests/fixtures/ifinder-browser/` | The contract as data. Its `README.md` lists each file, the route it answers, and the decisions S6a took where the plan was open |
+| `tests/utils/ifinderBrowserAnswers.js` | Which fixture answers which request: one table for both mocks |
+| `tests/unit/client/helpers/ifinderBrowserApiMock.js` | Jest module mock of the API, answered from the table, with `__control` to inject errors, hang until abort, or defer an answer |
+| `tests/e2e/helpers/ifinderBrowserRoutes.js` | `mockIFinderBrowser(page, { errors, answers })`: Playwright `page.route` handlers for E1–E6 and the `_config` kinds patch; other `/api/integrations/ifinder/*` paths fall through |
+| `tests/unit/client/ifinder-browser-*.test.jsx` | Routes and bodies, normalisation, aborts, problem codes, the fixture schemas and contract rules, both mocks |
 
 ## How to use it in S6b
 
-- **A hook calls the API function and never parses the answer itself.** `searchIFinderDocuments` already
-  returns the page through `normalizeSearchPage`: every hit has every field, a denied hit is blanked,
-  snippets are segments.
+- **A hook calls the API function and never parses the answer itself.** Every function resolves with the
+  answer through a normaliser of `contract.js`: every hit has every field, snippets are segments, a
+  `deepLink` is an `http(s)` URL or `null`. For a folder, the child's path is
+  `childNodeOf(request.node, value)`.
 - **Errors.** In a `catch`, call `browserErrorOf(error)`. It returns `null` for an abort (show nothing,
   keep the old state) and otherwise `{ code, status, detail, details, errors, retryAfter, timeout }`.
   Branch on `code` (the state table in frontend.md 1.11); show `detail` only where the table says so.
@@ -38,45 +41,26 @@ The plan stays the source of truth; where this note and the plan disagree, fix t
   );
   ```
 
-  Then `api.__control.rejectNext('searchIFinderDocuments', 'rate-limited', { retryAfter: 30 })`,
+  Then `api.__control.rejectNext('searchIFinderDocuments', 'rate-limited')` (with `Retry-After: 30`),
   `hangNext(name)` for the "newer search aborts the first" test, `deferNext(name)` for a late answer.
   The batch adds live in `projects.js` and `adminApi.js`; the helper's JSDoc shows how to mock them with
   the same controls.
 - **Playwright.** `const ifinder = await mockIFinderBrowser(page)` before `page.goto`. `ifinder.requests`
-  records each call's body. `{ errors: { search: 'timeout' } }` answers a route with a problem fixture.
-  The search for `keine-treffer` answers with no hits.
+  records each call's body. `{ errors: { search: 'timeout' } }` answers a route with a problem fixture,
+  `{ errors: { search: { problem: 'timeout', once: true } } }` only its first request. The search for
+  `keine-treffer` answers with no hits.
 
 ## Decisions taken in S6a (open in the plan)
 
-Each is small and reversible; the route owners review them with the fixtures.
-
-1. **Hit `source`** is a string (iFinder's source name), not frontend.md's `{ label }`.
-2. **Hit `fileType`** is the closed set of frontend.md 1.4 (`pdf`, `word`, `excel`, `powerpoint`, `email`,
-   `web`, `image`, `other`). frontend.md's `fileTypeLabel`, `restricted`, `addable` and `notAddableCode` are
-   not in plan 4.3 and are left out; the client translates the type.
-3. **Denied hit** (plan 2.3): `access: 'denied'`, `documentId` kept, every other field `null` or `[]`.
-   `access` is absent on a readable hit. `normalizeHit` blanks a denied hit even if the server sent more.
-4. **Tree values in E4** carry `node`: the whole path the server built from the request's `node` plus the
-   term. `value`/`label` are the last level, as in plan 4.3.
-5. **E3 facet blocks** take backend.md 1.3's shape (`values[{ value, label, count, selected }]`,
-   `hasMore`), not frontend.md's (`items`, `complete`). Only terms facets carry counts in v1.
-6. **E2 facets** keep backend.md's optional `expanded` and the date facet's `presets`; frontend.md's
-   `multi`, `defaultSort` and `browseSort` are not in the contract.
-7. **E3 body**: `q` is always sent (`''` browses); `null` and `undefined` members are left out; members the
-   plan does not list are dropped, because the server schema is strict.
-8. **Batch items** use `provenance.origin: 'linked'`, the value a linked item gets today; the metric's
-   `origin: batch` is a telemetry label, not provenance.
-9. **`IFINDER_FACET_UNAVAILABLE`** fixture title "The folder view of iFinder is not available." is a
-   proposal; S4b registers the code and the text in `shared/i18n`.
-10. **`INTEGRATION_SCOPE_NOT_ALLOWED` `details.available`** lists profile ids.
-11. **No client cache** in the API module: the hooks cache per dialog (frontend.md 1.6).
+The list, with the review's corrections of 2026-12-03, is in the fixture README:
+[`tests/fixtures/ifinder-browser/README.md`, "Decisions the plan left open"](../../../tests/fixtures/ifinder-browser/README.md#decisions-the-plan-left-open).
+The ones that change the binding contract are also recorded in [backend.md](backend.md) sections 1.3–1.5,
+marked "Decided in S6a".
 
 ## Things noticed, not changed
 
-- `handleApiResponse` logs every failure with `console.error`, aborts included, so each replaced search
-  writes "API Error: canceled" to the console. A one-line skip for `isAbort` there would silence it.
-- The response interceptor of `api/client.js` retries a GET that got no response after one second. An
-  aborted GET (E1, E2) therefore rejects one second late. The sequence guard of the hooks makes this
-  harmless; skipping the retry for a cancellation would make it immediate.
 - There is no request id in iHub's responses yet, so the "request id for 5xx" of frontend.md 1.11 has
   nothing to read; `browserErrorOf` has no field for it.
+- The app builder keeps its own `isCancelledRequest`
+  (`features/admin/components/app-create/generateErrors.js`): no file in `app-create/` may import an API
+  module (`tests/unit/client/user-app-create.test.jsx`, "the source contract"), so it cannot import `isAbort`.

@@ -121,9 +121,13 @@ source, path: string[], deepLink, snippets: [[{ text, match }]], inProject?: { i
 mapped hit (`iFinderService.js:385-455`): `path` = deepest `navigationTree` entry split on U+001F, else
 `sourceLocations.label`; `snippets` from `teasers` (≤ 3 × 300 chars, §1.8.3). No raw iFinder HTML or fields
 leave the server.
+*Decided in S6a (2026-12-03):* `source` is a string (iFinder's source name); the hit also carries `fileType ∈ pdf |
+word | excel | powerpoint | email | web | image | other` (closed set, decided by the server); `deepLink` is an
+absolute `http(s)` URL; a hit has no `access` member (E3).
 
 **Facet block** (E3 `facets[]`): `{ id, label, kind: 'terms'|'tree'|'date', values: [{ value, label, count,
-selected }], hasMore }`.
+selected }], hasMore }`. *Decided in S6a (2026-12-03):* confirmed as the shape of E3 `facets[]`; `selected` marks the
+values the request's `filters` name.
 
 **Cursor:** opaque `base64url(JSON.stringify({ v: 1, o: <offset>, h: <first 16 hex of sha256(canonical
 { profileId, q, filters, sort, userId })> }))`, ≤ 200 chars. Decoded, `v === 1`, integer `o ≥ 0`, `h` equal to the
@@ -152,6 +156,8 @@ memoised 10 min (unknown → `true`; unsupported → `false`).
 | rate limit | 429 | `RATE_LIMITED` |
 
 `getconfiguration` failures are **not** errors here (today's behaviour: the default is listed, `hint` says why).
+*Decided in S6a (2026-12-03):* `hint ∈ forbidden | unavailable | no-profiles`, and `hint: null` when there is none
+(the member is always sent); every hint comes with `source: 'configured-default'`.
 
 #### E2 `GET /api/integrations/ifinder/profiles/{profileId}?lang=`
 
@@ -193,6 +199,9 @@ Response `200`: `{ "items": [Hit], "nextCursor": "…" | null, "total": 143, "tr
 "facets": [FacetBlock] | null, "profileId": "contracts" }`. `inProject` is set when `projectId` is sent and the
 caller passes `projectAccessRequired('use')` logic (`middleware/projectAccess.js:236-290`; reuse
 `loadProjectFor` + `permissionsFor`), matched by `documentId` regardless of profile.
+*Decided in S6a (2026-12-03):* hits carry no `access` member: E3 searches as the caller, so iFinder returns only what
+the caller may open, and a restore with `documentIds` leaves out ids that are no longer readable (plan 2.3 "Redacted
+items" is about project items, S9b).
 
 | Error | Status | Code |
 | --- | --- | --- |
@@ -221,7 +230,8 @@ or `prefix` with `node` → 400. The facet's own filter is removed from `filters
 - kind `tree`: `getfacetentries` (§1.9) with `sPath` = `node` joined by U+001F (empty `node` = root).
 
 Response `200`: `{ "items": [{ "value": "Verträge", "label": "Verträge", "count": 37, "hasChildren": true? }],
-"nextCursor": null, "complete": true, "filtered": true }`. `filtered: false` when a filter could not be
+"nextCursor": null, "complete": true, "filtered": true }`. *Decided in S6a (2026-12-03):* a value carries no `node`;
+the client builds a folder's path as the request's `node` plus `value`, as an array. `filtered: false` when a filter could not be
 expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 
 | Error | Status | Code |
@@ -259,6 +269,8 @@ on `Array.isArray(req.body?.items)` after `forIFinderProject` (`projectRoutes.js
 
 `added`/`alreadyMember` carry document ids, as the tier does (`projectIFinderHandlers.js:345-356`); `items`
 holds the serialized items, so the client has the item ids.
+*Decided in S6a review (2026-12-03):* `items` holds the items of `added` only, in that order: Undo removes exactly
+`items`, and an `alreadyMember` item was in the project before.
 
 #### E6 admin batch
 
@@ -292,7 +304,8 @@ query for 4xx logs.
 **New registry codes:** only `IFINDER_FACET_UNAVAILABLE: 502` (in `PROJECT_ERROR_CODES` or a new
 `IFINDER_ERROR_CODES` block), with `apiErrors.IFINDER_FACET_UNAVAILABLE` in `shared/i18n/en.json` and `de.json`.
 `QUERY_SYNTAX`, `UNKNOWN_FACET`, `UNSUPPORTED_CHARACTERS` are `errors[].code` values (validation item codes),
-not registry codes. Everything else is existing: `VALIDATION_FAILED`, `INVALID_CURSOR`, `INTEGRATION_NOT_CONFIGURED`,
+not registry codes. *Decided in S6a (2026-12-03):* an `errors[]` entry is `{ pointer, code, message }`, all strings;
+`message`, like `detail`, is iHub's text and never echoes `q`, `prefix` or filter values. Everything else is existing: `VALIDATION_FAILED`, `INVALID_CURSOR`, `INTEGRATION_NOT_CONFIGURED`,
 `INTEGRATION_NOT_GRANTED`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `INTEGRATION_AUTH_REQUIRED`, `RATE_LIMITED`,
 `UPSTREAM_ERROR`, `SERVICE_UNAVAILABLE`, `TIMEOUT`, `QUOTA_FILES`, `KIND_NOT_ALLOWED`, `SOURCE_*`.
 

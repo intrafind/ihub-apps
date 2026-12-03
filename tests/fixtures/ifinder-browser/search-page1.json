@@ -185,18 +185,32 @@
     },
     {
       "documentId": "sharepoint-vertrieb:4d2e8f60-1b3a-4c5d-9e7f-a0b1c2d3e4f5",
-      "access": "denied",
-      "title": null,
-      "fileName": null,
-      "mediaType": null,
-      "fileType": null,
-      "sizeBytes": null,
-      "modifiedAt": null,
-      "creators": [],
-      "source": null,
-      "path": [],
-      "deepLink": null,
-      "snippets": []
+      "title": "Angebot Hosting Muster GmbH – Preisblatt und Rahmenvertragsentwurf",
+      "fileName": "Angebot_Hosting_Muster_GmbH.pdf",
+      "mediaType": "application/pdf",
+      "fileType": "pdf",
+      "sizeBytes": 412877,
+      "modifiedAt": "2025-09-12T10:41:00.000Z",
+      "creators": ["Mustermann, Max"],
+      "source": "SharePoint Vertrieb",
+      "path": ["SharePoint", "Vertrieb", "Angebote", "2025"],
+      "deepLink": "https://sharepoint.example.com/sites/vertrieb/Freigegebene%20Dokumente/Angebote/2025/Angebot_Hosting_Muster_GmbH.pdf",
+      "snippets": [
+        [
+          {
+            "text": "Anlage 2: Entwurf ",
+            "match": false
+          },
+          {
+            "text": "Rahmenvertrag",
+            "match": true
+          },
+          {
+            "text": " mit Preisblatt für Betrieb und Wartung.",
+            "match": false
+          }
+        ]
+      ]
     },
     {
       "documentId": "fileshare-recht:40fe2392-f6fc-ad85-1f5b-a561378d57af",

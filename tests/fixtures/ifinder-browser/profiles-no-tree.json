@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "id": "contracts",
+      "name": "Verträge (SharePoint)",
+      "isDefault": true
+    },
+    {
+      "id": "offers",
+      "name": "Angebote & Ausschreibungen",
+      "isDefault": false
+    },
+    {
+      "id": "intranet",
+      "name": "Intranet (English)",
+      "isDefault": false
+    }
+  ],
+  "defaultProfile": "contracts",
+  "fixed": false,
+  "hint": null,
+  "capabilities": {
+    "tree": false
+  },
+  "source": "ifinder"
+}

@@ -3,7 +3,13 @@
 
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
-import { normalizeSearchPage } from '../../features/ifinder-browser/contract';
+import { pathSegment } from '../utils/pathSegment';
+import {
+  normalizeFacetValuesPage,
+  normalizeProfileConfig,
+  normalizeProfileListing,
+  normalizeSearchPage
+} from '../../features/ifinder-browser/contract';
 
 /**
  * The iFinder browser API (`/api/integrations/ifinder/*`, routes E1–E4 of the
@@ -16,7 +22,12 @@ import { normalizeSearchPage } from '../../features/ifinder-browser/contract';
  * call rejects like any other; `isAbort(error)` of
  * `features/ifinder-browser/contract.js` tells it apart, and a hook shows
  * nothing for it. Other failures reject with the error `enhanceApiError`
- * makes; `errorCodeOf(error)` reads the problem's `code`.
+ * makes; `errorCodeOf(error)` reads the problem's `code`. Every answer comes
+ * back through a normaliser of the contract module, so a hook holds only the
+ * members and types the contract names.
+ *
+ * Ids in a path (`profileId`, `facetId`) go through `pathSegment`: a
+ * non-string, `''`, `.` or `..` rejects with a `TypeError` and sends nothing.
  *
  * Search and facet calls are `POST …/_search` with a body, so query text stays
  * out of URLs and access logs. Nothing here is cached in the client: the
@@ -85,8 +96,12 @@ function bodyOf(source, keys) {
  * @param {AbortSignal} [options.signal]
  * @returns {Promise<import('../../features/ifinder-browser/contract').IFinderProfileListing>}
  */
-export const fetchIFinderProfiles = ({ lang, signal } = {}) =>
-  call(() => apiClient.get(`${IFINDER_PATH}/profiles`, { params: langParams(lang), signal }));
+export const fetchIFinderProfiles = async ({ lang, signal } = {}) => {
+  const data = await call(() =>
+    apiClient.get(`${IFINDER_PATH}/profiles`, { params: langParams(lang), signal })
+  );
+  return normalizeProfileListing(data);
+};
 
 /**
  * One profile's facets and sort options (E2,
@@ -95,18 +110,16 @@ export const fetchIFinderProfiles = ({ lang, signal } = {}) =>
  * exists or not.
  *
  * @param {Object} options
- * @param {string} options.profileId - Encoded for the path.
+ * @param {string} options.profileId - One path segment (`pathSegment`).
  * @param {string} [options.lang] - Language of the labels.
  * @param {AbortSignal} [options.signal]
  * @returns {Promise<import('../../features/ifinder-browser/contract').IFinderProfileConfig>}
  */
-export const fetchIFinderProfileConfig = ({ profileId, lang, signal } = {}) =>
-  call(() =>
-    apiClient.get(`${IFINDER_PATH}/profiles/${encodeURIComponent(profileId ?? '')}`, {
-      params: langParams(lang),
-      signal
-    })
-  );
+export const fetchIFinderProfileConfig = async ({ profileId, lang, signal } = {}) => {
+  const path = `${IFINDER_PATH}/profiles/${pathSegment(profileId)}`;
+  const data = await call(() => apiClient.get(path, { params: langParams(lang), signal }));
+  return normalizeProfileConfig(data);
+};
 
 /**
  * Search documents (E3, `POST /api/integrations/ifinder/documents/_search`).
@@ -114,7 +127,7 @@ export const fetchIFinderProfileConfig = ({ profileId, lang, signal } = {}) =>
  *
  * @param {import('../../features/ifinder-browser/contract').IFinderSearchRequest
  *   & {signal?: AbortSignal}} request - The body members of plan 4.2 plus the signal;
- *   `q` defaults to `''`.
+ *   `q` is `''` when it is missing, `undefined` or `null`.
  * @returns {Promise<import('../../features/ifinder-browser/contract').IFinderSearchPage>}
  *   The page as the hooks hold it: every hit through `normalizeHit`.
  *
@@ -128,7 +141,8 @@ export const fetchIFinderProfileConfig = ({ profileId, lang, signal } = {}) =>
  * // load more: { …same, cursor: page.nextCursor, facets: false }
  */
 export const searchIFinderDocuments = async ({ signal, ...request } = {}) => {
-  const body = bodyOf({ q: '', ...request }, SEARCH_BODY_KEYS);
+  // q is always sent: a missing, undefined or null q (no text typed yet) browses.
+  const body = bodyOf({ ...request, q: request.q ?? '' }, SEARCH_BODY_KEYS);
   const data = await call(() =>
     apiClient.post(`${IFINDER_PATH}/documents/_search`, body, { signal })
   );
@@ -143,14 +157,15 @@ export const searchIFinderDocuments = async ({ signal, ...request } = {}) => {
  * `IFINDER_FACET_UNAVAILABLE` (502); the browser then hides the Folder facet.
  *
  * @param {import('../../features/ifinder-browser/contract').IFinderFacetValuesRequest
- *   & {facetId: string, signal?: AbortSignal}} request - `facetId` is encoded for the path.
+ *   & {facetId: string, signal?: AbortSignal}} request - `facetId` is one path segment
+ *   (`pathSegment`). For a tree facet, the path of a returned value is
+ *   `childNodeOf(request.node, value)`.
  * @returns {Promise<import('../../features/ifinder-browser/contract').IFinderFacetValuesPage>}
  */
-export const searchIFinderFacetValues = ({ facetId, signal, ...request } = {}) =>
-  call(() =>
-    apiClient.post(
-      `${IFINDER_PATH}/facets/${encodeURIComponent(facetId ?? '')}/_search`,
-      bodyOf(request, FACET_VALUES_BODY_KEYS),
-      { signal }
-    )
+export const searchIFinderFacetValues = async ({ facetId, signal, ...request } = {}) => {
+  const path = `${IFINDER_PATH}/facets/${pathSegment(facetId)}/_search`;
+  const data = await call(() =>
+    apiClient.post(path, bodyOf(request, FACET_VALUES_BODY_KEYS), { signal })
   );
+  return normalizeFacetValuesPage(data);
+};

@@ -4,36 +4,31 @@
       "value": "Verträge",
       "label": "Verträge",
       "count": 37,
-      "hasChildren": true,
-      "node": ["SharePoint", "Einkauf", "Verträge"]
+      "hasChildren": true
     },
     {
       "value": "Lieferantenbewertung",
       "label": "Lieferantenbewertung",
       "count": 12,
-      "hasChildren": true,
-      "node": ["SharePoint", "Einkauf", "Lieferantenbewertung"]
+      "hasChildren": true
     },
     {
       "value": "Planung",
       "label": "Planung",
       "count": 8,
-      "hasChildren": true,
-      "node": ["SharePoint", "Einkauf", "Planung"]
+      "hasChildren": true
     },
     {
       "value": "Prüfberichte [alt]",
       "label": "Prüfberichte [alt]",
       "count": 3,
-      "hasChildren": false,
-      "node": ["SharePoint", "Einkauf", "Prüfberichte [alt]"]
+      "hasChildren": false
     },
     {
       "value": "Organisation",
       "label": "Organisation",
       "count": 1,
-      "hasChildren": false,
-      "node": ["SharePoint", "Einkauf", "Organisation"]
+      "hasChildren": false
     }
   ],
   "nextCursor": null,

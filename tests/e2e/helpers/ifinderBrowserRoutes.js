@@ -9,41 +9,32 @@
  * Every pattern starts with `**`, so a subpath deployment (`/ihub/api/…`) is
  * matched too.
  *
- * Default answers (the same as `tests/unit/client/helpers/ifinderBrowserApiMock.js`):
- * - `GET …/profiles` → `profiles.json`
- * - `GET …/profiles/{id}` → `profile-config.json` for `contracts`,
- *   `profile-config-fallback.json` for `offers`, the `contracts` config renamed for
- *   any other listed profile, 403 `integration-scope-not-allowed` otherwise
- * - `POST …/documents/_search` → `search-page1.json`; `search-page2.json` for page
- *   1's `nextCursor`; 400 `invalid-cursor` for any other cursor; `search-empty.json`
- *   for {@link NO_HITS_QUERY}; with `documentIds`, the hits of both pages with those ids
- * - `POST …/facets/{facetId}/_search` → 404 `not-found` for a facet the profile config
- *   does not list; `tree-root.json` for `node: []`, `tree-child.json` for any other
- *   `node`, `facet-values.json` otherwise
- * - `POST …/projects/{id}/items` and `POST …/admin/projects/{id}/items` with
- *   `{ items }` → `batch-partial.json`, 201 with `Location`; any other body (one item,
- *   an upload) goes on to the real server
+ * The default answers come from `tests/utils/ifinderBrowserAnswers.js`, the
+ * table the jest mock (`tests/unit/client/helpers/ifinderBrowserApiMock.js`)
+ * reads too; its module comment lists them. A request under
+ * `/api/integrations/ifinder/` that is none of E1–E4 (`files/{id}`,
+ * `files/{id}/content`, `authorization`, …) goes on to the next handler or the
+ * real server (`route.fallback()`), as does a POST to `…/items` that is no batch.
+ * A 429 problem comes with `Retry-After: 30`.
  *
  * @example
- * const ifinder = await mockIFinderBrowser(page, { errors: { search: 'rate-limited' } });
+ * const ifinder = await mockIFinderBrowser(page, {
+ *   errors: { search: { problem: 'rate-limited', once: true } }
+ * });
  * await page.goto('/projects/p1');
  * expect(ifinder.requests.search[0].body.q).toBe('');
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { IFINDER_BROWSER_FIXTURE_DIR } from './ifinderBrowserFixtureDir.js';
+import {
+  NO_HITS_QUERY,
+  RETRY_AFTER_SECONDS,
+  createIFinderBrowserAnswers
+} from '../../utils/ifinderBrowserAnswers.js';
 
-const FIXTURE_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../fixtures/ifinder-browser'
-);
-
-/** A query the default search answers with `search-empty.json`. */
-export const NO_HITS_QUERY = 'keine-treffer';
-
-/** Seconds of the `Retry-After` header sent with a 429 fixture. */
-export const RETRY_AFTER_SECONDS = 30;
+export { NO_HITS_QUERY, RETRY_AFTER_SECONDS };
 
 /**
  * A fixture by its file name without `.json` (`search-page1`, `errors/timeout`),
@@ -53,8 +44,12 @@ export const RETRY_AFTER_SECONDS = 30;
  * @returns {Object}
  */
 export function loadFixture(name) {
-  return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, `${name}.json`), 'utf8'));
+  return JSON.parse(
+    fs.readFileSync(path.join(IFINDER_BROWSER_FIXTURE_DIR, `${name}.json`), 'utf8')
+  );
 }
+
+const answers = createIFinderBrowserAnswers(loadFixture);
 
 /**
  * The item kinds `GET /api/projects/_config` lists for iFinder, as
@@ -96,62 +91,17 @@ function fulfillProblem(route, problemName) {
   });
 }
 
-/** The hits of both search pages with the given ids, in the order asked. */
-function restoredPage(documentIds) {
-  const known = [...loadFixture('search-page1').items, ...loadFixture('search-page2').items];
-  const items = documentIds.map(id => known.find(hit => hit.documentId === id)).filter(Boolean);
-  return {
-    items,
-    nextCursor: null,
-    total: items.length,
-    truncated: false,
-    facets: null,
-    profileId: 'contracts'
-  };
-}
-
-/** The profile config for a profile id, or `null` for one the caller may not use. */
-function profileConfigOf(profileId) {
-  const config = loadFixture('profile-config');
-  if (profileId === config.id) return config;
-  const fallback = loadFixture('profile-config-fallback');
-  if (profileId === fallback.id) return fallback;
-  const listed = loadFixture('profiles').items.find(profile => profile.id === profileId);
-  return listed ? { ...config, id: listed.id, name: listed.name } : null;
-}
-
-/** The E3 answer for a request body: `{ json }` or `{ problem }`. */
-function searchAnswer(body) {
-  if (Array.isArray(body.documentIds)) return { json: restoredPage(body.documentIds) };
-  if (body.cursor) {
-    return body.cursor === loadFixture('search-page1').nextCursor
-      ? { json: loadFixture('search-page2') }
-      : { problem: 'invalid-cursor' };
-  }
-  return { json: loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1') };
-}
-
-/** The E4 answer for a facet and a request body. */
-function facetValuesAnswer(facetId, body) {
-  const config = profileConfigOf(body.profileId || loadFixture('profiles').defaultProfile);
-  if (!config) return { problem: 'integration-scope-not-allowed' };
-  if (!config.facets.some(facet => facet.id === facetId)) return { problem: 'not-found' };
-  if (Array.isArray(body.node)) {
-    return { json: loadFixture(body.node.length === 0 ? 'tree-root' : 'tree-child') };
-  }
-  return { json: loadFixture('facet-values') };
-}
-
 /**
  * Intercept the iFinder browser's routes for `page`.
  *
  * @param {import('@playwright/test').Page} page
  * @param {Object} [options]
- * @param {Object<string, string>} [options.errors] - A problem fixture (file name under
- *   `errors/` without `.json`) to answer a route with instead, every time. Routes:
+ * @param {Object<string, string|{problem: string, once?: boolean}>} [options.errors] - A problem
+ *   fixture (file name under `errors/` without `.json`) to answer a route with instead: every
+ *   time for a string, only the first request for `{ problem, once: true }`. Routes:
  *   `profiles`, `profileConfig`, `search`, `facetValues`, `addItems`, `adminAddItems`.
  * @param {Object<string, Function>} [options.answers] - Replace the default answer of a
- *   route (same names as `errors`): `(body, { request, params }) => ({ json, status } |
+ *   route (same names as `errors`): `(body, { request, params }) => ({ json, status, headers } |
  *   { problem })`; `params` holds `profileId` or `facetId`.
  * @param {boolean} [options.patchConfig=true] - Add the iFinder kinds to `_config`.
  * @returns {Promise<{requests: Object<string, Array<{url: string, body: Object|null}>>}>}
@@ -159,7 +109,7 @@ function facetValuesAnswer(facetId, body) {
  */
 export async function mockIFinderBrowser(
   page,
-  { errors = {}, answers = {}, patchConfig = true } = {}
+  { errors = {}, answers: overrides = {}, patchConfig = true } = {}
 ) {
   const requests = {
     profiles: [],
@@ -169,16 +119,29 @@ export async function mockIFinderBrowser(
     addItems: [],
     adminAddItems: []
   };
+  const spentOnce = new Set();
+
+  /** The problem fixture injected for this request of a route, if any. */
+  const injectedProblem = name => {
+    const injected = errors[name];
+    if (typeof injected === 'string') return injected;
+    if (!injected || typeof injected.problem !== 'string') return null;
+    if (!injected.once) return injected.problem;
+    if (spentOnce.has(name)) return null;
+    spentOnce.add(name);
+    return injected.problem;
+  };
 
   /** Record the request, then answer with an injected error, an override or the default. */
-  const answer = async (route, name, params, fallbackAnswer) => {
+  const answer = async (route, name, params, defaultAnswer) => {
     const request = route.request();
     const body = request.method() === 'POST' ? request.postDataJSON() || {} : null;
     requests[name].push({ url: request.url(), body });
-    if (errors[name]) return fulfillProblem(route, errors[name]);
-    const result = answers[name]
-      ? await answers[name](body, { request, params })
-      : fallbackAnswer(body || {});
+    const problem = injectedProblem(name);
+    if (problem) return fulfillProblem(route, problem);
+    const result = overrides[name]
+      ? await overrides[name](body, { request, params })
+      : defaultAnswer(body || {});
     if (result.problem) return fulfillProblem(route, result.problem);
     return route.fulfill({
       status: result.status ?? 200,
@@ -196,27 +159,23 @@ export async function mockIFinderBrowser(
     const method = request.method();
 
     if (method === 'GET' && rest === '/profiles') {
-      return answer(route, 'profiles', {}, () => ({ json: loadFixture('profiles') }));
+      return answer(route, 'profiles', {}, () => answers.profiles());
     }
     const profileMatch = /^\/profiles\/([^/]+)$/.exec(rest);
     if (method === 'GET' && profileMatch) {
       const profileId = decodeURIComponent(profileMatch[1]);
-      return answer(route, 'profileConfig', { profileId }, () => {
-        const config = profileConfigOf(profileId);
-        return config
-          ? { json: config, headers: { 'Cache-Control': 'private, max-age=300' } }
-          : { problem: 'integration-scope-not-allowed' };
-      });
+      return answer(route, 'profileConfig', { profileId }, () => answers.profileConfig(profileId));
     }
     if (method === 'POST' && rest === '/documents/_search') {
-      return answer(route, 'search', {}, searchAnswer);
+      return answer(route, 'search', {}, body => answers.search(body));
     }
     const facetMatch = /^\/facets\/([^/]+)\/_search$/.exec(rest);
     if (method === 'POST' && facetMatch) {
       const facetId = decodeURIComponent(facetMatch[1]);
-      return answer(route, 'facetValues', { facetId }, body => facetValuesAnswer(facetId, body));
+      return answer(route, 'facetValues', { facetId }, body => answers.facetValues(facetId, body));
     }
-    return fulfillProblem(route, 'not-found');
+    // Not a browser route (files, authorization, …): leave it to the next handler or the server.
+    return route.fallback();
   });
 
   if (patchConfig) {
@@ -248,10 +207,8 @@ export async function mockIFinderBrowser(
     if (!Array.isArray(body?.items)) return route.fallback();
     const { pathname } = new URL(request.url());
     return answer(route, name, {}, () => {
-      const result = loadFixture('batch-partial');
-      return result.added.length > 0
-        ? { status: 201, json: result, headers: { Location: pathname } }
-        : { status: 200, json: result };
+      const result = answers.batch(body);
+      return result.status === 201 ? { ...result, headers: { Location: pathname } } : result;
     });
   };
   await page.route('**/api/projects/*/items', batchRoute('addItems'));

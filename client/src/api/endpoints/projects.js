@@ -3,6 +3,7 @@
 
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
+import { pathSegment } from '../utils/pathSegment';
 
 /**
  * The user projects API (`/api/projects`, #1036 spec 1 §5.1).
@@ -139,14 +140,17 @@ export const addProjectItem = async (projectId, item) => {
  * rejects with `QUOTA_FILES` (413) when there was no room at all, or with
  * `VALIDATION_FAILED` (400) and nothing written when an entry is invalid.
  *
- * @param {string} projectId
+ * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
+ *   or `..` rejects with a `TypeError` and sends nothing.
  * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
  *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
- *   `added` and `alreadyMember`; `added`, `alreadyMember` and `skipped` name document ids.
+ *   `added` only (what Undo removes); `added`, `alreadyMember` and `skipped` name document ids.
  */
-export const addProjectItems = (projectId, items) =>
-  call(() => apiClient.post(`${projectPath(projectId)}/items`, { items }));
+export const addProjectItems = async (projectId, items) => {
+  const path = `${PROJECTS_PATH}/${pathSegment(projectId)}/items`;
+  return call(() => apiClient.post(path, { items }));
+};
 
 /**
  * Upload a file as a new item (multipart, field `file`).

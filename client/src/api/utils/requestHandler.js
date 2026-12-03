@@ -3,7 +3,7 @@
 
 import cache, { DEFAULT_CACHE_TTL } from '../../utils/cache';
 import { API_REQUEST_TIMEOUT } from '../client';
-import { enhanceApiError } from './apiErrors';
+import { enhanceApiError, isAbort } from './apiErrors';
 
 export { isTimeoutError } from './apiErrors';
 
@@ -84,12 +84,16 @@ export const handleApiResponse = async (
           timestamp: new Date().toISOString()
         };
 
-        console.error(`API Error: ${enhancedError.originalMessage}`, {
-          status: enhancedError.status,
-          userFriendlyMessage: enhancedError.message,
-          details: error.response?.data,
-          url: error.config?.url
-        });
+        // An aborted request (a newer one replaced it, the view closed) is no
+        // error: nothing to report, and nothing a reader of the console should chase.
+        if (!isAbort(error)) {
+          console.error(`API Error: ${enhancedError.originalMessage}`, {
+            status: enhancedError.status,
+            userFriendlyMessage: enhancedError.message,
+            details: error.response?.data,
+            url: error.config?.url
+          });
+        }
 
         throw enhancedError;
       } finally {

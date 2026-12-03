@@ -5,6 +5,7 @@ import { apiClient } from './client.js';
 import { CRAWL_REQUEST_TIMEOUT_MS } from './endpoints/projects.js';
 import { buildApiUrl } from '../utils/runtimeBasePath';
 import { captureRevision, reportConfigConflict, withIfMatch } from './adminConfigRevision.js';
+import { pathSegment } from './utils/pathSegment.js';
 
 const isPlainObjectForBody = value =>
   value !== null &&
@@ -791,18 +792,24 @@ export const addAdminProjectItem = async (projectId, item) => {
  * (`POST /api/admin/projects/{projectId}/items` with `{ items }`, route E6 of
  * the iFinder browser plan). Same body and answer as the user route
  * (`addProjectItems` in `endpoints/projects.js`); the documents are checked
- * with the admin's own iFinder rights.
+ * with the admin's own iFinder rights. Rejects with the raw axios error, as
+ * every `makeAdminApiCall` does.
  *
- * @param {string} projectId
+ * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
+ *   or `..` rejects with a `TypeError` and sends nothing.
  * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items - 1–200 entries.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
- *   skipped: Array<{documentId: string, code: string}>}>}
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
+ *   `added` only.
  */
 export const addAdminProjectItems = async (projectId, items) => {
-  const response = await makeAdminApiCall(`${adminProjectPath(projectId)}/items`, {
-    method: 'POST',
-    body: { items }
-  });
+  const response = await makeAdminApiCall(
+    `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`,
+    {
+      method: 'POST',
+      body: { items }
+    }
+  );
   return response.data;
 };
 

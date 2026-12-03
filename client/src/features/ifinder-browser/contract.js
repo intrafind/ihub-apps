@@ -7,26 +7,33 @@
  * normalisers that turn a server answer into what the hooks hold, and the
  * error helpers the hooks branch on.
  *
- * The server decides, the client renders: every label, file type, snippet
- * segment and "you cannot open this" mark comes from the server. Nothing here
- * infers one from another field. The shared fixtures in
+ * The server decides, the client renders: every label, file type and snippet
+ * segment comes from the server. Nothing here infers one from another field.
+ * The normalisers only keep what the contract names, with the type it names:
+ * a member the contract does not list is dropped, a string where a string is
+ * expected, a finite number where a number is. The shared fixtures in
  * `tests/fixtures/ifinder-browser/` are the contract in data; a change to a
  * shape here is a change to those files, and to the server routes that import
  * them.
  *
- * This module has no imports on purpose: the API client
- * (`api/endpoints/ifinderBrowser.js`) and the test mocks use it, and it must
- * stay free of React, axios and i18n.
+ * The one import is `isAbort` of `api/utils/apiErrors.js`, the client's single
+ * test for a cancelled request, re-exported here. The module stays free of
+ * React and axios: the API client (`api/endpoints/ifinderBrowser.js`) and the
+ * test mocks use it.
  *
  * @module features/ifinder-browser/contract
  */
 
+import { isAbort } from '../../api/utils/apiErrors';
+
+export { isAbort };
+
 // ─────────────────────────── closed value sets ───────────────────────────
 
-/** Kinds of a facet (E2 `facets[].kind`). */
+/** Kinds of a facet (E2 `facets[].kind`, E3 `facets[].kind`). */
 export const FACET_KINDS = Object.freeze(['terms', 'tree', 'date']);
 
-/** Sort ids the server accepts (E3 `sort`). */
+/** Sort ids the server accepts (E3 `sort`, E2 `sortOptions[].id`). */
 export const SORT_IDS = Object.freeze(['relevance', '-modificationDate', 'modificationDate']);
 
 /**
@@ -45,8 +52,14 @@ export const FILE_TYPES = Object.freeze([
   'other'
 ]);
 
-/** Why the profile list is short or empty (E1 `hint`). */
+/** Why the profile list is short or only the configured default (E1 `hint`; `null` when none). */
 export const PROFILE_HINTS = Object.freeze(['forbidden', 'unavailable', 'no-profiles']);
+
+/** Where the profile list came from (E1 `source`). */
+export const PROFILE_SOURCES = Object.freeze(['ifinder', 'configured-default']);
+
+/** Where a profile's facets came from (E2 `source`). */
+export const CONFIG_SOURCES = Object.freeze(['ifinder', 'fallback']);
 
 /** Why a profile's facets are the fallback set (E2 `fallbackReason`). */
 export const FALLBACK_REASONS = Object.freeze([
@@ -66,8 +79,12 @@ export const VALIDATION_ITEM_CODES = Object.freeze({
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS'
 });
 
-/** Access of a hit: `denied` is a hit the viewer may not open, with its fields blanked. */
-export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' });
+/**
+ * The start of the `type` of every iHub problem body: `problemType(code)` in
+ * `server/utils/errorResponse.js` writes `urn:ihub:problem:<code>`. A body
+ * with another `type` (a proxy, another service) is not iHub's problem.
+ */
+export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
 
 // ─────────────────────────── request shapes (plan 4.2) ───────────────────────────
 
@@ -79,7 +96,7 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string} facet - A facet id of the profile (E2 `facets[].id`).
  * @property {string[]} [values] - Terms facet: 1–50 values, OR within the facet.
  * @property {boolean} [exclude] - Terms facet: none of `values`.
- * @property {string[]} [node] - Tree facet: the folder path, 1–32 levels.
+ * @property {string[]} [node] - Tree facet: the folder path, 1–32 levels; see {@link childNodeOf}.
  * @property {{from?: string, to?: string}} [range] - Date facet: `YYYY-MM-DD`, one side may be open.
  */
 
@@ -92,7 +109,7 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  *
  * @typedef {Object} IFinderSearchRequest
  * @property {string} [profileId] - Absent: the caller's default profile.
- * @property {string} q - 0–1000 characters; empty browses newest first.
+ * @property {string} q - 0–1000 characters; empty browses newest first. Always sent.
  * @property {IFinderFilter[]} [filters] - At most 20.
  * @property {IFinderSort} [sort]
  * @property {number} [limit] - Default 20, capped at 50 by the server.
@@ -100,7 +117,8 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {boolean} [facets] - Default `true`; ignored with a cursor.
  * @property {string} [projectId] - Marks hits already in this project (`inProject`).
  * @property {string} [lang]
- * @property {string[]} [documentIds] - At most 200; restores a stored selection.
+ * @property {string[]} [documentIds] - At most 200; restores a stored selection. The
+ *   server searches as the caller, so ids the caller can no longer open are simply missing.
  */
 
 /**
@@ -134,7 +152,8 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {Array<{id: string, name: string, isDefault: boolean}>} items
  * @property {string|null} defaultProfile
  * @property {boolean} fixed - Only the default may be used.
- * @property {'forbidden'|'unavailable'|'no-profiles'|null} hint
+ * @property {'forbidden'|'unavailable'|'no-profiles'|null} hint - `null` when there is nothing to
+ *   explain. Every hint comes with `source: 'configured-default'`.
  * @property {{tree: boolean}} capabilities - `tree: false` hides the Folder facet.
  * @property {'ifinder'|'configured-default'} source
  */
@@ -147,7 +166,7 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string} label - In the requested language.
  * @property {'terms'|'tree'|'date'} kind
  * @property {boolean} [expanded] - Open when the panel first shows.
- * @property {string[]} [presets] - Date facets: preset ids such as `7d`, `30d`, `12m`.
+ * @property {string[]} [presets] - Date facets only: preset ids such as `7d`, `30d`, `12m`.
  */
 
 /**
@@ -172,13 +191,12 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  */
 
 /**
- * A hit as the server sends it (E3 `items[]`). A hit the viewer may not open
- * has `access: 'denied'` and its descriptive fields blanked (`null` or `[]`).
+ * A hit as the server sends it (E3 `items[]`). E3 searches as the caller, so
+ * every hit is one the caller may open; a hit carries no access mark.
  *
  * @typedef {Object} IFinderWireHit
  * @property {string} documentId
- * @property {'granted'|'denied'} [access] - Absent means `granted`.
- * @property {string|null} title
+ * @property {string} title
  * @property {string|null} [fileName]
  * @property {string|null} [mediaType] - MIME type.
  * @property {string|null} [fileType] - One of {@link FILE_TYPES}.
@@ -187,19 +205,17 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string[]} [creators]
  * @property {string|null} [source] - The iFinder source name, e.g. `SharePoint Einkauf`.
  * @property {string[]} [path] - Folder levels, outermost first.
- * @property {string|null} [deepLink]
+ * @property {string|null} [deepLink] - An absolute `http:` or `https:` URL.
  * @property {IFinderSnippetSegment[][]} [snippets] - At most 3.
  * @property {{itemId: string}} [inProject] - Only when the request named a project.
  */
 
 /**
- * A hit as the hooks hold it: every field present, typed, and blanked for a
- * denied hit whatever the server sent.
+ * A hit as the hooks hold it: every field present and typed.
  *
  * @typedef {Object} IFinderHit
  * @property {string} documentId
- * @property {'granted'|'denied'} access
- * @property {string} title - Empty for a denied hit or when iFinder has none.
+ * @property {string} title - Empty when iFinder has none.
  * @property {string|null} fileName
  * @property {string|null} mediaType
  * @property {'pdf'|'word'|'excel'|'powerpoint'|'email'|'web'|'image'|'other'} fileType
@@ -208,7 +224,7 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string[]} creators
  * @property {string|null} source
  * @property {string[]} path
- * @property {string|null} deepLink
+ * @property {string|null} deepLink - `null` unless an absolute `http:`/`https:` URL.
  * @property {IFinderSnippetSegment[][]} snippets - Empty snippets dropped.
  * @property {{itemId: string}|null} inProject
  */
@@ -220,11 +236,12 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string} value
  * @property {string} label
  * @property {number} count
- * @property {boolean} selected
+ * @property {boolean} selected - The value is in the request's `filters`.
  */
 
 /**
- * The counts of one facet for a search (E3 `facets[]`, page 1 only).
+ * The counts of one facet for a search (E3 `facets[]`, page 1 only;
+ * backend.md 1.3).
  *
  * @typedef {Object} IFinderFacetBlock
  * @property {string} id
@@ -239,10 +256,10 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  *
  * @typedef {Object} IFinderWireSearchPage
  * @property {IFinderWireHit[]} items
- * @property {string|null} nextCursor
+ * @property {string|null} nextCursor - Opaque: send it back unchanged, never read it.
  * @property {number} total
  * @property {boolean} truncated - Paging stops at 1,000 hits.
- * @property {IFinderFacetBlock[]|null} facets - `null` on page 2 and later.
+ * @property {IFinderFacetBlock[]|null} facets - `null` on page 2 and later, and with `facets: false`.
  * @property {string} profileId - The profile that ran, also when the request named none.
  */
 
@@ -259,16 +276,14 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  */
 
 /**
- * One value of E4. For a tree facet `value` is the last level only and `node`
- * the whole path the server built from the request's `node` plus that level:
- * send it as the next E4 `node` or as a filter's `node`.
+ * One value of E4. For a tree facet `value` is one folder level: the path of
+ * that folder is the request's `node` plus `value` ({@link childNodeOf}).
  *
  * @typedef {Object} IFinderFacetValue
  * @property {string} value
  * @property {string} label
  * @property {number} count
  * @property {boolean} [hasChildren] - Tree facets only.
- * @property {string[]} [node] - Tree facets only.
  */
 
 /**
@@ -285,8 +300,9 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * E5/E6 answer (`201` when at least one was added, else `200`).
  *
  * @typedef {Object} IFinderBatchAddResult
- * @property {Object[]} items - The project items of `added` and `alreadyMember`, serialized as the
- *   project routes do; their ids are what Undo removes.
+ * @property {Object[]} items - The project items of `added` only, serialized as the project
+ *   routes do; their ids are exactly what Undo removes. An `alreadyMember` document was in
+ *   the project before and stays there.
  * @property {string[]} added - Document ids.
  * @property {string[]} alreadyMember - Document ids.
  * @property {Array<{documentId: string, code: string}>} skipped - `code`: `NOT_FOUND`,
@@ -296,11 +312,15 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
 /**
  * An error body (`application/problem+json`, RFC 9457, plus `code`).
  *
+ * `detail` and every `errors[].message` are iHub's own text: never iFinder's,
+ * and never an echo of the request's `q`, `prefix` or filter values, so they
+ * may be shown and logged.
+ *
  * @typedef {Object} Problem
- * @property {string} type - `urn:ihub:problem:<code>`.
+ * @property {string} type - `urn:ihub:problem:<code>` ({@link PROBLEM_TYPE_PREFIX}).
  * @property {string} title
  * @property {number} status
- * @property {string} detail - Ours, never iFinder's text or the query.
+ * @property {string} detail
  * @property {string} code - A registry code of `shared/apiErrors.js`.
  * @property {Object} [details]
  * @property {Array<{pointer: string, code: string, message: string}>} [errors] - Validation only.
@@ -314,10 +334,20 @@ export const HIT_ACCESS = Object.freeze({ GRANTED: 'granted', DENIED: 'denied' }
  * @property {string|null} code - The problem's `code`; `null` without one (network, proxy page).
  * @property {number|null} status - HTTP status; `null` when no answer arrived.
  * @property {string|null} detail - The problem's `detail`.
- * @property {Object|null} details
+ * @property {IFinderProblemDetails|null} details
  * @property {Array<{pointer: string, code: string, message: string}>} errors
- * @property {number|null} retryAfter - Seconds, from `Retry-After`.
+ * @property {number|null} retryAfter - Seconds, from `Retry-After` (seconds or an HTTP date).
  * @property {boolean} timeout - The client gave up waiting (no answer).
+ */
+
+/**
+ * The `details` of a problem the browser reads (plan 4.4); every other member is dropped.
+ *
+ * @typedef {Object} IFinderProblemDetails
+ * @property {string} [reason] - `FORBIDDEN`, `UPSTREAM_ERROR`, `IFINDER_FACET_UNAVAILABLE`.
+ * @property {string[]} [available] - `INTEGRATION_SCOPE_NOT_ALLOWED`: profile ids.
+ * @property {number} [limit] - `QUOTA_FILES`.
+ * @property {number} [used] - `QUOTA_FILES`.
  */
 
 // ─────────────────────────── normalisers ───────────────────────────
@@ -326,6 +356,28 @@ const isNonEmptyString = value => typeof value === 'string' && value.length > 0;
 const stringOrNull = value => (isNonEmptyString(value) ? value : null);
 const stringsOf = value => (Array.isArray(value) ? value.filter(isNonEmptyString) : []);
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const listOf = value => (Array.isArray(value) ? value : []);
+/** A count: a non-negative integer, else 0. */
+const countOf = value => (Number.isInteger(value) && value >= 0 ? value : 0);
+
+/**
+ * An absolute `http:` or `https:` URL, else `null`. Parsed without a base, so
+ * a relative (`/api/…`) or protocol-relative (`//host`) link is no link, and
+ * `javascript:`, `data:` and every other scheme are dropped.
+ *
+ * @param {unknown} value
+ * @returns {string|null} The URL as the parser serialises it.
+ */
+function httpUrlOrNull(value) {
+  if (!isNonEmptyString(value)) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+}
 
 /**
  * The snippet segments of a hit, kept as segments: only `{ text, match }`
@@ -336,23 +388,25 @@ const isPlainObject = value => value !== null && typeof value === 'object' && !A
  * @returns {IFinderSnippetSegment[][]}
  */
 function snippetsOf(snippets) {
-  if (!Array.isArray(snippets)) return [];
-  return snippets
+  return listOf(snippets)
     .map(snippet =>
-      Array.isArray(snippet)
-        ? snippet
-            .filter(segment => isPlainObject(segment) && typeof segment.text === 'string')
-            .map(segment => ({ text: segment.text, match: segment.match === true }))
-            .filter(segment => segment.text.length > 0)
-        : []
+      listOf(snippet)
+        .filter(segment => isPlainObject(segment) && typeof segment.text === 'string')
+        .map(segment => ({ text: segment.text, match: segment.match === true }))
+        .filter(segment => segment.text.length > 0)
     )
     .filter(snippet => snippet.length > 0);
 }
 
 /**
  * A hit as the hooks hold it. Missing optional fields become `null` or `[]`;
- * an unknown `fileType` becomes `other`; a hit with `access: 'denied'` keeps
- * only its id and `inProject`, whatever else the server sent.
+ * an unknown `fileType` becomes `other`; a `deepLink` that is not an absolute
+ * `http:`/`https:` URL becomes `null`.
+ *
+ * Defence in depth, failing closed: E3 hits carry no access mark (the server
+ * searches as the caller). Should one arrive with an `access` member that is
+ * not exactly `'granted'`, every field but `documentId` and `inProject` is
+ * blanked, whatever else the server sent.
  *
  * @param {IFinderWireHit} hit - One entry of E3 `items`.
  * @returns {IFinderHit|null} `null` for an entry without a document id, which
@@ -360,7 +414,7 @@ function snippetsOf(snippets) {
  *
  * @example
  * normalizeHit({ documentId: 'd1', title: 'Rahmenvertrag', fileType: 'pdf' });
- * // → { documentId: 'd1', access: 'granted', title: 'Rahmenvertrag', fileType: 'pdf',
+ * // → { documentId: 'd1', title: 'Rahmenvertrag', fileType: 'pdf',
  * //     fileName: null, …, creators: [], path: [], snippets: [], inProject: null }
  */
 export function normalizeHit(hit) {
@@ -384,10 +438,9 @@ export function normalizeHit(hit) {
     snippets: [],
     inProject
   };
-  if (hit.access === HIT_ACCESS.DENIED) return { ...blank, access: HIT_ACCESS.DENIED };
+  if (Object.hasOwn(hit, 'access') && hit.access !== 'granted') return blank;
   return {
     ...blank,
-    access: HIT_ACCESS.GRANTED,
     title: typeof hit.title === 'string' ? hit.title : '',
     fileName: stringOrNull(hit.fileName),
     mediaType: stringOrNull(hit.mediaType),
@@ -397,29 +450,181 @@ export function normalizeHit(hit) {
     creators: stringsOf(hit.creators),
     source: stringOrNull(hit.source),
     path: stringsOf(hit.path),
-    deepLink: stringOrNull(hit.deepLink),
+    deepLink: httpUrlOrNull(hit.deepLink),
     snippets: snippetsOf(hit.snippets)
   };
 }
 
 /**
+ * The facet blocks of an E3 page 1 (backend.md 1.3): blocks without an id or
+ * with an unknown kind are dropped, values without a value are dropped, a
+ * missing label reads as the id or value, a count that is no non-negative
+ * integer reads as 0.
+ *
+ * @param {unknown} facets - E3 `facets`.
+ * @returns {IFinderFacetBlock[]|null} `null` when the page carries none (page 2+, `facets: false`).
+ */
+export function normalizeFacetBlocks(facets) {
+  if (!Array.isArray(facets)) return null;
+  return facets
+    .filter(
+      block =>
+        isPlainObject(block) && isNonEmptyString(block.id) && FACET_KINDS.includes(block.kind)
+    )
+    .map(block => ({
+      id: block.id,
+      label: stringOrNull(block.label) ?? block.id,
+      kind: block.kind,
+      values: listOf(block.values)
+        .filter(entry => isPlainObject(entry) && isNonEmptyString(entry.value))
+        .map(entry => ({
+          value: entry.value,
+          label: stringOrNull(entry.label) ?? entry.value,
+          count: countOf(entry.count),
+          selected: entry.selected === true
+        })),
+      hasMore: block.hasMore === true
+    }));
+}
+
+/**
  * One E3 page as the hooks hold it: hits through {@link normalizeHit}
- * (entries without an id dropped), defaults for every other member.
+ * (entries without an id dropped), facet blocks through
+ * {@link normalizeFacetBlocks}, defaults for every other member.
  *
  * @param {IFinderWireSearchPage} page
  * @returns {IFinderSearchPage}
  */
 export function normalizeSearchPage(page) {
   const data = isPlainObject(page) ? page : {};
-  const items = (Array.isArray(data.items) ? data.items : []).map(normalizeHit).filter(Boolean);
+  const items = listOf(data.items).map(normalizeHit).filter(Boolean);
   return {
     items,
     nextCursor: stringOrNull(data.nextCursor),
     total: Number.isInteger(data.total) && data.total >= 0 ? data.total : items.length,
     truncated: data.truncated === true,
-    facets: Array.isArray(data.facets) ? data.facets : null,
+    facets: normalizeFacetBlocks(data.facets),
     profileId: stringOrNull(data.profileId)
   };
+}
+
+/**
+ * The E1 profile listing as the hooks hold it. Entries without an id are
+ * dropped and a missing name reads as the id; an unknown `hint` reads as
+ * `null`, an unknown `source` as `configured-default` (not the caller's own
+ * list); the folder facet is offered unless `capabilities.tree` is `false`.
+ *
+ * @param {unknown} listing - E1's answer.
+ * @returns {IFinderProfileListing}
+ */
+export function normalizeProfileListing(listing) {
+  const data = isPlainObject(listing) ? listing : {};
+  return {
+    items: listOf(data.items)
+      .filter(entry => isPlainObject(entry) && isNonEmptyString(entry.id))
+      .map(entry => ({
+        id: entry.id,
+        name: stringOrNull(entry.name) ?? entry.id,
+        isDefault: entry.isDefault === true
+      })),
+    defaultProfile: stringOrNull(data.defaultProfile),
+    fixed: data.fixed === true,
+    hint: PROFILE_HINTS.includes(data.hint) ? data.hint : null,
+    capabilities: { tree: !(isPlainObject(data.capabilities) && data.capabilities.tree === false) },
+    source: PROFILE_SOURCES.includes(data.source) ? data.source : 'configured-default'
+  };
+}
+
+/**
+ * The E2 profile config as the hooks hold it. Facets without an id or with an
+ * unknown kind are dropped (the panel could not render them), at most 10 stay;
+ * `expanded` is kept when it is a boolean, `presets` on a date facet only; sort
+ * options outside {@link SORT_IDS} are dropped. `fallbackReason` is kept with
+ * `source: 'fallback'` only.
+ *
+ * @param {unknown} config - E2's answer.
+ * @returns {IFinderProfileConfig}
+ */
+export function normalizeProfileConfig(config) {
+  const data = isPlainObject(config) ? config : {};
+  const id = typeof data.id === 'string' ? data.id : '';
+  const source = data.source === 'fallback' ? 'fallback' : 'ifinder';
+  return {
+    id,
+    name: stringOrNull(data.name) ?? id,
+    source,
+    ...(source === 'fallback' && FALLBACK_REASONS.includes(data.fallbackReason)
+      ? { fallbackReason: data.fallbackReason }
+      : {}),
+    facets: listOf(data.facets)
+      .filter(
+        facet =>
+          isPlainObject(facet) && isNonEmptyString(facet.id) && FACET_KINDS.includes(facet.kind)
+      )
+      .slice(0, 10)
+      .map(facet => ({
+        id: facet.id,
+        label: stringOrNull(facet.label) ?? facet.id,
+        kind: facet.kind,
+        ...(typeof facet.expanded === 'boolean' ? { expanded: facet.expanded } : {}),
+        ...(facet.kind === 'date' && Array.isArray(facet.presets)
+          ? { presets: stringsOf(facet.presets) }
+          : {})
+      })),
+    sortOptions: listOf(data.sortOptions)
+      .filter(option => isPlainObject(option) && SORT_IDS.includes(option.id))
+      .map(option => ({ id: option.id, label: stringOrNull(option.label) ?? option.id }))
+  };
+}
+
+/**
+ * The E4 values as the hooks hold them. Values without a value are dropped,
+ * a missing label reads as the value, a count that is no non-negative integer
+ * reads as 0, `hasChildren` is kept when it is a boolean. `complete` and
+ * `filtered` are `true` only when the server says so.
+ *
+ * @param {unknown} page - E4's answer.
+ * @returns {IFinderFacetValuesPage}
+ */
+export function normalizeFacetValuesPage(page) {
+  const data = isPlainObject(page) ? page : {};
+  return {
+    items: listOf(data.items)
+      .filter(entry => isPlainObject(entry) && isNonEmptyString(entry.value))
+      .map(entry => ({
+        value: entry.value,
+        label: stringOrNull(entry.label) ?? entry.value,
+        count: countOf(entry.count),
+        ...(typeof entry.hasChildren === 'boolean' ? { hasChildren: entry.hasChildren } : {})
+      })),
+    nextCursor: null,
+    complete: data.complete === true,
+    filtered: data.filtered === true
+  };
+}
+
+/**
+ * The folder path of a tree value: the `node` the E4 request was sent with,
+ * plus the value's own level. Send it as the next E4 `node` (its children)
+ * or as a filter `{ facet, node }`. Always an array: levels are never joined
+ * into one string, so a level may hold any character the server allows.
+ *
+ * @param {string[]} requestNode - The `node` of the E4 request (`[]` for the root).
+ * @param {string} value - `items[].value` of its answer.
+ * @returns {string[]} A new array.
+ * @throws {TypeError} When `requestNode` is not an array of non-empty strings or
+ *   `value` is not a non-empty string.
+ *
+ * @example
+ * childNodeOf(['SharePoint', 'Einkauf'], 'Verträge'); // → ['SharePoint', 'Einkauf', 'Verträge']
+ * childNodeOf([], 'SharePoint'); // → ['SharePoint']
+ */
+export function childNodeOf(requestNode, value) {
+  if (!Array.isArray(requestNode) || !requestNode.every(isNonEmptyString)) {
+    throw new TypeError('The request node must be an array of folder levels.');
+  }
+  if (!isNonEmptyString(value)) throw new TypeError('A folder level must be a non-empty string.');
+  return [...requestNode, value];
 }
 
 // ─────────────────────────── errors ───────────────────────────
@@ -438,57 +643,23 @@ function transportErrorOf(error) {
 }
 
 /**
- * Whether one error object is a cancellation: axios' `CanceledError`
- * (`ERR_CANCELED`, `__CANCEL__`) or a DOM `AbortError`.
- *
- * @param {Object} error
- * @returns {boolean}
- */
-function isCancellation(error) {
-  return (
-    error.__CANCEL__ === true ||
-    error.code === 'ERR_CANCELED' ||
-    error.name === 'CanceledError' ||
-    error.name === 'AbortError'
-  );
-}
-
-/**
- * Whether a call failed because its signal was aborted (a newer search
- * replaced it, the dialog closed). An abort is no error: a hook drops it and
- * shows nothing. Recognises the axios cancellation itself and the error
- * `handleApiResponse` throws for it, which `enhanceApiError` wraps (its
- * message then reads "canceled" and its `status` 500).
- *
- * @param {unknown} error
- * @returns {boolean}
- *
- * @example
- * try {
- *   await searchIFinderDocuments({ q, signal });
- * } catch (error) {
- *   if (isAbort(error)) return; // replaced or closed: nothing to show
- *   setError(browserErrorOf(error));
- * }
- */
-export function isAbort(error) {
-  if (!error || typeof error !== 'object') return false;
-  if (isCancellation(error)) return true;
-  const transport = transportErrorOf(error);
-  return transport !== error && transport !== null && isCancellation(transport);
-}
-
-/**
  * The problem+json body of a failed call, from an axios error or from the
- * error `enhanceApiError` made of one.
+ * error `enhanceApiError` made of one. Only iHub's own problems count: the
+ * body's `type` starts with {@link PROBLEM_TYPE_PREFIX} and its `code` is a
+ * string. The body comes back as sent; {@link browserErrorOf} is what reads it.
  *
  * @param {unknown} error
- * @returns {Problem|null} `null` when the answer carried no problem body (no
- *   answer, an HTML page of a proxy).
+ * @returns {Problem|null} `null` when the answer carried no iHub problem body
+ *   (no answer, an HTML page or JSON of a proxy).
  */
 export function problemOf(error) {
   const data = transportErrorOf(error)?.response?.data;
-  return isPlainObject(data) && isNonEmptyString(data.code) ? data : null;
+  if (!isPlainObject(data)) return null;
+  const isIHubProblem =
+    typeof data.type === 'string' &&
+    data.type.startsWith(PROBLEM_TYPE_PREFIX) &&
+    isNonEmptyString(data.code);
+  return isIHubProblem ? data : null;
 }
 
 /**
@@ -506,8 +677,48 @@ export function errorCodeOf(error) {
 }
 
 /**
- * Seconds from a `Retry-After` header given as a number of seconds; `null`
- * for an HTTP date or no header.
+ * The validation items of a problem: entries whose `pointer` and `code` are
+ * strings, as `{ pointer, code, message }` with `message` a string (`''` when
+ * missing). Other members are dropped.
+ *
+ * @param {unknown} errors
+ * @returns {Array<{pointer: string, code: string, message: string}>}
+ */
+function validationErrorsOf(errors) {
+  return listOf(errors)
+    .filter(
+      entry =>
+        isPlainObject(entry) && typeof entry.pointer === 'string' && isNonEmptyString(entry.code)
+    )
+    .map(entry => ({
+      pointer: entry.pointer,
+      code: entry.code,
+      message: typeof entry.message === 'string' ? entry.message : ''
+    }));
+}
+
+/**
+ * The members of a problem's `details` the browser reads, each with its
+ * type; `null` when none is there.
+ *
+ * @param {unknown} details
+ * @returns {IFinderProblemDetails|null}
+ */
+function problemDetailsOf(details) {
+  if (!isPlainObject(details)) return null;
+  const known = {
+    ...(isNonEmptyString(details.reason) ? { reason: details.reason } : {}),
+    ...(Array.isArray(details.available) ? { available: stringsOf(details.available) } : {}),
+    ...(Number.isInteger(details.limit) && details.limit >= 0 ? { limit: details.limit } : {}),
+    ...(Number.isInteger(details.used) && details.used >= 0 ? { used: details.used } : {})
+  };
+  return Object.keys(known).length > 0 ? known : null;
+}
+
+/**
+ * Seconds from a `Retry-After` header: a number of seconds, or an HTTP date
+ * turned into the seconds until then (0 for a date in the past); `null`
+ * without a readable header.
  *
  * @param {Object} [response] - The axios response.
  * @returns {number|null}
@@ -518,13 +729,20 @@ function retryAfterOf(response) {
     typeof headers?.get === 'function'
       ? headers.get('retry-after')
       : (headers?.['retry-after'] ?? headers?.['Retry-After']);
-  const seconds = Number.parseInt(String(raw ?? ''), 10);
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+  const text = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '';
+  if (/^\d+$/.test(text)) return Number.parseInt(text, 10);
+  if (!/[A-Za-z]/.test(text)) return null; // an HTTP date names its day and month
+  const at = Date.parse(text);
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
 }
+
+/** axios' codes for a request that ran into its own timeout. */
+const TIMEOUT_CODES = Object.freeze(['ECONNABORTED', 'ETIMEDOUT']);
 
 /**
  * A failed call as a hook keeps it in its `error` state, or `null` for an
- * abort, which shows nothing.
+ * abort, which shows nothing. Every member is normalised: strings where
+ * strings are expected, known `details` members only.
  *
  * @param {unknown} error - What an `ifinderBrowser` API function rejected with.
  * @returns {IFinderBrowserError|null}
@@ -538,9 +756,9 @@ export function browserErrorOf(error) {
     code: problem?.code ?? null,
     status: Number.isInteger(response?.status) ? response.status : null,
     detail: stringOrNull(problem?.detail),
-    details: isPlainObject(problem?.details) ? problem.details : null,
-    errors: Array.isArray(problem?.errors) ? problem.errors : [],
+    details: problemDetailsOf(problem?.details),
+    errors: validationErrorsOf(problem?.errors),
     retryAfter: retryAfterOf(response),
-    timeout: !response && (error?.isTimeout === true || transport?.code === 'ECONNABORTED')
+    timeout: !response && (error?.isTimeout === true || TIMEOUT_CODES.includes(transport?.code))
   };
 }

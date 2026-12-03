@@ -5,23 +5,35 @@
  * A jest module mock of `client/src/api/endpoints/ifinderBrowser.js` (plus the
  * two batch adds), answered from the shared fixtures in
  * `tests/fixtures/ifinder-browser/`. Every function is a `jest.fn`, resolves
- * with what the real one resolves with (a search page through
- * `normalizeSearchPage`), and rejects the way the real one does: with the
- * error `enhanceApiError` makes of an axios error, so `isAbort`,
- * `errorCodeOf` and `browserErrorOf` work on it unchanged.
+ * with what the real one resolves with (each answer through the contract's
+ * normaliser), and rejects the way the real one does: the browser calls and
+ * `addProjectItems` with the error `enhanceApiError` makes of an axios error,
+ * `addAdminProjectItems` with the raw axios error, as `makeAdminApiCall`
+ * rethrows it. So `isAbort`, `errorCodeOf` and `browserErrorOf` work on either
+ * unchanged.
  *
- * Default answers:
+ * The default answers come from `tests/utils/ifinderBrowserAnswers.js`, the
+ * table the Playwright helper (`tests/e2e/helpers/ifinderBrowserRoutes.js`)
+ * reads too, so both answer the same request the same way. In short:
  * - `fetchIFinderProfiles` → `profiles.json`
  * - `fetchIFinderProfileConfig` → `profile-config.json` for `contracts`,
  *   `profile-config-fallback.json` for `offers`, the `contracts` config renamed for
  *   any other listed profile, `errors/integration-scope-not-allowed.json` otherwise
- * - `searchIFinderDocuments` → `search-page1.json`; `search-page2.json` for page 1's
+ * - `searchIFinderDocuments` → `search-page1.json` (the requested profile echoed,
+ *   `selected` from `filters`, `facets: null` for `facets: false`, sliced to `limit`,
+ *   `inProject` only with a `projectId`); `search-page2.json` for page 1's
  *   `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
  *   `search-empty.json` for {@link NO_HITS_QUERY}; with `documentIds`, the hits of
- *   both pages with those ids
- * - `searchIFinderFacetValues` → `tree-root.json` for `node: []`, `tree-child.json`
- *   for any other `node`, `facet-values.json` otherwise
- * - `addProjectItems` / `addAdminProjectItems` → `batch-partial.json`
+ *   both pages with those ids; 403 scope for a profile `profiles.json` does not list
+ * - `searchIFinderFacetValues` → per facet of the profile config: `facet-values.json`
+ *   for `application.keyword`, page 1's block for the other terms facets,
+ *   `tree-root.json` / `tree-child.json` for the tree; 404 `not-found` for an unknown
+ *   facet, 400 `validation-failed` for a `node` on a facet that is no tree
+ * - `addProjectItems` / `addAdminProjectItems` → every sent document added except the
+ *   `alreadyMember` and `skipped` ones of `batch-partial.json`
+ *
+ * A path id the real function refuses (`pathSegment`: a non-string, `''`, `.`, `..`)
+ * rejects with the same `TypeError` here.
  *
  * The batch adds live in `endpoints/projects.js` and `adminApi.js`, not in
  * `ifinderBrowser.js`; see {@link sharedIFinderBrowserApiMock} to mock them with
@@ -35,7 +47,7 @@
  *
  * beforeEach(() => api.__control.reset());
  * test('rate limited', async () => {
- *   api.__control.rejectNext('searchIFinderDocuments', 'rate-limited', { retryAfter: 30 });
+ *   api.__control.rejectNext('searchIFinderDocuments', 'rate-limited'); // Retry-After: 30
  *   …
  * });
  * test('a newer search aborts the first', async () => {
@@ -46,7 +58,20 @@
 
 import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { enhanceApiError } from '../../../../client/src/api/utils/apiErrors';
-import { normalizeSearchPage } from '../../../../client/src/features/ifinder-browser/contract';
+import { pathSegment } from '../../../../client/src/api/utils/pathSegment';
+import {
+  normalizeFacetValuesPage,
+  normalizeProfileConfig,
+  normalizeProfileListing,
+  normalizeSearchPage
+} from '../../../../client/src/features/ifinder-browser/contract';
+import {
+  NO_HITS_QUERY,
+  RETRY_AFTER_SECONDS,
+  createIFinderBrowserAnswers
+} from '../../../utils/ifinderBrowserAnswers';
+
+export { NO_HITS_QUERY };
 
 const FIXTURES = {
   profiles: require('../../../fixtures/ifinder-browser/profiles.json'),
@@ -61,9 +86,6 @@ const FIXTURES = {
   batchPartial: require('../../../fixtures/ifinder-browser/batch-partial.json')
 };
 
-/** A query the default search answers with `search-empty.json`. */
-export const NO_HITS_QUERY = 'keine-treffer';
-
 /** The names of the mocked functions, for `__control`. */
 export const MOCKED_FUNCTIONS = Object.freeze([
   'fetchIFinderProfiles',
@@ -73,6 +95,9 @@ export const MOCKED_FUNCTIONS = Object.freeze([
   'addProjectItems',
   'addAdminProjectItems'
 ]);
+
+/** The function that rejects with raw axios errors, as `makeAdminApiCall` rethrows them. */
+const RAW_ERRORS = new Set(['addAdminProjectItems']);
 
 /** A deep copy, so a test that changes an answer cannot change the next one. */
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -88,20 +113,37 @@ export function loadFixture(name) {
   return copy(require(`../../../fixtures/ifinder-browser/${name}.json`));
 }
 
+/** What each function resolves with: the wire answer through the contract's normaliser. */
+const NORMALIZERS = {
+  fetchIFinderProfiles: normalizeProfileListing,
+  fetchIFinderProfileConfig: normalizeProfileConfig,
+  searchIFinderDocuments: normalizeSearchPage,
+  searchIFinderFacetValues: normalizeFacetValuesPage,
+  addProjectItems: copy,
+  addAdminProjectItems: copy
+};
+
 /**
  * The error a real API function rejects with when the server answers with a
- * problem fixture: an axios error with that response, through `enhanceApiError`.
+ * problem fixture: an axios error with that response, through `enhanceApiError`
+ * unless `raw`. A 429 carries `Retry-After: 30` unless told otherwise, as the
+ * Playwright helper sends it.
  *
  * @param {string} problemName - File name under `errors/` without `.json`, e.g. `rate-limited`.
  * @param {Object} [options]
  * @param {number} [options.retryAfter] - Seconds for a `Retry-After` header.
  * @param {string} [options.url] - The request path, for the error's config.
+ * @param {boolean} [options.raw=false] - The axios error itself (`addAdminProjectItems`).
  * @returns {Error}
  */
-export function problemError(problemName, { retryAfter, url = '/integrations/ifinder' } = {}) {
+export function problemError(
+  problemName,
+  { retryAfter, url = '/integrations/ifinder', raw = false } = {}
+) {
   const data = loadFixture(`errors/${problemName}`);
   const headers = new AxiosHeaders({ 'content-type': 'application/problem+json' });
-  if (retryAfter !== undefined) headers.set('retry-after', String(retryAfter));
+  const seconds = retryAfter ?? (data.status === 429 ? RETRY_AFTER_SECONDS : undefined);
+  if (seconds !== undefined) headers.set('retry-after', String(seconds));
   const config = { url, method: 'post', headers: new AxiosHeaders() };
   const response = { status: data.status, statusText: data.title, data, headers, config };
   const axiosError = new AxiosError(
@@ -111,70 +153,45 @@ export function problemError(problemName, { retryAfter, url = '/integrations/ifi
     {},
     response
   );
-  return enhanceApiError(axiosError);
+  return raw ? axiosError : enhanceApiError(axiosError);
 }
 
 /**
  * The error a real API function rejects with when its signal is aborted:
- * axios' `CanceledError` through `enhanceApiError`, as `handleApiResponse` throws it.
+ * axios' `CanceledError`, through `enhanceApiError` as `handleApiResponse`
+ * throws it unless `raw`.
  *
+ * @param {boolean} [raw=false]
  * @returns {Error}
  */
-export function abortError() {
-  return enhanceApiError(new CanceledError());
+export function abortError(raw = false) {
+  const canceled = new CanceledError();
+  return raw ? canceled : enhanceApiError(canceled);
 }
 
-/** The hits of both search pages with the given ids, in the order asked. */
-function restoredPage(documentIds) {
-  const known = [...FIXTURES.searchPage1.items, ...FIXTURES.searchPage2.items];
-  const items = documentIds
-    .map(id => known.find(hit => hit.documentId === id))
-    .filter(Boolean)
-    .map(copy);
-  return {
-    items,
-    nextCursor: null,
-    total: items.length,
-    truncated: false,
-    facets: null,
-    profileId: FIXTURES.searchPage1.profileId
-  };
-}
+const answers = createIFinderBrowserAnswers(loadFixture);
 
-/** The default answers, by function name. Each returns a value or throws an error. */
-const DEFAULTS = {
-  fetchIFinderProfiles: () => copy(FIXTURES.profiles),
-
+/** The wire answer of each function for its arguments: `{ json }` or `{ problem }`. */
+const WIRE_ANSWERS = {
+  fetchIFinderProfiles: () => answers.profiles(),
   fetchIFinderProfileConfig: ({ profileId } = {}) => {
-    if (profileId === FIXTURES.profileConfig.id) return copy(FIXTURES.profileConfig);
-    if (profileId === FIXTURES.profileConfigFallback.id)
-      return copy(FIXTURES.profileConfigFallback);
-    const listed = FIXTURES.profiles.items.find(profile => profile.id === profileId);
-    if (!listed) throw problemError('integration-scope-not-allowed');
-    return { ...copy(FIXTURES.profileConfig), id: listed.id, name: listed.name };
+    pathSegment(profileId);
+    return answers.profileConfig(profileId);
   },
-
-  searchIFinderDocuments: ({ q, cursor, documentIds } = {}) => {
-    if (Array.isArray(documentIds)) return normalizeSearchPage(restoredPage(documentIds));
-    if (cursor) {
-      if (cursor === FIXTURES.searchPage1.nextCursor) {
-        return normalizeSearchPage(copy(FIXTURES.searchPage2));
-      }
-      throw problemError('invalid-cursor');
-    }
-    if (q === NO_HITS_QUERY) return normalizeSearchPage(copy(FIXTURES.searchEmpty));
-    return normalizeSearchPage(copy(FIXTURES.searchPage1));
+  searchIFinderDocuments: ({ signal: _signal, ...body } = {}) =>
+    answers.search({ ...body, q: body.q ?? '' }),
+  searchIFinderFacetValues: ({ facetId, signal: _signal, ...body } = {}) => {
+    pathSegment(facetId);
+    return answers.facetValues(facetId, body);
   },
-
-  searchIFinderFacetValues: ({ node } = {}) => {
-    if (Array.isArray(node)) {
-      return copy(node.length === 0 ? FIXTURES.treeRoot : FIXTURES.treeChild);
-    }
-    return copy(FIXTURES.facetValues);
+  addProjectItems: (projectId, items) => {
+    pathSegment(projectId);
+    return answers.batch({ items });
   },
-
-  addProjectItems: () => copy(FIXTURES.batchPartial),
-  addAdminProjectItems: () => copy(FIXTURES.batchPartial)
+  addAdminProjectItems: (projectId, items) => {
+    pathSegment(projectId);
+    return answers.batch({ items });
+  }
 };
 
 /** The `signal` of a call: the first argument's for the browser calls, none for the batch adds. */
@@ -184,14 +201,14 @@ const signalOf = args => (args[0] && typeof args[0] === 'object' ? args[0].signa
  * A promise that stays pending until `signal` aborts, then rejects as an
  * aborted call does. Without a signal it stays pending for good.
  */
-function pendingUntilAborted(signal) {
+function pendingUntilAborted(signal, raw) {
   return new Promise((resolve, reject) => {
     if (!signal) return;
     if (signal.aborted) {
-      reject(abortError());
+      reject(abortError(raw));
       return;
     }
-    signal.addEventListener('abort', () => reject(abortError()), { once: true });
+    signal.addEventListener('abort', () => reject(abortError(raw)), { once: true });
   });
 }
 
@@ -202,10 +219,14 @@ function pendingUntilAborted(signal) {
  * `__control` (each `*Next` applies to the next call of that function only, in
  * the order queued; after the queue the defaults answer again):
  * - `rejectNext(name, problemName, { retryAfter })` – reject with a problem fixture
- * - `resolveNext(name, value)` – resolve with `value` (a search page is not normalised)
+ * - `resolveNext(name, value)` – resolve with `value`, through the function's normaliser
+ *   as the real function does (a wire search page comes back as `normalizeSearchPage`)
  * - `hangNext(name)` – stay pending until the call's signal aborts, then reject as aborted
- * - `deferNext(name)` – returns `{ resolve(value), reject(error), args }`; the call waits for it
+ * - `deferNext(name)` – returns `{ resolve(value), reject(error), args }`; the call waits for
+ *   it, and a resolved value goes through the normaliser too
  * - `reset()` – forget queued answers and recorded calls
+ *
+ * `__fixtures` returns a fresh deep copy of the fixtures on every read.
  *
  * @returns {Object} The module namespace for `jest.mock`.
  */
@@ -219,24 +240,29 @@ export function createIFinderBrowserApiMock() {
 
   const mock = {};
   for (const name of MOCKED_FUNCTIONS) {
+    const raw = RAW_ERRORS.has(name);
     mock[name] = jest.fn(async (...args) => {
       const signal = signalOf(args);
-      if (signal?.aborted) throw abortError();
+      if (signal?.aborted) throw abortError(raw);
       const queued = queues.get(name).shift();
       if (queued) return queued(args, signal);
-      return DEFAULTS[name](...args);
+      const answer = WIRE_ANSWERS[name](...args);
+      if (answer.problem) throw problemError(answer.problem, { raw });
+      return NORMALIZERS[name](answer.json);
     });
   }
 
   mock.__control = {
     rejectNext(name, problemName, options) {
-      enqueue(name, () => Promise.reject(problemError(problemName, options)));
+      enqueue(name, () =>
+        Promise.reject(problemError(problemName, { ...options, raw: RAW_ERRORS.has(name) }))
+      );
     },
     resolveNext(name, value) {
-      enqueue(name, () => Promise.resolve(copy(value)));
+      enqueue(name, () => Promise.resolve(NORMALIZERS[name](copy(value))));
     },
     hangNext(name) {
-      enqueue(name, (args, signal) => pendingUntilAborted(signal));
+      enqueue(name, (args, signal) => pendingUntilAborted(signal, RAW_ERRORS.has(name)));
     },
     deferNext(name) {
       const handle = {};
@@ -246,7 +272,10 @@ export function createIFinderBrowserApiMock() {
       });
       enqueue(name, (args, signal) => {
         handle.args = args;
-        return Promise.race([settled, pendingUntilAborted(signal)]);
+        return Promise.race([
+          settled.then(value => NORMALIZERS[name](copy(value))),
+          pendingUntilAborted(signal, RAW_ERRORS.has(name))
+        ]);
       });
       return handle;
     },
@@ -256,7 +285,7 @@ export function createIFinderBrowserApiMock() {
     }
   };
 
-  mock.__fixtures = FIXTURES;
+  Object.defineProperty(mock, '__fixtures', { get: () => copy(FIXTURES), enumerable: true });
   return mock;
 }
 

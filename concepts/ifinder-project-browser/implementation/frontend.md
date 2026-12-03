@@ -299,7 +299,7 @@ NVDA; if it is not read, `AnnouncerProvider` gets a portal target inside the top
 | `VALIDATION_FAILED` + `errors[pointer=/q, code=QUERY_SYNTAX]` (400) | search | inline under query, `aria-invalid` on query |
 | `INVALID_CURSOR` (400) | load more | silent restart page 1 |
 | `RATE_LIMITED` (429, `Retry-After`) | search, facets | inline "Try again in N s", Retry enabled after N |
-| `IFINDER_UNAVAILABLE` (503), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
+| `SERVICE_UNAVAILABLE` (503; was `IFINDER_UNAVAILABLE`, corrected in S6a, 2026-12-03), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
 | `TIMEOUT` (504) or client 30 s (`api/client.js:11`) | search | "iFinder did not answer in time." Retry |
 | `AUTH_REQUIRED` (401) | any | global handling; selection survives in sessionStorage |
 | Batch `skipped[].code` | add | per-row reason, map `REASON_KEYS` in `review/reasons.js`: `QUOTA_FILES`, `QUOTA_COLLECTION_DOCUMENTS`, `NOT_FOUND`, `DOCUMENT_NOT_READABLE`, `IFINDER_FORBIDDEN`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `UPSTREAM_ERROR`, `TIMEOUT`, `COLLECTION_BUSY`, `IFINDER_WRITE_FAILED`, default |
