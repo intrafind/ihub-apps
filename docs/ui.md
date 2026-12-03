@@ -326,17 +326,17 @@ built-in icons and instructions for adding custom SVGs.
 
 ```json
 "icons": {
-  "assistantMessage": "apps-svg-logo",
-  "userMessage": "user",
   "appsListLogo": "/uploads/assets/my-custom-logo.svg"
 }
 ```
 
-| Property           | Type   | Description                                                        |
-| ------------------ | ------ | ------------------------------------------------------------------ |
-| `assistantMessage` | String | Icon identifier for messages from the assistant                    |
-| `userMessage`      | String | Icon identifier for user messages                                  |
-| `appsListLogo`     | String | Icon identifier for the logo displayed on the apps list/home page  |
+| Property       | Type   | Description                                                       |
+| -------------- | ------ | ----------------------------------------------------------------- |
+| `appsListLogo` | String | Icon identifier for the logo displayed on the apps list/home page |
+
+> [!NOTE]
+> Since 5.7 the chat shows no icon next to a message. `icons.assistantMessage` and
+> `icons.userMessage` are still accepted in `ui.json`, but they have no effect. You can remove them.
 
 Icon values accept two formats:
 
@@ -541,6 +541,13 @@ Two related settings live elsewhere:
   default apps above. When it is unset, the top-ranked chat app is used — favorites first, then
   the default apps, then `order`. `appsMode` deliberately does not apply here: with `recent`, the
   chat input would change app every time the user opened a different one.
+- **Project chats use it too.** A chat in a project starts in the project's own default app, else
+  in **Admin → Projects → Project settings → Default app for project chats**
+  (`platform.projects.defaultAppId`), else in this `defaultAppId`, if the app allows projects and
+  the user may use it. Set it here once, leave the project-chat default empty, and the start page
+  and every project without a default of its own start in the same app. Only an explicitly
+  set `defaultAppId` carries over; the automatic ranking does not. It applies even when
+  `showDefaultApp` is `false`.
 
 ### The heading
 

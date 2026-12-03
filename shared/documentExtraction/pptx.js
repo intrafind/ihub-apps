@@ -116,8 +116,18 @@ function tableGrid(table) {
 function slideContent(doc) {
   const titles = [];
   const blocks = [];
-  const walk = node => {
-    for (const child of Array.from(node.childNodes)) {
+  // An explicit stack instead of recursion: groups can be nested thousands deep, and how deep a
+  // recursion may go before the call stack is exhausted differs between runtimes.
+  const walk = root => {
+    const pending = [{ nodes: Array.from(root.childNodes), index: 0 }];
+    const descend = node => pending.push({ nodes: Array.from(node.childNodes), index: 0 });
+    while (pending.length > 0) {
+      const frame = pending[pending.length - 1];
+      if (frame.index >= frame.nodes.length) {
+        pending.pop();
+        continue;
+      }
+      const child = frame.nodes[frame.index++];
       if (child.nodeType !== 1) continue;
       if (P_NS.has(child.namespaceURI) && child.localName === 'sp') {
         const type = placeholderType(child);
@@ -133,7 +143,7 @@ function slideContent(doc) {
           if (grid.length > 0) blocks.push({ table: markdownTableLines(grid, { header }) });
         }
       } else if (P_NS.has(child.namespaceURI) && child.localName === 'grpSp') {
-        walk(child);
+        descend(child);
       } else if (child.localName === 'AlternateContent') {
         // The same shape twice, once for newer and once for older versions: read one.
         const choice = Array.from(child.childNodes).find(
@@ -142,7 +152,7 @@ function slideContent(doc) {
         const fallback = Array.from(child.childNodes).find(
           node => node.nodeType === 1 && node.localName === 'Fallback'
         );
-        if (choice || fallback) walk(choice || fallback);
+        if (choice || fallback) descend(choice || fallback);
       }
     }
   };
