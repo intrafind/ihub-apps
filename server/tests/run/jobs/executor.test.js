@@ -138,10 +138,24 @@ const quietBus = () => ({
   request: async () => null
 });
 
-/** The executors of the current case; stopped after it, so none claims in the next one. */
+/**
+ * The executors of the current case; stopped after it, so none claims in the next one.
+ * The shutdown's grace can end before a claim in flight has decided, and that claim
+ * still writes its quota entry and slot. Each case clears those records first, so
+ * wait for the claims (and a pump or sweep in flight) too: nothing of this case may
+ * write into the next one's records. Not `idle()`: a held run whose host never
+ * returns would keep it pending.
+ */
 const created = [];
 afterEach(async () => {
-  for (const executor of created.splice(0)) await executor.shutdown({ graceMs: 50 });
+  for (const executor of created.splice(0)) {
+    await executor.shutdown({ graceMs: 50 });
+    await Promise.allSettled([
+      ...executor._claiming.values(),
+      ...(executor._pumping ? [executor._pumping] : []),
+      ...(executor._sweeping ? [executor._sweeping] : [])
+    ]);
+  }
 });
 
 function executorOf(workerId, { hosts, clock, pause, groundOf, storePause, admissionPause } = {}) {
@@ -247,7 +261,9 @@ describe('admission', () => {
     assert.equal((await entriesOf(executor)).length, 1);
     gate.release();
     await until(async () => (await entriesOf(executor)).length === 0, 'the place to be free');
-    await executor.submit(specOf());
+    const next = specOf();
+    await executor.submit(next);
+    await until(async () => (await stateOf(executor, next.runId)) === 'done', 'the next run');
   });
 
   it('a submit made twice is one job (two due-finders, one slot)', async () => {
