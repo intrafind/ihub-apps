@@ -84,6 +84,16 @@ describe('Given an iFinder document item, when an audit summary names it, then n
     expect(auditItemName({ kind: 'page', name: DOC, ref: { documentId: DOC } })).toBe('iHub page');
   });
 
+  test('a link to a document of another project, which takes the name of the original, is called a linked document', () => {
+    const names = [TERMS, 'Abmahnung Müller', DOC].map(name =>
+      auditItemName({ kind: 'project-item', name, ref: { projectId: 'p1', itemId: 'itm_9' } })
+    );
+    expect(names).toEqual(['Linked document', 'Linked document', 'Linked document']);
+    expect(auditItemName({ kind: 'project-item', ref: { projectId: 'p1', itemId: 'i' } })).toBe(
+      'Linked document'
+    );
+  });
+
   test('other items keep their name, and the fallback is used without one', () => {
     expect(auditItemName({ kind: 'upload', name: 'report.pdf' })).toBe('report.pdf');
     expect(auditItemName({ kind: 'upload' }, 'itm_2')).toBe('itm_2');
