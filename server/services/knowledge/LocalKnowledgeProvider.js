@@ -30,7 +30,7 @@ import { getProjectService } from '../projects/ProjectService.js';
 import { KnowledgeProvider } from './KnowledgeProvider.js';
 import { getItemText } from './ItemTextService.js';
 import { KnowledgeError, docOf, isUsable, withheldDocOf } from './types.js';
-import { mayNameItem, mayNameUnreadItem } from '../projects/projectItemLinks.js';
+import { mayNameItems, mayNameUnreadItem } from '../projects/projectItemLinks.js';
 import configCache from '../../configCache.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { searchIndexCacheChars } from '../../utils/cacheBudgets.js';
@@ -307,9 +307,8 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
   async list(project, ctx, { cursor = null, limit = 100 } = {}) {
     // Sorted by the name the reader is shown: sorting by a withheld item's own
     // name would tell its place among the others, and so its name.
-    const named = await Promise.all(
-      (project.items || []).map(item => mayNameItem(project, item, ctx?.user))
-    );
+    // Each source project of the links is read once (`mayNameItems`).
+    const named = await mayNameItems(project, project.items || [], ctx?.user);
     const items = (project.items || [])
       .map((item, index) => ({
         usable: isUsable(item),

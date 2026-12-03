@@ -57,7 +57,7 @@ import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimat
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
-import { mayNameItem } from '../projects/projectItemLinks.js';
+import { mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
@@ -331,6 +331,34 @@ async function relevantExcerpts(
 }
 
 /**
+ * Fill in the catalog of each planned project: its usable documents the reader
+ * may be shown the name of. An iFinder item of a reader without the iFinder
+ * grant is left out: it cannot be read, and its name (search terms, a title)
+ * is the adder's. So is a link named after such an item, or one whose original
+ * cannot be loaded for that reader (`mayNameItem`, fail closed).
+ *
+ * Every project is checked at once, and the source project of a link is read
+ * once for the whole turn, however many links of however many projects point
+ * into it.
+ *
+ * @param {Array<{planned: Object, project: Object, usable: Object[]}>} pending -
+ *   Each planned project, the stored project it was planned from, and its usable items.
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {Promise<void>} Once every `planned.catalog` is set, in the order of `usable`.
+ */
+async function fillCatalogs(pending, user) {
+  const readProject = projectReaderOnce();
+  await Promise.all(
+    pending.map(async ({ planned, project, usable }) => {
+      const named = await mayNameItems(project, usable, user, { readProject });
+      planned.catalog = usable
+        .filter((_item, index) => named[index])
+        .map(item => docOf(project, item));
+    })
+  );
+}
+
+/**
  * Plan a scope.
  *
  * @param {import('./ProjectScope.js').ScopeEntry[]} scope
@@ -365,6 +393,8 @@ export async function planKnowledgeScope(
     Boolean(model) && model.supportsTools !== undefined && !modelSupportsTools(model);
   let remaining = budgetTokens;
   const projects = [];
+  // The planned projects whose catalog is filled in once the loop is done.
+  const pendingCatalogs = [];
   let tools = false;
   for (const entry of scope) {
     const { project } = entry;
@@ -503,9 +533,7 @@ export async function planKnowledgeScope(
     }
     tokens = injected.reduce((sum, doc) => sum + (doc.tokens ?? estimateTokens(doc.text)), 0);
     remaining = Math.max(0, remaining - tokens);
-    // Who may be shown each usable document's name, for the catalog below.
-    const named = await Promise.all(usable.map(item => mayNameItem(project, item, ctx?.user)));
-    projects.push({
+    const planned = {
       id: project.id,
       name,
       description,
@@ -526,14 +554,14 @@ export async function planKnowledgeScope(
       injected,
       cut: [],
       unavailable,
-      // The usable documents, for the list a searched project shows the model.
-      // An iFinder item of a reader without the iFinder grant is left out: it
-      // cannot be read, and its name (search terms, a title) is the adder's.
-      // So is a link named after such an item, or one whose original cannot
-      // be loaded for that reader (`mayNameItem`, fail closed).
-      catalog: usable.filter((_item, index) => named[index]).map(item => docOf(project, item))
-    });
+      // The usable documents the reader may be shown the name of, for the
+      // list a searched project shows the model (`fillCatalogs`, below).
+      catalog: []
+    };
+    projects.push(planned);
+    pendingCatalogs.push({ planned, project, usable });
   }
+  await fillCatalogs(pendingCatalogs, ctx?.user);
   // The hard limit bounds the whole prompt, not each project of it, and
   // pinned text of every project comes before unpinned text of any.
   const allocated = allocateHardLimit(projects, limitTokens, query);
