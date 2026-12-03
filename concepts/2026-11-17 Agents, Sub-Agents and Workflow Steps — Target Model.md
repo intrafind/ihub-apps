@@ -249,7 +249,8 @@ Anything else is fetched with tools that search the agent's chats and artifacts.
 **The digest and the search cover only what the run may read.** Both are limited to the chats
 and artifacts that the principal of the run has access to. A provided agent that a user starts
 runs as that user and sees that user's chats with the agent, never another user's. An agent
-under its own identity sees the chats of that identity.
+under its own identity sees the chats of that identity. The same check applies when a tool reads a
+chat or an artifact by its id: the agent's identity or settings alone grant nothing.
 
 **Each run ends by writing down what it did**: result, what is open, and an end state.
 
