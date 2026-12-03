@@ -940,11 +940,14 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   `409 CHAT_BUSY`, and so does a message to a stored run that waits for its
   place (no answer runs yet to read it). Nothing is recorded on the run for a
   message it did not take. While the answer waits for an approval the answer
-  is `409 RUN_NOT_ACTIVE`. Each message handed to a running answer counts
-  towards the 30 messages a minute a person may send into running answers,
-  together with the steers of `POST /api/runs/{runId}/human-events`
-  (`429 RATE_LIMITED`); a message that starts a turn, whatever its `onBusy`,
-  does not count.
+  is `409 RUN_NOT_ACTIVE`. Each message the route hands on to a running
+  answer counts towards the 30 messages a minute a person may send into
+  running answers, together with the steers of
+  `POST /api/runs/{runId}/human-events` (`429 RATE_LIMITED`), also one the
+  answer ended before taking it (`409 CHAT_BUSY`). A message that starts a
+  turn, whatever its `onBusy`, and one refused before it is handed on (more
+  than text, a stored run that waits for its place, `409 RUN_NOT_ACTIVE`) do
+  not count.
 - `supersede` goes through the chat's run claim with `platform.runs.chatJobs`
   on and off: of two messages that supersede at the same moment, one starts
   its turn and the other answers `409 CHAT_BUSY` (a run whose claim was taken

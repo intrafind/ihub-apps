@@ -38,6 +38,7 @@ const { RunStreamEmitter, bindStreamRun, unbindStreamRun, observeEmittedEnvelope
   await import('../services/loop/RunStream.js');
 const { default: runLog } = await import('../services/loop/RunLog.js');
 const { pendingSteers } = await import('../services/loop/steering.js');
+const { default: interactionService } = await import('../services/loop/InteractionService.js');
 const { default: registerSessionRoutes } = await import('../routes/chat/sessionRoutes.js');
 const { default: registerChatRoutes } = await import('../routes/chats.js');
 const { default: registerRunRoutes, queuedChatRun } = await import('../routes/runs.js');
@@ -730,6 +731,40 @@ describe('the limit on messages handed to running answers', () => {
     expect(refused.status).toBe(429);
     expect(json(refused).code).toBe('RATE_LIMITED');
     expect(pendingSteers(runId)).toHaveLength(2);
+    release();
+    await waitFor(allEnded(chatId), 'the end');
+  });
+  test('does not count a message refused while the answer waits for an approval', async () => {
+    // A caller of their own: the budget of the test above is spent.
+    caller = { id: 'dan', name: 'Dan', groups: ['users'], permissions: permissions() };
+    const to = limitedPort;
+    const release = holdNext();
+    const chatId = newChat();
+    const first = await send(chatId, 'e2e-hang:approval', {}, { to });
+    expect(first.status).toBe(202);
+    const { runId } = json(first);
+    await waitFor(() => turn.calls.some(call => call.runId === runId), 'the held turn');
+    const approval = await interactionService.raise({
+      runId,
+      kind: 'approval',
+      origin: 'policy',
+      prompt: { title: 'Send the mail?', message: 'Send the mail?', inputType: 'confirm' },
+      source: { chatId }
+    });
+    try {
+      // More refused messages than the budget of two: none of them counts.
+      for (const onBusy of ['queue', 'steer', 'queue']) {
+        const refused = await send(chatId, 'go on', { onBusy }, { to });
+        expect(refused.status).toBe(409);
+        expect(json(refused).code).toBe('RUN_NOT_ACTIVE');
+      }
+      expect(pendingSteers(runId)).toHaveLength(0);
+    } finally {
+      await interactionService.cancel(approval.id);
+    }
+    // The budget is untouched: the answer now takes two messages.
+    expect((await send(chatId, 'first', { onBusy: 'queue' }, { to })).status).toBe(202);
+    expect((await send(chatId, 'second', { onBusy: 'steer' }, { to })).status).toBe(202);
     release();
     await waitFor(allEnded(chatId), 'the end');
   });
