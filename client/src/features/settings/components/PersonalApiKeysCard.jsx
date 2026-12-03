@@ -4,6 +4,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * A read-only value with a copy button — used for both endpoint URLs and the
@@ -15,17 +16,13 @@ function CopyField({ label, value, mono = true, secret = false }) {
   const [revealed, setRevealed] = useState(!secret);
 
   const handleCopy = async () => {
-    // Optional chaining alone would resolve to undefined where the Clipboard API
-    // is missing, and the button would claim it copied something it did not.
-    if (typeof navigator?.clipboard?.writeText !== 'function') return;
-
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Clipboard access can be denied (insecure origin, browser policy). The
-      // value stays selectable, so there is nothing to recover from here.
+      // Nothing was copied (browser policy, no clipboard at all). The value
+      // stays selectable, and the button does not claim a copy.
     }
   };
 
