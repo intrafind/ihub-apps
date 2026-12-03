@@ -494,6 +494,8 @@ export class RunExecutor {
       runId,
       handle,
       head,
+      // Who the run acts as (its groups lower the caps checked at its end).
+      principal,
       admitted,
       controller,
       // After the shutdown gave up waiting nothing is run or written for it:
@@ -587,7 +589,11 @@ export class RunExecutor {
         });
         if (admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
         recordRunJobEvent('waiting', held.head.kind);
-        const caps = this.caps(poolOfHead(held.head), null, admitted?.model);
+        const caps = this.caps(
+          poolOfHead(held.head),
+          held.principal || held.head.principalRef || null,
+          admitted?.model
+        );
         const waiting = await this.admission.toWaiting(principalId, runId, {
           maxWaiting: caps.maxWaiting
         });

@@ -47,7 +47,7 @@ const GROUPS = {
       id: 'interns',
       inherits: ['users'],
       permissions: { apps: ['desk'], models: ['gpt'], prompts: [] },
-      runLimits: { unattended: { maxConcurrentPerUser: 1 } }
+      runLimits: { maxWaitingPerUser: 1, unattended: { maxConcurrentPerUser: 1 } }
     }
   }
 };
@@ -739,6 +739,27 @@ describe('failures while ending and sweeping', () => {
       [[first.runId, 'waiting']]
     );
     assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it("a group's lower maxWaitingPerUser applies to its member's run at the wait", async () => {
+    // The installation allows 50 waiting runs; the group `interns` allows one.
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      return { wait: { kind: 'approval', id: `int-${head.runId}` } };
+    };
+    const executor = executorOf(A, { hosts });
+    const first = specOf({ principal: 'ivy' });
+    const second = specOf({ principal: 'ivy' });
+    await executor.submit(first);
+    await until(async () => (await stateOf(executor, first.runId)) === 'waiting', 'the wait');
+    await executor.submit(second);
+    await until(async () => (await stateOf(executor, second.runId)) === 'failed', 'the end');
+    assert.equal((await executor.store.read(second.runId)).latest.endState.code, TOO_MANY_WAITING);
+    assert.deepEqual(
+      (await entriesOf(executor, 'ivy')).map(entry => [entry.runId, entry.state]),
+      [[first.runId, 'waiting']]
+    );
   });
 });
 
