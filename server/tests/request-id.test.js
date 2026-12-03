@@ -14,6 +14,7 @@
 import { jest } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
+import winston from 'winston';
 
 jest.unstable_mockModule('../configCache.js', () => ({
   __esModule: true,
@@ -25,6 +26,18 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { ServiceError } = await import('../utils/ServiceError.js');
 const { toErrorResponse } = await import('../utils/errorResponse.js');
 const { getContext } = await import('../utils/requestContext.js');
+const { default: logger, addLogTransport } = await import('../utils/logger.js');
+
+/** What reaches the log, after the logger merged the request context in. */
+const logLines = [];
+addLogTransport(
+  new (class extends winston.Transport {
+    log(info, callback) {
+      logLines.push(info);
+      callback();
+    }
+  })()
+);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -32,6 +45,10 @@ function createTestApp() {
   const app = express();
   setupMiddleware(app, {});
   app.get('/api/ok', (req, res) => res.json({ requestId: getContext()?.requestId }));
+  app.get('/api/logs', (req, res) => {
+    logger.warn('Request id probe', { component: 'RequestIdTest' });
+    res.status(204).end();
+  });
   app.get('/api/bad', () => {
     throw new ServiceError('VALIDATION_FAILED', 'Invalid query', {
       details: [{ path: ['q'], code: 'QUERY_SYNTAX', message: 'cannot be read' }]
@@ -72,6 +89,16 @@ describe('Given any request, then the response names it', () => {
     const res = await request(app).get('/api/nothing-here');
     expect(res.status).toBe(404);
     expect(res.headers['x-request-id']).toMatch(UUID);
+  });
+});
+
+describe('Given a request that logs, then its log line carries the same id', () => {
+  test('the log line of a request holds requestId equal to X-Request-Id', async () => {
+    logLines.length = 0;
+    const res = await request(app).get('/api/logs');
+    const line = logLines.find(entry => entry.component === 'RequestIdTest');
+    expect(line).toBeDefined();
+    expect(line.requestId).toBe(res.headers['x-request-id']);
   });
 });
 

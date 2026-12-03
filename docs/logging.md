@@ -204,12 +204,13 @@ Use descriptive component names that identify the source of the log:
 - **RequestBuilder**: Request building
 - **[RouteName]**: Route-specific logs (e.g., DataRoutes, AdminRoutes)
 
-### Automatic Request Context (`userId`, `oauthClientId`, `ip`)
+### Automatic Request Context (`requestId`, `userId`, `oauthClientId`, `ip`)
 
-Every log entry emitted while handling an HTTP request automatically carries three additional fields, so logs can be filtered by who triggered them and from where:
+Every log entry emitted while handling an HTTP request automatically carries these additional fields, so logs can be filtered by request, by who triggered them and from where:
 
 | Field | Source | Notes |
 |-------|--------|-------|
+| `requestId` | minted per request | The same id as the response header `X-Request-Id` and the `requestId` of an error body ([Error Responses](error-responses.md)). A user quotes it; the audit log holds it too. |
 | `userId` | `req.user.id` | The authenticated user. For OAuth client_credentials tokens this equals the OAuth client id (the token has no human subject). `'anonymous'` for unauthenticated traffic. |
 | `oauthClientId` | OAuth metadata on `req.user` | Set when the request was authenticated via an OAuth client — either client_credentials / static API key (`req.user.isOAuthClient`) or user-delegated authorization_code (`req.user.clientId`). Omitted for non-OAuth requests. |
 | `ip` | `req.ip` | Calling IP address, resolved via Express `trust proxy` so `X-Forwarded-For` is honoured behind a reverse proxy. |
@@ -231,6 +232,9 @@ Every log entry emitted while handling an HTTP request automatically carries thr
 **Filtering by user / client / IP with `jq`:**
 
 ```bash
+# Everything one request logged (the id a user quoted from an error)
+cat logs/app.log | jq 'select(.requestId == "0d6c2f7e-…")'
+
 # All actions by a specific user
 cat logs/app.log | jq 'select(.userId == "alice@example.com")'
 
