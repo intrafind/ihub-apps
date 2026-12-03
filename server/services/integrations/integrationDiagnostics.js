@@ -594,7 +594,8 @@ export function describeNetworkError(error, { hostname, port, timeout } = {}) {
     );
   } else if (
     /self.signed|unable to verify|CERT_|DEPTH_ZERO/i.test(message) ||
-    code?.startsWith?.('CERT')
+    code?.startsWith?.('CERT') ||
+    isCertificateError(error)
   ) {
     hints.push(
       'The TLS certificate of the target was rejected. Add the issuing CA to the trust store of the iHub server, or add the domain under Admin → Platform → Security → SSL / TLS.'
