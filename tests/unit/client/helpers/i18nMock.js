@@ -21,6 +21,21 @@
  */
 const en = require('../../../../shared/i18n/en.json');
 const de = require('../../../../shared/i18n/de.json');
+const { resolveTranslationRefsWith } = require('../../../../shared/translationRefs.js');
+
+/**
+ * A text of `dictionary` with its `$t(key)` references resolved, as i18next nests
+ * them (`$t(product.nameShort)` becomes "iHub").
+ *
+ * @param {string} text
+ * @param {Object} [dictionary] - The parsed `shared/i18n/<lang>.json`; English by default.
+ * @returns {string}
+ */
+function resolveRefs(text, dictionary = en) {
+  return resolveTranslationRefsWith(text, key =>
+    key.split('.').reduce((node, part) => node?.[part], dictionary)
+  );
+}
 
 /**
  * A `t` like `enT` over another dictionary.
@@ -52,11 +67,14 @@ function makeT(dictionary, locale = 'en') {
     }
     if (typeof text !== 'string') text = fallback;
     if (typeof text !== 'string') return key;
-    return text.replace(/\{\{(\w+)(?:,\s*(\w+))?\}\}/g, (_, name, format) => {
-      const value = options[name];
-      if (format === 'number' && typeof value === 'number') return numbers.format(value);
-      return String(value ?? '');
-    });
+    return resolveRefs(text, dictionary).replace(
+      /\{\{(\w+)(?:,\s*(\w+))?\}\}/g,
+      (_, name, format) => {
+        const value = options[name];
+        if (format === 'number' && typeof value === 'number') return numbers.format(value);
+        return String(value ?? '');
+      }
+    );
   };
 }
 
@@ -66,4 +84,46 @@ const enT = makeT(en, 'en');
 /** Like `enT`, with the German strings of `shared/i18n/de.json`. */
 const deT = makeT(de, 'de');
 
-module.exports = { enT, deT, makeT };
+const wrappedTs = new WeakMap();
+
+/**
+ * A `t` like `translate` whose text has its `$t(key)` references resolved against
+ * the English strings, as i18next nests them in a fallback text too. The same
+ * `translate` always gets the same wrapper, so a stable `t` stays stable.
+ *
+ * @param {Function} translate
+ * @returns {Function}
+ */
+function withRefs(translate) {
+  if (!wrappedTs.has(translate)) {
+    wrappedTs.set(translate, (...args) => {
+      const text = translate(...args);
+      return typeof text === 'string' ? resolveRefs(text) : text;
+    });
+  }
+  return wrappedTs.get(translate);
+}
+
+/**
+ * A `react-i18next` mock whose `useTranslation().t` resolves `$t(key)` references
+ * (see `withRefs`). Wrap the module a test's `jest.mock` factory returns:
+ *
+ * @example
+ * jest.mock('react-i18next', () =>
+ *   require('./helpers/i18nMock').resolvingRefs({ useTranslation: () => ({ t: (k, d) => d }) })
+ * );
+ *
+ * @param {Object} mockModule
+ * @returns {Object}
+ */
+function resolvingRefs(mockModule) {
+  return {
+    ...mockModule,
+    useTranslation: (...args) => {
+      const translation = mockModule.useTranslation(...args);
+      return { ...translation, t: withRefs(translation.t) };
+    }
+  };
+}
+
+module.exports = { enT, deT, makeT, resolveRefs, withRefs, resolvingRefs };
