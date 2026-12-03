@@ -44,7 +44,6 @@
  *
  * @module services/run/jobs/RunExecutor
  */
-import os from 'node:os';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -72,7 +71,7 @@ import {
   earlierWorkerState,
   listBootRecords,
   parseWorkerId,
-  readPidNamespace
+  selfIdentity
 } from './processRegister.js';
 
 const COMPONENT = 'RunExecutor';
@@ -783,11 +782,7 @@ export class RunExecutor {
     const state = earlierWorkerState(workerId, {
       currentBootId: this.bootId,
       records: listBootRecords(bootDirectory()),
-      self: {
-        hostname: os.hostname(),
-        pidNs: readPidNamespace(),
-        pid: Number(process.env.BOOT_PID) || process.pid
-      },
+      self: selfIdentity({ pid: Number(process.env.BOOT_PID) || process.pid }),
       currentPids
     });
     return state === 'ended' ? 'exited' : null;
