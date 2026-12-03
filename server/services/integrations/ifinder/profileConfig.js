@@ -54,6 +54,7 @@ import logger from '../../../utils/logger.js';
 import { recordIFinderProfileConfigFallback } from '../../../telemetry/metrics.js';
 import { withRetrievalSpan } from '../../../telemetry/traces.js';
 import { sanitizeLanguageCode } from '../../../utils/pathSecurity.js';
+import { IFINDER_FIELD_PATTERN } from '../../../validators/ifinderBrowserSchema.js';
 import en from '../../../../shared/i18n/en.json' with { type: 'json' };
 import de from '../../../../shared/i18n/de.json' with { type: 'json' };
 
@@ -88,8 +89,12 @@ export const FIELD_CATALOG_TTL_MS = 600000;
 /** The date field the date sort orders use. */
 const DATE_SORT_FIELD = 'modificationDate';
 
-/** What a facet id must look like to be sent back as a facet (as `ifinderBrowserSchema`). */
-const FIELD_ID = /^[A-Za-z_][A-Za-z0-9_.]{0,99}$/;
+/**
+ * What a facet id must look like to be sent back as a facet: the one rule of
+ * `ifinderBrowserSchema`, so the ids E2 offers and the ids E3 accepts in
+ * `filters[].facet` can never differ.
+ */
+const FIELD_ID = IFINDER_FIELD_PATTERN;
 
 /** The prefix of the pre-6 facet names (`_facet.application`). */
 const LEGACY_FACET_PREFIX = '_facet.';
@@ -426,6 +431,10 @@ async function readFacetConfig({ user, cfg, listing, profileId, signal, timeout 
  * @param {string} [params.lang] - the `lang` query parameter
  * @param {AbortSignal} [params.signal] - the request's signal; when it fires, the call throws
  * @param {number} [params.timeout] - deadline of a configuration read in ms
+ * @param {boolean} [params.countFallback=true] - whether a fallback is counted
+ *   (`ihub.ifinder.profile_config.fallbacks`). E2 counts it; a search (E3)
+ *   reads the same configuration for its facets and does not count it again
+ *   for every page.
  * @returns {Promise<{id: string, name: string, source: 'ifinder'|'fallback',
  *   fallbackReason?: string, facets: Array<Object>, sortOptions: Array<Object>}>}
  * @throws {IFinderError} only when `signal` fired
@@ -434,7 +443,15 @@ async function readFacetConfig({ user, cfg, listing, profileId, signal, timeout 
  * const body = await getProfileConfig({ user, profile, listing, lang: 'de', signal });
  * body.facets[0]; // { id: 'sourceName.keyword', label: 'Quelle', kind: 'terms', expanded: true }
  */
-export async function getProfileConfig({ user, profile, listing, lang, signal, timeout }) {
+export async function getProfileConfig({
+  user,
+  profile,
+  listing,
+  lang,
+  signal,
+  timeout,
+  countFallback = true
+}) {
   const cfg = iFinderService.getConfig();
   const language = resolveLanguage(lang);
   const locale = localeTable(language);
@@ -456,7 +473,7 @@ export async function getProfileConfig({ user, profile, listing, lang, signal, t
     listing.hint === 'forbidden'
       ? null
       : await getFieldCatalog({ user, baseUrl: cfg.baseUrl, signal });
-  if (built.reason) recordIFinderProfileConfigFallback(built.reason);
+  if (built.reason && countFallback) recordIFinderProfileConfigFallback(built.reason);
   return {
     id: profile.id,
     name: profile.name,

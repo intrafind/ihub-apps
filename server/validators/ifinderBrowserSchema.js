@@ -7,9 +7,12 @@
  * and, later, the browser's request bodies, so a stored search can never hold
  * what the browser could not send.
  *
- * Only `filters` and `sort` exist yet: a saved search accepts them now
- * ("expand first") and uses them in a later release. A server rolled back to
- * this release still reads a saved search that a newer one stored.
+ * A saved search accepts `filters` and `sort` ("expand first") and uses them
+ * in a later release; a server rolled back to that release still reads a
+ * saved search that a newer one stored. The same module holds the `profileId`
+ * rule of the browser routes (E2's path, E3's body) and E3's request body
+ * ({@link ifinderSearchBodySchema}), so the facet ids E2 offers and the ids
+ * E3 accepts follow one rule ({@link IFINDER_FIELD_PATTERN}).
  *
  * Every message below is iHub's own text: none repeats a value, a folder level
  * or a member name of the request (plan 4.4, S6a decision on `errors[].message`),
@@ -21,6 +24,7 @@
  * @module validators/ifinderBrowserSchema
  */
 import { z } from 'zod';
+import { ServiceError } from '../utils/ServiceError.js';
 import {
   IFINDER_DOCUMENT_ID_MAX_LENGTH,
   INVALID_IFINDER_DOCUMENT_ID_MESSAGE,
@@ -261,3 +265,110 @@ export const ifinderDocumentIdSchema = z
   .min(1)
   .max(IFINDER_DOCUMENT_ID_MAX_LENGTH)
   .refine(isIFinderDocumentId, INVALID_IFINDER_DOCUMENT_ID_MESSAGE);
+
+/** Longest profile id, in characters. */
+export const PROFILE_ID_MAX_LENGTH = 200;
+
+/** A control character (`\p{Cc}`: C0, DEL, C1), which no profile id holds. */
+const CONTROL = /\p{Cc}/u;
+
+/**
+ * A decoded profile id (`searchprofile-standard`, `contracts`, `ifall`): what
+ * iFinder names a search profile, as `getconfiguration` lists it after
+ * Base64-decoding its `value`. 1 to {@link PROFILE_ID_MAX_LENGTH} characters,
+ * none of them a control character. iHub only checks that it can be one;
+ * whether the caller may use it is the scope check's question.
+ */
+export const ifinderProfileIdSchema = z
+  .string()
+  .min(1, 'A search profile id is required')
+  .max(PROFILE_ID_MAX_LENGTH, `A search profile id has at most ${PROFILE_ID_MAX_LENGTH} characters`)
+  .refine(value => !CONTROL.test(value), 'A search profile id holds no control characters');
+
+/**
+ * The profile id of a request's path parameters, or a 400 (E2,
+ * `GET /api/integrations/ifinder/profiles/{profileId}`).
+ *
+ * Express has decoded the parameter already (`%2F` is `/`); the rule applies to
+ * the decoded id.
+ *
+ * @param {Object} params - `req.params`
+ * @returns {string} the profile id
+ * @throws {ServiceError} `VALIDATION_FAILED` with one issue at `/profileId`
+ *
+ * @example
+ * const profileId = parseProfileIdParam(req.params); // 'contracts'
+ */
+export function parseProfileIdParam(params) {
+  const parsed = ifinderProfileIdSchema.safeParse(params?.profileId);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  throw new ServiceError('VALIDATION_FAILED', issue.message, {
+    details: { issues: [{ path: ['profileId'], code: issue.code, message: issue.message }] }
+  });
+}
+
+/** Longest search query (`q`), in characters (as the stored ref, `linkKinds.js`). */
+export const IFINDER_MAX_QUERY_LENGTH = 1000;
+
+/** Hits on one page when the request names no `limit`. */
+export const IFINDER_DEFAULT_PAGE_SIZE = 20;
+
+/** Most hits on one page: a larger `limit` is cut to it, not refused (plan 4.5). */
+export const IFINDER_MAX_PAGE_SIZE = 50;
+
+/** Longest `cursor`, in characters. */
+export const IFINDER_MAX_CURSOR_LENGTH = 200;
+
+/** Longest `projectId`, in characters. */
+const IFINDER_MAX_PROJECT_ID_LENGTH = 200;
+
+/** A project id: the characters of every iHub id (`pathSecurity.SAFE_ID_PATTERN`). */
+const PROJECT_ID = /^[a-zA-Z0-9._-]+$/;
+
+/** A language tag such as `de`, `en-GB`. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
+/**
+ * The body of E3 (`POST /api/integrations/ifinder/documents/_search`, plan 4.2),
+ * strict: an unknown member is refused without its name in the message.
+ *
+ * - `profileId`: optional, the user's default profile when absent;
+ * - `q`: 0 to 1000 characters, trimmed; empty browses the profile newest first;
+ * - `filters`: taken as it is here and checked entry by entry against the
+ *   search profile by `resolveSearchFilters` (`filterCompiler.js`), so that
+ *   its issues are answered with the body's other issues and with precise
+ *   pointers;
+ * - `sort`: one of the browser's orders, else `INVALID_SORT` at `/sort`;
+ * - `limit`: a positive integer; more than {@link IFINDER_MAX_PAGE_SIZE} is
+ *   cut to it by the search, not refused;
+ * - `cursor`: the opaque `nextCursor` of the previous page (`null` is none);
+ * - `facets`: whether page 1 carries facet counts (default `true`; ignored with a cursor);
+ * - `projectId`: marks the hits already in that project (`inProject`);
+ * - `lang`: the language of the facet labels.
+ *
+ * `documentIds` (plan 4.2, restoring a stored selection) is not part of the
+ * body yet: a request with it is refused as an unknown member.
+ */
+export const ifinderSearchBodySchema = strictObject({
+  profileId: ifinderProfileIdSchema.optional(),
+  q: z.string().trim().max(IFINDER_MAX_QUERY_LENGTH).optional(),
+  filters: z.unknown().optional(),
+  sort: z
+    .unknown()
+    .refine(value => value === undefined || ifinderSortSchema.safeParse(value).success, {
+      error: 'Not a sort order of the browser',
+      params: { code: IFINDER_FILTER_ISSUE_CODES.INVALID_SORT }
+    })
+    .optional(),
+  limit: z.number().int().min(1).optional(),
+  cursor: z.string().min(1).max(IFINDER_MAX_CURSOR_LENGTH).nullable().optional(),
+  facets: z.boolean().optional(),
+  projectId: z
+    .string()
+    .min(1)
+    .max(IFINDER_MAX_PROJECT_ID_LENGTH)
+    .regex(PROJECT_ID, 'Not a project id')
+    .optional(),
+  lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional()
+});

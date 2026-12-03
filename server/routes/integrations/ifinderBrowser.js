@@ -40,7 +40,7 @@ import { recordIFinderBrowserRequest, recordSecurityEvent } from '../../telemetr
 import { isSameOriginRequest } from '../../utils/embedAuth.js';
 import { isListedCorsOrigin } from '../../utils/corsOrigins.js';
 import { responseEtag, shortHash } from '../../utils/etag.js';
-import { parseProfileIdParam } from '../../validators/ifinderProfileSchema.js';
+import { parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
 import { runIFinderRequest } from './ifinderRequest.js';
 
 const router = express.Router();
