@@ -9,6 +9,7 @@ on:
       - 'scripts/export-docs-markdown.js'
       - 'server/utils/releaseNotes.js'
       - 'scripts/mdbook-frontmatter.js'
+      - 'scripts/mdbook-release-notes.js'
       - 'shared/docsFrontMatter.js'
   workflow_dispatch:
 

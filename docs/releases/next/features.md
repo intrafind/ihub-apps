@@ -412,6 +412,19 @@ The summary is not counted as a feature, so **New & improved** shows one entry l
 
 **Learn more:** [Admin UI → What's New](../../admin-ui.md#whats-new)
 
+## Documentation website: release notes for every version
+
+**For:** admins · **Available:** on by default
+
+The [documentation website](https://intrafind.github.io/ihub-apps/) now has a **Release notes**
+part with one page for each release. You can read what a version changes before you install it,
+and send a colleague a link to one entry. Each page opens with the highlights, then shows the
+breaking changes, new and improved features, and fixes, as **Admin → What's New** does.
+
+![The release notes of version 5.7.1 on the documentation website, with the list of releases on the left](../../assets/screenshots/releases/docs-site-release-notes.png)
+
+Screenshots on the website now show once, and you can click one to enlarge it.
+
 ## Server: new installations start without running migrations
 
 **For:** operators · **Available:** on by default

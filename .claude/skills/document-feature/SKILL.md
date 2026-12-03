@@ -7,8 +7,8 @@ user-invocable: true
 # Release Documentation
 
 Admins read `docs/releases/` as **Admin → What's New**, decide from it what to do before and after
-an upgrade, and forward entries to their users and management; the iHub Support Bot answers from
-it. Every change that users, admins, operators or API developers can notice gets an entry there —
+an upgrade, and forward entries to their users and management; the documentation website
+publishes it under **Release notes**, and the iHub Support Bot answers from it. Every change that users, admins, operators or API developers can notice gets an entry there —
 in `docs/releases/next/`, and nowhere else.
 
 The writing rules — readers, plain English, templates, screenshots — are in

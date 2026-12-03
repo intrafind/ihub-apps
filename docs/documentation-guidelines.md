@@ -246,8 +246,9 @@ tab, select **Add member**." End a procedure with the step that saves.
 
 ## Release notes
 
-Release notes are the in-product changelog (**Admin → What's New**) and the source the iHub
-Support Bot answers from. Where they live and how a release is cut: [Release notes
+Release notes are the in-product changelog (**Admin → What's New**), a part of the documentation
+website (one page per release, generated at build time), and the source the iHub Support Bot
+answers from. Where they live and how a release is cut: [Release notes
 README](releases/README.md). How an agent writes one: the `/document-feature` skill.
 
 ### Structure of a release
