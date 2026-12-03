@@ -25,6 +25,7 @@ import {
   ingestInboundFiles
 } from './inboundFiles.js';
 import { withA2aTaskSpan } from '../../telemetry/traces.js';
+import { productName, resolveUiText } from '../../utils/uiTextRefs.js';
 
 /**
  * Agent-to-Agent (A2A) protocol handler.
@@ -274,8 +275,8 @@ function publicSkill(skill) {
 /** The product name shown on the Agent Card. */
 function agentName() {
   const ui = configCache.getUI?.();
-  const title = getLocalizedString(ui?.data?.title ?? ui?.title, 'en');
-  return title || 'iHub Apps';
+  // The shipped title is `$t(product.name)`: resolved, never sent as a reference.
+  return resolveUiText(ui?.data?.title ?? ui?.title, 'en', productName('en'));
 }
 
 /**
