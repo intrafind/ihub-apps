@@ -409,7 +409,12 @@ export function setupMiddleware(app, platformConfig = {}) {
       'traceparent',
       'tracestate'
     ];
-    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag', 'Default-Model-Assigned'];
+    const REQUIRED_EXPOSED_HEADERS = [
+      'Content-Disposition',
+      'ETag',
+      'Default-Model-Assigned',
+      'X-Request-Id'
+    ];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
       const seen = new Set(corsConfig.allowedHeaders.map(h => String(h).toLowerCase()));
@@ -432,6 +437,8 @@ export function setupMiddleware(app, platformConfig = {}) {
       // ETag a cross-origin admin client cannot read the config revision it
       // must send back as If-Match. Without Default-Model-Assigned it cannot
       // tell the admin that saving a model made another one the default.
+      // Without X-Request-Id it cannot name the request a failure belongs to
+      // when the body is not a problem document.
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,
