@@ -266,6 +266,25 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     expect(auditItemName({ kind: 'url', name: 'Example' })).toBe('Example');
   });
 
+  test('Given a user whose id is their login, when they search, then the debug line of the search does not hold the id', async () => {
+    // An OIDC or proxy installation can take the login (an e-mail) as the user id.
+    const LOGIN_ID = 'zq-sentinel-login-7c1e@example.com';
+    await iFinderService.search({
+      query: 'lease',
+      chatId: 'chat-privacy',
+      user: { ...ADA, id: LOGIN_ID }
+    });
+    const searching = records.filter(entry => entry.args[0] === 'Searching in profile');
+    expect(searching).toEqual([
+      {
+        level: 'debug',
+        args: ['Searching in profile', expect.objectContaining({ profileId: 'standard' })]
+      }
+    ]);
+    expect(serialized(searching)).not.toContain(LOGIN_ID);
+    expect(searching[0].args[1]).not.toHaveProperty('userId');
+  });
+
   test('the e-mail the iFinder token is issued for is never logged', async () => {
     await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
     const sentTo = records.filter(entry => serialized(entry.args).includes(EMAIL));

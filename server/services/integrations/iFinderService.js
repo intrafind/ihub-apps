@@ -274,10 +274,10 @@ class IFinderService {
     const profileId = searchProfile || config.defaultSearchProfile;
 
     // The search terms are content: neither the log nor the progress event
-    // carries them, only their length.
+    // carries them, only their length. Nor does the line name the user: an
+    // id can be a login or an e-mail address.
     logger.debug('Searching in profile', {
       component: 'IFinderService',
-      userId: user?.id,
       queryLength: String(query).length,
       profileId
     });
