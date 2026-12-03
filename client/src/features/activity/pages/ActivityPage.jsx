@@ -17,10 +17,11 @@ import { rowTitle, rowsOf } from '../activityFormat';
  * @param {string} props.label
  * @param {Object[]} props.rows
  * @param {string|null} [props.empty] - Shown when there is no row; without it the section is left out
+ * @param {string} [props.emptyTestId] - The test id of the text shown when there is no row
  * @param {string} props.testId
  * @param {Object} props.rowProps - Passed to every row
  */
-function ActivitySection({ label, rows, empty = null, testId, rowProps }) {
+function ActivitySection({ label, rows, empty = null, emptyTestId, testId, rowProps }) {
   const headingId = useId();
   if (rows.length === 0 && !empty) return null;
   return (
@@ -38,7 +39,9 @@ function ActivitySection({ label, rows, empty = null, testId, rowProps }) {
         </span>
       </h2>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{empty}</p>
+        <p className="mt-3 text-sm text-gray-600 dark:text-gray-400" data-testid={emptyTestId}>
+          {empty}
+        </p>
       ) : (
         <ul className="mt-3 divide-y divide-gray-200 dark:divide-gray-700 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-4">
           {rows.map(row => (
@@ -98,6 +101,8 @@ export default function ActivityPage() {
   const rowProps = {
     now,
     onRetry: refresh,
+    // Marked at once; the next answer of the server says how it stands (one
+    // asked before the stop cannot take the mark back, see `markStopping`).
     onStopped: runId => {
       markStopping(runId);
       refresh();
@@ -162,23 +167,23 @@ export default function ActivityPage() {
               testId="activity-needs-you"
               rowProps={rowProps}
             />
+            {/* Both sections are always there, each with its count, so a
+                heading always says whether something runs. */}
             <ActivitySection
               label={t('activity.sections.running', 'Running')}
               rows={running}
+              empty={
+                nothing
+                  ? t(
+                      'activity.empty.all',
+                      'Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run.'
+                    )
+                  : t('activity.empty.running', 'Nothing is running.')
+              }
+              emptyTestId={nothing ? 'activity-empty' : 'activity-running-empty'}
               testId="activity-running"
               rowProps={rowProps}
             />
-            {nothing && (
-              <p
-                className="mt-6 text-sm text-gray-600 dark:text-gray-400"
-                data-testid="activity-empty"
-              >
-                {t(
-                  'activity.empty.all',
-                  'Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run.'
-                )}
-              </p>
-            )}
           </>
         )}
       </div>

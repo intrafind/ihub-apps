@@ -139,10 +139,34 @@ const STOP_ACTION = Object.freeze({
   text: 'Stop'
 });
 
+/**
+ * The Stop of a row, and where it is sent (`via`): the owner's stop of the run
+ * (`POST /api/runs/{runId}/human-events`, `kind: 'stop'`), or for a scheduled
+ * run the owner's cancel of the task run
+ * (`POST /api/scheduled-tasks/{taskId}/runs/{taskRunId}/_cancel`): a scheduled
+ * row's id is its job's, which the run stop does not know.
+ *
+ * @param {{type: 'run', runId: string}|{type: 'task_run', taskId: string, taskRunId: string}} via
+ * @returns {Object}
+ */
+function stopAction(via) {
+  return { ...STOP_ACTION, via: { ...via } };
+}
+
 const RETRY_ACTION = Object.freeze({
   id: 'retry',
   labelKey: 'activity.actions.retry',
   text: 'Check again'
+});
+
+/**
+ * What a run that waits for the person says when the page has nowhere to send
+ * them: its chat is not stored (chat history off) or is gone. The only thing
+ * left to do is to stop it.
+ */
+const NO_TARGET_EXPECTED = Object.freeze({
+  labelKey: 'activity.expected.noTarget',
+  text: 'Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on.'
 });
 
 /** A run that shows no progress: what the person reads and can do. */
@@ -498,12 +522,18 @@ async function collectRows(user, sources) {
 
     let title = null;
     let target = null;
+    let stopVia = { type: 'run', runId };
     if (kind === 'scheduled') {
       const task = await ownTask(taskId, userId, sources);
       // A run of a task that is not the caller's (or is gone) is not shown.
       if (!task) continue;
       title = text(task.name);
       target = { type: 'task', taskId };
+      // Its job's id is not a run the run stop knows: the task run is cancelled instead.
+      if (job) {
+        const taskRunId = text(job.head?.recipe?.taskRunId);
+        stopVia = taskRunId ? { type: 'task_run', taskId, taskRunId } : null;
+      }
     } else if (kind === 'workflow') {
       title = text(summary?.workflowName) || text(summary?.workflowId);
       target = { type: 'workflow', executionId: runId };
@@ -523,21 +553,30 @@ async function collectRows(user, sources) {
         : null;
     const stalled = state.stalled === true;
     const stopping = state.cancelRequested === true;
+    // A run that ended needing a choice whose chat is gone: nothing is left to
+    // open or to choose, so it does not ask the person for anything.
+    if (needsAttention && !target) continue;
+    const stops = stopVia ? [stopAction(stopVia)] : [];
     let actions;
     let reason = need?.reason ?? null;
     let expectedAction = need?.expectedAction ?? null;
-    if (need) {
-      actions = target ? need.actions : [];
+    if (need && target) {
+      actions = need.actions;
+    } else if (need) {
+      // It waits for an answer the page cannot send anyone to give: say so,
+      // and offer the one thing left, to stop it.
+      expectedAction = { ...NO_TARGET_EXPECTED, params: {} };
+      actions = stopping ? [] : stops;
     } else if (stopping) {
       actions = [];
     } else if (state.state === 'queued') {
       // Not started: nothing of it runs yet that a stop could reach.
       actions = [];
     } else if (stalled) {
-      actions = [RETRY_ACTION, STOP_ACTION];
+      actions = [RETRY_ACTION, ...stops];
       reason = { ...STALLED_REASON, params: {} };
     } else {
-      actions = [STOP_ACTION];
+      actions = stops;
     }
 
     const head = job?.head || null;
@@ -568,7 +607,10 @@ async function collectRows(user, sources) {
       ),
       reason,
       expectedAction,
-      actions: actions.map(action => ({ ...action })),
+      actions: actions.map(action => ({
+        ...action,
+        ...(action.via ? { via: { ...action.via } } : {})
+      })),
       childCount: children.get(runId) || 0
     });
   }

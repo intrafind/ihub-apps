@@ -40,11 +40,16 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 
-const mockApi = { fetchMyActivity: jest.fn(), sendHumanEvent: jest.fn() };
+const mockApi = {
+  fetchMyActivity: jest.fn(),
+  sendHumanEvent: jest.fn(),
+  cancelScheduledTaskRun: jest.fn()
+};
 jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   fetchMyActivity: (...args) => mockApi.fetchMyActivity(...args),
-  sendHumanEvent: (...args) => mockApi.sendHumanEvent(...args)
+  sendHumanEvent: (...args) => mockApi.sendHumanEvent(...args),
+  cancelScheduledTaskRun: (...args) => mockApi.cancelScheduledTaskRun(...args)
 }));
 
 const mockViewer = { isAuthenticated: true, isLoading: false, user: { id: 'ada' } };
@@ -70,6 +75,7 @@ jest.mock('../../../client/src/utils/embedMode', () => ({
 const ActivityPage = require('../../../client/src/features/activity/pages/ActivityPage').default;
 const {
   PAGE_POLL_MS,
+  refreshMyActivity,
   resetMyActivityStore,
   useActivityAvailable,
   useActivityRouteState
@@ -85,7 +91,12 @@ const {
 const NOW = Date.now();
 const at = minutes => new Date(NOW + minutes * 60_000).toISOString();
 
-const stop = { id: 'stop', labelKey: 'activity.actions.stop', text: 'Stop' };
+const stop = {
+  id: 'stop',
+  labelKey: 'activity.actions.stop',
+  text: 'Stop',
+  via: { type: 'run', runId: 'run-running' }
+};
 const retry = { id: 'retry', labelKey: 'activity.actions.retry', text: 'Check again' };
 
 const approvalRow = {
@@ -139,7 +150,32 @@ const parentRow = {
   runId: 'run-parent',
   title: 'Research with helpers',
   target: { type: 'chat', appId: 'writer', chatId: 'chat-3', runId: 'run-parent' },
+  actions: [{ ...stop, via: { type: 'run', runId: 'run-parent' } }],
   childCount: 2
+};
+
+const scheduledRow = {
+  ...runningRow,
+  runId: 'st-1.r1',
+  kind: 'scheduled',
+  kindLabelKey: 'activity.kinds.scheduled',
+  title: 'Morning digest',
+  taskId: 'st-1',
+  target: { type: 'task', taskId: 'st-1' },
+  actions: [{ ...stop, via: { type: 'task_run', taskId: 'st-1', taskRunId: 'r1' } }]
+};
+
+// An approval whose chat is not stored: nothing to open, and the server says so.
+const unreachableRow = {
+  ...approvalRow,
+  runId: 'run-unreachable',
+  title: null,
+  target: null,
+  expectedAction: {
+    labelKey: 'activity.expected.noTarget',
+    text: 'Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on.'
+  },
+  actions: [{ ...stop, via: { type: 'run', runId: 'run-unreachable' } }]
 };
 
 const stalledRow = {
@@ -191,6 +227,7 @@ beforeEach(() => {
   resetMyActivityStore();
   mockApi.fetchMyActivity.mockReset();
   mockApi.sendHumanEvent.mockReset();
+  mockApi.cancelScheduledTaskRun.mockReset();
   mockViewer.isAuthenticated = true;
   mockViewer.isLoading = false;
   mockViewer.user = { id: 'ada' };
@@ -205,7 +242,7 @@ afterEach(() => {
 });
 
 describe('Activity page', () => {
-  test('lists the sections with their counts and leaves out an empty Running section', async () => {
+  test('lists the sections with their counts', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([approvalRow, runningRow]));
     renderPage();
 
@@ -217,14 +254,24 @@ describe('Activity page', () => {
     expect(mockApi.fetchMyActivity).toHaveBeenCalledWith({ limit: 200 });
   });
 
+  test('keeps the Running heading with its count when nothing runs', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue(answer([approvalRow]));
+    renderPage();
+
+    const running = await screen.findByRole('heading', { level: 2, name: /Running/ });
+    expect(within(running).getByTestId('activity-running-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('activity-running-empty')).toHaveTextContent('Nothing is running.');
+  });
+
   test('with nothing at all, says that nothing needs the person and nothing runs', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([]));
     renderPage();
 
-    expect(await screen.findByTestId('activity-empty')).toBeInTheDocument();
+    expect(await screen.findByTestId('activity-empty')).toHaveTextContent('Nothing is running.');
     expect(screen.getByText('Nothing needs you.')).toBeInTheDocument();
     expect(screen.getByTestId('activity-needs-you-count')).toHaveTextContent('0');
-    expect(screen.queryByTestId('activity-running')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
+    expect(screen.getByTestId('activity-running-count')).toHaveTextContent('0');
   });
 
   test('a needs-you row says why and what to do, and opens the card in its chat', async () => {
@@ -284,6 +331,64 @@ describe('Activity page', () => {
     expect(screen.queryByTestId('activity-row-stop')).not.toBeInTheDocument();
     await act(async () => resolveSecond(answer([])));
     expect(await screen.findByTestId('activity-empty')).toBeInTheDocument();
+  });
+
+  test('a stop does not come back when a request asked before it answers late', async () => {
+    let resolvePoll;
+    let resolveAfterStop;
+    mockApi.fetchMyActivity
+      .mockResolvedValueOnce(answer([runningRow]))
+      .mockImplementationOnce(() => new Promise(resolve => (resolvePoll = resolve)))
+      .mockImplementationOnce(() => new Promise(resolve => (resolveAfterStop = resolve)));
+    mockApi.sendHumanEvent.mockResolvedValue({});
+    renderPage();
+    const button = await screen.findByTestId('activity-row-stop');
+
+    // A poll goes out before the stop and answers after it, with the run still running.
+    let poll;
+    act(() => {
+      poll = refreshMyActivity();
+    });
+    await userEvent.click(button);
+    expect(await screen.findByTestId('activity-row-stopping')).toBeInTheDocument();
+    // The page asked anew after the stop instead of waiting for the poll.
+    await waitFor(() => expect(mockApi.fetchMyActivity).toHaveBeenCalledTimes(3));
+    await act(async () => {
+      resolvePoll(answer([runningRow]));
+      await poll;
+    });
+    expect(screen.getByTestId('activity-row-stopping')).toBeInTheDocument();
+    expect(screen.queryByTestId('activity-row-stop')).not.toBeInTheDocument();
+
+    await act(async () => resolveAfterStop(answer([])));
+    expect(await screen.findByTestId('activity-empty')).toBeInTheDocument();
+  });
+
+  test('Stop of a scheduled run cancels its task run, not the job id', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue(answer([scheduledRow]));
+    mockApi.cancelScheduledTaskRun.mockResolvedValue({ id: 'r1', status: 'cancelled' });
+    renderPage();
+
+    await userEvent.click(await screen.findByTestId('activity-row-stop'));
+    await waitFor(() => expect(mockApi.cancelScheduledTaskRun).toHaveBeenCalledWith('st-1', 'r1'));
+    expect(mockApi.sendHumanEvent).not.toHaveBeenCalled();
+    expect(screen.getByTestId('announcer')).toHaveTextContent('Morning digest is being stopped.');
+  });
+
+  test('a needs-you row with nothing to open says so and offers Stop', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue(answer([unreachableRow]));
+    mockApi.sendHumanEvent.mockResolvedValue({});
+    renderPage();
+
+    const row = (await screen.findAllByTestId('activity-row'))[0];
+    expect(within(row).getByTestId('activity-row-expected')).toHaveTextContent(
+      'Its chat is no longer available'
+    );
+    expect(within(row).queryByRole('link')).not.toBeInTheDocument();
+    await userEvent.click(within(row).getByTestId('activity-row-stop'));
+    await waitFor(() =>
+      expect(mockApi.sendHumanEvent).toHaveBeenCalledWith('run-unreachable', { kind: 'stop' })
+    );
   });
 
   test('asks first when the server reports runs the stop also ends', async () => {

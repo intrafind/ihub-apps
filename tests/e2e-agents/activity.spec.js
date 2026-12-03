@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
   chatTurn,
+  counter,
   openApp,
   restartServer,
   sendMessage,
@@ -14,7 +15,7 @@ import {
   signedIn,
   stub
 } from './helpers.mjs';
-import { APPROVAL_APP, MODELS, OTHER, USER } from '../config/agents-scenario.mjs';
+import { APPROVAL_APP, MODELS, OTHER, TOOLS_APP, USER } from '../config/agents-scenario.mjs';
 
 /**
  * Activity (`/activity`, #3782) in a real browser against the real server:
@@ -22,8 +23,14 @@ import { APPROVAL_APP, MODELS, OTHER, USER } from '../config/agents-scenario.mjs
  * - a hung answer of e2e-user is a row under 'Running' on a cold load of the page, e2e-other's
  *   list never holds it, and e2e-user stops it from the page by keyboard;
  * - a tool call that waits for e2e-user's approval is a row under 'Needs you' that says why and
- *   what to do, and its link opens the card in the chat (the page answers nothing itself);
- * - the page passes axe with a row in light and dark, and fits 320 px in German.
+ *   what to do, and its link opens the chat with the approval card back on screen (the page
+ *   answers nothing itself);
+ * - the page passes axe with a row in light and dark, and fits 320 px in German;
+ * - (`@slow`) a run that ended needing a choice (a write in flight when the server was stopped the
+ *   hard way) is a row under 'Needs you' with its reason and action, and 'Open to choose' lands
+ *   on its card in the chat. Not seeded through `POST /__seed-job`: what the row and the card say
+ *   is read from the run's summary and journal, which a job record does not hold (see
+ *   `needs-attention.spec.js`), so the state is made the way it happens, by a `kill -9`.
  *
  * Activity is a preview feature that ships off, and a chat answer is a stored run with a job only
  * with `platform.runs.chatJobs` on: the spec starts the server once with both on, and once more
@@ -179,13 +186,14 @@ test.describe('Activity', () => {
       await expect(needsYou.getByTestId('activity-needs-you-count')).not.toHaveText('0');
       expect(await blockingViolations(page)).toEqual([]);
 
-      // The link goes to the run in its chat. The chat opens on its transcript; that a reopened
-      // chat shows a pending approval card again is not part of this page (a reload of the chat
-      // does not show it on this stack either).
+      // The link goes to the run in its chat, and the card the row talks about is there again:
+      // the turn stored no answer, so the chat puts it back from the run's pending approval.
       const runId = await row.getAttribute('data-run-id');
       await row.getByTestId('activity-row-open').click();
       await expect(page).toHaveURL(new RegExp(`${chatPath}#run-${runId}$`));
       await expect(page.getByRole('log', { name: 'Chat messages' })).toContainText(key);
+      const reopened = page.getByTestId('tool-approval-card').filter({ visible: true });
+      await expect(reopened.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
 
       // The run still waits: stop it as its owner, so nothing is left behind.
       const stopped = await page.request.post(`/api/runs/${runId}/human-events`, {
@@ -196,7 +204,7 @@ test.describe('Activity', () => {
   );
 
   test('passes axe in dark mode and fits 320 px in German', { tag: '@gate' }, async ({ page }) => {
-    const { runId } = await startHungAnswer();
+    const { runId, turn } = await startHungAnswer();
 
     await page.setViewportSize({ width: 320, height: 640 });
     await openActivity(page, { theme: 'dark', language: 'de' });
@@ -211,5 +219,66 @@ test.describe('Activity', () => {
     );
     expect(overflow, 'no horizontal scroll at 320 px').toBeLessThanOrEqual(0);
     expect(await blockingViolations(page)).toEqual([]);
+
+    // Released, the answer ends: nothing is left running.
+    await stub.releaseAll();
+    expect(await endedWithin(turn), 'the released answer ends').not.toBeNull();
   });
+  // @slow: the server is stopped the hard way while a write is in flight. Last in the file: it
+  // restarts the server.
+  test(
+    'a run that needs a choice is a row under Needs you that opens its card in the chat',
+    { tag: '@slow' },
+    async ({ page }) => {
+      await signInPage(page, USER);
+      await openApp(page, TOOLS_APP);
+      const key = `activity-unknown-${crypto.randomUUID().slice(0, 8)}`;
+      await counter.holdWrites();
+      try {
+        await sendMessage(page, `e2e-tool:e2e_counter_write:{"key":"${key}"}`);
+        await expect.poll(() => counter.waitingWrites(), { timeout: 30_000 }).toContain(key);
+        await expect(page).toHaveURL(/\/c\/[^/]+$/);
+        const chatPath = new URL(page.url()).pathname;
+        const chatId = chatPath.split('/').pop();
+        // The write took effect; nothing in iHub knows. The next start ends the run as needing
+        // its owner's choice.
+        await restartServer({ signal: 'SIGKILL' });
+
+        await page.goto('/activity?language=en');
+        const needsYou = page.getByTestId('activity-needs-you');
+        const row = needsYou
+          .getByTestId('activity-row')
+          .filter({ has: page.locator(`a[href*="${chatId}"]`) });
+        await expect(row).toHaveCount(1, { timeout: 30_000 });
+        await expect(row.getByTestId('activity-row-reason')).toContainText(
+          'Whether it took effect is not known'
+        );
+        await expect(row.getByTestId('activity-row-expected')).toContainText(
+          'Run it again only if it did not.'
+        );
+        const open = row.getByTestId('activity-row-open');
+        await expect(open).toHaveText('Open to choose');
+        expect(await blockingViolations(page)).toEqual([]);
+
+        await open.click();
+        await expect(page).toHaveURL(new RegExp(`${chatPath}#run-`));
+        const card = page.getByTestId('needs-attention-card').filter({ visible: true });
+        await expect(card).toBeVisible({ timeout: 30_000 });
+        await expect(card.getByTestId('needs-attention-leaveAsIs')).toBeVisible();
+
+        // Chosen in the card: the run needs nobody any more, and leaves the list.
+        await card.getByTestId('needs-attention-leaveAsIs').click();
+        const user = await signedIn(USER);
+        await expect
+          .poll(async () => (await myRows(user)).some(item => item.chatId === chatId), {
+            message: 'the run left the list once its choice was made',
+            timeout: 20_000
+          })
+          .toBe(false);
+        expect(await counter.count(key)).toBe(1);
+      } finally {
+        await counter.reset();
+      }
+    }
+  );
 });

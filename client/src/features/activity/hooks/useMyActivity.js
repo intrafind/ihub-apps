@@ -66,7 +66,14 @@ const EMPTY = Object.freeze({
 // `ownerId` is whose runs these are: the store outlives a sign-out in the same
 // page, and the next account must never be shown the previous one's runs.
 let state = EMPTY;
+/** The request out now, and the generation it was asked in: `{ promise, generation }`. */
 let inflight = null;
+/**
+ * Raised by a change the page made itself (a stop): an answer to a request
+ * asked before it would undo that change, so it is not used, and the next
+ * refresh asks anew instead of waiting for it.
+ */
+let generation = 0;
 const listeners = new Set();
 /** The poll interval each mounted consumer asks for; the shortest one wins. */
 const intervals = new Map();
@@ -98,15 +105,21 @@ function switchOwner(ownerId) {
  * Load the list now (shared by every consumer). A failure clears the list and
  * the counts: the badge then shows no number, never a stale one.
  *
+ * A request out since before the last change the page made (a stop) is not
+ * shared: its answer is dropped, and a new request is asked.
+ *
  * @returns {Promise<Object[]>} The rows
  */
 export function refreshMyActivity() {
-  if (inflight) return inflight;
+  if (inflight && inflight.generation === generation) return inflight.promise;
   const ownerId = state.ownerId;
+  const asked = generation;
   const request = fetchMyActivity({ limit: PAGE_LIMIT })
     .then(data => {
       // A sign-out while this was in flight: the answer is not the new viewer's.
       if (state.ownerId !== ownerId) return [];
+      // Asked before a stop: its rows would take the stop's mark back.
+      if (asked !== generation) return state.items;
       const items = Array.isArray(data?.items) ? data.items : [];
       const counts = data?.counts || {
         needsYou: items.filter(item => item.section === 'needs_you').length,
@@ -118,6 +131,7 @@ export function refreshMyActivity() {
     })
     .catch(error => {
       if (state.ownerId !== ownerId) return [];
+      if (asked !== generation) return state.items;
       state = {
         items: [],
         counts: null,
@@ -129,19 +143,21 @@ export function refreshMyActivity() {
       return [];
     })
     .finally(() => {
-      if (inflight === request) inflight = null;
+      if (inflight?.promise === request) inflight = null;
     });
-  inflight = request;
+  inflight = { promise: request, generation: asked };
   return request;
 }
 
 /**
  * Mark a row as being stopped until the next answer of the server says how it
- * stands.
+ * stands. An answer to a request asked before this is not used: it would
+ * offer Stop again.
  *
  * @param {string} runId
  */
 export function markStopping(runId) {
+  generation += 1;
   state = {
     ...state,
     items: state.items.map(item =>
@@ -151,8 +167,18 @@ export function markStopping(runId) {
   emit();
 }
 
+/**
+ * Ask now, from a timer, an event or a click: the answer lands in the store,
+ * and so does a failure (`refreshMyActivity` settles it).
+ */
+function askNow() {
+  refreshMyActivity().catch(error =>
+    console.warn('Activity could not be refreshed:', error?.message)
+  );
+}
+
 function onVisible() {
-  if (!tabHidden() && intervals.size > 0) refreshMyActivity();
+  if (!tabHidden() && intervals.size > 0) askNow();
 }
 
 /** Run the poll at the shortest interval any consumer asks for, or not at all. */
@@ -170,7 +196,7 @@ function reschedule() {
   }
   timer = setInterval(() => {
     // Paused while the tab is hidden; it asks again when the tab is shown.
-    if (!tabHidden()) refreshMyActivity();
+    if (!tabHidden()) askNow();
   }, next);
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisible);
@@ -204,14 +230,14 @@ export function useMyActivity({ pollMs = BADGE_POLL_MS, enabled = true } = {}) {
     intervals.set(consumerId, pollMs);
     reschedule();
     // The page asks at once when it opens; the badge only when nothing has asked yet.
-    if (first || pollMs < BADGE_POLL_MS) refreshMyActivity();
+    if (first || pollMs < BADGE_POLL_MS) askNow();
     return () => {
       intervals.delete(consumerId);
       reschedule();
     };
   }, [enabled, viewerId, pollMs, consumerId]);
 
-  const refresh = useCallback(() => refreshMyActivity(), []);
+  const refresh = useCallback(() => askNow(), []);
   const mine = enabled && current.ownerId === viewerId && viewerId !== null;
   return {
     items: mine ? current.items : [],

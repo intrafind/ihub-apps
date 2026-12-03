@@ -11,6 +11,7 @@
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
+      "running": "Im Moment läuft nichts.",
       "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen."
     },
     "kinds": {
@@ -32,11 +33,12 @@
       "stalled": "Der Serverprozess, der den Lauf ausführt, zeigt keinen Fortschritt. Ein anderer übernimmt ihn von selbst, oder Sie stoppen ihn."
     },
     "expected": {
-      "approval": "Öffnen Sie sie, um die Aktion freizugeben oder abzulehnen.",
-      "question": "Öffnen Sie sie, um die Frage zu beantworten.",
-      "review": "Öffnen Sie sie, um das Ergebnis zu prüfen.",
-      "message": "Öffnen Sie sie, um die Nachricht zu lesen.",
-      "needsAttention": "Öffnen Sie den Lauf, um zu sehen, was passiert ist, und zu entscheiden."
+      "approval": "Öffnen Sie den Lauf, um die Aktion freizugeben oder abzulehnen.",
+      "question": "Öffnen Sie den Lauf, um die Frage zu beantworten.",
+      "review": "Öffnen Sie den Lauf, um das Ergebnis zu prüfen.",
+      "message": "Öffnen Sie den Lauf, um die Nachricht zu lesen.",
+      "needsAttention": "Öffnen Sie den Lauf, um zu sehen, was passiert ist, und zu entscheiden.",
+      "noTarget": "Der Chat dazu ist nicht mehr verfügbar, deshalb kann der Lauf hier nicht beantwortet werden. Stoppen Sie ihn, wenn er nicht weiterlaufen soll."
     },
     "actions": {
       "openApproval": "Freigabe öffnen",

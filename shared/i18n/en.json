@@ -11,6 +11,7 @@
     },
     "empty": {
       "needsYou": "Nothing needs you.",
+      "running": "Nothing is running.",
       "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run."
     },
     "kinds": {
@@ -36,7 +37,8 @@
       "question": "Open it to answer the question.",
       "review": "Open it to review the result.",
       "message": "Open it to read the message.",
-      "needsAttention": "Open it to see what happened and choose."
+      "needsAttention": "Open it to see what happened and choose.",
+      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on."
     },
     "actions": {
       "openApproval": "Open the approval",

@@ -575,9 +575,11 @@ only visible in its own chat.
 
 - **Activity** in the sidebar (`/activity`) has two sections, each with its count: **Needs you**
   (an approval, a question, a run that needs attention) and **Running**. Every row in **Needs you**
-  says why it waits and what the person can do, and opens the chat or task where it is answered;
-  the page itself answers nothing.
-- A running row can be stopped from the page, by mouse or keyboard. When the run started other
+  says why it waits and what the person can do, and opens the chat or task where it is answered,
+  with the approval card or the **Needs attention** card shown there; the page itself answers
+  nothing.
+- A running row, a run of a scheduled task included, can be stopped from the page, by mouse or
+  keyboard. When the run started other
   runs that the stop also ends, the page asks first. A run whose server process shows no progress
   says so and offers **Check again** and **Stop**.
 - The number on the sidebar entry counts only what needs the person; a small sign shows that

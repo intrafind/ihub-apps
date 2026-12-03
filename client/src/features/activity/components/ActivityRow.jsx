@@ -8,7 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import RunStateBadge from '../../../shared/components/RunStateBadge';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { sendHumanEvent } from '../../../api';
+import { cancelScheduledTaskRun, sendHumanEvent } from '../../../api';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import {
   badgeStateOf,
@@ -27,13 +27,30 @@ const PRIMARY =
 const KIND_ICONS = { chat: 'chat', scheduled: 'calendar', workflow: 'workflow' };
 
 /**
+ * Send a row's stop where the server says it goes (`action.via`): the owner's
+ * stop of the run, or the cancel of a scheduled task's run (a scheduled row's
+ * id is its job's, which the run stop does not know).
+ *
+ * @param {Object} row
+ * @param {Object|undefined} action - The row's `stop` action
+ * @returns {Promise<Object>}
+ */
+function sendStop(row, action) {
+  const via = action?.via;
+  if (via?.type === 'task_run') return cancelScheduledTaskRun(via.taskId, via.taskRunId);
+  return sendHumanEvent(via?.runId || row.runId, { kind: 'stop' });
+}
+
+/**
  * One row of the Activity page: what kind of run, its title (a link to where
  * it is answered or followed), its state, why it needs the person and what
  * they can do, and the actions the server offers.
  *
- * The page never answers anything itself: 'Open' goes to the card in the chat
- * or task. Stop is the owner's stop of the run (`human-events`, `stop`); it
- * asks first only when the run started other runs that a stop also ends.
+ * The page never answers anything itself: the open action goes to the card in
+ * the chat or task. Stop is the owner's stop of the run (`human-events`,
+ * `stop`), or of a scheduled run the cancel of its task run, as the server's
+ * `via` says; it asks first only when the run started other runs that a stop
+ * also ends.
  *
  * @param {Object} props
  * @param {Object} props.row - One item of `GET /api/runs`
@@ -65,7 +82,10 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
     setBusy(true);
     setError(null);
     try {
-      await sendHumanEvent(row.runId, { kind: 'stop' });
+      await sendStop(
+        row,
+        actions.find(action => action.id === 'stop')
+      );
       setConfirming(false);
       announce(t('activity.stopRequested', '{{title}} is being stopped.', { title }));
       onStopped?.(row.runId);
@@ -83,6 +103,11 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
     }
   }
 
+  // `stop` says its own failure on the row; this only keeps the promise handled.
+  function stopNow() {
+    stop().catch(err => console.warn('The stop could not be sent:', err?.message));
+  }
+
   function onAction(action) {
     if (action.id === 'retry') {
       onRetry?.();
@@ -90,7 +115,7 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
     }
     if (action.id === 'stop') {
       if (children > 0) setConfirming(true);
-      else stop();
+      else stopNow();
     }
   }
 
@@ -233,7 +258,7 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
         busy={busy}
         error={error}
         danger
-        onConfirm={stop}
+        onConfirm={stopNow}
         onDeny={() => {
           setConfirming(false);
           setError(null);

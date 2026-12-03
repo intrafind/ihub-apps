@@ -15,6 +15,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { startRunAccessHarness, USERS } from './helpers/runAccessHarness.js';
+import { byCodeUnit } from './golden/byCodeUnit.js';
 
 let h;
 let configCache;
@@ -108,6 +109,34 @@ describe('GET /api/runs: the caller’s own runs', () => {
     }
   });
 
+  it('never lists an approval raised for user A to user B, even with no chat to tell them apart', async () => {
+    // No chat on the interaction: only the principal it was raised for keeps
+    // it out of B's list (every user's pending interactions are one list).
+    const interaction = await h.interactionService.raise({
+      runId: alice.runId,
+      kind: 'approval',
+      origin: 'policy',
+      prompt: { message: 'Send the mail?', inputType: 'confirm' },
+      source: { principalId: alice.principalId, identityMode: 'default' }
+    });
+    try {
+      const res = await listAs(USERS.otherUser, `?runId=${alice.runId}`);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.ok(!JSON.stringify(res.body).includes(alice.runId), 'user B got user A’s approval');
+      assert.equal(res.body.counts.needsYou, 0);
+      // Its owner has it under Needs you.
+      const own = await listAs(USERS.owner);
+      const row = own.body.items.find(item => item.runId === alice.runId);
+      assert.equal(row?.section, 'needs_you', JSON.stringify(own.body));
+    } finally {
+      await h.interactionService.answer(
+        interaction.id,
+        { decision: 'reject', reason: 'Not now' },
+        { user: USERS.owner, channel: 'api' }
+      );
+    }
+  });
+
   it('lists an administrator’s own runs only: the admin list is /api/admin/runs', async () => {
     const res = await listAs(USERS.admin, `?user=${USERS.owner.id}`);
     assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -175,8 +204,8 @@ describe('GET /api/runs: the caller’s own runs', () => {
     assert.equal(next.body.items.length, 1);
     assert.equal(next.body.nextCursor, null);
     assert.deepEqual(
-      [...first.body.items, ...next.body.items].map(item => item.runId).sort(),
-      [bob.runId, second.runId].sort()
+      [...first.body.items, ...next.body.items].map(item => item.runId).sort(byCodeUnit),
+      [bob.runId, second.runId].sort(byCodeUnit)
     );
     const bad = await listAs(USERS.otherUser, '?cursor=not-a-cursor');
     assert.equal(bad.status, 400);

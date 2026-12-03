@@ -6,7 +6,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 import useChatMessages from './useChatMessages';
 import useEventSource, { TURN_END_HOLD_MS } from '../../../shared/hooks/useEventSource';
-import { sendAppChatMessage, checkAppChatStatus, fetchChat } from '../../../api';
+import {
+  sendAppChatMessage,
+  checkAppChatStatus,
+  fetchChat,
+  fetchRunInteractions
+} from '../../../api';
 import { chatTurnRequest } from '../../../api/chatTurnRequest';
 import { enhanceApiError, expireSession } from '../../../api/utils/apiErrors';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
@@ -20,7 +25,8 @@ import {
   getRuns,
   continuesRun
 } from '../../../../../shared/run/runReducer.js';
-import { projectMessageRuns } from '../runToMessage';
+import { buildToolApproval, projectMessageRuns } from '../runToMessage';
+import { isToolApprovalInteraction } from '../../../shared/run/interactionToCheckpoint';
 import { failureCauseMessage } from '../utils/failureCause';
 import { toolApprovalAnswer } from '../toolApprovalAnswer';
 import { fetchAllLedgerEvents, lastLifecycleType } from '../../../shared/run/ledgerPages';
@@ -2160,6 +2166,52 @@ function useAppChat({
   );
   reattachToRunRef.current = reattachToRun;
 
+  /**
+   * Put a tool approval that still waits back on screen (#3782). A turn that
+   * paused for an approval stores no answer, so a chat opened again, from the
+   * Activity page's link to the run, has no card to answer it with. The run's
+   * pending interactions are read, and its tool approval of this chat is drawn
+   * as the card it was; the card answers it as any other
+   * (`submitToolApproval`).
+   *
+   * @param {string} runId - The run the link names
+   * @returns {Promise<boolean>} Whether a card was put back
+   */
+  const restorePendingApproval = useCallback(
+    async runId => {
+      if (!runId || !chatId) return false;
+      const forChat = chatId;
+      let items = [];
+      try {
+        const body = await fetchRunInteractions(runId);
+        items = Array.isArray(body?.items) ? body.items : [];
+      } catch (err) {
+        // The chat shows its transcript; the run can still be stopped.
+        console.warn('Could not read what the run waits for:', err.message);
+        return false;
+      }
+      if (currentChatIdRef.current !== forChat) return false;
+      const approval = items.find(
+        item =>
+          isToolApprovalInteraction(item) &&
+          (item.status ?? 'pending') === 'pending' &&
+          item.source?.chatId === forChat
+      );
+      if (!approval) return false;
+      if (messagesRef.current.some(m => m.toolApproval?.interactionId === approval.id)) {
+        return false;
+      }
+      const messageId = addAssistantMessage();
+      updateAssistantMessage(messageId, '', false, {
+        runId,
+        toolApproval: buildToolApproval(approval),
+        awaitingInput: true
+      });
+      return true;
+    },
+    [chatId, addAssistantMessage, updateAssistantMessage, messagesRef]
+  );
+
   return {
     chatId: chatId,
     messages,
@@ -2185,6 +2237,7 @@ function useAppChat({
     submitConnectResume,
     loadServerMessages,
     reattachToRun,
+    restorePendingApproval,
     resetConversationState,
     // Local turns built outside the chat pipeline: a transcription model's
     // turn (the audio's name, then the transcript as the answer), whose audio

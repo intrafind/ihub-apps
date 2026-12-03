@@ -286,12 +286,15 @@ Details: [Prompts Library](prompts.md).
 scheduled tasks. It is a preview feature: you see it once your administrator switched it on.
 
 - **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
-  that stopped and needs your decision. Each row says why it waits and what you can do. **Open**
-  takes you to the chat or task where you answer it; the Activity page itself never answers for
-  you.
-- **Running** lists what runs right now. **Stop** stops a run. When the run started other runs
-  that stop with it, iHub asks first. A run whose server process shows no progress says so; **Check
-  again** asks once more, **Stop** ends it.
+  that stopped and needs your decision. Each row says why it waits and what you can do. The button
+  on the row (**Open the approval**, **Open the question**, **Open to choose**, …) takes you to the
+  chat or task where you answer it, with the approval or the choice shown there; the Activity page
+  itself never answers for you. When the chat of a waiting run is no longer available, the row
+  says so and offers **Stop** instead.
+- **Running** lists what runs right now, or says that nothing is running. **Stop** stops a run,
+  a run of a scheduled task included. When the run started other runs that stop with it, iHub asks
+  first. A run whose server process shows no progress says so; **Check again** asks once more,
+  **Stop** ends it.
 - The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
   shows that something runs.
 

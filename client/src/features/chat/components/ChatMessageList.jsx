@@ -8,6 +8,7 @@ import RunAnnouncer from './RunAnnouncer';
 import { AnnounceLabelContext } from '../announceLabel';
 import Icon from '../../../shared/components/Icon';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
+import { linkedRunId } from '../utils/runLink';
 
 /**
  * Whether a user message carries an upload: its attachment views (derived from the
@@ -170,14 +171,7 @@ function MessageLog({
   const shownRunRef = useRef(null);
   useEffect(() => {
     if (typeof window === 'undefined' || !chatContainerRef.current) return;
-    const hash = window.location.hash || '';
-    if (!hash.startsWith('#run-')) return;
-    let runId;
-    try {
-      runId = decodeURIComponent(hash.slice('#run-'.length));
-    } catch {
-      return;
-    }
+    const runId = linkedRunId(window.location.hash);
     if (!runId || shownRunRef.current === runId) return;
     const target = Array.from(chatContainerRef.current.querySelectorAll('[data-run-id]')).find(
       node => node.getAttribute('data-run-id') === runId

@@ -96,8 +96,8 @@ describe('listMyActivity', () => {
     assert.equal(row.title, 'Quarterly report');
     assert.deepEqual(row.target, { type: 'chat', appId: 'chat', chatId: 'c-1', runId: 'r-1' });
     assert.deepEqual(
-      row.actions.map(action => action.id),
-      ['stop']
+      row.actions.map(action => [action.id, action.via]),
+      [['stop', { type: 'run', runId: 'r-1' }]]
     );
     assert.equal(row.lastActivityAt, at(-1));
     assert.deepEqual(counts, { needsYou: 0, running: 1 });
@@ -192,6 +192,48 @@ describe('listMyActivity', () => {
     assert.equal(rows[0].title, 'Morning digest');
     assert.deepEqual(rows[0].target, { type: 'task', taskId: 'st-1' });
     assert.equal(rows[0].chatId, 'c-t');
+    // The job id is no run the run stop knows: Stop cancels the task run.
+    assert.deepEqual(
+      rows[0].actions.map(action => [action.id, action.via]),
+      [['stop', { type: 'task_run', taskId: 'st-1', taskRunId: 'r1' }]]
+    );
+  });
+
+  it('a stalled scheduled run: Check again, and Stop through its task run', async () => {
+    const deps = sourcesOf({
+      entries: [{ runId: 'st-1.r1' }, { runId: 'st-2.r1' }],
+      jobs: {
+        'st-1.r1': job('st-1.r1', {
+          kind: 'scheduled',
+          recipe: { taskId: 'st-1', taskRunId: 'r1' }
+        }),
+        // A job that does not name its task run: nothing a stop could reach.
+        'st-2.r1': job('st-2.r1', { kind: 'scheduled', recipe: { taskId: 'st-2' } })
+      },
+      tasks: {
+        'st-1': { id: 'st-1', ownerId: 'alice', name: 'Morning digest' },
+        'st-2': { id: 'st-2', ownerId: 'alice', name: 'Evening digest' }
+      },
+      states: {
+        'st-1.r1': { state: 'running', stalled: true },
+        'st-2.r1': { state: 'running', stalled: true }
+      }
+    });
+    const rows = (await listMyActivity(ME, deps)).rows;
+    const stalled = rows.find(row => row.runId === 'st-1.r1');
+    assert.equal(stalled.reason.code, 'STALLED');
+    assert.deepEqual(
+      stalled.actions.map(action => [action.id, action.via ?? null]),
+      [
+        ['retry', null],
+        ['stop', { type: 'task_run', taskId: 'st-1', taskRunId: 'r1' }]
+      ]
+    );
+    const unnamed = rows.find(row => row.runId === 'st-2.r1');
+    assert.deepEqual(
+      unnamed.actions.map(action => action.id),
+      ['retry']
+    );
   });
 
   it('a run that needs attention: Needs you, the reason and action of its card, Open to choose', async () => {
@@ -301,6 +343,71 @@ describe('listMyActivity', () => {
     assert.deepEqual(counts, { needsYou: 1, running: 1 });
   });
 
+  // Each source on its own, with no stored chat that could drop the record
+  // instead: only the owner check of that source keeps it out.
+  it('drops a job of somebody else filed under the caller, with no chat to tell', async () => {
+    const deps = sourcesOf({
+      entries: [{ runId: 'r-bob' }],
+      jobs: { 'r-bob': job('r-bob', { ownerId: 'bob' }) }
+    });
+    assert.deepEqual((await listMyActivity(ME, deps)).rows, []);
+    // The same job as the caller's is a row: the owner check alone decided.
+    const mine = sourcesOf({ entries: [{ runId: 'r-bob' }], jobs: { 'r-bob': job('r-bob') } });
+    assert.deepEqual(
+      (await listMyActivity(ME, mine)).rows.map(row => row.runId),
+      ['r-bob']
+    );
+  });
+
+  it('drops a summary of somebody else a source hands out, with no chat to tell', async () => {
+    const bobs = {
+      runId: 'r-bob-summary',
+      kind: 'chat',
+      ownerId: 'bob',
+      identityMode: 'default',
+      status: 'running',
+      refs: {}
+    };
+    const deps = sourcesOf();
+    // The stand-in ignores the owner it is asked for.
+    deps.summaries.listByOwner = async (ownerId, { match }) => ({ items: [bobs].filter(match) });
+    assert.deepEqual((await listMyActivity(ME, deps)).rows, []);
+    const mine = sourcesOf();
+    mine.summaries.listByOwner = async (ownerId, { match }) => ({
+      items: [{ ...bobs, ownerId: 'alice' }].filter(match)
+    });
+    assert.deepEqual(
+      (await listMyActivity(ME, mine)).rows.map(row => row.runId),
+      ['r-bob-summary']
+    );
+  });
+
+  it('drops a pending interaction of somebody else, with no chat to tell', async () => {
+    const bobs = {
+      id: 'i-bob',
+      runId: 'r-bob-question',
+      kind: 'approval',
+      createdAt: at(-1),
+      source: { principalId: 'bob', identityMode: 'default' }
+    };
+    // `listPending` hands out every user's interactions.
+    const deps = sourcesOf({
+      interactions: [bobs],
+      states: { 'r-bob-question': { state: 'waiting' } }
+    });
+    const { rows, counts } = await listMyActivity(ME, deps);
+    assert.deepEqual(rows, []);
+    assert.deepEqual(counts, { needsYou: 0, running: 0 });
+    const mine = sourcesOf({
+      interactions: [{ ...bobs, source: { principalId: 'alice', identityMode: 'default' } }],
+      states: { 'r-bob-question': { state: 'waiting' } }
+    });
+    assert.deepEqual(
+      (await listMyActivity(ME, mine)).rows.map(row => [row.runId, row.section]),
+      [['r-bob-question', 'needs_you']]
+    );
+  });
+
   it('never makes a row of somebody else’s record, whatever a source hands out', async () => {
     const deps = sourcesOf({
       entries: [{ runId: 'r-bob' }, { runId: 'r-bobchat' }],
@@ -347,6 +454,61 @@ describe('listMyActivity', () => {
     });
     const { rows } = await listMyActivity(ME, deps);
     assert.deepEqual(rows, []);
+  });
+
+  it('an approval whose chat is not stored says so and offers Stop instead of a link', async () => {
+    const deps = sourcesOf({
+      summaries: [
+        {
+          runId: 'r-nochat',
+          kind: 'chat',
+          ownerId: 'alice',
+          identityMode: 'default',
+          status: 'paused',
+          refs: { chatId: 'c-gone', appId: 'chat' },
+          startedAt: at(-5)
+        }
+      ],
+      interactions: [
+        {
+          id: 'i-nochat',
+          runId: 'r-nochat',
+          kind: 'approval',
+          createdAt: at(-4),
+          source: { chatId: 'c-gone', principalId: 'alice', identityMode: 'default' }
+        }
+      ],
+      states: { 'r-nochat': { state: 'waiting' } }
+    });
+    const [row] = (await listMyActivity(ME, deps)).rows;
+    assert.equal(row.section, 'needs_you');
+    assert.equal(row.target, null);
+    assert.equal(row.reason.code, 'APPROVAL');
+    // Never 'Open it …' with nothing to open.
+    assert.equal(row.expectedAction.labelKey, 'activity.expected.noTarget');
+    assert.match(row.expectedAction.text, /no longer available/);
+    assert.deepEqual(
+      row.actions.map(action => [action.id, action.via]),
+      [['stop', { type: 'run', runId: 'r-nochat' }]]
+    );
+  });
+
+  it('leaves out a run that needs a choice when its chat is gone: nothing is left to choose', async () => {
+    const deps = sourcesOf({
+      summaries: [
+        {
+          runId: 'r-na-gone',
+          kind: 'chat',
+          ownerId: 'alice',
+          identityMode: 'default',
+          status: 'error',
+          refs: { chatId: 'c-gone' },
+          attention: { code: 'UNKNOWN_OUTCOME', needs: [] }
+        }
+      ],
+      states: { 'r-na-gone': { state: 'needs_attention' } }
+    });
+    assert.deepEqual((await listMyActivity(ME, deps)).rows, []);
   });
 
   it('leaves out a run that ended and waits for nobody', async () => {
