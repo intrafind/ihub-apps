@@ -32,7 +32,13 @@ The plan stays the source of truth; where this note and the plan disagree, fix t
 - **Errors.** In a `catch`, call `browserErrorOf(error)`. It returns `null` for an abort (show nothing,
   keep the old state) and otherwise `{ code, status, detail, details, errors, retryAfter, timeout }`.
   Branch on `code` (the state table in frontend.md 1.11); show `detail` only where the table says so.
-  `errors[].pointer === '/q'` with `code: 'QUERY_SYNTAX'` marks the query field invalid.
+  `errors[].pointer === '/q'` with `code: 'QUERY_SYNTAX'` marks the query field invalid. The item codes
+  are `VALIDATION_ITEM_CODES` of `contract.js`. Two came with S3a (plan 4.4, amended):
+  `FACET_KIND_MISMATCH` at `/filters/i/values` or `/filters/i/range` (values on a facet that is no terms
+  facet, a range on one that is no date facet) and `INVALID_SORT` at `/sort`. Like `UNKNOWN_FACET` and
+  `FACET_NOT_TREE` they mean the client is out of step with the profile, not that the user typed
+  something wrong. Both mocks answer them for E3 (`errors/validation-facet-kind-mismatch.json`,
+  `errors/validation-invalid-sort.json`).
 - **Unit tests.** Mock the module with the helper:
 
   ```js

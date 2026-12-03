@@ -582,16 +582,22 @@ describe('problem fixtures (plan 4.4)', () => {
       'validation-failed': 'UNKNOWN_FACET',
       'validation-query-syntax': 'QUERY_SYNTAX',
       'validation-unsupported-characters': 'UNSUPPORTED_CHARACTERS',
-      'validation-node-not-tree': 'FACET_NOT_TREE'
+      'validation-node-not-tree': 'FACET_NOT_TREE',
+      'validation-facet-kind-mismatch': 'FACET_KIND_MISMATCH',
+      'validation-invalid-sort': 'INVALID_SORT'
     };
     for (const [name, code] of Object.entries(expected)) {
       const problem = readFixture(`errors/${name}`);
 
       expect(problem.errors.map(error => error.code)).toEqual([code]);
-      expect(problem.errors[0].pointer).toMatch(/^\/(q|filters|node|items)(\/|$)/);
+      expect(problem.errors[0].pointer).toMatch(/^\/(q|filters|node|items|sort)(\/|$)/);
     }
     expect(readFixture('errors/validation-query-syntax').errors[0].pointer).toBe('/q');
     expect(readFixture('errors/validation-node-not-tree').errors[0].pointer).toBe('/node');
+    expect(readFixture('errors/validation-facet-kind-mismatch').errors[0].pointer).toMatch(
+      /^\/filters\/\d+\/(values|range)$/
+    );
+    expect(readFixture('errors/validation-invalid-sort').errors[0].pointer).toBe('/sort');
   });
 });
 

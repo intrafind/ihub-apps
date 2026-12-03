@@ -19,7 +19,11 @@
  * - E3 echoes the profile that ran; marks `selected` the facet values named in
  *   `filters`; answers `facets: null` for `facets: false`, on page 2 and for a
  *   restore; slices to `limit` (capped at 50); sends `inProject` only when the
- *   request names a `projectId`; answers 400 `INVALID_CURSOR` for any cursor but
+ *   request names a `projectId`; answers 400 `VALIDATION_FAILED` for `values` on a
+ *   facet of the profile config that is no terms facet or a `range` on one that is
+ *   no date facet (`validation-facet-kind-mismatch`: `FACET_KIND_MISMATCH`) and for a
+ *   `sort` the profile config does not offer (`validation-invalid-sort`: `/sort`,
+ *   `INVALID_SORT`), the fixture's pointer as it is; answers 400 `INVALID_CURSOR` for any cursor but
  *   page 1's `nextCursor`. Page 2 is the last page: its answer has
  *   `nextCursor: null` (the fixture's cursor for page 3 is not handed out), so a
  *   load-more flow ends there. A restore (`documentIds`) ignores `q`, `filters`,
@@ -47,6 +51,49 @@ const MAX_SEARCH_LIMIT = 50;
 const FACET_VALUES_FACET_ID = 'application.keyword';
 
 const listOf = value => (Array.isArray(value) ? value : []);
+
+/**
+ * The hits of a page cut to an E3 `limit`, as the server caps it: a positive
+ * integer keeps at most that many (never more than 50), anything else keeps all.
+ *
+ * @param {Object[]} items - The hits of the page.
+ * @param {unknown} limit - The request's `limit`.
+ * @returns {Object[]} The kept hits.
+ */
+const itemsWithinLimit = (items, limit) =>
+  Number.isInteger(limit) && limit > 0 ? items.slice(0, Math.min(limit, MAX_SEARCH_LIMIT)) : items;
+
+/**
+ * The facet kind each filter shape needs, as the server's filter compiler checks
+ * it (plan 4.4, `FACET_KIND_MISMATCH`). A `node` is not checked here.
+ */
+const KIND_OF_SHAPE = Object.freeze({ values: 'terms', range: 'date' });
+
+/**
+ * The validation problem the server sends for an E3 body that does not fit the
+ * profile config, or `null`: values or a range on a facet of the wrong kind
+ * (`FACET_KIND_MISMATCH`), then a sort order the profile does not offer
+ * (`INVALID_SORT`). A facet the config does not list is not refused here.
+ *
+ * @param {Object} body - The E3 body (not a restore).
+ * @param {Object} config - The E2 config of the profile that runs.
+ * @returns {string|null} The file name of a problem fixture, or `null`.
+ */
+function searchProblemOf(body, config) {
+  const kinds = new Map(listOf(config.facets).map(facet => [facet.id, facet.kind]));
+  const mismatch = listOf(body.filters).some(filter => {
+    const kind = filter ? kinds.get(filter.facet) : undefined;
+    if (kind === undefined) return false;
+    return Object.entries(KIND_OF_SHAPE).some(
+      ([shape, needed]) => filter[shape] !== undefined && filter[shape] !== null && kind !== needed
+    );
+  });
+  if (mismatch) return 'validation-facet-kind-mismatch';
+  const offered = listOf(config.sortOptions).map(option => option.id);
+  const hasSort = body.sort !== undefined && body.sort !== null;
+  if (hasSort && !offered.includes(body.sort)) return 'validation-invalid-sort';
+  return null;
+}
 
 /**
  * A short stable hash of a string (FNV-1a, 32 bit, hex), for the item ids of
@@ -124,6 +171,13 @@ export function createIFinderBrowserAnswers(loadFixture) {
     return { items, nextCursor: null, total: items.length, truncated: false, facets: null };
   }
 
+  /** Page 1 of a new search (or the empty page), its facets as the body asks. */
+  function firstPage(body) {
+    const page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
+    page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
+    return page;
+  }
+
   return {
     /** E1 `GET …/profiles`. */
     profiles() {
@@ -143,6 +197,11 @@ export function createIFinderBrowserAnswers(loadFixture) {
       const profileId = profileIdOf(body);
       if (!listed(profileId)) return { problem: 'integration-scope-not-allowed' };
 
+      if (!Array.isArray(body.documentIds)) {
+        const problem = searchProblemOf(body, profileConfigOf(profileId));
+        if (problem) return { problem };
+      }
+
       let page;
       if (Array.isArray(body.documentIds)) {
         page = restoredPage(body.documentIds);
@@ -154,14 +213,11 @@ export function createIFinderBrowserAnswers(loadFixture) {
         // answer ends the load-more flow here instead of handing out a cursor that 400s.
         page = { ...loadFixture('search-page2'), nextCursor: null };
       } else {
-        page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
-        page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
+        page = firstPage(body);
       }
 
       const restore = Array.isArray(body.documentIds);
-      if (!restore && Number.isInteger(body.limit) && body.limit > 0) {
-        page.items = page.items.slice(0, Math.min(body.limit, MAX_SEARCH_LIMIT));
-      }
+      if (!restore) page.items = itemsWithinLimit(page.items, body.limit);
       if (!body.projectId) page.items = page.items.map(({ inProject: _, ...hit }) => hit);
       return { json: { ...page, profileId } };
     },
