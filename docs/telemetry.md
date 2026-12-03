@@ -434,7 +434,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   its journal, `taken_over` = continued by another process after its process showed no sign of
   life for `takeoverMs`, `lease_lost` = a process found at its next step that another one continued
   its run, and stopped, `stale_call` = such a process had a model call out since its last check,
-  which may have run beside the new process's call) and `run.kind` (`scheduled`, `chat`).
+  which may have run beside the new process's call, `parked` = still running when the drain time
+  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
@@ -444,6 +445,10 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.run_job.stuck` - gauge: running runs of other processes whose sign of life stood still for
   `takeoverMs` at the last sweep of this process (they are taken over); above 0 for longer than a
   sweep means takeovers fail
+- `ihub.run_job.unattended_paused` - gauge: 1 while an administrator has paused unattended runs
+  (`POST /api/admin/runs/_pause-unattended`, see [Background runs](background-runs.md)), 0
+  otherwise, as this process last read the pause. A 1 that stays after an upgrade means nothing
+  scheduled runs. Who paused and resumed is in the audit log, never on a metric
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.

@@ -201,7 +201,7 @@ Responses run has ended and its content is kept elsewhere — the answer stored 
 [evidence record](chat-evidence.md), or the run's own evidence record — its journal (the
 `run:<runId>` stream and its spill blobs) is deleted after a **grace period of 15 minutes**. The run
 summary in `runs` stays until `retentionDays`, gets `journalDeletedAt`, and keeps answering run
-access, `GET /api/runs/:runId` and the admin run list.
+access and `GET /api/runs/:runId`.
 
 | Run kind                                   | Journal after the run ended                        |
 | ------------------------------------------ | -------------------------------------------------- |
@@ -282,7 +282,7 @@ carries them into the namespaces above once (see [Upgrading](#upgrading-an-insta
 
 **The `runs` namespace is the run index**, and it holds more than the daily
 index did: workflow executions and agent runs are recorded there too, so one
-namespace answers `GET /api/runs`, *My Executions* and the admin execution
+namespace answers *My Executions* and the admin execution
 list. Each document carries the run's principal as its owner, so "this user's
 runs" never scans. The ledger always writes a summary, because the storage
 provider is always up.
@@ -358,13 +358,12 @@ window, not the history.
 
 | Method & path                                             | Who                       | Purpose                                                        |
 | --------------------------------------------------------- | ------------------------- | -------------------------------------------------------------- |
-| `GET /api/runs?from&to&kind&principalId&limit`            | admin                     | List runs from the run index                                   |
 | `GET /api/runs/:runId`                                    | owner or admin            | Run metadata                                                   |
 | `GET /api/runs/:runId/events?cursor=<c>&limit=<n>`       | owner or admin            | Read events (re-sync a live stream); the response is `{ runId, items, nextCursor }`, the cursor standing for the last raw sequence the page read; a page that read nothing has `nextCursor: null`. `404 JOURNAL_NOT_KEPT` for a finished chat or `/v1` run whose journal was deleted |
 | `DELETE /api/runs/:runId`                                 | owner, or admin (audited) | Delete the run, its spill files and its interactions (cascade) |
 | `GET /api/runs/:runId/interactions`                       | owner or admin            | Interactions of a run                                          |
 | `POST /api/runs/:runId/interactions/:interactionId/answer`| owner, or approver group  | Answer a question / approval / review                          |
-| `POST /api/runs/:runId/human-events`                      | owner; `stop` also admin (audited) | Deliver a `steer`, `stop` or `feedback` event into the run |
+| `POST /api/runs/:runId/human-events`                      | owner                     | Deliver a `steer`, `stop` or `feedback` event into the run. An admin stops another user's run with `POST /api/admin/runs/{runId}/_cancel` (audited; [Background Runs](background-runs.md#stopping-a-run-and-pausing-before-an-upgrade)) |
 | `DELETE /api/runs/:runId/human-events/:id`                | owner                     | Remove a queued message before the answer reads it: `204`, `409 STEER_ALREADY_APPLIED` once read or sent as the next turn |
 | `POST /api/runs/:runId/_run-again` `{ callId }`           | owner                     | Run a call whose outcome is unknown again, in a new run of the same chat: `202` with `Location: /api/runs/{newRunId}` and `{ runId, chatId }`; `409 RUN_AGAIN_NOT_AVAILABLE` when no such choice waits ([Background Runs](background-runs.md)) |
 | `POST /api/runs/:runId/_leave-as-is`                      | owner                     | Leave such a call as it is: `204`; `409 RUN_AGAIN_NOT_AVAILABLE` when no choice waits |
@@ -380,7 +379,7 @@ are not covered; see [Routes with their own check](#routes-with-their-own-check)
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
 | read the run, its events and its interactions    | yes   | yes                        | yes                                   |
-| stop the run                                     | yes   | yes, written to the audit log | no                                 |
+| stop the run                                     | yes   | yes, through `POST /api/admin/runs/{runId}/_cancel`, written to the audit log | no |
 | delete the run                                   | yes   | yes, written to the audit log | no                                 |
 | rate an answer (`feedback`)                      | yes   | no                         | no                                    |
 | answer a question or an approval                 | yes   | only for a run that belongs to no person | no                      |
@@ -400,9 +399,11 @@ is `404 NOT_FOUND` for every caller.
   nothing more. A run of an anonymous caller that has no stored chat has no owner; only an admin
   stops or deletes it.
 - **An admin** reads every run, and stops or deletes it; both are written to the audit log
-  (Admin → Audit Log, resource `run`) when the run is not the admin's own. The entry of a stop
+  (Admin → Audit Log, resource `run`) when the run is not the admin's own. An admin stops another
+  user's run only through `POST /api/admin/runs/{runId}/_cancel` (also the runs it started), where
+  every call is audited; `human-events` with `kind: 'stop'` answers them `403`. The entry of a stop
   says whether anything was stopped: a stop sent to a run that had already ended is recorded as
-  "Admin sent a stop to a run that is not their own; nothing was running", and
+  "Admin sent a stop to a run; nothing was running" (and answered `409 RUN_NOT_ACTIVE`), and
   `details.effect` names what was stopped (`null` for nothing). An admin does not answer
   an approval or a question of another user's run, because the approved call would run with that
   user's rights, and does not send a message into it. Two kinds of interaction an admin still
@@ -427,7 +428,7 @@ before it, decides on its own and is **not** covered:
 | `POST /api/workflows/executions/:executionId/_cancel`, `POST .../_restart`, `DELETE /api/workflows/executions/:executionId` | cancel, restart (run again) and delete another user's workflow run | no entry |
 
 The admin pages for workflow runs use these routes. So a statement such as "an
-admin stop is written to the audit log" is true for `POST /api/runs/:runId/human-events` and
+admin stop is written to the audit log" is true for `POST /api/admin/runs/:runId/_cancel` and
 `DELETE /api/runs/:runId`, and not for a cancel from those pages.
 
 A run that is

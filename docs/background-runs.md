@@ -1,5 +1,5 @@
 ---
-description: "What happens to an answer or a scheduled run when the server stops while it works, and what a person does when an action may have run."
+description: "What happens to an answer or a scheduled run when the server stops while it works, what a person does when an action may have run, and how an administrator stops runs and pauses them before an upgrade."
 audience: admin
 type: how-to
 ---
@@ -128,6 +128,67 @@ offered again.
 The run's summary records the choice as `attention.resolution`: `left`, `rerun` (with the new run
 as `rerunRunId`) or `continued` (a message was written instead).
 
+## Stopping a run, and pausing before an upgrade
+
+The owner of a run stops it in the chat or on the scheduled task. An administrator stops anybody's
+run, and pauses unattended runs before an upgrade or during an incident, through the API below.
+Every one of these calls is written to the audit log (**Admin → Audit Log**: resource `run` for a
+stop, `runs` for the pause and the resume) with the administrator, and for a stop the run and the
+user it runs as.
+
+### Stop
+
+A stop of an administrator ends what the run does right now (its model call, a workflow it
+launched) and every run it started. A run that waits to start ends as cancelled at once. A running
+one stops at its next step, on whichever server process runs it. The audit entry says whether
+anything was still running; a stop of a run that has ended answers `409 RUN_NOT_ACTIVE`.
+
+### Pause, drain and resume
+
+**Pause** stops new unattended work from starting:
+
+- a scheduled run, also one started with **Run now**, stays queued and keeps its place;
+- a scheduled run that was put back at a restart is not continued yet;
+- a legacy workflow's schedule trigger is held: it fires once when unattended runs are resumed (a
+  trigger that came due several times fires once; after a restart in between it waits for its next
+  time); a legacy workflow's webhook answers `503 UNATTENDED_RUNS_PAUSED`, and the sender sends it
+  again later.
+
+Answers in chats are not affected, and neither is a workflow a person starts.
+
+**Drain.** Runs that were running when the pause began may finish for `drainMinutes`. When that
+time is over, each server process puts back what it still runs: a scheduled run that can be
+continued goes back to the queue and continues where it was after the resume, as after a restart
+(within `resumeMaxAgeMinutes` of its last sign of life; a longer pause ends it with
+`RESUME_EXPIRED`). Any other run ends as interrupted. With `drainMinutes: 0` this happens at once.
+
+**Resume** ends the pause: the queued runs start and the held triggers fire.
+
+The pause is stored and survives a restart, so an upgrade does not lift it by accident. While it
+is on, the server says so in its log at every start, the list of runs reports it
+(`unattendedPause`), and the metric `ihub.run_job.unattended_paused` is 1.
+
+### Upgrading
+
+1. Pause unattended runs with a drain time long enough for the runs you see running:
+   `POST /api/admin/runs/_pause-unattended` with `{ "drainMinutes": 15 }`.
+2. Watch the list (`GET /api/admin/runs?state=running`) until no scheduled run runs, or until the
+   drain time ended.
+3. Upgrade and restart the server. It starts paused.
+4. Resume: `POST /api/admin/runs/_resume`.
+
+### API
+
+| Route | What |
+| ----- | ---- |
+| `GET /api/admin/runs` | Every run of the run service: state, the server process that runs it, when it picked it up, until when it is reserved for that process, how often it was started, whom it runs as, the model and its last sign of life; no message text. `{ items, nextCursor, unattendedPause }`; filters `kind`, `user`, `state`, `needsAttention`, `from`, `to`; `limit` (at most 200) and `cursor` |
+| `POST /api/admin/runs/{runId}/_cancel` | Stop a run and the runs it started; `409 RUN_NOT_ACTIVE` when all of them have ended |
+| `POST /api/admin/runs/_pause-unattended` `{ drainMinutes }` | Pause unattended runs; `drainMinutes` from 0 to 1440. Sent again while paused, it keeps the start of the pause and sets a new drain time from now |
+| `POST /api/admin/runs/_resume` | Resume unattended runs |
+
+All four answer `403` to anyone but an administrator. Legacy workflow runs are not in the list;
+they are on the **Workflows → Executions** page.
+
 ## Troubleshooting
 
 | You see | Why | What to do |
@@ -137,4 +198,6 @@ as `rerunRunId`) or `continued` (a message was written instead).
 | "Run again" answers that nothing can be run again | The choice was made already (in another tab), a message was written instead, or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
 | The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
 | An answer ends with "Another server process continued the answer because this one stopped responding" | That process showed no sign of life for `takeoverMs`; another one continued the run | Nothing: the answer of the process that continued is the one the chat keeps. If it happens without a reason, look for long pauses of the server process (memory, CPU limits) |
-| A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |
+| A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down, or unattended runs were paused, longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |
+| Scheduled runs stay queued and nothing starts | Unattended runs are paused (the server log says so at its start) | `POST /api/admin/runs/_resume` |
+| A workflow webhook answers `503 UNATTENDED_RUNS_PAUSED` | Unattended runs are paused | Resume them; the sender sends the webhook again |

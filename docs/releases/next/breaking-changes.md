@@ -7,9 +7,11 @@ now the owner's alone. Until now every admin could do all of this in another use
 anyone who held the id of an anonymous visitor's run could do it there. An approved call runs
 with the owner's rights, so nobody else gives the approval.
 
-- **Admins** still read every run and can stop or delete it; a stop or a delete of somebody
-  else's run through `/api/runs` is now written to the audit log (Admin → Audit Log, resource
-  `run`), and the entry of a stop says whether anything was still running. An admin can no
+- **Admins** still read every run and can stop or delete it. A delete of somebody else's run
+  through `/api/runs` is now written to the audit log (Admin → Audit Log, resource `run`); a stop
+  of somebody else's run goes through `POST /api/admin/runs/{runId}/_cancel` (see "The Admin Run
+  List Moves to /api/admin/runs"), is written to the audit log too, and its entry says whether
+  anything was still running. An admin can no
   longer answer an approval or a question of another user's run, rate its answers or send a
   message into it. Unchanged: approvals that name an approver group (the group's members and
   admins answer them), and the approvals and questions of workflow runs a trigger started, which
@@ -34,6 +36,32 @@ with the owner's rights, so nobody else gives the approval.
 through the API (a workflow a user started, a scheduled task of a user), have the owner answer
 them. A script that stops an anonymous visitor's run with the run id alone needs an admin
 sign-in now.
+
+## The Admin Run List Moves to /api/admin/runs
+
+The list of every run and the admin's stop of another user's run have their own API now, under
+`/api/admin/runs`. Every admin stop is written to the audit log.
+
+- **List:** `GET /api/runs` no longer answers: it returns `404` (a later release gives the path to
+  every signed-in user for their own runs). The admin list is `GET /api/admin/runs`. It lists the
+  runs of the run service (scheduled runs, and chat answers when they continue after a restart)
+  with their state, the server process that runs them, how often they were started, whom they run
+  as and the model; no message text. The response is `{ items, nextCursor, unattendedPause }`
+  with `limit` and `cursor` (it was `{ items, persisted }`). Filters: `kind`, `user` (the id of the
+  user a run runs as; it was `principalId`), `state`, `needsAttention`, `from`, `to`.
+- **Stop:** an admin stops another user's run with `POST /api/admin/runs/{runId}/_cancel`. It also
+  stops the runs it started, and every call is written to the audit log with the admin, the run and
+  whom it runs as. `POST /api/runs/{runId}/human-events` with `kind: "stop"` is the owner's only
+  and answers `403 FORBIDDEN` to an admin who is not the owner.
+- **Pause before an upgrade:** `POST /api/admin/runs/_pause-unattended` with `{ "drainMinutes": n }`
+  stops new unattended runs from starting (scheduled runs, also **Run now**, and the schedule and
+  webhook triggers of workflows; a webhook answers `503 UNATTENDED_RUNS_PAUSED` meanwhile) and lets
+  running ones finish for `n` minutes. Chat is not affected. The pause stays on after a restart
+  until `POST /api/admin/runs/_resume`. See [Background runs](../../background-runs.md).
+
+**Before upgrading:** Change scripts that read `GET /api/runs` to `GET /api/admin/runs` and
+follow `nextCursor`. Change scripts that stop other users' runs through `human-events` to
+`POST /api/admin/runs/{runId}/_cancel`.
 
 ## The Agent Factory Is Removed
 
