@@ -3637,6 +3637,7 @@
       "feedback": "Feedback",
       "localization": "Lokalisierung",
       "scheduledTasks": "Geplante Aufgaben",
+      "runs": "Läufe",
       "projects": "Projekte",
       "overview": "Übersicht",
       "integrations": "Integrationen",
@@ -7714,6 +7715,128 @@
       "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
       "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden, legen Sie unter Nutzungsberichte → Limits & Kontingente → Grenzen für Läufe fest.",
       "concurrencyMovedLink": "Grenzen für Läufe öffnen"
+    },
+    "runs": {
+      "stop": {
+        "confirmTitle": "Diesen Lauf von {{user}} stoppen?",
+        "confirmMessage": "{{kind}}, gestartet {{started}}. Er stoppt bei seinem nächsten Schritt, zusammen mit den Läufen, die er gestartet hat. Was er bisher getan hat, wird nicht rückgängig gemacht.",
+        "confirmAudit": "Der Stopp wird im Audit-Log mit Ihrem Namen, dem Lauf und dem Benutzer, als der er läuft, festgehalten.",
+        "confirm": "Lauf stoppen",
+        "doneWithChildren": "Der Lauf und {{count}} Läufe, die er gestartet hat, wurden gestoppt.",
+        "done": "Der Lauf wurde gestoppt.",
+        "action": "Lauf stoppen…"
+      },
+      "pause": {
+        "done": "Unbeaufsichtigte Läufe sind angehalten.",
+        "confirmTitle": "Unbeaufsichtigte Läufe anhalten?",
+        "confirmMessage": "Bis Sie sie fortsetzen, startet keine geplante Aufgabe, auch keine mit „Jetzt ausführen“ gestartete, und die Zeitpläne alter Workflows werden zurückgehalten. Antworten in Chats sind nicht betroffen. Das Anhalten bleibt nach einem Neustart bestehen.",
+        "confirmDrain": "Läufe, die gerade laufen, dürfen noch {{minutes}} Minuten zu Ende laufen. Danach kommt jeder, der fortgesetzt werden kann, zurück in die Warteschlange und läuft nach dem Fortsetzen weiter; jeder andere endet als unterbrochen.",
+        "confirmNoDrain": "Läufe, die gerade laufen, werden sofort zurückgestellt: Jeder, der fortgesetzt werden kann, kommt zurück in die Warteschlange und läuft nach dem Fortsetzen weiter; jeder andere endet als unterbrochen.",
+        "confirmAudit": "Das Anhalten wird im Audit-Log mit Ihrem Namen festgehalten.",
+        "confirm": "Unbeaufsichtigte Läufe anhalten",
+        "unknown": "Ob unbeaufsichtigte Läufe angehalten sind, ist nicht bekannt.",
+        "running": "Normaler Betrieb: Geplante Aufgaben starten, wenn sie fällig sind.",
+        "draining": "Angehalten seit {{since}}. Läufe, die liefen, dürfen noch {{minutes}} Minuten zu Ende laufen.",
+        "paused": "Angehalten seit {{since}}. Kein unbeaufsichtigter Lauf startet, bis Sie sie fortsetzen.",
+        "title": "Unbeaufsichtigte Läufe",
+        "drainLabel": "Auslaufzeit (Minuten)",
+        "action": "Unbeaufsichtigte Läufe anhalten…",
+        "drainInvalid": "Geben Sie eine ganze Zahl von Minuten zwischen 0 und {{max}} ein.",
+        "drainHelp": "Wie lange Läufe, die gerade laufen, nach dem Anhalten noch zu Ende laufen dürfen. Vor einem Upgrade: anhalten, die Auslaufzeit abwarten, aktualisieren, dann fortsetzen."
+      },
+      "resume": {
+        "done": "Unbeaufsichtigte Läufe laufen wieder.",
+        "confirmTitle": "Unbeaufsichtigte Läufe fortsetzen?",
+        "confirmMessage": "Die wartenden Läufe geplanter Aufgaben starten, die zurückgestellten Läufe laufen dort weiter, wo sie waren, und jeder zurückgehaltene Zeitplan eines alten Workflows läuft einmal.",
+        "confirmAudit": "Das Fortsetzen wird im Audit-Log mit Ihrem Namen festgehalten.",
+        "confirm": "Unbeaufsichtigte Läufe fortsetzen",
+        "action": "Unbeaufsichtigte Läufe fortsetzen…"
+      },
+      "filters": {
+        "allKinds": "Alle Arten",
+        "allStates": "Alle Zustände",
+        "label": "Läufe filtern",
+        "kind": "Art",
+        "state": "Zustand",
+        "userPlaceholder": "Benutzer-ID",
+        "user": "Nur Läufe des Benutzers mit dieser ID",
+        "needsAttention": "Nur Läufe, die eine Aktion erfordern",
+        "clear": "Filter zurücksetzen"
+      },
+      "columns": {
+        "user": "Benutzer",
+        "target": "Chat oder Aufgabe",
+        "kind": "Art",
+        "state": "Zustand",
+        "started": "Gestartet",
+        "elapsed": "Dauer",
+        "lastActivity": "Letzte Aktivität"
+      },
+      "target": {
+        "chatInApp": "Chat in {{app}}",
+        "chat": "Chat"
+      },
+      "details": {
+        "open": "Details anzeigen",
+        "title": "Details des Laufs",
+        "integrity": "Der gespeicherte Datensatz dieses Laufs hat seine Prüfung nicht bestanden ({{record}}).",
+        "cancelRequested": "Ein Stopp wurde angefordert. Sein Serverprozess beendet den Lauf bei seinem nächsten Schritt.",
+        "overview": "Überblick",
+        "endReason": "Warum er endete",
+        "runsAs": "Läuft als",
+        "model": "Modell",
+        "app": "App",
+        "chat": "Chat",
+        "task": "Geplante Aufgabe",
+        "parentRun": "Gestartet vom Lauf",
+        "processTitle": "Serverprozess",
+        "processHint": "Jeder Lauf wird jeweils von einem Serverprozess ausgeführt. Zeigt dieser Prozess zu lange kein Lebenszeichen, übernimmt ein anderer den Lauf, und die Zahl der Starts steigt.",
+        "pickedUpBy": "Übernommen von",
+        "processName": "Serverprozess {{number}}, Prozess-ID {{pid}}",
+        "processStart": "Serverstart {{start}}",
+        "notPickedUp": "Noch nicht übernommen: Er wartet auf seinen Start.",
+        "pickedUpAt": "Übernommen um",
+        "pickedUpAtAge": "{{time}} (vor {{age}})",
+        "reservedUntil": "Reserviert bis",
+        "reservedUntilHint": "Zeigt sein Serverprozess bis dahin kein Lebenszeichen, übernimmt ein anderer den Lauf.",
+        "notReserved": "Nicht reserviert: Der Lauf läuft nicht.",
+        "timesStarted": "Anzahl Starts"
+      },
+      "title": "Läufe",
+      "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
+      "legacyIntro": "Workflow-Läufe der alten Engine sind hier nicht aufgeführt.",
+      "legacyLink": "Workflow-Ausführungen (alte Engine)",
+      "refresh": "Aktualisieren",
+      "loadError": "Die Läufe konnten nicht geladen werden",
+      "paging": {
+        "shown": "{{count}} Läufe auf dieser Seite",
+        "rowsPerPage": "Zeilen pro Seite",
+        "previous": "Vorherige Seite",
+        "next": "Nächste Seite",
+        "page": "Seite {{page}}"
+      },
+      "emptyFiltered": "Kein Lauf auf dieser Seite entspricht den Filtern.",
+      "empty": "Zurzeit gibt es keine Läufe.",
+      "emptyMore": "Es folgen weitere Läufe: Der Server sieht pro Seite nur eine begrenzte Zahl von Läufen durch. Verwenden Sie „Nächste Seite“.",
+      "kinds": {
+        "chat": "Chat-Antwort",
+        "scheduled": "Geplante Aufgabe"
+      },
+      "endReasons": {
+        "DONE": "Er wurde abgeschlossen",
+        "CANCELLED": "Er wurde gestoppt",
+        "PAUSED": "Er wartet auf eine Antwort",
+        "INTERRUPTED": "Der Server wurde während des Laufs beendet, und der Lauf konnte nicht fortgesetzt werden",
+        "PICKUP_LIMIT": "Der Server wurde während des Laufs öfter beendet, als er zulässt",
+        "UNKNOWN_OUTCOME": "Der Server wurde während einer Aktion beendet, deren Ergebnis nicht bekannt ist; der Eigentümer entscheidet, wie es weitergeht",
+        "RUN_FAILED": "Er endete mit einem Fehler",
+        "BUDGET_EXHAUSTED": "Er hat sein Limit aufgebraucht",
+        "PRINCIPAL_DELETED": "Der Benutzer, als der er lief, wurde gelöscht",
+        "TASK_DELETED": "Seine geplante Aufgabe wurde gelöscht"
+      },
+      "principal": {
+        "anonymous": "Anonymer Besucher ({{id}})"
+      }
     },
     "runLimits": {
       "title": "Grenzen für Läufe",

@@ -1,0 +1,561 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import AdminRunsPage, {
+  runListQuery
+} from '../../../client/src/features/admin/pages/AdminRunsPage';
+import AdminScheduledTasksPage, {
+  runsLinkOf
+} from '../../../client/src/features/admin/pages/AdminScheduledTasksPage';
+import {
+  drainMinutesFrom,
+  drainMinutesLeft
+} from '../../../client/src/features/admin/components/runs/UnattendedPauseCard';
+import {
+  elapsedMs,
+  formatElapsed,
+  isStoppable,
+  processParts,
+  runBadgeState
+} from '../../../client/src/features/admin/components/runs/adminRunFormat';
+import { makeAdminApiCall } from '../../../client/src/api/adminApi';
+import en from '../../../shared/i18n/en.json';
+import de from '../../../shared/i18n/de.json';
+
+/**
+ * Admin → Runs (#3782): the page lists every run of `GET /api/admin/runs` with its state, user,
+ * kind and times; the details drawer shows the fields about the server process in plain words;
+ * stop and pause ask first and work by keyboard; the pause shows as a card from what the server
+ * stores, so it is there after a reload. The page reads nothing but the admin runs API.
+ */
+
+// `t` reads the real English strings, so a key the page uses but en.json lacks shows as the key.
+jest.mock('react-i18next', () => {
+  const english = require('../../../shared/i18n/en.json');
+  const lookup = key => key.split('.').reduce((node, part) => node?.[part], english);
+  const t = (key, fallback, values) => {
+    const options = typeof fallback === 'object' && fallback !== null ? fallback : values;
+    const found = lookup(key);
+    const text = typeof found === 'string' ? found : key;
+    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''));
+  };
+  const translation = { t, i18n: { language: 'en' } };
+  return { useTranslation: () => translation };
+});
+
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => <span data-testid="icon" />
+}));
+
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: jest.fn(),
+  getAdminApiErrorMessage: err => err?.response?.data?.detail || err?.message || 'error'
+}));
+
+// Times are set relative to the start of the run, so nothing needs a fake clock.
+const NOW = Date.now();
+const at = minutes => new Date(NOW + minutes * 60_000).toISOString();
+
+const runningChat = {
+  runId: 'chat-1111',
+  kind: 'chat',
+  origin: 'person',
+  pool: 'interactive',
+  state: 'running',
+  endReason: null,
+  needsAttention: false,
+  stalled: false,
+  cancelRequested: false,
+  attempts: 2,
+  worker: '637e0e4512ef:0:17388',
+  claimedAt: at(-2),
+  claimAgeSeconds: 120,
+  reservedUntil: at(3),
+  lastActivityAt: at(-0.5),
+  createdAt: at(-5),
+  principal: { type: 'user', id: 'user_e2e_user' },
+  model: 'e2e-stub',
+  appId: 'chat',
+  chatId: 'e2e-chat-1',
+  taskId: null,
+  parentRunId: null
+};
+
+const queuedTask = {
+  ...runningChat,
+  runId: 'st-1.r1',
+  kind: 'scheduled',
+  origin: 'schedule',
+  pool: 'unattended',
+  state: 'queued',
+  attempts: 0,
+  worker: null,
+  claimedAt: null,
+  claimAgeSeconds: null,
+  reservedUntil: null,
+  lastActivityAt: at(-10),
+  createdAt: at(-10),
+  principal: { type: 'user', id: 'user_other' },
+  model: null,
+  appId: null,
+  chatId: null,
+  taskId: 'st-1'
+};
+
+const doneTask = {
+  ...queuedTask,
+  runId: 'st-1.r0',
+  state: 'done',
+  endReason: 'DONE',
+  attempts: 1,
+  lastActivityAt: at(-20),
+  createdAt: at(-30)
+};
+
+const NOT_PAUSED = {
+  paused: false,
+  since: null,
+  drainMinutes: null,
+  drainEndsAt: null,
+  draining: false,
+  resumedAt: null
+};
+
+/** What the fake server holds; each test sets it up. */
+let server;
+
+function mockServer() {
+  makeAdminApiCall.mockImplementation(async (url, options = {}) => {
+    const method = options.method || 'GET';
+    if (url.startsWith('/admin/runs?') && method === 'GET') {
+      server.listCalls.push(new URLSearchParams(url.slice('/admin/runs?'.length)));
+      return { data: { items: server.items, nextCursor: null, unattendedPause: server.pause } };
+    }
+    const cancel = /^\/admin\/runs\/([^/]+)\/_cancel$/.exec(url);
+    if (cancel && method === 'POST') {
+      const runId = decodeURIComponent(cancel[1]);
+      server.cancelled.push(runId);
+      server.items = server.items.map(item =>
+        item.runId === runId ? { ...item, state: 'cancelled', endReason: 'CANCELLED' } : item
+      );
+      return { data: { runId, effect: 'chat_aborted', jobState: 'running', children: [] } };
+    }
+    if (url === '/admin/runs/_pause-unattended' && method === 'POST') {
+      server.pauseBodies.push(options.body);
+      server.pause = {
+        paused: true,
+        since: new Date(NOW).toISOString(),
+        drainMinutes: options.body.drainMinutes,
+        drainEndsAt: new Date(NOW + options.body.drainMinutes * 60_000).toISOString(),
+        draining: options.body.drainMinutes > 0,
+        resumedAt: null
+      };
+      return { data: server.pause };
+    }
+    if (url === '/admin/runs/_resume' && method === 'POST') {
+      server.resumed += 1;
+      server.pause = { ...NOT_PAUSED, resumedAt: new Date(NOW).toISOString() };
+      return { data: server.pause };
+    }
+    throw new Error(`unexpected admin call ${method} ${url}`);
+  });
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+}
+
+async function renderPage(entry = '/admin/runs') {
+  const view = render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route
+          path="/admin/runs"
+          element={
+            <>
+              <AdminRunsPage />
+              <LocationProbe />
+            </>
+          }
+        />
+      </Routes>
+    </MemoryRouter>
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Runs' });
+  // The list has loaded: its pause is known and its rows are drawn.
+  await waitFor(() =>
+    expect(screen.getByTestId('unattended-pause-card')).not.toHaveAttribute(
+      'data-paused',
+      'unknown'
+    )
+  );
+  await waitFor(() => expect(screen.getAllByRole('row').length).toBe(server.items.length + 1));
+  return view;
+}
+
+/** The table row of a run, found by a text in it. */
+function rowOf(text) {
+  return screen
+    .getAllByRole('row')
+    .find(row => within(row).queryAllByText(text, { exact: false }).length > 0);
+}
+
+beforeEach(() => {
+  server = {
+    items: [runningChat, queuedTask, doneTask],
+    pause: NOT_PAUSED,
+    listCalls: [],
+    cancelled: [],
+    pauseBodies: [],
+    resumed: 0
+  };
+  makeAdminApiCall.mockReset();
+  mockServer();
+});
+
+const user = () => userEvent.setup();
+
+describe('Admin → Runs: the list', () => {
+  test('lists every run with user, chat or task, kind, state, started, elapsed and last activity', async () => {
+    await renderPage();
+    const headers = screen.getAllByRole('columnheader').map(th => th.textContent.trim());
+    expect(headers).toEqual([
+      'User',
+      'Chat or task',
+      'Kind',
+      'State',
+      'Started',
+      'Elapsed',
+      'Last activity',
+      'Actions'
+    ]);
+
+    const chat = rowOf('user_e2e_user');
+    expect(within(chat).getByText('Chat in chat')).toBeInTheDocument();
+    expect(within(chat).getByText('e2e-chat-1')).toBeInTheDocument();
+    expect(within(chat).getByText('Chat answer')).toBeInTheDocument();
+    expect(within(chat).getByTestId('run-state-badge')).toHaveTextContent('Running');
+    // Five minutes since it was created, still running.
+    expect(within(chat).getByText('5 min')).toBeInTheDocument();
+
+    expect(screen.getAllByText('Scheduled task').length).toBeGreaterThanOrEqual(2);
+    // Newest first: the page sorts what the server sends in the order of run ids.
+    const users = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map(row => within(row).getAllByRole('cell')[0].textContent);
+    expect(users).toEqual(['user_e2e_user', 'user_other', 'user_other']);
+  });
+
+  test('a run can be stopped only while it waits, runs or waits for an answer', async () => {
+    await renderPage();
+    expect(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' })).toBeVisible();
+    const stopButtons = screen.getAllByRole('button', { name: 'Stop run…' });
+    // The running chat answer and the queued task, not the done one.
+    expect(stopButtons).toHaveLength(2);
+  });
+
+  test('the filters live in the query string and go to the API by the same names', async () => {
+    const u = user();
+    await renderPage('/admin/runs?kind=scheduled&state=queued');
+    expect(server.listCalls.at(-1).get('kind')).toBe('scheduled');
+    expect(server.listCalls.at(-1).get('state')).toBe('queued');
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveValue('scheduled');
+
+    await u.click(screen.getByRole('checkbox', { name: 'Only runs that need attention' }));
+    await act(async () => {
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    });
+    expect(screen.getByTestId('location')).toHaveTextContent('needsAttention=true');
+    expect(server.listCalls.at(-1).get('needsAttention')).toBe('true');
+
+    await u.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/runs$/);
+  });
+
+  test('links to the legacy workflow executions', async () => {
+    await renderPage();
+    expect(screen.getByRole('link', { name: 'Workflow executions (legacy)' })).toHaveAttribute(
+      'href',
+      '/admin/workflows/executions'
+    );
+  });
+});
+
+describe('Admin → Runs: the details drawer', () => {
+  test('names the server process, the reservation, the starts, whom it runs as and the model', async () => {
+    const u = user();
+    await renderPage();
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    expect(within(drawer).getByTestId('run-detail-picked-up-by')).toHaveTextContent(
+      'Server process 0, process ID 17388'
+    );
+    expect(within(drawer).getByTestId('run-detail-reserved-until')).toHaveTextContent(
+      'If its server process shows no sign of life until then, another one takes the run over.'
+    );
+    expect(within(drawer).getByTestId('run-detail-times-started')).toHaveTextContent('2');
+    expect(within(drawer).getByTestId('run-detail-runs-as')).toHaveTextContent('user_e2e_user');
+    expect(within(drawer).getByTestId('run-detail-model')).toHaveTextContent('e2e-stub');
+    // No developer word in what the drawer says.
+    expect(drawer.textContent).not.toMatch(/\b(jobs?|lease|workers?)\b/i);
+  });
+
+  test('a run that has not started says so instead of naming a process', async () => {
+    const u = user();
+    await renderPage();
+    const queuedRow = screen
+      .getAllByRole('row')
+      .find(row => within(row).queryByText('Queued', { exact: true }));
+    await u.click(within(queuedRow).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    expect(within(drawer).getByTestId('run-detail-picked-up-by')).toHaveTextContent(
+      'Not picked up yet: it waits to start.'
+    );
+    expect(within(drawer).getByTestId('run-detail-times-started')).toHaveTextContent('0');
+  });
+});
+
+describe('Admin → Runs: stop', () => {
+  test('asks first, names the user, and a cancel stops nothing', async () => {
+    const u = user();
+    await renderPage();
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Stop this run of user_e2e_user?'
+    });
+    expect(dialog).toHaveTextContent('The stop is recorded in the audit log');
+    expect(dialog).not.toHaveTextContent(/message/i);
+    await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(server.cancelled).toEqual([]);
+  });
+
+  test('works by keyboard: Enter on Stop opens the dialog on Cancel, Enter on Stop run stops', async () => {
+    const u = user();
+    await renderPage();
+    const stop = within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' });
+    stop.focus();
+    await u.keyboard('{Enter}');
+    const dialog = await screen.findByRole('alertdialog');
+    // Focus starts on Cancel, the safe choice.
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    const confirm = within(dialog).getByRole('button', { name: 'Stop run' });
+    // Tab order inside the dialog is the focus trap's, checked in a real browser
+    // (tests/e2e-agents/admin-runs.spec.js); here the confirm button is activated by key.
+    confirm.focus();
+    await u.keyboard('{Enter}');
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    expect(server.cancelled).toEqual(['chat-1111']);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('The run was stopped.')).toBeInTheDocument();
+    // The list was read again: the run is stopped and has no Stop any more.
+    expect(within(rowOf('user_e2e_user')).getByTestId('run-state-badge')).toHaveTextContent(
+      'Stopped'
+    );
+    expect(
+      within(rowOf('user_e2e_user')).queryByRole('button', { name: 'Stop run…' })
+    ).not.toBeInTheDocument();
+    // Focus does not fall to the page body.
+    expect(screen.getByRole('heading', { level: 1, name: 'Runs' })).toHaveFocus();
+  });
+
+  test('a run that ended meanwhile keeps the dialog open with the server’s answer', async () => {
+    const u = user();
+    await renderPage();
+    makeAdminApiCall.mockImplementationOnce(async () => {
+      const error = new Error('Request failed with status code 409');
+      error.response = {
+        status: 409,
+        data: { detail: 'The run and the runs it started have ended', code: 'RUN_NOT_ACTIVE' }
+      };
+      throw error;
+    });
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await u.click(within(dialog).getByRole('button', { name: 'Stop run' }));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+  });
+});
+
+describe('Admin → Runs: pause of unattended runs', () => {
+  test('pause asks first, sends the drain time, and the card shows the pause', async () => {
+    const u = user();
+    await renderPage();
+    const card = screen.getByTestId('unattended-pause-card');
+    expect(card).toHaveTextContent('Running normally');
+    const drain = within(card).getByRole('spinbutton', { name: 'Drain time (minutes)' });
+    await u.clear(drain);
+    await u.type(drain, '5');
+    await u.click(within(card).getByRole('button', { name: 'Pause unattended runs…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Pause unattended runs?' });
+    expect(dialog).toHaveTextContent('may finish for 5 minutes');
+    await u.click(within(dialog).getByRole('button', { name: 'Pause unattended runs' }));
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    expect(server.pauseBodies).toEqual([{ drainMinutes: 5 }]);
+    expect(card).toHaveAttribute('data-paused', 'true');
+    expect(card).toHaveTextContent('may finish for 5 more minutes');
+    // A queued unattended run waits for the resume, and says so.
+    const queuedRow = screen
+      .getAllByRole('row')
+      .find(row => within(row).queryByText('st-1') && within(row).queryByText('Paused'));
+    expect(queuedRow).toBeTruthy();
+  });
+
+  test('a stored pause shows as a card on a fresh load, and resume asks first', async () => {
+    server.pause = {
+      paused: true,
+      since: at(-60),
+      drainMinutes: 0,
+      drainEndsAt: at(-60),
+      draining: false,
+      resumedAt: null
+    };
+    const u = user();
+    await renderPage();
+    const card = screen.getByTestId('unattended-pause-card');
+    expect(card).toHaveAttribute('data-paused', 'true');
+    expect(within(card).getByRole('status')).toHaveTextContent(
+      'No unattended run starts until you resume them.'
+    );
+    expect(within(card).queryByRole('spinbutton')).not.toBeInTheDocument();
+
+    const resume = within(card).getByRole('button', { name: 'Resume unattended runs…' });
+    resume.focus();
+    await u.keyboard('{Enter}');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Resume unattended runs?' });
+    await u.click(within(dialog).getByRole('button', { name: 'Resume unattended runs' }));
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    expect(server.resumed).toBe(1);
+    expect(card).toHaveAttribute('data-paused', 'false');
+  });
+
+  test('a drain time outside 0 to 1440 whole minutes cannot be sent', async () => {
+    const u = user();
+    await renderPage();
+    const card = screen.getByTestId('unattended-pause-card');
+    const drain = within(card).getByRole('spinbutton', { name: 'Drain time (minutes)' });
+    await u.clear(drain);
+    await u.type(drain, '2000');
+    expect(within(card).getByRole('button', { name: 'Pause unattended runs…' })).toBeDisabled();
+    expect(drain).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('Admin → Scheduled Tasks links to the runs', () => {
+  test('the Runs link of a task opens Admin → Runs filtered to its owner', async () => {
+    expect(runsLinkOf({ ownerId: 'user_1' })).toBe('/admin/runs?kind=scheduled&user=user_1');
+    expect(runsLinkOf({})).toBe('/admin/runs?kind=scheduled');
+
+    makeAdminApiCall.mockReset();
+    makeAdminApiCall.mockImplementation(async url => {
+      if (url === '/admin/scheduled-tasks') {
+        return {
+          data: {
+            status: { active: true },
+            settings: { enabled: true },
+            items: [
+              {
+                id: 'st-1',
+                name: 'Morning digest',
+                appId: 'chat',
+                ownerId: 'user_1',
+                owner: { name: 'Owner 1' },
+                status: 'active',
+                scheduleDescription: 'Every day',
+                consecutiveFailures: 0
+              }
+            ]
+          }
+        };
+      }
+      throw new Error(`unexpected admin call ${url}`);
+    });
+    render(
+      <MemoryRouter>
+        <AdminScheduledTasksPage />
+      </MemoryRouter>
+    );
+    const link = await screen.findByRole('link', { name: 'Runs of "Morning digest"' });
+    expect(link).toHaveAttribute('href', '/admin/runs?kind=scheduled&user=user_1');
+  });
+});
+
+describe('Admin → Runs: words and helpers', () => {
+  const texts = (node, out = []) => {
+    for (const value of Object.values(node)) {
+      if (typeof value === 'string') out.push(value);
+      else if (value && typeof value === 'object') texts(value, out);
+    }
+    return out;
+  };
+
+  test.each([
+    ['en', en],
+    ['de', de]
+  ])('no text of the page in %s says job, lease or worker', (_, locale) => {
+    const all = [...texts(locale.admin.runs), locale.admin.nav.runs];
+    expect(all.length).toBeGreaterThan(80);
+    expect(all.filter(text => /\b(jobs?|lease[sd]?|workers?|worker[ns]?)\b/i.test(text))).toEqual(
+      []
+    );
+  });
+
+  test('the English and German page have the same keys', () => {
+    const keys = (node, prefix = '') =>
+      Object.entries(node).flatMap(([key, value]) =>
+        value && typeof value === 'object' ? keys(value, `${prefix}${key}.`) : [`${prefix}${key}`]
+      );
+    expect(keys(de.admin.runs).sort()).toEqual(keys(en.admin.runs).sort());
+  });
+
+  test('runListQuery sends only filters the API accepts', () => {
+    const query = params => runListQuery(name => params[name] ?? '').toString();
+    expect(query({ kind: 'chat', state: 'running', user: 'u1', needsAttention: 'true' })).toBe(
+      'kind=chat&state=running&user=u1&needsAttention=true'
+    );
+    expect(query({ state: 'bogus', user: 'two words', needsAttention: 'yes' })).toBe('');
+  });
+
+  test('the badge state comes from the server fields', () => {
+    expect(runBadgeState({ state: 'cancelled' })).toBe('stopped');
+    expect(runBadgeState({ state: 'running', stalled: true })).toBe('stalled');
+    expect(runBadgeState({ state: 'failed', endReason: 'INTERRUPTED' })).toBe('interrupted');
+    expect(runBadgeState({ state: 'queued', pool: 'unattended' }, { paused: true })).toBe('paused');
+    expect(runBadgeState({ state: 'queued', pool: 'interactive' }, { paused: true })).toBe(
+      'queued'
+    );
+    expect(runBadgeState({ state: 'needs_attention' })).toBe('needs_attention');
+  });
+
+  test('stop, elapsed time, process id and drain time', () => {
+    expect(isStoppable({ state: 'waiting' })).toBe(true);
+    expect(isStoppable({ state: 'running', cancelRequested: true })).toBe(false);
+    expect(isStoppable({ state: 'needs_attention' })).toBe(false);
+    expect(formatElapsed(45_000)).toBe('45 s');
+    expect(formatElapsed(125 * 60_000)).toBe('2 h 5 min');
+    expect(formatElapsed(26 * 3_600_000)).toBe('1 d 2 h');
+    expect(elapsedMs(doneTask, NOW)).toBe(10 * 60_000);
+    expect(processParts('abc:1:42')).toEqual({ start: 'abc', number: '1', pid: '42' });
+    expect(processParts('something else')).toBeNull();
+    expect(drainMinutesFrom('0')).toBe(0);
+    expect(drainMinutesFrom('1440')).toBe(1440);
+    expect(drainMinutesFrom('1441')).toBeNull();
+    expect(drainMinutesFrom('1.5')).toBeNull();
+    expect(
+      drainMinutesLeft({ paused: true, drainEndsAt: new Date(NOW + 61_000).toISOString() }, NOW)
+    ).toBe(2);
+    expect(drainMinutesLeft({ paused: false }, NOW)).toBe(0);
+  });
+});

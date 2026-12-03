@@ -3122,6 +3122,7 @@
       "feedback": "Feedback",
       "localization": "Localization",
       "scheduledTasks": "Scheduled Tasks",
+      "runs": "Runs",
       "projects": "Projects",
       "overview": "Overview",
       "integrations": "Integrations",
@@ -7199,6 +7200,128 @@
       "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
       "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
       "concurrencyMovedLink": "Open run limits"
+    },
+    "runs": {
+      "stop": {
+        "confirmTitle": "Stop this run of {{user}}?",
+        "confirmMessage": "{{kind}}, started {{started}}. It stops at its next step, together with the runs it started. Nothing it did so far is undone.",
+        "confirmAudit": "The stop is recorded in the audit log with your name, the run and the user it runs as.",
+        "confirm": "Stop run",
+        "doneWithChildren": "The run and {{count}} runs it started were stopped.",
+        "done": "The run was stopped.",
+        "action": "Stop run…"
+      },
+      "pause": {
+        "done": "Unattended runs are paused.",
+        "confirmTitle": "Pause unattended runs?",
+        "confirmMessage": "No scheduled task starts a run until you resume, also not with Run now, and the schedules of legacy workflows are held. Answers in chats are not affected. The pause stays on after a restart.",
+        "confirmDrain": "Runs that are running now may finish for {{minutes}} minutes. After that, each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.",
+        "confirmNoDrain": "Runs that are running now are put back at once: each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.",
+        "confirmAudit": "The pause is recorded in the audit log with your name.",
+        "confirm": "Pause unattended runs",
+        "unknown": "Whether unattended runs are paused is not known.",
+        "running": "Running normally: scheduled tasks start their runs when they are due.",
+        "draining": "Paused since {{since}}. Runs that were running may finish for {{minutes}} more minutes.",
+        "paused": "Paused since {{since}}. No unattended run starts until you resume them.",
+        "title": "Unattended runs",
+        "drainLabel": "Drain time (minutes)",
+        "action": "Pause unattended runs…",
+        "drainInvalid": "Enter a whole number of minutes from 0 to {{max}}.",
+        "drainHelp": "How long runs that are running may still finish once you pause. Before an upgrade, pause, wait for the drain time, upgrade, then resume."
+      },
+      "resume": {
+        "done": "Unattended runs are resumed.",
+        "confirmTitle": "Resume unattended runs?",
+        "confirmMessage": "The waiting runs of scheduled tasks start, the runs that were put back continue where they were, and each held schedule of a legacy workflow runs once.",
+        "confirmAudit": "The resume is recorded in the audit log with your name.",
+        "confirm": "Resume unattended runs",
+        "action": "Resume unattended runs…"
+      },
+      "filters": {
+        "allKinds": "All kinds",
+        "allStates": "All states",
+        "label": "Filter runs",
+        "kind": "Kind",
+        "state": "State",
+        "userPlaceholder": "User ID",
+        "user": "Only runs of the user with this ID",
+        "needsAttention": "Only runs that need attention",
+        "clear": "Clear filters"
+      },
+      "columns": {
+        "user": "User",
+        "target": "Chat or task",
+        "kind": "Kind",
+        "state": "State",
+        "started": "Started",
+        "elapsed": "Elapsed",
+        "lastActivity": "Last activity"
+      },
+      "target": {
+        "chatInApp": "Chat in {{app}}",
+        "chat": "Chat"
+      },
+      "details": {
+        "open": "Show details",
+        "title": "Run details",
+        "integrity": "The stored record of this run failed its check ({{record}}).",
+        "cancelRequested": "A stop was requested. Its server process ends the run at its next step.",
+        "overview": "Overview",
+        "endReason": "Why it ended",
+        "runsAs": "Runs as",
+        "model": "Model",
+        "app": "App",
+        "chat": "Chat",
+        "task": "Scheduled task",
+        "parentRun": "Started by the run",
+        "processTitle": "Server process",
+        "processHint": "Each run is carried out by one server process at a time. If that process shows no sign of life for too long, another one takes the run over and the number of starts goes up.",
+        "pickedUpBy": "Picked up by",
+        "processName": "Server process {{number}}, process ID {{pid}}",
+        "processStart": "Server start {{start}}",
+        "notPickedUp": "Not picked up yet: it waits to start.",
+        "pickedUpAt": "Picked up at",
+        "pickedUpAtAge": "{{time}} ({{age}} ago)",
+        "reservedUntil": "Reserved until",
+        "reservedUntilHint": "If its server process shows no sign of life until then, another one takes the run over.",
+        "notReserved": "Not reserved: the run is not running.",
+        "timesStarted": "Times started"
+      },
+      "title": "Runs",
+      "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
+      "legacyIntro": "Workflow runs of the old engine are not listed here.",
+      "legacyLink": "Workflow executions (legacy)",
+      "refresh": "Refresh",
+      "loadError": "The runs could not be loaded",
+      "paging": {
+        "shown": "{{count}} runs on this page",
+        "rowsPerPage": "Rows per page",
+        "previous": "Previous page",
+        "next": "Next page",
+        "page": "Page {{page}}"
+      },
+      "emptyFiltered": "No run on this page matches the filters.",
+      "empty": "No runs right now.",
+      "emptyMore": "More runs follow: the server looks at a limited number of runs per page. Use Next page.",
+      "kinds": {
+        "chat": "Chat answer",
+        "scheduled": "Scheduled task"
+      },
+      "endReasons": {
+        "DONE": "It finished",
+        "CANCELLED": "It was stopped",
+        "PAUSED": "It waits for an answer",
+        "INTERRUPTED": "The server stopped while it ran, and it could not be continued",
+        "PICKUP_LIMIT": "The server stopped while it ran more often than it allows",
+        "UNKNOWN_OUTCOME": "The server stopped during an action whose outcome is not known; its owner decides what happens",
+        "RUN_FAILED": "It ended with an error",
+        "BUDGET_EXHAUSTED": "It used up its limit",
+        "PRINCIPAL_DELETED": "The user it ran as was deleted",
+        "TASK_DELETED": "Its scheduled task was deleted"
+      },
+      "principal": {
+        "anonymous": "Anonymous visitor ({{id}})"
+      }
     },
     "runLimits": {
       "title": "Run limits",

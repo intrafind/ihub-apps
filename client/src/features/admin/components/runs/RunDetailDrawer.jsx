@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import Drawer from '../../../../shared/components/Drawer';
+import RunStateBadge from '../../../../shared/components/RunStateBadge';
+import { formatDateTime } from '../../../tasks/utils/taskFormat';
+import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
+import {
+  elapsedMs,
+  formatElapsed,
+  isStoppable,
+  principalLabel,
+  processParts,
+  runBadgeState,
+  runEndReasonLabel,
+  runKindLabel
+} from './adminRunFormat';
+
+function Section({ title, hint, children }) {
+  return (
+    <section className="space-y-1">
+      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+      {hint && <p className="text-xs text-gray-600 dark:text-gray-400">{hint}</p>}
+      <dl className="divide-y divide-gray-100 dark:divide-gray-700">{children}</dl>
+    </section>
+  );
+}
+
+function Field({ label, children, testId }) {
+  return (
+    <div className="grid grid-cols-3 gap-3 py-1.5" data-testid={testId}>
+      <dt className="text-sm text-gray-600 dark:text-gray-400">{label}</dt>
+      <dd className="col-span-2 text-sm text-gray-900 dark:text-gray-100 break-words">
+        {children === null || children === undefined || children === '' ? '—' : children}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * Admin → Runs: the details of one run, opened from its row. It holds what the table leaves out,
+ * in plain words: which server process picked the run up and when, until when the run is reserved
+ * for it, how often it was started, whom it runs as and the model. Metadata only, as the list
+ * sends it: no message and no tool argument.
+ *
+ * @param {Object} props
+ * @param {Object|null} props.run - A row of `GET /api/admin/runs`; null when closed
+ * @param {{paused?: boolean}|null} [props.pause] - `unattendedPause` of the list
+ * @param {() => void} props.onClose
+ * @param {(run: Object) => void} props.onStop - Asks to stop the run (the page confirms)
+ * @param {number} [props.now] - For the elapsed time (default: the time of the render)
+ * @returns {JSX.Element}
+ */
+function RunDetailDrawer({ run, pause = null, onClose, onStop, now }) {
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
+  const process = processParts(run?.worker);
+  const endReason = runEndReasonLabel(t, run?.endReason);
+  const claimAge = Number.isFinite(run?.claimAgeSeconds)
+    ? formatElapsed(run.claimAgeSeconds * 1000)
+    : '';
+
+  return (
+    <Drawer
+      isOpen={Boolean(run)}
+      onClose={onClose}
+      size="md"
+      title={t('admin.runs.details.title', 'Run details')}
+      description={run ? <span className="font-mono break-all">{run.runId}</span> : null}
+      data-testid="run-detail-drawer"
+      footer={
+        run && isStoppable(run) ? (
+          <div className="flex justify-end">
+            <button type="button" className={DANGER_BUTTON_CLASS} onClick={() => onStop(run)}>
+              {t('admin.runs.stop.action', 'Stop run…')}
+            </button>
+          </div>
+        ) : null
+      }
+    >
+      {run && (
+        <div className="space-y-6">
+          {run.integrity && (
+            <p className={CALLOUT_CLASS.danger}>
+              {t(
+                'admin.runs.details.integrity',
+                'The stored record of this run failed its check ({{record}}).',
+                { record: run.integrity }
+              )}
+            </p>
+          )}
+          {run.cancelRequested && (
+            <p className={CALLOUT_CLASS.info}>
+              {t(
+                'admin.runs.details.cancelRequested',
+                'A stop was requested. Its server process ends the run at its next step.'
+              )}
+            </p>
+          )}
+          <Section title={t('admin.runs.details.overview', 'Overview')}>
+            <Field label={t('admin.runs.columns.state', 'State')}>
+              <RunStateBadge state={runBadgeState(run, pause)} />
+            </Field>
+            {endReason && (
+              <Field label={t('admin.runs.details.endReason', 'Why it ended')}>{endReason}</Field>
+            )}
+            <Field label={t('admin.runs.columns.kind', 'Kind')}>{runKindLabel(t, run.kind)}</Field>
+            <Field label={t('admin.runs.details.runsAs', 'Runs as')} testId="run-detail-runs-as">
+              {principalLabel(t, run.principal)}
+            </Field>
+            <Field label={t('admin.runs.details.model', 'Model')} testId="run-detail-model">
+              {run.model}
+            </Field>
+            <Field label={t('admin.runs.details.app', 'App')}>{run.appId}</Field>
+            {run.chatId && (
+              <Field label={t('admin.runs.details.chat', 'Chat')}>
+                <span className="font-mono text-xs break-all">{run.chatId}</span>
+              </Field>
+            )}
+            {run.taskId && (
+              <Field label={t('admin.runs.details.task', 'Scheduled task')}>
+                <Link
+                  to="/admin/scheduled-tasks"
+                  className="font-mono text-xs break-all text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                >
+                  {run.taskId}
+                </Link>
+              </Field>
+            )}
+            {run.parentRunId && (
+              <Field label={t('admin.runs.details.parentRun', 'Started by the run')}>
+                <span className="font-mono text-xs break-all">{run.parentRunId}</span>
+              </Field>
+            )}
+            <Field label={t('admin.runs.columns.started', 'Started')}>
+              {formatDateTime(run.createdAt, language)}
+            </Field>
+            <Field label={t('admin.runs.columns.elapsed', 'Elapsed')}>
+              {formatElapsed(elapsedMs(run, now))}
+            </Field>
+            <Field label={t('admin.runs.columns.lastActivity', 'Last activity')}>
+              {formatDateTime(run.lastActivityAt, language)}
+            </Field>
+          </Section>
+
+          <Section
+            title={t('admin.runs.details.processTitle', 'Server process')}
+            hint={t(
+              'admin.runs.details.processHint',
+              'Each run is carried out by one server process at a time. If that process shows no sign of life for too long, another one takes the run over and the number of starts goes up.'
+            )}
+          >
+            <Field
+              label={t('admin.runs.details.pickedUpBy', 'Picked up by')}
+              testId="run-detail-picked-up-by"
+            >
+              {process ? (
+                <>
+                  {t(
+                    'admin.runs.details.processName',
+                    'Server process {{number}}, process ID {{pid}}',
+                    { number: process.number, pid: process.pid }
+                  )}
+                  <span className="block text-xs text-gray-600 dark:text-gray-400">
+                    {t('admin.runs.details.processStart', 'Server start {{start}}', {
+                      start: process.start
+                    })}
+                  </span>
+                </>
+              ) : (
+                run.worker ||
+                t('admin.runs.details.notPickedUp', 'Not picked up yet: it waits to start.')
+              )}
+            </Field>
+            {run.claimedAt && (
+              <Field label={t('admin.runs.details.pickedUpAt', 'Picked up at')}>
+                {claimAge
+                  ? t('admin.runs.details.pickedUpAtAge', '{{time}} ({{age}} ago)', {
+                      time: formatDateTime(run.claimedAt, language),
+                      age: claimAge
+                    })
+                  : formatDateTime(run.claimedAt, language)}
+              </Field>
+            )}
+            <Field
+              label={t('admin.runs.details.reservedUntil', 'Reserved until')}
+              testId="run-detail-reserved-until"
+            >
+              {run.reservedUntil ? (
+                <>
+                  {formatDateTime(run.reservedUntil, language)}
+                  <span className="block text-xs text-gray-600 dark:text-gray-400">
+                    {t(
+                      'admin.runs.details.reservedUntilHint',
+                      'If its server process shows no sign of life until then, another one takes the run over.'
+                    )}
+                  </span>
+                </>
+              ) : (
+                t('admin.runs.details.notReserved', 'Not reserved: the run is not running.')
+              )}
+            </Field>
+            <Field
+              label={t('admin.runs.details.timesStarted', 'Times started')}
+              testId="run-detail-times-started"
+            >
+              {String(run.attempts ?? 0)}
+            </Field>
+          </Section>
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+export default RunDetailDrawer;
