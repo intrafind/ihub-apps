@@ -103,7 +103,13 @@ describe('V158 add_copilot_agent_config', () => {
     const defaults = JSON.parse(
       await fs.readFile(path.join(defaultsDir, 'config', 'platform.json'), 'utf8')
     );
-    assert.deepEqual(defaults.copilotAgent, COPILOT_AGENT_DEFAULTS);
-    assert.deepEqual({ ...DEFAULT_COPILOT_AGENT_CONFIG }, { ...COPILOT_AGENT_DEFAULTS });
+    // V274 later made the name and the description refer to the product name.
+    const afterV274 = {
+      ...COPILOT_AGENT_DEFAULTS,
+      name: '$t(product.name)',
+      description: COPILOT_AGENT_DEFAULTS.description.replace('iHub', '$t(product.nameShort)')
+    };
+    assert.deepEqual(defaults.copilotAgent, afterV274);
+    assert.deepEqual({ ...DEFAULT_COPILOT_AGENT_CONFIG }, afterV274);
   });
 });

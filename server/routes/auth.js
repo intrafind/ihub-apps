@@ -37,7 +37,7 @@ import {
   resolveLockoutConfig,
   settleLoginAttempt
 } from '../utils/loginLockout.js';
-import { pickRequestLanguage, resolveUiText } from '../utils/uiTextRefs.js';
+import { pickRequestLanguage, productName, resolveUiText } from '../utils/uiTextRefs.js';
 import { isEmbedAuthEnabled, serializeClearEmbedSessionCookie } from '../utils/embedAuth.js';
 
 /**
@@ -817,7 +817,8 @@ export default function registerAuthRoutes(app) {
       gateUI: (() => {
         const uiConfig = configCache.getUI()?.data || {};
         // The title is usually `$t(product.name)`: resolved in the reader's language.
-        const appName = resolveUiText(uiConfig.title, pickRequestLanguage(req), 'iHub Apps');
+        const language = pickRequestLanguage(req);
+        const appName = resolveUiText(uiConfig.title, language, productName(language));
         const logoUrl = uiConfig.header?.logo?.url || null;
         const headerColor = uiConfig.header?.defaultColor || null;
         return { appName, logoUrl, primaryColor: headerColor };

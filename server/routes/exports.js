@@ -21,6 +21,7 @@ import {
 } from '../services/documents/templates/applyTemplate.js';
 import { templateChoices } from '../services/documents/templates/DocumentTemplateService.js';
 import { toDocumentServiceError } from '../services/documents/documentHttpErrors.js';
+import { resolveUiRefs } from '../utils/uiTextRefs.js';
 
 /**
  * Server-side exports. `POST /api/exports/pdf` renders a chat, or any
@@ -118,7 +119,11 @@ export default function registerExportRoutes(app) {
             body.watermark && typeof body.watermark === 'object'
               ? body.watermark
               : pdfDefaults.watermark?.enabled
-                ? pdfDefaults.watermark
+                ? {
+                    ...pdfDefaults.watermark,
+                    // The shipped text is `$t(product.name)`.
+                    text: resolveUiRefs(pdfDefaults.watermark.text, body.language || 'en')
+                  }
                 : null,
           language: body.language,
           timeZone: body.timeZone
