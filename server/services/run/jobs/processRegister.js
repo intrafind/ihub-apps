@@ -11,7 +11,8 @@
  * create-only, before any worker is forked and before anything is written to
  * the run stores:
  *
- *     { bootId, seq, pid, pidNs?, hostname, startedAt, renewSeq, ended?, forced? }
+ *     { bootId, seq, pid, pidNs?, bootMarker?, contentsDir?, hostname, startedAt,
+ *       renewSeq, ended?, forced? }
  *
  * Its workers get the boot id as `BOOT_ID`; a worker id is
  * `<bootId>:<workerIndex>:<pid>` (`JobStore.workerIdOf`).
@@ -20,13 +21,20 @@
  * one. A record its owner marked `ended` (a clean shutdown) lets the start
  * through. Otherwise:
  *
- * - **Probe.** A pid says something only inside its PID namespace. When the
- *   record carries the hostname and the `pidNs` of the booting process and its
- *   pid is neither 1 nor the booting process's own, `process.kill(pid, 0)`
- *   decides: a live pid refuses the start with a message that names the pid
- *   and the file; a pid that is gone lets it through.
+ * - **Probe.** A pid says something only inside its PID namespace and only
+ *   until the machine restarts. When the record carries the hostname, the
+ *   `pidNs` and the contents directory (`contentsDir`, a real path) of the
+ *   booting process and its pid is neither 1 nor the booting process's own,
+ *   the `bootMarker` decides first: a record of an earlier boot of this
+ *   machine (Linux: `/proc/sys/kernel/random/boot_id`; elsewhere the boot
+ *   time in minutes, give or take two) names a process that is gone, whatever
+ *   holds its pid now. Otherwise `process.kill(pid, 0)` decides: a live pid
+ *   refuses the start with a message that names the pid and the file; a pid
+ *   that is gone lets it through. A record without `bootMarker` or
+ *   `contentsDir` (written by an older start) is probed as before.
  * - **Observe.** In every other case (another hostname, another or no
- *   `pidNs`, pid 1, the own pid) the booting process watches `renewSeq`, which
+ *   `pidNs`, pid 1, the own pid, a record copied with the contents directory
+ *   from another path) the booting process watches `renewSeq`, which
  *   the owner rewrites every 10 s, for 30 s on its own clock: when it moves the
  *   start is refused, otherwise it goes on with a warning.
  *
@@ -90,6 +98,115 @@ export function readPidNamespace({ platform = process.platform, readlink = fs.re
   }
 }
 
+/** How far two boot times (in minutes) may differ for the same boot. */
+export const BOOT_MINUTES_TOLERANCE = 2;
+
+/**
+ * What tells this boot of the machine from the one before: the kernel's boot
+ * id on Linux, else `t:<boot time in minutes>` (from the uptime), undefined
+ * when neither can be read.
+ *
+ * @param {Object} [options]
+ * @param {string} [options.platform]
+ * @param {(p: string, enc: string) => string} [options.readFile]
+ * @param {() => number} [options.now]
+ * @param {() => number} [options.uptime] - Seconds
+ * @returns {string|undefined}
+ */
+export function readBootMarker({
+  platform = process.platform,
+  readFile = fs.readFileSync,
+  now = Date.now,
+  uptime = os.uptime
+} = {}) {
+  if (platform === 'linux') {
+    try {
+      const id = String(readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim();
+      if (id) return id;
+    } catch {
+      // Fall back to the boot time.
+    }
+  }
+  try {
+    const seconds = Number(uptime());
+    if (!Number.isFinite(seconds)) return undefined;
+    return `t:${Math.round((now() - seconds * 1000) / 60_000)}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether two boot markers name different boots of the machine. Unknown
+ * (either missing): false, so that an older record is judged as before.
+ */
+export function isOtherBoot(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const minutes = marker => (/^t:-?\d+$/.test(marker) ? Number(marker.slice(2)) : null);
+  const ma = minutes(a);
+  const mb = minutes(b);
+  if (ma !== null && mb !== null) return Math.abs(ma - mb) > BOOT_MINUTES_TOLERANCE;
+  return a !== b;
+}
+
+/** The real path of a directory, or its resolved path when it cannot be read. */
+export function realDirectory(dir) {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+}
+
+/** The contents directory a boot directory (`<contents>/data/run-boots`) belongs to. */
+export function contentsDirectoryOf(dir) {
+  return realDirectory(path.resolve(dir, '..', '..'));
+}
+
+/**
+ * Whether a record was written for another contents directory than this
+ * one (a copy of the directory). Unknown (either missing): false.
+ */
+export function isOtherDirectory(record, self) {
+  return (
+    typeof record?.contentsDir === 'string' &&
+    typeof self?.contentsDir === 'string' &&
+    record.contentsDir !== self.contentsDir
+  );
+}
+
+/**
+ * Whether a record that names this host and PID namespace was written in an
+ * earlier boot of the machine: its pid is gone, whatever holds it now.
+ */
+export function isEarlierBoot(record, self) {
+  return (
+    Boolean(record) &&
+    record.hostname === self.hostname &&
+    typeof record.pidNs === 'string' &&
+    record.pidNs === self.pidNs &&
+    isOtherBoot(record.bootMarker, self.bootMarker)
+  );
+}
+
+/**
+ * This process as a boot record sees it.
+ *
+ * @param {Object} [options]
+ * @param {number} [options.pid]
+ * @param {string} [options.dir] - The boot directory
+ * @returns {{hostname: string, pidNs?: string, pid: number, bootMarker?: string, contentsDir: string}}
+ */
+export function selfIdentity({ pid = process.pid, dir = bootDirectory() } = {}) {
+  return {
+    hostname: os.hostname(),
+    pidNs: readPidNamespace(),
+    pid,
+    bootMarker: readBootMarker(),
+    contentsDir: contentsDirectoryOf(dir)
+  };
+}
+
 /** Whether a process with this pid exists on this host (EPERM: it does). */
 export function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -140,15 +257,17 @@ function readRecord(file) {
 
 /**
  * Whether a record can be probed by this process: same host, same PID
- * namespace (both known), and a pid that is neither 1 nor this process's own.
+ * namespace (both known), the same contents directory (when both are known),
+ * and a pid that is neither 1 nor this process's own.
  *
  * @param {Object} record
- * @param {{hostname: string, pidNs?: string, pid: number}} self
+ * @param {{hostname: string, pidNs?: string, pid: number, contentsDir?: string}} self
  * @returns {boolean}
  */
 export function canProbe(record, self) {
   return (
     Boolean(record) &&
+    !isOtherDirectory(record, self) &&
     record.hostname === self.hostname &&
     typeof record.pidNs === 'string' &&
     typeof self.pidNs === 'string' &&
@@ -182,6 +301,7 @@ async function judge(previous, self, { probe, now, sleep, observeMs, pollMs }) {
   if (!record) return { verdict: 'gone', how: 'unreadable' };
   if (record.ended) return { verdict: 'ended', how: 'ended' };
   if (canProbe(record, self)) {
+    if (isEarlierBoot(record, self)) return { verdict: 'gone', how: 'reboot' };
     return probe(record.pid)
       ? { verdict: 'alive', how: 'probe' }
       : { verdict: 'gone', how: 'probe' };
@@ -208,7 +328,7 @@ export class BootRegistration {
     this.record = record;
     /** The record before this one, as it was read, or null. */
     this.previous = previous;
-    /** How the previous record was judged: `none`, `ended`, `probe`, `observe`, `forced`. */
+    /** How the previous record was judged: `none`, `ended`, `reboot`, `probe`, `observe`, `forced`. */
     this.how = how;
     this._now = now;
     this._timer = null;
@@ -277,6 +397,8 @@ export class BootRegistration {
  * @param {string} [options.hostname]
  * @param {number} [options.pid]
  * @param {string} [options.pidNs]
+ * @param {string} [options.bootMarker] - {@link readBootMarker}
+ * @param {string} [options.contentsDir] - The real path of the contents directory
  * @param {boolean} [options.force] - `IHUB_FORCE_BOOT=1`
  * @param {() => number} [options.now]
  * @param {(ms: number) => Promise<void>} [options.sleep]
@@ -292,6 +414,8 @@ export async function registerBoot({
   hostname = os.hostname(),
   pid = process.pid,
   pidNs = readPidNamespace(),
+  bootMarker = readBootMarker(),
+  contentsDir,
   force = false,
   now = Date.now,
   sleep = sleepFor,
@@ -301,7 +425,8 @@ export async function registerBoot({
   log = { info: () => {}, warn: () => {} }
 } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const self = { hostname, pidNs, pid };
+  const ownDir = contentsDir ?? contentsDirectoryOf(dir);
+  const self = { hostname, pidNs, pid, bootMarker, contentsDir: ownDir };
   const records = listBootRecords(dir);
   const previous = records.length > 0 ? records[records.length - 1] : null;
   let how = 'none';
@@ -311,7 +436,9 @@ export async function registerBoot({
       ? previous.record?.ended
         ? { verdict: 'ended', how: 'ended' }
         : canProbe(previous.record, self)
-          ? { verdict: probe(previous.record.pid) ? 'alive' : 'gone', how: 'probe' }
+          ? isEarlierBoot(previous.record, self)
+            ? { verdict: 'gone', how: 'reboot' }
+            : { verdict: probe(previous.record.pid) ? 'alive' : 'gone', how: 'probe' }
           : { verdict: 'unknown', how: 'forced' }
       : await judge(previous, self, { probe, now, sleep, observeMs, pollMs });
     how = decision.how;
@@ -333,6 +460,11 @@ export async function registerBoot({
           'Stop it first, or start with IHUB_FORCE_BOOT=1 if you are sure no other server uses this directory.',
         { file: previous.file, pid: previous.record?.pid }
       );
+    } else if (decision.verdict === 'still' && isOtherDirectory(previous.record, self)) {
+      log.warn(
+        `The record ${previous.file} was written for another contents directory (a copy of it); it stood still for ${Math.round(observeMs / 1000)} s, so this start goes on`,
+        { file: previous.file, pid: previous.record?.pid }
+      );
     } else if (decision.verdict === 'still') {
       log.warn(
         `The server of ${previous.file} did not shut down cleanly; its record stood still for ${Math.round(observeMs / 1000)} s, so this start goes on`,
@@ -348,6 +480,8 @@ export async function registerBoot({
     seq,
     pid,
     ...(typeof pidNs === 'string' ? { pidNs } : {}),
+    ...(typeof bootMarker === 'string' ? { bootMarker } : {}),
+    ...(typeof ownDir === 'string' ? { contentsDir: ownDir } : {}),
     hostname,
     startedAt: new Date(now()).toISOString(),
     renewSeq: 0,
@@ -404,7 +538,9 @@ export function parseWorkerId(workerId) {
  *
  * When the record of that start can be probed, the epoch's pid must be gone
  * on this host, or be the pid of a process of the current start (the system
- * gave it again). When it cannot (another host or namespace, pid 1, no record
+ * gave it again). A record of an earlier boot of this machine, or one written
+ * for another contents directory (a copy), names no process that holds a run
+ * here: ended. When it cannot (another host or namespace, pid 1, no record
  * any more), the check that let the current start through stands in for the
  * probe.
  *
@@ -412,7 +548,7 @@ export function parseWorkerId(workerId) {
  * @param {Object} params
  * @param {string} params.currentBootId
  * @param {Array<{record: Object|null}>} params.records - {@link listBootRecords}
- * @param {{hostname: string, pidNs?: string, pid: number}} params.self
+ * @param {{hostname: string, pidNs?: string, pid: number, bootMarker?: string, contentsDir?: string}} params.self
  * @param {Set<number>} [params.currentPids] - Processes of the current start
  * @param {(pid: number) => boolean} [params.probe]
  * @returns {'ended'|'alive'|'current'|'unknown'} `current`: the id is of this start
@@ -426,6 +562,7 @@ export function earlierWorkerState(
   if (parts.bootId === currentBootId) return 'current';
   const entry = records.find(item => item.record?.bootId === parts.bootId);
   const record = entry?.record || null;
+  if (record && (isOtherDirectory(record, self) || isEarlierBoot(record, self))) return 'ended';
   if (record && canProbe(record, self)) {
     if (!probe(parts.pid)) return 'ended';
     return currentPids.has(parts.pid) ? 'ended' : 'alive';
