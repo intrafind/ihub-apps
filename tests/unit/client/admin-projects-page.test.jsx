@@ -53,7 +53,9 @@ const mockT = (key, defaultOrOptions, maybeOptions) => {
   );
 };
 const mockI18n = { t: mockT, i18n: { language: 'en' } };
-jest.mock('react-i18next', () => ({ useTranslation: () => mockI18n }));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({ useTranslation: () => mockI18n })
+);
 
 const AdminProjectsPage =
   require('../../../client/src/features/admin/pages/AdminProjectsPage').default;

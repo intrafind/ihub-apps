@@ -335,7 +335,7 @@ function ProjectItemsTable({
           ? undefined
           : t(
               'projects.items.emptyHint',
-              'Add files, text, web pages, iHub pages, cloud or iFinder documents.'
+              'Add files, text, web pages, $t(product.nameShort) pages, cloud or iFinder documents.'
             )
       }}
     />

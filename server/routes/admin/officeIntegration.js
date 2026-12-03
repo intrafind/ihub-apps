@@ -37,6 +37,7 @@ import { oauthClientsFile } from '../../utils/contentsPath.js';
 import { randomUUID } from 'node:crypto';
 import { LEGACY_OFFICE_ADDIN_ID, resolveOfficeAddinId } from '../../utils/officeAddinManifest.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
+import { PRODUCT_NAME_REF } from '../../../shared/translationRefs.js';
 
 /**
  * Merge updates into the platform configuration and publish them.
@@ -113,7 +114,7 @@ export default function registerAdminOfficeIntegrationRoutes(app) {
     res.json({
       enabled: officeConfig.enabled || false,
       oauthClientId: officeConfig.oauthClientId || '',
-      displayName: officeConfig.displayName || { en: 'iHub Apps', de: 'iHub Apps' },
+      displayName: officeConfig.displayName || { en: PRODUCT_NAME_REF, de: PRODUCT_NAME_REF },
       description: officeConfig.description || {
         en: 'AI-powered assistant for Outlook',
         de: 'KI-gestützter Assistent für Outlook'
