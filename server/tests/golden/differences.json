@@ -271,7 +271,7 @@
       "pr": "run-executor-scheduled",
       "signedBy": null,
       "signedOn": null,
-      "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In' (which also describes runs as jobs)."
+      "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In'; runs as jobs are described in docs/scheduled-tasks.md, 'Exactly one run per slot'."
     },
     {
       "id": "resume-content-hash",

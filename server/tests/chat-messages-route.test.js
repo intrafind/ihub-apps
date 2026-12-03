@@ -33,7 +33,7 @@ const { default: configCache } = await import('../configCache.js');
 const { bootstrapStorage, shutdownStorageBootstrap, getStorage } =
   await import('../storage/bootstrap.js');
 const { default: ChatService } = await import('../services/chat/ChatService.js');
-const { activeRequests } = await import('../sse.js');
+const { activeRequests, clients } = await import('../sse.js');
 const { RunStreamEmitter, bindStreamRun, unbindStreamRun } =
   await import('../services/loop/RunStream.js');
 const { default: registerSessionRoutes } = await import('../routes/chat/sessionRoutes.js');
@@ -458,6 +458,18 @@ describe.each([
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 
+  test('a turn without a claim (a chat id the claims cannot key) names its run at once', async () => {
+    const chatId = `${newChat()}__b`;
+    const res = await send(chatId, 'hello');
+    expect(res.status).toBe(202);
+    const { runId } = JSON.parse(res.text);
+    expect(runId).toMatch(/^chat-[0-9a-f-]{36}$/);
+    expect(res.headers.location).toBe(`/api/runs/${runId}`);
+    await waitFor(() => turn.calls.length === 1, 'the turn');
+    expect(turn.calls[0].runId).toBe(runId);
+    expect(await claimsOf(chatId)).toEqual([]);
+  });
+
   test('a guest gets its turn, and no stored job', async () => {
     const guest = {
       id: 'anonymous',
@@ -528,6 +540,99 @@ describe('with platform.runs.chatJobs on', () => {
     expect(messages[1].error?.code).toBe('CANCELLED');
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
     expect((await send(chatId, 'next')).status).toBe(202);
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+
+  test.each([
+    ['JSON', undefined],
+    ['event-stream', SSE]
+  ])(
+    'the app chat POST (%s) answers when its job ends before the turn runs',
+    async (_label, accept) => {
+      const chatId = newChat();
+      const repository = getChatRepository();
+      const getChat = repository.getChat;
+      // The chat is gone when the job's host reads it (after its claim): the
+      // job finds no question and runs nothing.
+      repository.getChat = function (...args) {
+        if (/executeChatTurnJob/.test(new Error().stack)) return Promise.resolve(null);
+        return getChat.apply(this, args);
+      };
+      let res;
+      try {
+        res = await appPost(chatId, 'first', { accept });
+      } finally {
+        repository.getChat = getChat;
+      }
+      expect(turn.calls).toHaveLength(0);
+      if (accept) {
+        expect(res.status).toBe(404);
+        expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+        expect(JSON.parse(res.text).code).toBe('NOT_FOUND');
+      } else {
+        expect(res.status).toBe(200);
+        expect(JSON.parse(res.text)).toMatchObject({ status: 'error', code: 'QUESTION_MISSING' });
+      }
+      await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+    },
+    10_000
+  );
+
+  test("the app chat POST that supersedes a queued turn answers that turn's question", async () => {
+    const chatId = newChat();
+    const poke = executor.poke;
+    executor.poke = async () => ({ ok: false, code: 'POOL_FULL' });
+    let first;
+    try {
+      first = await appPost(chatId, 'first');
+    } finally {
+      executor.poke = poke;
+    }
+    expect(first.status).toBe(200);
+    const { messages: before } = await getChatRepository().getMessages(chatId);
+    const firstRunId = before.find(message => message.role === 'user').runId;
+    expect((await executor.store.read(firstRunId)).state).toBe('queued');
+
+    const second = await appPost(chatId, 'second');
+    expect(second.status).toBe(200);
+    expect((await executor.store.read(firstRunId)).state).toBe('cancelled');
+    await waitFor(() => turn.calls.length === 1, 'the second turn');
+    expect(turn.calls[0].runId).not.toBe(firstRunId);
+    const { messages } = await getChatRepository().getMessages(chatId);
+    const answer = messages.find(
+      message => message.role === 'assistant' && message.runId === firstRunId
+    );
+    expect(answer?.error?.code).toBe('SUPERSEDED');
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+
+  test('Stop cancels a queued turn also while the chat has an open stream', async () => {
+    const chatId = newChat();
+    const poke = executor.poke;
+    executor.poke = async () => ({ ok: false, code: 'POOL_FULL' });
+    let accepted;
+    try {
+      accepted = await send(chatId, 'waits');
+    } finally {
+      executor.poke = poke;
+    }
+    expect(accepted.status).toBe(202);
+    const { runId } = JSON.parse(accepted.text);
+    expect((await executor.store.read(runId)).state).toBe('queued');
+    // The client opened the chat's GET stream for the queued turn.
+    clients.set(chatId, { response: { end() {}, write() {} }, lastActivity: new Date() });
+    let stop;
+    try {
+      stop = await request('POST', `/api/apps/chat/chat/${chatId}/stop`, {});
+    } finally {
+      clients.delete(chatId);
+    }
+    expect(stop.status).toBe(204);
+    expect((await executor.store.read(runId)).state).toBe('cancelled');
+    expect(turn.calls).toHaveLength(0);
+    const { messages } = await getChatRepository().getMessages(chatId);
+    expect(messages.map(message => message.role)).toEqual(['user', 'assistant']);
+    expect(messages[1].error?.code).toBe('CANCELLED');
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 });

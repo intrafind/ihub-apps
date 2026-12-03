@@ -98,7 +98,8 @@ to recognise a repeat.
 
 If the journal cannot be written (a full or failing disk), the server logs `The run ledger could
 not be written before the call` and the call runs as it did before this rule; the events stay
-buffered and the next flush writes them.
+buffered and the next flush writes them. Events that reached the file but could not be fsynced are
+not buffered again, so the journal holds them once; the next flush of the run fsyncs the file.
 
 ## Resume after a restart
 

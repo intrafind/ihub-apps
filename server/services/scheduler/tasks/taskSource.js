@@ -84,6 +84,29 @@ export function isTaskOwnerStale(task, { now, platform }) {
   return isOwnerSnapshotStale(task, { now, maxAgeDays });
 }
 
+/**
+ * The groups of a task's owner as the task holds them now, for a claim of the
+ * task's job (`claim.js`, `principalRefresh`): the owner's requests refresh
+ * the task's snapshot (`principalRefresh.js`), not the job, so a job that
+ * waited (for an approval) judges the owner's age by the task. Only for the
+ * job's own principal; null without a time.
+ *
+ * @param {Object} task
+ * @param {Object|null} job - As `JobStore.read` answers
+ * @returns {{id: string, groups: string[], capturedAt: string}|null}
+ */
+export function principalRefreshOf(task, job) {
+  const owner = task?.owner;
+  if (!owner?.capturedAt || !Number.isFinite(Date.parse(owner.capturedAt))) return null;
+  const id = String(owner.userId || task.ownerId);
+  if (job?.head?.principalRef?.id !== id) return null;
+  return {
+    id,
+    groups: Array.isArray(owner.groups) ? owner.groups.map(String) : [],
+    capturedAt: owner.capturedAt
+  };
+}
+
 export class ScheduledTaskSource {
   /**
    * @param {Object} [options]
@@ -404,8 +427,10 @@ export class ScheduledTaskSource {
       await this.submit(task, run, { now });
       return;
     }
+    const principalRefresh = principalRefreshOf(task, job);
+    const claimWith = principalRefresh ? { principalRefresh } : {};
     if (job.state === 'waiting') {
-      await executor.wake(jobRunId);
+      await executor.wake(jobRunId, claimWith);
       return;
     }
     if (isFinalState(job.state)) {
@@ -421,7 +446,7 @@ export class ScheduledTaskSource {
       );
       return;
     }
-    if (job.state === 'queued') await executor.poke(jobRunId);
+    if (job.state === 'queued') await executor.poke(jobRunId, claimWith);
   }
 
   /**
