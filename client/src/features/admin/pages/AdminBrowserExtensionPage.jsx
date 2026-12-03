@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import ResourceSelector from '../components/ResourceSelector';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import AdminLoadGate from '../components/AdminLoadGate';
@@ -348,7 +349,7 @@ function AdminBrowserExtensionPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.browserExtension.description',
-              'Configure the iHub browser extension, its OAuth client, and which users can install it.'
+              'Configure the $t(product.nameShort) browser extension, its OAuth client, and which users can install it.'
             )}
           </p>
         </div>
@@ -476,7 +477,7 @@ function AdminBrowserExtensionPage() {
                 <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                   {t(
                     'admin.browserExtension.packageDesc',
-                    'Download a customised extension build for this iHub deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
+                    'Download a customised extension build for this $t(product.nameShort) deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
                   )}
                 </p>
 
@@ -678,11 +679,10 @@ function AdminBrowserExtensionPage() {
                 {t('admin.browserExtension.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.browserExtension.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.browserExtension.descriptionLabel', 'Description')}
@@ -801,7 +801,7 @@ function AdminBrowserExtensionPage() {
                   <li>
                     {t(
                       'admin.browserExtension.step3',
-                      'In the extension options page, point the extension at this iHub instance and sign in with PKCE.'
+                      'In the extension options page, point the extension at this $t(product.nameShort) instance and sign in with PKCE.'
                     )}
                   </li>
                   <li>
