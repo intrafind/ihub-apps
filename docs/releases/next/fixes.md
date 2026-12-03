@@ -171,6 +171,23 @@ down to its sparkle icon, and the name of the model and the other sources could 
 answer's bubble now leaves room for the badge, however short the answer; in a narrow pane such as
 the Outlook add-in, the badge still shortens to "AI" as before.
 
+## Projects: The Add Dialog and the Document Preview Work Better With the Keyboard
+
+Keyboard and screen-reader users had a harder time than needed in a project's **Add item** dialog
+(opened with **Add documents**) and in the document preview.
+
+- **Kinds of item in the add dialog** (Upload, Text, Web page, …) are one stop in the Tab order.
+  The arrow keys move to the previous or next kind and open it, Home and End go to the first and
+  last. A kind that cannot be used is opened too and says why. Before, every kind was its own Tab
+  stop and the arrow keys did nothing.
+- **Document preview** (**Preview (PDF)** on a project document, and the preview of a chat source)
+  is announced as a dialog named after the document. Its text can be scrolled with the keyboard,
+  Enter and Shift+Enter step through the highlighted passages, and the position ("3 of 12") is
+  read out. Tab stays inside the preview, and when it closes the focus goes back to the control
+  that opened it.
+- **Already linked or added** documents and pages in the add dialog say so in a clearly readable
+  label. Before, the label was dimmed together with the row and was hard to read.
+
 ## Admin: Creating Users Works When iHub Runs over Plain HTTP
 
 On an installation opened over plain HTTP by host name (such as `http://intranet-host:3000`, not
