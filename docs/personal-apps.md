@@ -111,6 +111,14 @@ describes them. The differences for a personal app:
   may use on this installation and what the person may use; the server checks again on create.
   The source's ID, owner, members, sharing and publishing state and every setting only a company
   app has stay behind. A link `/apps/new?from=<appId>` opens the copy of that app directly.
+- Before the app is created, the screen of a copy or a template lists what the new app will not
+  have of its source, one line each: a setting only a company app has (a fixed answer format, a
+  special display of answers, workflows, image generation, reasoning settings, a document
+  template, model settings such as the temperature, a writing style, the usage guide), a
+  connected system or some of its functions, a switch the person may not use (files, web
+  search, skills), and what a new app does not take over (its own list of models, linked
+  projects, the settings of web search, the preferred model when the person may not choose
+  one). Without such a setting the list is not shown.
 - There is no **App ID** and no category. The server mints the ID.
 - The description box and **Prepare draft** need the feature **App Drafts with AI**. A draft
   suggests web search or a connected system only when personal apps may use it on this
@@ -163,12 +171,18 @@ The editor of a personal app is a page of its own, at `/apps/<id>/edit`. It has 
 
 | Part                                   | Limit                                                                 |
 | -------------------------------------- | --------------------------------------------------------------------- |
-| Name, short description, instructions  | 100, 500 and 8,000 characters per language                            |
+| Name, short description, instructions  | 100, 500 and 32,000 characters per language                           |
 | Message template, hint in the message box | 4,000 and 200 characters per language                              |
-| Input fields                           | 8                                                                     |
-| Conversation starters                  | 4                                                                     |
+| Input fields                           | 8, a default value of at most 2,000 characters per language           |
+| Conversation starters                  | 10, a message of at most 2,000 characters per language                |
+| Greeting of the empty chat             | A title of 80 and a subtitle of 1,000 characters per language         |
 | Connected systems                      | 5, each with the functions it uses named one by one                   |
 | People and groups it is shared with    | 100 entries                                                           |
+
+The limits hold a copy of the company apps in use. An app drafted with AI stays shorter: at most
+8,000 characters of instructions and 4 conversation starters. Changing an app in the builder's
+conversation works on instructions of up to 8,000 characters; longer instructions are changed in
+the editor.
 
 Everything else an app configuration can hold is not available: website and link apps, HTML
 answers, custom answer views, structured output, workflows and the
