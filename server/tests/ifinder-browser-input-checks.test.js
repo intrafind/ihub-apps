@@ -143,6 +143,58 @@ describe('Given a stored iFinder ref, when it holds an unknown member or a value
     expect(JSON.stringify(answer)).not.toContain(CANARY);
   });
 
+  test('Given an admin project whose third item holds a bad ref, when it is created, then the pointer names that item', async () => {
+    const bad = { query: 'x', filters: [{ facet: 'creators.keyword', values: ['\u0007'] }] };
+    // iFinder kinds are on only when iFinder is configured; the path the
+    // project route passes is what is checked here, so the kind switch is
+    // passed over as for an admin, and nothing else changes.
+    const { ProjectService } = await import('../services/projects/ProjectService.js');
+    const admin = new ProjectService({ repository: {} });
+    const check = admin._checkKindRef.bind(admin);
+    admin._checkKindRef = (kind, ref, options) => check(kind, ref, { ...options, admin: true });
+    let refused;
+    try {
+      await admin.createAdminProject(
+        {
+          id: 'p-pointer',
+          name: { en: 'p' },
+          items: [
+            { kind: 'url', ref: { url: 'https://example.com/a' }, name: 'a' },
+            { kind: 'url', ref: { url: 'https://example.com/b' }, name: 'b' },
+            { kind: 'ifinder-query', ref: bad, name: 'c' }
+          ]
+        },
+        { actor: { id: 'admin' } }
+      );
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused?.code).toBe('INVALID_REF');
+    expect(toErrorResponse(refused).body.errors).toEqual([
+      expect.objectContaining({
+        pointer: '/items/2/ref/filters/0/values/0',
+        code: 'UNSUPPORTED_CHARACTERS'
+      })
+    ]);
+  });
+
+  test('Given a ref the request did not send, when it is refused, then the answer points at no field', () => {
+    let refused;
+    try {
+      service._checkKindRef(
+        'ifinder-query',
+        { query: 'x', [CANARY]: 1 },
+        { admin: true, path: null }
+      );
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused?.code).toBe('INVALID_REF');
+    const answer = toErrorResponse(refused).body;
+    expect(answer.errors).toBeUndefined();
+    expect(JSON.stringify(answer)).not.toContain(CANARY);
+  });
+
   test('a stored value with a control character is UNSUPPORTED_CHARACTERS, not custom, and not repeated', () => {
     const answer = answerTo('ifinder-query', {
       query: 'x',

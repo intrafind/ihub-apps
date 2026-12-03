@@ -314,8 +314,10 @@ export class ProjectService {
     // A web page is fetched by its own ingest job once the project exists
     // (#3622): it is created waiting for that fetch (see `fetchWaiting`).
     const items = [];
-    for (const input of project.items || []) {
-      const { kind, ref } = this._checkKindRef(input.kind, input.ref);
+    for (const [index, input] of (project.items || []).entries()) {
+      const { kind, ref } = this._checkKindRef(input.kind, input.ref, {
+        path: ['items', index, 'ref']
+      });
       if (kind.storage.ihub !== 'link' && !refreshesOnSchedule(kind)) {
         throw new ProjectError(
           'INVALID_REF',
@@ -517,7 +519,7 @@ export class ProjectService {
 
   // --- items ----------------------------------------------------------------
 
-  _checkKindRef(kindId, ref, { admin = false } = {}) {
+  _checkKindRef(kindId, ref, { admin = false, path = ['ref'] } = {}) {
     const kind = getItemKind(kindId);
     if (!kind) throw new ProjectError('KIND_UNKNOWN', `Unknown item kind: ${kindId}`);
     // An admin editing an existing item of a kind that is switched off may
@@ -528,17 +530,27 @@ export class ProjectService {
     const parsed = kind.refSchema.safeParse(ref || {});
     if (!parsed.success) {
       // The issues also become the answer's `errors[]`, each with the code
-      // the schema set (`params.code`, e.g. UNSUPPORTED_CHARACTERS) or Zod's.
+      // the schema set (`params.code`, e.g. UNSUPPORTED_CHARACTERS) or Zod's,
+      // pointing at where the request holds the ref (`path`). A ref the
+      // request did not send (a stored item's, one the server built) has
+      // no place in it: `path: null` leaves the pointers out.
       const issueList = parsed.error.issues
         .map(issue => `${issue.path.join('.') || 'ref'}: ${issue.message}`)
         .join('; ');
-      throw new ProjectError('INVALID_REF', `Invalid reference for ${kindId}: ${issueList}`, {
-        issues: parsed.error.issues.map(issue => ({
-          path: ['ref', ...issue.path],
-          code: zodIssueCode(issue),
-          message: issue.message
-        }))
-      });
+      const details = path
+        ? {
+            issues: parsed.error.issues.map(issue => ({
+              path: [...path, ...issue.path],
+              code: zodIssueCode(issue),
+              message: issue.message
+            }))
+          }
+        : undefined;
+      throw new ProjectError(
+        'INVALID_REF',
+        `Invalid reference for ${kindId}: ${issueList}`,
+        details
+      );
     }
     return { kind, ref: parsed.data };
   }
@@ -609,7 +621,7 @@ export class ProjectService {
       // What the reference turned out to be (#3536): a URL that serves a
       // document becomes a downloaded file. Checked like a new item of that
       // kind, so a kind the admin switched off stays off.
-      ({ kind, ref } = this._checkKindRef(prepared.kind, ref));
+      ({ kind, ref } = this._checkKindRef(prepared.kind, ref, { path: null }));
     }
     const isText = kind.storage.ihub === 'text';
     const file = isText && input.file && typeof input.file === 'object' ? input.file : null;
@@ -785,7 +797,7 @@ export class ProjectService {
           if (isBeingProcessed(item)) {
             throw new ProjectError('PROJECT_MISMATCH', 'The item is still being processed');
           }
-          this._checkKindRef(item.kind, item.ref, { admin: true });
+          this._checkKindRef(item.kind, item.ref, { admin: true, path: null });
           // A web page link not converted yet becomes the snapshot it now is.
           if (item.storage !== 'text') {
             item.storage = 'text';
