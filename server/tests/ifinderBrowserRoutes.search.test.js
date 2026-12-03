@@ -1040,6 +1040,46 @@ describe('gate parity of E1, E2 and E3', () => {
     expect(standIn.requests).toEqual([]);
   });
 
+  test('Given a same-origin form post of a search (application/x-www-form-urlencoded), when it arrives, then 415 JSON_REQUIRED as problem+json, counted as invalid_request, and iFinder is not asked', async () => {
+    const res = await post(app.url, SEARCH, `q=${encodeURIComponent(CONTRACT_QUERY)}`, {
+      ...AS_ADA,
+      'content-type': 'application/x-www-form-urlencoded',
+      'Sec-Fetch-Site': 'same-origin'
+    });
+    expect(res.status).toBe(415);
+    expect(res.headers.get('content-type')).toContain(PROBLEM);
+    expect(res.body).toMatchObject({ status: 415, code: 'JSON_REQUIRED' });
+    expect(standIn.requests).toEqual([]);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'invalid_request' }
+    ]);
+  });
+
+  test.each([
+    ['text/plain', `{"q":"${CONTRACT_QUERY}"}`],
+    [
+      'multipart/form-data; boundary=x',
+      `--x\r\nContent-Disposition: form-data; name="q"\r\n\r\nx\r\n--x--\r\n`
+    ]
+  ])(
+    'Given a same-origin post with %s (what a form can send without a preflight), when it arrives, then 415 JSON_REQUIRED and iFinder is not asked',
+    async (type, payload) => {
+      const res = await post(app.url, SEARCH, payload, { ...AS_ADA, 'content-type': type });
+      expect(res.status).toBe(415);
+      expect(res.body.code).toBe('JSON_REQUIRED');
+      expect(standIn.requests).toEqual([]);
+    }
+  );
+
+  test('Given the same search as JSON with a charset, when it arrives, then it is answered', async () => {
+    const res = await post(app.url, SEARCH, JSON.stringify({ q: CONTRACT_QUERY, facets: false }), {
+      ...AS_ADA,
+      'content-type': 'application/json; charset=utf-8'
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.items.length).toBeGreaterThan(0);
+  });
+
   test('Given 120 calls of one user across E1, E2 and E3 within a minute, when the 121st comes, then it is 429 RATE_LIMITED: one budget for all browser routes', async () => {
     const asLimited = freshUser('limited');
     for (let n = 0; n < 120; n += 1) {

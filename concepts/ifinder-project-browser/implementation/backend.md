@@ -197,6 +197,7 @@ caller passes `projectAccessRequired('use')` logic (`middleware/projectAccess.js
 | Error | Status | Code |
 | --- | --- | --- |
 | body invalid, unknown member, facet not in profile | 400 | `VALIDATION_FAILED`, `errors[]` (`/filters/1/facet` `UNKNOWN_FACET`) |
+| body not `application/json` (a form post: `x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) | 415 | `JSON_REQUIRED`, before any iFinder call (`ifinderJsonBody`, plan §8.1 CSRF row; E5 and E6 use the same middleware) |
 | iFinder rejects the query syntax (upstream 400) | 400 | `VALIDATION_FAILED`, `errors: [{ pointer: "/q", code: "QUERY_SYNTAX" }]` (`/filters` when `q` is empty) |
 | cursor of another search | 400 | `INVALID_CURSOR` |
 | profile not allowed (iHub check or upstream 403/404 on the profile) | 403 | `INTEGRATION_SCOPE_NOT_ALLOWED` |

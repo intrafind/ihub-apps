@@ -12,7 +12,8 @@
  * iFinder gate (`ifinderGate`: a request from an origin the CORS allow-list
  * does not name, or a cross-site one without `Origin`, is 403; then
  * configured, else 404; then the user's groups grant iFinder, else 403), then
- * the per-user limiter (429).
+ * the per-user limiter (429). A POST route then takes a JSON body only
+ * (`ifinderJsonBody`, 415).
  *
  * Mounted at `/api/integrations/ifinder` (`server/startup/routes.js`), next to
  * the authorization routes of `ifinder.js`.
@@ -164,6 +165,29 @@ export function ifinderGate(req, _res, next) {
     });
     recordIFinderBrowserRequest({ operation, outcome: 'not_granted' });
     throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  next();
+}
+
+/**
+ * The browser's POST routes take a JSON body only (plan 8.1, CSRF row: "a
+ * form-encoded POST is refused"): a request of another type is 415
+ * `JSON_REQUIRED` before any iFinder call, counted as outcome
+ * `invalid_request`. An HTML form can only send `application/x-www-form-urlencoded`,
+ * `multipart/form-data` or `text/plain` without a CORS preflight, and the
+ * server's body parsers read the first one too. Mounted after the gate and
+ * the limiter on E3, and meant for every later POST of the browser (E5, E6).
+ *
+ * @type {import('express').RequestHandler}
+ *
+ * @example
+ * router.post('/documents/_search', authenticatedOnly, ifinderGate, ifinderBrowserLimiter,
+ *   ifinderJsonBody, handler);
+ */
+export function ifinderJsonBody(req, _res, next) {
+  if (!req.is('application/json')) {
+    recordIFinderBrowserRequest({ operation: browserOperation(req), outcome: 'invalid_request' });
+    throw new ServiceError('JSON_REQUIRED', 'Send the request as a JSON body');
   }
   next();
 }
@@ -688,6 +712,8 @@ function queryPointerOf(body) {
  *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`), or the project does not exist or the user may not use it (`NOT_FOUND`)
  *       409:
  *         description: iHub holds no iFinder sign-in for the user (`INTEGRATION_AUTH_REQUIRED`)
+ *       415:
+ *         description: The body is not `application/json`, e.g. a form post (`JSON_REQUIRED`); iFinder is not asked
  *       429:
  *         description: Too many requests, here or at iFinder (`RATE_LIMITED`, with `Retry-After`)
  *       502:
@@ -702,6 +728,7 @@ router.post(
   authenticatedOnly,
   ifinderGate,
   ifinderBrowserLimiter,
+  ifinderJsonBody,
   async (req, res) => {
     await runIFinderRequest(
       res,

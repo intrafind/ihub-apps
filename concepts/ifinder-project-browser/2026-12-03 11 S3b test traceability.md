@@ -148,10 +148,10 @@ Notes for the next person:
 
 ## Open points for the next slice
 
-- The project loader looks for an admin project file named after the id asked for, and ConfigStore logs
-  that path at debug when there is none (`server/services/config/ConfigStore.js:221`). This is true for
-  every project route; `ifinderBrowser.search.metrics.test.js` names the one line it allows.
-- `server/middleware/setup.js:418` also parses form bodies, so a form post reaches E3 with a valid body
-  (`q` as text). The gate's Origin check refuses a cross-site form (tested); `security.md` T26 assumes a
-  JSON-only parser.
+- Fixed in the S3b fix round: ConfigStore's debug line about a missing file names the directory of a
+  per-entity file (`projects/`), not the file, so a caller's project id reaches no log line
+  (`config-store-semantics.test.js`, `ifinderBrowserRoutes.paging-log.test.js`).
+- Fixed in the S3b fix round: `server/middleware/setup.js:418` also parses form bodies, so E3 now refuses
+  any body that is not `application/json` with 415 `JSON_REQUIRED` (`ifinderJsonBody`); `security.md` T26
+  says so.
 - `tests/contract/response-shapes.json` cannot hold E3 until the crawl learns `POST` routes.
