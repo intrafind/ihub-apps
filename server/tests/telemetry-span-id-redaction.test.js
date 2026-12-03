@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * No document id or search profile id on any span (plan 4.8, control C21;
+ * slice S1b of the iFinder project browser). The redacting span processor
+ * (`server/telemetry/spanRedaction.js`) replaces them in the URL attributes
+ * and the span name, for:
+ *
+ *  - SERVER spans of the files routes: `/api/integrations/<x>/files/<id>`
+ *    and `/files/<id>/content/<name>` → `/files/{id}` and
+ *    `/files/{id}/content/{name}`;
+ *  - CLIENT spans of the iFinder calls: `…/search-profiles/<profile>/docs/<id>`
+ *    and `…/search-profiles/<profile>/_search` → `{profile}` and `{id}`.
+ *
+ * Real SDK spans go through the processor into an in-memory exporter, so the
+ * test also proves the span name can be rewritten on an ended span.
+ */
+import { afterAll, beforeEach, describe, expect, test } from '@jest/globals';
+import { SpanKind } from '@opentelemetry/api';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider
+} from '@opentelemetry/sdk-trace';
+import { RedactingSpanProcessor, redactIdSegments } from '../telemetry/spanRedaction.js';
+
+const DOC = 'zq-span-doc-4b1e';
+const PROFILE = 'zq-span-profile-c90d';
+const FILE_NAME = 'zq-span-file-71aa.pdf';
+const SENTINELS = [DOC, PROFILE, FILE_NAME];
+
+const exporter = new InMemorySpanExporter();
+const provider = new TracerProvider({
+  spanProcessors: [new RedactingSpanProcessor(new SimpleSpanProcessor({ exporter }))]
+});
+const tracer = provider.getTracer('test');
+
+afterAll(() => provider.shutdown());
+beforeEach(() => exporter.reset());
+
+/** End one span with the given kind, name and attributes; return what was exported. */
+function exported(kind, name, attributes) {
+  tracer.startSpan(name, { kind, attributes }).end();
+  const [span] = exporter.getFinishedSpans();
+  return span;
+}
+
+const sentinelsIn = span =>
+  SENTINELS.filter(value =>
+    JSON.stringify({ name: span.name, ...span.attributes }).includes(value)
+  );
+
+describe('Given a SERVER span of a files route', () => {
+  test('when it names a document, then the id is {id} in the target, the path and the name', () => {
+    const path = `/api/integrations/ifinder/files/${DOC}`;
+    const span = exported(SpanKind.SERVER, `GET ${path}`, {
+      'http.target': `${path}?format=pdf`,
+      'url.path': path,
+      'http.route': '/api/integrations/:integrationId/files/:id'
+    });
+    expect(span.attributes['http.target']).toBe('/api/integrations/ifinder/files/{id}');
+    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/files/{id}');
+    expect(span.name).toBe('GET /api/integrations/ifinder/files/{id}');
+    expect(span.attributes['http.route']).toBe('/api/integrations/:integrationId/files/:id');
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+
+  test('when it fetches the content under a file name, then both id and name are replaced', () => {
+    const path = `/ihub/api/integrations/ifinder/files/${DOC}/content/${FILE_NAME}`;
+    const span = exported(SpanKind.SERVER, 'GET', {
+      'url.full': `https://ihub.example.com${path}?download=1`,
+      'url.path': path
+    });
+    expect(span.attributes['url.full']).toBe(
+      'https://ihub.example.com/ihub/api/integrations/ifinder/files/{id}/content/{name}'
+    );
+    expect(span.attributes['url.path']).toBe(
+      '/ihub/api/integrations/ifinder/files/{id}/content/{name}'
+    );
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+});
+
+describe('Given a CLIENT span of an iFinder call', () => {
+  test('when it fetches a document, then the profile and the id are replaced', () => {
+    const url = `https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/${PROFILE}/docs/${DOC}`;
+    const span = exported(SpanKind.CLIENT, 'GET', { 'url.full': url, 'http.url': url });
+    const expected =
+      'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/docs/{id}';
+    expect(span.attributes['url.full']).toBe(expected);
+    expect(span.attributes['http.url']).toBe(expected);
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+
+  test('when it searches, then the profile is replaced and the route family stays readable', () => {
+    const span = exported(SpanKind.CLIENT, 'POST', {
+      'url.full': `https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/${PROFILE}/_search`
+    });
+    expect(span.attributes['url.full']).toBe(
+      'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/_search'
+    );
+  });
+});
+
+describe('redactIdSegments', () => {
+  test.each([
+    ['/api/integrations/ifinder/files/doc-1', '/api/integrations/ifinder/files/{id}'],
+    [
+      '/api/integrations/ifinder/files/doc-1/content',
+      '/api/integrations/ifinder/files/{id}/content'
+    ],
+    ['/x/docs/a%2Fb', '/x/docs/{id}'],
+    ['/api/apps/chat', '/api/apps/chat'],
+    ['/api/projects/p1/items', '/api/projects/p1/items']
+  ])('%s → %s', (input, output) => {
+    expect(redactIdSegments(input)).toBe(output);
+  });
+
+  test('a value that is not a string is left as it is', () => {
+    expect(redactIdSegments(42)).toBe(42);
+    expect(redactIdSegments(undefined)).toBeUndefined();
+  });
+});

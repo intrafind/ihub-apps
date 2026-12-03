@@ -15,6 +15,9 @@
  *
  * - `url.full` / `http.url`: user info, query and fragment removed;
  *   `http.target`: query removed; `url.query`: dropped;
+ * - in those, in `url.path` and in the span name: the document and search
+ *   profile ids of the iFinder files routes and iFinder calls replaced by
+ *   `{id}` / `{profile}` (`redactIdSegments`);
  * - on SERVER spans the caller's address (`client.address`, `http.client_ip`,
  *   `network.peer.address`, …) is dropped: an employee's IP is an identity;
  * - forbidden attributes (groups, e-mail, error messages, auth headers) dropped;
@@ -31,6 +34,47 @@ const FULL_URL_ATTRIBUTES = ['url.full', 'http.url'];
 
 /** Attributes holding a path with an optional query. */
 const TARGET_ATTRIBUTES = ['http.target'];
+
+/** Attributes holding a path only. */
+const PATH_ATTRIBUTES = ['url.path'];
+
+/**
+ * Path segments that name a document or a search profile, and the
+ * placeholder they become (plan 4.8, control C21: no document id or profile
+ * id on any span):
+ *
+ * - inbound `/api/integrations/<integration>/files/<id>[/content[/<name>]]`
+ *   (SERVER spans of the files routes; the file name after `content` too);
+ * - outbound iFinder `…/search-profiles/<profile>/docs/<id>` and
+ *   `…/search-profiles/<profile>/_search` (CLIENT spans of `httpFetch`).
+ *
+ * The route family stays readable (`/files/{id}/content`); the value is gone.
+ */
+const ID_SEGMENTS = [
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/g, '$1{id}$2{name}'],
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/g, '$1{id}'],
+  [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}'],
+  [/(\/docs\/)[^/?#]+/g, '$1{id}']
+];
+
+/**
+ * A URL or path with the document and profile ids of {@link ID_SEGMENTS}
+ * replaced by placeholders.
+ *
+ * @param {unknown} value
+ * @returns {unknown}
+ *
+ * @example
+ * redactIdSegments('/api/integrations/ifinder/files/doc-1/content');
+ * // '/api/integrations/ifinder/files/{id}/content'
+ */
+export function redactIdSegments(value) {
+  if (typeof value !== 'string') return value;
+  return ID_SEGMENTS.reduce(
+    (text, [pattern, replacement]) => text.replace(pattern, replacement),
+    value
+  );
+}
 
 /** Attributes removed from every span. */
 const DROPPED_ATTRIBUTES = [
@@ -102,10 +146,18 @@ export function redactSpan(span, { includeOptInAttributes = false } = {}) {
   const attributes = span?.attributes;
   if (attributes && typeof attributes === 'object') {
     for (const key of FULL_URL_ATTRIBUTES) {
-      if (key in attributes) attributes[key] = stripUrl(attributes[key]);
+      if (key in attributes) attributes[key] = redactIdSegments(stripUrl(attributes[key]));
     }
     for (const key of TARGET_ATTRIBUTES) {
-      if (key in attributes) attributes[key] = stripQuery(attributes[key]);
+      if (key in attributes) attributes[key] = redactIdSegments(stripQuery(attributes[key]));
+    }
+    for (const key of PATH_ATTRIBUTES) {
+      if (key in attributes) attributes[key] = redactIdSegments(attributes[key]);
+    }
+    // A span named after its concrete path (an instrumentation without a route) loses the ids too.
+    if (typeof span.name === 'string') {
+      const name = redactIdSegments(span.name);
+      if (name !== span.name) span.name = name;
     }
     for (const key of DROPPED_ATTRIBUTES) delete attributes[key];
     if (span.kind === SpanKind.SERVER) {

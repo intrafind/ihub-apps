@@ -751,6 +751,11 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   query string and fragment, `url.query` is dropped, inbound (SERVER) spans lose the caller's IP
   address, and exception events lose message and stack trace. The OIDC callback `code` and
   `state`, signed URLs and `token` / `key` parameters therefore never reach the trace backend.
+- The same redaction replaces document and search profile ids in `url.full`, `http.url`,
+  `http.target`, `url.path` and the span name: on inbound spans of the files routes
+  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and on outbound iFinder calls
+  (`…/search-profiles/{profile}/docs/{id}`, `…/search-profiles/{profile}/_search`). The route family
+  stays readable; which document or profile it was does not reach the trace backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:
