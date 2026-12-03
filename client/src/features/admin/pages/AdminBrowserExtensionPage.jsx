@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { v4 as uuidv4 } from 'uuid';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -15,6 +14,11 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
 
 function AdminBrowserExtensionPage() {
   const { t } = useTranslation();
@@ -43,21 +47,6 @@ function AdminBrowserExtensionPage() {
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  const emptyPrompt = () => ({
-    _id: uuidv4(),
-    title: {},
-    message: {}
-  });
-
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
-  };
-
   const fetchStatus = async () =>
     (await makeAdminApiCall('/admin/browser-extension/status', { method: 'GET' })).data;
 
@@ -66,15 +55,7 @@ function AdminBrowserExtensionPage() {
     setStatus(data);
     setDisplayName(sanitizeLocalized(data.displayName));
     setDescription(sanitizeLocalized(data.description));
-    setStarterPrompts(
-      Array.isArray(data.starterPrompts)
-        ? data.starterPrompts.map(p => ({
-            _id: uuidv4(),
-            title: sanitizeLocalized(p?.title),
-            message: sanitizeLocalized(p?.message)
-          }))
-        : []
-    );
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
     setExtensionIds(Array.isArray(data.extensionIds) ? data.extensionIds : []);
     setAllowedGroups(
       Array.isArray(data.allowedGroups) && data.allowedGroups.length > 0
@@ -339,13 +320,13 @@ function AdminBrowserExtensionPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = { ...current, [field]: value };
       return next;
     });
   };
 
-  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyPrompt()]);
+  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   const handleRemovePrompt = index => setStarterPrompts(prev => prev.filter((_, i) => i !== index));
   const handleMovePrompt = (index, direction) => {
     setStarterPrompts(prev => {
