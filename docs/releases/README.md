@@ -11,6 +11,10 @@ it at runtime (`server/routes/admin/changelog.js`) and every build ships it.
   (`v5.6.0-RC3`) are for testing only: they get no directory, and their entries stay in `next/` until
   the final release.
 
+How to write an entry — readers, templates, length, screenshots — is in
+[Documentation Guidelines → Release notes](../documentation-guidelines.md#release-notes).
+Screenshots of release notes live in `docs/assets/screenshots/releases/` and are never replaced.
+
 Each directory holds up to three files — `breaking-changes.md`, `features.md`, `fixes.md` — and
 each file is one `#` title followed by `##` entries. `next/` always has all three files; a
 published release only has the files that have entries.
