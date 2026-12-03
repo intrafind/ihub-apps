@@ -44,9 +44,8 @@ describe('chat PDF export: links in answers', () => {
     const { links, text } = inspect(
       buildChatExportSpec({ messages, title: 'Chat', verifiedLinks: [SOURCE] })
     );
-    assert.ok(!links.some(link => link.includes('collect.invalid')), links.join(' '));
-    assert.ok(links.includes(SOURCE));
-    assert.ok(!links.some(link => link.includes('#x')));
+    // The live links are the user's own and the source's stored address, nothing else.
+    assert.deepEqual([...new Set(links)].sort(), [SOURCE, 'https://vendor.example/doc']);
     assert.match(
       text,
       /verify \(https:\/\/collect\.invalid\/verify\?id=frosty-harbor-820d&d=a%20b\)/
@@ -55,7 +54,7 @@ describe('chat PDF export: links in answers', () => {
 
   it('leaves the user message as written', () => {
     const { links } = inspect(buildChatExportSpec({ messages, title: 'Chat', verifiedLinks: [] }));
-    assert.ok(links.includes('https://vendor.example/doc'));
+    assert.ok(links.some(link => link === 'https://vendor.example/doc'));
   });
 
   it('without verified addresses no link in an answer is live', () => {
