@@ -61,8 +61,8 @@ need a server restart ([Platform → Run Limits and Switches](platform.md#run-li
 | `false` | any | the chat path of v5.7.2; `chatJobs` counts as `false` and the start says so in the log | yes, the kill switch, for one release |
 
 Both chat transports work in each of these positions: the stream on its own connection (the
-default) and **Answers in the request that sends the message** (`chatPostStream` under
-**Admin → Features**).
+default) and **Chat answers on one connection** (`chatPostStream` under **Admin → Features**, off
+by default).
 
 The server says at every start, in its log, how answers run: stored, in memory (switch off), or on
 the v5.7.2 path (kill switch). With `chatJobs` on while the run ledger does not record, it warns
@@ -87,19 +87,20 @@ upgrade.
 
 ## Limits
 
-The keys are set in `platform.json → runs`, most of them under **Admin → Usage Reports → Limits &
-quotas → Run limits**; the full table with ranges is in
+The keys are in `platform.json → runs`. Only `interactive.maxWallClockMinutes` and the
+`unattended.*` places are also in the admin, under **Admin → Usage Reports → Limits & quotas → Run
+limits**; the others are set in `platform.json` only. The full table with ranges is in
 [Usage Limits](usage-limits.md#all-run-limits).
 
-| Key | Default | What it does here |
-| --- | ------- | ----------------- |
-| `resumeMaxAgeMinutes` | `30` | How long after its last sign of life an answer or run may still continue |
-| `maxAttempts` | `2` | How often an answer or run is picked up at most; a takeover counts too |
-| `heartbeatMs` | `45000` | How often a running answer or run shows a sign of life |
-| `takeoverMs` | `180000` | After how long without a sign of life another server process continues it |
-| `interactive.maxWallClockMinutes` | `60` | When an answer a person waits for stops, with **Continue** |
-| `maxQueuedPerUser` | not set | How many answers and runs one user may have waiting and running; one more is refused with `429 RUN_QUEUE_FULL` |
-| `unattended.maxConcurrent`, `unattended.maxConcurrentPerUser` | `4`, `1` | How many scheduled runs execute at once, in all and per owner; the others wait for a place. Chat answers do not wait for these places |
+| Key | Default | Where it is set | What it does here |
+| --- | ------- | --------------- | ----------------- |
+| `resumeMaxAgeMinutes` | `30` | `platform.json` | How long after its last sign of life an answer or run may still continue |
+| `maxAttempts` | `2` | `platform.json` | How often an answer or run is picked up at most; a takeover counts too |
+| `heartbeatMs` | `45000` | `platform.json` | How often a running answer or run shows a sign of life |
+| `takeoverMs` | `180000` | `platform.json` | After how long without a sign of life another server process continues it |
+| `interactive.maxWallClockMinutes` | `60` | admin or `platform.json` | When an answer a person waits for stops, with **Continue** |
+| `maxQueuedPerUser` | not set | `platform.json` | How many answers and runs one user may have waiting and running; one more is refused with `429 RUN_QUEUE_FULL` |
+| `unattended.maxConcurrent`, `unattended.maxConcurrentPerUser` | `4`, `1` | admin or `platform.json` | How many scheduled runs execute at once, in all and per owner; the others wait for a place. Chat answers do not wait for these places |
 
 ## Storage requirements
 
@@ -327,7 +328,9 @@ time: pause, drain, upgrade, resume.
 1. **Pause.** On **Admin → Runs**, set the drain time to one long enough for the runs you see
    running and choose **Pause unattended runs…** (API: `POST /api/admin/runs/_pause-unattended`
    with `{ "drainMinutes": 15 }`). New scheduled runs wait from now on; chat answers are not
-   paused.
+   paused. While paused, a legacy workflow's webhook answers `503` and its payload is not kept:
+   stop or redirect senders that do not retry on `503` first (see
+   [Pause, drain and resume](#pause-drain-and-resume)).
 2. **Drain.** Filter the list by kind **Scheduled task** and state **Running**, and choose
    **Refresh** until no scheduled run runs, or until the drain time ended. Go through every page
    (**Next page**) before you conclude that nothing runs: a page looks at no more than 2000 runs,
@@ -352,7 +355,7 @@ the first start of the new version (see [Switches](#switches-and-supported-combi
 | You see | Why | What to do |
 | ------- | --- | ---------- |
 | An answer ends with "The server stopped while this answer was being written, and it could not be continued." | `platform.runs.chatJobs` or `chatOnRunService` is `false`, the chat is temporary or a guest's, the message was one that is not continued ([the table above](#what-continues-after-a-restart)), or the run ledger is off | Remove `"chatJobs": false` and `"chatOnRunService": false` from `platform.runs` where answers should continue, and restart ([Switches](#switches-and-supported-combinations)) |
-| An answer ends with "The server stopped while this answer was being written and was not back in time for the answer to continue." | The server was down longer than `resumeMaxAgeMinutes` | Ask again; raise `resumeMaxAgeMinutes` if outages last longer |
+| An answer ends with "The server stopped while this answer was being written and was not back in time for the answer to continue." | The server was down longer than `resumeMaxAgeMinutes` | Ask again; raise `resumeMaxAgeMinutes` in `platform.json` if outages last longer |
 | An answer ends with "It was recorded by an earlier version that cannot continue it." | It was being written when an older version stopped | Ask again |
 | The server log says at start that chat answers are "not resumable" | `chatJobs` is on and the run ledger does not record (no storage provider) | Check the storage provider ([Storage requirements](#storage-requirements)); until then answers end as interrupted at a restart |
 | The server log says chat turns run "on the v5.7.2 path" | `chatOnRunService` is `false` | Remove it when the reason for the kill switch is gone |

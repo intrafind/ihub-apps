@@ -82,6 +82,34 @@ function resumesOf(stack, runId) {
     .filter(event => event.type === 'run/resumed' && Number.isInteger(event.data?.attempt));
 }
 
+/** All output of the stack's servers so far, across restarts. */
+function serverLog(stack) {
+  try {
+    return fs.readFileSync(stack.logFile, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+/** What a turn says when it starts before the run executor of its process (`chatTurnJob.js`). */
+const NO_EXECUTOR = 'No run executor in this process';
+
+/**
+ * Wait until the server has started its run executor and said how chat turns
+ * run (`logChatJobSwitches`, logged right after `initRunExecutor`). A turn sent
+ * before that runs in memory whatever the switches say, so a rollback case
+ * that did not wait could not tell "the switch is off" from "too early".
+ *
+ * @param {Object} stack
+ * @param {string} line - The start-up line the switches give
+ */
+async function switchesDecided(stack, line) {
+  await until(() => serverLog(stack).includes(line), {
+    what: `the server to say "${line}"`,
+    detail: () => stack.logTail()
+  });
+}
+
 /** The platform settings the stack was seeded with, as the server reads them. */
 function platformOf(stack) {
   return JSON.parse(
@@ -137,9 +165,13 @@ describe('chat resume on a fresh installation', () => {
   );
 });
 
-for (const [label, runs] of [
-  ['chatJobs set to false by an admin', { chatJobs: false }],
-  ['only the kill switch chatOnRunService: false', { chatOnRunService: false }]
+for (const [label, runs, startLine] of [
+  ['chatJobs set to false by an admin', { chatJobs: false }, 'Chat turns run as in-memory jobs'],
+  [
+    'only the kill switch chatOnRunService: false',
+    { chatOnRunService: false },
+    'Chat turns run on the v5.7.2 path'
+  ]
 ]) {
   describe(`chat resume with ${label}`, () => {
     /** @type {Awaited<ReturnType<typeof startStack>>} */
@@ -157,10 +189,17 @@ for (const [label, runs] of [
 
     test('the answer ends as interrupted after the restart, as in v5.7.2', CASE, async () => {
       const api = await stack.api();
+      // The executor is up and the switch decided: the turn is in memory because of it.
+      await switchesDecided(stack, startLine);
       const turn = api.chatTurn(TOOLS_APP, SLOW);
       await stack.waitKilledAt('mid-model-stream');
       const { chatId } = await turn;
       assert.deepEqual(storedRuns(stack), [], 'the answer ran in memory, not as a stored run');
+      assert.equal(
+        serverLog(stack).includes(NO_EXECUTOR),
+        false,
+        'the turn did not run in memory for want of a run executor'
+      );
 
       await stack.restart({ clockAheadMs: LATER_MS });
       const again = await stack.api();

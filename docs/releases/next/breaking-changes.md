@@ -75,8 +75,9 @@ The list of every run and the admin's stop of another user's run have their own 
 follow `nextCursor` until it is `null`. A script that also needs chat answers (with
 `platform.runs.chatJobs` off) or legacy workflow and agent runs finds them no longer listed; read
 workflow and agent executions from `GET /api/admin/workflows/executions`. Change scripts that stop other
-users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Do not pause
-unattended runs before a workflow webhook delivery you cannot lose.
+users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Before you pause
+unattended runs, stop or redirect workflow webhook senders that do not retry on `503`: their
+deliveries during the pause are lost.
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.
@@ -274,6 +275,38 @@ supported. See [Multi-Server Deployment](../../multi-server-deployment.md).
 
 **Before upgrading:** if two servers share one contents directory today, stop one of them; the
 second refuses to start after the upgrade.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
+## The App Chat POST Waits for a Running Answer
+
+Answers in a kept chat now run as stored runs by default (`platform.runs.chatJobs` is on, see
+"Answers Continue After a Server Restart" under Features). This changes what the app chat POST
+(`POST /api/apps/{appId}/chat/{chatId}`) answers to a caller that sends a message while an answer
+is still being written. A script or a custom client that calls the route directly (for example
+through the browser-extension token proxy) may need a change:
+
+- **A second message waits.** Until now it replaced the running answer at once. Now it stops the
+  running answer, waits until that has ended (up to 15 seconds) and then starts its own. When the
+  running answer does not end in that time, or another message took the chat meanwhile, it is
+  refused with `409 CHAT_BUSY` (problem+json, `details.runId` names the run) and not stored.
+- **JSON instead of a stream.** A stored run that the server process could not start at once (no
+  place is free, or another process took it) is answered with `{ status: 'streaming', chatId }` as
+  JSON, also when the request asked for `text/event-stream`. Its frames come over the chat's
+  stream (`GET /api/apps/{appId}/chat/{chatId}`), as they do for a JSON request.
+- **Chat messages count against `runs.maxQueuedPerUser`.** When an admin set that limit, a message
+  over it is refused with `429 RUN_QUEUE_FULL`. Without the limit (the default) nothing changes.
+
+Every other route is unchanged. See
+[Chat Persistence → Sending a message](../../chat-persistence.md#sending-a-message).
+
+**Before upgrading:** check scripts and custom clients that post to the app chat route: let them
+handle `409 CHAT_BUSY` (send again once the answer has ended, or stop it first with
+`POST /api/apps/{appId}/chat/{chatId}/stop`) and a JSON answer to a stream request. To keep the
+v5.7.2 behaviour instead, set `"runs": { "chatJobs": false }` in `platform.json` before the first
+start of the new version (a server restart applies it); answers then end as interrupted when the
+server stops, as before.
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

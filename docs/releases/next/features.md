@@ -609,6 +609,9 @@ written", and the person had to ask again.
   MCP and A2A callers and legacy workflows are not continued.
 - The answers that are being written are listed on **Admin → Runs** (kind **Chat answer**), and a
   user's on **Activity** when that preview is on.
+- A script that posts to the app chat route while an answer is still being written now waits for
+  that answer to end and may get `409 CHAT_BUSY`; see "The App Chat POST Waits for a Running
+  Answer" under Breaking Changes.
 - On by default. To get the earlier behaviour back, set `"runs": { "chatJobs": false }` in
   `platform.json` and restart; a value already set there is kept. Supported settings, topology and
   the upgrade procedure: [Background Runs](../../background-runs.md).
