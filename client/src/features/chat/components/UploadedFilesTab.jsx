@@ -19,6 +19,7 @@ import {
   uploadedStorageState,
   uploadedViewKind
 } from '../utils/uploadedFiles';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The header table and body of an e-mail, meeting or web page. */
 function StructuredItem({ text, kind }) {
@@ -231,7 +232,7 @@ export default function UploadedFileDetail({
     run('copy', async () => {
       try {
         const result = await source.fetchText(file.id);
-        await navigator.clipboard.writeText(result?.text || '');
+        await writeClipboardText(result?.text || '');
         say('info', t('chatArtifacts.copied', 'Copied to the clipboard.'));
       } catch {
         say('error', t('chatArtifacts.copyFailed', 'The content could not be copied.'));

@@ -29,7 +29,9 @@ const mockT = (key, defaultOrOptions, options) => {
   return defaultOrOptions.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''));
 };
 const mockI18n = { t: mockT, i18n: { language: 'en' } };
-jest.mock('react-i18next', () => ({ useTranslation: () => mockI18n }));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({ useTranslation: () => mockI18n })
+);
 
 const AdminProviderConnectPage =
   require('../../../client/src/features/admin/pages/AdminProviderConnectPage').default;

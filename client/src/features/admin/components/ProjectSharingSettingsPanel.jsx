@@ -75,7 +75,7 @@ function NumberSetting({ id, label, help, value, range, onChange }) {
 const TIER_POLICIES = [
   {
     value: 'ihub',
-    label: ['admin.projects.tierPolicy.ihub', 'iHub projects only'],
+    label: ['admin.projects.tierPolicy.ihub', '$t(product.nameShort) projects only'],
     help: [
       'admin.projects.tierPolicy.ihubHelp',
       'iFinder smart collections are not offered. This is the default.'
@@ -83,7 +83,10 @@ const TIER_POLICIES = [
   },
   {
     value: 'both',
-    label: ['admin.projects.tierPolicy.both', 'iHub projects and iFinder smart collections'],
+    label: [
+      'admin.projects.tierPolicy.both',
+      '$t(product.nameShort) projects and iFinder smart collections'
+    ],
     help: [
       'admin.projects.tierPolicy.bothHelp',
       'Users add their iFinder smart collections to their projects from the catalog, and choose the tier when they create a project.'
@@ -400,13 +403,13 @@ function ProjectSharingSettingsForm({ initial }) {
             id="project-settings-default-app"
             value={draft.defaultAppId || ''}
             onChange={updateDefaultApp}
-            noneLabel={t('admin.projects.defaultApp.none', 'First app in the list')}
+            noneLabel={t('admin.projects.defaultApp.none', "Start page's default chat app")}
             className="block w-full max-w-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2"
           />
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {t(
               'admin.projects.defaultApp.help',
-              'A chat in a project starts in the default app of the project; when the project has none, it starts in this app.'
+              'A chat in a project starts in the default app of the project; when the project has none, or the user cannot use it, it starts in this app. Left empty, it starts in the default chat app chosen for the start page, if it allows projects, else in the first app that allows projects.'
             )}
           </p>
         </div>

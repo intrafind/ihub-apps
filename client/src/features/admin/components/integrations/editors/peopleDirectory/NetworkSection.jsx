@@ -68,7 +68,7 @@ function NetworkSection({ form, update, transport, errors }) {
       title={t(`${K}.title`, 'Network')}
       description={t(
         `${K}.description`,
-        'How the connection is secured and which servers iHub may reach.'
+        'How the connection is secured and which servers $t(product.nameShort) may reach.'
       )}
     >
       <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
@@ -100,7 +100,7 @@ function NetworkSection({ form, update, transport, errors }) {
           <div className={`${CALLOUT_CLASS.danger} mt-2 ml-7`} role="note">
             {t(
               `${K}.plaintextRefused`,
-              'This directory uses ldap:// without StartTLS. iHub refuses the connection until plain text is allowed here — better switch to ldaps:// or StartTLS.'
+              'This directory uses ldap:// without StartTLS. $t(product.nameShort) refuses the connection until plain text is allowed here — better switch to ldaps:// or StartTLS.'
             )}
           </div>
         )}
@@ -123,7 +123,7 @@ function NetworkSection({ form, update, transport, errors }) {
         <p id="pd-allowed-hosts-help" className={HELP_CLASS}>
           {t(
             `${K}.allowedHostsHelp`,
-            'One host per line. iHub refuses a directory host that resolves to a private, loopback or link-local address unless it is listed here or in the platform-wide SSRF allow-list. The host of a reused sign-in provider is always allowed.'
+            'One host per line. $t(product.nameShort) refuses a directory host that resolves to a private, loopback or link-local address unless it is listed here or in the platform-wide SSRF allow-list. The host of a reused sign-in provider is always allowed.'
           )}
         </p>
         <FieldError message={errors.allowedHosts} />
@@ -147,7 +147,7 @@ function NetworkSection({ form, update, transport, errors }) {
         <p id="pd-tls-ca-help" className={HELP_CLASS}>
           {t(
             `${K}.tlsCaHelp`,
-            "Only for a CA that the iHub server does not trust already. One name per line: the file contents/config/certs/<name>.pem on the server. When set, only these certificates verify the server's certificate. Leave empty to use the public roots and the server's operating system certificate store. Verification stays on unless the host is on the platform's SSL whitelist."
+            "Only for a CA that the $t(product.nameShort) server does not trust already. One name per line: the file contents/config/certs/<name>.pem on the server. When set, only these certificates verify the server's certificate. Leave empty to use the public roots and the server's operating system certificate store. Verification stays on unless the host is on the platform's SSL whitelist."
           )}
         </p>
         <FieldError message={errors.tlsCa} />

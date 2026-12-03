@@ -9,6 +9,7 @@ import useOverlayStack from '../hooks/useOverlayStack';
 // Heroicons directly (as Drawer does), not ./Icon: Icon pulls in the runtime
 // base path, which every Modal and form would then depend on through this dialog.
 import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { writeClipboardText } from '../utils/clipboard';
 
 const SECONDARY_BUTTON_CLASS =
   'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
@@ -188,7 +189,7 @@ function ConfirmDialogPanel({
 
   const handleCopyToken = async () => {
     try {
-      await navigator.clipboard.writeText(requiredToken);
+      await writeClipboardText(requiredToken);
       setTokenCopied(true);
     } catch {
       // Copy is a convenience; typing the token still works.

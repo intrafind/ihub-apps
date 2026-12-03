@@ -58,6 +58,7 @@ import retiredWords from '../../../shared/retired-words.json';
 import { featureRegistry } from '../../../server/featureRegistry.js';
 import { listDocPages, splitFrontMatter } from '../../../server/utils/docsLibrary.js';
 import { appRoutes, matchRoute } from '../../utils/appRoutes.js';
+import { resolveRefs } from './helpers/i18nMock';
 import baselineOnDisk from './retired-words-baseline.json';
 
 /** The number of places the baseline lists. It only goes down, together with the file. */
@@ -625,7 +626,10 @@ describe('retired words', () => {
   // term per cell, and a path in backticks in the last column.
   test('glossary terms are used in the UI in both languages and name a page that exists', () => {
     const routes = appRoutes();
-    const texts = { en: leafTexts(en), de: leafTexts(de) };
+    // The texts as the UI shows them: `$t(product.nameShort)` reads "iHub".
+    const shown = dictionary =>
+      leafTexts(dictionary).map(([key, text]) => [key, resolveRefs(text, dictionary)]);
+    const texts = { en: shown(en), de: shown(de) };
     const usedIn = (lang, term) => {
       const expression = new RegExp(`(?<!${LETTER})${escapeRegExp(term)}(?!${LETTER})`, 'iu');
       return texts[lang].some(([, text]) => expression.test(text));

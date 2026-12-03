@@ -374,7 +374,6 @@ function AdminUsersPage() {
               <AiAcknowledgementCell
                 user={u}
                 status={acknowledgementStatus(u, ackRequired, ackResetAt)}
-                requiredVersion={ackRequired}
               />
             )
           }
@@ -410,6 +409,8 @@ function AdminUsersPage() {
             label: t('admin.users.aiAcknowledgement.removeRow', 'Remove AI acknowledgement'),
             icon: 'trash',
             destructive: true,
+            // In the row's "..." menu, not a second trash icon next to "Delete user".
+            placement: 'overflow',
             hidden: u => !(u.aiAcknowledgements?.length > 0) || ack.settings?.masterOn === false,
             onClick: u => ack.askRemoveOne(u)
           }
@@ -443,6 +444,7 @@ function AdminUsersPage() {
                 admin={ack}
                 confirmedCount={confirmedCount}
                 exportStatus={exportStatus}
+                showRequestAgain={false}
               />
               <button
                 onClick={() => navigate('/admin/users/new')}
