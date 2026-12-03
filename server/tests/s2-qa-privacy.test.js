@@ -236,6 +236,13 @@ describe('a sentinel in the profile id asked for', () => {
     expect(res.body.id).toBe(SENTINEL);
     expectNowhere(SENTINEL);
   });
+
+  test('DEFECT: Given a profile id that is not valid percent-encoding, when it is asked for, then the answer is a 400 problem, not a 500, and the id is on no sink and not in the problem', async () => {
+    const res = await get(app.url, `/profiles/${SENTINEL}%E0%A4%A`, freshUser());
+    expect(res.headers.get('content-type')).toContain(PROBLEM);
+    expectNowhere(SENTINEL, res.body);
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('metric label keys', () => {

@@ -280,4 +280,29 @@ describe('the client goes away while the field catalog is read', () => {
     expect(again.status).toBe(200);
     expect(standIn.count('fields')).toBe(2);
   });
+
+  test('DEFECT: Given an E2 call waiting for the field catalog, when its client closes the connection, then no span of the request is marked as failed: a user stop is not an error', async () => {
+    const release = standIn.gate('fields');
+    const first = open('/profiles/contracts');
+    await standIn.arrived('fields');
+    first.abandon();
+    expect(await standIn.hungUpOn('fields')).toBe(true);
+    await until(() =>
+      exporter
+        .getFinishedSpans()
+        .some(span => span.attributes['ihub.retrieval.operation'] === 'fields')
+    );
+    release();
+
+    const fieldsSpan = exporter
+      .getFinishedSpans()
+      .find(span => span.attributes['ihub.retrieval.operation'] === 'fields');
+    expect(fieldsSpan).toBeDefined();
+    const failed = exporter
+      .getFinishedSpans()
+      .filter(span => span.attributes['error.type'] !== undefined)
+      .map(span => `${span.name}: ${span.attributes['error.type']}`);
+    expect(failed).toEqual([]);
+    expect(fieldsSpan.attributes['ihub.aborted']).toBe(true);
+  });
 });

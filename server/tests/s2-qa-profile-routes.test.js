@@ -859,4 +859,37 @@ describe('which profile E1 names as the default', () => {
     const res = await get(app.url, '/profiles', freshUser());
     expect(defaults(res.body)).toEqual(['intranet']);
   });
+
+  test('DEFECT: Given a defaultSource that names a profile the allow-list does not offer, when the user lists the profiles, then the offered source marked isDefault is the default, not the first one', async () => {
+    configure({
+      defaultSearchProfile: 'not-listed',
+      allowedSearchProfiles: ['offers', 'contracts']
+    });
+    standIn.state.configuration = configurationOf(PROFILES(), {
+      defaultSource: b64('intranet')
+    });
+    const res = await get(app.url, '/profiles', freshUser());
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => item.id)).toEqual(['offers', 'contracts']);
+    // The order agreed for S2: ... then the user's defaultSource, then the
+    // source marked isDefault, then the first. The user's choice is not
+    // offered, so the next rule (isDefault: contracts) applies.
+    expect(res.body.defaultProfile).toBe('contracts');
+    expect(defaults(res.body)).toEqual(['contracts']);
+  });
+
+  test('DEFECT: Given a pinned profile that iFinder does not list for the user, when the user lists the profiles, then it is not presented as a profile of the user own iFinder list', async () => {
+    configure({ allowUserSearchProfileChange: false, defaultSearchProfile: 'contracts' });
+    standIn.state.configuration = configurationOf(
+      [source('offers', 'Angebote', { isDefault: true }), source('intranet', 'Intranet')],
+      { defaultSource: b64('intranet') }
+    );
+    const res = await get(app.url, '/profiles', freshUser());
+    expect(res.status).toBe(200);
+    // `source: "ifinder"` says the list is the user's own (iFinderScopes
+    // `verified`); a pinned profile iFinder did not list is the configured one.
+    const unlistedAsOwn =
+      res.body.source === 'ifinder' && res.body.items.some(item => item.id === 'contracts');
+    expect(unlistedAsOwn).toBe(false);
+  });
 });
