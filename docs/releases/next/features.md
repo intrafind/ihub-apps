@@ -398,6 +398,21 @@ a wrong password and a sign-in blocked by LDAP hardening looked the same.
 
 **Learn more:** [LDAP and NTLM → NTLM issues](../../ldap-ntlm-authentication.md#ntlm-issues)
 
+## Sign-in: inside a frame, iHub signs in on its own with auto-redirect
+
+**For:** admins · **Available:** on by default
+
+When iHub runs in a frame of iFinder or a portal and the identity provider uses **Auto-redirect**,
+iHub now opens the sign-in window by itself. Users no longer have to click **Sign in** first.
+
+- Most browsers block a window that opens without a click. Then the sign-in screen stays as before,
+  without an error, and the button still works.
+- To let the window open on its own, allow pop-ups for the site that shows iHub. Use a browser site
+  setting, or the `PopupsAllowedForUrls` policy in Chrome and Edge.
+- iHub tries this at most once every five minutes in each browser tab.
+
+**Learn more:** [Embed mode → Signing in inside a frame](../../embed-mode.md#signing-in-inside-a-frame)
+
 ## What's New: a large release opens with its highlights
 
 **For:** admins · **Available:** on by default

@@ -123,9 +123,12 @@ describe('the generated documentation source', () => {
     for (const release of withHighlights) {
       const heading =
         release.version === UNRELEASED_VERSION ? 'Unreleased' : `Version ${release.version}`;
-      expect(chapter).toMatch(
-        new RegExp(`\\n## ${heading.replace(/\./g, '\\.')}\\n\\n(?:[^#].*\\n\\n)?### Highlights\\n`)
-      );
+      // The first heading after the release's own heading is its highlights.
+      const releaseHeading = `\n## ${heading}\n`;
+      const start = chapter.indexOf(releaseHeading);
+      expect(start).toBeGreaterThan(-1);
+      const rest = chapter.slice(start + releaseHeading.length);
+      expect(rest.match(/^#{1,6} .*$/m)?.[0]).toBe('### Highlights');
     }
   });
 });

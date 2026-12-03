@@ -97,6 +97,19 @@ Imports now install the skill.
   files that the zip does not carry.
 - Each import is written to the audit log.
 
+## Admin: adding a user works over plain HTTP
+
+**For:** admins
+
+When iHub was opened over plain HTTP by a host name, such as `http://intranet-host:3000`,
+**Admin → Users → Add User** showed an error page instead of the form:
+
+> TypeError: crypto.randomUUID is not a function
+
+The form now opens, and iHub assigns the user's ID when you save. The settings of the browser
+extension, the Nextcloud embed, the Office add-in and the Copilot agent had the same error and now
+work over plain HTTP too.
+
 ## Usage Reports: older days no longer show outdated numbers
 
 **For:** admins
