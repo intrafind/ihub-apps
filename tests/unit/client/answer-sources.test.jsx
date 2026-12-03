@@ -450,6 +450,42 @@ describe('AnswerSources', () => {
     expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument();
   });
 
+  // Reviewer finding on S6b PR 1: the menu item that opened the preview is
+  // gone when the preview closes; focus goes back to the menu's ⋮ button.
+  // (On the phone sheet the sheet's own focus trap takes the focus to its
+  // Close button when the preview closes, as it does for every dialog it opens.)
+  test('a preview opened from the ⋮ menu of the side panel gives the focus back to the ⋮ button when it closes', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = jest.fn(() => ({
+      matches: true,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn()
+    }));
+    try {
+      const {
+        fetchIntegrationFileContent
+      } = require('../../../client/src/api/endpoints/integrationFiles');
+      fetchIntegrationFileContent.mockReturnValue(new Promise(() => {}));
+      renderSources();
+      fireEvent.click(screen.getByRole('button', { name: /sources.resultsCount/ }));
+      const card = cardOf('Supplier contract ACME');
+      const trigger = within(card).getByTitle('Actions');
+      fireEvent.click(trigger);
+      const item = within(card).getByRole('menuitem', { name: 'Preview (PDF)' });
+      item.focus();
+      fireEvent.click(item);
+      // The menu is closed and the ⋮ button holds the focus before the preview takes it.
+      expect(within(card).queryByRole('menu')).not.toBeInTheDocument();
+      const preview = await screen.findByRole('dialog', { name: 'Supplier contract ACME' });
+
+      fireEvent.keyDown(preview, { key: 'Escape' });
+      await act(async () => {});
+      expect(trigger).toHaveFocus();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   test('the phone sheet is modal and keeps Tab inside it', () => {
     // No matchMedia in jsdom: the panel renders as the phone sheet.
     renderSources();

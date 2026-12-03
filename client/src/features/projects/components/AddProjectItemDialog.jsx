@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../shared/components/Modal';
 import Icon from '../../../shared/components/Icon';
@@ -18,6 +18,7 @@ import {
   itemDialogFillsHeight,
   itemDialogHeaderClassName,
   itemDialogModalSizing,
+  itemDialogTabOwnsUsage,
   nextItemDialogTab
 } from '../utils/itemDialogLayout';
 import useItemDialogTabLayout from '../hooks/useItemDialogTabLayout';
@@ -41,6 +42,10 @@ const TABPANEL_ID = 'add-project-item-tabpanel';
  * @returns {string}
  */
 const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
+
+/** Focus ring of the kind tabs, as `AdminTabs` draws it (WCAG 2.4.7). */
+const TAB_FOCUS_RING =
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800';
 
 /**
  * @typedef {Object} ProjectItemApi
@@ -66,19 +71,30 @@ const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
 
 /**
  * Props every tab component of the dialog receives besides its own, so that a
- * tab can shape the dialog around it. Tabs that never collapse the header and
- * hold nothing worth a discard question ignore them (all tabs today; the
- * iFinder browser is the first to use them).
+ * tab can shape the dialog around it and close it the way the dialog does.
+ * Tabs that never collapse the header and hold nothing worth a discard
+ * question ignore the layout callbacks (all tabs today; the iFinder browser
+ * is the first to use them).
  *
  * @typedef {Object} ItemDialogTabLayoutProps
  * @property {(compact: boolean) => void} onCompactChange - `true` collapses the
- *   header (title, usage bar, kind tabs) to one 44 px row and moves the usage
- *   bar to the foot of the dialog; `false` restores it.
- * @property {(isDirty: boolean, dirtyTitle?: string) => void} onDirtyChange -
+ *   title and the kind tabs to one 44 px row; `false` restores them. The usage
+ *   bar is not part of it: a tab that shows the usage itself declares
+ *   `ownsUsage` (see `itemDialogTabOwnsUsage`).
+ * @property {(isDirty: boolean, details?: {title?: string, message?: string}) => void} onDirtyChange -
  *   `true` while the tab holds input that closing the dialog would lose: Escape
- *   then asks first and a backdrop click does nothing (`Modal` `isDirty`);
- *   `dirtyTitle` names that input in the question. A tab reports `false` once
- *   the input is saved or cleared.
+ *   and `requestClose` then ask first and a backdrop click does nothing
+ *   (`Modal` `isDirty`). `title` names that input in the question ("What you
+ *   entered in "{title}" will be lost."); `message` replaces the question's
+ *   sentence altogether ("Discard 12 selected documents?"). A tab reports
+ *   `false` once the input is saved or cleared.
+ * @property {(busy: boolean) => void} onBusyChange - `true` while the tab is
+ *   adding items: Escape, the backdrop and `requestClose` do not close the
+ *   dialog then, and no discard question is asked.
+ * @property {() => void} requestClose - What a tab's Cancel button calls:
+ *   closes the dialog, after the discard question when the tab reported
+ *   unsaved input, and not at all while the tab is busy. (`onClose` closes
+ *   without asking: a tab calls it after a successful add.)
  */
 
 /**
@@ -91,14 +107,19 @@ const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
  * it, each with its own API (`api`).
  *
  * The kind tabs follow the WAI-ARIA tabs pattern (as `AdminTabs`): only the
- * selected tab is in the Tab order; ←/→ select and focus the previous / next
- * enabled tab (wrapping), Home / End the first / last one; disabled tabs are
- * skipped. The content sits in one `tabpanel` labelled by the selected tab.
+ * selected tab is in the Tab order and has focus when the dialog opens;
+ * ←/→ select and focus the previous / next tab (wrapping), Home / End the
+ * first / last one. Disabled tabs are stops too (`aria-disabled`): their panel
+ * says why the kind cannot be used, and the panel takes focus itself while it
+ * holds nothing else to focus. The content sits in one `tabpanel` labelled by
+ * the selected tab.
  *
  * A tab with `wide: true` (from `buildItemDialogTabs`) turns the dialog into
  * the wide sheet (`itemDialogModalSizing`: 1152 px, 88 vh, full screen below
- * 640 px). Every tab receives {@link ItemDialogTabLayoutProps} to collapse the
- * header and to report unsaved input.
+ * 640 px); a tab with `ownsUsage: true` shows the project's usage itself, so
+ * the dialog leaves out its own usage bar. Every tab receives
+ * {@link ItemDialogTabLayoutProps} to collapse the header, to report unsaved
+ * input and work in progress, and to close the dialog through the dirty guard.
  *
  * Mount it only while it is open (`{open && <AddProjectItemDialog … />}`):
  * every opening then starts from a clean draft. Pass a stable `api` object
@@ -126,8 +147,11 @@ const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
  *   else), without the name and pinned options. A tab list that ends up empty
  *   stays empty: the dialog says there is nothing to add.
  * @param {string|null} [props.initialTab=null] - Id of the tab to open on (e.g.
- *   `'url'`). Without it, and while that tab is not offered, the dialog opens
- *   on the first usable tab.
+ *   `'url'`); that tab is selected and has focus. The choice is read once, at
+ *   mount, and kept: when the kinds are still loading and the tab is not
+ *   offered yet, the dialog shows the first usable tab meanwhile and switches
+ *   to `initialTab` as soon as it appears among the tabs (until the user picks
+ *   another tab). An id that never appears leaves the first usable tab open.
  * @returns {JSX.Element|null}
  */
 function AddProjectItemDialog({
@@ -157,7 +181,8 @@ function AddProjectItemDialog({
     return shown.length > 0 ? shown : all;
   }, [kinds, config, cloud, projectLinks, hideUnavailable, allowedKinds]);
   const existingUrls = useMemo(() => projectUrls(project), [project]);
-  // While a form adds items, Escape and the backdrop do not close the dialog.
+  // While a form adds items, Escape, the backdrop and Cancel do not close the
+  // dialog, and no discard question is asked.
   const [busy, setBusy] = useState(false);
   const closeUnlessBusy = () => {
     if (!busy) onClose();
@@ -175,28 +200,34 @@ function AddProjectItemDialog({
   const isLinkTab = Boolean(tab) && tab.kind === PROJECT_ITEM_KIND && tab.enabled;
 
   const layout = useItemDialogTabLayout(tab?.id);
-  const showUsage = Boolean(project && (config?.limits || allowedKinds));
+  const showUsage =
+    Boolean(project && (config?.limits || allowedKinds)) && !itemDialogTabOwnsUsage(tab);
+  // A disabled tab (its notice) and the "nothing to add" text hold nothing to
+  // focus: the panel itself is then a Tab stop, so the text can be reached.
+  const panelIsTabStop = !tab || !tab.enabled;
 
-  // The tab buttons by tab id, so the arrow keys can move focus along.
-  const tabButtonsRef = useRef(new Map());
-  const setTabButton = useCallback((tabId, element) => {
-    if (element) tabButtonsRef.current.set(tabId, element);
-    else tabButtonsRef.current.delete(tabId);
-  }, []);
+  // The tab list, to find a tab button by its `data-tab-id`; the selected
+  // tab's button, which the Modal focuses when it opens.
+  const tablistRef = useRef(null);
+  const selectedTabRef = useRef(null);
 
   /**
    * ←/→/Home/End on a kind tab select the target tab and move focus to it.
-   * Keys with a modifier are left to the browser (Alt+← is "back").
+   * The walk starts from the tab the key was pressed on. Keys with a modifier
+   * are left to the browser (Alt+← is "back").
    *
-   * @param {React.KeyboardEvent} event
+   * @param {React.KeyboardEvent<HTMLButtonElement>} event
    */
   const handleTabKeyDown = event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const nextId = nextItemDialogTab(tabs, tab?.id, event.key);
+    const nextId = nextItemDialogTab(tabs, event.currentTarget.dataset.tabId, event.key);
     if (nextId === null) return;
     event.preventDefault();
     setChosenTab(nextId);
-    tabButtonsRef.current.get(nextId)?.focus();
+    const buttons = tablistRef.current?.querySelectorAll('[role="tab"]') || [];
+    Array.from(buttons)
+      .find(button => button.dataset.tabId === nextId)
+      ?.focus();
   };
 
   const tabLabel = candidate => {
@@ -206,54 +237,56 @@ function AddProjectItemDialog({
     return entry ? localizedText(entry.name, language) || candidate.id : candidate.id;
   };
 
-  /** Layout callbacks every tab gets ({@link ItemDialogTabLayoutProps}). */
-  const layoutProps = {
-    onCompactChange: layout.onCompactChange,
-    onDirtyChange: layout.onDirtyChange
-  };
-
-  let tabContent;
-  if (!tab) {
-    tabContent = (
-      <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
-        {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
-      </p>
-    );
-  } else if (isLinkTab) {
-    tabContent = (
-      <ProjectLinkTab
-        projectId={projectId}
-        project={project}
-        api={api}
-        onAdded={onAdded}
-        onClose={onClose}
-        {...layoutProps}
-      />
-    );
-  } else if (isCloudTab) {
-    tabContent = (
-      <Suspense
-        fallback={
-          <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-            {t('common.loading', 'Loading...')}
-          </p>
-        }
-      >
-        <CloudItemTab
-          key={tab.id}
-          kind={tab.kind}
-          kindEntry={(kinds || []).find(kind => kind.id === tab.kind)}
+  /**
+   * The content of the tab panel for the selected tab.
+   *
+   * @param {ItemDialogTabLayoutProps} layoutProps
+   * @returns {JSX.Element}
+   */
+  const renderTabContent = layoutProps => {
+    if (!tab) {
+      return (
+        <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
+          {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
+        </p>
+      );
+    }
+    if (isLinkTab) {
+      return (
+        <ProjectLinkTab
           projectId={projectId}
+          project={project}
           api={api}
-          config={config}
           onAdded={onAdded}
           onClose={onClose}
           {...layoutProps}
         />
-      </Suspense>
-    );
-  } else {
-    tabContent = (
+      );
+    }
+    if (isCloudTab) {
+      return (
+        <Suspense
+          fallback={
+            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+              {t('common.loading', 'Loading...')}
+            </p>
+          }
+        >
+          <CloudItemTab
+            key={tab.id}
+            kind={tab.kind}
+            kindEntry={(kinds || []).find(kind => kind.id === tab.kind)}
+            projectId={projectId}
+            api={api}
+            config={config}
+            onAdded={onAdded}
+            onClose={onClose}
+            {...layoutProps}
+          />
+        </Suspense>
+      );
+    }
+    return (
       <ItemFormBody
         tab={tab}
         projectId={projectId}
@@ -264,12 +297,11 @@ function AddProjectItemDialog({
         existingUrls={existingUrls}
         onAdded={onAdded}
         onClose={onClose}
-        onBusyChange={setBusy}
         hideItemOptions={Boolean(allowedKinds)}
         {...layoutProps}
       />
     );
-  }
+  };
 
   return (
     <Modal
@@ -277,83 +309,103 @@ function AddProjectItemDialog({
       onClose={closeUnlessBusy}
       {...itemDialogModalSizing(tab)}
       labelledBy={TITLE_ID}
-      isDirty={layout.isDirty}
+      initialFocusRef={selectedTabRef}
+      isDirty={layout.isDirty && !busy}
       dirtyTitle={layout.dirtyTitle}
+      dirtyMessage={layout.dirtyMessage}
     >
-      <div
-        className={itemDialogHeaderClassName(layout.compact)}
-        data-testid="add-item-header"
-        data-compact={layout.compact ? 'true' : 'false'}
-      >
-        <h3
-          id={TITLE_ID}
-          className={
-            layout.compact
-              ? 'min-w-0 shrink truncate text-base font-medium text-gray-900 dark:text-gray-100'
-              : 'text-lg font-medium text-gray-900 dark:text-gray-100'
-          }
-        >
-          {t('projects.addItem.title', 'Add item')}
-        </h3>
-        {showUsage && !layout.compact && (
-          <ProjectUsageBar project={project} config={config} className="mt-3" />
-        )}
-        <div
-          role="tablist"
-          aria-label={t('projects.addItem.kinds', 'Item kinds')}
-          className={
-            layout.compact
-              ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
-              : 'mt-3 flex flex-wrap gap-1'
-          }
-        >
-          {tabs.map(candidate => {
-            const selected = candidate.id === tab?.id;
-            return (
-              <button
-                key={candidate.id}
-                ref={element => setTabButton(candidate.id, element)}
-                id={tabButtonId(candidate.id)}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={selected ? TABPANEL_ID : undefined}
-                aria-disabled={!candidate.enabled || undefined}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setChosenTab(candidate.id)}
-                onKeyDown={handleTabKeyDown}
-                className={`inline-flex items-center gap-1.5 rounded-md ${
-                  layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
-                } ${
-                  selected
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                } ${candidate.enabled ? '' : 'opacity-50'}`}
-              >
-                <Icon name={kindIcon(candidate.id)} size="xs" />
-                {tabLabel(candidate)}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {({ requestClose }) => (
+        <>
+          <div
+            className={itemDialogHeaderClassName(layout.compact)}
+            data-testid="add-item-header"
+            data-compact={layout.compact ? 'true' : 'false'}
+          >
+            <h3
+              id={TITLE_ID}
+              className={
+                layout.compact
+                  ? 'min-w-0 shrink truncate text-base font-medium text-gray-900 dark:text-gray-100'
+                  : 'text-lg font-medium text-gray-900 dark:text-gray-100'
+              }
+            >
+              {t('projects.addItem.title', 'Add item')}
+            </h3>
+            {showUsage && !layout.compact && (
+              <ProjectUsageBar project={project} config={config} className="mt-3" />
+            )}
+            <div
+              ref={tablistRef}
+              role="tablist"
+              aria-label={t('projects.addItem.kinds', 'Item kinds')}
+              className={
+                layout.compact
+                  ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
+                  : 'mt-3 flex flex-wrap gap-1'
+              }
+            >
+              {tabs.map(candidate => {
+                const selected = candidate.id === tab?.id;
+                return (
+                  <button
+                    key={candidate.id}
+                    ref={selected ? selectedTabRef : undefined}
+                    id={tabButtonId(candidate.id)}
+                    data-tab-id={candidate.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls={selected ? TABPANEL_ID : undefined}
+                    aria-disabled={!candidate.enabled || undefined}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setChosenTab(candidate.id)}
+                    onKeyDown={handleTabKeyDown}
+                    className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
+                      layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+                    } ${
+                      selected
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                    } ${candidate.enabled ? '' : 'opacity-50'}`}
+                  >
+                    <Icon name={kindIcon(candidate.id)} size="xs" />
+                    {tabLabel(candidate)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      <div
-        role="tabpanel"
-        id={TABPANEL_ID}
-        aria-labelledby={tab ? tabButtonId(tab.id) : TITLE_ID}
-        className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''}`}
-      >
-        {tabContent}
-      </div>
+          {/* Compact, the header row holds only the title and the tabs; the
+              usage bar (unless the tab shows its own) sits right under it. */}
+          {showUsage && layout.compact && (
+            <div
+              className="px-4 py-2 border-b border-gray-200 dark:border-gray-700"
+              data-testid="add-item-compact-usage"
+            >
+              <ProjectUsageBar project={project} config={config} />
+            </div>
+          )}
 
-      {showUsage && layout.compact && (
-        <div
-          className="px-6 py-2 border-t border-gray-200 dark:border-gray-700"
-          data-testid="add-item-footer-usage"
-        >
-          <ProjectUsageBar project={project} config={config} />
-        </div>
+          <div
+            role="tabpanel"
+            id={TABPANEL_ID}
+            aria-labelledby={tab ? tabButtonId(tab.id) : TITLE_ID}
+            tabIndex={panelIsTabStop ? 0 : undefined}
+            className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''} ${
+              panelIsTabStop
+                ? 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500'
+                : ''
+            }`}
+          >
+            {renderTabContent({
+              onCompactChange: layout.onCompactChange,
+              onDirtyChange: layout.onDirtyChange,
+              onBusyChange: setBusy,
+              requestClose
+            })}
+          </div>
+        </>
       )}
     </Modal>
   );

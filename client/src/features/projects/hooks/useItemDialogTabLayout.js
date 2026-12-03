@@ -7,14 +7,16 @@ import { useCallback, useState } from 'react';
 const DEFAULT_LAYOUT = Object.freeze({
   compact: false,
   isDirty: false,
-  dirtyTitle: undefined
+  dirtyTitle: undefined,
+  dirtyMessage: undefined
 });
 
 /**
  * What the active tab of the "Add item" dialog has told the dialog about
  * itself: whether the header should collapse to one row (`compact`) and
  * whether the tab holds input that closing the dialog would throw away
- * (`isDirty`, with `dirtyTitle` naming it in the discard question).
+ * (`isDirty`, with `dirtyTitle` naming it in the discard question, or
+ * `dirtyMessage` replacing that question's sentence altogether).
  *
  * Each report is kept under the id of the tab that made it, and only the
  * active tab's report is read. Switching tabs forgets all reports, so a tab
@@ -25,14 +27,15 @@ const DEFAULT_LAYOUT = Object.freeze({
  *
  * @param {string|null|undefined} activeTabId - The id of the tab shown now.
  * @returns {{compact: boolean, isDirty: boolean, dirtyTitle: (string|undefined),
+ *   dirtyMessage: (string|undefined),
  *   onCompactChange: (compact: boolean) => void,
- *   onDirtyChange: (isDirty: boolean, dirtyTitle?: string) => void}}
+ *   onDirtyChange: (isDirty: boolean, details?: {title?: string, message?: string}) => void}}
  *   The active tab's layout, and the two callbacks the dialog hands to the tab.
  *   Both callbacks are stable for as long as the same tab stays active.
  *
  * @example
  * const layout = useItemDialogTabLayout(tab?.id);
- * <Modal isDirty={layout.isDirty} dirtyTitle={layout.dirtyTitle}>
+ * <Modal isDirty={layout.isDirty} dirtyTitle={layout.dirtyTitle} dirtyMessage={layout.dirtyMessage}>
  *   <BrowserTab onCompactChange={layout.onCompactChange} onDirtyChange={layout.onDirtyChange} />
  * </Modal>
  */
@@ -63,8 +66,12 @@ export function useItemDialogTabLayout(activeTabId) {
     [report, tabId]
   );
   const onDirtyChange = useCallback(
-    (isDirty, dirtyTitle) =>
-      report(tabId, { isDirty: Boolean(isDirty), dirtyTitle: isDirty ? dirtyTitle : undefined }),
+    (isDirty, { title, message } = {}) =>
+      report(tabId, {
+        isDirty: Boolean(isDirty),
+        dirtyTitle: isDirty ? title : undefined,
+        dirtyMessage: isDirty ? message : undefined
+      }),
     [report, tabId]
   );
 
@@ -73,6 +80,7 @@ export function useItemDialogTabLayout(activeTabId) {
     compact: current.compact,
     isDirty: current.isDirty,
     dirtyTitle: current.dirtyTitle,
+    dirtyMessage: current.dirtyMessage,
     onCompactChange,
     onDirtyChange
   };

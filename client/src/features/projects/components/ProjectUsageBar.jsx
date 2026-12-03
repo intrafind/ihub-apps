@@ -3,7 +3,12 @@
 
 import { useTranslation } from 'react-i18next';
 import { formatBytes } from '../../admin/utils/systemResourcesFormat';
-import { isIFinderProject, pendingQuotaState, projectUsage } from '../utils/projectView';
+import {
+  isIFinderProject,
+  pendingQuotaState,
+  projectUsage,
+  quotaSegmentWidths
+} from '../utils/projectView';
 
 const BAR_COLORS = {
   ok: 'bg-indigo-500',
@@ -12,14 +17,27 @@ const BAR_COLORS = {
 };
 
 /**
- * The hatching of the pending segment: stripes of the text colour over the
- * bar's track. The colour comes from a `text-*` class, so dark mode and the
- * over-the-limit red need no second gradient.
+ * The hatching of the pending segment: stripes of the text colour with
+ * transparent gaps that show the bar's track. The colour comes from a
+ * `text-*` class, so dark mode and the over-the-limit red need no second
+ * gradient, and no `color-mix()` is needed (older browsers drop it).
  */
 const PENDING_HATCH = {
-  backgroundImage:
-    'repeating-linear-gradient(135deg, currentColor 0 4px, color-mix(in srgb, currentColor 55%, transparent) 4px 8px)'
+  backgroundImage: 'repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px)'
 };
+
+/**
+ * Stripe colours of the pending segment, chosen for contrast against the
+ * track (`bg-gray-200` / `dark:bg-gray-700`, WCAG 1.4.11): indigo while the
+ * items fit, red when adding them all would pass the limit.
+ */
+const PENDING_COLORS = {
+  fits: 'text-indigo-600 dark:text-indigo-300',
+  over: 'text-red-600 dark:text-red-400'
+};
+
+/** The line that separates the pending segment from the used one. */
+const SEGMENT_DIVIDER = 'border-l-2 border-white dark:border-gray-800';
 
 /**
  * One quota as a labelled bar, optionally with a second, hatched segment for
@@ -38,6 +56,7 @@ const PENDING_HATCH = {
 function QuotaBar({ label, value, state, pending = null, valueText }) {
   const hasPending = Boolean(pending && pending.pending > 0);
   const warnText = state.level === 'full' || (hasPending && pending.over);
+  const widths = quotaSegmentWidths(state, hasPending ? pending : null);
   return (
     <div className="min-w-0">
       <div className="flex justify-between gap-2 text-xs text-gray-600 dark:text-gray-400">
@@ -57,22 +76,20 @@ function QuotaBar({ label, value, state, pending = null, valueText }) {
           aria-label={label}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(state.ratio * 100)}
+          aria-valuenow={widths.used}
           aria-valuetext={hasPending ? valueText : undefined}
         >
           <div
             className={`h-full ${BAR_COLORS[state.level]}`}
-            style={{ width: `${Math.round(state.ratio * 100)}%` }}
+            style={{ width: `${widths.used}%` }}
             data-segment="used"
           />
           {hasPending && (
             <div
-              className={`h-full ${
-                pending.over
-                  ? 'text-red-500 dark:text-red-400'
-                  : 'text-indigo-300 dark:text-indigo-400'
+              className={`h-full ${pending.over ? PENDING_COLORS.over : PENDING_COLORS.fits} ${
+                widths.used > 0 && widths.pending > 0 ? SEGMENT_DIVIDER : ''
               }`}
-              style={{ ...PENDING_HATCH, width: `${Math.round(pending.pendingRatio * 100)}%` }}
+              style={{ ...PENDING_HATCH, width: `${widths.pending}%` }}
               data-segment="pending"
               data-over={pending.over ? 'true' : 'false'}
             />
@@ -122,7 +139,7 @@ function ProjectUsageBar({ project, config, pending = 0, className = '' }) {
       );
       itemsValueText = t(
         'projects.usage.pendingValueTextOver',
-        '{{used}} added, {{pending}} selected, limit {{limit}}: over the limit',
+        '{{used}} added, {{pending}} selected, limit {{limit}} exceeded',
         values
       );
     } else {

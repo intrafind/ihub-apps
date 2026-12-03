@@ -31,10 +31,23 @@ const WIDE_SIZING = Object.freeze({
 });
 
 /**
+ * Whether a tab gets the wide sheet: it declares `wide: true` and can be used.
+ * A disabled wide tab shows only the notice that explains why (`DisabledTabNotice`),
+ * which needs no wide sheet.
+ *
+ * @param {{wide?: boolean, enabled?: boolean}|null|undefined} tab
+ * @returns {boolean}
+ */
+function isWideTab(tab) {
+  return tab?.wide === true && tab.enabled !== false;
+}
+
+/**
  * The size props the dialog passes to `Modal` for its active tab.
  *
- * @param {{wide?: boolean}|null|undefined} tab - The active tab; a tab with
- *   `wide: true` gets the wide sheet, every other tab today's size.
+ * @param {{wide?: boolean, enabled?: boolean}|null|undefined} tab - The active
+ *   tab; a usable tab with `wide: true` gets the wide sheet, every other tab
+ *   (a disabled wide tab included) today's size.
  * @returns {{maxWidthClassName: string, maxHeightClassName?: string,
  *   overlayPaddingClassName?: string, panelClassName?: string}} Props to spread
  *   onto `Modal`. An ordinary tab sets only the width, so the `Modal` defaults
@@ -44,25 +57,45 @@ const WIDE_SIZING = Object.freeze({
  * <Modal {...itemDialogModalSizing(tab)} isOpen onClose={close}>…</Modal>
  */
 export function itemDialogModalSizing(tab) {
-  return tab?.wide === true ? WIDE_SIZING : DEFAULT_SIZING;
+  return isWideTab(tab) ? WIDE_SIZING : DEFAULT_SIZING;
 }
 
 /**
  * Whether the tab panel stretches to the dialog's height: only in the wide
  * sheet, whose height is fixed. An ordinary tab keeps its content height.
  *
- * @param {{wide?: boolean}|null|undefined} tab
+ * @param {{wide?: boolean, enabled?: boolean}|null|undefined} tab
  * @returns {boolean}
  */
 export function itemDialogFillsHeight(tab) {
-  return tab?.wide === true;
+  return isWideTab(tab);
+}
+
+/**
+ * Whether the active tab shows the project's usage itself, so the dialog
+ * leaves out its own usage bar. A tab declares it with `ownsUsage: true` (the
+ * iFinder browser keeps its meter, with the documents it has selected as the
+ * pending segment, in its own footer: mockups screens 2–4 and 7). A disabled
+ * tab shows only its notice, so the dialog keeps its bar there.
+ *
+ * @param {{ownsUsage?: boolean, enabled?: boolean}|null|undefined} tab
+ * @returns {boolean}
+ *
+ * @example
+ * itemDialogTabOwnsUsage({ id: 'ifinder', ownsUsage: true, enabled: true }); // => true
+ * itemDialogTabOwnsUsage({ id: 'url', enabled: true }); // => false
+ */
+export function itemDialogTabOwnsUsage(tab) {
+  return tab?.ownsUsage === true && tab.enabled !== false;
 }
 
 /**
  * Classes of the dialog header (title, usage bar, kind tabs). Expanded, it is
- * today's header. Compact, it is one 44 px row: the title truncated, the tabs
- * in a single row beside it. The padding animates between the two only when
- * the user has not asked for reduced motion (`motion-safe:` / `motion-reduce:`).
+ * today's header. Compact, it is one 44 px row of the title (truncated) and
+ * the tabs beside it; compacting touches only those two, the usage bar is the
+ * dialog's business (see `itemDialogTabOwnsUsage`). The padding animates
+ * between the two only when the user has not asked for reduced motion
+ * (`motion-safe:` / `motion-reduce:`).
  *
  * @param {boolean} compact - The active tab asked for the compact header.
  * @returns {string}
@@ -83,42 +116,37 @@ export function itemDialogHeaderClassName(compact) {
 const TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 /**
- * The tab a key press on the kind tabs moves to. Disabled tabs are skipped:
- * the arrows go to the previous / next enabled tab, wrapping at either end,
- * and Home / End go to the first / last enabled tab.
+ * The tab a key press on the kind tabs moves to (WAI-ARIA Authoring Practices
+ * tabs pattern). Every tab is a stop, disabled ones included: the arrows go
+ * to the previous / next tab, wrapping at either end, and Home / End go to the
+ * first / last tab. A disabled tab is selected like any other and keeps
+ * `aria-disabled`; its panel shows the notice that says why it cannot be used,
+ * which a keyboard user could otherwise never reach (mouse users click the
+ * tab and read it).
  *
  * @param {Array<{id: string, enabled?: boolean}>} tabs - The tabs in display order.
- * @param {string|null|undefined} currentId - The tab that has focus.
+ * @param {string|null|undefined} currentId - The tab that has focus. An id
+ *   that is not in `tabs` starts outside the list: → goes to the first tab,
+ *   ← to the last one.
  * @param {string} key - `KeyboardEvent.key`.
  * @returns {string|null} The id of the tab to select and focus (the current
- *   one when it is the only enabled tab), or `null` when the key is not a tab
- *   key or no tab is enabled.
+ *   one when it is the only tab), or `null` when the key is not a tab key or
+ *   there is no tab.
  *
  * @example
- * const tabs = [{ id: 'upload', enabled: true }, { id: 'cloud', enabled: false }, { id: 'url', enabled: true }];
- * nextItemDialogTab(tabs, 'upload', 'ArrowRight'); // => 'url'
+ * const tabs = [{ id: 'upload', enabled: true }, { id: 'page', enabled: false }, { id: 'url', enabled: true }];
+ * nextItemDialogTab(tabs, 'upload', 'ArrowRight'); // => 'page'
  * nextItemDialogTab(tabs, 'url', 'ArrowRight'); // => 'upload'
+ * nextItemDialogTab(tabs, 'gone', 'ArrowLeft'); // => 'url'
  */
 export function nextItemDialogTab(tabs, currentId, key) {
   if (!TAB_KEYS.has(key)) return null;
   const list = tabs || [];
-  const enabled = list.filter(tab => tab.enabled);
-  if (enabled.length === 0) return null;
-  let nextId = null;
-  if (key === 'Home') nextId = enabled[0].id;
-  else if (key === 'End') nextId = enabled[enabled.length - 1].id;
-  else {
-    const step = key === 'ArrowRight' ? 1 : -1;
-    const start = list.findIndex(tab => tab.id === currentId);
-    // Walk the full list from the current tab so a disabled current tab
-    // still moves to its nearest enabled neighbour.
-    for (let offset = 1; offset <= list.length; offset += 1) {
-      const index = (((start + step * offset) % list.length) + list.length) % list.length;
-      if (list[index].enabled) {
-        nextId = list[index].id;
-        break;
-      }
-    }
-  }
-  return nextId;
+  if (list.length === 0) return null;
+  if (key === 'Home') return list[0].id;
+  if (key === 'End') return list[list.length - 1].id;
+  const start = list.findIndex(tab => tab.id === currentId);
+  if (start === -1) return key === 'ArrowRight' ? list[0].id : list[list.length - 1].id;
+  const step = key === 'ArrowRight' ? 1 : -1;
+  return list[(start + step + list.length) % list.length].id;
 }

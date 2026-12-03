@@ -80,8 +80,12 @@ const CONFIG = {
 
 /**
  * Class lists exactly as origin/main renders them (commit fe8ed1a91) for an
- * ordinary tab. Compared as sets: the order of the class names does not matter.
+ * ordinary tab, plus the focus ring of `AdminTabs` on the tab buttons
+ * (decision of the coordinator, 2026-12-03: WCAG 2.4.7). Compared as sets:
+ * the order of the class names does not matter.
  */
+const TAB_FOCUS_RING =
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800';
 const MAIN_CLASSES = {
   panel:
     'relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-h-[90vh] overflow-hidden flex flex-col max-w-3xl',
@@ -90,10 +94,8 @@ const MAIN_CLASSES = {
   header: 'px-6 pt-5 pb-3 border-b border-gray-200 dark:border-gray-700',
   title: 'text-lg font-medium text-gray-900 dark:text-gray-100',
   tablist: 'mt-3 flex flex-wrap gap-1',
-  selectedTab:
-    'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-indigo-600 text-white',
-  otherTab:
-    'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+  selectedTab: `inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-indigo-600 text-white ${TAB_FOCUS_RING}`,
+  otherTab: `inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 ${TAB_FOCUS_RING}`
 };
 
 /** The class names of an element, as a sorted list without blanks. */
@@ -148,7 +150,7 @@ afterEach(() => {
 
 describe('Add item dialog regression: sizes of the existing tabs', () => {
   test.each(['Upload', 'Text', 'Web page', 'iFinder document'])(
-    'Given the %s tab, then the Modal, overlay, header and tab buttons carry exactly the classes of origin/main',
+    'Given the %s tab, then the Modal, overlay, header and tab buttons carry exactly the classes of origin/main (tabs: plus the focus ring)',
     name => {
       const { unmount } = renderDialog();
       fireEvent.click(tab(name));
@@ -183,7 +185,7 @@ describe('Add item dialog regression: sizes of the existing tabs', () => {
       }
       // The usage bar stays in the header, as before.
       expect(within(header).getByTestId('project-usage')).toHaveTextContent('3 of 10');
-      expect(screen.queryByTestId('add-item-footer-usage')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('project-usage')).toHaveLength(1);
       unmount();
     }
   );
@@ -264,21 +266,14 @@ describe('Add item dialog regression: focus', () => {
     unmount();
   });
 
-  // DEFECT: the Modal's focus trap moves focus to the first `button:not([disabled])`
-  // in the dialog, and a tab button with tabindex="-1" still matches it
-  // (useFocusTrap.js FOCUSABLE_SELECTOR). With `initialTab` the first tab in
-  // the list is not the selected one, so focus lands on a tab that is out of
-  // the Tab order. AddProjectItemDialog.jsx:275 passes no initialFocusRef to
-  // the Modal; useFocusTrap.js:14 and :155 pick the first matching button.
-  test.failing(
-    'Given initialTab, when the dialog opens, then focus is on that selected tab',
-    () => {
-      const { unmount } = renderDialog({ initialTab: 'url' });
-      expect(tab('Web page')).toHaveAttribute('aria-selected', 'true');
-      expect(tab('Web page')).toHaveFocus();
-      unmount();
-    }
-  );
+  // Was defect D2: the Modal now gets the selected tab as `initialFocusRef`,
+  // and the focus trap skips elements with a negative tabIndex.
+  test('Given initialTab, when the dialog opens, then focus is on that selected tab', () => {
+    const { unmount } = renderDialog({ initialTab: 'url' });
+    expect(tab('Web page')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Web page')).toHaveFocus();
+    unmount();
+  });
 
   test('Given focus on the selected tab, when Tab is pressed, then focus skips the other tabs and goes into the tab panel', async () => {
     const user = userEvent.setup();
@@ -299,23 +294,39 @@ describe('Add item dialog regression: focus', () => {
     unmount();
   });
 
-  // DEFECT: after → moved the selection to "Text", the Modal's focus trap
-  // still counts the "Upload" tab (tabindex="-1") as the first focusable
-  // element, so Shift+Tab on "Text" is not wrapped and the browser moves
-  // focus out of the modal to the page behind it (WCAG 2.4.3, aria-modal).
-  // useFocusTrap.js:12-19 (selector), AddProjectItemDialog.jsx:322 (roving tabindex).
-  test.failing(
-    'Given → moved to the Text tab, when Shift+Tab is pressed, then focus stays inside the dialog',
-    async () => {
-      const user = userEvent.setup();
-      const { unmount } = renderDialog();
-      tab('Upload').focus();
-      fireEvent.keyDown(tab('Upload'), { key: 'ArrowRight' });
-      expect(tab('Text')).toHaveFocus();
-      await user.tab({ shift: true });
-      expect(dialog()).toContainElement(document.activeElement);
-      expect(screen.getByRole('button', { name: 'Page behind the dialog' })).not.toHaveFocus();
-      unmount();
-    }
-  );
+  // Was defect D1: the focus trap counted the "Upload" tab (tabindex="-1") as
+  // its first stop, so Shift+Tab on "Text" was not wrapped and left the modal.
+  test('Given → moved to the Text tab, when Shift+Tab is pressed, then focus stays inside the dialog', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderDialog();
+    tab('Upload').focus();
+    fireEvent.keyDown(tab('Upload'), { key: 'ArrowRight' });
+    expect(tab('Text')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dialog()).toContainElement(document.activeElement);
+    expect(screen.getByRole('button', { name: 'Page behind the dialog' })).not.toHaveFocus();
+    unmount();
+  });
+
+  // Decision (coordinator, 2026-12-03): APG tabs pattern — disabled tabs stay
+  // in the arrow-key walk, and their notice is reachable with Tab.
+  test('Given → onto a disabled tab, then its notice shows in the panel, and Tab moves from the tab to the panel', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderDialog({ initialTab: 'url' });
+    tab('Web page').focus();
+    // The iHub page kind is not offered by this config: its tab is disabled.
+    fireEvent.keyDown(tab('Web page'), { key: 'ArrowRight' });
+    const disabled = within(dialog()).getByRole('tab', { selected: true });
+    expect(disabled).toHaveAttribute('aria-disabled', 'true');
+    expect(disabled).toHaveFocus();
+    expect(panel()).toHaveTextContent('This kind is not enabled on this server.');
+    await user.tab();
+    expect(panel()).toHaveFocus();
+    // Shift+Tab goes back to the tab, and from there stays inside the dialog.
+    await user.tab({ shift: true });
+    expect(disabled).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dialog()).toContainElement(document.activeElement);
+    unmount();
+  });
 });

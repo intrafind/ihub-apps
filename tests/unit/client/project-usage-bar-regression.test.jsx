@@ -113,7 +113,9 @@ describe('ProjectUsageBar regression: the edges of pending', () => {
     expect(used).toHaveStyle({ width: '0%' });
     expect(pending).toHaveStyle({ width: '100%' });
     expect(pending).toHaveAttribute('data-over', 'false');
-    expect(pending).toHaveClass('text-indigo-300', 'dark:text-indigo-400');
+    expect(pending).toHaveClass('text-indigo-600', 'dark:text-indigo-300');
+    // No used segment: nothing to separate, so no divider.
+    expect(pending).not.toHaveClass('border-l-2');
     expect(bar).toHaveAttribute('aria-valuetext', '0 added, 50 selected, limit 50');
   });
 
@@ -122,7 +124,7 @@ describe('ProjectUsageBar regression: the edges of pending', () => {
     const text = valueOf('14 + 37 of 50 (over the limit)');
     expect(text).toHaveClass('text-red-600', 'dark:text-red-400', 'font-semibold');
     const { pending } = itemsBar();
-    expect(pending).toHaveClass('text-red-500', 'dark:text-red-400');
+    expect(pending).toHaveClass('text-red-600', 'dark:text-red-400');
     expect(pending).toHaveStyle({ width: '72%' });
   });
 
@@ -133,7 +135,7 @@ describe('ProjectUsageBar regression: the edges of pending', () => {
     expect(pending).toHaveStyle({ width: '0%' });
     expect(pending).toHaveAttribute('data-over', 'true');
     expect(bar).toHaveAttribute('aria-valuenow', '100');
-    expect(bar).toHaveAttribute('aria-valuetext', '50 added, 1 selected, limit 50: over the limit');
+    expect(bar).toHaveAttribute('aria-valuetext', '50 added, 1 selected, limit 50 exceeded');
   });
 
   test('Given pending, then only the items bar takes it; the storage bar keeps one segment and its own text', () => {
@@ -154,5 +156,8 @@ describe('ProjectUsageBar regression: the edges of pending', () => {
     const { pending } = itemsBar();
     expect(pending.style.backgroundImage).toContain('repeating-linear-gradient');
     expect(pending.style.backgroundImage.toLowerCase()).toContain('currentcolor');
+    // Transparent gaps show the track; no color-mix(), which older browsers drop.
+    expect(pending.style.backgroundImage).toContain('transparent');
+    expect(pending.style.backgroundImage).not.toContain('color-mix');
   });
 });

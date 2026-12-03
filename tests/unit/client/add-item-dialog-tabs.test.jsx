@@ -5,14 +5,20 @@
  * The groundwork of the project "Add item" dialog for the iFinder browser
  * (slice S6b, PR 1; frontend concept F1):
  *   - the kind tabs follow the WAI-ARIA tabs pattern (roving tabindex,
- *     ←/→/Home/End, disabled tabs skipped, one tabpanel labelled by the tab);
+ *     ←/→/Home/End over every tab, disabled ones included, one tabpanel
+ *     labelled by the tab);
  *   - `initialTab` opens the dialog on a given tab;
- *   - a tab that declares `wide` gets the wide sheet, the others keep today's size;
- *   - a tab can collapse the header (`onCompactChange`) and arm the discard
- *     question (`onDirtyChange`).
+ *   - a usable tab that declares `wide` gets the wide sheet, the others keep
+ *     today's size; a tab that declares `ownsUsage` hides the dialog's usage bar;
+ *   - a tab can collapse the header (`onCompactChange`), arm the discard
+ *     question (`onDirtyChange`), report work in progress (`onBusyChange`)
+ *     and close through the dirty guard (`requestClose`).
+ *
+ * Decision (coordinator, 2026-12-03): APG tabs pattern — disabled tabs stay in
+ * the arrow-key walk; supersedes frontend.md F1's "next enabled tab".
  *
  * The forms behind the tabs are replaced by a stub that shows which tab is
- * active and calls the two layout callbacks; their own behaviour is covered
+ * active and calls the layout callbacks; their own behaviour is covered
  * in project-item-pickers.test.jsx and project-page.test.jsx.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -29,22 +35,29 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 
-/** The id of the tab that the next render marks `wide` (none by default). */
-let mockWideTabId = null;
+/**
+ * Static flags the next render adds to tabs, by tab id (`{ url: { wide: true } }`);
+ * none by default.
+ */
+let mockTabFlags = {};
 jest.mock('../../../client/src/features/projects/utils/projectItems', () => {
   const actual = jest.requireActual('../../../client/src/features/projects/utils/projectItems');
   return {
     ...actual,
     buildItemDialogTabs: (...args) =>
-      actual
-        .buildItemDialogTabs(...args)
-        .map(tab => (tab.id === mockWideTabId ? { ...tab, wide: true } : tab))
+      actual.buildItemDialogTabs(...args).map(tab => ({ ...tab, ...mockTabFlags[tab.id] }))
   };
 });
 
 jest.mock('../../../client/src/features/projects/components/item-dialog/ItemFormBody', () => ({
   __esModule: true,
-  default: function ItemFormBodyStub({ tab, onCompactChange, onDirtyChange }) {
+  default: function ItemFormBodyStub({
+    tab,
+    onCompactChange,
+    onDirtyChange,
+    onBusyChange,
+    requestClose
+  }) {
     return (
       <div data-testid="tab-body" data-tab={tab.id}>
         <button type="button" onClick={() => onCompactChange(true)}>
@@ -53,8 +66,23 @@ jest.mock('../../../client/src/features/projects/components/item-dialog/ItemForm
         <button type="button" onClick={() => onCompactChange(false)}>
           Expand header
         </button>
-        <button type="button" onClick={() => onDirtyChange(true, '12 selected documents')}>
+        <button
+          type="button"
+          onClick={() => onDirtyChange(true, { title: '12 selected documents' })}
+        >
           Select documents
+        </button>
+        <button
+          type="button"
+          onClick={() => onDirtyChange(true, { message: 'Discard 12 selected documents?' })}
+        >
+          Select with message
+        </button>
+        <button type="button" onClick={() => onBusyChange(true)}>
+          Start adding
+        </button>
+        <button type="button" onClick={requestClose}>
+          Cancel
         </button>
       </div>
     );
@@ -67,7 +95,8 @@ const { getOpenOverlayCount } = require('../../../client/src/shared/hooks/useOve
 const {
   nextItemDialogTab,
   itemDialogModalSizing,
-  itemDialogHeaderClassName
+  itemDialogHeaderClassName,
+  itemDialogTabOwnsUsage
 } = require('../../../client/src/features/projects/utils/itemDialogLayout');
 
 /**
@@ -111,7 +140,7 @@ const dialogPanel = () => screen.getByRole('dialog', { name: 'Add item' });
 const overlay = () => dialogPanel().parentElement;
 
 beforeEach(() => {
-  mockWideTabId = null;
+  mockTabFlags = {};
 });
 
 afterEach(() => {
@@ -119,7 +148,7 @@ afterEach(() => {
 });
 
 describe('Add item dialog: kind tabs as an ARIA tab list', () => {
-  test('Given the add dialog, when focus is on a tab and → is pressed, then the next enabled tab is selected and focused, and only one tab is in the Tab order', () => {
+  test('Given the add dialog, when focus is on a tab and → is pressed, then the next tab is selected and focused, and only one tab is in the Tab order', () => {
     const { unmount } = renderDialog();
     expect(tabsInTabOrder()).toEqual([tab('Upload')]);
     tab('Upload').focus();
@@ -132,35 +161,60 @@ describe('Add item dialog: kind tabs as an ARIA tab list', () => {
     unmount();
   });
 
-  test('Given the Web page tab, when → is pressed, then the disabled iHub page tab is skipped', () => {
+  // Decision (coordinator, 2026-12-03): APG tabs pattern — disabled tabs stay
+  // in the arrow-key walk, so a keyboard user reaches the notice that says why
+  // a kind cannot be used, as a mouse user does by clicking the tab.
+  test('Given the Web page tab, when → is pressed, then the disabled iHub page tab is selected and focused, keeps aria-disabled, and its panel is a Tab stop', () => {
     const { unmount } = renderDialog({ initialTab: 'url' });
+    expect(screen.getByRole('tabpanel')).not.toHaveAttribute('tabindex');
     tab('Web page').focus();
     fireEvent.keyDown(tab('Web page'), { key: 'ArrowRight' });
+    expect(tab('iHub page')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('iHub page')).toHaveAttribute('aria-disabled', 'true');
+    expect(tab('iHub page')).toHaveFocus();
+    expect(tabsInTabOrder()).toEqual([tab('iHub page')]);
+    // The panel shows the disabled tab's notice and holds nothing to focus:
+    // the panel itself takes the Tab stop.
+    expect(screen.getByRole('tabpanel', { name: 'iHub page' })).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(tab('iHub page'), { key: 'ArrowRight' });
     expect(tab('iFinder document')).toHaveAttribute('aria-selected', 'true');
     expect(tab('iFinder document')).toHaveFocus();
-    expect(tab('iHub page')).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel')).not.toHaveAttribute('tabindex');
     unmount();
   });
 
-  test('Given the first tab, when ← is pressed, then focus wraps to the last enabled tab; Home and End go to the first and last enabled tab', () => {
+  test('Given the first tab, when ← is pressed, then focus wraps to the last tab; Home and End go to the first and last tab', () => {
     const { unmount } = renderDialog();
+    const lastTab = () => screen.getAllByRole('tab').at(-1);
     tab('Upload').focus();
     fireEvent.keyDown(tab('Upload'), { key: 'ArrowLeft' });
-    // The disabled iFinder search and cloud tabs at the end are skipped.
-    expect(tab('iFinder document')).toHaveAttribute('aria-selected', 'true');
-    expect(tab('iFinder document')).toHaveFocus();
+    // The last tab is a disabled cloud tab: it is a stop like any other.
+    expect(lastTab()).toHaveAttribute('aria-disabled', 'true');
+    expect(lastTab()).toHaveAttribute('aria-selected', 'true');
+    expect(lastTab()).toHaveFocus();
 
-    fireEvent.keyDown(tab('iFinder document'), { key: 'ArrowRight' });
+    fireEvent.keyDown(lastTab(), { key: 'ArrowRight' });
     expect(tab('Upload')).toHaveFocus();
 
     fireEvent.keyDown(tab('Upload'), { key: 'End' });
-    expect(tab('iFinder document')).toHaveAttribute('aria-selected', 'true');
-    expect(tab('iFinder document')).toHaveFocus();
+    expect(lastTab()).toHaveAttribute('aria-selected', 'true');
+    expect(lastTab()).toHaveFocus();
 
-    fireEvent.keyDown(tab('iFinder document'), { key: 'Home' });
+    fireEvent.keyDown(lastTab(), { key: 'Home' });
     expect(tab('Upload')).toHaveAttribute('aria-selected', 'true');
     expect(tab('Upload')).toHaveFocus();
     expect(tabsInTabOrder()).toHaveLength(1);
+    unmount();
+  });
+
+  test('Given focus on a tab other than the selected one, when → is pressed, then the walk starts from the focused tab', () => {
+    const { unmount } = renderDialog();
+    expect(tab('Upload')).toHaveAttribute('aria-selected', 'true');
+    tab('Web page').focus();
+    fireEvent.keyDown(tab('Web page'), { key: 'ArrowRight' });
+    expect(tab('iHub page')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('iHub page')).toHaveFocus();
     unmount();
   });
 
@@ -214,7 +268,7 @@ describe('Add item dialog: initialTab', () => {
 
 describe('Add item dialog: size per tab', () => {
   test('Given a tab that declares wide, then the Modal receives the wide classes; other tabs keep today’s classes', () => {
-    mockWideTabId = 'url';
+    mockTabFlags = { url: { wide: true } };
     const { unmount } = renderDialog({ initialTab: 'url' });
     expect(dialogPanel()).toHaveClass(
       'max-w-6xl',
@@ -238,6 +292,16 @@ describe('Add item dialog: size per tab', () => {
     unmount();
   });
 
+  test('Given a disabled tab that declares wide, then the dialog keeps today’s size (the tab shows only its notice)', () => {
+    mockTabFlags = { page: { wide: true } };
+    const { unmount } = renderDialog({ initialTab: 'page' });
+    expect(tab('iHub page')).toHaveAttribute('aria-selected', 'true');
+    expect(dialogPanel()).toHaveClass('max-w-3xl', 'max-h-[90vh]');
+    expect(dialogPanel()).not.toHaveClass('max-w-6xl', 'h-[88vh]');
+    expect(screen.getByRole('tabpanel')).not.toHaveClass('flex-1');
+    unmount();
+  });
+
   test('Given no wide tab, then the dialog keeps today’s size', () => {
     const { unmount } = renderDialog();
     expect(dialogPanel()).toHaveClass('max-w-3xl', 'max-h-[90vh]');
@@ -254,24 +318,36 @@ describe('Add item dialog: size per tab', () => {
       overlayPaddingClassName: 'p-0 sm:p-4',
       panelClassName: 'max-sm:h-full max-sm:max-h-none max-sm:rounded-none'
     });
+    expect(itemDialogModalSizing({ id: 'ifinder', wide: true, enabled: false })).toEqual({
+      maxWidthClassName: 'max-w-3xl'
+    });
   });
 });
 
 describe('Add item dialog: compact header', () => {
-  test('Given the active tab calls onCompactChange(true), then the header collapses to one 44 px row and the usage bar moves to the foot', () => {
+  // Decision (coordinator, 2026-12-03): compact mode collapses only title and
+  // tabs; the dialog no longer keeps a usage strip at its foot. A tab that
+  // shows the usage itself declares `ownsUsage`.
+  test('Given the active tab calls onCompactChange(true), then the title and tabs collapse to one 44 px row and the usage bar stays visible under it', () => {
     const { unmount } = renderDialog();
     const header = screen.getByTestId('add-item-header');
     expect(header).toHaveAttribute('data-compact', 'false');
     expect(within(header).getByTestId('project-usage')).toBeInTheDocument();
-    expect(screen.queryByTestId('add-item-footer-usage')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-item-compact-usage')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse header' }));
     expect(header).toHaveAttribute('data-compact', 'true');
     expect(header).toHaveClass('h-11');
     expect(within(header).queryByTestId('project-usage')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('project-usage')).toHaveLength(1);
     expect(
-      within(screen.getByTestId('add-item-footer-usage')).getByTestId('project-usage')
+      within(screen.getByTestId('add-item-compact-usage')).getByTestId('project-usage')
     ).toHaveTextContent('3 of 10');
+    // Nothing of the usage sits at the foot of the dialog any more.
+    expect(screen.getByTestId('add-item-compact-usage').nextElementSibling).toHaveAttribute(
+      'role',
+      'tabpanel'
+    );
     // Title and tabs stay in the row.
     expect(within(header).getByRole('heading', { name: 'Add item' })).toHaveClass('truncate');
     expect(within(header).getByRole('tablist')).toBeInTheDocument();
@@ -280,6 +356,29 @@ describe('Add item dialog: compact header', () => {
     expect(header).toHaveAttribute('data-compact', 'false');
     expect(within(header).getByTestId('project-usage')).toBeInTheDocument();
     unmount();
+  });
+
+  test('Given a tab that declares ownsUsage, then the dialog shows no usage bar of its own, expanded or compact; other tabs keep it', () => {
+    mockTabFlags = { url: { ownsUsage: true } };
+    const { unmount } = renderDialog({ initialTab: 'url' });
+    expect(screen.queryByTestId('project-usage')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse header' }));
+    expect(screen.queryByTestId('project-usage')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-item-compact-usage')).not.toBeInTheDocument();
+
+    fireEvent.click(tab('Upload'));
+    expect(
+      within(screen.getByTestId('add-item-header')).getByTestId('project-usage')
+    ).toBeInTheDocument();
+    unmount();
+  });
+
+  test('itemDialogTabOwnsUsage is true only for a usable tab that declares it', () => {
+    expect(itemDialogTabOwnsUsage({ id: 'ifinder', ownsUsage: true, enabled: true })).toBe(true);
+    expect(itemDialogTabOwnsUsage({ id: 'ifinder', ownsUsage: true })).toBe(true);
+    expect(itemDialogTabOwnsUsage({ id: 'ifinder', ownsUsage: true, enabled: false })).toBe(false);
+    expect(itemDialogTabOwnsUsage({ id: 'url', enabled: true })).toBe(false);
+    expect(itemDialogTabOwnsUsage(null)).toBe(false);
   });
 
   test('Given a collapsed header, when another tab is chosen, then the header expands again', () => {
@@ -332,6 +431,51 @@ describe('Add item dialog: unsaved input of the active tab', () => {
     unmount();
   });
 
+  test('Given the active tab reports isDirty with a message, when Escape is pressed, then the question says that message instead of the default sentence, as text', () => {
+    const { onClose, unmount } = renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Select with message' }));
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    const question = screen.getByRole('alertdialog', { name: 'Discard changes?' });
+    expect(question).toHaveAccessibleDescription('Discard 12 selected documents?');
+    expect(within(question).queryByText(/will be lost/)).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  test('Given a dirty tab, when its Cancel calls requestClose, then the dialog asks first; Keep editing keeps it open', () => {
+    const { onClose, unmount } = renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Select documents' }));
+    fireEvent.click(within(screen.getByTestId('tab-body')).getByRole('button', { name: 'Cancel' }));
+    const question = screen.getByRole('alertdialog', { name: 'Discard changes?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Keep editing' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Add item' })).toBeInTheDocument();
+    unmount();
+  });
+
+  test('Given a clean tab, when its Cancel calls requestClose, then the dialog closes at once', () => {
+    const { onClose, unmount } = renderDialog();
+    fireEvent.click(within(screen.getByTestId('tab-body')).getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    unmount();
+  });
+
+  test('Given a dirty tab that is busy adding, when Escape or its Cancel is pressed, then nothing closes and no discard question appears', () => {
+    const { onClose, unmount } = renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Select documents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start adding' }));
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    fireEvent.click(within(screen.getByTestId('tab-body')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    unmount();
+  });
+
   test('Given a dirty tab, when another tab is chosen, then the dialog is clean again', () => {
     const { onClose, unmount } = renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Select documents' }));
@@ -343,6 +487,8 @@ describe('Add item dialog: unsaved input of the active tab', () => {
 });
 
 describe('nextItemDialogTab', () => {
+  // Decision (coordinator, 2026-12-03): APG tabs pattern — every tab is a
+  // stop of the arrow keys, disabled ones included.
   const TABS = [
     { id: 'a', enabled: false },
     { id: 'b', enabled: true },
@@ -352,28 +498,33 @@ describe('nextItemDialogTab', () => {
   ];
 
   test.each([
-    ['b', 'ArrowRight', 'd'],
-    ['d', 'ArrowRight', 'b'],
-    ['b', 'ArrowLeft', 'd'],
-    ['d', 'ArrowLeft', 'b'],
-    ['d', 'Home', 'b'],
-    ['b', 'End', 'd'],
-    // A disabled current tab (clicked) moves to its nearest enabled neighbour.
+    ['b', 'ArrowRight', 'c'],
     ['c', 'ArrowRight', 'd'],
-    ['c', 'ArrowLeft', 'b'],
-    ['a', 'ArrowLeft', 'd']
+    ['d', 'ArrowLeft', 'c'],
+    ['b', 'ArrowLeft', 'a'],
+    // Wrap-around at either end.
+    ['e', 'ArrowRight', 'a'],
+    ['a', 'ArrowLeft', 'e'],
+    ['d', 'Home', 'a'],
+    ['b', 'End', 'e'],
+    // A current id that is not among the tabs starts outside the list.
+    ['gone', 'ArrowRight', 'a'],
+    ['gone', 'ArrowLeft', 'e'],
+    [null, 'ArrowRight', 'a'],
+    [undefined, 'ArrowLeft', 'e']
   ])('from %s, %s goes to %s', (from, key, to) => {
     expect(nextItemDialogTab(TABS, from, key)).toBe(to);
   });
 
-  test('other keys and a list without an enabled tab move nowhere', () => {
+  test('other keys and an empty list move nowhere', () => {
     expect(nextItemDialogTab(TABS, 'b', 'ArrowDown')).toBeNull();
     expect(nextItemDialogTab(TABS, 'b', 'Enter')).toBeNull();
-    expect(nextItemDialogTab([{ id: 'x', enabled: false }], 'x', 'ArrowRight')).toBeNull();
     expect(nextItemDialogTab([], null, 'Home')).toBeNull();
+    expect(nextItemDialogTab(null, null, 'ArrowRight')).toBeNull();
   });
 
-  test('the only enabled tab stays where it is', () => {
+  test('the only tab stays where it is, enabled or not', () => {
     expect(nextItemDialogTab([{ id: 'x', enabled: true }], 'x', 'ArrowRight')).toBe('x');
+    expect(nextItemDialogTab([{ id: 'x', enabled: false }], 'x', 'ArrowLeft')).toBe('x');
   });
 });

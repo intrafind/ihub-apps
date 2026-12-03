@@ -5,9 +5,12 @@
  * Regression watch for `DocumentPreviewModal` after it moved into the shared
  * overlay stack (plan K14 and 5.2 S6b PR 1; frontend concept F1). What the
  * preview did before must still work, wherever it is opened:
- *   - Enter / Shift+Enter step through the highlights while focus is on the
- *     dialog, and leave Enter alone on a control;
- *   - a click beside the panel closes it, a click on the panel does not;
+ *   - once loaded, focus is on the document text region, where Enter /
+ *     Shift+Enter step through the highlights (each step is announced), and
+ *     Enter on a control is left alone;
+ *   - a click beside the panel closes it, a click on the panel does not, and
+ *     a click inside the panel does not bubble to the React parent;
+ *   - the title is a level-2 heading; the step buttons name their keys;
  *   - two previews, or a preview over a dirty or nested `Modal` or a `Drawer`,
  *     close one layer per Escape, top first, and only the top preview takes Enter;
  *   - Tab stays inside the preview, even when it is opened from inside a Modal;
@@ -16,6 +19,7 @@
  * The chat caller (`AnswerSources`) is covered in answer-sources.test.jsx.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { useState } from 'react';
@@ -42,9 +46,14 @@ jest.mock('../../../client/src/api/endpoints/integrationFiles', () => ({
 const mockViewers = new Map();
 jest.mock('../../../client/src/features/documentPreview/components/PdfPassageViewer', () => {
   const { useEffect: useMockEffect } = require('react');
+  const {
+    documentTextRegionProps
+  } = require('../../../client/src/features/documentPreview/utils/documentTextRegion');
   return {
     __esModule: true,
-    default: function PdfPassageViewerStub({ passages, controlRef, onStateChange }) {
+    // Like the real viewer, the stub's scroll container is the "Document
+    // text" region it hands to the preview through `regionRef`.
+    default: function PdfPassageViewerStub({ passages, controlRef, onStateChange, regionRef }) {
       // Keyed on the passage text: the host passes a new array on every render.
       const first = passages[0];
       useMockEffect(() => {
@@ -53,7 +62,15 @@ jest.mock('../../../client/src/features/documentPreview/components/PdfPassageVie
         mockViewers.set(first, control);
         onStateChange({ loading: false, numPages: 2, totalMatches: 3, currentMatch: 0 });
       }, [controlRef, onStateChange, first]);
-      return <div data-testid="pdf-viewer">PDF</div>;
+      return (
+        <div
+          ref={regionRef}
+          {...documentTextRegionProps((key, fallback) => fallback)}
+          data-testid="pdf-viewer"
+        >
+          PDF
+        </div>
+      );
     }
   };
 });
@@ -111,18 +128,101 @@ afterEach(() => {
   expect(getOpenOverlayCount()).toBe(0);
 });
 
+/** The document text region of the preview named `title`. */
+const documentText = title =>
+  within(screen.getByRole('dialog', { name: title })).getByRole('region', {
+    name: 'Document text'
+  });
+
 describe('DocumentPreviewModal regression: highlights and pointer', () => {
-  test('Given an open preview with focus on the dialog, when Enter / Shift+Enter is pressed, then it steps to the next / previous highlight', async () => {
+  // Decision (coordinator, 2026-12-03): the loaded document text is the
+  // initial focus (axe scrollable-region-focusable), not the panel.
+  test('Given an open preview with focus on the document text, when Enter / Shift+Enter is pressed, then it steps to the next / previous highlight', async () => {
     const { unmount } = render(<PreviewButton title="Lease.pdf" passage="alpha" />);
     await openPreview('Lease.pdf');
     const preview = screen.getByRole('dialog', { name: 'Lease.pdf' });
-    expect(preview).toHaveFocus();
+    const region = documentText('Lease.pdf');
+    expect(region).toHaveFocus();
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveAttribute('aria-keyshortcuts', 'Enter Shift+Enter');
     expect(within(preview).getByText('1 of 3')).toBeInTheDocument();
 
-    fireEvent.keyDown(preview, { key: 'Enter' });
+    fireEvent.keyDown(region, { key: 'Enter' });
     expect(mockViewers.get('alpha').nextMatch).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(preview, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(region, { key: 'Enter', shiftKey: true });
     expect(mockViewers.get('alpha').previousMatch).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  test('Given an open preview, when Enter steps to a highlight, then the position is said through the page’s one live region', async () => {
+    const { unmount } = render(
+      <AnnouncerProvider>
+        <PreviewButton title="Lease.pdf" passage="alpha" />
+      </AnnouncerProvider>
+    );
+    await openPreview('Lease.pdf');
+    expect(screen.getByTestId('announcer')).toHaveTextContent('');
+    fireEvent.keyDown(documentText('Lease.pdf'), { key: 'Enter' });
+    // The viewer is on 1 of 3: the step lands on the second highlight.
+    expect(screen.getByTestId('announcer')).toHaveTextContent('2 of 3');
+    // No live region of its own (K15): the announcer is the only one.
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
+    unmount();
+  });
+
+  test('Given an open preview, when the previous-highlight button is used, then it steps back and says where it landed', async () => {
+    const { unmount } = render(
+      <AnnouncerProvider>
+        <PreviewButton title="Lease.pdf" passage="alpha" />
+      </AnnouncerProvider>
+    );
+    await openPreview('Lease.pdf');
+    fireEvent.click(screen.getByRole('button', { name: 'Previous highlight' }));
+    expect(mockViewers.get('alpha').previousMatch).toHaveBeenCalledTimes(1);
+    // From 1 of 3 one back wraps to the last highlight.
+    expect(screen.getByTestId('announcer')).toHaveTextContent('3 of 3');
+    unmount();
+  });
+
+  test('Given an open preview, then its title is a level-2 heading and the step buttons name their keys', async () => {
+    const { unmount } = render(<PreviewButton title="Lease.pdf" passage="alpha" />);
+    await openPreview('Lease.pdf');
+    const preview = screen.getByRole('dialog', { name: 'Lease.pdf' });
+    expect(within(preview).getByRole('heading', { level: 2, name: 'Lease.pdf' })).toHaveClass(
+      'text-sm',
+      'font-semibold',
+      'truncate'
+    );
+    expect(within(preview).getByRole('button', { name: 'Next highlight' })).toHaveAttribute(
+      'title',
+      'Next highlight (Enter)'
+    );
+    expect(within(preview).getByRole('button', { name: 'Previous highlight' })).toHaveAttribute(
+      'title',
+      'Previous highlight (Shift+Enter)'
+    );
+    unmount();
+  });
+
+  test('Given a preview inside a clickable parent, when the panel or the backdrop is clicked, then the click does not reach the parent', async () => {
+    const onParentClick = jest.fn();
+    const { unmount } = render(
+      <div onClick={onParentClick}>
+        <PreviewButton title="Lease.pdf" passage="alpha" />
+      </div>
+    );
+    await openPreview('Lease.pdf');
+    onParentClick.mockClear();
+    const preview = screen.getByRole('dialog', { name: 'Lease.pdf' });
+    fireEvent.click(within(preview).getByRole('heading', { name: 'Lease.pdf' }));
+    fireEvent.click(documentText('Lease.pdf'));
+    fireEvent.click(preview);
+    expect(onParentClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Lease.pdf' })).toBeInTheDocument();
+    // The backdrop closes the preview, and its click stays inside too.
+    fireEvent.click(preview.previousElementSibling);
+    expect(screen.queryByRole('dialog', { name: 'Lease.pdf' })).not.toBeInTheDocument();
+    expect(onParentClick).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -299,9 +399,14 @@ describe('DocumentPreviewModal regression: Tab stays inside the preview', () => 
     );
     await openPreview('Lease.pdf');
     const preview = screen.getByRole('dialog', { name: 'Lease.pdf' });
-    expect(preview).toHaveFocus();
+    expect(documentText('Lease.pdf')).toHaveFocus();
 
-    // Shift+Tab from the panel itself goes to its last control.
+    // Shift+Tab from the panel itself (it holds the focus while the document
+    // loads) goes to its last stop, the document text below the toolbar.
+    preview.focus();
+    await user.tab({ shift: true });
+    expect(documentText('Lease.pdf')).toHaveFocus();
+    // The toolbar's last control comes right before it.
     await user.tab({ shift: true });
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
 
@@ -344,7 +449,7 @@ describe('DocumentPreviewModal regression: the project page caller', () => {
     const preview = await screen.findByRole('dialog', { name: 'Lease.pdf' });
     expect(preview).toHaveAttribute('aria-modal', 'true');
     await flush();
-    expect(preview).toHaveFocus();
+    expect(within(preview).getByRole('region', { name: 'Document text' })).toHaveFocus();
 
     fireEvent.keyDown(preview, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

@@ -28,6 +28,7 @@ const ProjectUsageBar =
   require('../../../client/src/features/projects/components/ProjectUsageBar').default;
 const {
   pendingQuotaState,
+  quotaSegmentWidths,
   quotaState
 } = require('../../../client/src/features/projects/utils/projectView');
 const { enT, deT } = require('./helpers/i18nMock');
@@ -59,8 +60,11 @@ describe('ProjectUsageBar pending segment', () => {
     expect(used).toHaveStyle({ width: '28%' });
     expect(pending).toHaveStyle({ width: '24%' });
     expect(pending).toHaveAttribute('data-over', 'false');
-    // Indigo, not red, below the limit.
-    expect(pending).toHaveClass('text-indigo-300');
+    // Indigo, not red, below the limit (decision of the coordinator,
+    // 2026-12-03: stripes in indigo-600 / dark indigo-300 for contrast).
+    expect(pending).toHaveClass('text-indigo-600', 'dark:text-indigo-300');
+    // A divider separates the two segments.
+    expect(pending).toHaveClass('border-l-2', 'border-white', 'dark:border-gray-800');
     expect(pending.className).not.toMatch(/red/);
     expect(bar).toHaveAttribute('aria-valuenow', '28');
     expect(bar).toHaveAttribute('aria-valuetext', '14 added, 12 selected, limit 50');
@@ -73,13 +77,10 @@ describe('ProjectUsageBar pending segment', () => {
     expect(text).toHaveClass('text-red-600');
     const { bar, pending } = itemsBar();
     expect(pending).toHaveAttribute('data-over', 'true');
-    expect(pending).toHaveClass('text-red-500');
+    expect(pending).toHaveClass('text-red-600', 'dark:text-red-400');
     // The segment fills the rest of the bar and no more.
     expect(pending).toHaveStyle({ width: '72%' });
-    expect(bar).toHaveAttribute(
-      'aria-valuetext',
-      '14 added, 38 selected, limit 50: over the limit'
-    );
+    expect(bar).toHaveAttribute('aria-valuetext', '14 added, 38 selected, limit 50 exceeded');
   });
 
   test('Given exactly the room left, then it is not over the limit', () => {
@@ -118,6 +119,43 @@ describe('ProjectUsageBar pending segment', () => {
     mockTranslation.current = deT;
     render(<ProjectUsageBar project={PROJECT} config={CONFIG} pending={12} />);
     expect(screen.getByText('14 + 12 von 50')).toBeInTheDocument();
+  });
+
+  test('Given the German interface and more pending than room, then text and value text say the limit is exceeded', () => {
+    mockTranslation.current = deT;
+    render(<ProjectUsageBar project={PROJECT} config={CONFIG} pending={38} />);
+    expect(screen.getByText('14 + 38 von 50 (Limit überschritten)')).toBeInTheDocument();
+    // The items bar is the first one (its German label is not "Items").
+    expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute(
+      'aria-valuetext',
+      '14 hinzugefügt, 38 ausgewählt, Limit 50 überschritten'
+    );
+  });
+});
+
+describe('quotaSegmentWidths', () => {
+  test('rounds each segment and never lets the two add up to more than 100', () => {
+    // 1 of 8 = 12.5 % and 7 pending = 87.5 % would round to 13 + 88.
+    const state = quotaState(1, 8);
+    expect(quotaSegmentWidths(state, pendingQuotaState(state, 7))).toEqual({
+      used: 13,
+      pending: 87
+    });
+    expect(
+      quotaSegmentWidths(quotaState(14, 50), pendingQuotaState(quotaState(14, 50), 12))
+    ).toEqual({ used: 28, pending: 24 });
+    expect(quotaSegmentWidths(quotaState(14, 50))).toEqual({ used: 28, pending: 0 });
+    expect(
+      quotaSegmentWidths(quotaState(50, 50), pendingQuotaState(quotaState(50, 50), 1))
+    ).toEqual({ used: 100, pending: 0 });
+  });
+
+  test('Given 1 of 8 with 7 pending, then the drawn segments fill exactly 100 %', () => {
+    const project = { id: 'prj_1', items: [], usage: { items: 1, bytes: 0 } };
+    render(<ProjectUsageBar project={project} config={{ limits: { maxFiles: 8 } }} pending={7} />);
+    const { used, pending } = itemsBar();
+    expect(used).toHaveStyle({ width: '13%' });
+    expect(pending).toHaveStyle({ width: '87%' });
   });
 });
 

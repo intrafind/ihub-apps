@@ -513,8 +513,9 @@ test.describe('Accessibility — a user project page', () => {
   }
 
   // S6b PR 1 (frontend concept F1, plan 6.6): the kind tabs of the add dialog
-  // follow the WAI-ARIA tabs pattern, and the open dialog has no blocking
-  // violation.
+  // follow the WAI-ARIA tabs pattern (every tab is an arrow-key stop, disabled
+  // ones included: coordinator decision 2026-12-03), and the open dialog has
+  // no blocking violation.
   test('the add dialog: kind tabs by keyboard, one tab in the Tab order, no blocking violations', async ({
     page
   }) => {
@@ -567,15 +568,13 @@ test.describe('Accessibility — a user project page', () => {
     });
   });
 
-  // DEFECT (S6b PR 1): with roving tabindex the Modal's focus trap still
-  // counts the first tab (tabindex="-1") as its first focusable element, so
-  // Shift+Tab from another selected tab is not wrapped and focus leaves the
-  // modal for the page behind it. useFocusTrap.js:12-19,
-  // AddProjectItemDialog.jsx:322. Remove test.fail() once fixed.
+  // Was defect D1 of S6b PR 1: the Modal's focus trap counted the first tab
+  // (tabindex="-1") as its first stop, so Shift+Tab from another selected tab
+  // was not wrapped and focus left the modal for the page behind it. The trap
+  // now skips elements with a negative tabIndex (useFocusTrap.js).
   test('the add dialog: Shift+Tab from a tab other than the first stays inside the dialog', async ({
     page
   }) => {
-    test.fail();
     test.setTimeout(150_000);
     await withAddDialog(page, async dialog => {
       await expect(dialog.getByRole('tab').first()).toBeFocused();

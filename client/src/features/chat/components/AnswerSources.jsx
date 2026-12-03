@@ -1203,11 +1203,17 @@ const MENU_ACTIONS = {
  * The source's other actions. "Add to email" is shown disabled, with the
  * reason, while no mail is being written — a received message has nothing to
  * attach to, which the entry says rather than leaving it to be discovered.
+ *
+ * Choosing an entry first gives the focus back to the ⋮ button (as
+ * `DataTableKebabMenu` does) and only then runs the action: a dialog the
+ * action opens (the preview) takes the focus from there and returns it there
+ * when it closes, instead of to `<body>` where the removed menu item left it.
  */
 function ActionsMenu({ source, actions, attachEnabled, onAction }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -1234,6 +1240,7 @@ function ActionsMenu({ source, actions, attachEnabled, onAction }) {
   return (
     <div className="relative" ref={menuRef}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen(shown => !shown)}
         aria-haspopup="menu"
@@ -1269,6 +1276,7 @@ function ActionsMenu({ source, actions, attachEnabled, onAction }) {
                     : undefined
                 }
                 onClick={() => {
+                  triggerRef.current?.focus();
                   setOpen(false);
                   onAction(action, source);
                 }}

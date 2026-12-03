@@ -408,6 +408,26 @@ export function pendingQuotaState(state, pending) {
 }
 
 /**
+ * The widths of the usage bar's two segments in whole percent: the items
+ * added, and the items chosen but not added yet. Each is rounded on its own,
+ * and the pending one is cut so that the two never add up to more than 100
+ * (28.5 % + 71.5 % would otherwise round to 29 + 72).
+ *
+ * @param {ReturnType<typeof quotaState>} state - The quota as it is now.
+ * @param {ReturnType<typeof pendingQuotaState>|null} [pending] - The pending items, if any.
+ * @returns {{used: number, pending: number}} Percentages from 0 to 100.
+ *
+ * @example
+ * quotaSegmentWidths(quotaState(57, 200), pendingQuotaState(quotaState(57, 200), 143));
+ * // => { used: 29, pending: 71 }
+ */
+export function quotaSegmentWidths(state, pending = null) {
+  const used = Math.round(state.ratio * 100);
+  const pendingWidth = pending ? Math.round(pending.pendingRatio * 100) : 0;
+  return { used, pending: Math.max(0, Math.min(pendingWidth, 100 - used)) };
+}
+
+/**
  * The project's usage against the installation's limits (spec 1 §9.4).
  *
  * @param {{usage?: {items?: number, bytes?: number}, items?: Array}} project

@@ -24,10 +24,12 @@ import { LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './dialogStyles';
  * @param {Object} props.api - See `AddProjectItemDialog`; uses `fetchLinkSources`,
  *   `fetchLinkSource`, `addItem` and `errorMessage`.
  * @param {(item: Object) => void} props.onAdded
- * @param {() => void} props.onClose
+ * @param {() => void} props.onClose - Closes the dialog without asking (after an add).
+ * @param {() => void} [props.requestClose] - What Cancel calls: closes the dialog
+ *   through its dirty guard (`ItemDialogTabLayoutProps`); defaults to `onClose`.
  * @returns {JSX.Element}
  */
-function ProjectLinkTab({ projectId, project, api, onAdded, onClose }) {
+function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClose = onClose }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
   const [projects, setProjects] = useState(null);
@@ -256,7 +258,7 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose }) {
         )}
       </div>
       <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
+        <button type="button" onClick={requestClose} className={SECONDARY_BUTTON}>
           {t('common.cancel', 'Cancel')}
         </button>
         <button
