@@ -860,7 +860,7 @@ describe('which profile E1 names as the default', () => {
     expect(defaults(res.body)).toEqual(['intranet']);
   });
 
-  test('DEFECT: Given a defaultSource that names a profile the allow-list does not offer, when the user lists the profiles, then the offered source marked isDefault is the default, not the first one', async () => {
+  test('Given a defaultSource that names a profile the allow-list does not offer, when the user lists the profiles, then the offered source marked isDefault is the default, not the first one', async () => {
     configure({
       defaultSearchProfile: 'not-listed',
       allowedSearchProfiles: ['offers', 'contracts']

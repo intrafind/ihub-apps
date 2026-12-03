@@ -77,6 +77,7 @@ import logger from '../../utils/logger.js';
 import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
 import { untilAborted } from '../../utils/requestSignal.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
+import { rememberDefaultCandidates } from './ifinder/defaultCandidates.js';
 
 export const CONFIGURATION_PATH = '/internal-api/v2/search';
 
@@ -384,15 +385,21 @@ export function parseSearchConfiguration(payload, { strict = false } = {}) {
   // The precedence of the module comment: the user's `defaultSource`, then
   // `isDefault`, then `default`, then the first.
   const userDefault = readUserDefault(blocks);
-  const chosen =
-    (userDefault && profiles.find(profile => profile.id === userDefault)) ||
-    profiles.find(profile => profile.explicit) ||
-    profiles.find(profile => profile.legacy) ||
-    profiles[0];
+  const candidates = [
+    ...new Set([
+      ...profiles.filter(profile => profile.id === userDefault),
+      ...profiles.filter(profile => profile.explicit),
+      ...profiles.filter(profile => profile.legacy)
+    ])
+  ].map(profile => profile.id);
+  const chosen = candidates[0] ?? profiles[0]?.id;
 
   const translationBlock = blocks.find(entry => isObject(entry?.translations));
+  const listed = profiles.map(({ id, name }) => ({ id, name, isDefault: chosen === id }));
+  // For a caller that offers only part of the list (the allow-list).
+  rememberDefaultCandidates(listed, candidates);
   return {
-    profiles: profiles.map(({ id, name }) => ({ id, name, isDefault: chosen?.id === id })),
+    profiles: listed,
     facetConfigs,
     translations: readTranslations(translationBlock?.translations)
   };

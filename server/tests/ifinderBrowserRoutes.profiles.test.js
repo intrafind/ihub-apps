@@ -246,6 +246,33 @@ describe('E1 default profile: the user default, then the administrator default, 
     expect(defaultsOf(res.body)).toEqual(['offers']);
   });
 
+  test('Given a defaultSource the allow-list does not offer, when the user lists the profiles, then the default is chosen among the offered ones: the source marked isDefault, not the first', async () => {
+    configure({
+      defaultSearchProfile: 'not-listed',
+      allowedSearchProfiles: ['intranet', 'contracts']
+    });
+    standIn.state.configuration = configurationOf(
+      [
+        source('intranet', 'Intranet (English)'),
+        source('contracts', 'Verträge', { isDefault: true }),
+        source('offers', 'Angebote')
+      ],
+      { defaultSource: b64('offers') }
+    );
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body.items.map(item => item.id)).toEqual(['intranet', 'contracts']);
+    expect(res.body.defaultProfile).toBe('contracts');
+    expect(defaultsOf(res.body)).toEqual(['contracts']);
+  });
+
+  test('Given neither the defaultSource nor the isDefault source is offered, when the user lists the profiles, then the first offered profile is the default', async () => {
+    configure({ defaultSearchProfile: 'not-listed', allowedSearchProfiles: ['intranet'] });
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('offers') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body.defaultProfile).toBe('intranet');
+    expect(defaultsOf(res.body)).toEqual(['intranet']);
+  });
+
   test('Given an empty defaultSource (the user chose none), when the user lists the profiles, then it is ignored and the source marked isDefault is the default', async () => {
     standIn.state.configuration = configurationOf(
       [source('offers', 'Angebote'), source('contracts', 'Verträge', { isDefault: true })],

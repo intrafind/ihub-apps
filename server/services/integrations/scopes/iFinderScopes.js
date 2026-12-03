@@ -21,6 +21,7 @@
  */
 import iFinderService from '../iFinderService.js';
 import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
+import { defaultCandidatesOf } from '../ifinder/defaultCandidates.js';
 import logger from '../../../utils/logger.js';
 import { appScopeSettings, pickDefaultScope } from './common.js';
 import { isCoveredByAllIntegrations } from '../../../../shared/appWildcards.js';
@@ -158,9 +159,16 @@ const iFinderScopes = {
       hint = 'unavailable';
     }
 
-    let scopes = (profiles || [])
-      .filter(profile => isAllowed(cfg, profile.id))
-      .map(profile => ({ id: profile.id, name: profile.name, userDefault: profile.isDefault }));
+    // The default is decided after the allow-list: the best candidate iFinder
+    // named (the user's choice, then the administrator's) that is offered.
+    let scopes = (profiles || []).filter(profile => isAllowed(cfg, profile.id));
+    const offered = new Set(scopes.map(profile => profile.id));
+    const ownDefault = profiles && defaultCandidatesOf(profiles).find(id => offered.has(id));
+    scopes = scopes.map(profile => ({
+      id: profile.id,
+      name: profile.name,
+      userDefault: profile.id === ownDefault
+    }));
     let source = 'ifinder';
     if (!profiles) {
       source = 'configured-default';
