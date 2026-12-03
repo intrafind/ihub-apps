@@ -5,7 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchIFinderDocuments } from '../../../api/endpoints/ifinderBrowser';
 import { browserErrorOf } from '../contract';
 import { MAX_RESULTS, PAGE_SIZE, SEARCH_DEBOUNCE_MS, SLOW_AFTER_MS } from '../config';
-import { removeChip, setDateFilter, toggleTermFilter, toWireFilters } from '../filters';
+import {
+  removeChip,
+  removeFilterLike,
+  setDateFilter,
+  toggleTermFilter,
+  toWireFilters
+} from '../filters';
 
 /**
  * @typedef {Object} SearchSettled
@@ -54,6 +60,9 @@ const EMPTY_RESULT = Object.freeze({
  *   `INVALID_CURSOR` on "Load more" restarts at page 1 without a notice.
  * - **Profile switch** keeps the query, drops the filters and returns them, so
  *   the browser can offer "Switch back" (`restoreProfile`).
+ * - **Remedies** of a search the server refused for a filter or sort the
+ *   profile does not offer (`removeSentFilter`, `resetSort`) run at once: the
+ *   user asked for them with a button, so there is nothing to wait for.
  *
  * While a search runs, the previous hits stay (the list is `aria-busy`); after
  * {@link SLOW_AFTER_MS} `slow` turns true and `cancel()` is worth offering.
@@ -317,6 +326,37 @@ export function useIFinderSearch({
     [run]
   );
 
+  /**
+   * "Remove the filter" of a refused search (`FACET_KIND_MISMATCH`, plan
+   * 4.4): the filter the server named by its index in the request's
+   * `filters` is taken out, with every filter of the same facet and shape
+   * (`removeFilterLike`), and the search runs again at once. An index that
+   * names no filter of the last request (a body the client cannot place)
+   * clears every filter, as a profile switch does.
+   *
+   * @param {number|null} index - `mismatchedFilterIndexOf(error)`.
+   */
+  const removeSentFilter = useCallback(
+    index => {
+      const sent = ranBodyRef.current?.filters ?? [];
+      const target = Number.isInteger(index) ? sent[index] : undefined;
+      const next = target ? removeFilterLike(latestRef.current.filters, target) : [];
+      setFilters(next);
+      run('page', { filters: next });
+    },
+    [run]
+  );
+
+  /**
+   * "Use the default sort" of a refused search (`INVALID_SORT`, plan 4.4):
+   * no `sort` is sent, so the server applies its default (relevance for a
+   * query, newest first for a browse), and the search runs again at once.
+   */
+  const resetSort = useCallback(() => {
+    setSortOrder(null);
+    run('page', { sort: null });
+  }, [run]);
+
   /** "Switch back": the profile and the filters of before a switch, searched at once. */
   const restoreProfile = useCallback(
     ({ profileId: backTo, filters: backFilters }) => {
@@ -403,6 +443,8 @@ export function useIFinderSearch({
     removeFilter,
     clearFilters,
     setSort,
+    removeSentFilter,
+    resetSort,
     setProfile,
     restoreProfile,
     initProfile,

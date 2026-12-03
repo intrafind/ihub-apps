@@ -193,6 +193,83 @@ describe('searching', () => {
   });
 });
 
+describe('a filter or sort the profile does not offer (plan 4.4, amended after S3a)', () => {
+  /** A saved search's filters: values on the date facet (stale), then a terms filter. */
+  const STALE_FILTERS = [
+    { facet: 'modificationDate', values: ['2024'], labels: { 2024: '2024' } },
+    { facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }
+  ];
+
+  test('Given a restored filter that no longer fits its facet, when the search is refused with FACET_KIND_MISMATCH and "Remove the filter" is pressed, then the search runs at once without that filter and keeps the others', async () => {
+    await renderBrowser({ start: { filters: STALE_FILTERS } });
+    await search('rahmenvertrag');
+
+    expect(document.querySelector('[data-notice="filterMismatch"]')).not.toBeNull();
+    expect(screen.getByText('A filter does not fit this search profile.')).toBeTruthy();
+    expect(spoken()).toContain('A filter does not fit this search profile.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    const before = searchCalls().length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the filter' }));
+    await flush();
+
+    expect(searchCalls()).toHaveLength(before + 1);
+    expect(searchCalls().at(-1)).toMatchObject({
+      q: 'rahmenvertrag',
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    });
+    expect(document.querySelector('[data-notice]')).toBeNull();
+    expect(options().length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Remove filter/ })).toHaveLength(1);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+  });
+
+  test('Given a restored sort the profile does not offer, when the search is refused with INVALID_SORT and "Use the default sort" is pressed, then the search runs at once without a sort and the sort shows relevance', async () => {
+    await renderBrowser({ start: { sort: 'size' } });
+    await search('rahmenvertrag');
+
+    expect(document.querySelector('[data-notice="invalidSort"]')).not.toBeNull();
+    expect(
+      screen.getByText('This search profile does not offer the chosen sort order.')
+    ).toBeTruthy();
+    expect(searchCalls().at(-1).sort).toBe('size');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use the default sort' }));
+    await flush();
+
+    expect(searchCalls().at(-1).sort).toBeUndefined();
+    expect(searchCalls().at(-1).q).toBe('rahmenvertrag');
+    expect(document.querySelector('[data-notice]')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Sort' }).value).toBe('relevance');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+  });
+
+  test('Given a filter value iFinder cannot carry, when the search is refused with UNSUPPORTED_CHARACTERS at /filters/i/values/j, then the notice names a filter value', async () => {
+    const pending = api.__control.deferNext('searchIFinderDocuments');
+    await renderBrowser();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents in iFinder' }), {
+      target: { value: 'rahmenvertrag' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const { AxiosError, AxiosHeaders } = require('axios');
+    const data = {
+      ...loadFixture('errors/validation-unsupported-characters'),
+      errors: [{ pointer: '/filters/0/values/0', code: 'UNSUPPORTED_CHARACTERS', message: 'x' }]
+    };
+    const headers = new AxiosHeaders({ 'content-type': 'application/problem+json' });
+    const response = { status: 400, data, headers, config: {} };
+    pending.reject(new AxiosError('Request failed', AxiosError.ERR_BAD_REQUEST, {}, {}, response));
+    await flush();
+
+    expect(document.querySelector('[data-notice="unsupportedValue"]')).not.toBeNull();
+    expect(
+      screen.getByText(
+        'A filter value contains characters iFinder cannot search for. Remove the value and search again.'
+      )
+    ).toBeTruthy();
+  });
+});
+
 describe('a hit that is in the project, and the room', () => {
   test('Given a hit already in the project, then its option is aria-disabled, checked and says "In project"; Space does not change it', async () => {
     await renderBrowser();

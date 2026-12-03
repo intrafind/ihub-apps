@@ -61,6 +61,10 @@ function useCountdown(seconds) {
  * not a live region (K15): the browser announces its title through
  * `useAnnounce` when it appears.
  *
+ * A notice with an `action` (`NOTICES`) offers its remedy as the first
+ * button, "Remove the filter" or "Use the default sort", when the caller
+ * passes `onAction`; the button calls `onAction(notice.action)`.
+ *
  * A kind the notice does not know renders as "unavailable" (`knownNoticeKind`).
  *
  * @param {Object} props
@@ -70,6 +74,7 @@ function useCountdown(seconds) {
  * @param {number} [props.selectionCount=0]
  * @param {() => void} [props.onRetry]
  * @param {() => void} [props.onUploadInstead] - "Upload files instead" (`onRequestTab('upload')`).
+ * @param {(action: 'removeFilter'|'resetSort') => void} [props.onAction] - The notice's remedy.
  * @returns {JSX.Element}
  */
 export default function IFinderStateNotice({
@@ -78,7 +83,8 @@ export default function IFinderStateNotice({
   params = {},
   selectionCount = 0,
   onRetry,
-  onUploadInstead
+  onUploadInstead,
+  onAction
 }) {
   const { t, i18n } = useTranslation();
   const shownKind = knownNoticeKind(kind);
@@ -87,6 +93,9 @@ export default function IFinderStateNotice({
   const waitSeconds = useCountdown(shownKind === 'rateLimited' ? (error?.retryAfter ?? 0) : 0);
   const [seenAt] = useState(() => new Date());
   const values = { count: selectionCount, seconds: Math.max(waitSeconds, 0), ...params };
+  const remedy = notice.action && onAction ? notice : null;
+  const hasButtons =
+    Boolean(remedy) || (notice.retry && onRetry) || (notice.uploadInstead && onUploadInstead);
 
   return (
     <div className={`flex gap-3 rounded-md border p-4 ${tone.box}`} data-notice={shownKind}>
@@ -103,8 +112,17 @@ export default function IFinderStateNotice({
         {notice.bodyKey && (
           <p className="text-sm text-gray-700 dark:text-gray-300">{t(notice.bodyKey, values)}</p>
         )}
-        {(notice.retry || (notice.uploadInstead && onUploadInstead)) && (
+        {hasButtons && (
           <div className="flex flex-wrap gap-2">
+            {remedy && (
+              <button
+                type="button"
+                onClick={() => onAction(remedy.action)}
+                className={`px-3 py-1.5 ${PRIMARY_BUTTON_CLASS}`}
+              >
+                {t(remedy.actionKey)}
+              </button>
+            )}
             {notice.retry && onRetry && (
               <button
                 type="button"

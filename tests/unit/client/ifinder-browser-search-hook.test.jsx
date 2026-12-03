@@ -229,6 +229,62 @@ describe('useIFinderSearch: errors', () => {
   });
 });
 
+describe('useIFinderSearch: the remedies of a refused filter or sort (plan 4.4)', () => {
+  const STALE = [
+    { facet: 'modificationDate', values: ['2024'], labels: { 2024: '2024' } },
+    { facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }
+  ];
+
+  async function refusedSearch(initial) {
+    const view = renderSearch({ initial });
+    act(() => view.result.current.setQuery('rahmenvertrag'));
+    act(() => view.result.current.submit());
+    await flush();
+    return view;
+  }
+
+  test('Given FACET_KIND_MISMATCH on filter 0, when removeSentFilter(0) runs, then that filter goes, the other stays, and one search runs at once', async () => {
+    const { result } = await refusedSearch({ filters: STALE });
+    expect(result.current.error.errors[0].code).toBe('FACET_KIND_MISMATCH');
+    const before = api.searchIFinderDocuments.mock.calls.length;
+
+    act(() => result.current.removeSentFilter(0));
+    await flush();
+
+    expect(api.searchIFinderDocuments.mock.calls).toHaveLength(before + 1);
+    expect(result.current.filters).toEqual([STALE[1]]);
+    expect(api.searchIFinderDocuments.mock.calls.at(-1)[0].filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'] }
+    ]);
+    expect(result.current.status).toBe('ready');
+    expect(result.current.error).toBeNull();
+  });
+
+  test('Given an index that names no filter of the refused search, when removeSentFilter runs, then every filter is cleared, as a profile switch does', async () => {
+    const { result } = await refusedSearch({ filters: STALE });
+
+    act(() => result.current.removeSentFilter(null));
+    await flush();
+
+    expect(result.current.filters).toEqual([]);
+    expect(api.searchIFinderDocuments.mock.calls.at(-1)[0].filters).toEqual([]);
+    expect(result.current.status).toBe('ready');
+  });
+
+  test('Given INVALID_SORT, when resetSort runs, then no sort is sent and one search runs at once', async () => {
+    const { result } = await refusedSearch({ sort: 'size' });
+    expect(result.current.error.errors[0].code).toBe('INVALID_SORT');
+
+    act(() => result.current.resetSort());
+    await flush();
+
+    expect(result.current.sort).toBeNull();
+    expect(api.searchIFinderDocuments.mock.calls.at(-1)[0].sort).toBeUndefined();
+    expect(api.searchIFinderDocuments.mock.calls.at(-1)[0].q).toBe('rahmenvertrag');
+    expect(result.current.status).toBe('ready');
+  });
+});
+
 describe('useIFinderSearch: profile switch', () => {
   test('Given 2 active filters, when the profile changes, then the query stays, the filters are cleared and returned, and the new profile is searched', async () => {
     const { result } = renderSearch();

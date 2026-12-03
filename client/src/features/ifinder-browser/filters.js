@@ -117,6 +117,41 @@ export function removeChip(filters, { facet, value }) {
 }
 
 /**
+ * The shape of a filter: `values` (terms), `range` (date) or `node` (folder).
+ *
+ * @param {BrowserFilter} filter
+ * @returns {'values'|'range'|'node'|null}
+ */
+function shapeOf(filter) {
+  if (filter.values) return 'values';
+  if (filter.range) return 'range';
+  if (filter.node) return 'node';
+  return null;
+}
+
+/**
+ * Remove every filter on the facet of `target` that has its shape: a terms
+ * filter takes all its values with it, a date filter its range. The remedy of
+ * `FACET_KIND_MISMATCH` (plan 4.4): a filter whose shape no longer fits its
+ * facet, say a saved search's values on a facet the profile now treats as a
+ * date, is taken out; filters of another facet or shape stay.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {BrowserFilter} target - The filter the server named, as it was sent.
+ * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ *
+ * @example
+ * removeFilterLike(
+ *   [{ facet: 'modificationDate', values: ['2024'] }, { facet: 'author', values: ['Ada'] }],
+ *   { facet: 'modificationDate', values: ['2024'] }
+ * ); // [{ facet: 'author', values: ['Ada'] }]
+ */
+export function removeFilterLike(filters, target) {
+  const shape = shapeOf(target);
+  return filters.filter(filter => !(filter.facet === target.facet && shapeOf(filter) === shape));
+}
+
+/**
  * The chips of the active filters, one per terms value and one per date
  * range, in the order the filters were set.
  *

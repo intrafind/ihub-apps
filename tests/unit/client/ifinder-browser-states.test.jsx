@@ -32,6 +32,7 @@ const {
   NOTICES,
   isQuerySyntaxError,
   listingNoticeKindOf,
+  mismatchedFilterIndexOf,
   noticeKindOf
 } = require('../../../client/src/features/ifinder-browser/errorStates');
 const IFinderStateNotice =
@@ -89,10 +90,22 @@ const CASES = [
   ['timeout', 'TIMEOUT', 'timeout', 'iFinder did not answer in time.'],
   ['upstream-error', 'UPSTREAM_ERROR', 'unavailable', "iFinder can't be reached right now"],
   [
+    'validation-facet-kind-mismatch',
+    'VALIDATION_FAILED',
+    'filterMismatch',
+    'A filter does not fit this search profile.'
+  ],
+  [
     'validation-failed',
     'VALIDATION_FAILED',
     'invalidRequest',
     enT('ifinderBrowser.states.invalidRequest')
+  ],
+  [
+    'validation-invalid-sort',
+    'VALIDATION_FAILED',
+    'invalidSort',
+    'This search profile does not offer the chosen sort order.'
   ],
   [
     'validation-node-not-tree',
@@ -106,11 +119,12 @@ const CASES = [
     'querySyntax',
     'iFinder cannot read this query. Check brackets and quotes.'
   ],
+  // The fixture's pointer is E4's own folder path (`/node/1`): a folder name.
   [
     'validation-unsupported-characters',
     'VALIDATION_FAILED',
-    'invalidRequest',
-    enT('ifinderBrowser.states.invalidRequest')
+    'unsupportedFolderLevel',
+    'A folder name contains characters iFinder cannot search in. Choose another folder.'
   ]
 ];
 
@@ -223,6 +237,141 @@ describe('every error code renders its notice', () => {
       listingNoticeKindOf({ ...listing([{ id: 'a', name: 'A' }]), hint: 'unavailable' })
     ).toBeNull();
     expect(listingNoticeKindOf(listing([]))).toBe('noProfiles');
+  });
+});
+
+/** A `VALIDATION_FAILED` error as `browserErrorOf` keeps it, with the given items. */
+function validationError(errors) {
+  return {
+    code: 'VALIDATION_FAILED',
+    status: 400,
+    detail: 'The filters are not valid.',
+    details: null,
+    errors,
+    retryAfter: null,
+    timeout: false,
+    requestId: null
+  };
+}
+
+describe('the notices of the validation item codes (plan 4.4, amended after S3a)', () => {
+  test('Given the FACET_KIND_MISMATCH fixture, when its notice renders, then it says a filter does not fit, offers "Remove the filter", and no retry or code', () => {
+    const error = browserErrorOf(problemError('validation-facet-kind-mismatch'));
+    const onAction = jest.fn();
+    const { container } = render(
+      <IFinderStateNotice
+        kind={noticeKindOf(error)}
+        error={error}
+        onRetry={() => {}}
+        onAction={onAction}
+      />
+    );
+
+    expect(screen.getByText('A filter does not fit this search profile.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        "The search profile's filters have changed since the filter was set. Remove it to search again."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(container.textContent).not.toContain('Error code');
+
+    screen.getByRole('button', { name: 'Remove the filter' }).click();
+    expect(onAction).toHaveBeenCalledWith('removeFilter');
+  });
+
+  test('Given the INVALID_SORT fixture, when its notice renders, then it says the sort is not offered and offers "Use the default sort"', () => {
+    const error = browserErrorOf(problemError('validation-invalid-sort'));
+    const onAction = jest.fn();
+    const { container } = render(
+      <IFinderStateNotice kind={noticeKindOf(error)} error={error} onAction={onAction} />
+    );
+
+    expect(
+      screen.getByText('This search profile does not offer the chosen sort order.')
+    ).toBeTruthy();
+    expect(container.textContent).not.toContain('Not a sort order of the browser.');
+    expect(container.textContent).not.toContain('Error code');
+
+    screen.getByRole('button', { name: 'Use the default sort' }).click();
+    expect(onAction).toHaveBeenCalledWith('resetSort');
+  });
+
+  test('Given a notice with a remedy but no onAction, then no remedy button is rendered', () => {
+    render(<IFinderStateNotice kind="filterMismatch" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test.each([
+    ['/filters/0/values', 0],
+    ['/filters/2/range', 2],
+    ['/ref/filters/1/values', 1]
+  ])(
+    'Given FACET_KIND_MISMATCH at %s, when the remedy asks which filter, then it is index %s',
+    (pointer, index) => {
+      expect(
+        mismatchedFilterIndexOf(validationError([{ pointer, code: 'FACET_KIND_MISMATCH' }]))
+      ).toBe(index);
+    }
+  );
+
+  test('Given no FACET_KIND_MISMATCH item, or one without a filter index, then no filter is named', () => {
+    expect(mismatchedFilterIndexOf(null)).toBeNull();
+    expect(
+      mismatchedFilterIndexOf(validationError([{ pointer: '/sort', code: 'INVALID_SORT' }]))
+    ).toBeNull();
+    expect(
+      mismatchedFilterIndexOf(
+        validationError([{ pointer: '/filters', code: 'FACET_KIND_MISMATCH' }])
+      )
+    ).toBeNull();
+  });
+});
+
+describe('UNSUPPORTED_CHARACTERS: the message is chosen by the pointer (S3a open item)', () => {
+  const VALUE_TEXT =
+    'A filter value contains characters iFinder cannot search for. Remove the value and search again.';
+  const FOLDER_TEXT =
+    'A folder name contains characters iFinder cannot search in. Choose another folder.';
+
+  test.each([
+    ['/filters/0/values/1', 'unsupportedValue', VALUE_TEXT],
+    ['/ref/filters/2/values/0', 'unsupportedValue', VALUE_TEXT],
+    ['/filters/0/node/1', 'unsupportedFolderLevel', FOLDER_TEXT],
+    ['/node/1', 'unsupportedFolderLevel', FOLDER_TEXT]
+  ])(
+    'Given UNSUPPORTED_CHARACTERS at %s, when the notice renders, then it is %s and names what held the characters',
+    (pointer, kind, text) => {
+      const error = validationError([
+        { pointer, code: 'UNSUPPORTED_CHARACTERS', message: 'No control characters' }
+      ]);
+      expect(noticeKindOf(error)).toBe(kind);
+
+      const { container } = render(<IFinderStateNotice kind={kind} error={error} />);
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(container.textContent).not.toContain('No control characters');
+      expect(container.textContent).not.toContain(error.detail);
+    }
+  );
+
+  test('Given UNSUPPORTED_CHARACTERS at a pointer that names neither a value nor a folder level, then the generic notice stands in', () => {
+    for (const pointer of ['/filters/0', '/node', undefined]) {
+      expect(noticeKindOf(validationError([{ pointer, code: 'UNSUPPORTED_CHARACTERS' }]))).toBe(
+        'invalidRequest'
+      );
+    }
+  });
+
+  test('Given several items, then the first item with a notice of its own decides', () => {
+    expect(
+      noticeKindOf(
+        validationError([
+          { pointer: '/filters/0/facet', code: 'UNKNOWN_FACET' },
+          { pointer: '/sort', code: 'INVALID_SORT' },
+          { pointer: '/filters/1/values', code: 'FACET_KIND_MISMATCH' }
+        ])
+      )
+    ).toBe('invalidSort');
   });
 });
 

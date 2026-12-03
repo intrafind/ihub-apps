@@ -255,6 +255,40 @@ Found while writing these tests: Undo announced "0 documents selected", because 
 the restored selection had rendered. The clear token now carries the count (`IFinderBrowser.jsx`,
 `handleUndoClear`).
 
+## After the S6a merge: notices of the validation item codes (2026-12-03)
+
+S6a's contract gained two validation item codes (plan 4.4, filter item codes amended after S3a), each with a
+fixture: `FACET_KIND_MISMATCH` (`/filters/i/values` or `/filters/i/range`) and `INVALID_SORT` (`/sort`).
+Both mean the client is out of step with the profile's config, typically a restored or saved search (S7).
+The plan names no UI for them, so these are decisions of this change:
+
+| Item code | Notice (`errorStates.js` `NOTICES`) | Remedy |
+| --- | --- | --- |
+| `FACET_KIND_MISMATCH` | `filterMismatch`: "A filter does not fit this search profile." and a body | "Remove the filter": `useIFinderSearch.removeSentFilter(mismatchedFilterIndexOf(error))` takes the filter at index i of the refused request out, with every filter of the same facet and shape (`filters.js` `removeFilterLike`), and searches at once. An index that names no filter clears all filters, as a profile switch does. |
+| `INVALID_SORT` | `invalidSort`: "This search profile does not offer the chosen sort order." | "Use the default sort": `useIFinderSearch.resetSort()` sends no `sort`, so the server's default applies (relevance for a query, newest first for a browse), and searches at once. |
+| `UNSUPPORTED_CHARACTERS` | by pointer: `…/values/j` → `unsupportedValue` ("A filter value contains characters…"); `…/node/j`, E4's own `/node/j` included → `unsupportedFolderLevel` ("A folder name contains characters…"); any other pointer → the generic `invalidRequest` | none: the user removes the chip or picks another folder. |
+
+- **Why a button, not an automatic fix.** The browser recovers on its own only where the user caused the
+  change (a profile switch drops the filters and offers "Switch back"). A refused saved search is not such a
+  change, so the user sees what was wrong and decides.
+- **The facet is not named in the text.** `FACET_NOT_TREE` and `UNKNOWN_FACET` still show the generic
+  notice, which names no filter either; the chip that disappears after "Remove the filter" shows which one
+  went.
+- **No "Try again" and no code line** on these notices: the same request fails the same way, and
+  `VALIDATION_FAILED` tells support nothing the text does not.
+- **Several items:** the first item with a notice of its own decides (`validationKindOf`); its remedy runs the
+  search again, which names the next one.
+- **Focus** moves to the query field after a remedy: the notice and its button go with the new search.
+- `IFinderStateNotice` takes `onAction(action)`; `NOTICES[kind].action` / `actionKey` name the remedy.
+  frontend.md 1.11 and 1.15 list the states and the seven new keys (`states.filterMismatch*`,
+  `states.invalidSort*`, `states.unsupportedValue`, `states.unsupportedFolderLevel`), in English and German.
+
+Tests: `ifinder-browser-states.test.jsx` (both fixtures in the table, the notices and their buttons, the
+pointer variants of `UNSUPPORTED_CHARACTERS`, `mismatchedFilterIndexOf`), `ifinder-browser-browser.test.jsx`
+("a filter or sort the profile does not offer": both remedies end to end over the S6a mock, which answers
+both codes on its own), `ifinder-browser-search-hook.test.jsx` (the hook's remedies and the fallback),
+`ifinder-browser-filters.test.jsx` (`removeFilterLike`).
+
 ## Not done, and why
 
 - **Review step, add, outcome, project banner, "Open in iFinder", wiring into the dialog:** S6c (see "S6c

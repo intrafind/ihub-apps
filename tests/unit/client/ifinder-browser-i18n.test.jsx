@@ -44,7 +44,7 @@ const {
 
 const KEY_MAPS = {
   NOTICES: Object.values(NOTICES).flatMap(notice =>
-    [notice.titleKey, notice.bodyKey].filter(Boolean)
+    [notice.titleKey, notice.bodyKey, notice.actionKey].filter(Boolean)
   ),
   FILE_TYPE_KEYS: Object.values(FILE_TYPE_KEYS),
   DATE_PRESET_KEYS: Object.values(DATE_PRESET_KEYS),

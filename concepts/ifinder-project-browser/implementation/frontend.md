@@ -303,6 +303,9 @@ NVDA; if it is not read, `AnnouncerProvider` gets a portal target inside the top
 | `INTEGRATION_NOT_FOUND` / `INTEGRATION_NOT_CONFIGURED` (404) | any | Same as 7a without Retry ("iFinder is not set up"); normally the tab is hidden by `kinds` |
 | `INTEGRATION_SCOPE_NOT_ALLOWED` (403) | search, profile config | refetch profiles, switch to default, notice "…no longer available to you. Showing X." |
 | `VALIDATION_FAILED` + `errors[pointer=/q, code=QUERY_SYNTAX]` (400) | search | inline under query, `aria-invalid` on query |
+| `VALIDATION_FAILED` + `errors[pointer=/filters/i/values or /filters/i/range, code=FACET_KIND_MISMATCH]` (400; added 2026-12-03 after S3a) | search | notice "A filter does not fit this search profile." with "Remove the filter": the filter at index i of the refused request (and every filter of its facet and shape) goes and the search runs at once; an index that names no filter clears every filter, as a profile switch does. No retry, no code line |
+| `VALIDATION_FAILED` + `errors[pointer=/sort, code=INVALID_SORT]` (400; added 2026-12-03 after S3a) | search | notice "This search profile does not offer the chosen sort order." with "Use the default sort": no `sort` is sent, the server's default applies (relevance for a query, newest first for a browse), the search runs at once. No retry, no code line |
+| `VALIDATION_FAILED` + `errors[code=UNSUPPORTED_CHARACTERS]` (400) | search, facet values | text by pointer: `…/values/j` "A filter value contains characters…", `…/node/j` (also E4's own `/node/j`) "A folder name contains characters…"; any other pointer the generic `invalidRequest` |
 | `INVALID_CURSOR` (400) | load more | silent restart page 1 |
 | `RATE_LIMITED` (429, `Retry-After`) | search, facets | inline "Try again in N s", Retry enabled after N |
 | `SERVICE_UNAVAILABLE` (503; was `IFINDER_UNAVAILABLE`, corrected in S6a, 2026-12-03), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
@@ -508,6 +511,13 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.states.timeout` | iFinder did not answer in time. | iFinder hat nicht rechtzeitig geantwortet. |
 | `ifinderBrowser.states.rateLimited` | Too many searches in a short time. Try again in {{seconds}} s. | Zu viele Suchen in kurzer Zeit. Versuchen Sie es in {{seconds}} s erneut. |
 | `ifinderBrowser.states.querySyntax` | iFinder cannot read this query. Check brackets and quotes. | iFinder kann diese Suche nicht lesen. Prüfen Sie Klammern und Anführungszeichen. |
+| `ifinderBrowser.states.filterMismatchTitle` | A filter does not fit this search profile. | Ein Filter passt nicht zu diesem Suchprofil. |
+| `ifinderBrowser.states.filterMismatchBody` | The search profile's filters have changed since the filter was set. Remove it to search again. | Die Filter des Suchprofils haben sich geändert, seit der Filter gesetzt wurde. Entfernen Sie ihn, um erneut zu suchen. |
+| `ifinderBrowser.states.filterMismatchAction` | Remove the filter | Filter entfernen |
+| `ifinderBrowser.states.invalidSortTitle` | This search profile does not offer the chosen sort order. | Dieses Suchprofil bietet die gewählte Sortierung nicht an. |
+| `ifinderBrowser.states.invalidSortAction` | Use the default sort | Standardsortierung verwenden |
+| `ifinderBrowser.states.unsupportedValue` | A filter value contains characters iFinder cannot search for. Remove the value and search again. | Ein Filterwert enthält Zeichen, nach denen iFinder nicht suchen kann. Entfernen Sie den Wert und suchen Sie erneut. |
+| `ifinderBrowser.states.unsupportedFolderLevel` | A folder name contains characters iFinder cannot search in. Choose another folder. | Ein Ordnername enthält Zeichen, mit denen iFinder nicht suchen kann. Wählen Sie einen anderen Ordner. |
 | `ifinderBrowser.states.profileGone` | {{profile}} is no longer available to you. Searching in {{fallback}} instead. | {{profile}} steht Ihnen nicht mehr zur Verfügung. Stattdessen wird in {{fallback}} gesucht. |
 | `ifinderBrowser.states.code` | Error code {{code}} | Fehlercode {{code}} |
 | `ifinderBrowser.announce.results_one/_other` | {{count, number}} result for {{query}} in {{profile}}. / {{count, number}} results … | {{count, number}} Treffer für {{query}} in {{profile}}. (both) |

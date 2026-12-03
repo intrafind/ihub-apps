@@ -28,6 +28,15 @@ import { isPlainToken } from './contract';
  *   monospace text for support (mockup 7a).
  * - `field: 'q'`: the notice belongs under the query field, which gets
  *   `aria-invalid`.
+ * - `action` / `actionKey`: offers one remedy button (`IFinderStateNotice`'s
+ *   `onAction(action)`): `removeFilter` takes the filter the server named out
+ *   of the search, `resetSort` goes back to the server's default sort. Both
+ *   search again at once.
+ *
+ * The validation item notices (`filterMismatch`, `invalidSort`,
+ * `unsupportedValue`, `unsupportedFolderLevel`) show no support line and no
+ * "Try again": the same request would fail the same way, and the code they
+ * share (`VALIDATION_FAILED`) tells support nothing the text does not.
  */
 export const NOTICES = Object.freeze({
   unavailable: {
@@ -89,6 +98,27 @@ export const NOTICES = Object.freeze({
     tone: 'warning',
     showCode: true
   },
+  filterMismatch: {
+    titleKey: 'ifinderBrowser.states.filterMismatchTitle',
+    bodyKey: 'ifinderBrowser.states.filterMismatchBody',
+    tone: 'warning',
+    action: 'removeFilter',
+    actionKey: 'ifinderBrowser.states.filterMismatchAction'
+  },
+  invalidSort: {
+    titleKey: 'ifinderBrowser.states.invalidSortTitle',
+    tone: 'warning',
+    action: 'resetSort',
+    actionKey: 'ifinderBrowser.states.invalidSortAction'
+  },
+  unsupportedValue: {
+    titleKey: 'ifinderBrowser.states.unsupportedValue',
+    tone: 'warning'
+  },
+  unsupportedFolderLevel: {
+    titleKey: 'ifinderBrowser.states.unsupportedFolderLevel',
+    tone: 'warning'
+  },
   noRoom: {
     titleKey: 'ifinderBrowser.results.noRoom',
     tone: 'warning'
@@ -128,6 +158,102 @@ const KIND_BY_HINT = Object.freeze({
 });
 
 /**
+ * Validation item codes whose notice depends only on the item code (plan 4.4,
+ * filter item codes amended after S3a). Both mean the client is out of step
+ * with the profile's config, typically a restored or saved search whose
+ * filter or sort the profile no longer offers; each notice offers its remedy.
+ */
+const KIND_BY_ITEM_CODE = Object.freeze({
+  FACET_KIND_MISMATCH: 'filterMismatch',
+  INVALID_SORT: 'invalidSort'
+});
+
+/** A pointer into a filter value: `/filters/i/values/j` (or `/ref/filters/…` for a stored ref). */
+const VALUE_POINTER = /\/values\/\d+$/;
+
+/** A pointer into a folder path: `/filters/i/node/j`, or E4's own `/node/j`. */
+const FOLDER_LEVEL_POINTER = /(?:^|\/)node\/\d+$/;
+
+/** The index of the filter a pointer names: `/filters/3/range` → 3. */
+const FILTER_INDEX_POINTER = /(?:^|\/)filters\/(\d+)(?:\/|$)/;
+
+/**
+ * The validation items of an error that are well-formed objects; a body the
+ * client cannot read names none.
+ *
+ * @param {import('./contract').IFinderBrowserError|null} error
+ * @returns {Array<{pointer?: string, code?: string}>}
+ */
+function validationItemsOf(error) {
+  if (error?.code !== 'VALIDATION_FAILED' || !Array.isArray(error.errors)) return [];
+  return error.errors.filter(entry => entry && typeof entry === 'object');
+}
+
+/**
+ * The notice of one `UNSUPPORTED_CHARACTERS` item, chosen by its pointer, so
+ * the user reads whether a filter value or a folder name held the characters
+ * (plan 4.4: "the client tells a folder level from a value by the pointer").
+ *
+ * @param {string|undefined} pointer
+ * @returns {'unsupportedValue'|'unsupportedFolderLevel'|null} `null` for a
+ *   pointer that names neither; the generic notice stands in.
+ */
+function unsupportedCharactersKindOf(pointer) {
+  if (typeof pointer !== 'string') return null;
+  if (FOLDER_LEVEL_POINTER.test(pointer)) return 'unsupportedFolderLevel';
+  if (VALUE_POINTER.test(pointer)) return 'unsupportedValue';
+  return null;
+}
+
+/**
+ * The notice of a `VALIDATION_FAILED` error other than a query syntax error:
+ * the first item with a notice of its own, else the generic `invalidRequest`.
+ * The server answers every issue of a body together; the first one is shown,
+ * and its remedy runs the search again, which names the next.
+ *
+ * @param {import('./contract').IFinderBrowserError} error
+ * @returns {keyof NOTICES}
+ */
+function validationKindOf(error) {
+  for (const item of validationItemsOf(error)) {
+    if (typeof item.code === 'string' && Object.hasOwn(KIND_BY_ITEM_CODE, item.code)) {
+      return KIND_BY_ITEM_CODE[item.code];
+    }
+    if (item.code === 'UNSUPPORTED_CHARACTERS') {
+      const kind = unsupportedCharactersKindOf(item.pointer);
+      if (kind) return kind;
+    }
+  }
+  return 'invalidRequest';
+}
+
+/**
+ * The index in the request's `filters` of the filter a `FACET_KIND_MISMATCH`
+ * item names (`/filters/2/values` → 2), for the "Remove the filter" remedy;
+ * `null` when the error names no such filter.
+ *
+ * The index counts the filters as they were sent, which are the browser's
+ * filters of that request in the same order (`toWireFilters`).
+ *
+ * @param {import('./contract').IFinderBrowserError|null} error
+ * @returns {number|null}
+ *
+ * @example
+ * mismatchedFilterIndexOf({
+ *   code: 'VALIDATION_FAILED',
+ *   errors: [{ pointer: '/filters/1/range', code: 'FACET_KIND_MISMATCH' }]
+ * }); // 1
+ */
+export function mismatchedFilterIndexOf(error) {
+  for (const item of validationItemsOf(error)) {
+    if (item.code !== 'FACET_KIND_MISMATCH' || typeof item.pointer !== 'string') continue;
+    const match = FILTER_INDEX_POINTER.exec(item.pointer);
+    if (match) return Number.parseInt(match[1], 10);
+  }
+  return null;
+}
+
+/**
  * Whether the error marks the query field as unreadable for iFinder
  * (`VALIDATION_FAILED` with `errors: [{ pointer: '/q', code: 'QUERY_SYNTAX' }]`).
  *
@@ -152,12 +278,16 @@ export function isQuerySyntaxError(error) {
  * @example
  * noticeKindOf({ code: 'RATE_LIMITED', status: 429, retryAfter: 30 }); // 'rateLimited'
  * noticeKindOf({ code: null, status: null, timeout: true });            // 'timeout'
+ * noticeKindOf({
+ *   code: 'VALIDATION_FAILED',
+ *   errors: [{ pointer: '/filters/0/node/1', code: 'UNSUPPORTED_CHARACTERS' }]
+ * });                                                                    // 'unsupportedFolderLevel'
  */
 export function noticeKindOf(error) {
   if (!error) return null;
   if (error.code === 'INVALID_CURSOR') return null;
   if (error.code === 'VALIDATION_FAILED') {
-    return isQuerySyntaxError(error) ? 'querySyntax' : 'invalidRequest';
+    return isQuerySyntaxError(error) ? 'querySyntax' : validationKindOf(error);
   }
   // Own members only: a code such as `toString` or `__proto__` names no notice.
   if (typeof error.code === 'string' && Object.hasOwn(KIND_BY_CODE, error.code)) {

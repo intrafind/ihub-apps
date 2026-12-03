@@ -22,6 +22,7 @@ import { useSelection } from '../hooks/useSelection';
 import {
   isQuerySyntaxError,
   listingNoticeKindOf,
+  mismatchedFilterIndexOf,
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
@@ -506,6 +507,20 @@ function IFinderBrowserForUser({
     (scopeButtonRef.current ?? queryRef.current)?.focus();
   };
 
+  /**
+   * The remedy of a search the server refused for a filter or a sort the
+   * profile does not offer (`NOTICES[kind].action`): the hook searches again
+   * at once. The notice and its button go with the new search, so focus
+   * moves to the query field rather than to the document body.
+   *
+   * @param {'removeFilter'|'resetSort'} action
+   */
+  const handleNoticeAction = action => {
+    if (action === 'removeFilter') search.removeSentFilter(mismatchedFilterIndexOf(search.error));
+    else if (action === 'resetSort') search.resetSort();
+    queryRef.current?.focus();
+  };
+
   const cancelSlow = () => {
     search.cancel();
     queryRef.current?.focus();
@@ -760,6 +775,7 @@ function IFinderBrowserForUser({
                       selectionCount={selection.count}
                       onRetry={search.retry}
                       onUploadInstead={requestUpload}
+                      onAction={handleNoticeAction}
                     />
                   </div>
                 )}

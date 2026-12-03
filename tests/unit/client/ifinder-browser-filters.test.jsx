@@ -7,7 +7,10 @@
  * zone. Months and years that land on a day the target month does not have
  * end on that month's last day, never in the month after.
  */
-const { datePresetRange } = require('../../../client/src/features/ifinder-browser/filters');
+const {
+  datePresetRange,
+  removeFilterLike
+} = require('../../../client/src/features/ifinder-browser/filters');
 
 /** Local noon of a day, so no time zone moves it to another date. */
 const day = (year, month, date) => new Date(year, month - 1, date, 12);
@@ -39,5 +42,33 @@ describe('datePresetRange', () => {
   test('Given a preset the browser does not know, then there is no range', () => {
     expect(datePresetRange('1w', day(2026, 12, 3))).toBeNull();
     expect(datePresetRange(undefined, day(2026, 12, 3))).toBeNull();
+  });
+});
+
+describe('removeFilterLike (the remedy of FACET_KIND_MISMATCH, plan 4.4)', () => {
+  const filters = [
+    { facet: 'modificationDate', values: ['2024'] },
+    { facet: 'modificationDate', range: { from: '2026-01-01' }, preset: '30d' },
+    { facet: 'application.keyword', values: ['PDF'] }
+  ];
+
+  test('Given values on a facet, when that filter is named, then it goes and a range on the same facet stays', () => {
+    expect(removeFilterLike(filters, { facet: 'modificationDate', values: ['2024'] })).toEqual([
+      filters[1],
+      filters[2]
+    ]);
+  });
+
+  test('Given a range on a facet, when that filter is named, then it goes and values on the same facet stay', () => {
+    expect(removeFilterLike(filters, { facet: 'modificationDate', range: {} })).toEqual([
+      filters[0],
+      filters[2]
+    ]);
+  });
+
+  test('Given a filter list, then it is not changed', () => {
+    const copy = JSON.parse(JSON.stringify(filters));
+    removeFilterLike(filters, filters[2]);
+    expect(filters).toEqual(copy);
   });
 });
