@@ -1080,6 +1080,47 @@ describe('E3 restore of a stored selection (documentIds)', () => {
   });
 });
 
+describe('the diagnostic lines of an _id: lookup', () => {
+  /** The `Metadata …` info lines written while `fn` runs. */
+  async function metadataLines(fn) {
+    const lines = [];
+    const original = logger.info;
+    logger.info = (message, ...rest) => {
+      if (/^Metadata (raw doc|empty) keys$/.test(String(message))) lines.push(message);
+      return original.call(logger, message, ...rest);
+    };
+    try {
+      await fn();
+    } finally {
+      logger.info = original;
+    }
+    return lines;
+  }
+
+  test('Given a restore of found ids, when iFinder answers the _id: lookup, then no Metadata raw doc keys or empty keys line is written', async () => {
+    const lines = await metadataLines(async () => {
+      const res = await search({ profileId: 'offers', documentIds: ['offers:open-1'] });
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(1);
+    });
+    expect(lines).toEqual([]);
+  });
+
+  test('Given getMetadata of a document, when iFinder answers, then its Metadata raw doc keys line is still written', async () => {
+    const lines = await metadataLines(async () => {
+      const metadata = await iFinderService.getMetadata({
+        documentId: 'offers:open-1',
+        chatId: 'diagnostic-test',
+        user: ADA,
+        searchProfile: 'offers',
+        progress: false
+      });
+      expect(metadata).toBeTruthy();
+    });
+    expect(lines).toContain('Metadata raw doc keys');
+  });
+});
+
 describe('gate parity of E1, E2 and E3', () => {
   const ROUTES = [
     ['E1', 'profiles', headers => get(app.url, '/profiles', headers)],
