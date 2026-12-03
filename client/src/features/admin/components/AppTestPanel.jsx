@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { buildPath } from '../../../utils/runtimeBasePath';
@@ -12,6 +12,7 @@ import useOverlayPanel from '../../../shared/hooks/useOverlayPanel';
 import NoModelNotice from './app-create/NoModelNotice';
 import TestNoAccessMessage from './app-editor/TestNoAccessMessage';
 import { UI_CREATES_PUBLISHED } from '../../../../../shared/appDefaults.js';
+import { focusStillWherePlaced } from '../../../shared/utils/focusPolicy';
 
 export function PanelMessage({ icon, children }) {
   return (
@@ -57,9 +58,10 @@ export function projectTestApp(app) {
  * @param {string} props.appId - The saved app to run
  * @param {string} [props.testProjectId] - An admin project to test: it is the only
  *   one in scope and the chat is temporary (#3309)
- * @param {boolean} [props.focusComposerOnStart=true] - Whether the chat's message box
- *   takes the focus when the chat starts. False for a restart after a save: the page that
- *   saved (the app conversation's "Applied" line) keeps the focus.
+ * @param {boolean|(() => boolean)} [props.focusComposerOnStart=true] - Whether the chat's
+ *   message box takes the focus when the chat starts. False for a restart after a save: the
+ *   page that saved (the app conversation's "Applied" line) keeps the focus. A function is
+ *   asked once the chat has loaded, at the moment the box would take the focus.
  * @param {(error: unknown) => React.ReactNode} [props.renderLoadError] - What to show
  *   when the app could not be loaded, for a caller that knows more about the cause
  *   than "could not be loaded"; return nothing to keep that message
@@ -178,6 +180,11 @@ const isNotFound = error => (error?.status ?? error?.response?.status) === 404;
  * @param {boolean} [props.focusChatOnOpen=true] - Whether the chat's message box takes the
  *   focus when the panel opens. False where the panel opens beside another input the author
  *   types into (the app conversation's composer): the chat must not take that typing.
+ *
+ * Opened, or restarted, the chat hands its message box the focus once it has loaded, but
+ * only while the focus is still where the page put it (`focusStillWherePlaced`): on the
+ * page, a heading, inside the panel, or on the button that opened it. An author who went on
+ * into the form meanwhile (after "Create and test", while the chat loads) keeps typing there.
  */
 function AppTestPanel({
   appId,
@@ -206,6 +213,18 @@ function AppTestPanel({
     startCause.current = 'save';
   }
   const { panelRef, closeRef, overlay, dialogProps } = useOverlayPanel({ onClose });
+
+  // Where the focus was when the current chat started: the button that opened the panel,
+  // Restart, or the page. Read in a layout effect, before the author can move it.
+  const startedOn = useRef(null);
+  useLayoutEffect(() => {
+    startedOn.current = document.activeElement;
+  }, [reloadKey, restarts]);
+  // Asked by the chat once it has loaded, at the moment its message box would take the focus.
+  const focusIsStillPlaced = useCallback(
+    () => focusStillWherePlaced({ region: panelRef.current, startedOn: startedOn.current }),
+    [panelRef]
+  );
 
   useEffect(() => {
     if (focusToken > 0) panelRef.current?.focus();
@@ -241,7 +260,11 @@ function AppTestPanel({
       <TestChat
         key={`${reloadKey}-${restarts}`}
         appId={appId}
-        focusComposerOnStart={startCause.current === 'open' || startCause.current === 'restart'}
+        focusComposerOnStart={
+          startCause.current === 'open' || startCause.current === 'restart'
+            ? focusIsStillPlaced
+            : false
+        }
         renderLoadError={explainLoadError}
       />
     );

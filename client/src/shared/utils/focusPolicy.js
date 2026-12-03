@@ -214,6 +214,66 @@ export function isShown(element) {
 }
 
 /**
+ * Whether an element is a heading (`h1`–`h6`, or `role="heading"`). The page
+ * moves the focus to a heading to say where the person is (a page that opened,
+ * a card that appeared); nobody puts it there to type.
+ *
+ * @param {Element} element
+ * @returns {boolean}
+ */
+function isHeading(element) {
+  if (/^H[1-6]$/.test(element.tagName)) return true;
+  return element.getAttribute?.('role') === 'heading';
+}
+
+/**
+ * Whether a chat that starts by itself (a test chat that opened, or restarted)
+ * may move the focus to its message box once it has loaded: only while the focus
+ * is still where the page put it. That is:
+ * - nowhere (the page itself, or a disabled element);
+ * - inside `region`, the panel the chat runs in (its Restart and close buttons,
+ *   the panel itself);
+ * - a heading the page moved the focus to (the editor's heading, a card's);
+ * - `startedOn`, the element that held the focus when the chat started (the
+ *   button that opened the panel), unless it is a text field.
+ *
+ * Anywhere else, the person moved the focus while the chat loaded (into a form
+ * field, onto a checkbox) and goes on there: the focus stays where it is.
+ *
+ * @param {Object} [options]
+ * @param {Element|null} [options.region] - The panel the chat runs in
+ * @param {Element|null} [options.startedOn] - The element focused when the chat started
+ * @param {Document} [options.doc=document]
+ * @returns {boolean}
+ */
+export function focusStillWherePlaced({
+  region = null,
+  startedOn = null,
+  doc = typeof document === 'undefined' ? null : document
+} = {}) {
+  if (!doc) return false;
+  const active = focusHolder(doc);
+  if (!active) return true;
+  if (region?.contains(active)) return true;
+  if (isHeading(active)) return true;
+  return active === startedOn && !isEditable(active);
+}
+
+/**
+ * The composer's `autoFocusSuspended` at the start of a chat, from the host's
+ * `focusComposerOnStart`: held back for `false`; for a function, a function the
+ * composer asks at the moment it would take the focus, so that what the person
+ * did while the chat loaded counts.
+ *
+ * @param {boolean|(() => boolean)} focusOnStart - Whether the composer may take the focus
+ * @returns {boolean|(() => boolean)} Whether it holds the focus back
+ */
+export function holdStartFocus(focusOnStart) {
+  if (typeof focusOnStart === 'function') return () => !focusOnStart();
+  return !focusOnStart;
+}
+
+/**
  * Whether nobody holds the focus but the composer: the focus is on nothing (the
  * page, or a disabled element), or inside `[data-composer]`. The composer takes
  * the focus back at the end of a turn only then, so a card that took it, or a
