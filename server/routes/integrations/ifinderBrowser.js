@@ -34,10 +34,9 @@ import {
   IFINDER_NOT_GRANTED_MESSAGE,
   checkIFinderGrant
 } from '../../services/integrations/ifinderGrant.js';
-import iFinderScopes, {
-  SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE
-} from '../../services/integrations/scopes/iFinderScopes.js';
+import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
+import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
 import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
 import { recordIFinderBrowserRequest, recordSecurityEvent } from '../../telemetry/metrics.js';
 import { isSameOriginRequest } from '../../utils/embedAuth.js';
@@ -467,21 +466,13 @@ router.get(
       'profile_config',
       { target: 'profile' },
       async signal => {
-        const listing = await iFinderScopes.listScopes({ user: req.user, app: null, signal });
         // Only a profile of the user's own list: unlike a chat search, the
-        // browser shows the profile's facets and name, so a profile that could
-        // not be checked is not answered either.
-        const profile = listing.scopes.find(scope => scope.id === profileId);
-        if (!profile) {
-          // Not the requested id in the detail (plan 4.8, control C21).
-          throw new ServiceError(
-            'INTEGRATION_SCOPE_NOT_ALLOWED',
-            SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE,
-            {
-              details: { available: listing.scopes.map(scope => scope.id) }
-            }
-          );
-        }
+        // browser shows the profile's facets and name.
+        const { profile, listing } = await resolveBrowserProfile({
+          user: req.user,
+          requested: profileId,
+          signal
+        });
         const body = await getProfileConfig({
           user: req.user,
           profile,

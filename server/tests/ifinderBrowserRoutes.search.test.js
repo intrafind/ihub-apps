@@ -1028,6 +1028,17 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
   });
 
+  test('Given a restore, when it is answered, then the profile is checked but its configuration (facets, field catalog) is not read; a search of the same profile reads it', async () => {
+    const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
+    const restored = await search({ profileId: 'offers', documentIds: ['offers:open-1'] });
+    expect(restored.status).toBe(200);
+    expect(standIn.requests.map(request => request.path)).not.toContain(FIELDS);
+    standIn.reset();
+    const searched = await search({ profileId: 'offers', q: '' });
+    expect(searched.status).toBe(200);
+    expect(standIn.requests.map(request => request.path)).toContain(FIELDS);
+  });
+
   test.each([
     ['sort: null', { sort: null }, '/sort'],
     ['a sort that is no order', { sort: 'title' }, '/sort'],

@@ -50,7 +50,7 @@
  * @module services/integrations/ifinder/browserSearch
  */
 import iFinderService from '../iFinderService.js';
-import iFinderScopes, { SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } from '../scopes/iFinderScopes.js';
+import { resolveBrowserProfile } from './browserProfile.js';
 import { interactiveTimeoutMs } from '../ifinderConfig.js';
 import { getProfileConfig } from './profileConfig.js';
 import {
@@ -158,27 +158,22 @@ function bodyIssues(error) {
 }
 
 /**
- * The profile a search runs in and its browser configuration: the one named,
- * or the user's default, and only one of the user's own list, as E2.
+ * The profile a search runs in ({@link resolveBrowserProfile}, as E2) and,
+ * for a search, its browser configuration. A restore reads no configuration:
+ * it takes no filters to judge and asks for no facets.
  *
  * @param {Object} params
  * @param {Object} params.user
  * @param {string|undefined} params.requested - The body's `profileId`.
  * @param {string|undefined} params.lang
+ * @param {boolean} params.restore - Whether the body restores a selection.
  * @param {AbortSignal} params.signal
- * @returns {Promise<{profile: {id: string, name: string}, config: Object}>}
+ * @returns {Promise<{profile: {id: string, name: string}, listing: Object, config: Object|null}>}
  * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
  */
-async function resolveProfile({ user, requested, lang, signal }) {
-  const listing = await iFinderScopes.listScopes({ user, app: null, signal });
-  const wanted = requested ?? listing.defaultScope;
-  const profile = listing.scopes.find(scope => scope.id === wanted);
-  if (!profile) {
-    // Not the requested id in the detail (plan 4.8, control C21).
-    throw new ServiceError('INTEGRATION_SCOPE_NOT_ALLOWED', SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE, {
-      details: { available: listing.scopes.map(scope => scope.id) }
-    });
-  }
+async function resolveProfile({ user, requested, lang, restore, signal }) {
+  const { profile, listing } = await resolveBrowserProfile({ user, requested, signal });
+  if (restore) return { profile, listing, config: null };
   const config = await getProfileConfig({
     user,
     profile,
@@ -189,7 +184,7 @@ async function resolveProfile({ user, requested, lang, signal }) {
     // E2 counts a fallback; a search reads the same configuration on every page.
     countFallback: false
   });
-  return { profile, config };
+  return { profile, listing, config };
 }
 
 /**
@@ -228,7 +223,7 @@ async function checkRequest({ user, body, signal }) {
   if (profileUsable) {
     const lang = parsed.success ? parsed.data.lang : undefined;
     try {
-      context = await resolveProfile({ user, requested, lang, signal });
+      context = await resolveProfile({ user, requested, lang, restore, signal });
     } catch (error) {
       if (issues.length === 0 || signal?.aborted) throw error;
     }
