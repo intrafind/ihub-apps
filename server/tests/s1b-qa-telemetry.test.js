@@ -308,7 +308,7 @@ describe('Given a timeout option on httpFetch, then it becomes a deadline only w
   });
 });
 
-describe('DEFECT: a timeout above 2^31-1 ms aborts every call after 1 ms', () => {
+describe('a timeout above 2^31-1 ms is capped instead of aborting every call after 1 ms', () => {
   // `withDeadline` passes the value to `AbortSignal.timeout`, whose timer
   // overflows above 2147483647 ms and fires after 1 ms (Node prints a
   // TimeoutOverflowWarning). Before S1b node-fetch 3 ignored `timeout`, so

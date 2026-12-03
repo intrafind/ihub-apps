@@ -49,23 +49,6 @@ export function looksLikeDocumentId(value) {
 }
 
 /**
- * The error an iFinder HTTP call that answered with a non-2xx status is
- * thrown as: an {@link IFinderError} of kind `http` with the status and
- * iFinder's `Retry-After`. The message names the call and the status only:
- * iFinder's response body can echo the search terms (a query syntax error
- * quotes the query), so it is never put into a message, a log line or an
- * answer.
- *
- * @param {string} label - What failed, for the message (`iFinder search`).
- * @param {Object} response - The fetch response.
- * @param {string} operation - The operation (`search`, `content`, …).
- * @returns {IFinderError}
- */
-function upstreamError(label, response, operation) {
-  return fromResponse(operation, response, label);
-}
-
-/**
  * One request to iFinder through the throttler (and so through `httpFetch`,
  * the proxy and the SSL whitelist). A request that gets no answer is thrown as
  * an {@link IFinderError} (`timeout`, `aborted`, `network`, `tls`).
@@ -104,7 +87,8 @@ async function readJson(operation, response, signal) {
 
 /**
  * Read and drop the body of a failed response, so the connection can be
- * reused. The body is never logged or returned (see {@link upstreamError}).
+ * reused. The body is never logged or returned: iFinder's response body can
+ * echo the search terms (a query syntax error quotes the query).
  *
  * @param {Object} response - A fetch response.
  */
@@ -329,12 +313,12 @@ class IFinderService {
     const profileId = searchProfile || config.defaultSearchProfile;
 
     // The search terms are content: neither the log nor the progress event
-    // carries them, only their length. Nor does the line name the user: an
-    // id can be a login or an e-mail address.
+    // carries them, only their length. Nor does the line name the user (an
+    // id can be a login or an e-mail address) or the search profile (no
+    // profile id on any log line, plan 4.8, control C21).
     logger.debug('Searching in profile', {
       component: 'IFinderService',
-      queryLength: String(query).length,
-      profileId
+      queryLength: String(query).length
     });
 
     // Track the action. An interactive call (the project picker) has no run
@@ -355,8 +339,7 @@ class IFinderService {
         userId: user.id,
         userName: user.name,
         userGroups: user.groups,
-        authHeader: authHeader,
-        searchProfile: profileId
+        authHeader: authHeader
       });
 
       // Construct search URL with profile ID
@@ -409,7 +392,6 @@ class IFinderService {
       const searchUrl = `${baseUrl}?${params.toString()}`;
       logger.debug('Sending search request to profile', {
         component: 'IFinderService',
-        profileId,
         filterCount: requestBody.filters?.length || 0
       });
       // Make API request — POST with JSON body so we can apply filters.
@@ -429,13 +411,20 @@ class IFinderService {
         await discardBody(response);
         logger.error('Error fetching search results', {
           component: 'IFinderService',
-          profileId,
           status: response.status
         });
-        throw upstreamError('iFinder search', response, 'search');
+        throw fromResponse('search', response, 'iFinder search');
       }
 
       const data = await readJson('search', response, signal);
+      // A 2xx body that is no JSON object (`null`, a number) cannot be read
+      // as an answer: kind `shape`, not a TypeError further down.
+      if (!data || typeof data !== 'object') {
+        throw new IFinderError('iFinder search answered with an unreadable body', {
+          kind: 'shape',
+          operation: 'search'
+        });
+      }
 
       // Diagnostic logging for metadata queries (_id: lookups)
       if (query.startsWith('_id:') && data.results?.length > 0) {
@@ -630,12 +619,11 @@ class IFinderService {
         .replace('{docId}', encodeURIComponent(documentId));
       const documentUrl = `${config.baseUrl.replace(/\/+$/, '')}${documentEndpoint}`;
 
-      // Never the document id or the user on a log line (plan 4.8): the
-      // operation and the profile only.
+      // Never the document id, the profile or the user on a log line (plan
+      // 4.8): the operation only.
       logger.info('Fetching content for document', {
         component: 'IFinderService',
-        operation: 'content',
-        profileId
+        operation: 'content'
       });
 
       // Make API request
@@ -654,7 +642,7 @@ class IFinderService {
         // The messages below go to the model of the user who asked for this
         // document (the tool result); the status, kind and Retry-After travel
         // with them so nobody has to read the text.
-        const typed = upstreamError('iFinder content fetch', response, 'content');
+        const typed = fromResponse('content', response, 'iFinder content fetch');
         if (response.status === 404) {
           typed.message = `Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`;
         } else if (response.status === 403) {
@@ -893,7 +881,7 @@ class IFinderService {
         label,
         status: response.status
       });
-      throw upstreamError(label, response, label);
+      throw fromResponse(label, response, label);
     }
 
     return readJson(label, response, signal);
@@ -1069,7 +1057,6 @@ class IFinderService {
       logger.info('Fetched iFinder facet values', {
         component: 'IFinderService',
         facet,
-        profileId,
         valueCount: block.values.length
       });
 
@@ -1205,7 +1192,6 @@ class IFinderService {
 
     logger.info('Running iFinder discovery', {
       component: 'IFinderService',
-      searchProfile,
       queryLength: String(query ?? '').length,
       facets,
       sampleSize
@@ -1495,7 +1481,7 @@ class IFinderService {
 
     if (!response.ok) {
       await discardBody(response);
-      throw upstreamError('iFinder document link search', response, 'document_link');
+      throw fromResponse('document_link', response, 'iFinder document link search');
     }
 
     const data = await readJson('document_link', response);

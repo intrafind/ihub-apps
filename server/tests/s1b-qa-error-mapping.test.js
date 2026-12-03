@@ -266,7 +266,7 @@ describe('Given iFinder sends a well-formed Retry-After, then it is read', () =>
   });
 });
 
-describe('DEFECT: a malformed Retry-After is read as a date in the past instead of being ignored', () => {
+describe('a malformed Retry-After is ignored instead of being read as a date in the past', () => {
   const now = Date.parse('2026-12-03T10:00:00Z');
 
   // RFC 9110 10.2.3: Retry-After is an HTTP-date or delay-seconds (1*DIGIT).
@@ -280,7 +280,7 @@ describe('DEFECT: a malformed Retry-After is read as a date in the past instead 
   );
 });
 
-describe('DEFECT: a 429 or 503 answer can lose its Retry-After header', () => {
+describe('a 429 or 503 answer keeps its Retry-After header', () => {
   // AC2 of S1b and plan 4.4: upstream 429 → 429 RATE_LIMITED + Retry-After.
   // errorResponse.js sets the header only for retryAfterMs > 0; a malformed
   // header (read as 0, see above), "0" or a past HTTP date leaves the answer
@@ -442,7 +442,7 @@ describe('Given iFinder answers a picker search 2xx with a body that cannot be r
   });
 });
 
-describe('DEFECT: a 2xx search answer whose JSON body is `null` is not classified as unreadable', () => {
+describe('a 2xx search answer whose JSON body is `null` is classified as unreadable', () => {
   // iFinderService.search reads `data.metadata` of the parsed body without a
   // guard; `null` throws a TypeError, which is not an IFinderError of kind
   // `shape`, so the answer is reason `upstream` (and outcome
@@ -456,7 +456,7 @@ describe('DEFECT: a 2xx search answer whose JSON body is `null` is not classifie
   });
 });
 
-describe('DEFECT: the picker answers a 429 without Retry-After when iFinder sends a malformed or zero Retry-After', () => {
+describe('the picker answers a 429 with Retry-After even when iFinder sends a malformed or zero Retry-After', () => {
   test.each([['-5'], ['1.5'], ['0'], ['Thu, 01 Jan 1970 00:00:00 GMT']])(
     'Given iFinder answers 429 with Retry-After %p, when the picker searches, then the answer is 429 RATE_LIMITED with a Retry-After header',
     async value => {

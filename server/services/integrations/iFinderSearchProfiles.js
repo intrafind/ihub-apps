@@ -47,6 +47,7 @@ import { throttledFetch } from '../../requestThrottler.js';
 import iFinderTokenProvider from './iFinderTokenProvider.js';
 import logger from '../../utils/logger.js';
 import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import { untilAborted } from '../../utils/requestSignal.js';
 
 export const CONFIGURATION_PATH = '/internal-api/v2/search';
 
@@ -64,32 +65,16 @@ export const NEGATIVE_CACHE_TTL_MS = 60000;
 export const DEFAULT_TIMEOUT_MS = 30000;
 
 /**
- * A promise that settles like `promise`, or rejects as soon as `signal`
- * aborts: one waiter leaving does not touch the promise others wait for.
+ * Wait for the shared read under one caller's signal: a caller that goes away
+ * stops waiting without touching the read others wait for.
  *
  * @template T
  * @param {Promise<T>} promise
  * @param {AbortSignal} [signal]
  * @returns {Promise<T>}
  */
-function untilAborted(promise, signal) {
-  if (!signal) return promise;
-  const abortError = () => fromFailure('profiles', signal.reason, signal);
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise((resolve, reject) => {
-    const onAbort = () => reject(abortError());
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      value => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      error => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      }
-    );
-  });
+function waitUnder(promise, signal) {
+  return untilAborted(promise, signal, aborted => fromFailure('profiles', aborted.reason, aborted));
 }
 
 /** The iFinder application whose profile list is read: the searchbar's. */
@@ -148,19 +133,37 @@ export function parseSearchProfiles(payload) {
   return profiles.map(({ id, name }) => ({ id, name, isDefault: chosen?.id === id }));
 }
 
+/** Whether a failed read is iFinder's refusal (403), the one failure that is remembered. */
+function isRefusal(error) {
+  return error instanceof IFinderError && error.kind === 'http' && error.status === 403;
+}
+
 class IFinderSearchProfiles {
   constructor() {
     /** @type {Map<string, { value: Array, expiresAt: number }>} */
     this.cache = new Map();
     /** @type {Map<string, Promise<Array>>} in-flight reads, keyed as the cache */
     this.inFlight = new Map();
-    /** @type {Map<string, { error: Error, expiresAt: number }>} refusals (403), keyed as the cache */
+    /**
+     * Refusals (403), keyed as the cache. Every caller of one user is answered
+     * with the same `Error` instance for the TTL: never attach anything of one
+     * request to it (a request id, a signal, a caller's message).
+     * @type {Map<string, { error: Error, expiresAt: number }>}
+     */
     this.failures = new Map();
+    /**
+     * Counts the resets. A read writes its answer, its refusal and its end
+     * only while the count is the one it started under: a read that was in
+     * flight when the config was reloaded must not write into the state
+     * after it.
+     */
+    this.generation = 0;
     this.fetch = throttledFetch;
   }
 
   /** Drop every cached list and refusal. Called from the config reload hooks. */
   reset() {
+    this.generation += 1;
     this.cache.clear();
     this.inFlight.clear();
     this.failures.clear();
@@ -209,33 +212,49 @@ class IFinderSearchProfiles {
     if (refused && refused.expiresAt > Date.now()) return Promise.reject(refused.error);
     if (refused) this.failures.delete(key);
 
-    let lookup = this.inFlight.get(key);
-    if (!lookup) {
-      lookup = this.fetchSearchProfiles({
-        user,
-        baseUrl,
-        application,
-        timeout: timeout || DEFAULT_TIMEOUT_MS
+    const lookup = this.inFlight.get(key);
+    if (lookup) return waitUnder(lookup, signal);
+    // A caller that has gone already starts no read nobody waits for.
+    if (signal?.aborted) return Promise.reject(fromFailure('profiles', signal.reason, signal));
+    return waitUnder(this.startLookup(key, { user, baseUrl, application, ttlMs, timeout }), signal);
+  }
+
+  /**
+   * Start the shared read of one key and register it as in flight. Its
+   * answer, its refusal and its end are written only while no reset() ran
+   * since it started ({@link IFinderSearchProfiles#generation}).
+   *
+   * @private
+   * @returns {Promise<Array>}
+   */
+  startLookup(key, { user, baseUrl, application, ttlMs, timeout }) {
+    const generation = this.generation;
+    const current = () => this.generation === generation;
+    const lookup = this.fetchSearchProfiles({
+      user,
+      baseUrl,
+      application,
+      timeout: timeout || DEFAULT_TIMEOUT_MS
+    })
+      .then(profiles => {
+        if (current()) this.cache.set(key, { value: profiles, expiresAt: Date.now() + ttlMs });
+        return profiles;
       })
-        .then(profiles => {
-          this.cache.set(key, { value: profiles, expiresAt: Date.now() + ttlMs });
-          return profiles;
-        })
-        .catch(error => {
-          // iFinder's own refusal only, not a token exchange that wants a new sign-in.
-          if (error instanceof IFinderError && error.kind === 'http' && error.status === 403) {
-            this.failures.set(key, { error, expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS });
-          }
-          throw error;
-        })
-        .finally(() => {
-          this.inFlight.delete(key);
-        });
-      // Every waiter may have left; the shared request still settles quietly.
-      lookup.catch(() => {});
-      this.inFlight.set(key, lookup);
-    }
-    return untilAborted(lookup, signal);
+      .catch(error => {
+        // iFinder's own refusal only, not a token exchange that wants a new sign-in.
+        if (current() && isRefusal(error)) {
+          this.failures.set(key, { error, expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS });
+        }
+        throw error;
+      })
+      .finally(() => {
+        // Only its own entry: after a reset the key holds the next read.
+        if (this.inFlight.get(key) === lookup) this.inFlight.delete(key);
+      });
+    // Every waiter may have left; the shared request still settles quietly.
+    lookup.catch(() => {});
+    this.inFlight.set(key, lookup);
+    return lookup;
   }
 
   /**

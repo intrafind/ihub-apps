@@ -52,6 +52,8 @@ const { default: iFinderService } = await import('../services/integrations/iFind
 const { getItemText } = await import('../services/knowledge/ItemTextService.js');
 const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
 const { auditItemName } = await import('../services/projects/projectAudit.js');
+const { resolveToolSearchProfile } =
+  await import('../services/integrations/scopes/iFinderScopes.js');
 
 // --- the stand-in iFinder -----------------------------------------------------
 
@@ -290,16 +292,63 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     expect(searching).toEqual([
       {
         level: 'debug',
-        args: ['Searching in profile', expect.objectContaining({ profileId: 'standard' })]
+        args: ['Searching in profile', expect.objectContaining({ queryLength: 'lease'.length })]
       }
     ]);
     expect(serialized(searching)).not.toContain(LOGIN_ID);
     expect(searching[0].args[1]).not.toHaveProperty('userId');
+    // No profile id on a log line either (plan 4.8, control C21).
+    expect(searching[0].args[1]).not.toHaveProperty('profileId');
   });
 
   test('the e-mail the iFinder token is issued for is never logged', async () => {
     await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
     const sentTo = records.filter(entry => serialized(entry.args).includes(EMAIL));
     expect(sentTo).toEqual([]);
+  });
+});
+
+describe('Given a sentinel search profile, when the iFinder service searches, reads a document and reads facet values, then no log line at any level holds the profile id (plan 4.8, C21, security review L2)', () => {
+  const PROFILE_SENTINEL = 'zq-sentinel-profile-41b9';
+  const profileLeaks = () =>
+    records.filter(entry => serialized(entry.args).includes(PROFILE_SENTINEL));
+
+  beforeEach(() => {
+    h.setPlatform({
+      iFinder: { baseUrl: STAND_IN_URL, defaultSearchProfile: PROFILE_SENTINEL }
+    });
+  });
+
+  test('Given a search that succeeds and one iFinder answers with 500, when they run, then no log line holds the profile', async () => {
+    await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
+    searchMode = 500;
+    await expect(
+      iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA })
+    ).rejects.toThrow();
+    expect(records.length).toBeGreaterThan(0);
+    expect(profileLeaks()).toEqual([]);
+  });
+
+  test('Given a document read and a facet value read, when they run, then no log line holds the profile', async () => {
+    await iFinderService.getContent({ documentId: 'doc-1', chatId: 'chat-privacy', user: ADA });
+    await iFinderService
+      .getFacetValues({ facet: 'author', chatId: 'chat-privacy', user: ADA })
+      .catch(() => {});
+    expect(records.length).toBeGreaterThan(0);
+    expect(profileLeaks()).toEqual([]);
+  });
+
+  test('Given a chat bound to the profile and a model that names another, when the tool resolves the profile, then the debug line names neither', async () => {
+    const OTHER = 'zq-sentinel-profile-model-77d0';
+    const resolved = await resolveToolSearchProfile({
+      searchProfile: OTHER,
+      integrationScopes: { ifinder: PROFILE_SENTINEL },
+      user: ADA
+    });
+    expect(resolved.searchProfile).toBe(PROFILE_SENTINEL);
+    const line = records.find(entry => String(entry.args[0]).startsWith('The model named'));
+    expect(line).toBeDefined();
+    expect(profileLeaks()).toEqual([]);
+    expect(serialized(records)).not.toContain(OTHER);
   });
 });

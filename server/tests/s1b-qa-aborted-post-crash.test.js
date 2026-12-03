@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * DEFECT (high): a POST through `httpFetch` whose signal fired before the
+ * Regression (was a high defect): a POST through `httpFetch` whose signal fired before the
  * request started throws an uncaught exception.
  *
  * node-fetch 3.3.2 (`node_modules/node-fetch/src/index.js`, `abort`) calls
@@ -78,7 +78,7 @@ describe('Given a GET whose signal already fired, then it is refused without a c
   });
 });
 
-describe('DEFECT: a POST whose signal already fired crashes the process', () => {
+describe('a POST whose signal already fired is refused without crashing the process', () => {
   test('Given a client that left (aborted signal), when httpFetch sends a POST with a JSON body, then it rejects and the process keeps running', async () => {
     const report = await runChild(
       'const controller = new AbortController(); controller.abort(); const signal = controller.signal;',

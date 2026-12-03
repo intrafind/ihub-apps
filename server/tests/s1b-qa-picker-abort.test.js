@@ -14,7 +14,7 @@
  *    metadata read makes;
  *  - (a search with a named profile whose client leaves during the profile
  *    read is in `s1b-qa-picker-abort-profile-read.test.js`: it crashes the
- *    process, see the DEFECT there);
+ *    process, see the regression test there);
  *  - the profiles route: a client that leaves gets no answer, outcome
  *    `aborted`, nothing logged as an error;
  *  - the interactive deadline: it reaches the outbound call (iFinder sees the

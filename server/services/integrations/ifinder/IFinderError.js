@@ -82,28 +82,53 @@ export class IFinderError extends Error {
 }
 
 /**
- * The wait a `Retry-After` header asks for, in milliseconds: delay-seconds or
- * an HTTP date, capped at {@link MAX_RETRY_AFTER_MS}.
+ * The three date forms RFC 9110 (section 5.6.7) allows for an HTTP date:
+ * IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`), the obsolete RFC 850 form
+ * (`Sunday, 06-Nov-94 08:49:37 GMT`) and asctime (`Sun Nov  6 08:49:37 1994`).
+ * Anything else is not a date, however `Date.parse` reads it: V8 takes `-5`
+ * for May 2001 and `1.5` for January 2001.
+ */
+const HTTP_DATE_FORMS = [
+  /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{5,8}, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/
+];
+
+/**
+ * The wait a `Retry-After` header asks for, in milliseconds, capped at
+ * {@link MAX_RETRY_AFTER_MS}: delay-seconds (digits only) or an HTTP date in
+ * one of the forms of {@link HTTP_DATE_FORMS}. A date in the past is a wait
+ * of 0; {@link toServiceError} then asks for {@link DEFAULT_RETRY_AFTER_MS}.
  *
  * @param {unknown} value - The header value.
  * @param {number} [now] - The current time, for an HTTP date.
  * @returns {number|undefined} undefined for a missing or unreadable header
+ *   (`-5`, `1.5`, `+5`, `soon`)
  *
  * @example
  * retryAfterMsOf('7'); // 7000
+ * retryAfterMsOf('-5'); // undefined
  */
 export function retryAfterMsOf(value, now = Date.now()) {
-  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  if (typeof value !== 'string') return undefined;
   const text = value.trim();
-  let ms;
-  if (/^\d+$/.test(text)) {
-    ms = Number(text) * 1000;
-  } else {
-    const at = Date.parse(text);
-    if (Number.isNaN(at)) return undefined;
-    ms = Math.max(0, at - now);
-  }
-  return Math.min(ms, MAX_RETRY_AFTER_MS);
+  if (/^\d+$/.test(text)) return Math.min(Number(text) * 1000, MAX_RETRY_AFTER_MS);
+  if (!HTTP_DATE_FORMS.some(form => form.test(text))) return undefined;
+  const at = Date.parse(text);
+  if (Number.isNaN(at)) return undefined;
+  return Math.min(Math.max(0, at - now), MAX_RETRY_AFTER_MS);
+}
+
+/**
+ * The wait a 429 or 503 answer asks for: iFinder's own when it is a real
+ * wait, else {@link DEFAULT_RETRY_AFTER_MS}. A wait of 0 (`Retry-After: 0`,
+ * a date in the past) would leave the answer without a `Retry-After` header.
+ *
+ * @param {number|undefined} retryAfterMs
+ * @returns {number}
+ */
+function waitOf(retryAfterMs) {
+  return retryAfterMs > 0 ? retryAfterMs : DEFAULT_RETRY_AFTER_MS;
 }
 
 /**
@@ -129,6 +154,9 @@ export function fromResponse(operation, response, label = `iFinder ${operation}`
     operation
   });
 }
+
+/** The kind of a failure `networkErrorClass` names; every other type is `network`. */
+const KIND_BY_NETWORK_TYPE = Object.freeze({ tls: 'tls', timeout: 'timeout' });
 
 /**
  * The error of a call that got no answer: the caller went away, a deadline ran
@@ -174,12 +202,28 @@ export function fromFailure(operation, error, signal) {
     });
   }
   const { type } = networkErrorClass(error);
-  const kind = type === 'tls' ? 'tls' : type === 'timeout' ? 'timeout' : 'network';
+  const kind = KIND_BY_NETWORK_TYPE[type] || 'network';
   return new IFinderError(`iFinder ${operation} could not be reached (${type})`, {
     kind,
     operation,
     cause: error
   });
+}
+
+/**
+ * An error and the errors of its `cause` chain, in that order. A chain with a
+ * cycle ends where it comes back.
+ *
+ * @param {unknown} error
+ * @returns {Object[]}
+ */
+function causeChain(error) {
+  const chain = [];
+  for (let current = error; current && typeof current === 'object'; current = current.cause) {
+    if (chain.includes(current)) break;
+    chain.push(current);
+  }
+  return chain;
 }
 
 /**
@@ -190,46 +234,55 @@ export function fromFailure(operation, error, signal) {
  * @returns {IFinderError|null}
  */
 export function findIFinderError(error) {
-  const seen = new Set();
-  for (let current = error; current && typeof current === 'object'; current = current.cause) {
-    if (seen.has(current)) break;
-    seen.add(current);
-    if (current instanceof IFinderError) return current;
-  }
-  return null;
+  return causeChain(error).find(current => current instanceof IFinderError) || null;
 }
 
+/** The facts {@link factsOf} reads, and what makes a value one. */
+const FACT_READERS = Object.freeze({
+  status: value => Number.isInteger(value),
+  kind: value => IFINDER_ERROR_KINDS.includes(value),
+  code: value => typeof value === 'string',
+  retryAfterMs: value => Number.isFinite(value)
+});
+
 /**
- * The facts a classification reads: `status`, `kind` and `code`, from the
- * error or the first error in its `cause` chain that carries them. A wrapper
- * that copied them is read like the original.
+ * The facts a classification reads: `status`, `kind`, `code` and
+ * `retryAfterMs`, each from the error or the first error in its `cause`
+ * chain that carries it. A wrapper that copied them is read like the
+ * original. A token provider code that asks for a sign-in is kind `auth`.
  *
  * @param {unknown} error
- * @returns {{status?: number, kind?: string, code?: string}}
+ * @returns {{status?: number, kind?: string, code?: string, retryAfterMs?: number}}
  */
 export function factsOf(error) {
   const facts = {};
-  const seen = new Set();
-  for (let current = error; current && typeof current === 'object'; current = current.cause) {
-    if (seen.has(current)) break;
-    seen.add(current);
-    if (facts.status === undefined && Number.isInteger(current.status))
-      facts.status = current.status;
-    if (facts.kind === undefined && IFINDER_ERROR_KINDS.includes(current.kind)) {
-      facts.kind = current.kind;
-    }
-    if (facts.code === undefined && typeof current.code === 'string') facts.code = current.code;
-    if (facts.retryAfterMs === undefined && Number.isFinite(current.retryAfterMs)) {
-      facts.retryAfterMs = current.retryAfterMs;
+  for (const current of causeChain(error)) {
+    for (const [name, isFact] of Object.entries(FACT_READERS)) {
+      if (facts[name] === undefined && isFact(current[name])) facts[name] = current[name];
     }
   }
   if (facts.kind === undefined && SIGN_IN_CODES.has(facts.code)) facts.kind = 'auth';
   return facts;
 }
 
-/** Whether an error says the caller went away. */
-export function isAbortedIFinderError(error) {
-  return factsOf(error).kind === 'aborted';
+/**
+ * Whether an error is an iFinder failure {@link toServiceError} can map: a
+ * `ServiceError` already, or an error with iFinder facts (an
+ * {@link IFinderError} in its `cause` chain, a wrapper that copied its
+ * `kind`, or a token provider code that asks for a sign-in). Anything else (a
+ * `TypeError`, a failed import, a plain `Error`) is a fault of iHub's own and
+ * is not answered as iFinder's: the caller rethrows it, and the error
+ * middleware answers 500 and logs it.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ *
+ * @example
+ * isIFinderFailure(new IFinderError('x', { kind: 'timeout' })); // true
+ * isIFinderFailure(new TypeError('x is undefined'));            // false
+ */
+export function isIFinderFailure(error) {
+  return error instanceof ServiceError || factsOf(error).kind !== undefined;
 }
 
 /** The `details.reason` of a 502 `UPSTREAM_ERROR`, by kind. */
@@ -259,8 +312,12 @@ const UPSTREAM_REASON_BY_KIND = Object.freeze({
  * | a `ServiceError` already               | itself                                                     |
  *
  * A caller that went away (`kind: 'aborted'`) gets no answer at all: the
- * route checks {@link isAbortedIFinderError} before it throws. Should one
- * reach here anyway, it is a 502 like any other failure.
+ * route checks its own signal before it maps anything. Should one reach here
+ * anyway, it is a 502 like any other failure.
+ *
+ * Map iFinder failures only ({@link isIFinderFailure}): an error without
+ * iFinder facts falls through to the last row, a 502 that blames iFinder for
+ * what is iHub's own fault.
  *
  * @param {unknown} error
  * @param {Object} [options]
@@ -278,7 +335,7 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
   const { status, kind, code, retryAfterMs } = factsOf(error);
   const options = { cause: error };
 
-  if (kind === 'auth' || SIGN_IN_CODES.has(code)) {
+  if (kind === 'auth') {
     return new ServiceError(
       'INTEGRATION_AUTH_REQUIRED',
       'Sign in again to let iHub search iFinder for you',
@@ -338,13 +395,13 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
   if (status === 429) {
     return new ServiceError('RATE_LIMITED', 'iFinder is busy; try again shortly', {
       ...options,
-      details: { retryAfterMs: retryAfterMs ?? DEFAULT_RETRY_AFTER_MS }
+      details: { retryAfterMs: waitOf(retryAfterMs) }
     });
   }
   if (status === 503) {
     return new ServiceError('SERVICE_UNAVAILABLE', 'iFinder is not available right now', {
       ...options,
-      details: { retryAfterMs: retryAfterMs ?? DEFAULT_RETRY_AFTER_MS }
+      details: { retryAfterMs: waitOf(retryAfterMs) }
     });
   }
   return new ServiceError('UPSTREAM_ERROR', 'iFinder could not answer the request', {

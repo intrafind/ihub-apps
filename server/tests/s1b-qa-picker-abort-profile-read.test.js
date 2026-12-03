@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * DEFECT (high): a picker search whose client leaves while the profile list
+ * Regression (was a high defect): a picker search whose client leaves while the profile list
  * is read crashes the server process.
  *
  * The path, slice S1b:
@@ -23,7 +23,7 @@
  *     `server.js` exits the worker on an uncaught exception.
  *
  * Expected: the client that left gets no answer, the outcome is `aborted`, no
- * search is sent to iFinder, and the process keeps running. Observed: Jest
+ * search is sent to iFinder, and the process keeps running. Observed before the fix: Jest
  * reports "Test suite failed to run — Unhandled error. (AbortError: The
  * operation was aborted.)" from node-fetch `abort`, called from
  * `IFinderService._searchTraced` → `fetchIFinder` → `httpFetch`.
@@ -216,7 +216,7 @@ function getJson(path) {
 
 const errorsLogged = () => records.filter(entry => entry.level === 'error');
 
-describe('DEFECT: a client that leaves during the profile read of a picker search crashes the process', () => {
+describe('a client that leaves during the profile read of a picker search does not crash the process', () => {
   test('Given a search naming a profile, when the client closes the socket during the profile read, then no search reaches iFinder and the outcome is `aborted`', async () => {
     const before = held.configuration.length;
     const { client } = openRequest(

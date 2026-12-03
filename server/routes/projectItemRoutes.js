@@ -21,9 +21,14 @@ import {
   interactiveTimeoutMs,
   isIFinderConfigured
 } from '../services/integrations/ifinderConfig.js';
-import { outcomeOf, toServiceError } from '../services/integrations/ifinder/IFinderError.js';
+import {
+  fromFailure,
+  isIFinderFailure,
+  outcomeOf,
+  toServiceError
+} from '../services/integrations/ifinder/IFinderError.js';
 import { isTimeoutReason } from '../telemetry/networkErrors.js';
-import { interactiveSignal } from '../utils/requestSignal.js';
+import { interactiveSignal, untilAborted } from '../utils/requestSignal.js';
 import logger from '../utils/logger.js';
 import {
   IFINDER_NOT_GRANTED_MESSAGE,
@@ -513,7 +518,8 @@ function ifinderConfigured() {
  *
  * The grant is checked first, so a user without it learns nothing about
  * whether iFinder is set up. A refusal of the grant is counted as outcome
- * `not_granted` of `ihub.ifinder.browser.requests`.
+ * `not_granted` of `ihub.ifinder.browser.requests`, an installation without
+ * iFinder as `not_configured`.
  *
  * @param {string} operation - The `ihub.ifinder.operation` of the route.
  * @returns {import('express').RequestHandler}
@@ -532,10 +538,21 @@ function ifinderPickerGate(operation) {
       recordIFinderBrowserRequest({ operation, outcome: 'not_granted' });
       throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
     }
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
+    if (!ifinderConfigured()) {
+      recordIFinderBrowserRequest({ operation, outcome: 'not_configured' });
+      throw new ServiceError('NOT_FOUND', 'iFinder not found');
+    }
     next();
   };
 }
+
+/**
+ * How long a picker waits, once its signal fired, for its work to fail by
+ * itself: an iFinder call listening to the signal fails at once (and has hung
+ * up by then); one still waiting for a throttle slot does not, and is not
+ * waited for longer.
+ */
+const PICKER_ABORT_GRACE_MS = 250;
 
 /**
  * Run one interactive iFinder picker request: abort on client disconnect,
@@ -544,10 +561,18 @@ function ifinderPickerGate(operation) {
  * - `work(signal)` runs with a signal that fires when the client closes the
  *   connection or the interactive deadline (`interactiveTimeoutMs`, at most
  *   10 s) runs out; it returns `{ body, outcome }` (`ok`, `empty`, `fallback`).
+ *   The route stops waiting for it at most {@link PICKER_ABORT_GRACE_MS} after
+ *   the signal fired, so the answer comes on time even while the iFinder call
+ *   waits in a throttle queue (which then sends nothing once it gets its
+ *   slot, see `httpFetch`).
  * - A client that went away gets no answer, the outcome is `aborted`, and
  *   nothing is logged as an error (plan 4.4).
- * - Any other failure is mapped once by `toServiceError` (plan 4.4) and
+ * - An iFinder failure (`isIFinderFailure`: an `IFinderError`, a wrapper of
+ *   one, a `ServiceError`) is mapped once by `toServiceError` (plan 4.4) and
  *   thrown for the error middleware; the outcome comes from `outcomeOf`.
+ * - Any other failure is iHub's own fault (a `TypeError`, a failed import):
+ *   it is rethrown as it is, so the error middleware answers 500 and logs it,
+ *   and the outcome is `other`. It is not answered as iFinder's failure.
  * - `ihub.ifinder.browser.requests` / `.duration` record the operation and the
  *   outcome only: no query, profile, document id or user.
  *
@@ -564,7 +589,12 @@ async function runPickerRequest(res, operation, mapping, work) {
   const clientLeft = () => signal.aborted && !isTimeoutReason(signal.reason);
   let result;
   try {
-    result = await work(signal);
+    result = await untilAborted(
+      work(signal),
+      signal,
+      fired => fromFailure(operation, fired.reason, fired),
+      { graceMs: PICKER_ABORT_GRACE_MS }
+    );
   } catch (error) {
     if (clientLeft()) {
       recordIFinderBrowserRequest({ operation, outcome: 'aborted' });
@@ -573,6 +603,10 @@ async function runPickerRequest(res, operation, mapping, work) {
         operation
       });
       return;
+    }
+    if (!isIFinderFailure(error)) {
+      recordIFinderBrowserRequest({ operation, outcome: 'other', seconds: seconds() });
+      throw error;
     }
     // The outcome of the answer the caller gets: a 400 of a query call is
     // `invalid_query` only once the route's mapping (`queryPointer`) applies.
@@ -601,7 +635,7 @@ async function runPickerRequest(res, operation, mapping, work) {
  * @throws {ServiceError} 403 `INTEGRATION_SCOPE_NOT_ALLOWED` for a profile the caller may not use.
  */
 async function pickerSearchProfile(user, requested, signal) {
-  const { default: iFinderScopes } =
+  const { default: iFinderScopes, SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } =
     await import('../services/integrations/scopes/iFinderScopes.js');
   const check = await iFinderScopes.validateScope({
     scopeId: requested || undefined,
@@ -610,7 +644,9 @@ async function pickerSearchProfile(user, requested, signal) {
     signal
   });
   if (!check.ok) {
-    throw new ServiceError(check.code || 'FORBIDDEN', check.message, {
+    // Not `check.message`, which names the requested profile: the `detail`
+    // of an answer is logged and forwarded (plan 4.8, control C21).
+    throw new ServiceError(check.code || 'FORBIDDEN', SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE, {
       status: 403,
       ...(check.available ? { details: { available: check.available } } : {})
     });

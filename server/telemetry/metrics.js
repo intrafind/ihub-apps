@@ -1627,7 +1627,11 @@ export const IFINDER_BROWSER_OPERATIONS = Object.freeze([
 ]);
 const IFINDER_OPERATION_SET = new Set(IFINDER_BROWSER_OPERATIONS);
 
-/** The outcomes of `ihub.ifinder.browser.requests` (plan 4.8). */
+/**
+ * The outcomes of `ihub.ifinder.browser.requests` (plan 4.8). Any other value
+ * is recorded as `other`, which is also the outcome of a failure that is not
+ * iFinder's (a fault of iHub's own, answered 500).
+ */
 export const IFINDER_BROWSER_OUTCOMES = Object.freeze([
   'ok',
   'empty',
@@ -1636,6 +1640,7 @@ export const IFINDER_BROWSER_OUTCOMES = Object.freeze([
   'invalid_request',
   'forbidden',
   'not_granted',
+  'not_configured',
   'scope_denied',
   'rate_limited',
   'timeout',

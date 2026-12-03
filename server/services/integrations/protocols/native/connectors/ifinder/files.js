@@ -18,7 +18,7 @@
  * @module services/integrations/protocols/native/connectors/ifinder/files
  */
 import iFinderTokenProvider from '../../../../iFinderTokenProvider.js';
-import { httpFetch } from '../../../../../../utils/httpConfig.js';
+import { deadlineMsOf, httpFetch } from '../../../../../../utils/httpConfig.js';
 import logger from '../../../../../../utils/logger.js';
 import iFinderService from '../../../../iFinderService.js';
 import { sourceProviderError } from '../../../../../sources/providers.js';
@@ -152,7 +152,7 @@ async function checkedRef(ref, user, { appId } = {}) {
   }
   const requested = typeof ref.scope === 'string' && ref.scope ? ref.scope : undefined;
   if (!requested) return { id: ref.id };
-  const { default: iFinderScopes, SearchProfileNotAllowedError } =
+  const { default: iFinderScopes, SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } =
     await import('../../../../scopes/iFinderScopes.js');
   const listing = await iFinderScopes.listScopes({ user, app: null });
   const defaultProfile = iFinderService.getConfig().defaultSearchProfile;
@@ -167,12 +167,15 @@ async function checkedRef(ref, user, { appId } = {}) {
       return { id: ref.id, scope: requested };
     }
   }
+  // A message of ours that does not name the profile: the answer's `detail`
+  // is logged and forwarded, and a profile id goes on no log line (plan 4.8).
+  // `details.available` says what may be asked for instead.
   throw refusal(
     403,
     'INTEGRATION_SCOPE_NOT_ALLOWED',
     listing.fixed
       ? 'This search profile is not one you may search'
-      : new SearchProfileNotAllowedError(requested).message,
+      : SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE,
     { available: askableProfiles(listing, defaultProfile) }
   );
 }
@@ -215,6 +218,10 @@ function askableProfiles(listing, defaultProfile) {
 
 /**
  * The document's text, for documents iFinder offers no binary of.
+ *
+ * `chatId` is a fixed name, not a chat: no run listens to a download, and a
+ * progress event under it would reach every listener of that name, other
+ * users included. So none is emitted (`progress: false`).
  */
 async function textContent({ ref, user }) {
   try {
@@ -222,7 +229,8 @@ async function textContent({ ref, user }) {
       documentId: ref.id,
       chatId: 'ui-download',
       user,
-      searchProfile: ref.scope || undefined
+      searchProfile: ref.scope || undefined,
+      progress: false
     });
     const title = result.metadata?.title || ref.id;
     return {
@@ -269,12 +277,20 @@ async function content({ ref: requested, user, format = 'original', appId }) {
   // Counted as an iFinder call (`ihub.outbound.request.duration{kind=ifinder}`).
   // The deadline (the installation's timeout) covers the wait for the
   // response headers only: the body is streamed to the browser, and a large
-  // file on a slow line must not be cut off half way.
+  // file on a slow line must not be cut off half way. A timeout that is not a
+  // positive number sets no deadline (a timer of 0 would cut off every
+  // download at once); one past the timer's limit is cut to that limit
+  // (`deadlineMsOf`), else the timer fires after 1 ms.
   const headersDeadline = new AbortController();
-  const timer = setTimeout(
-    () => headersDeadline.abort(new DOMException('iFinder download timed out', 'TimeoutError')),
-    iFinderService.getConfig().timeout
-  );
+  const deadlineMs = deadlineMsOf(iFinderService.getConfig().timeout);
+  const timer =
+    deadlineMs === null
+      ? null
+      : setTimeout(
+          () =>
+            headersDeadline.abort(new DOMException('iFinder download timed out', 'TimeoutError')),
+          deadlineMs
+        );
   let response;
   try {
     response = await httpFetch(fullUrl, {
@@ -285,7 +301,7 @@ async function content({ ref: requested, user, format = 'original', appId }) {
   } catch (error) {
     return rethrow(fromFailure('download', error, headersDeadline.signal));
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
   if (!response.ok) {
     logger.warn('iFinder document proxy returned non-OK status', {
@@ -312,7 +328,8 @@ function scalar(value, fallback = '') {
 /**
  * The document's details. Uses the search API (via `getMetadata`), which
  * accepts raw `document_id` values from the conversation API — unlike the
- * public document API, which requires a clean id without prefixes.
+ * public document API, which requires a clean id without prefixes. Like a
+ * text download, it emits no progress event (`progress: false`).
  *
  * @param {{ref: {id: string, scope?: string}, user: Object, appId?: string}} request
  * @returns {Promise<Object>}
@@ -325,7 +342,8 @@ async function metadata({ ref: requested, user, appId }) {
       documentId: ref.id,
       chatId: 'ui-metadata',
       user,
-      searchProfile: ref.scope || undefined
+      searchProfile: ref.scope || undefined,
+      progress: false
     });
   } catch (error) {
     return rethrow(error);

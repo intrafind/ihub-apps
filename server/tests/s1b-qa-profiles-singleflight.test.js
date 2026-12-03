@@ -356,7 +356,7 @@ test.describe("Given a failure other than iFinder's 403, then it is not remember
   });
 });
 
-test.describe('DEFECT: a read that started before reset() still writes after it', () => {
+test.describe('a read that started before reset() does not write after it', () => {
   // `reset()` clears `inFlight`, `cache` and `failures` (a config reload).
   // The read that was in flight keeps running; its `.finally` deletes
   // `inFlight[key]` unconditionally (the entry of the read started after
