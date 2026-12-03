@@ -60,9 +60,10 @@ that worked before are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`.
 - A document opens in the installation's default profile, or in one of the user's own profiles on
   the allow-list.
 - The profile an app pins or starts in also opens, but only when the request names that app and the
-  user may use it. iHub's previews, downloads and details do not name the app yet, so for now a
-  document in an app's profile outside the user's own profiles is refused. The iFinder project
-  browser names the app once it ships.
+  user may use it. Attaching a document to a chat or a scheduled task of the app names the app, and
+  so does refreshing the task's file before a run. iHub's previews, downloads and details do not
+  name the app yet, so there a document in an app's profile outside the user's own profiles is
+  refused for now. The iFinder project browser names the app once it ships.
 - iHub no longer reads the document in the pinned profile instead of the one asked for.
 - When iHub cannot read the user's profiles from iFinder, only the default profile opens, and an
   app's profile under the same condition. Before, any profile was passed on.

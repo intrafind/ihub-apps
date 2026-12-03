@@ -53,6 +53,7 @@ const { default: filesRoutes } = await import('../routes/integrations/files.js')
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: iFinderSearchProfiles } =
   await import('../services/integrations/iFinderSearchProfiles.js');
+const { fetchSourceFile } = await import('../services/chatFiles/fileSources.js');
 
 /** The search profiles iFinder lists for the user, unless a test makes the list unreadable. */
 const USER_PROFILES = ['standard', 'legal', 'secret'];
@@ -234,6 +235,42 @@ describe('Given an app that pins a profile outside the allow-list, when the file
       assert.deepEqual(res.body.details?.available?.sort(), ['legal', 'standard']);
     }
     assert.deepEqual(searchedProfiles(), []);
+  });
+
+  describe("Given a hit found in the app's profile, when it is attached to a chat of the app, then the server reads it in that profile", () => {
+    /** The source a chat attaches (`{ source: { kind, ref } }` of the chat file route). */
+    const HIT = {
+      kind: 'ifinder-document',
+      ref: { documentId: 'doc-a', searchProfile: 'app-only' }
+    };
+    /** The document reads iFinder received, with the profile of each. */
+    const documentReads = () =>
+      ifinder
+        .calls('docs')
+        .map(entry => /\/search-profiles\/([^/]+)\/docs\//.exec(entry.path)?.[1]);
+    /** The reads of the user's profile list (`getconfiguration`). */
+    const profileListReads = () =>
+      ifinder.requests.filter(entry => entry.query?.action === 'getconfiguration');
+
+    it('with the app (`appId`), the document is read in the app profile', async () => {
+      allowList();
+      appPins('app-only');
+      // The stand-in has no download link search: the original answers 404, so the text is read.
+      const fetched = await fetchSourceFile({ source: HIT, user: ADA, appId: 'chat' });
+      assert.match(fetched.bytes.toString('utf8'), /lease terms/);
+      assert.deepEqual(documentReads(), ['app-only']);
+    });
+
+    it('without the app, it is refused with 403 SOURCE_FORBIDDEN, and not asked for again as text', async () => {
+      allowList();
+      appPins('app-only');
+      await assert.rejects(fetchSourceFile({ source: HIT, user: ADA }), {
+        status: 403,
+        code: 'SOURCE_FORBIDDEN'
+      });
+      assert.deepEqual(documentReads(), []);
+      assert.equal(profileListReads().length, 1);
+    });
   });
 
   it('an `appId` of an unusable shape is a 400', async () => {

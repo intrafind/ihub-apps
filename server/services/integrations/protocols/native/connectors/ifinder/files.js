@@ -38,9 +38,16 @@ function statusOf(error) {
   return 500;
 }
 
-/** Throw an iFinder service error as a provider error with the status it stands for. */
+/**
+ * Throw an iFinder service error as a provider error with the status it stands for. A document
+ * iFinder offers no original of stays marked `noOriginal`, so a reader can take its text instead
+ * (`chatFiles/fileSources.js`); its status stays what it was (500), as the browser's attach falls
+ * back to the text on that status and not on a 404.
+ */
 function rethrow(error) {
-  throw sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+  const failure = sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+  if (error?.noOriginal === true) failure.noOriginal = true;
+  throw failure;
 }
 
 /** A provider error with a registry code, the status it stands for and optional details. */
