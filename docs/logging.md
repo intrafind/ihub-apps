@@ -217,6 +217,8 @@ Every log entry emitted while handling an HTTP request automatically carries the
 
 **How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in. Caller-supplied fields always win — e.g. if you explicitly log `{ userId: 'audited-subject' }` for an admin action, that value is not overwritten.
 
+So never log a `requestId` of your own: it would replace the request's id on that line, and the line would no longer turn up when you search for the id a user quoted. An id of something else goes under its own name. The LLM client, for example, logs the id of one model call as `llmRequestId` (`req-…`, also sent to the provider and kept in the usage records), next to the request's `requestId`.
+
 **Example output for an authenticated request:**
 
 ```json
@@ -510,15 +512,14 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
 1. **Use structured logging with components**:
    ```javascript
    // Good: Structured with component
-   logger.info({
+   // (`requestId` and `userId` are added from the request context.)
+   logger.info('Processing request', {
      component: 'ChatService',
-     message: 'Processing request',
-     requestId: req.id,
-     userId: req.user.id
+     appId
    });
-   
+
    // Avoid: Concatenated string
-   logger.info(`Processing request ${req.id} for user ${req.user.id}`);
+   logger.info(`Processing request for app ${appId}`);
    ```
 
 2. **Use appropriate log levels**:
@@ -593,14 +594,15 @@ before an answer (connection refused, DNS, certificate) is reported as
 `request to <host> failed, reason: <code>`, without the URL, wherever its error is logged.
 
 The iFinder integration logs no search terms, no body of an iFinder error answer, no JWT subject
-(the user's e-mail or login name) and no document id, at any level, and its progress events and
-error messages carry no search terms or e-mail either:
+(the user's e-mail or login name), no document id and no search profile id, at any level, and its
+progress events and error messages carry no search terms or e-mail either. A search profile the
+user may not use is refused with a message that does not name it:
 
 | Component | Entry | Fields |
 | --- | --- | --- |
-| `IFinderService` | `Searching in profile` (debug) | `userId`, `profileId`, `queryLength` |
-| `IFinderService` | `Error fetching search results` (error) | `profileId`, `status` |
-| `IFinderService` | `Fetching content for document`, `Successfully fetched document content` (info) | `operation: content`, `profileId`, `contentLength` |
+| `IFinderService` | `Searching in profile` (debug) | `queryLength` |
+| `IFinderService` | `Error fetching search results` (error) | `status` |
+| `IFinderService` | `Fetching content for document`, `Successfully fetched document content` (info) | `operation: content`, `contentLength` |
 | `IFinderService` | `Content fetch error` (error) | `operation: content`, `status`, `code`, `errorType` |
 | `IFinderService` | `Metadata fields status`, `Successfully fetched document metadata` (info) | `operation: metadata`, field names, `took`, `score` |
 | `IFinderService` | `Searching for document link`, `Resolved download link for document` (info) | `operation: document_link` |

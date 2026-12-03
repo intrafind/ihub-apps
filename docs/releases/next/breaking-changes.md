@@ -18,6 +18,7 @@ details.
 | Check                                                                                                      | Affects you if                                           |
 | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | [Let iHub read users' iFinder profiles](#ifinder-documents-open-only-in-a-search-profile-the-user-may-use) | users open iFinder documents outside the default profile |
+| [Check the iFinder request timeout](#ifinder-requests-now-end-after-the-request-timeout) | iFinder takes longer than 30 seconds to answer some requests |
 
 ## Projects: iFinder items in projects need the iFinder grant
 
@@ -73,3 +74,25 @@ profiles.
 **If you do nothing:** for those users, documents from other profiles do not open. Search still
 works.
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
+
+## iFinder: requests now end after the request timeout
+
+**For:** admins · **Action:** recommended, only if iFinder answers slowly
+
+**Affects you if:** iFinder takes longer than 30 seconds to answer a search, or longer than
+60 seconds to send a document's text.
+
+iHub did not enforce the iFinder setting **Request timeout (ms)** before: a slow iFinder kept a
+request open as long as it took. Every iFinder request now ends after that time, 30 seconds by
+default. Reading a document's text gets 30 seconds more, 60 seconds by default.
+
+- A request that runs out fails with *iFinder request timed out* in a chat, and with
+  `504 TIMEOUT` in a project's iFinder picker.
+- A project's iFinder picker still waits at most 10 seconds, whatever the setting.
+
+**What to do:** in **Admin → Integrations**, open the iFinder installation and raise
+**Request timeout (ms)** if your iFinder is slow.
+
+**If you do nothing:** searches and document reads that took longer than the timeout fail instead
+of answering late.
+**Learn more:** [iFinder → Installation fields](../../iFinder-Integration.md#ifinder-installation-fields)

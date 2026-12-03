@@ -470,20 +470,27 @@ iHub product counters & gauges:
   `skipped_scope`, `skipped_not_found`, `invalid`) and `ihub.item.count_bucket` (`1`, `2-5`,
   `6-20`, `21+`). A refusal that says nothing about the item (a lock timeout, a refused grant) is
   not counted. File uploads are counted by `ihub.upload.requests`
-- `ihub.projects.items.unreadable` - counter of reads of linked project items that could not be
-  served to a chat, by `ihub.item.kind` and `ihub.item.unreadable_reason`: `not_granted` (the
-  reader's groups do not grant iFinder), `forbidden` (iFinder refused, or no signed-in reader),
-  `gone` (iFinder answered 404), `scope` (a stored search profile the reader may not use),
-  `timeout`, `failed` (any other failure). A saved search that finds nothing is not unreadable
+- `ihub.projects.items.unreadable` - counter of reads of project items that could not be
+  served, by `ihub.item.kind` (`ifinder-document`, `ifinder-query`, `page`, `other` for a link)
+  and `ihub.item.unreadable_reason`: `not_granted` (the reader's groups do not grant iFinder),
+  `forbidden` (iFinder or the page refused, or no signed-in reader), `gone` (iFinder answered 404,
+  the page or a link's original no longer exists), `scope` (a stored search profile the reader
+  may not use), `timeout`, `failed` (any other failure). It counts the reads of a chat, of the
+  project page and of an admin; a link whose original is gone or closed to the reader is counted
+  too. It does not count the reads of a size estimate (each estimate reads every item again), an
+  item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
+  unknown kind. A saved search that finds nothing is not unreadable
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the project picker
   (`/api/projects/pickers/ifinder/*`), by `ihub.ifinder.operation` (`profiles`, `search`,
   `metadata`; `profile_config`, `facet_values` and `folder_children` come with the iFinder
   browser) and `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles
   could not be read, the configured default is offered), `invalid_query` (iFinder cannot parse the
-  query), `invalid_request`, `forbidden`, `not_granted`, `scope_denied`, `rate_limited`, `timeout`,
-  `upstream_error`, `unreadable` (iFinder's answer could not be read) and `aborted` (the client
-  closed the connection; the iFinder request is cancelled too). The duration carries the operation
+  query), `invalid_request`, `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  answered 404), `scope_denied`, `rate_limited`, `timeout`, `upstream_error`, `unreadable`
+  (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
+  request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
+  500). The duration carries the operation
   and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
   iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`
 - `ihub.knowledge.index.cache.hits` / `.misses` / `.evictions` - counters of the

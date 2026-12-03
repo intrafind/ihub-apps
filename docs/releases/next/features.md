@@ -18,7 +18,8 @@ for the request, so an admin finds what happened.
 
 Projects count the items added and the reads that failed, with the reason
 (`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder pickers count their
-requests by outcome, with their duration (`ihub.ifinder.browser.requests`). An admin sees whether
+requests by outcome (`ihub.ifinder.browser.requests`) and their duration
+(`ihub.ifinder.browser.duration`). An admin sees whether
 users add iFinder content to projects, and whether a failed read comes from a missing grant, from
 iFinder, or from a timeout.
 
