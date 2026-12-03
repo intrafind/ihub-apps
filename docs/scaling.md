@@ -492,6 +492,23 @@ resources:
     cpu: '4'
 ```
 
+**Probes.** After an unclean stop (a crash, an OOM kill) the next start can
+watch the boot record for 30 seconds before it listens on `/api/health`. Give the
+pod a `startupProbe`, so the liveness probe does not kill such a start and leave
+the pod in `CrashLoopBackOff`:
+
+```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 5
+  failureThreshold: 24 # 120 s
+livenessProbe:
+  httpGet: { path: /api/health, port: 3000 }
+readinessProbe:
+  httpGet: { path: /api/ready, port: 3000 }
+  periodSeconds: 10
+```
+
 **Several replicas (not supported by this version).** A second replica on one
 `contents/` volume refuses to start, so this applies to earlier versions only.
 The bus does not span pods, so the ingress has to keep a
