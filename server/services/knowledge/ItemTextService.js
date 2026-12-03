@@ -30,8 +30,18 @@ import { KnowledgeError } from './types.js';
 import { PROJECT_ITEM_KIND, loadLinkedItem } from '../projects/projectItemLinks.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { itemTextCacheBytes } from '../../utils/cacheBudgets.js';
+import { mayUseIFinder } from '../integrations/ifinderGrant.js';
 
 const COMPONENT = 'ItemTextService';
+
+/** What a reader whose groups do not grant iFinder is told about an iFinder item. */
+const UNREADABLE_IFINDER_MESSAGE = 'You may not read iFinder documents';
+
+/** What a failed read of an iFinder item is told as, by code. */
+const IFINDER_READ_MESSAGES = Object.freeze({
+  SOURCE_GONE: 'The iFinder document or search could not be read; it may be gone',
+  SOURCE_FORBIDDEN: 'iFinder refused to read the document or search for this user'
+});
 
 /**
  * Decrypted texts kept per process, and the bytes they may add up to — a share
@@ -273,7 +283,8 @@ function assertPageReadable(pageId, user, where) {
  *   `failed` lists the documents an iFinder search found but could not fetch: they are
  *   missing from the text.
  * @throws {KnowledgeError} `ITEM_NOT_READY`, `TEXT_UNAVAILABLE`, `SOURCE_FORBIDDEN`,
- *   `SOURCE_GONE`, `KIND_UNKNOWN`.
+ *   `SOURCE_GONE`, `KIND_UNKNOWN`. A `SOURCE_FORBIDDEN` for a reader whose groups do
+ *   not grant iFinder carries `unnamed: true`: the item is listed without its name.
  */
 export async function getItemText(project, item, ctx = {}) {
   const where = { projectId: project?.id, itemId: item?.id };
@@ -308,6 +319,19 @@ export async function getItemText(project, item, ctx = {}) {
   if (call.type === 'ifinder' && !ctx.user) {
     throw new KnowledgeError('SOURCE_FORBIDDEN', 'iFinder items need a signed-in reader', where);
   }
+  // The reader's groups must grant iFinder (the O5 default: reading needs the
+  // grant as adding does). Checked before any iFinder call; the message names
+  // nothing of the item, so a member without the grant learns no more than
+  // that one item cannot be read. A read is not counted as a security event:
+  // a shared project is read many times a turn (`mayUseIFinder`, not
+  // `checkIFinderGrant`).
+  if (call.type === 'ifinder' && !mayUseIFinder(ctx.user)) {
+    const refused = new KnowledgeError('SOURCE_FORBIDDEN', UNREADABLE_IFINDER_MESSAGE, where);
+    // The item's name is the adder's (a saved search is named after its terms
+    // by default): whoever lists what could not be read leaves it out.
+    refused.unnamed = true;
+    throw refused;
+  }
   if (call.type === 'ifinder' && !call.config.documentId && !call.config.query) {
     throw new KnowledgeError('INVALID_REF', 'This iFinder search needs a query', where);
   }
@@ -320,11 +344,22 @@ export async function getItemText(project, item, ctx = {}) {
     return { text, cached: false, ...completenessOf(result?.metadata) };
   } catch (error) {
     const message = String(error?.message || 'fetch failed');
-    logger.warn('Could not fetch a link item', { component: COMPONENT, ...where, error: message });
-    if (/not found|404|gone/i.test(message))
-      throw new KnowledgeError('SOURCE_GONE', message, where);
-    if (/denied|forbidden|401|403/i.test(message))
-      throw new KnowledgeError('SOURCE_FORBIDDEN', message, where);
-    throw new KnowledgeError('SOURCE_GONE', message, where);
+    const code = /not found|404|gone/i.test(message)
+      ? 'SOURCE_GONE'
+      : /denied|forbidden|401|403/i.test(message)
+        ? 'SOURCE_FORBIDDEN'
+        : 'SOURCE_GONE';
+    // The handler's message can name what was searched for (an iFinder
+    // search's terms); the log line carries the outcome only.
+    logger.warn('Could not fetch a link item', {
+      component: COMPONENT,
+      ...where,
+      kind: item.kind,
+      code
+    });
+    // An iFinder item's error goes to the model and to other members: a
+    // message of ours, never the handler's.
+    const told = call.type === 'ifinder' ? IFINDER_READ_MESSAGES[code] : message;
+    throw new KnowledgeError(code, told, where);
   }
 }

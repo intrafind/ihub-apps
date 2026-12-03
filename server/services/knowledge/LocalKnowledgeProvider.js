@@ -29,7 +29,8 @@ import {
 import { getProjectService } from '../projects/ProjectService.js';
 import { KnowledgeProvider } from './KnowledgeProvider.js';
 import { getItemText } from './ItemTextService.js';
-import { KnowledgeError, docOf, isUsable } from './types.js';
+import { KnowledgeError, docOf, isUsable, withheldDocOf } from './types.js';
+import { mayReadItemOf } from '../integrations/ifinderGrant.js';
 import configCache from '../../configCache.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { searchIndexCacheChars } from '../../utils/cacheBudgets.js';
@@ -173,7 +174,9 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       return {
         unavailable: {
           document: item.id,
-          name: item.name,
+          // A reader who may not use the item's source is not told its name
+          // (`ItemTextService` marks that refusal `unnamed`).
+          ...(error?.unnamed === true ? {} : { name: item.name }),
           reason: error instanceof KnowledgeError ? error.code : 'ERROR',
           message: error.message
         }
@@ -271,14 +274,28 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
     }
   }
 
-  async list(project, _ctx, { cursor = null, limit = 100 } = {}) {
+  /**
+   * The project's items as `KnowledgeDoc`s (`knowledge_list`), usable ones
+   * first. An item the reader may not read for lack of the iFinder grant is
+   * listed without its name, title, description or URL
+   * ({@link withheldDocOf}): its name is the adder's and can be search terms
+   * or a document title.
+   *
+   * @param {Object} project
+   * @param {{user?: Object}} [ctx]
+   * @param {{cursor?: string|null, limit?: number}} [options]
+   * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+   */
+  async list(project, ctx, { cursor = null, limit = 100 } = {}) {
     const items = [...(project.items || [])]
       .sort((a, b) => {
         const ua = isUsable(a) ? 0 : 1;
         const ub = isUsable(b) ? 0 : 1;
         return ua - ub || String(a.name).localeCompare(String(b.name));
       })
-      .map(item => docOf(project, item));
+      .map(item =>
+        mayReadItemOf(item, ctx?.user) ? docOf(project, item) : withheldDocOf(project, item)
+      );
     const start = cursor ? Math.max(0, Number(cursor) || 0) : 0;
     const page = items.slice(start, start + limit);
     const nextCursor = start + limit < items.length ? String(start + limit) : null;

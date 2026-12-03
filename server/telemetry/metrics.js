@@ -1238,7 +1238,11 @@ export const SECURITY_EVENTS = Object.freeze([
   'oauth_revoke',
   'tool_approval_denied',
   'bulk_export',
-  'share_created'
+  'share_created',
+  // A user whose groups do not grant an integration asked for it anyway (the
+  // iFinder project pickers, adding or changing an iFinder project item,
+  // writing to a smart collection). Reads are not counted.
+  'integration_not_granted'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 

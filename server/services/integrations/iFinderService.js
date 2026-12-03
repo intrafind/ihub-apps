@@ -120,6 +120,26 @@ export const DEFAULT_METADATA_FIELDS = Object.freeze([
 ]);
 
 /**
+ * Whether a hit of the document link search is the document asked for. A hit
+ * that names its id (`id`, or `document.id`; a value or a list of values) must
+ * name the requested one. A hit that names no id is taken as the answer to the
+ * `_id:"…"` query (older iFinder answers carry none).
+ *
+ * @param {Object} hit - One result of `internal-api/v2/search`.
+ * @param {string} documentId - The id asked for.
+ * @returns {boolean}
+ */
+export function hitIsDocument(hit, documentId) {
+  const named = hit?.id ?? hit?.document?.id;
+  if (named === undefined || named === null) return true;
+  const ids = (Array.isArray(named) ? named : [named]).filter(
+    value => typeof value === 'string' || typeof value === 'number'
+  );
+  if (ids.length === 0) return true;
+  return ids.some(value => String(value) === documentId);
+}
+
+/**
  * Unified iFinder Service Class
  * Provides search, content retrieval, metadata fetching and the download link lookup
  * for the iFinder document management system.
@@ -1339,13 +1359,24 @@ class IFinderService {
   /**
    * Resolve the download link for a document by searching iFinder's internal API.
    * The returned URL contains an opaque access token and is NOT the document ID.
+   *
+   * The search runs in the search profile the caller checked (security review
+   * #8): the profile, else the installation's default, is sent as `profileId`
+   * (the Base64 of the id, as `getconfiguration` names profiles), so the link
+   * is only found for a document the user can find in that profile. The id is
+   * never taken from the client in Base64: the server encodes the checked id.
+   * The hit must be the document asked for: when iFinder names the hit's id
+   * and it is another one, the lookup answers "not found" rather than a link
+   * to a different document.
+   *
    * @param {Object} params
    * @param {string} params.documentId - The document ID to look up
    * @param {Object} params.user - User object for authentication
-   * @param {string} [params.searchProfile] - Optional search profile
-   * @returns {string} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
+   * @param {string} [params.searchProfile] - The search profile, already checked
+   *   for this user (`connectors/ifinder/files.js` `checkedRef`)
+   * @returns {Promise<string>} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
    */
-  async resolveDocumentLink({ documentId, user, searchProfile: _searchProfile }) {
+  async resolveDocumentLink({ documentId, user, searchProfile }) {
     if (!documentId) {
       throw new Error('Document ID is required');
     }
@@ -1360,12 +1391,14 @@ class IFinderService {
       throw new Error('Invalid document ID format');
     }
 
+    const profile = searchProfile || config.defaultSearchProfile;
     const searchUrl =
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({
         action: 'search',
         sSearchTerm: `_id:"${documentId}"`,
-        limit: '1'
+        limit: '1',
+        ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {})
       });
 
     logger.info('Searching for document link', {
@@ -1393,7 +1426,7 @@ class IFinderService {
     });
 
     const result = data.documents?.[0] || data.results?.[0] || data[0];
-    if (!result) {
+    if (!result || !hitIsDocument(result, documentId)) {
       throw new Error(`Document not found: ${documentId}`);
     }
 

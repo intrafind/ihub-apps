@@ -243,7 +243,8 @@ before(async () => {
           id: 'authenticated',
           name: 'Authenticated',
           inherits: ['anonymous'],
-          permissions: { apps: ['chat'], projects: true, projectSharing: true }
+          // Reading an iFinder document needs the iFinder grant.
+          permissions: { apps: ['chat'], projects: true, projectSharing: true, integrations: ['*'] }
         },
         anonymous: { id: 'anonymous', name: 'Anonymous', permissions: { apps: ['chat'] } }
       }

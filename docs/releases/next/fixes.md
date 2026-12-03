@@ -190,6 +190,22 @@ the profile, the length of the search terms, the HTTP status and the user id ins
 - Authentication debug logging no longer writes names or e-mail addresses (they read
   `[REDACTED]`) or the query string of a URL, unless raw data logging is switched on as well.
 
+## iFinder: Documents Are Opened Only in a Search Profile the User May Use
+
+A document's preview, download or details could be opened in a search profile the user was not
+offered, and a hostile document id could widen an iFinder query to other documents. Now:
+
+- A document is opened only in a search profile the user may search, or in the one the app pins or
+  starts in. Any other profile is refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`, which lists the
+  profiles the user may ask for; it is no longer swapped for the pinned one. The iFinder pickers
+  of a project still search the pinned profile, as the chat input does.
+- The download link of a document is looked up in that profile, and only for that document.
+- Document ids follow one rule everywhere (at most 1024 characters, no spaces, quotes,
+  backslashes, parentheses, `|` or control characters). Real ids with `/` or longer than 100
+  characters can now be added to a smart collection.
+- Filters stored with a saved iFinder search refuse invisible and control characters, dates that
+  do not exist or end before they start, and lists over 8 KiB.
+
 ## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
 
 Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut

@@ -23,6 +23,11 @@ import logger from '../../../../../../utils/logger.js';
 import iFinderService from '../../../../iFinderService.js';
 import { sourceProviderError } from '../../../../../sources/providers.js';
 import { iFinderConfigFromInstance, isIFinderConfigured } from '../../../../ifinderConfig.js';
+import {
+  INVALID_IFINDER_DOCUMENT_ID_MESSAGE,
+  isIFinderDocumentId
+} from '../../../../../../utils/ifinderDocumentId.js';
+import { IFINDER_NOT_GRANTED_MESSAGE, mayUseIFinder } from '../../../../ifinderGrant.js';
 
 /** The status an iFinder service error stands for. */
 function statusOf(error) {
@@ -36,6 +41,114 @@ function statusOf(error) {
 /** Throw an iFinder service error as a provider error with the status it stands for. */
 function rethrow(error) {
   throw sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+}
+
+/** A provider error with a registry code, the status it stands for and optional details. */
+function refusal(status, code, message, details) {
+  const error = sourceProviderError(status, message);
+  error.code = code;
+  if (details) error.details = details;
+  return error;
+}
+
+/**
+ * Whether `appId` names an app the user may use: a config app their groups
+ * grant, or a personal app of theirs or shared with them. Never throws.
+ *
+ * @param {string|undefined} appId
+ * @param {Object} user
+ * @returns {Promise<Object|null>} the app, or null
+ */
+async function usableApp(appId, user) {
+  if (typeof appId !== 'string' || !appId) return null;
+  try {
+    const { resolveAppForChat } = await import('../../../../../userApps/resolveApp.js');
+    const { canUserAccessResource, getPermissionsForUser } =
+      await import('../../../../../../utils/authorization.js');
+    // A user from the request carries its resolved permissions; a caller in the
+    // server may hand over the user with its groups only.
+    const reader = user?.permissions
+      ? user
+      : { ...user, permissions: getPermissionsForUser(user?.groups || []) };
+    const found = await resolveAppForChat(appId, reader);
+    if (!found?.app) return null;
+    return found.userApp || canUserAccessResource(reader, 'apps', found.app.id) ? found.app : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The checked reference of a request, before any iFinder call, in this order:
+ *
+ * 1. the user's groups grant the iFinder integration, else 403
+ *    `INTEGRATION_NOT_GRANTED` (security review #1: the grant comes first, so
+ *    a user without it learns nothing about the document or its profile);
+ * 2. the document id follows the one iFinder id rule
+ *    (`utils/ifinderDocumentId.js`), else 400;
+ * 3. the search profile (`scope`), when one is asked for, is accepted as it
+ *    is, never replaced (reviewer finding M1). It is accepted when it is
+ *    - one the user may search, checked like a profile picked in the chat
+ *      input (`iFinderScopes.validateScope` without an app: the user's own
+ *      profiles within the admin's allow-list, or the profile the
+ *      installation pins), or
+ *    - the profile an app the user may use pins or defaults to, when the
+ *      request names that app (`appId`);
+ *    else 403 `INTEGRATION_SCOPE_NOT_ALLOWED` with `details.available`, the
+ *    profiles the user may ask for. Replacing a profile with the pinned one is
+ *    what the chat input's picker does; a document request names the profile
+ *    the document was found in, and a different profile is a different answer.
+ *
+ * A request without a profile is read in the installation's default.
+ *
+ * Both the files routes (`GET /api/integrations/ifinder/files/:id[/content]?scope=&appId=`)
+ * and the `ifinder` source provider reach iFinder through here, so the checks
+ * hold for every caller.
+ *
+ * Reads ask the grant with `mayUseIFinder`, which records no security event: the
+ * files route has refused an ungranted user at its gate already (and counted it),
+ * and a project's link item is read many times.
+ *
+ * @param {{id: string, scope?: string}} ref
+ * @param {Object} user
+ * @param {{appId?: string}} [options] - The app the request is made for, if any.
+ * @returns {Promise<{id: string, scope?: string}>}
+ * @throws {Error} with `status`, and `code` (and `details`) for a refusal
+ *
+ * @example
+ * await checkedRef({ id: 'doc-1', scope: 'contracts' }, user, { appId: 'legal' });
+ * // → { id: 'doc-1', scope: 'contracts' }, or a 403 INTEGRATION_SCOPE_NOT_ALLOWED
+ */
+async function checkedRef(ref, user, { appId } = {}) {
+  if (!mayUseIFinder(user)) {
+    throw refusal(403, 'INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  if (!isIFinderDocumentId(ref?.id)) {
+    throw sourceProviderError(400, INVALID_IFINDER_DOCUMENT_ID_MESSAGE);
+  }
+  const requested = typeof ref.scope === 'string' && ref.scope ? ref.scope : undefined;
+  if (!requested) return { id: ref.id };
+  const { default: iFinderScopes } = await import('../../../../scopes/iFinderScopes.js');
+  const own = await iFinderScopes.validateScope({ scopeId: requested, user, app: null });
+  if (own.ok && own.scopeId === requested) return { id: ref.id, scope: requested };
+  const app = await usableApp(appId, user);
+  if (app) {
+    // The app's own choice, as the installation's default is the admin's: the
+    // profile it pins, or the one it starts its chats in.
+    const { appScopeSettings } = await import('../../../../scopes/common.js');
+    if (appScopeSettings(app, 'ifinder').defaultScope === requested) {
+      return { id: ref.id, scope: requested };
+    }
+    const forApp = await iFinderScopes.validateScope({ scopeId: requested, user, app });
+    if (forApp.ok && forApp.scopeId === requested) return { id: ref.id, scope: requested };
+  }
+  const available = own.ok ? [own.scopeId].filter(Boolean) : own.available || [];
+  throw refusal(
+    403,
+    'INTEGRATION_SCOPE_NOT_ALLOWED',
+    own.ok ? 'This search profile is not one you may search' : own.message,
+    { available }
+  );
 }
 
 /**
@@ -61,10 +174,12 @@ async function textContent({ ref, user }) {
 }
 
 /**
- * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text'}} request
+ * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text',
+ *   appId?: string}} request - `appId`: the app the request is made for (see {@link checkedRef}).
  * @returns {Promise<Object>} see `services/sources/providers.js`
  */
-async function content({ ref, user, format = 'original' }) {
+async function content({ ref: requested, user, format = 'original', appId }) {
+  const ref = await checkedRef(requested, user, { appId });
   if (format === 'text') return textContent({ ref, user });
   let documentUrl;
   try {
@@ -118,10 +233,11 @@ function scalar(value, fallback = '') {
  * accepts raw `document_id` values from the conversation API — unlike the
  * public document API, which requires a clean id without prefixes.
  *
- * @param {{ref: {id: string, scope?: string}, user: Object}} request
+ * @param {{ref: {id: string, scope?: string}, user: Object, appId?: string}} request
  * @returns {Promise<Object>}
  */
-async function metadata({ ref, user }) {
+async function metadata({ ref: requested, user, appId }) {
+  const ref = await checkedRef(requested, user, { appId });
   let result;
   try {
     result = await iFinderService.getMetadata({

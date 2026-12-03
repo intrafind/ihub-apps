@@ -195,6 +195,29 @@ as shown above; in Prometheus, `gen_ai_client_token_usage_sum{gen_ai_token_type=
 `gen_ai_client_inference_usage_input_tokens_total`. The dashboards and alerts shipped in
 `docs/observability/` already use the new names.
 
+## Projects: iFinder Documents in Projects Follow the iFinder Grant
+
+iFinder documents and saved iFinder searches in projects now need the iFinder grant, as the iFinder
+tools in a chat already did: a user's groups must allow the iFinder integration
+(**Integrations** permission `*`, `ifinder` or `com.intrafind/ifinder`).
+
+- Without the grant, the iFinder pickers of a project, adding or changing an iFinder document or
+  search, and changing a smart collection answer 403 `INTEGRATION_NOT_GRANTED`. Smart collections
+  are not offered or listed to such a user.
+- A member of a shared project who lacks the grant can still open the project, but its iFinder
+  items are unavailable, and iHub sends no request to iFinder for that member. A chat in that
+  project answers without them and does not name them; a citation of one answers 403. The project
+  page still lists them by name.
+- A refused picker call, add, change or smart-collection change is counted as the security event
+  `integration_not_granted` in `ihub.security.events`; a refused picker call is also written to the
+  audit log. Reading a project with iFinder items is not counted.
+- The shipped groups grant `*`, so installations that never narrowed the **Integrations**
+  permission see no change.
+
+**Before upgrading:** Check the **Integrations** permission of every group whose members use iFinder
+in projects (Admin → Groups). Where it lists integrations instead of `*`, add `ifinder`, or the
+members lose their iFinder documents in projects.
+
 ## Apps Can No Longer Be Called as Tools by the Model
 
 The model can no longer hand a question to another app as a tool (`app__<appId>`, the "concierge"

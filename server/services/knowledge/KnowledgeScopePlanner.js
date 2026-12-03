@@ -57,6 +57,7 @@ import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimat
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
+import { mayReadItemOf } from '../integrations/ifinderGrant.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
@@ -524,7 +525,11 @@ export async function planKnowledgeScope(
       cut: [],
       unavailable,
       // The usable documents, for the list a searched project shows the model.
-      catalog: usable.map(item => docOf(project, item))
+      // An iFinder item of a reader without the iFinder grant is left out: it
+      // cannot be read, and its name (search terms, a title) is the adder's.
+      catalog: usable
+        .filter(item => mayReadItemOf(item, ctx?.user))
+        .map(item => docOf(project, item))
     });
   }
   // The hard limit bounds the whole prompt, not each project of it, and

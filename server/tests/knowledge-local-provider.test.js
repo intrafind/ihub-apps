@@ -176,7 +176,8 @@ before(async () => {
         authenticated: {
           id: 'authenticated',
           name: 'Authenticated',
-          permissions: { apps: ['*'], projects: true, projectSharing: true }
+          // Reading an iFinder item needs the iFinder grant.
+          permissions: { apps: ['*'], projects: true, projectSharing: true, integrations: ['*'] }
         },
         anonymous: { id: 'anonymous', name: 'Anonymous', permissions: { apps: [] } }
       }

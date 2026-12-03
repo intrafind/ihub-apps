@@ -17,9 +17,9 @@
  * What this module owns:
  *
  *  - **Availability.** The tier is offered to a user when the tier policy is
- *    `both` or `ifinder`, iFinder is configured, the user has a stable
- *    principal (the JWT subject iHub signs for them) and the Smart
- *    Collections API answers. An older iFinder never shows the tier.
+ *    `both` or `ifinder`, iFinder is configured, the user's groups grant the
+ *    iFinder integration, the user has a stable principal (the JWT subject
+ *    iHub signs for them) and the Smart Collections API answers. An older iFinder never shows the tier.
  *  - **Caches.** Everything cached here is keyed by tenant (the iFinder
  *    endpoint) **and principal** (the JWT subject, exactly as signed): an entry
  *    is never read for another principal. Only data iFinder sent is cached;
@@ -38,7 +38,8 @@
 import { createHash } from 'node:crypto';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { isValidId } from '../../../utils/pathSecurity.js';
+import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
+import { mayUseIFinder } from '../../integrations/ifinderGrant.js';
 import { resolveJwtSubject } from '../../../utils/iFinderJwt.js';
 import iFinderService from '../../integrations/iFinderService.js';
 import smartCollections, {
@@ -87,6 +88,8 @@ export const TITLE_BATCH = 100;
 /** Why the tier is not offered to a user, or why a call could not be served. */
 export const TIER_REASONS = Object.freeze({
   NOT_OFFERED: 'NOT_OFFERED',
+  /** The user's groups do not grant the iFinder integration (`ifinderGrant.js`). */
+  NOT_GRANTED: 'NOT_GRANTED',
   NO_PRINCIPAL: 'NO_PRINCIPAL',
   UNSUPPORTED: 'UNSUPPORTED',
   FORBIDDEN: 'FORBIDDEN',
@@ -356,6 +359,8 @@ function rememberedAvailability(tenant) {
 export async function availabilityFor(user) {
   const platform = configCache.getPlatform() || {};
   if (!iFinderTierConfigured(platform)) return HIDDEN(TIER_REASONS.NOT_OFFERED);
+  // Before any iFinder call: a user whose groups do not grant iFinder never sees the tier.
+  if (!mayUseIFinder(user)) return HIDDEN(TIER_REASONS.NOT_GRANTED);
   const principal = principalOf(user);
   if (!principal) return HIDDEN(TIER_REASONS.NO_PRINCIPAL);
   const tenant = tenantKey();
@@ -397,6 +402,7 @@ export async function listCollectionProjects(user) {
   const none = (offered, warnings = []) => ({ offered, projects: [], warnings });
   const platform = configCache.getPlatform() || {};
   if (!iFinderTierConfigured(platform)) return none(false);
+  if (!mayUseIFinder(user)) return none(false);
   const principal = principalOf(user);
   if (!principal) return none(false);
   const tenant = tenantKey();
@@ -550,9 +556,10 @@ async function titlesFor(user, principal, tenant, collectionId, documentIds, sig
     if (cached === undefined) missing.push(id);
     else if (cached) found.set(id, cached);
   }
-  // Ids go into a query string: only ids of the safe shape are asked for, the
-  // rest keep their id as a name (an id that is not safe cannot be read either).
-  const askable = missing.filter(id => isValidId(id));
+  // Ids go into a query (`_id:"…"`): only ids that follow the one iFinder id
+  // rule are asked for, the rest keep their id as a name (such an id cannot be
+  // read either). The rule, not `isValidId`: real ids carry `/`, `:` and `+`.
+  const askable = missing.filter(id => isIFinderDocumentId(id));
   for (let start = 0; start < askable.length; start += TITLE_BATCH) {
     if (signal?.aborted) break;
     const batch = askable.slice(start, start + TITLE_BATCH);
@@ -604,7 +611,8 @@ function lastKnownName(tenant, principal, collectionId) {
  *
  * Outcomes, none of them thrown:
  *  - `ok`: the project (`items` named with the titles the user may see);
- *  - `hidden`: the tier is not offered to this user, or the id is no collection;
+ *  - `hidden`: the tier is not offered to this user (their groups do not grant
+ *    iFinder, among other reasons), or the id is no collection;
  *  - `not-found`: no such collection, or not theirs (iFinder answers 404 for both);
  *  - `unavailable`: iFinder could not be asked; `name` is what this user last saw
  *    the collection called ('' if never), so a chat can say which one is missing.
@@ -626,6 +634,9 @@ export async function loadCollectionProject(
   if (!collectionId) return { status: 'hidden' };
   const platform = configCache.getPlatform() || {};
   if (!iFinderTierConfigured(platform)) return { status: 'hidden' };
+  // Before the cache and any iFinder call: a user whose groups no longer grant
+  // iFinder does not open a collection, not even one read for them earlier.
+  if (!mayUseIFinder(user)) return { status: 'hidden' };
   const principal = principalOf(user);
   if (!principal) return { status: 'hidden' };
   const tenant = tenantKey();

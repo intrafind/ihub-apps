@@ -28,6 +28,11 @@ import { loadProjectFor } from '../../projects/projectLoader.js';
 import { PROJECT_ITEM_KIND } from '../../projects/projectItemLinks.js';
 import { isProjectsConfigured, isUserProjectsConfigured } from '../../projects/projectSettings.js';
 import { getSourceProvider, hasSourceProvider, sourceProviderError } from '../providers.js';
+import {
+  IFINDER_NOT_GRANTED_MESSAGE,
+  isIFinderItem,
+  mayUseIFinder
+} from '../../integrations/ifinderGrant.js';
 
 async function load({ ref, user }) {
   const projectId = ref?.scope;
@@ -56,6 +61,24 @@ async function load({ ref, user }) {
   return { project, item };
 }
 
+/**
+ * Refuse an iFinder item to a reader whose groups do not grant iFinder, before
+ * any iFinder call and before anything of the item (its name, its details) is
+ * read: 403 `INTEGRATION_NOT_GRANTED`. The same rule as the knowledge
+ * provider's: such an item is unavailable and unnamed (slice S1a). Records no
+ * security event: it is a read (`mayUseIFinder`).
+ *
+ * @param {Object} item
+ * @param {Object} user
+ * @throws {Error} with `status` 403 and `code` `INTEGRATION_NOT_GRANTED`
+ */
+function assertIFinderGranted(item, user) {
+  if (!isIFinderItem(item) || mayUseIFinder(user)) return;
+  const error = sourceProviderError(403, IFINDER_NOT_GRANTED_MESSAGE);
+  error.code = 'INTEGRATION_NOT_GRANTED';
+  throw error;
+}
+
 function safeName(name, extension) {
   const base = String(name || 'document')
     .replace(/\.[a-z0-9]{1,5}$/i, '')
@@ -70,6 +93,7 @@ function safeName(name, extension) {
  */
 async function content({ ref, user, format = 'original', followed = false }) {
   const { project, item } = await load({ ref, user });
+  assertIFinderGranted(item, user);
   if (format !== 'text') {
     if (item.storage === 'link') return linkContent(project, item, { user, format, followed });
     const error = sourceProviderError(410, 'Only the extracted text of this document is kept');
@@ -153,7 +177,7 @@ async function linkContent(project, item, { user, format, followed = false }) {
  */
 async function ifinderDetails(item, user) {
   if (item.kind !== 'ifinder-document' || !item.ref?.documentId) return {};
-  if (!hasSourceProvider('ifinder')) return {};
+  if (!hasSourceProvider('ifinder') || !mayUseIFinder(user)) return {};
   try {
     const ifinder = await getSourceProvider('ifinder');
     const details = await ifinder.metadata({
@@ -175,6 +199,7 @@ async function ifinderDetails(item, user) {
  */
 async function metadata({ ref, user }) {
   const { project, item } = await load({ ref, user });
+  assertIFinderGranted(item, user);
   const doc = docOf(project, item);
   // An iFinder document's own details (file, author, path, its deep link) come
   // from iFinder with the reader's rights, as for a citation of it in a chat.
