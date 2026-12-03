@@ -82,6 +82,7 @@ jest.mock('../../../client/src/api', () => ({
   generateMagicPrompt: jest.fn(() => Promise.resolve({ prompt: 'enhanced' }))
 }));
 const api = require('../../../client/src/api');
+const { waitForIntegrationDefaults } = require('./helpers/integrationDefaults');
 
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', name: 'Ada' } })
@@ -133,10 +134,14 @@ jest.mock('../../../client/src/features/upload/components', () => ({
 const StartPage = require('../../../client/src/features/apps/pages/StartPage').default;
 const { consumePendingChatStart } = require('../../../client/src/features/chat/startChatHandoff');
 
-/** Render the page and wait for the default app's config + models to land. */
-async function renderStartPage() {
+/**
+ * Render the page and wait for the default app's config + models to land and,
+ * unless the case holds it back, for the user's default for the app.
+ */
+async function renderStartPage({ waitForDefaults = true } = {}) {
   const utils = render(<StartPage />);
   await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument());
+  if (waitForDefaults) await waitForIntegrationDefaults(api.fetchIntegrationPreferences, 'chat');
   return utils;
 }
 
@@ -156,6 +161,7 @@ describe('start page chat input features', () => {
     mockNavigate.mockClear();
     mockPreferences.current = null;
     api.saveIntegrationPreferences.mockClear();
+    api.fetchIntegrationPreferences.mockClear();
     sessionStorage.clear();
     consumePendingChatStart('chat'); // drop any handoff a previous case left
   });
@@ -208,7 +214,7 @@ describe('start page chat input features', () => {
     api.fetchIntegrationPreferences.mockImplementationOnce(
       () => new Promise(resolve => (answer = resolve))
     );
-    await renderStartPage();
+    await renderStartPage({ waitForDefaults: false });
     await waitFor(() => expect(api.fetchIntegrationPreferences).toHaveBeenCalled());
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } });
