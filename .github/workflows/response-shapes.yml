@@ -26,8 +26,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   response-shapes:
     name: Response shapes
+    needs: changes
+    # Only when the server changed.
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

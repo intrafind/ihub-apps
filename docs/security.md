@@ -1033,20 +1033,20 @@ npm outdated
 
 ## Automated Security Checks
 
-Every pull request is checked automatically for the OWASP Top 10 and CWE Top 25 (static analysis), vulnerable or unlicensed dependencies (software composition analysis), leaked secrets, workflow and supply-chain weaknesses, and WCAG 2.2 AA accessibility. Reviewers then work through [REVIEW.md](../REVIEW.md), which covers what scanners cannot see.
+Every pull request is checked automatically for the OWASP Top 10 and CWE Top 25 (static analysis), vulnerable or unlicensed dependencies (software composition analysis), leaked secrets, workflow and supply-chain weaknesses, and WCAG 2.2 AA accessibility. Reviewers then work through [REVIEW.md](../REVIEW.md), which covers what scanners cannot see. A check that needs the running app or the code is skipped on a pull request that does not change what it checks, such as one that changes only docs or concepts ([What a pull request runs](developer-onboarding.md#what-a-pull-request-runs)).
 
 | Check | Workflow | Runs on | Fails the check | Results |
 |---|---|---|---|---|
 | CodeQL (JavaScript/TypeScript, Actions) | GitHub default setup | PRs, `main` | — | Security tab |
-| Semgrep: OWASP Top 10, CWE Top 25, Node.js, React | `code-scanning.yml` | PRs, `main`, weekly | — | Security tab; on fork PRs, annotations for the findings the PR introduces |
+| Semgrep: OWASP Top 10, CWE Top 25, Node.js, React | `code-scanning.yml` | PRs that change code, `main`, weekly | — | Security tab; on fork PRs, annotations for the findings the PR introduces |
 | zizmor: GitHub Actions and Dependabot config | `code-scanning.yml` | PRs, `main`, weekly | — | Security tab; annotations on fork PRs |
 | Dependency review: new dependencies with a high/critical advisory or a license outside the allow-list | `security.yml` | PRs | Yes | Job summary |
 | Secret scan (gitleaks) of the new commits | `security.yml` | PRs, `main` | Yes | Job log (redacted) |
 | Admin route audit (`npm run security:audit`) | `security.yml` | PRs, `main` | Yes | Job log |
-| Cross-user authorization: every user-owned resource attacked by other users, other groups and anonymous through every parameterised non-admin route (`npm run test:e2e:authz`) | `security.yml` | PRs, `main` | Yes | Job log |
-| Prompt-injection blast radius: a scripted model obeys planted instructions; rendering, shared artifacts, SSRF, tool confirmation, project scope and secret isolation must hold (`npm run test:e2e:injection`) | `security.yml` | PRs, `main` | Yes | Playwright report |
+| Cross-user authorization: every user-owned resource attacked by other users, other groups and anonymous through every parameterised non-admin route (`npm run test:e2e:authz`) | `security.yml` | PRs that change the server, `main` | Yes | Job log |
+| Prompt-injection blast radius: a scripted model obeys planted instructions; rendering, shared artifacts, SSRF, tool confirmation, project scope and secret isolation must hold (`npm run test:e2e:injection`) | `security.yml` | PRs that change the client or the server, `main` | Yes | Playwright report |
 | LLM red team (promptfoo): the same poisoned contents, and a corpus of 57 injection pages plus 4 pages on agency and consumption, answered by a real model | `redteam.yml` | Nightly | Any failed test | Job summary, report |
-| Accessibility: axe-core scans and jsx-a11y on changed lines | `accessibility.yml` | PRs | Yes | Inline annotations, Playwright report |
+| Accessibility: axe-core scans and jsx-a11y on changed lines | `accessibility.yml` | PRs (axe-core: those that can change a rendered page) | Yes | Inline annotations, Playwright report |
 | Dependency scan (OSV-Scanner) of every lockfile | `dependency-scan.yml` | Nightly, `main` | — | Security tab |
 | OpenSSF Scorecard | `scorecard.yml` | Weekly, `main` | — | Security tab |
 | Container image scan (Trivy) | `docker-ci.yml` | Image builds | Critical findings | Security tab |
