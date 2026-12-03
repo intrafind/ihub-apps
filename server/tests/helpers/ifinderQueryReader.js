@@ -248,6 +248,42 @@ export function readFilter(filter) {
   return { connective, clauses };
 }
 
+/** The seed of the iFinder property tests: `IFINDER_FILTER_SEED`, or 20261203. */
+export const PROPERTY_SEED = Number(process.env.IFINDER_FILTER_SEED ?? 20261203);
+
+/**
+ * Runs one case of a property test. A failure names the seed, the stream (one
+ * generator of a test), the run and the input, and the command that replays
+ * it, so a red CI run can be reproduced without guessing.
+ *
+ * @param {string} stream - Which generator of the test, e.g. `'values'`.
+ * @param {number} run - The case's number within the stream.
+ * @param {unknown} input - The generated input, printed as JSON.
+ * @param {() => void} check - The assertions of the case.
+ * @param {number} [seed=PROPERTY_SEED] - The seed the stream started from.
+ * @throws {Error} The check's error, its message prefixed with the replay line.
+ *
+ * @example
+ * property('values', run, values, () => expect(compile(values)).toBeTruthy());
+ * // on failure: "Property failed (seed 20261203, stream values, run 17, input [...];
+ * //   replay with IFINDER_FILTER_SEED=20261203 node scripts/run-server-tests.js ifinderFilterCompiler)"
+ */
+export function property(stream, run, input, check, seed = PROPERTY_SEED) {
+  try {
+    check();
+  } catch (error) {
+    const testPath = globalThis.expect?.getState?.().testPath;
+    const file = testPath
+      ? testPath
+          .split(/[\\/]/)
+          .at(-1)
+          .replace(/\.test\.js$/, '')
+      : 'ifinder';
+    error.message = `Property failed (seed ${seed}, stream ${stream}, run ${run}, input ${JSON.stringify(input)}; replay with IFINDER_FILTER_SEED=${seed} node scripts/run-server-tests.js ${file})\n${error.message}`;
+    throw error;
+  }
+}
+
 /**
  * A small seeded random number generator (mulberry32), so a property test
  * runs the same cases every time and a failure can be replayed.

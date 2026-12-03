@@ -18,21 +18,11 @@ import {
   MAX_SNIPPETS,
   MAX_SNIPPET_CHARS
 } from '../services/integrations/ifinder/hitView.js';
-import { seededRandom } from './helpers/ifinderQueryReader.js';
+import { seededRandom, property } from './helpers/ifinderQueryReader.js';
 
 const SEED = Number(process.env.IFINDER_FILTER_SEED ?? 20261203);
 
 const textOf = segments => segments.map(segment => segment.text).join('');
-
-/** Runs one case of a property test; a failure names the seed, the run and the input. */
-function property(stream, run, input, check, seed = SEED) {
-  try {
-    check();
-  } catch (error) {
-    error.message = `Property failed (seed ${seed}, stream ${stream}, run ${run}, input ${JSON.stringify(input)}; replay with IFINDER_FILTER_SEED=${seed})\n${error.message}`;
-    throw error;
-  }
-}
 
 /** The shape every snippet must have, whatever the input was. */
 function expectSnippetShape(segments) {

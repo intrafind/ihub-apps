@@ -36,7 +36,8 @@ import {
   tokenize,
   discardEscapes,
   seededRandom,
-  hostileValue
+  hostileValue,
+  property
 } from './helpers/ifinderQueryReader.js';
 
 jest.setTimeout(30_000);
@@ -103,19 +104,6 @@ function refusalOf(filters, facets = FACETS) {
     return toErrorResponse(error);
   }
   return null;
-}
-
-/**
- * Runs one case of a property test; a failure names the seed, the run and the
- * input, so `IFINDER_FILTER_SEED=<seed>` replays it.
- */
-function property(stream, run, input, check, seed = SEED) {
-  try {
-    check();
-  } catch (error) {
-    error.message = `Property failed (seed ${seed}, stream ${stream}, run ${run}, input ${JSON.stringify(input)}; replay with IFINDER_FILTER_SEED=${seed})\n${error.message}`;
-    throw error;
-  }
 }
 
 describe("Given iFinder's escape decoder, when it decodes a compiled phrase, then the value comes back and no \\uXXXX turns into another character", () => {
