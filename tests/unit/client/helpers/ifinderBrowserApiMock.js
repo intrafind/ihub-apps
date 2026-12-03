@@ -116,12 +116,17 @@ export function loadFixture(name) {
   return copy(require(`../../../fixtures/ifinder-browser/${name}.json`));
 }
 
-/** What each function resolves with: the wire answer through the contract's normaliser. */
+/**
+ * What each function resolves with: the wire answer through the contract's
+ * normaliser, called as `(wireAnswer, args)`. The facet values need the
+ * request's `node`, as the real function passes it (the depth rule).
+ */
 const NORMALIZERS = {
   fetchIFinderProfiles: normalizeProfileListing,
   fetchIFinderProfileConfig: normalizeProfileConfig,
   searchIFinderDocuments: normalizeSearchPage,
-  searchIFinderFacetValues: normalizeFacetValuesPage,
+  searchIFinderFacetValues: (page, [request] = []) =>
+    normalizeFacetValuesPage(page, { node: request?.node }),
   addProjectItems: copy,
   addAdminProjectItems: copy
 };
@@ -253,7 +258,7 @@ export function createIFinderBrowserApiMock() {
       if (queued) return queued(args, signal);
       const answer = WIRE_ANSWERS[name](...args);
       if (answer.problem) throw problemError(answer.problem, { raw });
-      return NORMALIZERS[name](answer.json);
+      return NORMALIZERS[name](answer.json, args);
     });
   }
 
@@ -264,7 +269,7 @@ export function createIFinderBrowserApiMock() {
       );
     },
     resolveNext(name, value) {
-      enqueue(name, () => Promise.resolve(NORMALIZERS[name](copy(value))));
+      enqueue(name, args => Promise.resolve(NORMALIZERS[name](copy(value), args)));
     },
     hangNext(name) {
       enqueue(name, (args, signal) => pendingUntilAborted(signal, RAW_ERRORS.has(name)));
@@ -278,7 +283,7 @@ export function createIFinderBrowserApiMock() {
       enqueue(name, (args, signal) => {
         handle.args = args;
         return Promise.race([
-          settled.then(value => NORMALIZERS[name](copy(value))),
+          settled.then(value => NORMALIZERS[name](copy(value), args)),
           pendingUntilAborted(signal, RAW_ERRORS.has(name))
         ]);
       });

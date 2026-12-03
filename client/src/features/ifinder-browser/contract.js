@@ -94,6 +94,13 @@ export const PROBLEM_TYPE_PREFIX = 'urn:ihub:problem:';
  */
 export const MAX_RESTORE_DOCUMENT_IDS = 200;
 
+/**
+ * Most levels of a folder path (`node`, plan 4.2; backend.md 1.6 "tree depth").
+ * A folder at this depth is never expandable: its children would need a path
+ * one level longer than the server accepts (backend.md E4).
+ */
+export const MAX_TREE_DEPTH = 32;
+
 // ─────────────────────────── request shapes (plan 4.2) ───────────────────────────
 
 /**
@@ -619,25 +626,56 @@ export function normalizeProfileConfig(config) {
 }
 
 /**
+ * The `hasChildren` of a value as the hooks hold it: kept when it is a
+ * boolean, and always `false` for a folder at {@link MAX_TREE_DEPTH}, whatever
+ * the server says (fail closed: expanding it would need a longer path than the
+ * server accepts). `undefined` means "leave the member out".
+ *
+ * @param {unknown} hasChildren - The value's `hasChildren` as the server sent it.
+ * @param {boolean} atDepthLimit
+ * @returns {boolean|undefined}
+ */
+function hasChildrenOf(hasChildren, atDepthLimit) {
+  if (atDepthLimit) return false;
+  return typeof hasChildren === 'boolean' ? hasChildren : undefined;
+}
+
+/**
  * The E4 values as the hooks hold them. Values without a value are dropped,
  * a missing label reads as the value, a count that is no non-negative integer
  * reads as 0, `hasChildren` is kept when it is a boolean. `complete` and
  * `filtered` are `true` only when the server says so.
  *
+ * For a tree facet, pass the request's `node`: its values sit one level
+ * below it, and values at {@link MAX_TREE_DEPTH} (a `node` of 31 or more
+ * levels) get `hasChildren: false`, as backend.md E4 says the server sends
+ * them. Values at depth 31 or less keep what the server sent.
+ *
  * @param {unknown} page - E4's answer.
+ * @param {Object} [request]
+ * @param {unknown} [request.node] - The `node` the E4 request was sent with (`[]` or
+ *   absent for the root or a terms facet).
  * @returns {IFinderFacetValuesPage}
+ *
+ * @example
+ * normalizeFacetValuesPage(answer, { node: request.node });
  */
-export function normalizeFacetValuesPage(page) {
+export function normalizeFacetValuesPage(page, { node } = {}) {
   const data = isPlainObject(page) ? page : {};
+  const valueDepth = (Array.isArray(node) ? node.length : 0) + 1;
+  const atDepthLimit = valueDepth >= MAX_TREE_DEPTH;
   return {
     items: listOf(data.items)
       .filter(entry => isPlainObject(entry) && isNonEmptyString(entry.value))
-      .map(entry => ({
-        value: entry.value,
-        label: stringOrNull(entry.label) ?? entry.value,
-        count: countOf(entry.count),
-        ...(typeof entry.hasChildren === 'boolean' ? { hasChildren: entry.hasChildren } : {})
-      })),
+      .map(entry => {
+        const hasChildren = hasChildrenOf(entry.hasChildren, atDepthLimit);
+        return {
+          value: entry.value,
+          label: stringOrNull(entry.label) ?? entry.value,
+          count: countOf(entry.count),
+          ...(hasChildren === undefined ? {} : { hasChildren })
+        };
+      }),
     nextCursor: null,
     complete: data.complete === true,
     filtered: data.filtered === true
@@ -652,9 +690,11 @@ export function normalizeFacetValuesPage(page) {
  *
  * @param {string[]} requestNode - The `node` of the E4 request (`[]` for the root).
  * @param {string} value - `items[].value` of its answer.
- * @returns {string[]} A new array.
+ * @returns {string[]} A new array of at most {@link MAX_TREE_DEPTH} levels.
  * @throws {TypeError} When `requestNode` is not an array of non-empty strings or
  *   `value` is not a non-empty string.
+ * @throws {RangeError} When the path would be longer than {@link MAX_TREE_DEPTH}
+ *   levels, which the server refuses (a `requestNode` of 32 or more levels).
  *
  * @example
  * childNodeOf(['SharePoint', 'Einkauf'], 'Verträge'); // → ['SharePoint', 'Einkauf', 'Verträge']
@@ -665,6 +705,9 @@ export function childNodeOf(requestNode, value) {
     throw new TypeError('The request node must be an array of folder levels.');
   }
   if (!isNonEmptyString(value)) throw new TypeError('A folder level must be a non-empty string.');
+  if (requestNode.length >= MAX_TREE_DEPTH) {
+    throw new RangeError(`A folder path has at most ${MAX_TREE_DEPTH} levels.`);
+  }
   return [...requestNode, value];
 }
 

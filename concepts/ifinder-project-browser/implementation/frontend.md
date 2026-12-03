@@ -215,6 +215,11 @@ backend's route tests read the same files (backend adds them to `tests/contract/
   lazy (`load()` on "Show more" or tree expand), abort + sequence guard like search, cache key =
   JSON of the args **excluding the facet's own filter** (OR semantics within a facet). Prefix input debounced 200 ms.
   Folder call failure → `treeUnavailable = true`, the Folder group is hidden (README §3.8).
+- **Tree depth** (decided in S6a, 2026-12-03; backend.md E4): a folder path has at most 32 levels
+  (`MAX_TREE_DEPTH`). A folder at depth 32 is a leaf in the tree: the server sends `hasChildren: false` for it, and
+  `normalizeFacetValuesPage(answer, { node })` forces `false` there too (fail closed), so the tree shows no expand
+  control. `childNodeOf(node, value)` throws a `RangeError` rather than build a 33-level path. Folders at depth 31 or
+  less expand as the server says.
 
 ### 1.7 Destination abstraction
 
@@ -677,7 +682,8 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
 
 ### F4 — Folder tree facet (S/M) — README slice 8
 
-- **Scope**: `IFinderTree.jsx` (ARIA tree, lazy children via `useIFinderFacetValues({node})`), facet kind
+- **Scope**: `IFinderTree.jsx` (ARIA tree, lazy children via `useIFinderFacetValues({node})`, at most 32 levels:
+  a folder at depth 32 is a leaf, §1.6 "Tree depth"), facet kind
   `tree` in `IFinderFacetPanel` (first group, expanded), chip "In: A › … › C" (middle-truncated, full path in
   `title` and accessible name), header "37 documents in Hosting", browse sort `browseSort` from profile config;
   phone: tree inside the filter sheet.

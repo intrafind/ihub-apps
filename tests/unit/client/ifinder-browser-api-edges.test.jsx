@@ -53,6 +53,7 @@ import { addProjectItems } from '../../../client/src/api/endpoints/projects.js';
 import { addAdminProjectItems } from '../../../client/src/api/adminApi.js';
 import {
   MAX_RESTORE_DOCUMENT_IDS,
+  MAX_TREE_DEPTH,
   browserErrorOf,
   childNodeOf,
   errorCodeOf,
@@ -66,6 +67,7 @@ import {
 } from '../../../client/src/features/ifinder-browser/contract.js';
 
 import { e3RestoreBodySchema, restoreDocumentIdsSchema } from './helpers/ifinderBrowserSchemas.js';
+import { createIFinderBrowserApiMock } from './helpers/ifinderBrowserApiMock.js';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
 const readFixture = name =>
@@ -1067,6 +1069,76 @@ describe('normalised answers of E1, E2, E3 facets and E4', () => {
   });
 });
 
+describe('tree depth (backend.md E4: no hasChildren at depth 32)', () => {
+  const pathOf = depth => Array.from({ length: depth }, (_, index) => `L${index + 1}`);
+  const answer = () => ({
+    items: [
+      { value: 'A', label: 'A', count: 3, hasChildren: true },
+      { value: 'B', label: 'B', count: 1, hasChildren: false }
+    ],
+    nextCursor: null,
+    complete: true,
+    filtered: true
+  });
+
+  test('Given values at depth 31 (node of 30 levels), when the server says hasChildren: true, then they stay expandable', async () => {
+    captureRequests(() => ({ status: 200, data: answer() }));
+
+    const page = await searchIFinderFacetValues({
+      facetId: 'navigationTree',
+      profileId: 'contracts',
+      node: pathOf(30)
+    });
+
+    expect(page.items.map(item => item.hasChildren)).toEqual([true, false]);
+    expect(normalizeFacetValuesPage(answer(), { node: pathOf(30) }).items[0].hasChildren).toBe(
+      true
+    );
+  });
+
+  test('Given values at depth 32 (node of 31 levels), when the server still says hasChildren: true, then the client forces false (fail closed)', async () => {
+    captureRequests(() => ({ status: 200, data: answer() }));
+
+    const page = await searchIFinderFacetValues({
+      facetId: 'navigationTree',
+      profileId: 'contracts',
+      node: pathOf(31)
+    });
+
+    expect(page.items.map(item => item.hasChildren)).toEqual([false, false]);
+    expect(normalizeFacetValuesPage(answer(), { node: pathOf(31) }).items[0].hasChildren).toBe(
+      false
+    );
+  });
+
+  test('Given values at depth 32 without hasChildren, then they carry hasChildren: false', () => {
+    const page = normalizeFacetValuesPage(
+      { items: [{ value: 'A', label: 'A', count: 1 }], complete: true, filtered: true },
+      { node: pathOf(31) }
+    );
+
+    expect(page.items[0].hasChildren).toBe(false);
+  });
+
+  test('Given no node (the root or a terms facet), then hasChildren is kept as sent', () => {
+    expect(normalizeFacetValuesPage(answer()).items[0].hasChildren).toBe(true);
+    expect(normalizeFacetValuesPage(answer(), { node: [] }).items[0].hasChildren).toBe(true);
+  });
+
+  test('Given the jest mock answers a resolved tree page for a 31-level node, then it applies the same rule as the real function', async () => {
+    const api = createIFinderBrowserApiMock();
+    api.__control.resolveNext('searchIFinderFacetValues', answer());
+
+    const page = await api.searchIFinderFacetValues({
+      facetId: 'navigationTree',
+      profileId: 'contracts',
+      node: pathOf(31)
+    });
+
+    expect(page.items[0].hasChildren).toBe(false);
+  });
+});
+
 describe('childNodeOf (E4 tree values carry no node)', () => {
   test('Given a request node and a value, then the child path is the node plus the value, as a new array', () => {
     const requestNode = ['SharePoint', 'Einkauf'];
@@ -1081,6 +1153,20 @@ describe('childNodeOf (E4 tree values carry no node)', () => {
   test('Given a level holding "/", "|" or the U+001F separator, then it stays one level (never joined)', () => {
     expect(childNodeOf(['a/b'], 'c|d')).toEqual(['a/b', 'c|d']);
     expect(childNodeOf(['a'], 'b/c')).toHaveLength(2);
+  });
+
+  /** A folder path of `depth` levels. */
+  const pathOf = depth => Array.from({ length: depth }, (_, index) => `L${index + 1}`);
+
+  test('Given a folder at depth 31, then its child path has 32 levels, the most the server accepts', () => {
+    expect(MAX_TREE_DEPTH).toBe(32);
+    expect(childNodeOf(pathOf(30), 'L31')).toHaveLength(31);
+    expect(childNodeOf(pathOf(31), 'L32')).toHaveLength(32);
+  });
+
+  test('Given a folder at depth 32, when building a child path, then it throws a RangeError instead of a 33-level node', () => {
+    expect(() => childNodeOf(pathOf(32), 'L33')).toThrow(RangeError);
+    expect(() => childNodeOf(pathOf(40), 'L41')).toThrow(RangeError);
   });
 
   test('Given a request node or value that is not a folder path, then it throws a TypeError', () => {

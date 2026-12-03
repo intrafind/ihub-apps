@@ -247,6 +247,12 @@ or `prefix` with `node` → 400. The facet's own filter is removed from `filters
 - kind `terms`: `getFacetValues` (`iFinderService.js:866-937`, `size ≤ 1000`), `prefix` filtered server-side,
   case- and accent-insensitive (`localeCompare` with `sensitivity: 'base'`); `complete = !hasMore`.
 - kind `tree`: `getfacetentries` (§1.9) with `sPath` = `node` joined by U+001F (empty `node` = root).
+  *Decided in S6a (2026-12-03):* **depth limit.** A value's depth is `node.length + 1`. A path has at most 32 levels
+  (§1.6), so E4 never reports `hasChildren: true` for a value at depth 32 (a request `node` of 31 levels): it sends
+  `hasChildren: false` there, whatever iFinder says, because listing that folder's children would need a value path
+  of 33 levels. A value at depth 31 or less keeps iFinder's `hasChildren`. The client applies the same rule (fail
+  closed: `normalizeFacetValuesPage` forces `hasChildren: false` at depth 32), and `childNodeOf` refuses with a
+  `RangeError` to build a path of 33 levels (`MAX_TREE_DEPTH` in `client/src/features/ifinder-browser/contract.js`).
 
 Response `200`: `{ "items": [{ "value": "Verträge", "label": "Verträge", "count": 37, "hasChildren": true? }],
 "nextCursor": null, "complete": true, "filtered": true }`. *Decided in S6a (2026-12-03):* a value carries no `node`;
