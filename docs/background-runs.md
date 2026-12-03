@@ -140,13 +140,17 @@ user it runs as.
 
 ### The Runs page
 
-**Observability → Runs** (`/admin/runs`) lists every run of the run service, newest first: whom it
-runs as, the chat or scheduled task it belongs to, its kind, its state, when it started, how long it
-took or runs so far, and its last sign of life. It shows only what describes a run, never what was
-written. Filter by kind, state, the ID of a user, or only the runs that need attention; the filters
-are kept in the address, so a filtered list can be bookmarked or sent to a colleague. The
+**Observability → Runs** (`/admin/runs`) lists every run of the run service: whom it runs as, the
+chat or scheduled task it belongs to, its kind, its state, when it started, how long it took or runs
+so far, and its last sign of life. It shows only what describes a run, never what was written. The
+list comes in pages; the rows of a page are sorted newest first, but the pages themselves are not in
+time order, so the newest run can be on a later page. To find a run, filter by kind, state, the ID
+of a user, or only the runs that need attention, and go through every page with **Next page**. The
+filters are kept in the address, so a filtered list can be bookmarked or sent to a colleague. The
 **Runs** link of a task under **Admin → Scheduled Tasks** opens the page filtered to the task's
-owner. The list does not refresh by itself: **Refresh** loads it again.
+owner: it lists the runs of all scheduled tasks of that owner, as the page has no filter for one
+task. Skipped and missed runs of a task (a slot that did not start) are not runs of the run service
+and are not listed. The list does not refresh by itself: **Refresh** loads it again.
 
 **Show details** opens a panel with what the server knows about the run, in plain words:
 
@@ -154,7 +158,7 @@ owner. The list does not refresh by itself: **Refresh** loads it again.
 | ----- | ------------ |
 | **Runs as** | The user whose rights the run uses |
 | **Model** | The model the run uses |
-| **Picked up by** | The server process that runs it ("Server process 0, process ID 4711", with the start of the server), or that it waits to start |
+| **Picked up by** | The server process that runs it ("Server process 0, process ID 4711", with the ID of the server start it belongs to, a random identifier and not a time), or that it waits to start |
 | **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
 | **Times started** | How often a server process picked the run up; more than once means it was continued after a restart or taken over |
 

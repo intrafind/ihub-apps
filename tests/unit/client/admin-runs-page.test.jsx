@@ -23,6 +23,7 @@ import {
   runBadgeState
 } from '../../../client/src/features/admin/components/runs/adminRunFormat';
 import { makeAdminApiCall } from '../../../client/src/api/adminApi';
+import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 
@@ -34,12 +35,17 @@ import de from '../../../shared/i18n/de.json';
  */
 
 // `t` reads the real English strings, so a key the page uses but en.json lacks shows as the key.
+// With a `count` it reads the `_one` or `_other` form, as i18next does for English.
 jest.mock('react-i18next', () => {
   const english = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], english);
   const t = (key, fallback, values) => {
     const options = typeof fallback === 'object' && fallback !== null ? fallback : values;
-    const found = lookup(key);
+    const plural =
+      typeof options?.count === 'number'
+        ? lookup(`${key}_${options.count === 1 ? 'one' : 'other'}`)
+        : undefined;
+    const found = plural ?? lookup(key);
     const text = typeof found === 'string' ? found : key;
     return text.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options?.[name] ?? ''));
   };
@@ -173,19 +179,21 @@ function LocationProbe() {
 
 async function renderPage(entry = '/admin/runs') {
   const view = render(
-    <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route
-          path="/admin/runs"
-          element={
-            <>
-              <AdminRunsPage />
-              <LocationProbe />
-            </>
-          }
-        />
-      </Routes>
-    </MemoryRouter>
+    <AnnouncerProvider>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route
+            path="/admin/runs"
+            element={
+              <>
+                <AdminRunsPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </AnnouncerProvider>
   );
   await screen.findByRole('heading', { level: 1, name: 'Runs' });
   // The list has loaded: its pause is known and its rows are drawn.
@@ -206,9 +214,31 @@ function rowOf(text) {
     .find(row => within(row).queryAllByText(text, { exact: false }).length > 0);
 }
 
+/** Lets the pending promise callbacks of the page run. */
+async function settle(rounds = 10) {
+  await act(async () => {
+    for (let i = 0; i < rounds; i += 1) await Promise.resolve();
+  });
+}
+
+/** The state badges of the table rows, top to bottom. */
+const rowStates = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map(row => within(row).getByTestId('run-state-badge').textContent.trim());
+
+/** Compares two strings by their UTF-16 code units, the order of a plain `sort()`. */
+function byCodeUnit(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 beforeEach(() => {
   server = {
-    items: [runningChat, queuedTask, doneTask],
+    // Not in time order: the page sorts the rows by when they started.
+    items: [doneTask, runningChat, queuedTask],
     pause: NOT_PAUSED,
     listCalls: [],
     cancelled: [],
@@ -245,12 +275,38 @@ describe('Admin → Runs: the list', () => {
     expect(within(chat).getByText('5 min')).toBeInTheDocument();
 
     expect(screen.getAllByText('Scheduled task').length).toBeGreaterThanOrEqual(2);
-    // Newest first: the page sorts what the server sends in the order of run ids.
-    const users = screen
-      .getAllByRole('row')
-      .slice(1)
-      .map(row => within(row).getAllByRole('cell')[0].textContent);
-    expect(users).toEqual(['user_e2e_user', 'user_other', 'user_other']);
+    // Newest first: the server sends the rows in the order of their run ids, not by time, and
+    // the page sorts them by when they started (createdAt).
+    expect(server.items.map(item => item.runId)).toEqual(['st-1.r0', 'chat-1111', 'st-1.r1']);
+    expect(rowStates()).toEqual(['Running', 'Queued', 'Done']);
+  });
+
+  test('only the answer of the latest list call is shown, whatever comes back first', async () => {
+    const u = user();
+    await renderPage();
+    const pending = [];
+    makeAdminApiCall.mockImplementation(
+      url =>
+        new Promise(resolve => {
+          pending.push({ url, resolve });
+        })
+    );
+    const answer = items => ({ data: { items, nextCursor: null, unattendedPause: NOT_PAUSED } });
+
+    await u.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'scheduled');
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await u.selectOptions(screen.getByRole('combobox', { name: 'State' }), 'running');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1].url).toContain('state=running');
+
+    // The newer call answers first, the older one last.
+    pending[1].resolve(answer([runningChat]));
+    await settle();
+    pending[0].resolve(answer([doneTask, queuedTask]));
+    await settle();
+
+    expect(rowStates()).toEqual(['Running']);
+    expect(rowOf('user_other')).toBeUndefined();
   });
 
   test('a run can be stopped only while it waits, runs or waits for an answer', async () => {
@@ -296,6 +352,10 @@ describe('Admin → Runs: the details drawer', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Run details' });
     expect(within(drawer).getByTestId('run-detail-picked-up-by')).toHaveTextContent(
       'Server process 0, process ID 17388'
+    );
+    // The first part of the process is a random ID of the server start, named as an ID.
+    expect(within(drawer).getByTestId('run-detail-picked-up-by')).toHaveTextContent(
+      'Server start ID 637e0e4512ef'
     );
     expect(within(drawer).getByTestId('run-detail-reserved-until')).toHaveTextContent(
       'If its server process shows no sign of life until then, another one takes the run over.'
@@ -350,12 +410,17 @@ describe('Admin → Runs: stop', () => {
     // (tests/e2e-agents/admin-runs.spec.js); here the confirm button is activated by key.
     confirm.focus();
     await u.keyboard('{Enter}');
-    await act(async () => {
-      for (let i = 0; i < 10; i += 1) await Promise.resolve();
-    });
+    await settle();
     expect(server.cancelled).toEqual(['chat-1111']);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('The run was stopped.')).toBeInTheDocument();
+    expect(await screen.findByTestId('runs-notice')).toHaveTextContent('The run was stopped.');
+    // Said once through the page's one live region, not through a region of its own.
+    expect(screen.getByTestId('announcer')).toHaveTextContent('The run was stopped.');
+    expect(
+      screen
+        .getAllByRole('status')
+        .filter(region => region.textContent.includes('The run was stopped.'))
+    ).toEqual([screen.getByTestId('announcer')]);
     // The list was read again: the run is stopped and has no Stop any more.
     expect(within(rowOf('user_e2e_user')).getByTestId('run-state-badge')).toHaveTextContent(
       'Stopped'
@@ -371,6 +436,10 @@ describe('Admin → Runs: stop', () => {
     const u = user();
     await renderPage();
     makeAdminApiCall.mockImplementationOnce(async () => {
+      // The run finished while the admin read the confirmation.
+      server.items = server.items.map(item =>
+        item.runId === 'chat-1111' ? { ...item, state: 'done', endReason: 'DONE' } : item
+      );
       const error = new Error('Request failed with status code 409');
       error.response = {
         status: 409,
@@ -380,8 +449,61 @@ describe('Admin → Runs: stop', () => {
     });
     await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' }));
     const dialog = await screen.findByRole('alertdialog');
+    const callsBefore = server.listCalls.length;
     await u.click(within(dialog).getByRole('button', { name: 'Stop run' }));
-    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    // The server's answer, by its code (apiErrors.RUN_NOT_ACTIVE), not a generic failure text.
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'This run is not in progress.'
+    );
+    await settle();
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
+    expect(within(dialog).getByRole('button', { name: 'Stop run' })).toBeEnabled();
+    expect(screen.queryByTestId('runs-notice')).not.toBeInTheDocument();
+    expect(screen.queryByText('The run was stopped.')).not.toBeInTheDocument();
+    // The list was read again, so the row shows the run as it is now.
+    expect(server.listCalls.length).toBe(callsBefore + 1);
+    expect(within(rowOf('user_e2e_user')).getByTestId('run-state-badge')).toHaveTextContent('Done');
+
+    await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(
+      within(rowOf('user_e2e_user')).queryByRole('button', { name: 'Stop run…' })
+    ).not.toBeInTheDocument();
+  });
+
+  test('a stop from the details keeps focus in the drawer, which stays open', async () => {
+    const u = user();
+    await renderPage();
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    within(drawer).getByRole('button', { name: 'Stop run…' }).focus();
+    await u.keyboard('{Enter}');
+    const dialog = await screen.findByRole('alertdialog');
+    within(dialog).getByRole('button', { name: 'Stop run' }).focus();
+    await u.keyboard('{Enter}');
+    await settle();
+    expect(server.cancelled).toEqual(['chat-1111']);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Run details' })).toBe(drawer);
+    expect(within(drawer).queryByRole('button', { name: 'Stop run…' })).not.toBeInTheDocument();
+    expect(within(drawer).getByRole('heading', { name: 'Overview' })).toHaveFocus();
+  });
+
+  test('a stop that also stopped one run it started says “1 run”', async () => {
+    const u = user();
+    await renderPage();
+    const serve = makeAdminApiCall.getMockImplementation();
+    makeAdminApiCall.mockImplementation(async (url, options = {}) => {
+      const result = await serve(url, options);
+      return url.endsWith('/_cancel')
+        ? { data: { ...result.data, children: ['child-1'] } }
+        : result;
+    });
+    await u.click(within(rowOf('user_e2e_user')).getByRole('button', { name: 'Stop run…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await u.click(within(dialog).getByRole('button', { name: 'Stop run' }));
+    expect(await screen.findByTestId('runs-notice')).toHaveTextContent(
+      'The run and 1 run it started were stopped.'
+    );
   });
 });
 
@@ -398,10 +520,12 @@ describe('Admin → Runs: pause of unattended runs', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Pause unattended runs?' });
     expect(dialog).toHaveTextContent('may finish for 5 minutes');
     await u.click(within(dialog).getByRole('button', { name: 'Pause unattended runs' }));
-    await act(async () => {
-      for (let i = 0; i < 10; i += 1) await Promise.resolve();
-    });
+    await settle();
     expect(server.pauseBodies).toEqual([{ drainMinutes: 5 }]);
+    // Focus moves to the card, as the Pause button is gone; the pause is said once.
+    expect(within(card).getByRole('heading', { name: 'Unattended runs' })).toHaveFocus();
+    expect(screen.getByTestId('announcer')).toHaveTextContent('Unattended runs are paused.');
+    expect(within(card).queryByRole('status')).not.toBeInTheDocument();
     expect(card).toHaveAttribute('data-paused', 'true');
     expect(card).toHaveTextContent('may finish for 5 more minutes');
     // A queued unattended run waits for the resume, and says so.
@@ -424,7 +548,7 @@ describe('Admin → Runs: pause of unattended runs', () => {
     await renderPage();
     const card = screen.getByTestId('unattended-pause-card');
     expect(card).toHaveAttribute('data-paused', 'true');
-    expect(within(card).getByRole('status')).toHaveTextContent(
+    expect(within(card).getByTestId('unattended-pause-status')).toHaveTextContent(
       'No unattended run starts until you resume them.'
     );
     expect(within(card).queryByRole('spinbutton')).not.toBeInTheDocument();
@@ -434,11 +558,26 @@ describe('Admin → Runs: pause of unattended runs', () => {
     await u.keyboard('{Enter}');
     const dialog = await screen.findByRole('alertdialog', { name: 'Resume unattended runs?' });
     await u.click(within(dialog).getByRole('button', { name: 'Resume unattended runs' }));
-    await act(async () => {
-      for (let i = 0; i < 10; i += 1) await Promise.resolve();
-    });
+    await settle();
     expect(server.resumed).toBe(1);
     expect(card).toHaveAttribute('data-paused', 'false');
+  });
+
+  test('one minute of drain time is “1 minute”, in the question and on the card', async () => {
+    const u = user();
+    await renderPage();
+    const card = screen.getByTestId('unattended-pause-card');
+    const drain = within(card).getByRole('spinbutton', { name: 'Drain time (minutes)' });
+    await u.clear(drain);
+    await u.type(drain, '1');
+    await u.click(within(card).getByRole('button', { name: 'Pause unattended runs…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Pause unattended runs?' });
+    expect(dialog).toHaveTextContent('may finish for 1 minute. After that');
+    await u.click(within(dialog).getByRole('button', { name: 'Pause unattended runs' }));
+    await settle();
+    expect(within(card).getByTestId('unattended-pause-status')).toHaveTextContent(
+      'may finish for 1 more minute.'
+    );
   });
 
   test('a drain time outside 0 to 1440 whole minutes cannot be sent', async () => {
@@ -454,7 +593,7 @@ describe('Admin → Runs: pause of unattended runs', () => {
 });
 
 describe('Admin → Scheduled Tasks links to the runs', () => {
-  test('the Runs link of a task opens Admin → Runs filtered to its owner', async () => {
+  test('the Runs link of a task opens Admin → Runs filtered to its owner, and says so', async () => {
     expect(runsLinkOf({ ownerId: 'user_1' })).toBe('/admin/runs?kind=scheduled&user=user_1');
     expect(runsLinkOf({})).toBe('/admin/runs?kind=scheduled');
 
@@ -487,7 +626,10 @@ describe('Admin → Scheduled Tasks links to the runs', () => {
         <AdminScheduledTasksPage />
       </MemoryRouter>
     );
-    const link = await screen.findByRole('link', { name: 'Runs of "Morning digest"' });
+    // The page has no filter for one task: the name says it lists all of the owner's runs.
+    const link = await screen.findByRole('link', {
+      name: 'Runs of all scheduled tasks of Owner 1'
+    });
     expect(link).toHaveAttribute('href', '/admin/runs?kind=scheduled&user=user_1');
   });
 });
@@ -517,7 +659,7 @@ describe('Admin → Runs: words and helpers', () => {
       Object.entries(node).flatMap(([key, value]) =>
         value && typeof value === 'object' ? keys(value, `${prefix}${key}.`) : [`${prefix}${key}`]
       );
-    expect(keys(de.admin.runs).sort()).toEqual(keys(en.admin.runs).sort());
+    expect(keys(de.admin.runs).sort(byCodeUnit)).toEqual(keys(en.admin.runs).sort(byCodeUnit));
   });
 
   test('runListQuery sends only filters the API accepts', () => {
@@ -525,7 +667,11 @@ describe('Admin → Runs: words and helpers', () => {
     expect(query({ kind: 'chat', state: 'running', user: 'u1', needsAttention: 'true' })).toBe(
       'kind=chat&state=running&user=u1&needsAttention=true'
     );
-    expect(query({ state: 'bogus', user: 'two words', needsAttention: 'yes' })).toBe('');
+    // A kind the API does not know is not sent: a hand-edited address would fail the list call,
+    // and with it the pause card.
+    expect(
+      query({ kind: 'Chat answer', state: 'bogus', user: 'two words', needsAttention: 'yes' })
+    ).toBe('');
   });
 
   test('the badge state comes from the server fields', () => {

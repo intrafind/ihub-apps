@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { useCursorPager } from '../../../shared/hooks/useCursorPager';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import RunStateBadge from '../../../shared/components/RunStateBadge';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
@@ -33,6 +34,9 @@ const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = Math.max(...PAGE_SIZE_OPTIONS);
 
+/** Error codes of a stop that mean the list on screen is out of date. */
+const STALE_RUN_CODES = new Set(['RUN_NOT_ACTIVE', 'NOT_FOUND']);
+
 /** The filters the page keeps in the query string, as the API names them. */
 const FILTER_PARAMS = ['kind', 'state', 'user', 'needsAttention'];
 
@@ -46,7 +50,7 @@ const FILTER_PARAMS = ['kind', 'state', 'user', 'needsAttention'];
 export function runListQuery(get) {
   const params = new URLSearchParams();
   const kind = get('kind');
-  if (kind) params.set('kind', kind);
+  if (RUN_LIST_KINDS.includes(kind)) params.set('kind', kind);
   const state = get('state');
   if (RUN_LIST_STATES.includes(state)) params.set('state', state);
   const user = get('user').trim();
@@ -70,6 +74,11 @@ function AdminRunsPage() {
   const { platformConfig } = usePlatformConfig();
   const showLegacyLink = platformConfig?.admin?.pages?.workflows !== false;
   const headingRef = useRef(null);
+  // The element inside the details drawer that gets focus after a stop started there.
+  const drawerFocusRef = useRef(null);
+  // The number of the latest list call: an older answer that arrives later is dropped.
+  const loadSeqRef = useRef(0);
+  const announce = useAnnounce();
 
   const [items, setItems] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
@@ -95,7 +104,12 @@ function AdminRunsPage() {
     `${filterQuery}|${pageSize}`
   );
 
+  // Only the answer of the latest call is shown: with a filter typed letter by letter, a page
+  // turned or a stop, an earlier call can come back last and would show another query's rows.
   const load = useCallback(async () => {
+    loadSeqRef.current += 1;
+    const seq = loadSeqRef.current;
+    const isLatest = () => loadSeqRef.current === seq;
     setLoading(true);
     setError(null);
     try {
@@ -103,25 +117,51 @@ function AdminRunsPage() {
       params.set('limit', String(pageSize));
       if (cursor) params.set('cursor', cursor);
       const response = await makeAdminApiCall(`/admin/runs?${params.toString()}`);
+      if (!isLatest()) return;
       setItems(response.data.items || []);
       setNextCursor(response.data.nextCursor || null);
       setPause(response.data.unattendedPause ?? null);
       setNow(Date.now());
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      if (isLatest()) setError(getAdminApiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   }, [filterQuery, pageSize, cursor]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
+
+  // A list call still running when the page goes away is not shown.
+  useEffect(
+    () => () => {
+      loadSeqRef.current += 1;
+    },
+    []
+  );
+
+  const showNotice = useCallback(
+    text => {
+      setNotice(text);
+      // Said once through the page's one live region; the line under the card shows it.
+      announce(text);
+    },
+    [announce]
+  );
 
   const selected = selectedId ? items.find(item => item.runId === selectedId) || null : null;
 
+  /**
+   * Asks to stop `run`, and stops it on confirm.
+   *
+   * @param {Object} run - A row of the list
+   * @param {{ current: (HTMLElement|null) }} [focusTarget] - Gets focus after the stop: the page
+   *   heading for a stop from the table, an element of the drawer for a stop from the drawer,
+   *   which stays open
+   */
   const stopRun = useCallback(
-    run => {
+    (run, focusTarget = headingRef) => {
       setNotice(null);
       requestConfirm({
         title: t('admin.runs.stop.confirmTitle', 'Stop this run of {{user}}?', {
@@ -144,42 +184,63 @@ function AdminRunsPage() {
         confirmLabel: t('admin.runs.stop.confirm', 'Stop run'),
         danger: true,
         // The Stop button goes away with the run's new state.
-        focusAfterSuccess: headingRef,
+        focusAfterSuccess: focusTarget,
         action: async () => {
-          const response = await makeAdminApiCall(
-            `/admin/runs/${encodeURIComponent(run.runId)}/_cancel`,
-            { method: 'POST' }
-          );
+          let response;
+          try {
+            response = await makeAdminApiCall(
+              `/admin/runs/${encodeURIComponent(run.runId)}/_cancel`,
+              { method: 'POST' }
+            );
+          } catch (err) {
+            // The run ended or is gone meanwhile: the list shows it as it is now, and the
+            // dialog still shows the server's answer.
+            if (STALE_RUN_CODES.has(err?.response?.data?.code)) await load();
+            throw err;
+          }
           const children = response.data?.children?.length || 0;
-          setNotice(
+          showNotice(
             children > 0
-              ? t(
-                  'admin.runs.stop.doneWithChildren',
-                  'The run and {{count}} runs it started were stopped.',
-                  {
-                    count: children
-                  }
-                )
+              ? t('admin.runs.stop.doneWithChildren', {
+                  count: children,
+                  defaultValue_one: 'The run and {{count}} run it started were stopped.',
+                  defaultValue_other: 'The run and {{count}} runs it started were stopped.'
+                })
               : t('admin.runs.stop.done', 'The run was stopped.')
           );
           await load();
         }
       });
     },
-    [requestConfirm, t, language, load]
+    [requestConfirm, t, language, load, showNotice]
+  );
+
+  // From the drawer, focus stays inside it (it stays open, without its Stop button); if the
+  // run left the list meanwhile and the drawer closed, it goes to the page heading.
+  const drawerFocusTarget = useMemo(
+    () => ({
+      get current() {
+        return drawerFocusRef.current || headingRef.current;
+      }
+    }),
+    []
+  );
+  const stopRunFromDrawer = useCallback(
+    run => stopRun(run, drawerFocusTarget),
+    [stopRun, drawerFocusTarget]
   );
 
   const onPauseChanged = useCallback(
     next => {
       setPause(next);
-      setNotice(
+      showNotice(
         next?.paused
           ? t('admin.runs.pause.done', 'Unattended runs are paused.')
           : t('admin.runs.resume.done', 'Unattended runs are resumed.')
       );
-      load();
+      return load();
     },
-    [load, t]
+    [load, t, showNotice]
   );
 
   const kindOptions = [
@@ -290,7 +351,7 @@ function AdminRunsPage() {
       icon: 'stop-circle',
       destructive: true,
       hidden: run => !isStoppable(run),
-      onClick: stopRun
+      onClick: run => stopRun(run)
     }
   ];
 
@@ -336,7 +397,7 @@ function AdminRunsPage() {
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
-            onClick={load}
+            onClick={() => void load()}
             disabled={loading}
           >
             {t('admin.runs.refresh', 'Refresh')}
@@ -345,13 +406,14 @@ function AdminRunsPage() {
 
         <UnattendedPauseCard pause={pause} onChanged={onPauseChanged} />
 
-        <div role="status">
-          {notice && (
-            <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">
-              {notice}
-            </p>
-          )}
-        </div>
+        {notice && (
+          <p
+            data-testid="runs-notice"
+            className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200"
+          >
+            {notice}
+          </p>
+        )}
 
         <div
           role="group"
@@ -447,7 +509,8 @@ function AdminRunsPage() {
           pause={pause}
           now={now}
           onClose={() => setSelectedId(null)}
-          onStop={stopRun}
+          onStop={stopRunFromDrawer}
+          focusAfterStopRef={drawerFocusRef}
         />
         <ConfirmDialog {...dialogProps} zIndexClassName="z-[60]" />
       </div>

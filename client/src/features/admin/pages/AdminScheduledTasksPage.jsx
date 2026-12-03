@@ -45,7 +45,8 @@ const STATUS_FILTERS = ['', 'active', 'paused', 'completed', 'disabled'];
 
 /**
  * Admin → Runs filtered to the scheduled runs of the task's owner: the runs of a task are on the
- * Runs page, not on this one.
+ * Runs page, not on this one. The page has no filter for one task, so the link lists the runs of
+ * every scheduled task of that owner, and is named for that.
  *
  * @param {{ownerId?: string}} task
  * @returns {string}
@@ -514,9 +515,13 @@ export default function AdminScheduledTasksPage() {
                         <Link
                           to={runsLinkOf(task)}
                           className={`${button} inline-block`}
-                          aria-label={t('admin.scheduledTasks.runsOf', 'Runs of "{{name}}"', {
-                            name: task.name
-                          })}
+                          // The page has no filter for one task: the link says it lists the
+                          // runs of all of the owner's scheduled tasks.
+                          aria-label={t(
+                            'admin.scheduledTasks.runsOfOwner',
+                            'Runs of all scheduled tasks of {{owner}}',
+                            { owner: task.owner?.name || task.owner?.username || task.ownerId }
+                          )}
                         >
                           {t('admin.scheduledTasks.runs', 'Runs')}
                         </Link>

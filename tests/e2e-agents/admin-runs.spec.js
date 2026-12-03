@@ -47,6 +47,35 @@ async function openRunsPage(page, { theme = 'light', search = '' } = {}) {
 /** The table row of the run of `chatId` (its chat id is shown in the row). */
 const chatRow = (page, chatId) => page.getByRole('row').filter({ hasText: chatId });
 
+/**
+ * Starts an answer of e2e-user that hangs at the model stub until released, and waits until it
+ * reached the stub.
+ *
+ * @returns {Promise<{chatId: string, turn: Promise<unknown>}>}
+ */
+async function startHungAnswer() {
+  const user = await signedIn(USER);
+  const key = `admin-runs-${crypto.randomUUID().slice(0, 8)}`;
+  const chatId = `e2e-${crypto.randomUUID()}`;
+  const turn = chatTurn(user, 'chat', `e2e-hang:${key}`, { chatId, modelId: MODELS.default });
+  await expect
+    .poll(async () => (await stub.stats()).hanging, {
+      message: `the hang ${key} reaches the model stub`,
+      timeout: 20_000
+    })
+    .toContain(key);
+  return { chatId, turn };
+}
+
+/** Waits at most 20 s for `turn` to end; null when it did not. */
+function endedWithin(turn) {
+  let timer;
+  const timeout = new Promise(resolve => {
+    timer = setTimeout(() => resolve(null), 20_000);
+  });
+  return Promise.race([turn, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** Resume unattended runs through the API, whatever a failed test left behind. */
 async function resumeUnattended() {
   const admin = await signedIn(ADMIN);
@@ -80,16 +109,7 @@ test.describe('Admin → Runs', () => {
     'a hung answer of e2e-user is listed, and the admin stops it by keyboard after a confirmation',
     { tag: '@gate' },
     async ({ page }) => {
-      const user = await signedIn(USER);
-      const key = `admin-runs-${crypto.randomUUID().slice(0, 8)}`;
-      const chatId = `e2e-${crypto.randomUUID()}`;
-      const turn = chatTurn(user, 'chat', `e2e-hang:${key}`, { chatId, modelId: MODELS.default });
-      await expect
-        .poll(async () => (await stub.stats()).hanging, {
-          message: `the hang ${key} reaches the model stub`,
-          timeout: 20_000
-        })
-        .toContain(key);
+      const { chatId, turn } = await startHungAnswer();
 
       await openRunsPage(page, { search: `?user=${USER.id}` });
       const row = chatRow(page, chatId);
@@ -126,14 +146,9 @@ test.describe('Admin → Runs', () => {
       await expect(dialog.getByRole('button', { name: 'Stop run' })).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(dialog).toBeHidden();
-      await expect(
-        page.getByRole('status').filter({ hasText: 'The run was stopped.' })
-      ).toBeVisible();
+      await expect(page.getByTestId('runs-notice')).toHaveText('The run was stopped.');
 
-      const ended = await Promise.race([
-        turn,
-        new Promise(resolve => setTimeout(() => resolve(null), 20_000))
-      ]);
+      const ended = await endedWithin(turn);
       expect(ended, 'the hung answer ended after the stop').toBeTruthy();
 
       // The row no longer runs and offers no stop.
@@ -207,7 +222,7 @@ test.describe('Admin → Runs', () => {
         await page.reload();
         await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible();
         await expect(card).toHaveAttribute('data-paused', 'true');
-        await expect(card.getByRole('status')).toContainText('Paused since');
+        await expect(card.getByTestId('unattended-pause-status')).toContainText('Paused since');
         const taskRow = page.getByRole('row').filter({ hasText: task.id });
         await expect(taskRow).toHaveCount(1);
         await expect(taskRow.getByTestId('run-state-badge')).toContainText('Paused');
@@ -241,12 +256,59 @@ test.describe('Admin → Runs', () => {
     }
   );
 
-  test('the page passes axe in dark mode', { tag: '@gate' }, async ({ page }) => {
-    await openRunsPage(page, { theme: 'dark' });
-    await expect(page.getByTestId('unattended-pause-card')).not.toHaveAttribute(
-      'data-paused',
-      'unknown'
-    );
-    expect(await blockingViolations(page)).toEqual([]);
-  });
+  test(
+    'the page passes axe in dark mode with a row, the details, the stop question and the pause',
+    { tag: '@gate' },
+    async ({ page }) => {
+      const { chatId, turn } = await startHungAnswer();
+      await openRunsPage(page, { theme: 'dark', search: `?user=${USER.id}` });
+      const card = page.getByTestId('unattended-pause-card');
+      await expect(card).toHaveAttribute('data-paused', 'false');
+      const row = chatRow(page, chatId);
+      await expect(row).toHaveCount(1);
+      await expect(row.getByTestId('run-state-badge')).toContainText('Running');
+      expect(await blockingViolations(page), 'a running row in dark').toEqual([]);
+
+      // The details drawer.
+      await row.getByRole('button', { name: 'Show details' }).click();
+      const drawer = page.getByRole('dialog', { name: 'Run details' });
+      await expect(drawer.getByTestId('run-detail-picked-up-by')).toContainText('Server process');
+      expect(await blockingViolations(page), 'the details in dark').toEqual([]);
+
+      // The stop question, opened from the drawer, and the drawer after the stop.
+      await drawer.getByRole('button', { name: 'Stop run…' }).click();
+      const dialog = page.getByRole('alertdialog', { name: `Stop this run of ${USER.id}?` });
+      await expect(dialog).toBeVisible();
+      expect(await blockingViolations(page), 'the stop question in dark').toEqual([]);
+      await dialog.getByRole('button', { name: 'Stop run' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(drawer.getByRole('heading', { name: 'Overview' })).toBeFocused();
+      expect(await endedWithin(turn), 'the hung answer ended after the stop').toBeTruthy();
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+      await expect
+        .poll(
+          async () => {
+            await page.getByRole('button', { name: 'Refresh' }).click();
+            return row.getByTestId('run-state-badge').textContent();
+          },
+          { timeout: 20_000 }
+        )
+        .toContain('Stopped');
+      await expect(page.getByTestId('runs-notice')).toBeVisible();
+      expect(await blockingViolations(page), 'a stopped row and the notice in dark').toEqual([]);
+
+      // The paused card (a warning callout) and the pause question.
+      await card.getByRole('spinbutton', { name: 'Drain time (minutes)' }).fill('0');
+      await card.getByRole('button', { name: 'Pause unattended runs…' }).click();
+      const pauseDialog = page.getByRole('alertdialog', { name: 'Pause unattended runs?' });
+      await expect(pauseDialog).toBeVisible();
+      expect(await blockingViolations(page), 'the pause question in dark').toEqual([]);
+      await pauseDialog.getByRole('button', { name: 'Pause unattended runs' }).click();
+      await expect(pauseDialog).toBeHidden();
+      await expect(card).toHaveAttribute('data-paused', 'true');
+      await expect(card.getByTestId('unattended-pause-status')).toContainText('Paused since');
+      expect(await blockingViolations(page), 'the paused card in dark').toEqual([]);
+    }
+  );
 });

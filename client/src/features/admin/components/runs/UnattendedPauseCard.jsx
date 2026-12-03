@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall } from '../../../../api/adminApi';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog';
@@ -63,7 +63,8 @@ export function drainMinutesLeft(pause, now) {
  * @param {{paused: boolean, since: string|null, drainMinutes: number|null,
  *   drainEndsAt: string|null, draining: boolean, resumedAt: string|null}|null} props.pause
  *   `null` while unknown (not loaded, or the server could not read it)
- * @param {(pause: Object) => void} props.onChanged - Called with the pause the server answered
+ * @param {(pause: Object) => (void|Promise<void>)} props.onChanged - Called with the pause the
+ *   server answered; the dialog closes once it settled
  * @returns {JSX.Element}
  */
 function UnattendedPauseCard({ pause, onChanged }) {
@@ -72,6 +73,8 @@ function UnattendedPauseCard({ pause, onChanged }) {
   const headingId = useId();
   const drainId = useId();
   const drainHelpId = useId();
+  // Takes focus after a pause or resume: the button that asked goes away with the new state.
+  const headingRef = useRef(null);
   const [drainText, setDrainText] = useState(String(DEFAULT_DRAIN_MINUTES));
   const [now, setNow] = useState(() => Date.now());
   const { requestConfirm, dialogProps } = useConfirmAction();
@@ -98,11 +101,13 @@ function UnattendedPauseCard({ pause, onChanged }) {
       ),
       consequences: [
         drainMinutes > 0
-          ? t(
-              'admin.runs.pause.confirmDrain',
-              'Runs that are running now may finish for {{minutes}} minutes. After that, each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.',
-              { minutes: drainMinutes }
-            )
+          ? t('admin.runs.pause.confirmDrain', {
+              count: drainMinutes,
+              defaultValue_one:
+                'Runs that are running now may finish for {{count}} minute. After that, each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.',
+              defaultValue_other:
+                'Runs that are running now may finish for {{count}} minutes. After that, each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.'
+            })
           : t(
               'admin.runs.pause.confirmNoDrain',
               'Runs that are running now are put back at once: each one that can be continued goes back to the queue and continues after the resume; any other ends as interrupted.'
@@ -110,13 +115,14 @@ function UnattendedPauseCard({ pause, onChanged }) {
         t('admin.runs.pause.confirmAudit', 'The pause is recorded in the audit log with your name.')
       ],
       confirmLabel: t('admin.runs.pause.confirm', 'Pause unattended runs'),
+      focusAfterSuccess: headingRef,
       action: async () => {
         const response = await makeAdminApiCall('/admin/runs/_pause-unattended', {
           method: 'POST',
           body: { drainMinutes }
         });
         setNow(Date.now());
-        onChanged(response.data);
+        await onChanged(response.data);
       }
     });
   };
@@ -135,10 +141,11 @@ function UnattendedPauseCard({ pause, onChanged }) {
         )
       ],
       confirmLabel: t('admin.runs.resume.confirm', 'Resume unattended runs'),
+      focusAfterSuccess: headingRef,
       action: async () => {
         const response = await makeAdminApiCall('/admin/runs/_resume', { method: 'POST' });
         setNow(Date.now());
-        onChanged(response.data);
+        await onChanged(response.data);
       }
     });
   };
@@ -152,11 +159,14 @@ function UnattendedPauseCard({ pause, onChanged }) {
       'Running normally: scheduled tasks start their runs when they are due.'
     );
   } else if (draining) {
-    statusText = t(
-      'admin.runs.pause.draining',
-      'Paused since {{since}}. Runs that were running may finish for {{minutes}} more minutes.',
-      { since: formatDateTime(pause.since, language), minutes: minutesLeft }
-    );
+    statusText = t('admin.runs.pause.draining', {
+      since: formatDateTime(pause.since, language),
+      count: minutesLeft,
+      defaultValue_one:
+        'Paused since {{since}}. Runs that were running may finish for {{count}} more minute.',
+      defaultValue_other:
+        'Paused since {{since}}. Runs that were running may finish for {{count}} more minutes.'
+    });
   } else {
     statusText = t(
       'admin.runs.pause.paused',
@@ -172,11 +182,18 @@ function UnattendedPauseCard({ pause, onChanged }) {
       data-testid="unattended-pause-card"
       data-paused={pause ? String(pause.paused) : 'unknown'}
     >
-      <h2 id={headingId} className="text-base font-semibold text-gray-900 dark:text-gray-100">
+      <h2
+        id={headingId}
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-base font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden"
+      >
         {t('admin.runs.pause.title', 'Unattended runs')}
       </h2>
+      {/* Not a live region: the time left changes every minute while a drain runs, and the page
+          says a pause or resume once through its one live region. */}
       <p
-        role="status"
+        data-testid="unattended-pause-status"
         className={`mt-2 ${pause?.paused ? CALLOUT_CLASS.warning : 'text-sm text-gray-700 dark:text-gray-300'}`}
       >
         {statusText}

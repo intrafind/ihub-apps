@@ -18,10 +18,16 @@ import {
   runKindLabel
 } from './adminRunFormat';
 
-function Section({ title, hint, children }) {
+function Section({ title, hint, children, headingRef }) {
   return (
     <section className="space-y-1">
-      <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+      <h3
+        ref={headingRef}
+        tabIndex={headingRef ? -1 : undefined}
+        className="text-sm font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden"
+      >
+        {title}
+      </h3>
       {hint && <p className="text-xs text-gray-600 dark:text-gray-400">{hint}</p>}
       <dl className="divide-y divide-gray-100 dark:divide-gray-700">{children}</dl>
     </section>
@@ -51,9 +57,12 @@ function Field({ label, children, testId }) {
  * @param {() => void} props.onClose
  * @param {(run: Object) => void} props.onStop - Asks to stop the run (the page confirms)
  * @param {number} [props.now] - For the elapsed time (default: the time of the render)
+ * @param {{ current: (HTMLElement|null) }} [props.focusAfterStopRef] - Set to the drawer's heading
+ *   of the overview, which takes focus after a stop started here: the drawer stays open, and its
+ *   Stop button goes away
  * @returns {JSX.Element}
  */
-function RunDetailDrawer({ run, pause = null, onClose, onStop, now }) {
+function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterStopRef }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const process = processParts(run?.worker);
@@ -99,7 +108,10 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now }) {
               )}
             </p>
           )}
-          <Section title={t('admin.runs.details.overview', 'Overview')}>
+          <Section
+            title={t('admin.runs.details.overview', 'Overview')}
+            headingRef={focusAfterStopRef}
+          >
             <Field label={t('admin.runs.columns.state', 'State')}>
               <RunStateBadge state={runBadgeState(run, pause)} />
             </Field>
@@ -164,7 +176,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now }) {
                     { number: process.number, pid: process.pid }
                   )}
                   <span className="block text-xs text-gray-600 dark:text-gray-400">
-                    {t('admin.runs.details.processStart', 'Server start {{start}}', {
+                    {t('admin.runs.details.processStart', 'Server start ID {{start}}', {
                       start: process.start
                     })}
                   </span>

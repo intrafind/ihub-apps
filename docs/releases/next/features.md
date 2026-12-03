@@ -558,8 +558,11 @@ the API.
 - The **Unattended runs** card pauses the runs of scheduled tasks before an upgrade or during an
   incident, with a drain time for the runs that are running, and resumes them. Both ask first. The
   pause stays on after a restart, and the card shows it after a reload.
+- Each page of the list is sorted newest first; filter it to find a run, as the newest run can be
+  on a later page.
 - The **Runs** button of a task under **Admin → Scheduled Tasks** now opens this page, filtered to
-  the task's owner, instead of a window with the task's run history.
+  the runs of all scheduled tasks of the task's owner, instead of a window with the task's run
+  history. Skipped and missed runs of a task are no longer shown there.
 - Workflow runs of the legacy engine keep their page, linked as **Workflow executions (legacy)**.
 
 See [Background Runs](../../background-runs.md#the-runs-page).
