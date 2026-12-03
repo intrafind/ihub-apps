@@ -215,7 +215,16 @@ const ID_LOOKUP = new RegExp(String.raw`^_id:\((${ID_PHRASE}(?: OR ${ID_PHRASE})
  * An `_id:"a" OR _id:"b"` lookup: one `_id:` phrase per id, joined with ` OR `
  * (the title and existence checks of project items, `getMetadata` with one id).
  */
-const ID_TERMS_LOOKUP = new RegExp(String.raw`^(_id:${ID_PHRASE}(?: OR _id:${ID_PHRASE})*)$`);
+const ID_TERMS_LOOKUP = new RegExp(`^(_id:${ID_PHRASE}(?: OR _id:${ID_PHRASE})*)$`);
+
+/** A word without the quotes and parentheses around it, without a backtracking regex. */
+function trimQuotesAndParentheses(word) {
+  let start = 0;
+  let end = word.length;
+  while (start < end && (word[start] === '"' || word[start] === '(')) start += 1;
+  while (end > start && (word[end - 1] === '"' || word[end - 1] === ')')) end -= 1;
+  return word.slice(start, end);
+}
 
 /**
  * The ids an id lookup names, unescaped; `null` for any other query. Both
@@ -247,7 +256,7 @@ function idsOfQuery(resultSet, query) {
   const words = query
     .toLowerCase()
     .split(/\s+/)
-    .map(word => word.replace(/^["(]+|[")]+$/g, ''))
+    .map(word => trimQuotesAndParentheses(word))
     .filter(Boolean);
   const byId = new Map(resultSet.documents.map(document => [document.id, document]));
   return all.filter(id => words.every(word => searchableText(byId.get(id)).includes(word)));

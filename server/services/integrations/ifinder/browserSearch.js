@@ -345,7 +345,7 @@ function facetCount(count) {
 function facetBlocks(answer, asked, resolved) {
   const results = Array.isArray(answer?.results) ? answer.results : [];
   return asked.flatMap(facet => {
-    const found = results.find(result => result && result.id === facet.id);
+    const found = results.find(result => result?.id === facet.id);
     const selected = new Set(
       resolved
         .filter(entry => entry.field === facet.id && entry.shape === 'values')
@@ -397,7 +397,7 @@ function facetBlocks(answer, asked, resolved) {
  * restoreQuery(['sharepoint:8798f082', 'fs:a/b']); // '_id:("sharepoint:8798f082" OR "fs:a/b")'
  */
 export function restoreQuery(ids) {
-  return `_id:(${ids.map(quotePhrase).join(' OR ')})`;
+  return `_id:(${ids.map(id => quotePhrase(id)).join(' OR ')})`;
 }
 
 /**

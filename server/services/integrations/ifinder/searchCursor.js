@@ -51,13 +51,19 @@ export const INVALID_CURSOR_MESSAGE = 'The page position belongs to another sear
  * @param {unknown} value
  * @returns {string}
  */
+function byCodeUnits(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value && typeof value === 'object') {
     const keys = Object.keys(value)
       .filter(key => value[key] !== undefined)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+      .sort(byCodeUnits);
+    const members = keys.map(key => JSON.stringify(key) + ':' + canonicalJson(value[key]));
+    return `{${members.join(',')}}`;
   }
   return JSON.stringify(value ?? null);
 }
