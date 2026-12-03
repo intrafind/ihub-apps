@@ -189,7 +189,7 @@ function AdminMcpGatewayPage() {
         <p className="text-gray-600 dark:text-gray-400 mt-1">
           {t(
             'admin.mcp.gateway.subtitle',
-            'Expose iHub tools, apps, and workflows over the Model Context Protocol so MCP-aware clients (Claude Desktop, Cursor, agents) can use them as tools.'
+            'Expose $t(product.nameShort) tools, apps, and workflows over the Model Context Protocol so MCP-aware clients (Claude Desktop, Cursor, agents) can use them as tools.'
           )}
         </p>
       </div>
@@ -272,7 +272,7 @@ function AdminMcpGatewayPage() {
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
               {t(
                 'admin.mcp.gateway.clientIdSectionDesc',
-                'How an MCP client tells iHub who it is. A client picks the first option it can use, so leaving both on gives clients that support metadata documents the stable identity and everything else the legacy path.'
+                'How an MCP client tells $t(product.nameShort) who it is. A client picks the first option it can use, so leaving both on gives clients that support metadata documents the stable identity and everything else the legacy path.'
               )}
             </p>
             <div className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -451,7 +451,7 @@ function AdminMcpGatewayPage() {
                 label={t('admin.mcp.gateway.transportStateless', 'Stateless mode')}
                 description={t(
                   'admin.mcp.gateway.transportStatelessDesc',
-                  'Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when iHub runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.'
+                  'Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when $t(product.nameShort) runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.'
                 )}
               />
               <Toggle
@@ -520,7 +520,7 @@ function AdminMcpGatewayPage() {
               <Toggle
                 checked={expose.tools !== false}
                 onChange={v => update({ expose: { tools: v } })}
-                label={t('admin.mcp.gateway.exposeTools', 'iHub tools')}
+                label={t('admin.mcp.gateway.exposeTools', '$t(product.nameShort) tools')}
                 description={t(
                   'admin.mcp.gateway.exposeToolsDesc',
                   'Requires scope mcp:tools:read + mcp:tools:call'
@@ -529,7 +529,7 @@ function AdminMcpGatewayPage() {
               <Toggle
                 checked={expose.apps !== false}
                 onChange={v => update({ expose: { apps: v } })}
-                label={t('admin.mcp.gateway.exposeApps', 'iHub apps')}
+                label={t('admin.mcp.gateway.exposeApps', '$t(product.nameShort) apps')}
                 description={t(
                   'admin.mcp.gateway.exposeAppsDesc',
                   'Requires scope mcp:apps:invoke'
@@ -583,12 +583,12 @@ function AdminMcpGatewayPage() {
                 {cimdEnabled
                   ? t(
                       'admin.mcp.gateway.claudeHintCimd',
-                      'Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude identifies itself with its metadata document at claude.ai — no client record is created here — and users sign in to iHub and consent to the requested mcp:* scopes.'
+                      'Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude identifies itself with its metadata document at claude.ai — no client record is created here — and users sign in to $t(product.nameShort) and consent to the requested mcp:* scopes.'
                     )
                   : dcrEnabled
                     ? t(
                         'admin.mcp.gateway.claudeHintDcr',
-                        'Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude registers its OAuth client automatically; users sign in to iHub and consent to the requested mcp:* scopes. Turn on Client ID Metadata Documents above to stop it registering at all.'
+                        'Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude registers its OAuth client automatically; users sign in to $t(product.nameShort) and consent to the requested mcp:* scopes. Turn on Client ID Metadata Documents above to stop it registering at all.'
                       )
                     : t(
                         'admin.mcp.gateway.claudeHintManual',

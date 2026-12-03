@@ -229,9 +229,13 @@ export default function IntegrationDetailDrawer({
                 </ul>
               ) : (
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {t('integrations.page.detail.actAsYou', 'iHub acts as you in {{name}}.', {
-                    name
-                  })}
+                  {t(
+                    'integrations.page.detail.actAsYou',
+                    '$t(product.nameShort) acts as you in {{name}}.',
+                    {
+                      name
+                    }
+                  )}
                 </p>
               )}
               {connection.scopes?.length > 0 && (
