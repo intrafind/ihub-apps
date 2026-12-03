@@ -263,6 +263,7 @@ expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 | --- | --- | --- |
 | tree call unsupported, forbidden (`fi_ifinder_allow`), or response unreadable | 502 | **new** `IFINDER_FACET_UNAVAILABLE` (`details.reason ∈ unsupported, forbidden, unreadable`); the client hides the folder facet, others keep working |
 | a filter value or level the internal API cannot carry (`\|`, `[`, `]`, `*`, `?`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
+| `node` sent for a facet whose kind is not `tree` (*decided in S6a, 2026-12-03*) | 400 | `VALIDATION_FAILED`, `errors: [{ pointer: "/node", code: "FACET_NOT_TREE" }]` |
 
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
@@ -328,7 +329,7 @@ query for 4xx logs.
 
 **New registry codes:** only `IFINDER_FACET_UNAVAILABLE: 502` (in `PROJECT_ERROR_CODES` or a new
 `IFINDER_ERROR_CODES` block), with `apiErrors.IFINDER_FACET_UNAVAILABLE` in `shared/i18n/en.json` and `de.json`.
-`QUERY_SYNTAX`, `UNKNOWN_FACET`, `UNSUPPORTED_CHARACTERS` are `errors[].code` values (validation item codes),
+`QUERY_SYNTAX`, `UNKNOWN_FACET`, `UNSUPPORTED_CHARACTERS`, `FACET_NOT_TREE` are `errors[].code` values (validation item codes),
 not registry codes. *Decided in S6a (2026-12-03):* an `errors[]` entry is `{ pointer, code, message }`, all strings;
 `message`, like `detail`, is iHub's text and never echoes `q`, `prefix` or filter values. Everything else is existing: `VALIDATION_FAILED`, `INVALID_CURSOR`, `INTEGRATION_NOT_CONFIGURED`,
 `INTEGRATION_NOT_GRANTED`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `INTEGRATION_AUTH_REQUIRED`, `RATE_LIMITED`,

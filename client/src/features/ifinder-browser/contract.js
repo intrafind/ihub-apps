@@ -71,9 +71,14 @@ export const FALLBACK_REASONS = Object.freeze([
 
 /**
  * Codes of the items of a `VALIDATION_FAILED` problem's `errors[]` that the
- * browser branches on. They are not registry codes of `shared/apiErrors.js`.
+ * contract names (backend.md 1.5). They are not registry codes of
+ * `shared/apiErrors.js`. The browser branches on `QUERY_SYNTAX` (the query
+ * field) and `UNSUPPORTED_CHARACTERS` (a folder level); `FACET_NOT_TREE` (a
+ * `node` sent for a facet that is no tree) and `UNKNOWN_FACET` only happen
+ * when the client is out of step with the profile.
  */
 export const VALIDATION_ITEM_CODES = Object.freeze({
+  FACET_NOT_TREE: 'FACET_NOT_TREE',
   QUERY_SYNTAX: 'QUERY_SYNTAX',
   UNKNOWN_FACET: 'UNKNOWN_FACET',
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS'

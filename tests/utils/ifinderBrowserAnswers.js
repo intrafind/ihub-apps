@@ -26,7 +26,8 @@
  *   `sort`, `limit` and `facets`, as backend.md E3 says: the known hits of those
  *   ids in the order asked, unknown ids left out.
  * - E4 answers 404 `NOT_FOUND` for a facet the profile config does not list and
- *   400 `VALIDATION_FAILED` for a `node` on a facet that is no tree.
+ *   400 `VALIDATION_FAILED` (`validation-node-not-tree`: `/node`, `FACET_NOT_TREE`)
+ *   for a `node` on a facet that is no tree.
  * - E5/E6 add every sent document except the fixture's `alreadyMember` and
  *   `skipped` ones; `items` are the items of `added` only.
  *
@@ -166,7 +167,7 @@ export function createIFinderBrowserAnswers(loadFixture) {
       const facet = config.facets.find(entry => entry.id === facetId);
       if (!facet) return { problem: 'not-found' };
       const hasNode = body.node !== undefined && body.node !== null;
-      if (facet.kind !== 'tree' && hasNode) return { problem: 'validation-failed' };
+      if (facet.kind !== 'tree' && hasNode) return { problem: 'validation-node-not-tree' };
 
       if (facet.kind === 'tree') {
         const root = !Array.isArray(body.node) || body.node.length === 0;

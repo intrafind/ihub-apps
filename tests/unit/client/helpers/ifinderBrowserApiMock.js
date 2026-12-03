@@ -29,7 +29,7 @@
  * - `searchIFinderFacetValues` → per facet of the profile config: `facet-values.json`
  *   for `application.keyword`, page 1's block for the other terms facets,
  *   `tree-root.json` / `tree-child.json` for the tree; 404 `not-found` for an unknown
- *   facet, 400 `validation-failed` for a `node` on a facet that is no tree
+ *   facet, 400 `validation-node-not-tree` for a `node` on a facet that is no tree
  * - `addProjectItems` / `addAdminProjectItems` → every sent document added except the
  *   `alreadyMember` and `skipped` ones of `batch-partial.json`
  *

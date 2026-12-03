@@ -566,7 +566,8 @@ describe('problem fixtures (plan 4.4)', () => {
     const expected = {
       'validation-failed': 'UNKNOWN_FACET',
       'validation-query-syntax': 'QUERY_SYNTAX',
-      'validation-unsupported-characters': 'UNSUPPORTED_CHARACTERS'
+      'validation-unsupported-characters': 'UNSUPPORTED_CHARACTERS',
+      'validation-node-not-tree': 'FACET_NOT_TREE'
     };
     for (const [name, code] of Object.entries(expected)) {
       const problem = readFixture(`errors/${name}`);
@@ -575,6 +576,7 @@ describe('problem fixtures (plan 4.4)', () => {
       expect(problem.errors[0].pointer).toMatch(/^\/(q|filters|node|items)(\/|$)/);
     }
     expect(readFixture('errors/validation-query-syntax').errors[0].pointer).toBe('/q');
+    expect(readFixture('errors/validation-node-not-tree').errors[0].pointer).toBe('/node');
   });
 });
 

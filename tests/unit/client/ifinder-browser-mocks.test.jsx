@@ -174,6 +174,18 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
     });
   });
 
+  test('Given a node on a terms facet, then E4 answers the node problem: /node, FACET_NOT_TREE', async () => {
+    const { page } = await playwright();
+
+    const outcome = await page.send(`${IFINDER}/facets/application.keyword/_search`, {
+      method: 'POST',
+      body: { profileId: 'contracts', node: ['PDF'] }
+    });
+
+    expect(outcome.status).toBe(400);
+    expect(outcome.json).toEqual(readFixture('errors/validation-node-not-tree'));
+  });
+
   test('Given an injected error as a string, then the route answers with it every time', async () => {
     const { page } = await playwright({ errors: { search: 'timeout' } });
 
@@ -491,6 +503,20 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
 
     expect(browserErrorOf(unknown)).toMatchObject({ code: 'NOT_FOUND', status: 404 });
     expect(browserErrorOf(nodeOnTerms)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+  });
+
+  test('Given a node on a terms facet, then the 400 points at /node with FACET_NOT_TREE, not at a filter', async () => {
+    const error = await api
+      .searchIFinderFacetValues({
+        facetId: 'application.keyword',
+        profileId: 'contracts',
+        node: ['PDF']
+      })
+      .catch(caught => caught);
+
+    expect(browserErrorOf(error).errors).toEqual([
+      { pointer: '/node', code: 'FACET_NOT_TREE', message: expect.any(String) }
+    ]);
   });
 
   test('Given a load-more flow from page 1, when it follows nextCursor, then page 2 is the last page (nextCursor null) and no request fails', async () => {

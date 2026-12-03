@@ -109,6 +109,7 @@ send `Retry-After: 30` with the 429.
 | `validation-failed.json`                 | 400    | `VALIDATION_FAILED`             | A filter names a facet the profile does not have (`errors[].code: "UNKNOWN_FACET"`)                 |
 | `validation-query-syntax.json`           | 400    | `VALIDATION_FAILED`             | iFinder rejects the query syntax (`errors: [{ pointer: "/q", code: "QUERY_SYNTAX" }]`)              |
 | `validation-unsupported-characters.json` | 400    | `VALIDATION_FAILED`             | E4: a folder level the internal API cannot carry (`code: "UNSUPPORTED_CHARACTERS"`)                 |
+| `validation-node-not-tree.json`          | 400    | `VALIDATION_FAILED`             | E4: a `node` for a facet that is no tree (`errors: [{ pointer: "/node", code: "FACET_NOT_TREE" }]`) |
 | `invalid-cursor.json`                    | 400    | `INVALID_CURSOR`                | Cursor of another search or user                                                                    |
 | `auth-required.json`                     | 401    | `AUTH_REQUIRED`                 | Not signed in                                                                                       |
 | `integration-not-configured.json`        | 404    | `INTEGRATION_NOT_CONFIGURED`    | iFinder not configured                                                                              |
