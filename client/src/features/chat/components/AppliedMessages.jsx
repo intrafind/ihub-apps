@@ -73,7 +73,7 @@ export function AppliedMessageRow({ entry }) {
       </span>
       <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
         <Icon name="chat-bubble-left" size="xs" aria-hidden="true" />
-        {t('chat.steer.appliedCaption', 'Sent while iHub was working')}
+        {t('chat.steer.appliedCaption', 'Sent while $t(product.nameShort) was working')}
       </span>
     </li>
   );
@@ -101,7 +101,10 @@ function AppliedMessages({ items }) {
   if (shown.length === 0) return null;
   return (
     <ul
-      aria-label={t('chat.steer.appliedListLabel', 'Messages sent while iHub was working')}
+      aria-label={t(
+        'chat.steer.appliedListLabel',
+        'Messages sent while $t(product.nameShort) was working'
+      )}
       className="mb-2 flex flex-col gap-1"
     >
       {shown.map(item => (

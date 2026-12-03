@@ -14,11 +14,11 @@ import assert from 'node:assert/strict';
 
 import {
   COPILOT_OAUTH_SCOPES,
-  DEFAULT_INSTRUCTIONS,
   LIMITS,
   TEAMS_OAUTH_REDIRECT_URI,
   buildCopilotAgentManifests,
   copilotPackageVersion,
+  defaultInstructions,
   describeCopilotOAuthRegistration,
   isGuid,
   validateCopilotAgentConfig
@@ -86,9 +86,15 @@ describe('buildCopilotAgentManifests', () => {
   });
 
   it("uses iHub's instructions when the admin wrote none, theirs otherwise", () => {
-    assert.equal(build().declarativeAgent.instructions, DEFAULT_INSTRUCTIONS);
+    assert.equal(build().declarativeAgent.instructions, defaultInstructions());
     assert.equal(build({ instructions: 'Be brief.' }).declarativeAgent.instructions, 'Be brief.');
-    assert.ok(DEFAULT_INSTRUCTIONS.length <= LIMITS.instructions);
+    assert.ok(defaultInstructions().length <= LIMITS.instructions);
+  });
+
+  it('fills the product name into the default instructions', () => {
+    const instructions = defaultInstructions();
+    assert.ok(!instructions.includes('$t('), instructions);
+    assert.match(instructions, /iHub/);
   });
 
   it('stays within the field limits whatever the settings say', () => {

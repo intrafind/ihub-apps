@@ -104,10 +104,17 @@ jobs:
       - name: Sign in for the chat and general API
         run: &signin |
           for _ in $(seq 1 30); do curl -sf "$TARGET/api/health" > /dev/null && break; sleep 2; done
-          token="$(curl -sS -D - -o /dev/null -H 'Content-Type: application/json' \
+          headers="$(curl -sS -D - -o /dev/null -H 'Content-Type: application/json' \
             -d '{"username":"admin","password":"password123"}' \
-            "$TARGET/api/auth/local/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: authToken=\([^;]*\).*/\1/p' | head -1)"
-          if [ -z "$token" ]; then echo "Sign-in failed"; tail -50 "$RUNNER_TEMP/ihub.log"; exit 1; fi
+            "$TARGET/api/auth/local/login" | tr -d '\r')"
+          token="$(printf '%s\n' "$headers" | sed -n 's/^[Ss]et-[Cc]ookie: authToken=\([^;]*\).*/\1/p' | head -1)"
+          if [ -z "$token" ]; then
+            # The status line says why (a 429 is a rate limit or a locked account); the cookie
+            # lines are left out, they would carry a token.
+            echo "Sign-in failed: $(printf '%s\n' "$headers" | head -1)"
+            printf '%s\n' "$headers" | grep -iE '^(ratelimit|retry-after|x-ratelimit)' || true
+            tail -50 "$RUNNER_TEMP/ihub.log"; exit 1
+          fi
           echo "::add-mask::$token"
           echo "ZAP_AUTH_HEADER_VALUE=Bearer $token" >> "$GITHUB_ENV"
           mkdir -p dast
