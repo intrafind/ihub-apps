@@ -1,0 +1,456 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Runs API (#3782, `server/routes/admin/runs.js`) over the real job
+ * store, admission records, access check and audit log.
+ *
+ * Covered: the list (every job with state, process, attempts, principal and
+ * model, metadata only; the filters; the cursor; 400 for a bad filter; the
+ * pause in the response), the audited stop (a queued run ends as cancelled, a
+ * running one stops, the runs it started are stopped with it, 404 for an
+ * unknown run, 409 for one that ended; every call in the audit log), pause and
+ * resume (stored, audited, 400 for a bad drain time), and that
+ * `GET /api/runs` is no longer served.
+ */
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { startRunAccessHarness, USERS } from './helpers/runAccessHarness.js';
+
+const KEY = '78'.repeat(32);
+const WORKER = 'bootadm:0:6101';
+
+let h;
+let executor;
+let documents;
+let platform;
+let hosts;
+let jobsModule;
+let pauseModule;
+
+const users = {
+  alice: { id: 'alice', active: true, internalGroups: ['users'] },
+  bob: { id: 'bob', active: true, internalGroups: ['users'] }
+};
+const lookupUser = userId =>
+  Object.hasOwn(users, userId) ? { found: true, record: users[userId] } : { found: false };
+
+/** A host that holds a run open until the test ends it, and records ends. */
+function probe() {
+  const gates = new Map();
+  const ended = [];
+  const host = {
+    async execute({ head, signal }) {
+      const gate = gates.get(head.runId);
+      if (!gate) return { state: 'done', code: 'DONE' };
+      return new Promise(resolve => {
+        gate.release = resolve;
+        gate.started();
+        signal.addEventListener('abort', () => resolve({ state: 'cancelled', code: 'CANCELLED' }));
+      });
+    },
+    async onEnded(head, end) {
+      ended.push([head.runId, end.state, end.code]);
+    }
+  };
+  const hold = runId => {
+    const gate = {};
+    gate.startedP = new Promise(resolve => (gate.started = resolve));
+    gates.set(runId, gate);
+    return {
+      started: gate.startedP,
+      release: () => gate.release?.({ state: 'done', code: 'DONE' })
+    };
+  };
+  return { host, hold, ended };
+}
+
+before(async () => {
+  h = await startRunAccessHarness();
+  // A claim resolves the run's principal with the groups' permissions.
+  const { default: configCache } = await import('../configCache.js');
+  configCache.setCacheEntry('config/groups.json', {
+    groups: {
+      users: { id: 'users', permissions: { apps: ['*'], models: ['*'], prompts: [] } },
+      admins: {
+        id: 'admins',
+        inherits: ['users'],
+        permissions: { apps: ['*'], models: ['*'], prompts: [], adminAccess: true }
+      }
+    }
+  });
+  const { getStorage } = await import('../storage/bootstrap.js');
+  documents = getStorage().documents;
+  jobsModule = {
+    ...(await import('../services/run/jobs/RunExecutor.js')),
+    ...(await import('../services/run/jobs/JobStore.js')),
+    ...(await import('../services/run/jobs/jobSeal.js')),
+    ...(await import('../services/run/jobs/admission.js'))
+  };
+  pauseModule = await import('../services/run/unattendedPause.js');
+});
+
+after(async () => {
+  await executor?.shutdown({ graceMs: 50 });
+  jobsModule?.setRunExecutorForTests(null);
+  await h.stop();
+});
+
+beforeEach(async () => {
+  await executor?.shutdown({ graceMs: 50 });
+  for (const namespace of ['run-admission', 'run-pools', 'run-jobs', 'run-claims']) {
+    const page = await documents.list(namespace, { limit: 1000 });
+    for (const item of page.items) await documents.delete(namespace, item.key);
+  }
+  platform = { runs: { unattended: { maxConcurrent: 1, maxConcurrentPerUser: 1 } } };
+  hosts = probe();
+  const { RunExecutor, JobStore, createJobSeal, setRunExecutorForTests } = jobsModule;
+  executor = new RunExecutor({
+    store: new JobStore({
+      documents,
+      seal: createJobSeal({ keySource: () => KEY }),
+      onIntegrity: () => {}
+    }),
+    recipeFor: () => hosts.host,
+    workerId: WORKER,
+    platform: () => platform,
+    claimOptions: { lookupUser, documents },
+    groundOf: async () => null,
+    bus: { publish: () => true, subscribe: () => () => {}, request: async () => null }
+  });
+  setRunExecutorForTests(executor);
+});
+
+let sequence = 0;
+function specOf({
+  principal = 'alice',
+  kind = 'scheduled',
+  origin = 'schedule',
+  parentRunId
+} = {}) {
+  sequence += 1;
+  return {
+    runId: `adm${sequence}-${Date.now().toString(36)}`,
+    kind,
+    origin,
+    resumable: false,
+    recipe: { source: 'probe', taskId: `task-${sequence}`, modelId: 'gpt-test' },
+    principalRef: {
+      type: 'user',
+      id: principal,
+      authMode: 'local',
+      groups: ['users'],
+      capturedAt: new Date().toISOString()
+    },
+    ownerId: principal,
+    model: 'gpt-test',
+    ...(parentRunId ? { parentRunId } : {})
+  };
+}
+
+const admin = { user: USERS.admin };
+
+/** The audit entries about the pause. */
+async function pauseAuditEntries() {
+  const { flushAuditLog } = await import('../services/AuditLogService.js');
+  await flushAuditLog();
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.join(process.env.CONTENTS_DIR, 'data', 'audit-log');
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter(name => name.endsWith('.jsonl'))
+    .flatMap(name => fs.readFileSync(path.join(dir, name), 'utf8').split('\n'))
+    .filter(line => line.trim())
+    .map(line => JSON.parse(line))
+    .filter(entry => entry.resource === 'runs' && entry.resourceId === 'unattended');
+}
+
+/** A running run of alice and a queued one behind it (one slot). */
+async function runningAndQueued() {
+  const running = specOf();
+  const gate = hosts.hold(running.runId);
+  await executor.submit(running);
+  await gate.started;
+  // Behind it in the queue (one slot). Not poked: `idle()` would wait for the held run.
+  const queued = specOf();
+  await executor.submit(queued, { poke: false });
+  return { running, queued, gate };
+}
+
+/** The keys a row may have: metadata, never content. */
+const ROW_KEYS = [
+  'appId',
+  'attempts',
+  'cancelRequested',
+  'chatId',
+  'claimAgeSeconds',
+  'claimedAt',
+  'createdAt',
+  'endReason',
+  'kind',
+  'lastActivityAt',
+  'model',
+  'needsAttention',
+  'origin',
+  'parentRunId',
+  'pool',
+  'principal',
+  'reservedUntil',
+  'runId',
+  'stalled',
+  'state',
+  'taskId',
+  'worker'
+];
+
+describe('GET /api/admin/runs', () => {
+  it('lists every job with state, process, attempts, principal and model, and nothing else', async () => {
+    const { running, queued, gate } = await runningAndQueued();
+    const res = await h.send('get', '/api/admin/runs', admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(Object.keys(res.body).sort(), ['items', 'nextCursor', 'unattendedPause']);
+    assert.equal(res.body.nextCursor, null);
+    assert.equal(res.body.unattendedPause.paused, false);
+    const byId = new Map(res.body.items.map(item => [item.runId, item]));
+    assert.equal(byId.size, 2);
+    for (const item of res.body.items) {
+      assert.deepEqual(Object.keys(item).sort(), ROW_KEYS, 'metadata only');
+    }
+    const row = byId.get(running.runId);
+    assert.equal(row.state, 'running');
+    assert.equal(row.worker, WORKER);
+    assert.equal(row.attempts, 1);
+    assert.deepEqual(row.principal, { type: 'user', id: 'alice' });
+    assert.equal(row.model, 'gpt-test');
+    assert.equal(row.kind, 'scheduled');
+    assert.equal(row.pool, 'unattended');
+    assert.equal(row.taskId, running.recipe.taskId);
+    assert.equal(typeof row.claimedAt, 'string');
+    assert.ok(row.claimAgeSeconds >= 0);
+    assert.equal(typeof row.reservedUntil, 'string', 'a running run is reserved for its process');
+    assert.equal(typeof row.lastActivityAt, 'string');
+    const waiting = byId.get(queued.runId);
+    assert.equal(waiting.state, 'queued');
+    assert.equal(waiting.worker, null);
+    assert.equal(waiting.attempts, 0);
+    assert.equal(waiting.reservedUntil, null);
+    assert.equal(waiting.model, 'gpt-test');
+    gate.release();
+  });
+
+  it('filters by kind, user, state, needsAttention and creation time', async () => {
+    const { running, queued, gate } = await runningAndQueued();
+    const bobs = specOf({ principal: 'bob', kind: 'other' });
+    await executor.submit(bobs, { poke: false });
+    const ids = async query =>
+      (await h.send('get', `/api/admin/runs?${query}`, admin)).body.items
+        .map(item => item.runId)
+        .sort();
+    assert.deepEqual(await ids('user=bob'), [bobs.runId]);
+    assert.deepEqual(await ids('kind=scheduled'), [running.runId, queued.runId].sort());
+    assert.deepEqual(await ids('state=running'), [running.runId]);
+    assert.deepEqual(await ids('state=queued&user=alice'), [queued.runId]);
+    assert.deepEqual(await ids('needsAttention=true'), []);
+    assert.equal((await ids('needsAttention=false')).length, 3);
+    assert.deepEqual(await ids('from=2999-01-01'), []);
+    assert.deepEqual(await ids('to=2000-01-01'), []);
+    const today = new Date().toISOString().slice(0, 10);
+    assert.equal((await ids(`from=${today}&to=${today}`)).length, 3, 'a day as `to` includes it');
+    gate.release();
+  });
+
+  it('pages with an opaque cursor and refuses a bad one', async () => {
+    const { gate } = await runningAndQueued();
+    await executor.submit(specOf({ principal: 'bob' }), { poke: false });
+    const seen = [];
+    let cursor = null;
+    do {
+      const res = await h.send(
+        'get',
+        `/api/admin/runs?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        admin
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.ok(res.body.items.length <= 1);
+      seen.push(...res.body.items.map(item => item.runId));
+      cursor = res.body.nextCursor;
+    } while (cursor);
+    assert.equal(new Set(seen).size, 3, 'every run once');
+    const bad = await h.send('get', '/api/admin/runs?cursor=not-a-cursor', admin);
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, 'INVALID_CURSOR');
+    gate.release();
+  });
+
+  it('answers 400 for a filter it does not know the value of', async () => {
+    for (const query of [
+      'state=sleeping',
+      'needsAttention=yes',
+      'from=yesterday',
+      'user=a%20b',
+      'kind=%01'
+    ]) {
+      const res = await h.send('get', `/api/admin/runs?${query}`, admin);
+      assert.equal(res.status, 400, `${query}: ${JSON.stringify(res.body)}`);
+      assert.match(res.headers['content-type'], /^application\/problem\+json/);
+    }
+  });
+
+  it('is for admins only', async () => {
+    for (const caller of [{ user: USERS.owner }, {}]) {
+      const res = await h.send('get', '/api/admin/runs', caller);
+      assert.equal(res.status, 403);
+    }
+  });
+});
+
+describe('GET /api/runs', () => {
+  it('is not served: the admin list moved to /api/admin/runs', async () => {
+    for (const caller of [admin, { user: USERS.owner }]) {
+      const res = await h.send('get', '/api/runs', caller);
+      assert.equal(res.status, 404);
+    }
+  });
+});
+
+describe('POST /api/admin/runs/{runId}/_cancel', () => {
+  it('ends a queued run as cancelled, tells its host, and writes the audit entry', async () => {
+    const { queued, gate } = await runningAndQueued();
+    const res = await h.send('post', `/api/admin/runs/${queued.runId}/_cancel`, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, {
+      runId: queued.runId,
+      effect: null,
+      jobState: 'cancelled',
+      children: []
+    });
+    assert.equal((await executor.store.read(queued.runId)).state, 'cancelled');
+    assert.deepEqual(hosts.ended, [[queued.runId, 'cancelled', 'CANCELLED']]);
+    const entries = await h.auditEntriesFor(queued.runId);
+    assert.equal(entries.length, 1, JSON.stringify(entries));
+    assert.equal(entries[0].actor.id, USERS.admin.id);
+    assert.equal(entries[0].result, 'success');
+    assert.equal(entries[0].summary, 'Admin stopped a run');
+    assert.equal(entries[0].details.principalId, 'alice', 'whom the run runs as');
+    assert.equal(entries[0].details.jobState, 'cancelled');
+    assert.equal(entries[0].details.runKind, 'scheduled');
+    gate.release();
+  });
+
+  it('stops a running run and the runs it started', async () => {
+    platform.runs.unattended = { maxConcurrent: 1, maxConcurrentPerUser: 1 };
+    const parent = specOf();
+    const gate = hosts.hold(parent.runId);
+    await executor.submit(parent);
+    await gate.started;
+    const child = specOf({ parentRunId: parent.runId });
+    await executor.submit(child, { poke: false });
+    const grandchild = specOf({ parentRunId: child.runId });
+    await executor.submit(grandchild, { poke: false });
+
+    const res = await h.send('post', `/api/admin/runs/${parent.runId}/_cancel`, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.jobState, 'running', 'its process stops it at its next step');
+    assert.deepEqual(
+      res.body.children.map(item => [item.runId, item.jobState]).sort(),
+      [
+        [child.runId, 'cancelled'],
+        [grandchild.runId, 'cancelled']
+      ].sort()
+    );
+    await executor.idle();
+    assert.equal((await executor.store.read(parent.runId)).state, 'cancelled');
+    assert.equal((await executor.store.read(child.runId)).state, 'cancelled');
+    assert.equal((await executor.store.read(grandchild.runId)).state, 'cancelled');
+    const [entry] = await h.auditEntriesFor(parent.runId);
+    assert.deepEqual(entry.details.children.sort(), [child.runId, grandchild.runId].sort());
+  });
+
+  it('answers 409 for a run that ended, and audits the attempt', async () => {
+    const done = specOf();
+    await executor.submit(done);
+    await executor.idle();
+    assert.equal((await executor.store.read(done.runId)).state, 'done');
+    const res = await h.send('post', `/api/admin/runs/${done.runId}/_cancel`, admin);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+    const [entry] = await h.auditEntriesFor(done.runId);
+    assert.equal(entry.result, 'failure');
+    assert.equal(entry.details.stoppedSomething, false);
+  });
+
+  it('answers 404 for a run nobody recorded, and 403 to anybody but an admin', async () => {
+    const unknown = await h.send('post', '/api/admin/runs/run-unknown-0001/_cancel', admin);
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.code, 'NOT_FOUND');
+    const { queued, gate } = await runningAndQueued();
+    for (const caller of [{ user: USERS.owner }, { user: USERS.otherUser }, {}]) {
+      const res = await h.send('post', `/api/admin/runs/${queued.runId}/_cancel`, caller);
+      assert.equal(res.status, 403);
+    }
+    assert.equal((await executor.store.read(queued.runId)).state, 'queued', 'nothing stopped');
+    assert.deepEqual(await h.auditEntriesFor(queued.runId), []);
+    gate.release();
+  });
+});
+
+describe('POST /api/admin/runs/_pause-unattended and _resume', () => {
+  it('stores the pause, shows it in the list, writes both to the audit log', async () => {
+    const before = (await pauseAuditEntries()).length;
+    const paused = await h.send('post', '/api/admin/runs/_pause-unattended', admin, {
+      drainMinutes: 5
+    });
+    assert.equal(paused.status, 200, JSON.stringify(paused.body));
+    assert.equal(paused.body.paused, true);
+    assert.equal(paused.body.drainMinutes, 5);
+    assert.equal(paused.body.draining, true);
+    const list = await h.send('get', '/api/admin/runs', admin);
+    assert.equal(list.body.unattendedPause.paused, true);
+
+    // While paused a scheduled run waits.
+    const held = specOf();
+    await executor.submit(held);
+    await executor.idle();
+    assert.equal((await executor.store.read(held.runId)).state, 'queued');
+
+    const resumed = await h.send('post', '/api/admin/runs/_resume', admin);
+    assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+    assert.equal(resumed.body.paused, false);
+    assert.equal((await pauseModule.readUnattendedPause()).paused, false);
+    await executor.sweep();
+    await executor.idle();
+    assert.equal((await executor.store.read(held.runId)).state, 'done');
+
+    const entries = (await pauseAuditEntries()).slice(before);
+    assert.deepEqual(
+      entries.map(entry => [entry.summary, entry.actor.id]),
+      [
+        ['Admin paused unattended runs', USERS.admin.id],
+        ['Admin resumed unattended runs', USERS.admin.id]
+      ]
+    );
+    assert.equal(entries[0].details.drainMinutes, 5);
+  });
+
+  it('answers 400 for a drain time that is not a whole number of minutes up to a day', async () => {
+    for (const body of [{}, { drainMinutes: -1 }, { drainMinutes: 1441 }, { drainMinutes: '5' }]) {
+      const res = await h.send('post', '/api/admin/runs/_pause-unattended', admin, body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.equal(res.body.code, 'VALIDATION_FAILED');
+    }
+    assert.equal((await pauseModule.readUnattendedPause()).paused, false);
+  });
+
+  it('is for admins only', async () => {
+    for (const [path, body] of [
+      ['/api/admin/runs/_pause-unattended', { drainMinutes: 0 }],
+      ['/api/admin/runs/_resume', undefined]
+    ]) {
+      const res = await h.send('post', path, { user: USERS.owner }, body);
+      assert.equal(res.status, 403);
+    }
+    assert.equal((await pauseModule.readUnattendedPause()).paused, false);
+  });
+});

@@ -1,0 +1,620 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Runs: every run on the run service, an audited stop, and the pause
+ * of unattended runs (#3782).
+ *
+ *   GET  /api/admin/runs                          every job: state, process, attempts, principal, model
+ *   POST /api/admin/runs/{runId}/_cancel          stop a run and the runs it started (audited)
+ *   POST /api/admin/runs/_pause-unattended        `{ drainMinutes }`: no unattended run starts (audited)
+ *   POST /api/admin/runs/_resume                  unattended runs start again (audited)
+ *
+ * The list holds metadata only: ids, states, times, the process that holds a
+ * run and whom it runs as. A job record holds no message, no tool argument and
+ * no key (`services/run/jobs/JobStore.js`), so nothing of a conversation can
+ * reach this list.
+ *
+ * The owner stops their own run through `POST /api/runs/{runId}/human-events`;
+ * an admin stops anybody's here, and every call is written to the audit log
+ * with the admin, the run and whom it runs as, also one that found nothing
+ * running.
+ *
+ * @module routes/admin/runs
+ */
+import { adminAuth } from '../../middleware/adminAuth.js';
+import { buildServerPath } from '../../utils/basePath.js';
+import { assertValidId } from '../../utils/pathSecurity.js';
+import { limitFrom } from '../../utils/pagination.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import { logAudit } from '../../services/AuditLogService.js';
+import logger from '../../utils/logger.js';
+import runLog from '../../services/loop/RunLog.js';
+import { resolveActorId } from '../../services/loop/runIdentity.js';
+import { authorizeRun } from '../../services/loop/runAccess.js';
+import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { userAbortCause } from '../../services/chat/abortCause.js';
+import { cancelRunTree } from '../../services/run/stopRun.js';
+import { NEEDS_ATTENTION, readRunJob, runStateOf } from '../../services/run/runState.js';
+import { JOB_STATES } from '../../services/run/jobs/lease.js';
+import { getJobStore, isJobRunId } from '../../services/run/jobs/JobStore.js';
+import { getAdmission } from '../../services/run/jobs/admission.js';
+import {
+  getRunExecutor,
+  poolOfHead,
+  TAKEOVER_MS,
+  HEARTBEAT_MS,
+  HEARTBEATS_PER_TAKEOVER
+} from '../../services/run/jobs/RunExecutor.js';
+import { runLimitSettings } from '../../services/run/limits.js';
+import {
+  pauseUnattended,
+  readUnattendedPause,
+  resumeUnattended
+} from '../../services/run/unattendedPause.js';
+
+const COMPONENT = 'AdminRuns';
+
+/** Keys of the job list read per storage page. */
+const LIST_PAGE = 100;
+
+/** The most jobs one request looks at, so a narrow filter cannot read every job at once. */
+export const MAX_SCAN = 2000;
+
+/** The states a list can be filtered by. */
+export const LIST_STATES = Object.freeze([...JOB_STATES, NEEDS_ATTENTION]);
+
+/** A kind or a user as a filter: a name without spaces or control characters. */
+const FILTER_NAME = /^[^\s\u0000-\u001f\u007f]{1,256}$/;
+
+function invalid(field, message) {
+  return new ServiceError('VALIDATION_FAILED', `${field}: ${message}`, {
+    details: [{ field, message }]
+  });
+}
+
+/** A day or a time as the lower or upper bound of `createdAt`; a day as `to` includes it. */
+function boundOf(value, field, { end = false } = {}) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string') throw invalid(field, 'must be a date or a date-time');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const time = Date.parse(day ? `${value}T00:00:00.000Z` : value);
+  if (!Number.isFinite(time)) throw invalid(field, 'must be a date or a date-time');
+  return day && end ? time + 24 * 60 * 60_000 - 1 : time;
+}
+
+function nameOf(value, field) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !FILTER_NAME.test(value)) throw invalid(field, 'is not a name');
+  return value;
+}
+
+/**
+ * The filters of a list request.
+ *
+ * @param {Object} query - req.query
+ * @returns {{kind: string|null, user: string|null, state: string|null,
+ *   needsAttention: boolean|null, from: number|null, to: number|null}}
+ * @throws {ServiceError} `VALIDATION_FAILED`
+ */
+export function listFiltersOf(query = {}) {
+  const state = query.state === undefined || query.state === '' ? null : query.state;
+  if (state !== null && !LIST_STATES.includes(state)) {
+    throw invalid('state', `must be one of ${LIST_STATES.join(', ')}`);
+  }
+  let needsAttention = null;
+  if (query.needsAttention !== undefined && query.needsAttention !== '') {
+    if (query.needsAttention !== 'true' && query.needsAttention !== 'false') {
+      throw invalid('needsAttention', 'must be true or false');
+    }
+    needsAttention = query.needsAttention === 'true';
+  }
+  return {
+    kind: nameOf(query.kind, 'kind'),
+    user: nameOf(query.user, 'user'),
+    state,
+    needsAttention,
+    from: boundOf(query.from, 'from'),
+    to: boundOf(query.to, 'to', { end: true })
+  };
+}
+
+/** The opaque cursor: the storage page a list stopped in, and how far into it. */
+function encodeCursor(position) {
+  return Buffer.from(JSON.stringify(position), 'utf8').toString('base64url');
+}
+
+function decodeCursor(cursor) {
+  if (cursor === undefined || cursor === null || cursor === '') return { s: null, k: 0 };
+  try {
+    const { s, k } = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
+    if ((s === null || typeof s === 'string') && Number.isSafeInteger(k) && k >= 0) return { s, k };
+  } catch {
+    // falls through to the refusal
+  }
+  throw new ServiceError('INVALID_CURSOR', 'The cursor is not valid');
+}
+
+/** The takeover time in effect, for `reservedUntil` (as the executor raises it). */
+function takeoverMsOf() {
+  const settings = runLimitSettings();
+  const heartbeatMs = settings.heartbeatMs || HEARTBEAT_MS;
+  return Math.max(settings.takeoverMs || TAKEOVER_MS, HEARTBEATS_PER_TAKEOVER * heartbeatMs);
+}
+
+function isoOrNull(value) {
+  const time = Date.parse(value || '');
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+/**
+ * One row of the admin's run list: metadata of a job, never content.
+ *
+ * - `worker`: the process that holds the run or held it last
+ *   (`<bootId>:<workerIndex>:<pid>`), shown as "Picked up by";
+ * - `claimedAt` and `claimAgeSeconds`: when that process claimed it;
+ * - `reservedUntil`: for a running run, when another process takes it over if
+ *   its process shows no further sign of life;
+ * - `attempts`: how often it was started (a pickup after a restart and a
+ *   takeover count);
+ * - `lastActivityAt`: the run's last sign of life: the heartbeat of its
+ *   process, its claim, its end, or its admission;
+ * - `principal`: whom it runs as (`type`, `id`); `model`: the model it was
+ *   admitted under, when known.
+ *
+ * @param {Object} job - `JobStore.read`
+ * @param {Object} state - `runStateOf` of the run
+ * @param {Object} [options]
+ * @param {Object|null} [options.entry] - Its admission entry, while it has not ended
+ * @param {number} [options.now]
+ * @param {number} [options.takeoverMs]
+ * @returns {Object}
+ */
+export function adminRunItemOf(job, state, { entry = null, now = Date.now(), takeoverMs } = {}) {
+  const head = job.head || {};
+  const latest = job.latest || null;
+  const recipe = head.recipe || {};
+  const claimedAt = isoOrNull(latest?.createdAt);
+  const times = [latest?.heartbeatAt, latest?.endState?.at, latest?.createdAt, head.createdAt]
+    .map(value => Date.parse(value || ''))
+    .filter(Number.isFinite);
+  const heartbeat = Date.parse(latest?.heartbeatAt || '');
+  return {
+    runId: job.runId,
+    kind: head.kind ?? null,
+    origin: head.origin ?? null,
+    pool: job.head ? poolOfHead(head) : null,
+    state: state.state,
+    endReason: state.endReason ?? null,
+    needsAttention: state.state === NEEDS_ATTENTION,
+    stalled: state.stalled === true,
+    cancelRequested: state.cancelRequested === true,
+    attempts: state.attempt ?? 0,
+    worker: latest?.workerId ?? null,
+    claimedAt,
+    claimAgeSeconds: claimedAt
+      ? Math.max(0, Math.floor((now - Date.parse(claimedAt)) / 1000))
+      : null,
+    reservedUntil:
+      state.state === 'running' && Number.isFinite(heartbeat) && Number.isFinite(takeoverMs)
+        ? new Date(heartbeat + takeoverMs).toISOString()
+        : null,
+    lastActivityAt: times.length > 0 ? new Date(Math.max(...times)).toISOString() : null,
+    createdAt: isoOrNull(head.createdAt),
+    principal: head.principalRef
+      ? { type: head.principalRef.type ?? null, id: head.principalRef.id ?? null }
+      : null,
+    model: entry?.model ?? recipe.modelId ?? null,
+    appId: recipe.appId ?? null,
+    chatId: recipe.chatId ?? head.chatId ?? null,
+    taskId: recipe.taskId ?? null,
+    parentRunId: head.parentRunId ?? null,
+    ...(job.integrity ? { integrity: job.integrity } : {})
+  };
+}
+
+/** Whether a job's head passes the filters that need no more than the head. */
+function headMatches(job, filters) {
+  const head = job.head;
+  if (!head) return false;
+  if (filters.kind && head.kind !== filters.kind) return false;
+  if (filters.user && head.principalRef?.id !== filters.user && job.ownerId !== filters.user) {
+    return false;
+  }
+  const created = Date.parse(head.createdAt || '');
+  if (filters.from !== null && !(created >= filters.from)) return false;
+  if (filters.to !== null && !(created <= filters.to)) return false;
+  return true;
+}
+
+function itemMatches(item, filters) {
+  if (filters.state && item.state !== filters.state) return false;
+  if (filters.needsAttention !== null && item.needsAttention !== filters.needsAttention) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * One page of the admin's run list, in the order the storage lists the jobs'
+ * run ids (not by time: the client sorts a page). A page holds at most
+ * `limit` rows and looks at most at {@link MAX_SCAN} jobs; with a narrow
+ * filter it can hold fewer rows and still have a `nextCursor`.
+ *
+ * @param {Object} params
+ * @param {Object} params.filters - {@link listFiltersOf}
+ * @param {number} params.limit
+ * @param {string} [params.cursor]
+ * @param {Object} [deps]
+ * @param {Object} [deps.store] - The job store
+ * @param {Object} [deps.admission]
+ * @param {number} [deps.now]
+ * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+ */
+export async function listAdminRuns(
+  { filters, limit, cursor },
+  { store = getRunExecutor()?.store ?? getJobStore(), admission, now = Date.now() } = {}
+) {
+  const position = decodeCursor(cursor);
+  const entries = new Map();
+  try {
+    const { quotas } = await (
+      admission ??
+      getRunExecutor()?.admission ??
+      getAdmission()
+    ).snapshot();
+    for (const quota of quotas) for (const entry of quota.entries) entries.set(entry.runId, entry);
+  } catch (error) {
+    // Without the queue records the rows lack the model of runs that have not ended.
+    logger.warn('The admission records could not be read for the run list', {
+      component: COMPONENT,
+      error: error.message
+    });
+  }
+  const takeoverMs = takeoverMsOf();
+  const jobs = { isJobRunId, read: async () => null };
+  const items = [];
+  let pageCursor = position.s;
+  let skip = position.k;
+  let scanned = 0;
+  for (;;) {
+    let page;
+    try {
+      page = await store.listRunIds({ cursor: pageCursor, limit: LIST_PAGE });
+    } catch (error) {
+      if (error?.code === 'INVALID_CURSOR') {
+        throw new ServiceError('INVALID_CURSOR', 'The cursor is not valid');
+      }
+      throw error;
+    }
+    for (let index = skip; index < page.runIds.length; index += 1) {
+      if (items.length >= limit || scanned >= MAX_SCAN) {
+        return { items, nextCursor: encodeCursor({ s: pageCursor, k: index }) };
+      }
+      scanned += 1;
+      const runId = page.runIds[index];
+      let job;
+      try {
+        job = await store.read(runId);
+      } catch (error) {
+        logger.warn('A job could not be read for the run list', {
+          component: COMPONENT,
+          runId,
+          error: error.code || error.message
+        });
+        continue;
+      }
+      if (!job || !headMatches(job, filters)) continue;
+      const state = await runStateOf(runId, { jobs: { ...jobs, read: async () => job } });
+      const item = adminRunItemOf(job, state, {
+        entry: entries.get(runId) || null,
+        now,
+        takeoverMs
+      });
+      if (itemMatches(item, filters)) items.push(item);
+    }
+    skip = 0;
+    if (!page.nextCursor) return { items, nextCursor: null };
+    pageCursor = page.nextCursor;
+  }
+}
+
+/**
+ * The record of a run an admin stops: the run's own record, or for a run that
+ * has not started yet, its job.
+ *
+ * @returns {Promise<{meta: Object, ledger: boolean}|null>} `ledger`: the run has a ledger
+ *   record (its stop is recorded there too)
+ */
+async function runToStop(runId, user) {
+  const auth = await authorizeRun(runId, user, { intent: 'adminStop' });
+  if (auth.ok) return { meta: auth.meta, ledger: true };
+  if (auth.status !== 404) return null;
+  const job = await readRunJob(runId);
+  if (!job?.head) return null;
+  const head = job.head;
+  return {
+    ledger: false,
+    meta: {
+      runId,
+      kind: head.kind ?? null,
+      anonymous: false,
+      startedAt: null,
+      principalId: head.principalRef?.id ?? job.ownerId ?? null,
+      refs: {
+        ...(head.recipe?.chatId || head.chatId
+          ? { chatId: head.recipe?.chatId || head.chatId }
+          : {}),
+        ...(head.recipe?.appId ? { appId: head.recipe.appId } : {}),
+        ...(head.recipe?.taskId ? { taskId: head.recipe.taskId } : {})
+      },
+      identityMode: null
+    }
+  };
+}
+
+/** What the audit entry of an admin stop says. */
+function cancelSummary(completed, stoppedSomething) {
+  if (!completed) return 'Admin stop of a run failed';
+  if (!stoppedSomething) return 'Admin sent a stop to a run; nothing was running';
+  return 'Admin stopped a run';
+}
+
+function auditPause(req, summary, details) {
+  logAudit({
+    req,
+    action: 'update',
+    resource: 'runs',
+    resourceId: 'unattended',
+    summary,
+    result: 'success',
+    details
+  });
+}
+
+/**
+ * @param {import('express').Application} app
+ */
+export default function registerAdminRunRoutes(app) {
+  /**
+   * @swagger
+   * /api/admin/runs:
+   *   get:
+   *     summary: List every run on the run service
+   *     description: |
+   *       Every run that waits to start, runs, waits for an answer or has ended on the
+   *       run service (scheduled runs, and chat answers when `platform.runs.chatJobs` is
+   *       on), with metadata only: state, the server process that holds it (`worker`),
+   *       when it was claimed (`claimedAt`, `claimAgeSeconds`), until when it is reserved
+   *       (`reservedUntil`), how often it was started (`attempts`), whom it runs as
+   *       (`principal`), the model, and its last sign of life (`lastActivityAt`). No
+   *       message text and no tool argument.
+   *
+   *       The rows come in the order of their run ids, not by time. A page holds at most
+   *       `limit` rows and looks at no more than 2000 runs; with a narrow filter it can
+   *       hold fewer rows and still have a `nextCursor`. A run created while paging can
+   *       appear twice or be missed.
+   *
+   *       `unattendedPause` says whether unattended runs are paused
+   *       (`POST /api/admin/runs/_pause-unattended`).
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: query, name: kind, schema: { type: string }, description: 'The run kind (`scheduled`, `chat`)' }
+   *       - { in: query, name: user, schema: { type: string }, description: The id of the user it runs as }
+   *       - { in: query, name: state, schema: { type: string, enum: [queued, running, waiting, done, failed, cancelled, needs_attention] } }
+   *       - { in: query, name: needsAttention, schema: { type: boolean } }
+   *       - { in: query, name: from, schema: { type: string }, description: 'Created at or after (a date or a date-time)' }
+   *       - { in: query, name: to, schema: { type: string }, description: 'Created at or before (a date includes the whole day)' }
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor, unattendedPause }`'
+   *       400:
+   *         description: '`VALIDATION_FAILED` (a filter), `INVALID_CURSOR`'
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/runs'), adminAuth, async (req, res) => {
+    const filters = listFiltersOf(req.query);
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    const page = await listAdminRuns({ filters, limit, cursor: req.query.cursor });
+    let unattendedPause = null;
+    try {
+      unattendedPause = await readUnattendedPause();
+    } catch (error) {
+      logger.warn('The pause of unattended runs could not be read for the run list', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+    res.json({ ...page, unattendedPause });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/runs/_pause-unattended:
+   *   post:
+   *     summary: Pause unattended runs
+   *     description: |
+   *       No unattended run starts from now on: a scheduled run (also "Run now") stays
+   *       queued, a legacy workflow's schedule trigger is held and its webhook answers
+   *       503. Runs that are running may finish for `drainMinutes`; after that each
+   *       server process puts back what it still runs: a run that can be continued goes
+   *       back to the queue, any other ends as interrupted. Chat answers are not
+   *       affected. The pause is stored and survives a restart; it ends only with
+   *       `POST /api/admin/runs/_resume`. Sent while paused, it keeps the start of the
+   *       pause and sets a new drain time from now. Written to the audit log.
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [drainMinutes]
+   *             properties:
+   *               drainMinutes: { type: integer, minimum: 0, maximum: 1440 }
+   *     responses:
+   *       200:
+   *         description: '`{ paused: true, since, drainMinutes, drainEndsAt, draining }`'
+   *       400:
+   *         description: '`VALIDATION_FAILED`: drainMinutes missing or out of range'
+   *       403:
+   *         description: Admin access required
+   */
+  app.post(buildServerPath('/api/admin/runs/_pause-unattended'), adminAuth, async (req, res) => {
+    const { pause, changed } = await pauseUnattended({ drainMinutes: req.body?.drainMinutes });
+    auditPause(
+      req,
+      changed ? 'Admin paused unattended runs' : 'Admin changed the drain time of the pause',
+      {
+        drainMinutes: pause.drainMinutes,
+        drainEndsAt: pause.drainEndsAt,
+        since: pause.since
+      }
+    );
+    res.json(pause);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/runs/_resume:
+   *   post:
+   *     summary: Resume unattended runs
+   *     description: |
+   *       Ends the pause: the queued unattended runs start (the runs put back at the end
+   *       of the drain time continue where they were), and each held legacy schedule
+   *       trigger fires once. Without a pause nothing changes. Written to the audit log.
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: '`{ paused: false, since: null, drainMinutes: null, drainEndsAt: null, draining: false }`'
+   *       403:
+   *         description: Admin access required
+   */
+  app.post(buildServerPath('/api/admin/runs/_resume'), adminAuth, async (req, res) => {
+    const { pause, changed } = await resumeUnattended();
+    auditPause(
+      req,
+      changed
+        ? 'Admin resumed unattended runs'
+        : 'Admin resumed unattended runs; they were not paused',
+      { wasPaused: changed }
+    );
+    res.json(pause);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/runs/{runId}/_cancel:
+   *   post:
+   *     summary: Stop a run and the runs it started
+   *     description: |
+   *       Stops any user's run: what it does right now (a model call, a workflow it
+   *       launched), its stored job, and every run it started that waits or runs on the
+   *       run service. A run that waited to start ends as cancelled; a running one stops
+   *       at its next step on whichever server process runs it. Every call is written to
+   *       the audit log with the admin, the run and whom it runs as, also one that found
+   *       nothing running. The owner stops their own run with
+   *       `POST /api/runs/{runId}/human-events` (`kind: 'stop'`).
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           Stopped. `effect` names what was aborted (`chat_aborted`, `execution_cancelled`,
+   *           `execution_cancel_relayed`), `jobState` the job's state after the stop
+   *           (`cancelled`, or `running` while its process stops it), `children` the runs it
+   *           started that were stopped with it.
+   *       403:
+   *         description: Admin access required
+   *       404:
+   *         description: No such run (NOT_FOUND)
+   *       409:
+   *         description: '`RUN_NOT_ACTIVE`: the run and the runs it started have ended'
+   */
+  app.post(buildServerPath('/api/admin/runs/:runId/_cancel'), adminAuth, async (req, res) => {
+    const { runId } = req.params;
+    assertValidId(runId, 'run');
+    const target = await runToStop(runId, req.user);
+    if (!target) throw new ServiceError('NOT_FOUND', 'Run not found');
+    const { meta } = target;
+    const mode = meta.identityMode || runLog.identityMode();
+    if (target.ledger) {
+      // On the run's own record, as the owner's stop is.
+      const by = await resolveActorId(req.user, { mode });
+      await runLog
+        .appendRecovered(
+          runId,
+          RUN_LOG_EVENTS.HUMAN_EVENT,
+          { kind: 'stop', by, at: new Date().toISOString() },
+          { kind: meta.kind || 'chat' }
+        )
+        .catch(error =>
+          logger.warn('An admin stop could not be recorded on the run', {
+            component: COMPONENT,
+            runId,
+            error: error.message
+          })
+        );
+    }
+    const cause = await userAbortCause('run_stop', req.user, {
+      mode,
+      admin: true,
+      via: 'POST /api/admin/runs/:runId/_cancel',
+      related: { runId }
+    });
+    let outcome = null;
+    try {
+      outcome = await cancelRunTree(runId, meta, cause, { by: 'admin', reason: 'admin_stop' });
+    } finally {
+      // Every admin stop is on record, whatever became of it.
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'run',
+        resourceId: runId,
+        summary: cancelSummary(Boolean(outcome), outcome?.stoppedSomething === true),
+        result: outcome?.stoppedSomething ? 'success' : 'failure',
+        details: {
+          event: 'stop',
+          runKind: meta.kind || null,
+          // Whom the run runs as, as its record names it (a pseudonym in that mode).
+          principalId: meta.principalId || null,
+          anonymous: meta.anonymous === true,
+          effect: outcome?.effect ?? null,
+          jobState: outcome?.job?.state ?? null,
+          children: outcome ? outcome.children.map(child => child.runId) : [],
+          stoppedSomething: outcome?.stoppedSomething === true
+        }
+      });
+    }
+    if (!outcome.stoppedSomething) {
+      throw new ServiceError('RUN_NOT_ACTIVE', 'The run and the runs it started have ended');
+    }
+    res.json({
+      runId,
+      effect: outcome.effect,
+      jobState: outcome.job?.state ?? null,
+      children: outcome.children.map(child => ({
+        runId: child.runId,
+        effect: child.effect,
+        jobState: child.job?.state ?? null
+      }))
+    });
+  });
+}

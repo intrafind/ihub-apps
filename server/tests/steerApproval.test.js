@@ -136,12 +136,10 @@ describe('who answers an approval', () => {
     assert.equal(await authorizeInteraction(stored, USERS.admin, { intent: 'cancel' }), true);
     assert.equal(await authorizeInteraction(stored, USERS.otherUser, { intent: 'cancel' }), false);
 
-    const stop = await h.send(
-      'post',
-      `/api/runs/${run.runId}/human-events`,
-      { user: USERS.admin },
-      { kind: 'stop' }
-    );
+    // The admin stops it through the audited admin route.
+    const stop = await h.send('post', `/api/admin/runs/${run.runId}/_cancel`, {
+      user: USERS.admin
+    });
     assert.equal(stop.status, 200, JSON.stringify(stop.body));
     const entries = await h.auditEntriesFor(run.runId);
     assert.equal(entries.length, 1);

@@ -59,6 +59,7 @@ export const INVENTORY_PREFIXES = Object.freeze([
  * route of such a module was looked at.
  */
 export const RUN_ACCESS_ROUTE_FILES = Object.freeze([
+  'server/routes/admin/runs.js',
   'server/routes/chat/feedbackRoutes.js',
   'server/routes/chat/sessionRoutes.js',
   'server/routes/chats.js',
@@ -82,9 +83,13 @@ function statuses(owner, otherUser, admin, guestWithCookie, idHolder) {
 
 // Run intents (`authorizeRun`): 403 for a run the caller knows and may not use.
 const RUN_READ = statuses(200, 403, 200, 200, 200);
-const RUN_STOP = statuses(200, 403, 200, 200, 403);
+// The owner's stop: an admin who is not the owner stops through the audited
+// admin route (`POST /api/admin/runs/{runId}/_cancel`), never here.
+const RUN_STOP = statuses(200, 403, 403, 200, 403);
 const RUN_DELETE = statuses(200, 403, 200, 200, 403);
 const RUN_OWNER_ONLY = statuses(200, 403, 403, 200, 403);
+// Behind `adminAuth`: only an admin gets through, whoever's run it is.
+const ADMIN_ONLY = statuses(403, 403, 200, 403, 403);
 
 // Chat intents (`authorizeChat`): 404 for a chat that is not the caller's.
 const CHAT_READ = statuses(200, 404, 200, 200, 404);
@@ -125,17 +130,7 @@ const CHAT_SUITES =
 /** @type {ReadonlyArray<InventoryRow>} */
 export const ROUTE_INVENTORY = Object.freeze([
   // ── /api/runs ────────────────────────────────────────────────────────────
-  {
-    route: 'GET /api/runs',
-    cases: [
-      {
-        check: 'adminAuth',
-        intent: 'list every run',
-        expect: statuses(403, 403, 200, 403, 403),
-        probe: {}
-      }
-    ]
-  },
+  // `GET /api/runs` is not served: the admin's list moved to `/api/admin/runs`.
   {
     route: 'GET /api/runs/:runId',
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]
@@ -261,6 +256,39 @@ export const ROUTE_INVENTORY = Object.freeze([
         probe: { queuedMessage: true }
       }
     ]
+  },
+
+  // ── /api/admin/runs (routes/admin/runs.js, a run access module) ──────────
+  {
+    route: 'GET /api/admin/runs',
+    cases: [{ check: 'adminAuth', intent: 'list every run', expect: ADMIN_ONLY, probe: {} }]
+  },
+  {
+    route: 'POST /api/admin/runs/:runId/_cancel',
+    cases: [
+      {
+        check: 'adminAuth, then authorizeRun',
+        intent: 'adminStop',
+        // Audited for every call (server/tests/admin-runs-routes.test.js).
+        expect: ADMIN_ONLY,
+        probe: {}
+      }
+    ]
+  },
+  {
+    route: 'POST /api/admin/runs/_pause-unattended',
+    cases: [
+      {
+        check: 'adminAuth',
+        intent: 'pause unattended runs',
+        expect: ADMIN_ONLY,
+        probe: { body: { drainMinutes: 0 } }
+      }
+    ]
+  },
+  {
+    route: 'POST /api/admin/runs/_resume',
+    cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
   },
 
   // ── interactions ─────────────────────────────────────────────────────────
