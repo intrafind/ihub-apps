@@ -49,13 +49,13 @@ const ENDED_EXECUTION = new Set([
  * that already ended, or that is no longer the run bound to the chat's stream,
  * records the event without aborting a newer turn of the same chat.
  *
- * @param {string} runId
- * @param {Object|null} meta - The run's record (`kind`, `refs`)
- * @param {Object} cause - Why and by whom (`services/chat/abortCause.js`)
  * A workflow or agent execution that has ended (completed, cancelled or
  * failed) is left as it is: nothing was stopped, and a failed one keeps its
  * state.
  *
+ * @param {string} runId
+ * @param {Object|null} meta - The run's record (`kind`, `refs`)
+ * @param {Object} cause - Why and by whom (`services/chat/abortCause.js`)
  * @param {Object} [options]
  * @param {string} [options.reason='user_stop'] - The reason the engine records for a workflow
  * @param {{getState: Function, cancelAnywhere: Function}} [options.engine] - Default: the

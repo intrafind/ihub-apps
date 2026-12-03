@@ -170,7 +170,7 @@ function admissionOf(now = Date.now) {
   return new Admission({ store: new AdmissionStore({ documents, now }), now });
 }
 
-function executorOf(workerId, { hosts, clock } = {}) {
+function executorOf(workerId, { hosts, clock, unattendedPause } = {}) {
   const now = clock?.now || Date.now;
   const executor = new RunExecutor({
     store: new JobStore({
@@ -186,7 +186,8 @@ function executorOf(workerId, { hosts, clock } = {}) {
     platform: () => platform,
     claimOptions: { lookupUser, documents },
     groundOf: async () => null,
-    bus: quietBus()
+    bus: quietBus(),
+    ...(unattendedPause ? { unattendedPause } : {})
   });
   created.push(executor);
   return executor;
@@ -219,6 +220,16 @@ async function until(check, what, executors = created) {
     if (await check()) return;
   }
   assert.fail(`expected ${what}`);
+}
+
+/**
+ * Wait for the sweep an executor runs now, and for each one it starts right
+ * after it (`_sweepAfterCurrent`); starts none.
+ */
+async function sweepsSettled(executor) {
+  for (let sweeping = executor._sweeping; sweeping; sweeping = executor._sweeping) {
+    await sweeping;
+  }
 }
 
 const stateOf = async (executor, runId) => (await executor.store.read(runId))?.state ?? null;
@@ -504,18 +515,64 @@ describe('drain: what runs may finish, then it is put back', () => {
     const gate = hosts.hold(spec.runId);
     await executor.submit(spec);
     await gate.started;
-    // Started: its boot sweep runs while the pause begins, and must not swallow it.
     executor.start();
-    // No sweep is called here: the executor's own listener puts the run back,
-    // well before its periodic sweep (every 30 s).
+    // Once the boot sweep is over only the executor's own listener can put the
+    // run back, well before its periodic sweep (every 30 s).
+    await sweepsSettled(executor);
+    assert.deepEqual(hosts.aborts, []);
     await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
-    const deadline = Date.now() + 5_000;
-    while ((await executor.store.read(spec.runId))?.latest?.state !== 'released') {
-      if (Date.now() > deadline) assert.fail('the run was not put back by the pause');
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    assert.deepEqual(hosts.aborts, [[spec.runId, PARKED]]);
+    await sweepsSettled(executor);
+    if (hosts.aborts.length === 0) gate.release();
+    assert.deepEqual(hosts.aborts, [[spec.runId, PARKED]], 'put back by the pause');
+    await until(
+      async () => (await executor.store.read(spec.runId))?.latest?.state === 'released',
+      'the run put back by the pause'
+    );
     assert.equal(await stateOf(executor, spec.runId), 'queued');
+    await resumeUnattended({ admission: executor.admission, bus: {} });
+    await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the continuation');
+  });
+
+  it('a pause that begins while a sweep runs is not swallowed by that sweep', async () => {
+    const hosts = probe();
+    // The boot sweep reads the pause before it begins and returns that view
+    // only after the pause was stored: it puts nothing back itself.
+    let holdNext = false;
+    let reached;
+    const atRead = new Promise(resolve => {
+      reached = resolve;
+    });
+    let letGo;
+    const goOn = new Promise(resolve => {
+      letGo = resolve;
+    });
+    let executor = null;
+    const unattendedPause = async () => {
+      const view = await readUnattendedPause({ admission: executor.admission });
+      if (holdNext) {
+        holdNext = false;
+        reached();
+        await goOn;
+      }
+      return view;
+    };
+    executor = executorOf(A, { hosts, unattendedPause });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId);
+    await executor.submit(spec);
+    await gate.started;
+    holdNext = true;
+    executor.start();
+    await atRead;
+    await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
+    letGo();
+    await sweepsSettled(executor);
+    if (hosts.aborts.length === 0) gate.release();
+    assert.deepEqual(hosts.aborts, [[spec.runId, PARKED]], 'put back by the pause');
+    await until(
+      async () => (await executor.store.read(spec.runId))?.latest?.state === 'released',
+      'the run put back by a sweep after the one that read the state before the pause'
+    );
     await resumeUnattended({ admission: executor.admission, bus: {} });
     await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the continuation');
   });
