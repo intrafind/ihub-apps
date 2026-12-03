@@ -108,7 +108,9 @@ export function registerTriggerRoutes(app) {
         initialData
       });
       // An admin paused unattended runs: nothing starts, and nothing is kept.
-      // The sender sends it again once they are resumed.
+      // A sender that retries on 503 sends it again later; one that does not
+      // loses the event (holding webhooks instead is open with the product
+      // owner).
       if (fired?.held) {
         throw new ServiceError(
           'UNATTENDED_RUNS_PAUSED',

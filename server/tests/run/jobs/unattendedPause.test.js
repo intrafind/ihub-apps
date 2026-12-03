@@ -12,8 +12,11 @@
  * claimed as before; the pause survives a restart (a new executor over the same
  * storage claims nothing unattended); resume claims what waited; the drain: a
  * run that runs when the pause begins goes on until the drain time ends, then
- * a run that can be continued is put back in the queue (`parked`) and
- * continues after the resume, any other ends as interrupted.
+ * a run that can be continued is put back in the queue (`parked`, counted as
+ * a run job event) and continues after the resume, also after a pause longer
+ * than `resumeMaxAgeMinutes`, any other ends as interrupted; a pause without
+ * drain time puts back at once through the started executor's listener; the
+ * gauge `ihub.run_job.unattended_paused`.
  *
  * Run: node --test server/tests/run/jobs/unattendedPause.test.js
  */
@@ -28,13 +31,17 @@ import { RunExecutor, PARKED, releasesRun } from '../../../services/run/jobs/Run
 import {
   MAX_DRAIN_MINUTES,
   drainMinutesOf,
+  pauseAgeFloor,
   pauseUnattended,
   pauseViewOf,
   readUnattendedPause,
   resumeUnattended
 } from '../../../services/run/unattendedPause.js';
-import { unattendedPausedForTests } from '../../../telemetry/metrics.js';
+import { pickupVerdict, RESUME_CODES } from '../../../services/run/jobs/resume.js';
+import { JOB_FORMAT_VERSION } from '../../../services/run/jobs/JobStore.js';
+import { initializeMetrics, unattendedPausedForTests } from '../../../telemetry/metrics.js';
 import { createFakeClock } from '../../helpers/fakeClock.js';
+import { byCodeUnit } from '../../golden/byCodeUnit.js';
 
 const KEY = '56'.repeat(32);
 const BOOT = 'bootp';
@@ -54,7 +61,38 @@ const users = { ada: { id: 'ada', active: true, internalGroups: ['users'] } };
 const lookupUser = userId =>
   Object.hasOwn(users, userId) ? { found: true, record: users[userId] } : { found: false };
 
+/** The run job events the executors record (`ihub.run_job.events`), by event. */
+const events = [];
+const eventCount = name => events.filter(event => event === name).length;
+/** The callbacks of the observable gauges, by name. */
+const gauges = {};
+/** What a gauge observes now. */
+function observe(name) {
+  const seen = [];
+  gauges[name]({ observe: value => seen.push(value) });
+  return seen;
+}
+
 before(async () => {
+  // A meter that keeps the run job events and the gauges, so a case reads the metrics.
+  const instrument = name => ({
+    add: (value, labels) => {
+      if (name === 'ihub.run_job.events') events.push(labels['ihub.run_job.event']);
+    },
+    record: () => {}
+  });
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: name => ({
+        addCallback: callback => {
+          gauges[name] = callback;
+        }
+      })
+    })
+  });
   env = await startGoldenEnv({
     apps: [{ id: 'desk', name: { en: 'Desk' }, enabled: true }],
     groups: GROUPS
@@ -200,9 +238,11 @@ describe('the pause record', () => {
       since: '2026-12-01T10:00:00.000Z',
       drainMinutes: 15,
       drainEndsAt: '2026-12-01T10:15:00.000Z',
-      draining: true
+      draining: true,
+      resumedAt: null
     });
     assert.equal(unattendedPausedForTests(), 1, 'the gauge says paused');
+    assert.deepEqual(observe('ihub.run_job.unattended_paused'), [1]);
 
     // A restart: a new admission over the same storage reads it.
     const again = await readUnattendedPause({ admission: admissionOf(), now: now + 60_000 });
@@ -212,7 +252,7 @@ describe('the pause record', () => {
     assert.equal(later.draining, false, 'the drain time ended');
 
     const stored = await new AdmissionStore({ documents }).read('run-pools', PAUSE_SCOPE);
-    assert.deepEqual(Object.keys(stored.data).sort(), [
+    assert.deepEqual(Object.keys(stored.data).sort(byCodeUnit), [
       'drainEndsAt',
       'drainMinutes',
       'paused',
@@ -243,7 +283,9 @@ describe('the pause record', () => {
     const first = await resumeUnattended({ admission, bus: {} });
     assert.equal(first.changed, true);
     assert.equal(first.pause.paused, false);
+    assert.equal(typeof first.pause.resumedAt, 'string', 'when the pause ended');
     assert.equal(unattendedPausedForTests(), 0);
+    assert.deepEqual(observe('ihub.run_job.unattended_paused'), [0]);
     const second = await resumeUnattended({ admission, bus: {} });
     assert.equal(second.changed, false);
     assert.equal((await readUnattendedPause({ admission: admissionOf() })).paused, false);
@@ -267,8 +309,48 @@ describe('the pause record', () => {
       since: null,
       drainMinutes: null,
       drainEndsAt: null,
-      draining: false
+      draining: false,
+      resumedAt: null
     });
+  });
+
+  it('does not count the time spent paused against the age of a run that waits for a pickup', () => {
+    const t0 = Date.parse('2026-12-01T10:00:00.000Z');
+    const settings = { maxAttempts: 2, resumeMaxAgeMinutes: 30 };
+    const head = {
+      resumable: true,
+      formatVersion: JOB_FORMAT_VERSION,
+      createdAt: '2026-12-01T09:00:00.000Z'
+    };
+    // Put back at 10:00, the pause lasted until 10:45; picked up at 10:50.
+    const latest = { attempt: 1, state: 'released', heartbeatAt: new Date(t0).toISOString() };
+    const now = t0 + 50 * 60_000;
+    assert.deepEqual(pickupVerdict({ head, latest, now, settings }), {
+      pickup: false,
+      code: RESUME_CODES.EXPIRED
+    });
+    const resumed = pauseViewOf({
+      paused: false,
+      resumedAt: new Date(t0 + 45 * 60_000).toISOString()
+    });
+    assert.equal(pauseAgeFloor(resumed, now), t0 + 45 * 60_000);
+    assert.equal(
+      pickupVerdict({ head, latest, now, settings, ageFloor: pauseAgeFloor(resumed, now) }).pickup,
+      true
+    );
+    // While paused the run does not age at all.
+    const paused = pauseViewOf({ paused: true, since: new Date(t0).toISOString() }, now);
+    assert.equal(pauseAgeFloor(paused, now), now);
+    // A resume long ago does not make an old run young.
+    const longAgo = pauseViewOf({
+      paused: false,
+      resumedAt: new Date(t0 - 60 * 60_000).toISOString()
+    });
+    assert.equal(
+      pickupVerdict({ head, latest, now, settings, ageFloor: pauseAgeFloor(longAgo, now) }).code,
+      RESUME_CODES.EXPIRED
+    );
+    assert.equal(pauseAgeFloor(pauseViewOf(null), now), null);
   });
 });
 
@@ -363,9 +445,11 @@ describe('drain: what runs may finish, then it is put back', () => {
       { admission: executor.admission, now: clock.now(), bus: {} }
     );
     clock.advance(11 * 60_000);
+    const parkedBefore = eventCount('parked');
     assert.deepEqual((await executor.sweep()).parked, [spec.runId]);
     await executor.idle();
     assert.deepEqual(hosts.aborts, [[spec.runId, PARKED]]);
+    assert.equal(eventCount('parked') - parkedBefore, 1, 'the run job event `parked`');
     const job = await executor.store.read(spec.runId);
     assert.equal(job.state, 'queued', 'put back');
     assert.equal(job.latest.state, 'released');
@@ -382,6 +466,58 @@ describe('drain: what runs may finish, then it is put back', () => {
     const after = await executor.store.read(spec.runId);
     assert.equal(after.latest.reason, 'pickup');
     assert.deepEqual(hosts.executed, [spec.runId, spec.runId]);
+  });
+
+  it('a parked run continues after a pause longer than resumeMaxAgeMinutes', async () => {
+    const clock = createFakeClock();
+    const hosts = probe();
+    const executor = executorOf(A, { hosts, clock });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId);
+    await executor.submit(spec);
+    await gate.started;
+    await pauseUnattended(
+      { drainMinutes: 0 },
+      { admission: executor.admission, now: clock.now(), bus: {} }
+    );
+    assert.deepEqual((await executor.sweep()).parked, [spec.runId]);
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'queued');
+
+    // An upgrade that takes 45 minutes (the default resumeMaxAgeMinutes is 30).
+    clock.advance(45 * 60_000);
+    await executor.sweep();
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'queued', 'not ended while paused');
+    clock.advance(5 * 60_000);
+    await resumeUnattended({ admission: executor.admission, now: clock.now(), bus: {} });
+    await executor.sweep();
+    await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the continuation');
+    assert.equal((await executor.store.read(spec.runId)).latest.reason, 'pickup');
+    assert.deepEqual(hosts.ended, [], 'not ended as expired');
+  });
+
+  it('a pause without drain time puts back what runs at once (the started executor listens)', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId);
+    await executor.submit(spec);
+    await gate.started;
+    // Started: its boot sweep runs while the pause begins, and must not swallow it.
+    executor.start();
+    // No sweep is called here: the executor's own listener puts the run back,
+    // well before its periodic sweep (every 30 s).
+    await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
+    const deadline = Date.now() + 5_000;
+    while ((await executor.store.read(spec.runId))?.latest?.state !== 'released') {
+      if (Date.now() > deadline) assert.fail('the run was not put back by the pause');
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.deepEqual(hosts.aborts, [[spec.runId, PARKED]]);
+    assert.equal(await stateOf(executor, spec.runId), 'queued');
+    await resumeUnattended({ admission: executor.admission, bus: {} });
+    await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the continuation');
   });
 
   it('after the drain time a run that cannot be continued ends as interrupted', async () => {

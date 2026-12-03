@@ -842,4 +842,29 @@ describe('WorkflowTriggerSource', () => {
     assert.deepEqual(fired, []);
     assert.equal(src.describe()[0].nextRun, '2026-10-24T09:00:00.000Z');
   });
+
+  it('asks on every tick whether triggers held during a pause can fire (a resume on another server)', async () => {
+    let checks = 0;
+    let enabled = true;
+    const src = new WorkflowTriggerSource({
+      getWorkflows: () => ({ data: [], etag: 'x' }),
+      fire: async () => {},
+      isEnabled: () => enabled,
+      fireHeld: async () => {
+        checks += 1;
+        if (checks === 2) throw new Error('storage down');
+        return 0;
+      }
+    });
+    await src.rebuild({ now: T0 });
+    await src.runDue({ now: T0 });
+    await src.runDue({ now: T0 + 1000 });
+    await src.runDue({ now: T0 + 2000 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(checks, 3, 'once per tick; a failure does not stop the next tick');
+    enabled = false;
+    await src.runDue({ now: T0 + 3000 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(checks, 3, 'not while workflows are switched off');
+  });
 });

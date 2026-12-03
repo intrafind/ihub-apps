@@ -19,7 +19,10 @@
  *   the queue with its journal and continues after the resume; any other
  *   ends as interrupted.
  * - **Resume.** Everything held starts again: the queue is claimed at once,
- *   and held legacy schedule triggers fire once.
+ *   and held legacy schedule triggers fire once. The time spent paused does
+ *   not count against `resumeMaxAgeMinutes`: a parked run, or one put back at
+ *   a restart during the pause, is picked up as long as the resume is younger
+ *   than that ({@link pauseAgeFloor}).
  *
  * The state is one record in the run pools' namespace (`admission.js`,
  * {@link PAUSE_SCOPE}), so it survives a restart: an upgrade cannot lift it
@@ -51,14 +54,26 @@ const localHandlers = new Set();
 /**
  * The pause as the API reports it.
  *
+ * `resumedAt` is when the last pause ended (null while paused, or when there
+ * never was one): the run executor counts the age of a run that waited
+ * through a pause from then (`resumeMaxAgeMinutes`), not from before it.
+ *
  * @param {Object|null} record - As stored
  * @param {number} now - ms
  * @returns {{paused: boolean, since: string|null, drainMinutes: number|null,
- *   drainEndsAt: string|null, draining: boolean}}
+ *   drainEndsAt: string|null, draining: boolean, resumedAt: string|null}}
  */
 export function pauseViewOf(record, now = Date.now()) {
   if (!record || record.paused !== true) {
-    return { paused: false, since: null, drainMinutes: null, drainEndsAt: null, draining: false };
+    const resumedAt = Date.parse(record?.resumedAt || '');
+    return {
+      paused: false,
+      since: null,
+      drainMinutes: null,
+      drainEndsAt: null,
+      draining: false,
+      resumedAt: Number.isFinite(resumedAt) ? new Date(resumedAt).toISOString() : null
+    };
   }
   const endsAt = Date.parse(record.drainEndsAt || '');
   return {
@@ -66,8 +81,25 @@ export function pauseViewOf(record, now = Date.now()) {
     since: record.since || null,
     drainMinutes: Number.isInteger(record.drainMinutes) ? record.drainMinutes : 0,
     drainEndsAt: Number.isFinite(endsAt) ? new Date(endsAt).toISOString() : null,
-    draining: Number.isFinite(endsAt) && now < endsAt
+    draining: Number.isFinite(endsAt) && now < endsAt,
+    resumedAt: null
   };
+}
+
+/**
+ * The earliest time the age of an unattended run that waits to be picked up
+ * is counted from: the time spent paused does not count against
+ * `resumeMaxAgeMinutes`. While paused it is now (the run does not age); after
+ * a resume it is the resume.
+ *
+ * @param {ReturnType<typeof pauseViewOf>} view
+ * @param {number} now - ms
+ * @returns {number|null} ms, null when no pause bears on it
+ */
+export function pauseAgeFloor(view, now) {
+  if (view?.paused === true) return now;
+  const resumedAt = Date.parse(view?.resumedAt || '');
+  return Number.isFinite(resumedAt) ? resumedAt : null;
 }
 
 /**

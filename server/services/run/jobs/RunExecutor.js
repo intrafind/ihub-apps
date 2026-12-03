@@ -29,7 +29,8 @@
  *   fence: the sweep creates the planned epoch as `recovered`), a slot nobody
  *   holds is freed at its second sighting, and a job held by a process that
  *   has ended (the ground `exited`) is picked up again when it can be
- *   resumed (`resume.js`: resumable, younger than `resumeMaxAgeMinutes`, of
+ *   resumed (`resume.js`: resumable, younger than `resumeMaxAgeMinutes` (the
+ *   time unattended runs were paused does not count), of
  *   this record format, picked up fewer than `maxAttempts` times), and
  *   otherwise settled as failed with the code that says why.
  * - **Takeover.** A job whose heartbeat sequence the sweep has seen unchanged
@@ -93,7 +94,12 @@ import {
 } from './admission.js';
 import { recipeFor } from './recipes.js';
 import { PARKED, releasesRun } from './abortCodes.js';
-import { drainOver, onUnattendedPauseChange, readUnattendedPause } from '../unattendedPause.js';
+import {
+  drainOver,
+  onUnattendedPauseChange,
+  pauseAgeFloor,
+  readUnattendedPause
+} from '../unattendedPause.js';
 import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
@@ -371,7 +377,7 @@ export class RunExecutor {
           if (this._stopping) return;
           if (view?.paused === false) this._pumpSoon().catch(() => {});
           // A pause without drain time puts back what runs here now.
-          else if (view?.paused === true && view.draining !== true) void this.sweepSoon();
+          else if (view?.paused === true && view.draining !== true) this._sweepAfterCurrent();
         },
         { bus: this.bus }
       )
@@ -388,6 +394,18 @@ export class RunExecutor {
     // The boot scan: what an earlier start left is settled now.
     void this.sweepSoon();
     return this;
+  }
+
+  /**
+   * Run a sweep after the one running now, or now when none runs: the one
+   * running may have read the state before a change it has to act on (a
+   * pause that began while it ran).
+   */
+  _sweepAfterCurrent() {
+    const running = this._sweeping;
+    (running ? running.then(() => this.sweepSoon()) : Promise.resolve(this.sweepSoon())).catch(
+      () => {}
+    );
   }
 
   /** Run a sweep unless one is running. */
@@ -548,12 +566,22 @@ export class RunExecutor {
       // its epoch) is started again, as before.
       if (Number.isInteger(job.latest.attempt) && job.latest.attempt >= 1) reason = 'pickup';
     }
+    // Unattended runs are paused: nothing of the pool starts, continues or is
+    // taken over. The job keeps its place; the resume claims it. Read before
+    // the pickup verdict: the time spent paused does not age the run.
+    let ageFloor = null;
+    if (job?.head && poolOfHead(job.head) === 'unattended') {
+      const pause = await this.unattendedPause();
+      if (pause.paused) return { ok: false, code: RUNS_PAUSED, retry: true };
+      ageFloor = pauseAgeFloor(pause, this.now());
+    }
     if ((reason === 'pickup' || reason === 'takeover') && job.head) {
       const verdict = pickupVerdict({
         head: job.head,
         latest: job.latest,
         now: this.now(),
-        settings: this._settings()
+        settings: this._settings(),
+        ageFloor
       });
       if (!verdict.pickup) {
         const principalId = String(job.ownerId ?? job.head.principalRef?.id ?? '');
@@ -582,12 +610,6 @@ export class RunExecutor {
         });
         return { ok: false, code: verdict.code, ended };
       }
-    }
-    // Unattended runs are paused: nothing of the pool starts, continues or is
-    // taken over. The job keeps its place; the resume claims it.
-    if (job?.head && poolOfHead(job.head) === 'unattended') {
-      if ((await this.unattendedPause()).paused)
-        return { ok: false, code: RUNS_PAUSED, retry: true };
     }
     let admitted = null;
     const result = await this.claim(runId, {
@@ -1392,6 +1414,24 @@ export class RunExecutor {
   }
 
   /**
+   * The earliest time the age of a job that waits to be picked up is counted
+   * from (`unattendedPause.pauseAgeFloor`): for an unattended run the time
+   * spent paused does not count. Null for any other run, or when the pause
+   * cannot be read.
+   *
+   * @param {Object} head
+   * @returns {Promise<number|null>}
+   */
+  async _ageFloorOf(head) {
+    if (!head || poolOfHead(head) !== 'unattended') return null;
+    try {
+      return pauseAgeFloor(await this.unattendedPause(), this.now());
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Put back the unattended runs this process still holds once the drain
    * time of a pause ended (`unattendedPause.js`): each is aborted as
    * {@link PARKED}, its host stops it without an end of its own, and
@@ -1552,7 +1592,8 @@ export class RunExecutor {
         head: job.head,
         latest: job.latest,
         now: this.now(),
-        settings: this._settings()
+        settings: this._settings(),
+        ageFloor: await this._ageFloorOf(job.head)
       });
       if (verdict.pickup) {
         // Its place goes back to the queue, and it is claimed as a pickup.

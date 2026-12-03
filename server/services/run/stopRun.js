@@ -20,6 +20,7 @@ import runLog from '../loop/RunLog.js';
 import { getStreamRun } from '../loop/RunStream.js';
 import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
 import { getWorkflowEngine } from '../workflow/WorkflowEngine.js';
+import { WorkflowStatus } from '../workflow/StateManager.js';
 import { abortChatRequest } from '../../sse.js';
 import { cancelChatWorkflow } from '../../tools/workflowRunner.js';
 import logger from '../../utils/logger.js';
@@ -30,6 +31,13 @@ const COMPONENT = 'StopRun';
 
 /** The most runs one stop reaches below the run it names (a guard against a loop in the records). */
 export const MAX_TREE_RUNS = 500;
+
+/** The states of a workflow or agent execution that has ended: a stop finds nothing to stop. */
+const ENDED_EXECUTION = new Set([
+  WorkflowStatus.COMPLETED,
+  WorkflowStatus.CANCELLED,
+  WorkflowStatus.FAILED
+]);
 
 /**
  * Abort what a run is doing right now. A chat run aborts its active model call
@@ -44,12 +52,18 @@ export const MAX_TREE_RUNS = 500;
  * @param {string} runId
  * @param {Object|null} meta - The run's record (`kind`, `refs`)
  * @param {Object} cause - Why and by whom (`services/chat/abortCause.js`)
+ * A workflow or agent execution that has ended (completed, cancelled or
+ * failed) is left as it is: nothing was stopped, and a failed one keeps its
+ * state.
+ *
  * @param {Object} [options]
  * @param {string} [options.reason='user_stop'] - The reason the engine records for a workflow
+ * @param {{getState: Function, cancelAnywhere: Function}} [options.engine] - Default: the
+ *   workflow engine
  * @returns {Promise<string|null>} What was stopped: `chat_aborted`, `execution_cancelled`,
  *   `execution_cancel_relayed`, or null for nothing
  */
-export async function stopRun(runId, meta, cause, { reason = 'user_stop' } = {}) {
+export async function stopRun(runId, meta, cause, { reason = 'user_stop', engine } = {}) {
   const refs = runLog.getRunMeta(runId)?.refs || meta?.refs || {};
   if (meta?.kind === 'chat' && refs.chatId) {
     if (await runLog.hasEnded(runId)) return null;
@@ -70,9 +84,12 @@ export async function stopRun(runId, meta, cause, { reason = 'user_stop' } = {})
     Boolean(await getExecutionRegistry().get(runId));
   if (targetsExecution) {
     try {
+      const workflows = engine || getWorkflowEngine();
+      const current = await workflows.getState(runId);
+      if (!current || ENDED_EXECUTION.has(current.status)) return null;
       // The execution may run on another worker: the engine relays the
       // cancellation to whoever holds its abort controller.
-      const state = await getWorkflowEngine().cancelAnywhere(runId, reason);
+      const state = await workflows.cancelAnywhere(runId, reason);
       return state?.cancelRelayed ? 'execution_cancel_relayed' : 'execution_cancelled';
     } catch (err) {
       if (err.code === 'EXECUTION_NOT_FOUND') return null;
@@ -170,6 +187,7 @@ export async function cancelJob(runId, executor, { by, message }) {
  * @param {'owner'|'admin'|'system'} [options.by='admin']
  * @param {Object} [options.executor] - Default: this process's run executor
  * @param {string} [options.reason] - For a workflow (`stopRun`)
+ * @param {Object} [options.engine] - The workflow engine (`stopRun`)
  * @returns {Promise<{effect: string|null, job: Object|null, children: Array<{runId: string,
  *   effect: string|null, job: Object|null}>, stoppedSomething: boolean}>}
  */
@@ -177,7 +195,7 @@ export async function cancelRunTree(
   runId,
   meta,
   cause,
-  { by = 'admin', executor = getRunExecutor(), reason } = {}
+  { by = 'admin', executor = getRunExecutor(), reason, engine } = {}
 ) {
   const message =
     by === 'admin'
@@ -198,7 +216,7 @@ export async function cancelRunTree(
     }
     // A job that waited to start ran nothing that could be aborted.
     const started = !(job?.settled === true);
-    const effect = started ? await stopRun(id, record, cause, { reason }) : null;
+    const effect = started ? await stopRun(id, record, cause, { reason, engine }) : null;
     return { runId: id, effect, job };
   };
   const self = await one(runId, meta);

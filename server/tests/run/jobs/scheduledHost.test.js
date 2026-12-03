@@ -12,8 +12,10 @@
  *   epoch, the approved tool runs exactly once and the run ends `succeeded`.
  * - A rejected approval ends the waiting job and removes the owner's entry.
  * - `outcomeOfTaskRun`: how a run's end becomes the job's.
- * - The executor's abort reaches the run: the shutdown ends it as failed and
- *   interrupted, a stop request as cancelled.
+ * - The executor's abort reaches the run: the shutdown and the end of a
+ *   pause's drain time (`PARKED`) end it as failed and interrupted, a stop
+ *   request as cancelled; a run that can be continued is put back instead
+ *   (no end of its own).
  * - 'Run now' over the owner's quota: `429 RUN_QUEUE_FULL` as problem+json,
  *   and the run leaves no trace (no history entry, no active run, the run
  *   number unchanged).
@@ -211,6 +213,8 @@ describe('the executor’s abort reaches the run', () => {
 
   for (const [reason, status, code] of [
     ['SHUTDOWN', 'failed', 'INTERRUPTED'],
+    // The drain time of a pause ended; a run that cannot be continued is not a stop.
+    ['PARKED', 'failed', 'INTERRUPTED'],
     ['STOP_REQUESTED', 'cancelled', 'ABORTED']
   ]) {
     it(`${reason} ends the run as ${status} (${code})`, async () => {
@@ -232,6 +236,31 @@ describe('the executor’s abort reaches the run', () => {
       );
       assert.equal(run.status, status);
       assert.equal(run.reason.code, code);
+      await cleanup(user);
+    });
+  }
+
+  for (const reason of ['SHUTDOWN', 'PARKED']) {
+    it(`${reason} puts back a run that can be continued, with no end of its own`, async () => {
+      const user = ada();
+      const { task, queued } = await hangingRun(user);
+      const controller = new AbortController();
+      const chat = scriptedChatService([openaiText(['Never sent.'])], {
+        onRequest: (_req, ctx) => {
+          controller.abort(new RunAbort(reason, 'The executor aborted the run'));
+          return new Promise(resolve => {
+            if (ctx.signal.aborted) resolve();
+            else ctx.signal.addEventListener('abort', resolve, { once: true });
+          });
+        }
+      });
+      const run = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { ...chat.deps, signal: controller.signal, releasable: true }
+      );
+      assert.equal(run.released, true, 'put back, not ended');
+      assert.equal(run.status, 'running', 'no end recorded');
+      assert.equal(outcomeOfTaskRun(run).release, true);
       await cleanup(user);
     });
   }

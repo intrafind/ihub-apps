@@ -3055,6 +3055,7 @@
         "drainMinutes": "null",
         "draining": "boolean",
         "paused": "boolean",
+        "resumedAt": "null",
         "since": "null"
       }
     }

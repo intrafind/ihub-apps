@@ -25,6 +25,7 @@ import {
   recordRunQueued,
   runsStuckForTests,
   setRunsStuck,
+  setUnattendedPaused,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -164,6 +165,29 @@ describe('closed label sets', () => {
         for (const key of Object.keys(labels)) expect(allowed).toContain(key);
       }
     }
+  });
+
+  test('the pause of unattended runs: the parked event and the paused gauge', () => {
+    recordRunJobEvent('parked', 'scheduled');
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'parked', 'run.kind': 'scheduled' }
+    ]);
+    const observed = [];
+    const read = () =>
+      fake.gauges['ihub.run_job.unattended_paused']({
+        observe: (value, labels) => observed.push([value, labels])
+      });
+    setUnattendedPaused(true);
+    read();
+    setUnattendedPaused('yes');
+    read();
+    setUnattendedPaused(false);
+    read();
+    expect(observed).toEqual([
+      [1, undefined],
+      [0, undefined],
+      [0, undefined]
+    ]);
   });
 
   test('takeover signals: lease_lost, taken_over and stale_call events, the queue wait, the stuck gauge', () => {

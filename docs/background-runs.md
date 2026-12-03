@@ -149,20 +149,30 @@ anything was still running; a stop of a run that has ended answers `409 RUN_NOT_
 
 - a scheduled run, also one started with **Run now**, stays queued and keeps its place;
 - a scheduled run that was put back at a restart is not continued yet;
+- a scheduled run whose approval or question is answered during the pause does not continue until
+  the resume, and one whose server process stopped is not taken over by another one until then;
 - a legacy workflow's schedule trigger is held: it fires once when unattended runs are resumed (a
   trigger that came due several times fires once; after a restart in between it waits for its next
-  time); a legacy workflow's webhook answers `503 UNATTENDED_RUNS_PAUSED`, and the sender sends it
-  again later.
+  time; a trigger removed from the workflow during the pause does not fire). With several servers,
+  the server that runs the schedules fires the held triggers within a scheduler tick of the
+  resume, whichever server took the resume;
+- a legacy workflow's webhook answers `503 UNATTENDED_RUNS_PAUSED` and its payload is not kept. A
+  sender that retries on `503` sends it again later; a sender that does not retry (many do not)
+  loses the event. Whether webhooks should be held instead is open with the product owner.
 
 Answers in chats are not affected, and neither is a workflow a person starts.
 
 **Drain.** Runs that were running when the pause began may finish for `drainMinutes`. When that
 time is over, each server process puts back what it still runs: a scheduled run that can be
-continued goes back to the queue and continues where it was after the resume, as after a restart
-(within `resumeMaxAgeMinutes` of its last sign of life; a longer pause ends it with
-`RESUME_EXPIRED`). Any other run ends as interrupted. With `drainMinutes: 0` this happens at once.
+continued goes back to the queue and continues where it was after the resume, as after a restart.
+The time the pause lasted does not count against `resumeMaxAgeMinutes`: such a run, and one put
+back at a restart during the pause, counts its age from the resume (or from its last sign of life,
+when that is later), so it continues however long the pause lasted. Any
+other run (one that cannot be continued, for example with the run ledger off) ends as interrupted.
+With `drainMinutes: 0` this happens at once.
 
-**Resume** ends the pause: the queued runs start and the held triggers fire.
+**Resume** ends the pause: the queued runs start, the runs put back continue, and the held
+triggers fire.
 
 The pause is stored and survives a restart, so an upgrade does not lift it by accident. While it
 is on, the server says so in its log at every start, the list of runs reports it
@@ -172,8 +182,10 @@ is on, the server says so in its log at every start, the list of runs reports it
 
 1. Pause unattended runs with a drain time long enough for the runs you see running:
    `POST /api/admin/runs/_pause-unattended` with `{ "drainMinutes": 15 }`.
-2. Watch the list (`GET /api/admin/runs?state=running`) until no scheduled run runs, or until the
-   drain time ended.
+2. Watch the list (`GET /api/admin/runs?state=running&kind=scheduled`) until no scheduled run
+   runs, or until the drain time ended. Follow `nextCursor` until it is `null` before you conclude
+   that nothing runs: a page looks at no more than 2000 runs, so it can be empty and still have a
+   `nextCursor`.
 3. Upgrade and restart the server. It starts paused.
 4. Resume: `POST /api/admin/runs/_resume`.
 
@@ -186,8 +198,14 @@ is on, the server says so in its log at every start, the list of runs reports it
 | `POST /api/admin/runs/_pause-unattended` `{ drainMinutes }` | Pause unattended runs; `drainMinutes` from 0 to 1440. Sent again while paused, it keeps the start of the pause and sets a new drain time from now |
 | `POST /api/admin/runs/_resume` | Resume unattended runs |
 
-All four answer `403` to anyone but an administrator. Legacy workflow runs are not in the list;
-they are on the **Workflows → Executions** page.
+All four answer `403` to anyone but an administrator.
+
+The list holds the runs of the run service: scheduled runs, and the answers of stored chats when
+`platform.runs.chatJobs` is on. It does not hold chat answers while `chatJobs` is off (the
+default), legacy workflow and agent executions (they are on the **Workflows → Executions** page,
+`GET /api/admin/workflows/executions`), or runs from before the upgrade that introduced it. The rows
+come in the order of their run ids; a page looks at no more than 2000 runs, so with a filter a
+page can be empty and still have a `nextCursor`: follow it until it is `null`.
 
 ## Troubleshooting
 

@@ -392,8 +392,11 @@ export default function registerAdminRunRoutes(app) {
    *
    *       The rows come in the order of their run ids, not by time. A page holds at most
    *       `limit` rows and looks at no more than 2000 runs; with a narrow filter it can
-   *       hold fewer rows and still have a `nextCursor`. A run created while paging can
-   *       appear twice or be missed.
+   *       hold fewer rows, or none, and still have a `nextCursor`: follow it until it is
+   *       null. A run created while paging can appear twice or be missed.
+   *
+   *       Not listed: chat answers while `platform.runs.chatJobs` is off, and legacy
+   *       workflow and agent executions (`GET /api/admin/workflows/executions`).
    *
    *       `unattendedPause` says whether unattended runs are paused
    *       (`POST /api/admin/runs/_pause-unattended`).
@@ -441,11 +444,12 @@ export default function registerAdminRunRoutes(app) {
    *     summary: Pause unattended runs
    *     description: |
    *       No unattended run starts from now on: a scheduled run (also "Run now") stays
-   *       queued, a legacy workflow's schedule trigger is held and its webhook answers
-   *       503. Runs that are running may finish for `drainMinutes`; after that each
-   *       server process puts back what it still runs: a run that can be continued goes
-   *       back to the queue, any other ends as interrupted. Chat answers are not
-   *       affected. The pause is stored and survives a restart; it ends only with
+   *       queued, one whose approval is answered waits, a legacy workflow's schedule
+   *       trigger is held and its webhook answers 503 (the payload is not kept). Runs
+   *       that are running may finish for `drainMinutes`; after that each server process
+   *       puts back what it still runs: a run that can be continued goes back to the
+   *       queue (the time paused does not count against `resumeMaxAgeMinutes`), any
+   *       other ends as interrupted. Chat answers are not affected. The pause is stored and survives a restart; it ends only with
    *       `POST /api/admin/runs/_resume`. Sent while paused, it keeps the start of the
    *       pause and sets a new drain time from now. Written to the audit log.
    *     tags: [Admin - Runs]
@@ -463,7 +467,7 @@ export default function registerAdminRunRoutes(app) {
    *               drainMinutes: { type: integer, minimum: 0, maximum: 1440 }
    *     responses:
    *       200:
-   *         description: '`{ paused: true, since, drainMinutes, drainEndsAt, draining }`'
+   *         description: '`{ paused: true, since, drainMinutes, drainEndsAt, draining, resumedAt: null }`'
    *       400:
    *         description: '`VALIDATION_FAILED`: drainMinutes missing or out of range'
    *       403:
@@ -491,14 +495,16 @@ export default function registerAdminRunRoutes(app) {
    *     description: |
    *       Ends the pause: the queued unattended runs start (the runs put back at the end
    *       of the drain time continue where they were), and each held legacy schedule
-   *       trigger fires once. Without a pause nothing changes. Written to the audit log.
+   *       trigger the workflow still has fires once (on the server that runs the
+   *       schedules, within a scheduler tick). Without a pause nothing changes. Written
+   *       to the audit log.
    *     tags: [Admin - Runs]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: '`{ paused: false, since: null, drainMinutes: null, drainEndsAt: null, draining: false }`'
+   *         description: '`{ paused: false, since: null, drainMinutes: null, drainEndsAt: null, draining: false, resumedAt }`'
    *       403:
    *         description: Admin access required
    */
@@ -525,7 +531,8 @@ export default function registerAdminRunRoutes(app) {
    *       run service. A run that waited to start ends as cancelled; a running one stops
    *       at its next step on whichever server process runs it. Every call is written to
    *       the audit log with the admin, the run and whom it runs as, also one that found
-   *       nothing running. The owner stops their own run with
+   *       nothing running (a run, and a workflow or agent execution, that has ended is
+   *       left as it is). The owner stops their own run with
    *       `POST /api/runs/{runId}/human-events` (`kind: 'stop'`).
    *     tags: [Admin - Runs]
    *     security:

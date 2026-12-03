@@ -42,22 +42,32 @@ async function defaultFire(workflowId, trigger) {
   return getTriggerManager().fireTrigger(workflowId, trigger);
 }
 
+async function defaultFireHeld() {
+  const { getTriggerManager } = await import('../workflow/triggers/TriggerManager.js');
+  return getTriggerManager().fireHeldIfResumed();
+}
+
 export class WorkflowTriggerSource {
   /**
    * @param {Object} [options]
    * @param {() => {data: Object[], etag: string|null}} [options.getWorkflows] - Enabled workflows.
    * @param {(workflowId: string, trigger: Object) => Promise<void>} [options.fire]
    * @param {() => boolean} [options.isEnabled] - Whether workflows are switched on.
+   * @param {() => Promise<number>} [options.fireHeld] - Fires the schedule triggers held while
+   *   unattended runs were paused once the stored pause says they are resumed
+   *   (`TriggerManager.fireHeldIfResumed`); called on every tick.
    */
   constructor({
     getWorkflows = () => configCache.getWorkflows(false),
     fire = defaultFire,
-    isEnabled = () => isFeatureEnabled('workflows', configCache.getFeatures() || {})
+    isEnabled = () => isFeatureEnabled('workflows', configCache.getFeatures() || {}),
+    fireHeld = defaultFireHeld
   } = {}) {
     this.id = WORKFLOW_TRIGGER_SOURCE_ID;
     this.getWorkflows = getWorkflows;
     this.fire = fire;
     this.isEnabled = isEnabled;
+    this.fireHeld = fireHeld;
     /** @type {Map<string, {workflowId: string, trigger: Object, schedule: Object, nextRunAt: number|null}>} */
     this.entries = new Map();
     this._etag = undefined;
@@ -154,6 +164,16 @@ export class WorkflowTriggerSource {
 
   async runDue({ now }) {
     if (!this.isEnabled()) return;
+    // A resume made on another server reaches this one only through the
+    // stored pause: the held triggers are fired here. Not awaited, like a fire.
+    Promise.resolve()
+      .then(() => this.fireHeld())
+      .catch(error =>
+        logger.error('Held workflow schedule triggers failed to fire', {
+          component: COMPONENT,
+          error: error.message
+        })
+      );
     this._sync(now);
     for (const entry of this.entries.values()) {
       if (entry.nextRunAt === null || entry.nextRunAt > now) continue;

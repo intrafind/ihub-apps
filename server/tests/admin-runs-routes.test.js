@@ -9,13 +9,15 @@
  * model, metadata only; the filters; the cursor; 400 for a bad filter; the
  * pause in the response), the audited stop (a queued run ends as cancelled, a
  * running one stops, the runs it started are stopped with it, 404 for an
- * unknown run, 409 for one that ended; every call in the audit log), pause and
+ * unknown run, 409 for one that ended, also a workflow or agent run whose
+ * execution ended; every call in the audit log), pause and
  * resume (stored, audited, 400 for a bad drain time), and that
  * `GET /api/runs` is no longer served.
  */
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { startRunAccessHarness, USERS } from './helpers/runAccessHarness.js';
+import { byCodeUnit } from './golden/byCodeUnit.js';
 
 const KEY = '78'.repeat(32);
 const WORKER = 'bootadm:0:6101';
@@ -210,13 +212,17 @@ describe('GET /api/admin/runs', () => {
     const { running, queued, gate } = await runningAndQueued();
     const res = await h.send('get', '/api/admin/runs', admin);
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.deepEqual(Object.keys(res.body).sort(), ['items', 'nextCursor', 'unattendedPause']);
+    assert.deepEqual(Object.keys(res.body).sort(byCodeUnit), [
+      'items',
+      'nextCursor',
+      'unattendedPause'
+    ]);
     assert.equal(res.body.nextCursor, null);
     assert.equal(res.body.unattendedPause.paused, false);
     const byId = new Map(res.body.items.map(item => [item.runId, item]));
     assert.equal(byId.size, 2);
     for (const item of res.body.items) {
-      assert.deepEqual(Object.keys(item).sort(), ROW_KEYS, 'metadata only');
+      assert.deepEqual(Object.keys(item).sort(byCodeUnit), ROW_KEYS, 'metadata only');
     }
     const row = byId.get(running.runId);
     assert.equal(row.state, 'running');
@@ -247,9 +253,9 @@ describe('GET /api/admin/runs', () => {
     const ids = async query =>
       (await h.send('get', `/api/admin/runs?${query}`, admin)).body.items
         .map(item => item.runId)
-        .sort();
+        .sort(byCodeUnit);
     assert.deepEqual(await ids('user=bob'), [bobs.runId]);
-    assert.deepEqual(await ids('kind=scheduled'), [running.runId, queued.runId].sort());
+    assert.deepEqual(await ids('kind=scheduled'), [running.runId, queued.runId].sort(byCodeUnit));
     assert.deepEqual(await ids('state=running'), [running.runId]);
     assert.deepEqual(await ids('state=queued&user=alice'), [queued.runId]);
     assert.deepEqual(await ids('needsAttention=true'), []);
@@ -354,18 +360,21 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.jobState, 'running', 'its process stops it at its next step');
     assert.deepEqual(
-      res.body.children.map(item => [item.runId, item.jobState]).sort(),
+      res.body.children.map(item => [item.runId, item.jobState]).sort(byCodeUnit),
       [
         [child.runId, 'cancelled'],
         [grandchild.runId, 'cancelled']
-      ].sort()
+      ].sort(byCodeUnit)
     );
     await executor.idle();
     assert.equal((await executor.store.read(parent.runId)).state, 'cancelled');
     assert.equal((await executor.store.read(child.runId)).state, 'cancelled');
     assert.equal((await executor.store.read(grandchild.runId)).state, 'cancelled');
     const [entry] = await h.auditEntriesFor(parent.runId);
-    assert.deepEqual(entry.details.children.sort(), [child.runId, grandchild.runId].sort());
+    assert.deepEqual(
+      entry.details.children.sort(byCodeUnit),
+      [child.runId, grandchild.runId].sort(byCodeUnit)
+    );
   });
 
   it('answers 409 for a run that ended, and audits the attempt', async () => {
@@ -379,6 +388,51 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
     const [entry] = await h.auditEntriesFor(done.runId);
     assert.equal(entry.result, 'failure');
     assert.equal(entry.details.stoppedSomething, false);
+  });
+
+  it('answers 409 for a workflow or agent run whose execution ended, and leaves it as it is', async () => {
+    const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
+    const engine = getWorkflowEngine();
+    const statuses = new Map();
+    const cancelled = [];
+    engine.getState = async id =>
+      statuses.has(id) ? { executionId: id, status: statuses.get(id) } : null;
+    engine.cancelAnywhere = async id => {
+      cancelled.push(id);
+      return { executionId: id, status: 'cancelled' };
+    };
+    try {
+      for (const status of ['completed', 'cancelled', 'failed']) {
+        const spec = specOf({ kind: 'agent', origin: 'person' });
+        await executor.submit(spec);
+        await executor.idle();
+        statuses.set(spec.runId, status);
+        const res = await h.send('post', `/api/admin/runs/${spec.runId}/_cancel`, admin);
+        assert.equal(res.status, 409, `${status}: ${JSON.stringify(res.body)}`);
+        assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+        const [entry] = await h.auditEntriesFor(spec.runId);
+        assert.equal(entry.summary, 'Admin sent a stop to a run; nothing was running');
+        assert.equal(entry.result, 'failure');
+      }
+      assert.deepEqual(
+        cancelled,
+        [],
+        'an ended execution is not cancelled (a failed one stays failed)'
+      );
+
+      // One that still runs is cancelled.
+      const live = specOf({ kind: 'agent', origin: 'person' });
+      await executor.submit(live);
+      await executor.idle();
+      statuses.set(live.runId, 'running');
+      const res = await h.send('post', `/api/admin/runs/${live.runId}/_cancel`, admin);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.effect, 'execution_cancelled');
+      assert.deepEqual(cancelled, [live.runId]);
+    } finally {
+      delete engine.getState;
+      delete engine.cancelAnywhere;
+    }
   });
 
   it('answers 404 for a run nobody recorded, and 403 to anybody but an admin', async () => {
