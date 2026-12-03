@@ -33,7 +33,7 @@ const { default: configCache } = await import('../configCache.js');
 const { bootstrapStorage, shutdownStorageBootstrap, getStorage } =
   await import('../storage/bootstrap.js');
 const { default: ChatService } = await import('../services/chat/ChatService.js');
-const { activeRequests } = await import('../sse.js');
+const { activeRequests, clients } = await import('../sse.js');
 const { RunStreamEmitter, bindStreamRun, unbindStreamRun } =
   await import('../services/loop/RunStream.js');
 const { default: registerSessionRoutes } = await import('../routes/chat/sessionRoutes.js');
@@ -540,6 +540,36 @@ describe('with platform.runs.chatJobs on', () => {
     expect(messages[1].error?.code).toBe('CANCELLED');
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
     expect((await send(chatId, 'next')).status).toBe(202);
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+
+  test('Stop cancels a queued turn also while the chat has an open stream', async () => {
+    const chatId = newChat();
+    const poke = executor.poke;
+    executor.poke = async () => ({ ok: false, code: 'POOL_FULL' });
+    let accepted;
+    try {
+      accepted = await send(chatId, 'waits');
+    } finally {
+      executor.poke = poke;
+    }
+    expect(accepted.status).toBe(202);
+    const { runId } = JSON.parse(accepted.text);
+    expect((await executor.store.read(runId)).state).toBe('queued');
+    // The client opened the chat's GET stream for the queued turn.
+    clients.set(chatId, { response: { end() {}, write() {} }, lastActivity: new Date() });
+    let stop;
+    try {
+      stop = await request('POST', `/api/apps/chat/chat/${chatId}/stop`, {});
+    } finally {
+      clients.delete(chatId);
+    }
+    expect(stop.status).toBe(204);
+    expect((await executor.store.read(runId)).state).toBe('cancelled');
+    expect(turn.calls).toHaveLength(0);
+    const { messages } = await getChatRepository().getMessages(chatId);
+    expect(messages.map(message => message.role)).toEqual(['user', 'assistant']);
+    expect(messages[1].error?.code).toBe('CANCELLED');
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 });

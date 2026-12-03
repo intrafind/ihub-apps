@@ -1041,7 +1041,7 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         hasChatClient(chatId) || isChatDurable(chatId) || hasActiveChatRequest(chatId);
       // A stored chat turn that waits for its place (`platform.runs.chatJobs`)
       // has none of these yet: its run is stopped through the chat's run claim.
-      const jobStopped = inFlight ? false : await stopChatJob(chatId, { code: 'CANCELLED' });
+      let jobStopped = inFlight ? false : await stopChatJob(chatId, { code: 'CANCELLED' });
       if (!inFlight && !jobStopped) {
         throw new ServiceError('NOT_FOUND', 'Chat session not found');
       }
@@ -1101,6 +1101,13 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // The abort is deliberately the unconditional one — Stop overrides
       // durability, which only ever protects a run from a *disconnect*.
       const aborted = abortChatRequest(chatId, cause);
+      // An open GET stream is no turn: a stored job that still waits for its
+      // place (or has not registered its request yet) is stopped through the
+      // chat's run claim. After the abort, so a running turn keeps the cause
+      // of this stop.
+      if (!aborted && !jobStopped) {
+        jobStopped = await stopChatJob(chatId, { code: 'CANCELLED' });
+      }
 
       // Also cancel any running workflow execution for this chatId
       const workflowCancelled = await cancelChatWorkflow(chatId);
