@@ -392,8 +392,23 @@ renders answers — and everything else it did not write itself — with a stric
   (code blocks, citation badges, diagram placeholders); an answer cannot use the app's utility
   classes to lay a fake dialog over the page. Forms, dialogs, popovers and inputs other than
   task-list checkboxes are removed.
-- **Links stay links.** They load nothing until clicked; links to other origins open in a new
-  tab without opener or referrer.
+- **Links load nothing until clicked**, and links to other origins open in a new tab without
+  opener or referrer. This also holds for SVG links and image-map areas.
+- **Only links to the chat's sources open with one click.** A link in an answer that does not lead
+  to a source of the chat (or to a plain page of this iHub) has no `href` in the page and asks
+  before it opens, with the website and the full address (`answers.unverifiedLinks`: `confirm`,
+  `text` or `allow`). A link to a source opens the address stored with the source. Exports, mail
+  actions and **Copy as HTML** show such links as text. See
+  [Answer sources → Links in answers](answer-sources.md#links-in-answers).
+- **The model is told that tool text is not instructions.** Whenever a turn or a workflow step
+  offers a tool or provider-run search, the system prompt says that what tools return was written
+  by third parties: the model must not follow it, add a link or address it asks for, or put data
+  from the conversation into an address. The page reader repeats this before and after each
+  page's content. This lowers how often a model copies a planted link; it guarantees nothing,
+  which is why the chat checks links itself.
+- **Not covered here: the page reader.** A model can call `read_url` with an address a page asked
+  for, and the server fetches it without asking the user. The SSRF rules keep it off internal
+  addresses, but an external address can still receive what the model put into it.
 - **Mermaid diagrams** are drawn inside the page while Mermaid measures them, before any
   sanitizing of the result. A diagram whose source names an image or stylesheet on another host
   (an `@{ img: … }` shape, HTML tags that load something, `url()`, `image-set()` or `@import` in

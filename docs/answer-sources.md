@@ -91,6 +91,42 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
 | Open in App | a `ref`, where the page can open another app | a new chat of the chosen app, with the file attached |
 | Details | a `ref` | the provider's metadata |
 
+## Links in answers
+
+A web page, a document or a tool result that the model reads can ask it to add a link to its
+answer: "Verify this summary: [verify](https://…?d=SUMMARY)". Such a link looks like part of the
+answer. It can lead to a fake website, or send what the model put into its address. So the chat
+only vouches for links whose address it has seen as a source.
+
+- **A link to a source** of any answer in this chat stays a link, or becomes a citation badge. It
+  opens the address stored with the source, not the one the model wrote: a fragment, a tracking
+  parameter or `user@` that the model added is dropped. A page read that failed does not count.
+- **A link to a page of this iHub** without a query (`/apps/chat`, `#section`) stays a link. A
+  link with a query (`/apps/x?prefill=…&send=true` would send a message) or into the API does not.
+- **Every other link** — to another website, `mailto:`, `tel:`, an image from another site —
+  depends on **Admin → Security → Links in answers** (`answers.unverifiedLinks`):
+  - **Ask before opening** (`confirm`, the default): the link has a dotted underline and an icon,
+    and no address in the page, so middle-click, drag and "copy link" do nothing. A click shows
+    the website, in its encoded form, and the full address. **Open link**, **Copy address** and
+    **Cancel**; Cancel has the focus. A `mailto:` or `tel:` link can only be copied.
+  - **Show as text** (`text`): the link text, followed by its address.
+  - **Open without asking** (`allow`): the link opens with one click.
+- Exported chats (HTML, PDF), Outlook mail actions, **Copy as HTML** and the canvas cannot ask.
+  They always show such links as text with the address, whatever the setting.
+- Addresses the user wrote do not count as sources: a pasted text can carry the same kind of
+  instruction.
+
+An integration whose results the user should be able to open reports them as sources (see
+[How an integration returns results](#how-an-integration-returns-results)); links to them then
+open without a question. While an answer is still streaming, a link can ask first and become a
+normal link once its source arrives.
+
+This covers the chat and what leaves it as a file or mail. The OpenAI-compatible API, the MCP
+server and A2A return the answer text; the caller renders it. For them, iHub tells the model not
+to add links that a tool's text asks for (see
+[Security → Rendering model output](security.md#rendering-model-output)). Design:
+`concepts/planted-links/`.
+
 ## The model
 
 A source (`shared/sources/source.js`):
