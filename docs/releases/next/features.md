@@ -510,6 +510,10 @@ which dependency fails, and whether someone is trying passwords.
 - **Security and runtime:** sign-ins and failures per method, `ihub.security.events` from the audit
   log, event-loop delay, garbage collection, heap and open file descriptors.
 
+Projects count the items added and the reads that failed, with the reason
+(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder pickers count their
+requests by outcome, with their duration (`ihub.ifinder.browser.requests`).
+
 **Learn more:** [Telemetry → Metrics](../../telemetry.md#metrics)
 
 ## Telemetry: log export, readiness probe, dashboards and alert rules
@@ -549,3 +553,15 @@ clients that declare them. Other clients work as before.
 Outbound, iHub uses 2026-07-28 with Streamable HTTP MCP servers that support it.
 
 **Learn more:** [MCP Integration → Protocol revisions](../../mcp-integration.md#protocol-revisions)
+
+## API: every response names its request
+
+**For:** developers · admins · **Available:** on by default
+
+Every response now carries an `X-Request-Id` header, and every error body carries the same id as
+`requestId`. Quote it when you report a problem: the server log and the audit log hold the same id
+for the request, so an admin finds what happened.
+
+- iHub creates the id itself. An `X-Request-Id` header sent by a client is not taken over.
+
+**Learn more:** [Error Responses](../../error-responses.md)

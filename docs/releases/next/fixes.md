@@ -196,6 +196,7 @@ and the user id.
 - Outgoing requests of every integration are logged by host only, without the URL's path or query.
 - Authentication debug logging writes names and e-mail addresses as `[REDACTED]`, unless raw data
   logging is on too.
+- Traces and the progress of a document fetch no longer hold document or search profile ids.
 
 **Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
 
@@ -212,3 +213,19 @@ once. Browsers offer the clipboard interface only over HTTPS or on `localhost`.
 - A button shows "Copied" only once something was copied; otherwise the value stays on screen to
   select.
 
+## iFinder: errors in projects name the cause
+
+**For:** users
+
+When iFinder failed, the iFinder pickers in a project often showed only this message:
+
+> A server error occurred. Please try again later.
+
+They now say what happened: iFinder cannot read the search, you may not use the search profile,
+iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
+
+- A saved search that finds nothing now counts as "no matches now", not as a removed item.
+- If you close the picker or type on, iHub stops the iFinder request it no longer needs.
+- A search that timed out is not sent a second time.
+
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
