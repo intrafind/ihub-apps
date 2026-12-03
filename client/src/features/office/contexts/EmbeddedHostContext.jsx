@@ -58,7 +58,7 @@ import * as React from 'react';
  *
  * @typedef {Object} EmbeddedHostAdapter
  * @property {string} kind                                'office' | 'extension' | 'nextcloud'
- * @property {string} loginSubtitle                       e.g. "iHub Apps for Outlook"
+ * @property {string} [loginSubtitle]                     Overrides "<product name> for Outlook"
  * @property {(authorizeUrl: string, onSuccess: (callbackUrl: string) => void, onError: (err: any) => void) => void} runAuthDialog
  * @property {() => Promise<HostMailContext>} readMessageContext  Returns mail/page context appended to chat messages.
  * @property {Array<HostContextToggle>} [contextToggles]
@@ -114,7 +114,6 @@ export function useEmbeddedHostKind() {
  */
 const DEFAULT_OFFICE_ADAPTER = {
   kind: 'office',
-  loginSubtitle: 'iHub Apps for Outlook',
   runAuthDialog: async (authorizeUrl, onSuccess, onError) => {
     const { openOfficeAuthDialog } = await import('../utilities/officeAuthDialog');
     openOfficeAuthDialog(authorizeUrl, onSuccess, onError);

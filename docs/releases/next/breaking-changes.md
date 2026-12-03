@@ -57,7 +57,7 @@ steps such as the shipped law consultation workflows.
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`, as every API path no route serves now does (it used to be an HTML page).
 - **Switch:** **Agent Factory** is no longer in **Admin → Features**; the upgrade removes its
-  value from `features.json` (migration V274).
+  value from `features.json` (migration V275).
 - **Shipped profiles:** `claude-style-agent` and `claude-style-agent-phased` are no longer
   installed on a new installation.
 - **Runs not finished at the upgrade** (running, waiting to start, or paused at an approval or a
@@ -135,7 +135,7 @@ installations.
   the task's `maxRunMinutes`, at most 30 minutes.
 - **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now
   `runs.unattended.maxConcurrent`, and `scheduledTasks.maxConcurrentRunsPerUser` is now
-  `runs.unattended.maxConcurrentPerUser`. Migration V275 copies an admin's values one to one
+  `runs.unattended.maxConcurrentPerUser`. Migration V276 copies an admin's values one to one
   (a value already set under `runs.unattended` wins) and removes the old keys. The two fields
   are gone from **Admin → Scheduled Tasks → Limits**, and
   `PUT /api/admin/scheduled-tasks/settings` answers `400` when a body still names them;
