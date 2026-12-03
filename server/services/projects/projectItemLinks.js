@@ -24,6 +24,7 @@
 import configCache from '../../configCache.js';
 import { callerContext, permissionsFor } from '../../middleware/projectAccess.js';
 import { KnowledgeError } from '../knowledge/types.js';
+import { mayReadItemOf, mayUseIFinder } from '../integrations/ifinderGrant.js';
 import { ProjectError } from './projectErrors.js';
 import { isPublished } from './projectAccess.js';
 import { getProjectRepository, isUserProjectId } from './ProjectRepository.js';
@@ -175,6 +176,54 @@ export async function loadLinkedItem(project, item, user) {
     throw new KnowledgeError('INVALID_REF', 'A link to a link is not read', where);
   }
   return { project: source, item: linked };
+}
+
+/**
+ * Whether a reader may be shown an item's stored name when a link's original
+ * is not loaded (an item that is not ready is reported without being read).
+ *
+ * A link stores the name of its original (`resolveProjectItemLink`), so a link
+ * to an iFinder document is named after the document, and the link does not
+ * record its original's kind. Unread, it is named only to a reader whose
+ * groups grant iFinder: for anyone else it fails closed, as an iFinder item
+ * does (slice S1a). Every other item follows {@link mayReadItemOf}.
+ *
+ * @param {Object} item - A stored item.
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {boolean}
+ */
+export function mayNameUnreadItem(item, user) {
+  if (item?.kind === PROJECT_ITEM_KIND) return mayUseIFinder(user);
+  return mayReadItemOf(item, user);
+}
+
+/**
+ * Whether a reader may be shown an item's stored name, as far as the iFinder
+ * grant goes (slice S1a): every item that is not an iFinder item or a link,
+ * an iFinder item for a reader whose groups grant iFinder, and a link for such
+ * a reader too.
+ *
+ * For a reader without the grant, a link's original is loaded with their own
+ * rights: its name is shown when the original is not an iFinder item. When
+ * the original cannot be loaded (its project gone or switched off, a project
+ * the reader may not open, the document removed, a link to a link), the name
+ * is withheld: the link does not record its original's kind, so it fails
+ * closed rather than risk naming an iFinder document. A granted reader is
+ * never asked to load anything.
+ *
+ * @param {Object} project - The project holding the item.
+ * @param {Object} item - A stored item.
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {Promise<boolean>}
+ */
+export async function mayNameItem(project, item, user) {
+  if (item?.kind !== PROJECT_ITEM_KIND || mayUseIFinder(user)) return mayReadItemOf(item, user);
+  try {
+    const { item: original } = await loadLinkedItem(project, item, user);
+    return mayReadItemOf(original, user);
+  } catch {
+    return false;
+  }
 }
 
 /**

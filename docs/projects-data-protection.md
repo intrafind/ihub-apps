@@ -158,6 +158,11 @@ document. Uploading files into a smart collection is not available.
   search is named after its search terms by default and a document after its title. The project's
   item list on the project page still shows the names until a later release (S9) hides them there
   too.
+- A document linked from another project carries its original's name, so for a member without the
+  iFinder grant a link counts as an iFinder item when its original is one. When iHub cannot load the
+  original for that member (its project was deleted, or it is one they may not open), it cannot
+  tell the original's kind and treats the link the same way: unnamed in a chat, and its details
+  answer 403 `INTEGRATION_NOT_GRANTED`. A member with the grant sees such a link as before.
 
 ## Where project text goes
 

@@ -950,6 +950,50 @@ describe('copying an existing app', () => {
     expect(body).not.toHaveProperty('preferredModel');
   });
 
+  it('names what the copy will not have before it is created', async () => {
+    await pickToCopy('FAQ bot');
+    const notice = screen.getByTestId('create-left-out');
+    const items = Array.from(notice.querySelectorAll('li')).map(item => item.textContent);
+    expect(items).toEqual([
+      // No personal app can hold a binding to a type of system.
+      mockI18n.t('userApps.create.leftOut.integration', { id: 'type:storage' }),
+      // The installation allows only some of the functions of this system.
+      mockI18n.t('userApps.create.leftOut.integrationActions', { id: 'jira-main' }),
+      // A new app does not take over a list of models.
+      mockI18n.t('userApps.create.leftOut.models')
+    ]);
+  });
+
+  it('names the switches the installation does not allow this person', async () => {
+    mockApi.fetchUserAppsConfig.mockResolvedValue({
+      ...CONFIG,
+      capabilities: {
+        modelChoice: false,
+        upload: false,
+        webSearch: false,
+        skills: false,
+        integrations: []
+      }
+    });
+    await pickToCopy('FAQ bot');
+    const notice = screen.getByTestId('create-left-out');
+    for (const code of ['upload', 'webSearch', 'skills', 'models', 'preferredModel']) {
+      expect(notice).toHaveTextContent(mockI18n.t(`userApps.create.leftOut.${code}`));
+    }
+    expect(notice).toHaveTextContent(
+      mockI18n.t('userApps.create.leftOut.integration', { id: 'jira-main' })
+    );
+    // A system that goes entirely is named once, not again for its functions.
+    expect(notice).not.toHaveTextContent(
+      mockI18n.t('userApps.create.leftOut.integrationActions', { id: 'jira-main' })
+    );
+  });
+
+  it('says nothing more when the copy takes everything', async () => {
+    await pickToCopy('Meeting notes');
+    expect(screen.queryByTestId('create-left-out')).not.toBeInTheDocument();
+  });
+
   it('picking a personal app copies its content and nothing of its owner or members', async () => {
     await pickToCopy('Meeting notes');
     expect(nameField()).toHaveValue('Meeting notes (copy)');
@@ -1059,6 +1103,38 @@ describe('which apps a personal app can be copied from', () => {
     });
   });
 
+  it('names the company-only settings and systems a copy cannot take', () => {
+    const { featuresNotCopied } = require('../../../client/src/features/apps/builder/userAppCopy');
+    expect(
+      featuresNotCopied({
+        id: 'x',
+        outputSchema: { type: 'object' },
+        settings: { temperature: 0.2 },
+        thinking: { enabled: false },
+        workflows: [],
+        // A binding that names no action cannot be held; one that names actions is copied.
+        integrations: [{ id: 'wiki' }, { id: 'jira-main', actions: ['searchIssues'] }]
+      })
+    ).toEqual([
+      { code: 'outputSchema' },
+      { code: 'modelSettings' },
+      { code: 'integration', id: 'wiki' }
+    ]);
+    expect(featuresNotCopied(PERSONAL_APPS[0])).toEqual([]);
+    expect(featuresNotCopied(null)).toEqual([]);
+  });
+
+  it('carries what a copy cannot take next to the content, not in it', () => {
+    const source = copySourceOf({ ...PERSONAL_APPS[0], outputSchema: { type: 'object' } });
+    expect(source.notCopied).toEqual([{ code: 'outputSchema' }]);
+    const {
+      beginCopy
+    } = require('../../../client/src/features/admin/components/app-create/createFlow');
+    const start = beginCopy(source, { uiLanguage: 'en' });
+    expect(start.source.notCopied).toEqual([{ code: 'outputSchema' }]);
+    expect(start.draft).not.toHaveProperty('notCopied');
+  });
+
   it('rejects with the code useCopySource reads', () => {
     const hook = require('../../../client/src/features/admin/components/app-create/useCopySource');
     expect(APP_NOT_COPYABLE).toBe(hook.APP_NOT_COPYABLE);
@@ -1143,6 +1219,88 @@ describe('the body of POST /api/apps', () => {
     });
     expect(content).toEqual(copy);
     expect(limitToAllowed(content, null)).toBe(content);
+  });
+
+  it('names what limitToAllowed leaves out, and nothing without the list', () => {
+    const {
+      capabilitiesLeftOut
+    } = require('../../../client/src/features/apps/builder/userAppSource');
+    const content = {
+      name: { en: 'X' },
+      preferredModel: 'gemini-flash',
+      capabilities: {
+        upload: true,
+        webSearch: true,
+        skills: false,
+        integrations: [
+          { id: 'jira-main', actions: ['searchIssues', 'deleteIssue'] },
+          { id: 'wiki', actions: ['find'] }
+        ],
+        models: { allowed: ['gemini-flash'] },
+        webSearchSettings: { maxPageReads: 3 }
+      }
+    };
+    expect(capabilitiesLeftOut(content, ALL_ALLOWED)).toEqual([
+      { code: 'integrationActions', id: 'jira-main' },
+      { code: 'integration', id: 'wiki' },
+      { code: 'models' },
+      { code: 'webSearchSettings' }
+    ]);
+    expect(
+      capabilitiesLeftOut(content, { ...ALL_ALLOWED, modelChoice: false, webSearch: false })
+    ).toEqual([
+      { code: 'webSearch' },
+      { code: 'integrationActions', id: 'jira-main' },
+      { code: 'integration', id: 'wiki' },
+      { code: 'models' },
+      { code: 'preferredModel' }
+    ]);
+    expect(capabilitiesLeftOut(content, null)).toEqual([]);
+  });
+
+  it('leaves out a preferred model that is not among the models the person may use', () => {
+    const content = { name: { en: 'X' }, preferredModel: 'local-vllm', capabilities: {} };
+    const known = { ...ALL_ALLOWED, models: ['gemini-flash'] };
+    expect(limitToAllowed(content, known)).not.toHaveProperty('preferredModel');
+    expect(
+      limitToAllowed({ ...content, preferredModel: 'gemini-flash' }, known).preferredModel
+    ).toBe('gemini-flash');
+    // Before the models are loaded, only the switch decides.
+    expect(limitToAllowed(content, ALL_ALLOWED).preferredModel).toBe('local-vllm');
+    const {
+      capabilitiesLeftOut
+    } = require('../../../client/src/features/apps/builder/userAppSource');
+    expect(capabilitiesLeftOut(content, known)).toEqual([{ code: 'preferredModel' }]);
+  });
+
+  it('every setting a new app can lose has a text in English and German', () => {
+    const codes = [
+      'outputSchema',
+      'responseRenderer',
+      'workflows',
+      'imageGeneration',
+      'thinking',
+      'documentTemplate',
+      'modelSettings',
+      'style',
+      'usageGuide',
+      'integration',
+      'integrationActions',
+      'upload',
+      'webSearch',
+      'skills',
+      'models',
+      'projects',
+      'webSearchSettings',
+      'preferredModel'
+    ];
+    for (const code of codes) {
+      expect(en.userApps.create.leftOut[code]).toEqual(expect.any(String));
+      expect(de.userApps.create.leftOut[code]).toEqual(expect.any(String));
+    }
+    expect(Object.keys(en.userApps.create.leftOut).sort()).toEqual([...codes].sort());
+    expect(Object.keys(de.userApps.create.leftOut).sort()).toEqual([...codes].sort());
+    expect(de.userApps.create.leftOutHeading).not.toMatch(/\b(du|dein|deine|dir)\b/i);
   });
 
   it('a failed create keeps its problem body and is not read as a taken ID', () => {

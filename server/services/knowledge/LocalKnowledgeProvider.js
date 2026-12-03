@@ -30,7 +30,7 @@ import { getProjectService } from '../projects/ProjectService.js';
 import { KnowledgeProvider } from './KnowledgeProvider.js';
 import { getItemText } from './ItemTextService.js';
 import { KnowledgeError, docOf, isUsable, withheldDocOf } from './types.js';
-import { mayReadItemOf } from '../integrations/ifinderGrant.js';
+import { mayNameItem, mayNameUnreadItem } from '../projects/projectItemLinks.js';
 import configCache from '../../configCache.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { searchIndexCacheChars } from '../../utils/cacheBudgets.js';
@@ -83,7 +83,9 @@ const TEXT_CONCURRENCY = 6;
  * (an iFinder item, without the grant) is not told its name, as for a read
  * that is refused: the name is the adder's and can be a document title or
  * search terms. Import and migration can store any status, so this holds for
- * every status, not only the ones a writer sets today.
+ * every status, not only the ones a writer sets today. Such an item is not
+ * read, so a link's original is not loaded either: for a reader without the
+ * grant a link is unnamed too ({@link mayNameUnreadItem}, fail closed).
  *
  * @param {Object} item - A stored item.
  * @param {Object|undefined} user - The reader.
@@ -92,7 +94,7 @@ const TEXT_CONCURRENCY = 6;
 function notReadyEntry(item, user) {
   return {
     document: item.id,
-    ...(mayReadItemOf(item, user) ? { name: item.name } : {}),
+    ...(mayNameUnreadItem(item, user) ? { name: item.name } : {}),
     reason: item.status,
     ...(item.error?.code ? { code: item.error.code } : {})
   };
@@ -187,7 +189,8 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
         unavailable: {
           document: item.id,
           // A reader who may not use the item's source is not told its name
-          // (`ItemTextService` marks that refusal `unnamed`).
+          // (`ItemTextService` marks that refusal `unnamed`, and so a link whose
+          // original it could not load for a reader without the iFinder grant).
           ...(error?.unnamed === true ? {} : { name: item.name }),
           reason: error instanceof KnowledgeError ? error.code : 'ERROR',
           message: error.message
@@ -291,7 +294,10 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    * first. An item the reader may not read for lack of the iFinder grant is
    * listed without its name, title, description or URL
    * ({@link withheldDocOf}): its name is the adder's and can be search terms
-   * or a document title.
+   * or a document title. So is a link, which is named after its original,
+   * when its original is such an item or cannot be loaded for that reader
+   * (`mayNameItem`: the link does not record its original's kind, so it
+   * fails closed).
    *
    * @param {Object} project
    * @param {{user?: Object}} [ctx]
@@ -301,10 +307,13 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
   async list(project, ctx, { cursor = null, limit = 100 } = {}) {
     // Sorted by the name the reader is shown: sorting by a withheld item's own
     // name would tell its place among the others, and so its name.
+    const named = await Promise.all(
+      (project.items || []).map(item => mayNameItem(project, item, ctx?.user))
+    );
     const items = (project.items || [])
-      .map(item => ({
+      .map((item, index) => ({
         usable: isUsable(item),
-        doc: mayReadItemOf(item, ctx?.user) ? docOf(project, item) : withheldDocOf(project, item)
+        doc: named[index] ? docOf(project, item) : withheldDocOf(project, item)
       }))
       .sort(
         (a, b) =>
