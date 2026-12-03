@@ -221,7 +221,7 @@ test('the appender fsyncs the file it flushed, and the directories of a new one'
   );
 });
 
-test('a failed fsync keeps the entries buffered and says so', async t => {
+test('a failed fsync rejects without re-buffering what was appended', async t => {
   const dir = await scratch(t, 'appender-flush-sync-fail-');
   const file = path.join(dir, 'a.jsonl');
   const appender = createJsonlAppender({
@@ -230,7 +230,7 @@ test('a failed fsync keeps the entries buffered and says so', async t => {
   });
   t.after(() => appender.stop());
   const original = fs.open;
-  t.mock.method(fs, 'open', async (...args) => {
+  const failing = t.mock.method(fs, 'open', async (...args) => {
     const handle = await original(...args);
     handle.sync = async () => {
       throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' });
@@ -238,8 +238,37 @@ test('a failed fsync keeps the entries buffered and says so', async t => {
     return handle;
   });
   appender.append({ stream: 'a', n: 1 });
-  await assert.rejects(appender.flushFile(file), { code: 'EIO' });
+  await assert.rejects(appender.flushFile(file), { code: 'EIO' }, 'the caller is told');
+  assert.equal(appender.queueLength(), 0, 'the line is in the file: not buffered again');
+  failing.mock.restore();
+
+  await appender.flush();
+  const lines = (await fs.readFile(file, 'utf8')).split('\n').filter(Boolean);
+  assert.deepEqual(
+    lines.map(line => JSON.parse(line)),
+    [{ stream: 'a', n: 1 }],
+    'written once, not again by the next drain'
+  );
+});
+
+test('a file that cannot be opened keeps the entries buffered', async t => {
+  const dir = await scratch(t, 'appender-flush-open-fail-');
+  const file = path.join(dir, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(dir, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  const original = fs.open;
+  t.mock.method(fs, 'open', async (file, flags, ...rest) => {
+    if (flags === 'a')
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    return original(file, flags, ...rest);
+  });
+  appender.append({ stream: 'a', n: 1 });
+  await assert.rejects(appender.flushFile(file), { code: 'EACCES' });
   assert.equal(appender.queueLength(), 1, 'not reported as written');
+  await assert.rejects(fs.stat(file), { code: 'ENOENT' });
 });
 
 test('the appender fsyncs a file a batched drain queued before it wrote without a sync', async t => {

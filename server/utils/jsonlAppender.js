@@ -283,6 +283,9 @@ export function createJsonlAppender({
    * entry fsynced, and so does every directory `mkdir` created for it. A file
    * an unsynced batched drain created counts as new.
    *
+   * An error thrown once `text` is in the file (the fsync or the close
+   * failed) carries `appended: true`: the caller must not write `text` again.
+   *
    * @param {string} filePath
    * @param {string} text
    * @returns {Promise<void>}
@@ -295,11 +298,26 @@ export function createJsonlAppender({
     const handle = await fs.open(filePath, 'a');
     try {
       await handle.appendFile(text, 'utf8');
-      // In the file now: until the sync succeeds, the next flushFile syncs it.
-      noteUnsynced(filePath, { created: !existed, firstCreated });
+    } catch (error) {
+      await handle.close().catch(() => {});
+      throw error;
+    }
+    // In the file now: until the sync succeeds, the next flushFile syncs it.
+    noteUnsynced(filePath, { created: !existed, firstCreated });
+    let syncError = null;
+    try {
       await handle.sync();
-    } finally {
+    } catch (error) {
+      syncError = error;
+    }
+    try {
       await handle.close();
+    } catch (error) {
+      syncError = syncError || error;
+    }
+    if (syncError) {
+      syncError.appended = true;
+      throw syncError;
     }
     const pending = unsynced.get(filePath);
     if (pending?.created) await syncNew(filePath, pending.firstCreated);
@@ -317,7 +335,9 @@ export function createJsonlAppender({
    * drain that took this file's entries without an fsync is synced here.
    * Entries that could not be written are buffered again, in front of the
    * others, and the error is thrown: the caller has to know that its entries
-   * are not on disk.
+   * are not on disk. Entries that reached the file but could not be fsynced
+   * are not buffered again — the next drain would write them twice — but the
+   * error is thrown all the same, and the next `flushFile` syncs the file.
    *
    * The entries are on stable storage when this returns, not only in the
    * operating system's cache: the file is fsynced, and so is the directory
@@ -343,7 +363,7 @@ export function createJsonlAppender({
         await appendDurably(filePath, mine.map(e => JSON.stringify(e)).join('\n') + '\n');
         return mine.length;
       } catch (error) {
-        queue = mine.concat(queue);
+        if (!error.appended) queue = mine.concat(queue);
         throw error;
       } finally {
         recordTiming('storage', flushKey, startedAt);
