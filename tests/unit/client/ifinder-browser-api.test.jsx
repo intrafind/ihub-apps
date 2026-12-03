@@ -44,12 +44,17 @@ import {
 import * as apiIndex from '../../../client/src/api/index.js';
 import { addProjectItem, addProjectItems } from '../../../client/src/api/endpoints/projects.js';
 import { addAdminProjectItem, addAdminProjectItems } from '../../../client/src/api/adminApi.js';
-import { enhanceApiError } from '../../../client/src/api/utils/apiErrors.js';
+import * as apiErrors from '../../../client/src/api/utils/apiErrors.js';
+
+const { enhanceApiError } = apiErrors;
 import {
   FILE_TYPES,
+  VALIDATION_ITEM_CODES,
   browserErrorOf,
+  childNodeOf,
   errorCodeOf,
   isAbort,
+  normalizeFacetValuesPage,
   normalizeHit,
   normalizeSearchPage,
   problemOf
@@ -380,34 +385,58 @@ describe('the hook-facing search page', () => {
     expect(normalizeHit(hit).inProject).toEqual({ itemId: hit.inProject.itemId });
   });
 
-  test('a denied hit keeps only its id, whatever else the server sent', () => {
-    const denied = readFixture('search-page1').items.find(entry => entry.access === 'denied');
+  // E3 hits carry no access mark (S6a review decision 1): the server searches as the caller.
+  // A hit that arrives with an `access` member other than exactly 'granted' fails closed.
+  test.each([['denied'], ['DENIED'], ['restricted'], [null], [false]])(
+    'a hit with access %p keeps only its id and inProject, whatever else the server sent',
+    access => {
+      const hit = { ...readFixture('search-page1').items[0], access };
 
-    expect(normalizeHit(denied)).toEqual({
-      documentId: denied.documentId,
-      access: 'denied',
-      title: '',
-      fileName: null,
-      mediaType: null,
-      fileType: 'other',
-      sizeBytes: null,
-      modifiedAt: null,
-      creators: [],
-      source: null,
-      path: [],
-      deepLink: null,
-      snippets: [],
-      inProject: null
-    });
-    expect(
-      normalizeHit({ ...denied, title: 'Leaked', path: ['Secret'], snippets: [[{ text: 'x' }]] })
-    ).toEqual(normalizeHit(denied));
+      expect(normalizeHit(hit)).toEqual({
+        documentId: hit.documentId,
+        title: '',
+        fileName: null,
+        mediaType: null,
+        fileType: 'other',
+        sizeBytes: null,
+        modifiedAt: null,
+        creators: [],
+        source: null,
+        path: [],
+        deepLink: null,
+        snippets: [],
+        inProject: { itemId: hit.inProject.itemId }
+      });
+    }
+  );
+
+  test('a hit with access exactly "granted" reads as a hit without one', () => {
+    const hit = readFixture('search-page1').items[1];
+
+    expect(normalizeHit({ ...hit, access: 'granted' })).toEqual(normalizeHit(hit));
+    expect(normalizeHit(hit)).not.toHaveProperty('access');
+  });
+
+  test.each([
+    ['javascript:', 'javascript:alert(document.cookie)'],
+    ['data:', 'data:text/html,<script>alert(1)</script>'],
+    ['a relative path', '/api/integrations/ifinder/files/x'],
+    ['a protocol-relative URL', '//evil.example.com/x'],
+    ['another scheme', 'file:///etc/passwd'],
+    ['no URL', 'not a url']
+  ])('a deepLink that is %s becomes null', (_, deepLink) => {
+    expect(normalizeHit({ documentId: 'd1', title: 'T', deepLink }).deepLink).toBeNull();
+  });
+
+  test('an absolute http or https deepLink is kept', () => {
+    for (const deepLink of ['https://sharepoint.example.com/a.pdf', 'http://files.example.com/b']) {
+      expect(normalizeHit({ documentId: 'd1', title: 'T', deepLink }).deepLink).toBe(deepLink);
+    }
   });
 
   test('missing optional fields get defaults and an unknown fileType reads as other', () => {
     expect(normalizeHit({ documentId: 'd1', fileType: 'cad' })).toEqual({
       documentId: 'd1',
-      access: 'granted',
       title: '',
       fileName: null,
       mediaType: null,
@@ -516,6 +545,69 @@ describe('aborted calls', () => {
     expect(isAbort(undefined)).toBe(false);
     expect(isAbort('canceled')).toBe(false);
   });
+
+  test('there is one isAbort: the contract re-exports the one of api/utils/apiErrors.js', () => {
+    expect(isAbort).toBe(apiErrors.isAbort);
+  });
+
+  test('a server answer whose problem code reads ERR_CANCELED is an answer, not an abort', async () => {
+    apiClient.defaults.adapter = async config => {
+      throw new AxiosError(
+        'Request failed with status code 400',
+        AxiosError.ERR_BAD_REQUEST,
+        config,
+        {},
+        {
+          status: 400,
+          data: {
+            type: 'urn:ihub:problem:ERR_CANCELED',
+            title: 'x',
+            status: 400,
+            detail: 'x',
+            code: 'ERR_CANCELED'
+          },
+          headers: {},
+          config
+        }
+      );
+    };
+
+    const error = await searchIFinderDocuments({ q: 'x' }).catch(caught => caught);
+
+    // enhanceApiError copies the problem code onto the wrapper; isAbort must not read it.
+    expect(error.code).toBe('ERR_CANCELED');
+    expect(isAbort(error)).toBe(false);
+    expect(isAbort(error.originalError)).toBe(false);
+    expect(browserErrorOf(error)).toMatchObject({ code: 'ERR_CANCELED', status: 400 });
+  });
+
+  test('a wrapper is an abort only through its transport error, its name or __CANCEL__', () => {
+    const wrapper = (originalError, extra = {}) =>
+      Object.assign(new Error('x'), { originalError, ...extra });
+
+    expect(isAbort(wrapper({}, { code: 'ERR_CANCELED' }))).toBe(false);
+    expect(isAbort(wrapper({}, { name: 'AbortError' }))).toBe(true);
+    expect(isAbort(wrapper({}, { __CANCEL__: true }))).toBe(true);
+    expect(isAbort(wrapper({ code: 'ERR_CANCELED' }))).toBe(true);
+    // A transport error with a response was answered, whatever else it says.
+    expect(isAbort(wrapper({ code: 'ERR_CANCELED', response: { status: 400 } }))).toBe(false);
+    expect(isAbort({ name: 'CanceledError', response: { status: 500 } })).toBe(false);
+  });
+
+  test('handleApiResponse logs no error for an aborted call, and still logs a failed one', async () => {
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    answerOnlyWhenAborted();
+    const controller = new AbortController();
+
+    const pending = searchIFinderDocuments({ q: 'x', signal: controller.signal });
+    controller.abort();
+    expect(isAbort(await pending.catch(caught => caught))).toBe(true);
+    expect(logged).not.toHaveBeenCalled();
+
+    answerWithProblem('timeout');
+    await searchIFinderDocuments({ q: 'x' }).catch(() => {});
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('problem+json errors (plan 4.4)', () => {
@@ -615,9 +707,7 @@ describe('problem+json errors (plan 4.4)', () => {
     const validationItemCodes = ERROR_FIXTURES.flatMap(
       name => readFixture(`errors/${name}`).errors?.map(item => item.code) ?? []
     );
-    expect(new Set(validationItemCodes)).toEqual(
-      new Set(['UNKNOWN_FACET', 'QUERY_SYNTAX', 'UNSUPPORTED_CHARACTERS'])
-    );
+    expect(new Set(validationItemCodes)).toEqual(new Set(Object.values(VALIDATION_ITEM_CODES)));
   });
 });
 
@@ -659,14 +749,14 @@ describe('fixture shapes', () => {
     expect(problem.errors === undefined || problem.code === 'VALIDATION_FAILED').toBe(true);
   });
 
-  test('page 1 is a full first page with one hit in the project and one denied hit', () => {
+  test('page 1 is a full first page with one hit in the project and no access marks', () => {
     const page1 = readFixture('search-page1');
     const page2 = readFixture('search-page2');
     const ids = [...page1.items, ...page2.items].map(hit => hit.documentId);
 
     expect(page1.items).toHaveLength(20);
     expect(page1.items.filter(hit => hit.inProject)).toHaveLength(1);
-    expect(page1.items.filter(hit => hit.access === 'denied')).toHaveLength(1);
+    expect([...page1.items, ...page2.items].filter(hit => 'access' in hit)).toEqual([]);
     expect(new Set(page1.items.map(hit => hit.fileType).filter(Boolean))).toEqual(
       new Set(FILE_TYPES)
     );
@@ -693,26 +783,30 @@ describe('fixture shapes', () => {
     }
   });
 
-  test('tree values carry the path the server built from the request node plus the term', () => {
-    for (const item of readFixture('tree-root').items) expect(item.node).toEqual([item.value]);
+  test('tree values carry no node: the client builds the path as the request node plus the value', () => {
+    for (const item of readFixture('tree-root').items) {
+      expect(item).not.toHaveProperty('node');
+      expect(childNodeOf([], item.value)).toEqual([item.value]);
+    }
     for (const item of readFixture('tree-child').items) {
-      expect(item.node).toEqual(['SharePoint', 'Einkauf', item.value]);
+      expect(item).not.toHaveProperty('node');
+      expect(childNodeOf(['SharePoint', 'Einkauf'], item.value)).toEqual([
+        'SharePoint',
+        'Einkauf',
+        item.value
+      ]);
     }
   });
 
-  test('the batch answers the hits of page 1: items for added and alreadyMember', () => {
+  test('the batch answers the hits of page 1: items for added only (what Undo removes)', () => {
     const batch = readFixture('batch-partial');
     const page1 = readFixture('search-page1');
     const inProjectHit = page1.items.find(hit => hit.inProject);
 
-    expect(batch.items.map(item => item.ref.documentId)).toEqual([
-      ...batch.added,
-      ...batch.alreadyMember
-    ]);
+    expect(batch.items.map(item => item.ref.documentId)).toEqual(batch.added);
     expect(batch.alreadyMember).toEqual([inProjectHit.documentId]);
-    expect(batch.items.find(item => item.ref.documentId === inProjectHit.documentId).id).toBe(
-      inProjectHit.inProject.itemId
-    );
+    // The member item was in the project before; Undo must not remove it.
+    expect(batch.items.map(item => item.id)).not.toContain(inProjectHit.inProject.itemId);
     for (const item of batch.items) {
       const hit = page1.items.find(entry => entry.documentId === item.ref.documentId);
       expect(item.name).toBe(hit.title);
@@ -726,10 +820,11 @@ describe('the jest mock helper answers like the real functions', () => {
   beforeEach(() => api.__control.reset());
 
   test('search resolves with the normalised fixture pages', async () => {
-    const page1 = await api.searchIFinderDocuments({ q: 'rahmenvertrag' });
+    const page1 = await api.searchIFinderDocuments({ q: 'rahmenvertrag', projectId: 'p1' });
     const page2 = await api.searchIFinderDocuments({
       q: 'rahmenvertrag',
-      cursor: page1.nextCursor
+      cursor: page1.nextCursor,
+      projectId: 'p1'
     });
     const empty = await api.searchIFinderDocuments({ q: NO_HITS_QUERY });
 
@@ -758,8 +853,8 @@ describe('the jest mock helper answers like the real functions', () => {
   test('facet values answer terms, tree root and tree children; restore returns known ids', async () => {
     const page1 = readFixture('search-page1');
 
-    expect(await api.searchIFinderFacetValues({ facetId: 'sourceName.keyword' })).toEqual(
-      readFixture('facet-values')
+    expect(await api.searchIFinderFacetValues({ facetId: 'application.keyword' })).toEqual(
+      normalizeFacetValuesPage(readFixture('facet-values'))
     );
     expect(await api.searchIFinderFacetValues({ facetId: 'navigationTree', node: [] })).toEqual(
       readFixture('tree-root')

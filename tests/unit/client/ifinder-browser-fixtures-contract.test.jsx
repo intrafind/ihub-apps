@@ -8,10 +8,11 @@
  * 1. The strict schemas of `helpers/ifinderBrowserSchemas.js` really reject a
  *    fixture with one field outside the plan (a schema that accepts anything
  *    would let every fixture pass).
- * 2. Rules the schemas cannot express: the cursor's hash, the denied hit, the
- *    facet blocks of an unfiltered search, the batch's partition, the problem
- *    bodies against `shared/apiErrors.js` and `shared/i18n/en.json`, the
- *    sample-data rule of the fixture README.
+ * 2. Rules the schemas cannot express: the cursor's structure and offsets, the
+ *    facet blocks of an unfiltered search and their full lists, the profile
+ *    listing variants, the batch's partition, the problem bodies against
+ *    `shared/apiErrors.js` and `shared/i18n/en.json`, the sample-data rule of
+ *    the fixture README.
  */
 
 import fs from 'fs';
@@ -20,14 +21,12 @@ import { API_ERROR_CODES } from '../../../shared/apiErrors.js';
 import { projectItemSchema } from '../../../server/validators/projectSchema.js';
 import {
   RESPONSE_SCHEMAS,
-  cursorHashOf,
   decodeCursor,
-  deniedHitSchema,
   e1Schema,
   e2Schema,
   e3Schema,
   e5Schema,
-  grantedHitSchema,
+  hitSchema,
   problemSchema
 } from './helpers/ifinderBrowserSchemas.js';
 
@@ -49,19 +48,9 @@ const issuesOf = (schema, value) => {
 };
 const encodeCursor = payload => Buffer.from(JSON.stringify(payload)).toString('base64url');
 
-/** The search the fixture cursors are bound to (fixture README, "Cursors"). */
-const FIXTURE_SEARCH = {
-  profileId: 'contracts',
-  q: 'rahmenvertrag',
-  filters: [],
-  sort: 'relevance',
-  userId: 'fixture-user'
-};
-
 describe('the strict schemas reject a fixture with one field outside plan 4.3', () => {
   const page1 = () => readFixture('search-page1');
-  const grantedOf = page => page.items.find(hit => hit.access === undefined);
-  const deniedOf = page => page.items.find(hit => hit.access === 'denied');
+  const grantedOf = page => page.items[1];
 
   test('Given every response fixture, when one unknown top-level member is added, then its schema fails', () => {
     for (const [name, schema] of Object.entries(RESPONSE_SCHEMAS)) {
@@ -81,31 +70,29 @@ describe('the strict schemas reject a fixture with one field outside plan 4.3', 
     }
   });
 
-  test('Given a denied hit, when it carries a title (or any other descriptive field), then E3 fails', () => {
-    const leaks = [
-      { title: 'Gehaltsliste 2026' },
-      { fileName: 'gehalt.xlsx' },
-      { path: ['HR'] },
-      { snippets: [[{ text: 'x', match: false }]] },
-      { deepLink: 'https://sharepoint.example.com/x' },
-      { creators: ['Doe, Jane'] }
-    ];
-    for (const leak of leaks) {
+  test('Given a hit, when it carries an access member of any value, then E3 fails (E3 hits carry no access mark)', () => {
+    for (const access of ['granted', 'denied', 'restricted', null, false]) {
       const page = page1();
-      Object.assign(deniedOf(page), leak);
+      grantedOf(page).access = access;
 
       expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
-      expect(issuesOf(deniedHitSchema, { ...deniedOf(page1()), ...leak }).length).toBeGreaterThan(
-        0
-      );
+      expect(issuesOf(hitSchema, { ...grantedOf(page1()), access }).length).toBeGreaterThan(0);
     }
   });
 
-  test('Given a readable hit, when access is written out as "granted" it passes, and any other access value fails', () => {
-    const hit = grantedOf(page1());
+  test('Given a hit, when its deepLink is not an absolute http(s) URL, then E3 fails', () => {
+    for (const deepLink of [
+      'javascript:alert(1)',
+      'data:text/html,<b>x</b>',
+      '/api/integrations/ifinder/files/x',
+      '//sharepoint.example.com/x',
+      'ftp://files.example.com/x'
+    ]) {
+      const page = page1();
+      grantedOf(page).deepLink = deepLink;
 
-    expect(issuesOf(grantedHitSchema, { ...hit, access: 'granted' })).toEqual([]);
-    expect(issuesOf(grantedHitSchema, { ...hit, access: 'restricted' }).length).toBeGreaterThan(0);
+      expect(issuesOf(e3Schema, page).length).toBeGreaterThan(0);
+    }
   });
 
   test('Given a hit, when fileType is outside the closed set or a snippet still holds <em> or an entity, then E3 fails', () => {
@@ -217,12 +204,15 @@ describe('the strict schemas reject a fixture with one field outside plan 4.3', 
   });
 });
 
+// The cursor is opaque to the client. The fixtures carry example values in the structure of
+// plan 4.3; how the server (S3b) computes `h` (a keyed hash) is not asserted here.
 describe('cursors (plan 4.3, backend.md 1.3)', () => {
-  test('Given the fixture search, when its hash is computed as the README states, then both cursors carry it', () => {
-    const h = cursorHashOf(FIXTURE_SEARCH);
+  test('Given both cursors, then they decode to { v: 1, o, h } of the same search', () => {
+    const first = decodeCursor(readFixture('search-page1').nextCursor);
+    const second = decodeCursor(readFixture('search-page2').nextCursor);
 
-    expect(decodeCursor(readFixture('search-page1').nextCursor)).toEqual({ v: 1, o: 20, h });
-    expect(decodeCursor(readFixture('search-page2').nextCursor)).toEqual({ v: 1, o: 40, h });
+    expect(first).toEqual({ v: 1, o: 20, h: expect.any(String) });
+    expect(second).toEqual({ v: 1, o: 40, h: first.h });
   });
 
   test('Given each cursor, then it is unpadded base64url and its offset is where the next page starts', () => {
@@ -237,37 +227,21 @@ describe('cursors (plan 4.3, backend.md 1.3)', () => {
     expect(decodeCursor(page2.nextCursor).o).toBeLessThan(page1.total);
   });
 
-  test('Given a hash, when the user differs, then the hash differs (the cursor is bound to the user, plan 2.3)', () => {
-    expect(cursorHashOf({ ...FIXTURE_SEARCH, userId: 'someone-else' })).not.toBe(
-      cursorHashOf(FIXTURE_SEARCH)
-    );
-  });
-
   test('Given an empty search, then it has no cursor', () => {
     expect(readFixture('search-empty').nextCursor).toBeNull();
   });
 });
 
 describe('search pages', () => {
-  test('Given the readable hits, then none writes access out (absent means granted)', () => {
+  test('Given every hit, then none carries an access member (E3 searches as the caller)', () => {
     const hits = [...readFixture('search-page1').items, ...readFixture('search-page2').items];
 
-    expect(hits.filter(hit => 'access' in hit && hit.access !== 'denied')).toEqual([]);
-  });
-
-  test('Given the denied hit, then it keeps its document id and nothing that names the document', () => {
-    const denied = readFixture('search-page1').items.filter(hit => hit.access === 'denied');
-
-    expect(denied).toHaveLength(1);
-    expect(denied[0].documentId).toEqual(expect.any(String));
-    expect(denied[0].title).toBeNull();
-    expect(JSON.stringify(denied[0])).not.toMatch(/example\.com|\.pdf|\.docx/);
+    expect(hits.filter(hit => 'access' in hit)).toEqual([]);
   });
 
   test('Given page 1 of an unfiltered search, then no facet value is selected and only terms facets carry counts', () => {
     const { facets } = readFixture('search-page1');
 
-    expect(FIXTURE_SEARCH.filters).toEqual([]);
     expect(facets.flatMap(block => block.values.filter(value => value.selected))).toEqual([]);
     expect(new Set(facets.map(block => block.kind))).toEqual(new Set(['terms']));
   });
@@ -293,13 +267,51 @@ describe('search pages', () => {
   });
 });
 
-describe('profiles and profile configs', () => {
-  test('Given the listing, then the default profile is listed exactly once and marked isDefault', () => {
-    const profiles = readFixture('profiles');
-    const defaults = profiles.items.filter(profile => profile.isDefault);
+const LISTINGS = [
+  'profiles',
+  'profiles-fixed',
+  'profiles-single',
+  'profiles-hint-forbidden',
+  'profiles-no-tree'
+];
 
-    expect(defaults.map(profile => profile.id)).toEqual([profiles.defaultProfile]);
-    expect(new Set(profiles.items.map(profile => profile.id)).size).toBe(profiles.items.length);
+describe('profiles and profile configs', () => {
+  test.each(LISTINGS)(
+    'Given %s.json, then the default profile is listed exactly once and marked isDefault',
+    name => {
+      const profiles = readFixture(name);
+      const defaults = profiles.items.filter(profile => profile.isDefault);
+
+      expect(defaults.map(profile => profile.id)).toEqual([profiles.defaultProfile]);
+      expect(new Set(profiles.items.map(profile => profile.id)).size).toBe(profiles.items.length);
+    }
+  );
+
+  test.each(LISTINGS)(
+    'Given %s.json, then a hint comes only with the configured default, whose names are the ids (iFinderScopes.listScopes)',
+    name => {
+      const profiles = readFixture(name);
+
+      if (profiles.hint !== null) expect(profiles.source).toBe('configured-default');
+      if (profiles.source === 'configured-default') {
+        for (const profile of profiles.items) expect(profile.name).toBe(profile.id);
+      }
+    }
+  );
+
+  test('Given the variants, then each differs from profiles.json in what its name says', () => {
+    const base = readFixture('profiles');
+
+    expect(readFixture('profiles-fixed')).toMatchObject({ fixed: true, hint: null });
+    expect(readFixture('profiles-fixed').items).toHaveLength(1);
+    expect(readFixture('profiles-single')).toMatchObject({ fixed: false, hint: null });
+    expect(readFixture('profiles-single').items).toHaveLength(1);
+    expect(readFixture('profiles-hint-forbidden')).toMatchObject({
+      hint: 'forbidden',
+      source: 'configured-default'
+    });
+    expect(readFixture('profiles-no-tree')).toEqual({ ...base, capabilities: { tree: false } });
+    expect(base).toMatchObject({ fixed: false, hint: null, capabilities: { tree: true } });
   });
 
   test('Given both configs, then each is a profile the listing names', () => {
@@ -342,25 +354,60 @@ describe('facet values (E4)', () => {
     }
   });
 
-  test('Given tree values, then every level is a LEVEL of plan 4.2 (1..500 chars, no control character, no U+001F)', () => {
+  test("Given facet-values.json, then it is the full list of page 1's application.keyword block, which says hasMore", () => {
+    const page1 = readFixture('search-page1');
+    const block = page1.facets.find(facet => facet.id === 'application.keyword');
+    const { items } = readFixture('facet-values');
+
+    expect(block.hasMore).toBe(true);
+    expect(items.length).toBeGreaterThan(block.values.length);
+    expect(items.slice(0, block.values.length)).toEqual(
+      block.values.map(({ value, label, count }) => ({ value, label, count }))
+    );
+    // One file type per document: the counts add up to the hits of the search.
+    expect(items.reduce((sum, item) => sum + item.count, 0)).toBe(page1.total);
+    expect(items.map(item => item.count)).toEqual(
+      [...items.map(item => item.count)].sort((a, b) => b - a)
+    );
+  });
+
+  test("Given page 1's blocks without hasMore, then their counts fit the total", () => {
+    const page1 = readFixture('search-page1');
+
+    for (const block of page1.facets) {
+      for (const value of block.values) expect(value.count).toBeLessThanOrEqual(page1.total);
+    }
+    const sources = page1.facets.find(facet => facet.id === 'sourceName.keyword');
+    expect(sources.hasMore).toBe(false);
+    expect(sources.values.reduce((sum, value) => sum + value.count, 0)).toBe(page1.total);
+  });
+
+  test('Given tree values, then they carry no node, and each value is a LEVEL of plan 4.2 (1..500 chars, no control character, no U+001F)', () => {
     for (const name of ['tree-root', 'tree-child']) {
       for (const item of readFixture(name).items) {
-        for (const level of item.node) {
-          expect(level.length).toBeGreaterThan(0);
-          expect(level.length).toBeLessThanOrEqual(500);
-          expect(level).not.toMatch(/[\u0000-\u001f\u007f]/);
-        }
+        expect(item).not.toHaveProperty('node');
+        expect(item.value.length).toBeGreaterThan(0);
+        expect(item.value.length).toBeLessThanOrEqual(500);
+        expect(item.value).not.toMatch(/[\u0000-\u001f\u007f]/);
       }
     }
   });
 
-  test('Given tree values, then value and label are the last level and the node is unique', () => {
+  test('Given tree values, then label is the value and each value is unique among its siblings', () => {
     for (const name of ['tree-root', 'tree-child']) {
       const { items } = readFixture(name);
 
-      for (const item of items) expect(item.node.at(-1)).toBe(item.value);
-      expect(new Set(items.map(item => JSON.stringify(item.node))).size).toBe(items.length);
+      for (const item of items) expect(item.label).toBe(item.value);
+      expect(new Set(items.map(item => item.value)).size).toBe(items.length);
     }
+  });
+
+  test('Given tree-child.json, then it holds the children of a root folder of tree-root.json', () => {
+    const root = readFixture('tree-root').items.find(item => item.value === 'SharePoint');
+    const childTotal = readFixture('tree-child').items.reduce((sum, item) => sum + item.count, 0);
+
+    expect(root.hasChildren).toBe(true);
+    expect(childTotal).toBeLessThanOrEqual(root.count);
   });
 });
 
@@ -407,11 +454,19 @@ describe('batch add (E5/E6)', () => {
     }
   });
 
-  test('Given the items, then each is linked, named from iFinder, and carries no item text', () => {
+  test('Given the items, then each is linked, named from iFinder, cached as buildItem sets it, and carries no item text', () => {
     for (const item of batch.items) {
       expect(item.provenance.origin).toBe('linked');
       expect(item.storage).toBe('link');
+      expect(item.cache).toEqual({ ttlSeconds: 7200 });
       expect(item.text).toBeNull();
+    }
+  });
+
+  test('Given the items, then they are the items of added only, in that order (Undo removes exactly these)', () => {
+    expect(batch.items.map(item => item.ref.documentId)).toEqual(batch.added);
+    for (const documentId of batch.alreadyMember) {
+      expect(batch.items.some(item => item.ref.documentId === documentId)).toBe(false);
     }
   });
 });
@@ -437,13 +492,18 @@ describe('problem fixtures (plan 4.4)', () => {
   );
 
   test.each(ERROR_FIXTURES)(
-    'Given errors/%s.json, then detail never carries the query or iFinder markup',
+    'Given errors/%s.json, then detail and every errors[].message never carry request input or iFinder markup',
     name => {
-      const { detail } = readFixture(`errors/${name}`);
+      const { detail, errors = [] } = readFixture(`errors/${name}`);
 
-      expect(detail.toLowerCase()).not.toContain('rahmenvertrag');
-      expect(detail).not.toContain('Vertrag (2024');
-      expect(detail).not.toMatch(/<[a-z/]/i);
+      for (const text of [detail, ...errors.map(error => error.message)]) {
+        expect(text.toLowerCase()).not.toContain('rahmenvertrag');
+        expect(text).not.toContain('Vertrag (2024');
+        expect(text).not.toMatch(/<[a-z/]/i);
+        // A quoted value is an echo of a q, a prefix or a filter value.
+        expect(text).not.toMatch(/["„“”]/);
+        expect(text).not.toMatch(/[a-z]+\.keyword/);
+      }
     }
   );
 

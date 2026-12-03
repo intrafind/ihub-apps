@@ -5,9 +5,11 @@
  * Edges of the iFinder browser's API client (slice S6a) that
  * `ifinder-browser-api.test.jsx` does not cover: what the client sends for
  * the request members of plan 4.2 at their edges (`q`, `facets`, `limit`,
- * `documentIds`, `lang`), ids with characters a path must encode, no client
- * cache or deduplication, denied hits and snippets as the hooks receive them
- * from a live call, the batch adds' errors, and `Retry-After` forms.
+ * `documentIds`, `lang`), ids with characters a path must encode and ids no
+ * path may hold, no client cache or deduplication, hits and snippets as the
+ * hooks receive them from a live call (including a hit wrongly marked with
+ * `access`), the batch adds' errors, `Retry-After` forms and timeouts, and
+ * the normalised answers of E1, E2, E3 facets and E4.
  *
  * Client decisions pinned here (plan 4.2 leaves them to the server):
  * - `limit` is passed as given; the server caps it at 50 (backend.md E3:
@@ -51,9 +53,15 @@ import { addProjectItems } from '../../../client/src/api/endpoints/projects.js';
 import { addAdminProjectItems } from '../../../client/src/api/adminApi.js';
 import {
   browserErrorOf,
+  childNodeOf,
   errorCodeOf,
   isAbort,
-  normalizeHit
+  normalizeFacetBlocks,
+  normalizeFacetValuesPage,
+  normalizeHit,
+  normalizeProfileConfig,
+  normalizeSearchPage,
+  problemOf
 } from '../../../client/src/features/ifinder-browser/contract.js';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../fixtures/ifinder-browser');
@@ -117,32 +125,23 @@ afterEach(() => {
 });
 
 describe('E3 body members at their edges (plan 4.2)', () => {
-  // DEFECT (reported): `searchIFinderDocuments` spreads the request over `{ q: '' }`, so an
-  // explicit `q: undefined` or `q: null` overrides the default and `bodyOf` then drops q. Plan
-  // 4.2 lists q without `?` and the S6a handover (decision 7) says "q is always sent"; a hook
-  // that passes its query state before the user typed sends a body without q.
-  // client/src/api/endpoints/ifinderBrowser.js:131
-  test.failing(
-    'DEFECT: Given q is undefined, when searching, then q is still sent as ""',
-    async () => {
-      const requests = captureRequests();
+  // Plan 4.2 lists q without `?`: a hook that passes its query state before the user typed
+  // (undefined) or after the field was cleared (null) still sends q.
+  test('Given q is undefined, when searching, then q is still sent as ""', async () => {
+    const requests = captureRequests();
 
-      await searchIFinderDocuments({ profileId: 'contracts', q: undefined });
+    await searchIFinderDocuments({ profileId: 'contracts', q: undefined });
 
-      expect(requests[0].data).toEqual({ profileId: 'contracts', q: '' });
-    }
-  );
+    expect(requests[0].data).toEqual({ profileId: 'contracts', q: '' });
+  });
 
-  test.failing(
-    'DEFECT: Given q is null (a cleared search field), when searching, then q is sent as ""',
-    async () => {
-      const requests = captureRequests();
+  test('Given q is null (a cleared search field), when searching, then q is sent as ""', async () => {
+    const requests = captureRequests();
 
-      await searchIFinderDocuments({ profileId: 'contracts', q: null });
+    await searchIFinderDocuments({ profileId: 'contracts', q: null });
 
-      expect(requests[0].data).toEqual({ profileId: 'contracts', q: '' });
-    }
-  );
+    expect(requests[0].data).toEqual({ profileId: 'contracts', q: '' });
+  });
 
   test('Given no q at all, when searching, then q is sent as "" (browse)', async () => {
     const requests = captureRequests();
@@ -370,6 +369,73 @@ describe('ids in a path are encoded as one segment', () => {
     }
   );
 
+  const UNUSABLE_IDS = [
+    ['undefined', undefined],
+    ['null', null],
+    ['a number', 42],
+    ['an empty string', ''],
+    ['"."', '.'],
+    ['".."', '..']
+  ];
+
+  test.each(UNUSABLE_IDS)(
+    'Given a profile id that is %s, when fetching its config (E2), then it rejects with a TypeError and sends nothing',
+    async (_, profileId) => {
+      const requests = captureRequests(() => ({ status: 200, data: {} }));
+
+      const error = await fetchIFinderProfileConfig({ profileId }).catch(caught => caught);
+
+      expect(error).toBeInstanceOf(TypeError);
+      expect(isAbort(error)).toBe(false);
+      expect(requests).toHaveLength(0);
+    }
+  );
+
+  test.each(UNUSABLE_IDS)(
+    'Given a facet id that is %s, when asking for its values (E4), then it rejects with a TypeError and sends nothing',
+    async (_, facetId) => {
+      const requests = captureRequests(() => ({ status: 200, data: {} }));
+
+      const error = await searchIFinderFacetValues({ facetId, profileId: 'contracts' }).catch(
+        caught => caught
+      );
+
+      expect(error).toBeInstanceOf(TypeError);
+      expect(requests).toHaveLength(0);
+    }
+  );
+
+  test.each(UNUSABLE_IDS)(
+    'Given a project id that is %s, when adding a batch (E5 and E6), then both reject with a TypeError and send nothing',
+    async (_, projectId) => {
+      const requests = captureRequests(() => ({ status: 201, data: readFixture('batch-partial') }));
+      const items = [{ kind: 'ifinder-document', ref: { documentId: 'd1' } }];
+
+      const errors = await Promise.all([
+        addProjectItems(projectId, items).catch(caught => caught),
+        addAdminProjectItems(projectId, items).catch(caught => caught)
+      ]);
+
+      expect(errors[0]).toBeInstanceOf(TypeError);
+      expect(errors[1]).toBeInstanceOf(TypeError);
+      expect(requests).toHaveLength(0);
+    }
+  );
+
+  test('Given ids that only look like dot segments, then they are sent encoded as one segment', async () => {
+    const requests = captureRequests(() => ({ status: 200, data: {} }));
+
+    await fetchIFinderProfileConfig({ profileId: '...' });
+    await fetchIFinderProfileConfig({ profileId: '.hidden' });
+    await searchIFinderFacetValues({ facetId: '..%2F', profileId: 'p' });
+
+    expect(requests.map(request => request.url)).toEqual([
+      '/integrations/ifinder/profiles/...',
+      '/integrations/ifinder/profiles/.hidden',
+      '/integrations/ifinder/facets/..%252F/_search'
+    ]);
+  });
+
   test('Given batch items whose document ids hold "/", "%" and umlauts, when adding, then the ids reach the body verbatim', async () => {
     const requests = captureRequests(() => ({ status: 201, data: readFixture('batch-partial') }));
     const items = Object.values(AWKWARD_IDS)
@@ -421,10 +487,11 @@ describe('no client cache, no deduplication (S6a decision 11)', () => {
 });
 
 describe('what the hooks receive from a live search', () => {
-  test('Given the server sends a denied hit with a title, path, snippets and link, when the search resolves, then none of them reaches the hook', async () => {
+  test('Given the server (wrongly) marks a hit access: "denied" and still sends its title, path, snippets and link, when the search resolves, then none of them reaches the hook', async () => {
     const page = readFixture('search-page1');
-    const denied = page.items.find(hit => hit.access === 'denied');
+    const denied = page.items[6];
     Object.assign(denied, {
+      access: 'denied',
       title: 'Gehaltsliste Vorstand 2026',
       fileName: 'gehalt-vorstand.xlsx',
       path: ['HR', 'Vorstand'],
@@ -442,7 +509,7 @@ describe('what the hooks receive from a live search', () => {
     const result = await searchIFinderDocuments({ q: 'x' });
     const hit = result.items.find(entry => entry.documentId === denied.documentId);
 
-    expect(hit.access).toBe('denied');
+    expect(hit).not.toHaveProperty('access');
     expect(hit.title).toBe('');
     const serialized = JSON.stringify(hit);
     for (const leak of [
@@ -458,7 +525,7 @@ describe('what the hooks receive from a live search', () => {
     }
   });
 
-  test('Given a denied hit already in the project, when normalised, then it keeps inProject so the row can show "in project"', () => {
+  test('Given a hit marked denied already in the project, when normalised, then it keeps inProject so the row can show "in project"', () => {
     expect(
       normalizeHit({ documentId: 'd1', access: 'denied', inProject: { itemId: 'itm_1' } }).inProject
     ).toEqual({ itemId: 'itm_1' });
@@ -504,7 +571,6 @@ describe('what the hooks receive from a live search', () => {
 
     expect(Object.keys(hit).sort()).toEqual(
       [
-        'access',
         'creators',
         'deepLink',
         'documentId',
@@ -606,12 +672,37 @@ describe('batch add errors (E5/E6)', () => {
 });
 
 describe('Retry-After forms', () => {
-  test('Given Retry-After as an HTTP date, when the search is rate limited, then retryAfter is null (only seconds are read)', async () => {
-    answerWithProblem('rate-limited', { 'retry-after': 'Wed, 02 Dec 2026 09:15:00 GMT' });
+  test('Given Retry-After as an HTTP date, when the search is rate limited, then retryAfter is the seconds until that date', async () => {
+    jest.useFakeTimers({ now: Date.parse('2026-12-02T09:14:00Z') });
+    try {
+      answerWithProblem('rate-limited', { 'retry-after': 'Wed, 02 Dec 2026 09:15:30 GMT' });
 
-    const error = await searchIFinderDocuments({ q: 'x' }).catch(caught => caught);
+      const error = await searchIFinderDocuments({ q: 'x' }).catch(caught => caught);
 
-    expect(browserErrorOf(error)).toMatchObject({ code: 'RATE_LIMITED', retryAfter: null });
+      expect(browserErrorOf(error)).toMatchObject({ code: 'RATE_LIMITED', retryAfter: 90 });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('Given Retry-After as an HTTP date in the past, then retryAfter is 0, never negative', () => {
+    const error = {
+      response: {
+        status: 429,
+        data: {},
+        headers: { 'retry-after': 'Wed, 01 Jan 2020 00:00:00 GMT' }
+      }
+    };
+
+    expect(browserErrorOf(error).retryAfter).toBe(0);
+  });
+
+  test('Given Retry-After that is neither seconds nor a date, then retryAfter is null', () => {
+    for (const value of ['soon', '12abc', '-5', '1.5', '']) {
+      const error = { response: { status: 429, data: {}, headers: { 'retry-after': value } } };
+
+      expect(browserErrorOf(error).retryAfter).toBeNull();
+    }
   });
 
   test('Given Retry-After 0, when rate limited, then retryAfter is 0 (retry at once), not null', async () => {
@@ -627,5 +718,316 @@ describe('Retry-After forms', () => {
 
     expect(browserErrorOf(errorWith({ 'retry-after': '12' })).retryAfter).toBe(12);
     expect(browserErrorOf(errorWith({ 'Retry-After': '7' })).retryAfter).toBe(7);
+  });
+});
+
+describe('timeouts', () => {
+  test.each(['ECONNABORTED', 'ETIMEDOUT'])(
+    'Given a transport error %s without a response, then browserErrorOf reads a timeout',
+    code => {
+      const error = new AxiosError('timeout', code);
+
+      expect(browserErrorOf(error)).toMatchObject({ code: null, status: null, timeout: true });
+      expect(browserErrorOf({ originalError: error, isTimeout: false })).toMatchObject({
+        timeout: true
+      });
+    }
+  );
+
+  test('Given a 504 TIMEOUT problem, then it is the server answer, not a client timeout', async () => {
+    answerWithProblem('timeout');
+
+    const error = await searchIFinderDocuments({ q: 'x' }).catch(caught => caught);
+
+    expect(browserErrorOf(error)).toMatchObject({ code: 'TIMEOUT', status: 504, timeout: false });
+  });
+});
+
+describe('problem bodies: only iHub problems, only known members (plan 4.4)', () => {
+  const answered = data => ({ response: { status: data?.status ?? 400, data, headers: {} } });
+
+  test('Given a JSON body whose type is not an iHub problem type, then it is no problem', () => {
+    const bodies = [
+      { code: 'RATE_LIMITED', detail: 'x' },
+      { type: 'about:blank', code: 'RATE_LIMITED', detail: 'x' },
+      { type: 'https://proxy.example.com/problem', code: 'RATE_LIMITED' },
+      { type: 'urn:other:problem:RATE_LIMITED', code: 'RATE_LIMITED' },
+      { type: 42, code: 'RATE_LIMITED' },
+      { type: 'urn:ihub:problem:RATE_LIMITED', code: 42 },
+      { type: 'urn:ihub:problem:RATE_LIMITED' }
+    ];
+    for (const data of bodies) {
+      expect(problemOf(answered(data))).toBeNull();
+      expect(errorCodeOf(answered(data))).toBeNull();
+      expect(browserErrorOf(answered(data))).toMatchObject({ code: null, detail: null });
+    }
+  });
+
+  test('Given errors[] with members of the wrong type or extra members, then only { pointer, code, message } strings remain', () => {
+    const error = answered({
+      type: 'urn:ihub:problem:VALIDATION_FAILED',
+      code: 'VALIDATION_FAILED',
+      detail: 'x',
+      errors: [
+        { pointer: '/q', code: 'QUERY_SYNTAX', message: 'm', input: 'Vertrag (2024' },
+        { pointer: '/filters/0', code: 'UNKNOWN_FACET' },
+        { pointer: 3, code: 'X', message: 'm' },
+        { pointer: '/q', code: { nested: true }, message: 'm' },
+        { pointer: '/q', code: 'X', message: { html: '<b>x</b>' } },
+        'not an entry',
+        null
+      ]
+    });
+
+    expect(browserErrorOf(error).errors).toEqual([
+      { pointer: '/q', code: 'QUERY_SYNTAX', message: 'm' },
+      { pointer: '/filters/0', code: 'UNKNOWN_FACET', message: '' },
+      { pointer: '/q', code: 'X', message: '' }
+    ]);
+  });
+
+  test('Given details with known and unknown members, then only reason, available, limit and used remain, each typed', () => {
+    const detailsOf = details =>
+      browserErrorOf(answered({ type: 'urn:ihub:problem:X', code: 'X', detail: 'x', details }))
+        .details;
+
+    expect(
+      detailsOf({
+        reason: 'upstream',
+        available: ['contracts', 7, '', 'offers'],
+        limit: 50,
+        used: 12,
+        upstreamBody: '<html>…</html>',
+        query: 'rahmenvertrag'
+      })
+    ).toEqual({ reason: 'upstream', available: ['contracts', 'offers'], limit: 50, used: 12 });
+    expect(detailsOf({ limit: Number.NaN, used: Infinity, reason: 42 })).toBeNull();
+    expect(detailsOf({ limit: '50', used: -1 })).toBeNull();
+    expect(detailsOf(['reason'])).toBeNull();
+    expect(detailsOf(undefined)).toBeNull();
+  });
+
+  test('Given a detail that is not a string, then detail is null', () => {
+    const error = answered({ type: 'urn:ihub:problem:X', code: 'X', detail: { html: 'x' } });
+
+    expect(browserErrorOf(error).detail).toBeNull();
+  });
+});
+
+describe('normalised answers of E1, E2, E3 facets and E4', () => {
+  test('Given each E1 fixture, when fetched, then the hook gets it unchanged', async () => {
+    for (const name of [
+      'profiles',
+      'profiles-fixed',
+      'profiles-single',
+      'profiles-hint-forbidden',
+      'profiles-no-tree'
+    ]) {
+      captureRequests(() => ({ status: 200, data: readFixture(name) }));
+
+      expect(await fetchIFinderProfiles()).toEqual(readFixture(name));
+    }
+  });
+
+  test('Given an E1 answer with unknown members and wrong types, then only the contract remains', async () => {
+    captureRequests(() => ({
+      status: 200,
+      data: {
+        items: [
+          { id: 'contracts', name: 'Verträge', isDefault: true, description: 'x', acl: ['hr'] },
+          { id: 'offers', name: 42, isDefault: 'yes' },
+          { name: 'no id' },
+          null
+        ],
+        defaultProfile: 7,
+        fixed: 'true',
+        hint: 'offline',
+        capabilities: { tree: 'no', autocomplete: true },
+        source: 'cache',
+        debug: { baseUrl: 'https://ifinder.example.com' }
+      }
+    }));
+
+    expect(await fetchIFinderProfiles()).toEqual({
+      items: [
+        { id: 'contracts', name: 'Verträge', isDefault: true },
+        { id: 'offers', name: 'offers', isDefault: false }
+      ],
+      defaultProfile: null,
+      fixed: false,
+      hint: null,
+      capabilities: { tree: true },
+      source: 'configured-default'
+    });
+  });
+
+  test('Given an E2 answer with unknown members and wrong types, then only the contract remains', async () => {
+    captureRequests(() => ({
+      status: 200,
+      data: {
+        id: 'contracts',
+        name: 'Verträge',
+        source: 'ifinder',
+        fallbackReason: 'forbidden',
+        facets: [
+          {
+            id: 'sourceName.keyword',
+            label: 'Quelle',
+            kind: 'terms',
+            expanded: 'yes',
+            multi: true
+          },
+          { id: 'modificationDate', label: 'Geändert', kind: 'date', presets: ['7d', 3, '30d'] },
+          { id: 'application.keyword', kind: 'terms', presets: ['7d'] },
+          { id: 'x', label: 'X', kind: 'range' },
+          { label: 'no id', kind: 'terms' }
+        ],
+        sortOptions: [
+          { id: 'relevance', label: 'Relevanz', default: true },
+          { id: 'score', label: 'Score' },
+          { id: '-modificationDate' }
+        ],
+        etag: 'abc'
+      }
+    }));
+
+    expect(await fetchIFinderProfileConfig({ profileId: 'contracts' })).toEqual({
+      id: 'contracts',
+      name: 'Verträge',
+      source: 'ifinder',
+      facets: [
+        { id: 'sourceName.keyword', label: 'Quelle', kind: 'terms' },
+        { id: 'modificationDate', label: 'Geändert', kind: 'date', presets: ['7d', '30d'] },
+        { id: 'application.keyword', label: 'application.keyword', kind: 'terms' }
+      ],
+      sortOptions: [
+        { id: 'relevance', label: 'Relevanz' },
+        { id: '-modificationDate', label: '-modificationDate' }
+      ]
+    });
+  });
+
+  test('Given an E2 fallback config, then fallbackReason is kept, and at most 10 facets remain', () => {
+    const facets = Array.from({ length: 12 }, (_, index) => ({
+      id: `f${index}`,
+      label: `F${index}`,
+      kind: 'terms'
+    }));
+    const config = normalizeProfileConfig({
+      ...readFixture('profile-config-fallback'),
+      facets
+    });
+
+    expect(config.fallbackReason).toBe('unavailable');
+    expect(config.facets).toHaveLength(10);
+    expect(normalizeProfileConfig(readFixture('profile-config-fallback'))).toEqual(
+      readFixture('profile-config-fallback')
+    );
+  });
+
+  test('Given E3 facet blocks with unknown members and wrong types, then only the contract remains', () => {
+    expect(
+      normalizeFacetBlocks([
+        {
+          id: 'application.keyword',
+          label: 'Dateityp',
+          kind: 'terms',
+          hasMore: 'yes',
+          values: [
+            { value: 'PDF', label: 'PDF', count: 64, selected: true, html: '<b>PDF</b>' },
+            { value: 'Word', count: '31', selected: 'true' },
+            { value: 'Excel', label: 'Excel', count: Number.NaN },
+            { value: 42, label: 'x', count: 1 },
+            null
+          ],
+          debug: true
+        },
+        { id: 'x', label: 'X', kind: 'range', values: [], hasMore: false },
+        { label: 'no id', kind: 'terms', values: [] }
+      ])
+    ).toEqual([
+      {
+        id: 'application.keyword',
+        label: 'Dateityp',
+        kind: 'terms',
+        hasMore: false,
+        values: [
+          { value: 'PDF', label: 'PDF', count: 64, selected: true },
+          { value: 'Word', label: 'Word', count: 0, selected: false },
+          { value: 'Excel', label: 'Excel', count: 0, selected: false }
+        ]
+      }
+    ]);
+    expect(normalizeFacetBlocks(null)).toBeNull();
+    expect(normalizeFacetBlocks({ 0: {} })).toBeNull();
+  });
+
+  test('Given an E3 page, when normalised, then its facets go through normalizeFacetBlocks', () => {
+    const page = readFixture('search-page1');
+    page.facets[0].values[0].debug = 'x';
+
+    expect(normalizeSearchPage(page).facets).toEqual(normalizeFacetBlocks(page.facets));
+    expect(normalizeSearchPage(page).facets[0].values[0]).not.toHaveProperty('debug');
+  });
+
+  test('Given an E4 answer with unknown members and wrong types, then only the contract remains', async () => {
+    captureRequests(() => ({
+      status: 200,
+      data: {
+        items: [
+          { value: 'Verträge', label: 'Verträge', count: 37, hasChildren: true, node: ['x'] },
+          { value: 'Planung', count: '8', hasChildren: 'yes' },
+          { value: '', label: 'empty', count: 1 },
+          null
+        ],
+        nextCursor: 'c',
+        complete: 'true',
+        filtered: true,
+        sFilter: 'raw'
+      }
+    }));
+
+    expect(
+      await searchIFinderFacetValues({ facetId: 'navigationTree', profileId: 'p', node: [] })
+    ).toEqual({
+      items: [
+        { value: 'Verträge', label: 'Verträge', count: 37, hasChildren: true },
+        { value: 'Planung', label: 'Planung', count: 0 }
+      ],
+      nextCursor: null,
+      complete: false,
+      filtered: true
+    });
+    expect(normalizeFacetValuesPage(readFixture('tree-child'))).toEqual(readFixture('tree-child'));
+  });
+});
+
+describe('childNodeOf (E4 tree values carry no node)', () => {
+  test('Given a request node and a value, then the child path is the node plus the value, as a new array', () => {
+    const requestNode = ['SharePoint', 'Einkauf'];
+
+    const child = childNodeOf(requestNode, 'Prüfberichte [alt]');
+
+    expect(child).toEqual(['SharePoint', 'Einkauf', 'Prüfberichte [alt]']);
+    expect(requestNode).toEqual(['SharePoint', 'Einkauf']);
+    expect(childNodeOf([], 'SharePoint')).toEqual(['SharePoint']);
+  });
+
+  test('Given a level holding "/", "|" or the U+001F separator, then it stays one level (never joined)', () => {
+    expect(childNodeOf(['a/b'], 'c|d')).toEqual(['a/b', 'c|d']);
+    expect(childNodeOf(['a'], 'b/c')).toHaveLength(2);
+  });
+
+  test('Given a request node or value that is not a folder path, then it throws a TypeError', () => {
+    for (const [node, value] of [
+      [undefined, 'x'],
+      ['SharePoint', 'x'],
+      [['SharePoint', ''], 'x'],
+      [['SharePoint', 3], 'x'],
+      [[], ''],
+      [[], undefined]
+    ]) {
+      expect(() => childNodeOf(node, value)).toThrow(TypeError);
+    }
   });
 });

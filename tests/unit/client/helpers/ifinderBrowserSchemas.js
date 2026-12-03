@@ -15,39 +15,42 @@
  * one exception is a project item in a batch answer, which carries every
  * field the project routes serialise; the server's own `projectItemSchema`
  * checks it in the contract test.
+ *
+ * The closed value sets (facet kinds, sort ids, file types, hints, sources,
+ * fallback reasons, the problem type prefix) are imported from the contract
+ * module, so there is one list of each; the shapes around them are written
+ * here by hand.
  */
 
-import { createHash } from 'crypto';
 import { z } from 'zod';
-
-/** File types of a hit, frontend.md 1.4 (closed set, decided by the server). */
-export const HIT_FILE_TYPES = [
-  'pdf',
-  'word',
-  'excel',
-  'powerpoint',
-  'email',
-  'web',
-  'image',
-  'other'
-];
+import {
+  CONFIG_SOURCES,
+  FACET_KINDS,
+  FALLBACK_REASONS,
+  FILE_TYPES,
+  PROBLEM_TYPE_PREFIX,
+  PROFILE_HINTS,
+  PROFILE_SOURCES,
+  SORT_IDS
+} from '../../../../client/src/features/ifinder-browser/contract.js';
 
 const id = z.string().min(1).max(200);
 const label = z.string().min(1);
 /** A facet or field id (backend.md 1.3 `FIELD`). */
-export const FIELD = /^[A-Za-z_][A-Za-z0-9_.]{0,99}$/;
+const FIELD = /^[A-Za-z_][A-Za-z0-9_.]{0,99}$/;
 const facetId = z.string().regex(FIELD);
 const count = z.number().int().nonnegative();
 const isoDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/);
+const facetKind = z.enum(FACET_KINDS);
 
 /** The documentId rule of plan 4.5: ≤ 1024, no whitespace, ", \, (, ), | or control characters. */
-export const documentIdSchema = z
+const documentIdSchema = z
   .string()
   .min(1)
   .max(1024)
   .regex(/^[^\s"\\()|\u0000-\u001f\u007f]+$/);
 
-const sortId = z.enum(['relevance', '-modificationDate', 'modificationDate']);
+const sortId = z.enum(SORT_IDS);
 
 /**
  * Decode a cursor as plan 4.3 defines it: `base64url(JSON)`, no padding, no
@@ -65,34 +68,25 @@ export function decodeCursor(cursor) {
   }
 }
 
-/** The decoded cursor: exactly `{ v: 1, o, h }`, `o` a non-negative integer ≤ 1000, `h` 16 hex digits. */
-export const cursorPayloadSchema = z.strictObject({
+/**
+ * The decoded cursor of the fixtures: exactly `{ v: 1, o, h }`, `o` a
+ * non-negative integer ≤ 1000, `h` 16 hex digits. The cursor is opaque to the
+ * client; the server (S3b) computes `h` as a keyed hash, and nothing here
+ * says how.
+ */
+const cursorPayloadSchema = z.strictObject({
   v: z.literal(1),
   o: z.number().int().min(0).max(1000),
   h: z.string().regex(/^[0-9a-f]{16}$/)
 });
 
-/** A `nextCursor`: opaque, ≤ 200 characters, `base64url({ v: 1, o, h })`. */
-export const cursorSchema = z
+/** A fixture `nextCursor`: ≤ 200 characters, `base64url({ v: 1, o, h })`. */
+const cursorSchema = z
   .string()
   .max(200)
   .refine(cursor => cursorPayloadSchema.safeParse(decodeCursor(cursor)).success, {
     message: 'cursor is not base64url({ v: 1, o, h })'
   });
-
-/**
- * The `h` of a cursor: the first 16 hex digits of the SHA-256 of the
- * canonical search (backend.md 1.3), as the fixture README states it.
- *
- * @param {{profileId: string, q: string, filters: Array, sort: string, userId: string}} search
- * @returns {string}
- */
-export function cursorHashOf({ profileId, q, filters, sort, userId }) {
-  return createHash('sha256')
-    .update(JSON.stringify({ profileId, q, filters, sort, userId }))
-    .digest('hex')
-    .slice(0, 16);
-}
 
 const segment = z.strictObject({ text: z.string().min(1), match: z.boolean() });
 const snippet = z
@@ -112,15 +106,15 @@ export const e1Schema = z.strictObject({
   items: z.array(z.strictObject({ id, name: label, isDefault: z.boolean() })),
   defaultProfile: id.nullable(),
   fixed: z.boolean(),
-  hint: z.enum(['forbidden', 'unavailable', 'no-profiles']).nullable(),
+  hint: z.enum(PROFILE_HINTS).nullable(),
   capabilities: z.strictObject({ tree: z.boolean() }),
-  source: z.enum(['ifinder', 'configured-default'])
+  source: z.enum(PROFILE_SOURCES)
 });
 
 const facetConfig = z.strictObject({
   id: facetId,
   label,
-  kind: z.enum(['terms', 'tree', 'date']),
+  kind: facetKind,
   expanded: z.boolean().optional(),
   presets: z.array(z.string().regex(/^\d+[dm]$/)).optional()
 });
@@ -130,57 +124,42 @@ const e2Base = {
   facets: z.array(facetConfig).max(10),
   sortOptions: z.array(z.strictObject({ id: sortId, label })).min(1)
 };
+const [IFINDER_CONFIG, FALLBACK_CONFIG] = CONFIG_SOURCES;
 export const e2Schema = z.union([
-  z.strictObject({ ...e2Base, source: z.literal('ifinder') }),
+  z.strictObject({ ...e2Base, source: z.literal(IFINDER_CONFIG) }),
   z.strictObject({
     ...e2Base,
-    source: z.literal('fallback'),
-    fallbackReason: z.enum(['forbidden', 'unavailable', 'unreadable', 'legacy_facets'])
+    source: z.literal(FALLBACK_CONFIG),
+    fallbackReason: z.enum(FALLBACK_REASONS)
   })
 ]);
 
 const inProject = z.strictObject({ itemId: z.string().regex(/^itm_[A-Za-z0-9_-]+$/) }).optional();
-export const grantedHitSchema = z.strictObject({
+/** A hit (E3 `items[]`): every hit is one the caller may open, so it carries no access mark. */
+export const hitSchema = z.strictObject({
   documentId: documentIdSchema,
-  access: z.literal('granted').optional(),
   title: label,
   fileName: z.string().min(1),
   mediaType: z.string().regex(/^[a-z]+\/[\w.+-]+$/),
-  fileType: z.enum(HIT_FILE_TYPES),
+  fileType: z.enum(FILE_TYPES),
   sizeBytes: count,
   modifiedAt: isoDateTime,
   creators: z.array(label),
   source: label,
   path: z.array(label),
-  deepLink: z.url(),
+  deepLink: z.url({ protocol: /^https?$/ }),
   snippets: z.array(snippet).max(3),
-  inProject
-});
-export const deniedHitSchema = z.strictObject({
-  documentId: documentIdSchema,
-  access: z.literal('denied'),
-  title: z.null(),
-  fileName: z.null(),
-  mediaType: z.null(),
-  fileType: z.null(),
-  sizeBytes: z.null(),
-  modifiedAt: z.null(),
-  creators: z.array(z.never()),
-  source: z.null(),
-  path: z.array(z.never()),
-  deepLink: z.null(),
-  snippets: z.array(z.never()),
   inProject
 });
 const facetBlock = z.strictObject({
   id: facetId,
   label,
-  kind: z.enum(['terms', 'tree', 'date']),
+  kind: facetKind,
   values: z.array(z.strictObject({ value: label, label, count, selected: z.boolean() })),
   hasMore: z.boolean()
 });
 export const e3Schema = z.strictObject({
-  items: z.array(z.union([grantedHitSchema, deniedHitSchema])).max(50),
+  items: z.array(hitSchema).max(50),
   nextCursor: cursorSchema.nullable(),
   total: count,
   truncated: z.boolean(),
@@ -188,15 +167,15 @@ export const e3Schema = z.strictObject({
   profileId: id
 });
 
-export const termsValueSchema = z.strictObject({ value: label, label, count });
-export const treeValueSchema = z.strictObject({
-  value: label,
+const termsValueSchema = z.strictObject({ value: label, label, count });
+/** A tree value: one folder level; its path is the request's `node` plus `value` (no `node` member). */
+const treeValueSchema = z.strictObject({
+  value: z.string().min(1).max(500),
   label,
   count,
-  hasChildren: z.boolean(),
-  node: z.array(z.string().min(1).max(500)).min(1).max(32)
+  hasChildren: z.boolean()
 });
-export const e4Schema = items =>
+const e4Schema = items =>
   z.strictObject({
     items: z.array(items).max(1000),
     nextCursor: z.null(),
@@ -209,7 +188,8 @@ const projectItem = z.object({
   kind: z.literal('ifinder-document'),
   name: label,
   ref: z.strictObject({ documentId: documentIdSchema, searchProfile: id.optional() }),
-  status: z.string()
+  status: z.string(),
+  cache: z.strictObject({ ttlSeconds: z.literal(7200) })
 });
 export const e5Schema = z.strictObject({
   items: z.array(projectItem),
@@ -221,7 +201,14 @@ export const e5Schema = z.strictObject({
 });
 
 export const problemSchema = z.strictObject({
-  type: z.string().regex(/^urn:ihub:problem:[A-Z][A-Z0-9_]+$/),
+  type: z
+    .string()
+    .refine(
+      type =>
+        type.startsWith(PROBLEM_TYPE_PREFIX) &&
+        /^[A-Z][A-Z0-9_]+$/.test(type.slice(PROBLEM_TYPE_PREFIX.length)),
+      'type is not urn:ihub:problem:<CODE>'
+    ),
   title: label,
   status: z.number().int().min(400).max(599),
   detail: label,
@@ -238,6 +225,10 @@ export const problemSchema = z.strictObject({
 /** Each response fixture (file name without `.json`) and the schema it must match. */
 export const RESPONSE_SCHEMAS = {
   profiles: e1Schema,
+  'profiles-fixed': e1Schema,
+  'profiles-single': e1Schema,
+  'profiles-hint-forbidden': e1Schema,
+  'profiles-no-tree': e1Schema,
   'profile-config': e2Schema,
   'profile-config-fallback': e2Schema,
   'search-page1': e3Schema,

@@ -4,10 +4,11 @@
 /**
  * Aborts of the iFinder browser calls through the REAL axios client of
  * `client/src/api/client.js`, with its response interceptor that retries a GET
- * once, one second after it got no response (S6a handover, "Things noticed").
- * E1 and E2 are GETs, so an abort can land while that retry waits; the hook
- * must still see an abort (`isAbort`, `browserErrorOf` null), and the retry
- * must never reach the server.
+ * once, one second after it got no response. A cancelled GET is not retried
+ * (it rejects at once); an abort that lands while the retry of a network
+ * error waits must still read as an abort (`isAbort`, `browserErrorOf` null),
+ * and the retry must never reach the server. Last, no console line of a
+ * search, failed or aborted, carries the query.
  *
  * `client.js` reads `import.meta.env`, which jest's CommonJS transform cannot
  * run, so every other client test replaces the module. Here the module
@@ -46,7 +47,8 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildAssetUrl: p => p
 }));
 
-import { AxiosError, CanceledError } from 'axios';
+import { inspect } from 'util';
+import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   fetchIFinderProfileConfig,
@@ -130,21 +132,29 @@ describe('abort while the GET retry interceptor waits', () => {
     }
   );
 
-  test('Given a GET that hangs, when its signal aborts, then it rejects as an abort and no second request is sent', async () => {
+  test('Given a GET that hangs, when its signal aborts, then it rejects as an abort at once: the interceptor does not retry a cancellation', async () => {
     const calls = networkDown({ hang: true });
     const controller = new AbortController();
+    let settled = false;
 
-    const pending = fetchIFinderProfiles({ signal: controller.signal }).catch(caught => caught);
+    const pending = fetchIFinderProfiles({ signal: controller.signal })
+      .catch(caught => caught)
+      .finally(() => {
+        settled = true;
+      });
     await flush();
     controller.abort();
-    // The interceptor treats the cancellation as "no response" and waits before its retry,
-    // which axios then refuses for the aborted signal (S6a handover: one second late).
-    await jest.advanceTimersByTimeAsync(1000);
-    const error = await pending;
+    await jest.advanceTimersByTimeAsync(0); // runs pending callbacks; the clock does not move
 
+    expect(settled).toBe(true);
+    const error = await pending;
     expect(calls).toHaveLength(1);
     expect(isAbort(error)).toBe(true);
     expect(browserErrorOf(error)).toBeNull();
+    expect(console.log).not.toHaveBeenCalledWith(
+      'Network error, retrying request once:',
+      expect.anything()
+    );
   });
 
   test('Given a GET without an abort, when the network stays down, then it is retried once and then reads as "no answer" (code and status null)', async () => {
@@ -192,5 +202,101 @@ describe('POST calls are never retried', () => {
     expect(calls).toHaveLength(1);
     expect(isAbort(error)).toBe(true);
     expect(browserErrorOf(error)).toBeNull();
+  });
+});
+
+describe('the query never reaches the console', () => {
+  /** A problem answer of the server, as axios rejects it. */
+  const problemAnswer = (config, status, code) =>
+    Promise.reject(
+      new AxiosError(
+        `Request failed with status code ${status}`,
+        status >= 500 ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST,
+        config,
+        {},
+        {
+          status,
+          statusText: code,
+          data: {
+            type: `urn:ihub:problem:${code}`,
+            title: code,
+            status,
+            detail: 'The request failed.',
+            code,
+            ...(status === 400
+              ? { errors: [{ pointer: '/q', code: 'QUERY_SYNTAX', message: 'Check the query.' }] }
+              : {})
+          },
+          headers: new AxiosHeaders({ 'content-type': 'application/problem+json' }),
+          config
+        }
+      )
+    );
+
+  test('Given a search with a sentinel q, when one call is aborted, one fails with 400 and one with 500, then no console argument contains the sentinel', async () => {
+    jest.useRealTimers();
+    const sentinel = `SENTINEL-q-${Math.random().toString(36).slice(2)}`;
+    const methods = ['log', 'info', 'warn', 'error', 'debug'];
+    const spies = methods.map(method => jest.spyOn(console, method).mockImplementation(() => {}));
+    const answers = ['hang', 400, 500, 200];
+    apiClient.defaults.adapter = config => {
+      const answer = answers.shift();
+      if (answer === 'hang') {
+        return new Promise((resolve, reject) => {
+          config.signal?.addEventListener('abort', () => reject(new CanceledError(null, config)), {
+            once: true
+          });
+        });
+      }
+      if (answer === 400) return problemAnswer(config, 400, 'VALIDATION_FAILED');
+      if (answer === 500) return problemAnswer(config, 500, 'INTERNAL_ERROR');
+      return Promise.resolve({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+        data: {
+          items: [],
+          nextCursor: null,
+          total: 0,
+          truncated: false,
+          facets: [],
+          profileId: 'p'
+        }
+      });
+    };
+    const request = {
+      profileId: 'contracts',
+      q: sentinel,
+      filters: [{ facet: 'application.keyword', values: [sentinel] }]
+    };
+
+    const controller = new AbortController();
+    const aborted = searchIFinderDocuments({ ...request, signal: controller.signal }).catch(
+      caught => caught
+    );
+    await flush();
+    controller.abort();
+    const results = [
+      await aborted,
+      await searchIFinderDocuments(request).catch(caught => caught),
+      await searchIFinderDocuments(request).catch(caught => caught),
+      await searchIFinderDocuments(request)
+    ];
+
+    expect(isAbort(results[0])).toBe(true);
+    expect(errorCodeOf(results[1])).toBe('VALIDATION_FAILED');
+    expect(errorCodeOf(results[2])).toBe('INTERNAL_ERROR');
+    expect(results[3].total).toBe(0);
+    // The failures were logged (the check would pass trivially otherwise) ...
+    expect(console.error).toHaveBeenCalled();
+    // ... and no argument of any console call holds the query or the filter value.
+    for (const spy of spies) {
+      for (const args of spy.mock.calls) {
+        for (const arg of args) {
+          expect(inspect(arg, { depth: 20, maxStringLength: Infinity })).not.toContain(sentinel);
+        }
+      }
+    }
   });
 });
