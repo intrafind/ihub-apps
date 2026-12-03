@@ -37,6 +37,34 @@ const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** HTTP whitespace (WHATWG Fetch): tab, line feed, carriage return and space. */
 const HTTP_WHITESPACE = new Set(['\t', '\n', '\r', ' ']);
 
+/** HTTP tab or space (WHATWG Fetch): what "get, decode, and split" strips from each value. */
+const HTTP_TAB_OR_SPACE = new Set(['\t', ' ']);
+
+/**
+ * The value without the characters of `strip` at its start and its end, in
+ * one pass from each side (no regular expression: see
+ * {@link trimTrailingHttpWhitespace}).
+ *
+ * Unlike `String.prototype.trim`, which also removes a non-breaking space and
+ * every other Unicode space, only the characters the standard names go: a
+ * `Content-Type` entry ending in a non-breaking space is no valid MIME type
+ * for a browser, and must not be one here.
+ *
+ * @param {string} value
+ * @param {Set<string>} strip - {@link HTTP_WHITESPACE} or {@link HTTP_TAB_OR_SPACE}.
+ * @returns {string}
+ *
+ * @example
+ * trimHttp(' image/png\u00a0 ', HTTP_TAB_OR_SPACE); // 'image/png\u00a0'
+ */
+function trimHttp(value, strip) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && strip.has(value[start])) start++;
+  while (end > start && strip.has(value[end - 1])) end--;
+  return value.slice(start, end);
+}
+
 /**
  * The value without the HTTP whitespace at its end, in one pass from the end.
  *
@@ -61,7 +89,7 @@ function trimTrailingHttpWhitespace(value) {
  * commas outside quoted strings (WHATWG Fetch, "get, decode, and split").
  *
  * @param {string} value
- * @returns {string[]} the values, trimmed
+ * @returns {string[]} the values, without the HTTP tab or space around each
  */
 function splitHeaderValues(value) {
   const values = [];
@@ -75,13 +103,13 @@ function splitHeaderValues(value) {
     }
     if (char === '"') quoted = !quoted;
     if (char === ',' && !quoted) {
-      values.push(current.trim());
+      values.push(trimHttp(current, HTTP_TAB_OR_SPACE));
       current = '';
       continue;
     }
     current += char;
   }
-  values.push(current.trim());
+  values.push(trimHttp(current, HTTP_TAB_OR_SPACE));
   return values;
 }
 
@@ -187,7 +215,7 @@ function parseMimeParameters(text) {
  * @returns {{essence: string, parameters: Map<string, string>}|null}
  */
 function parseMimeType(value) {
-  const text = value.trim();
+  const text = trimHttp(value, HTTP_WHITESPACE);
   const slash = text.indexOf('/');
   if (slash <= 0) return null;
   const type = text.slice(0, slash);
@@ -220,6 +248,21 @@ function parseMimeType(value) {
  * extractMimeType('text/html;charset=gbk, x/x, text/html');     // { essence: 'text/html', charset: null }
  */
 export function extractMimeType(contentType) {
+  const mimeType = selectMimeType(contentType);
+  return mimeType
+    ? { essence: mimeType.essence, charset: mimeType.parameters.get('charset') ?? null }
+    : null;
+}
+
+/**
+ * The entry of a `Content-Type` list a browser takes, parsed, with the
+ * `charset` it carries over ({@link extractMimeType}); its other parameters
+ * are the entry's own.
+ *
+ * @param {unknown} contentType
+ * @returns {{essence: string, parameters: Map<string, string>}|null}
+ */
+function selectMimeType(contentType) {
   if (typeof contentType !== 'string') return null;
   let charset = null;
   let essence = null;
@@ -235,9 +278,7 @@ export function extractMimeType(contentType) {
       mimeType.parameters.set('charset', charset);
     }
   }
-  return mimeType
-    ? { essence: mimeType.essence, charset: mimeType.parameters.get('charset') ?? null }
-    : null;
+  return mimeType;
 }
 
 /**
@@ -259,6 +300,12 @@ export function extractMimeEssence(contentType) {
 }
 
 /**
+ * The replacement that escapes a matched `"` or `\` inside a quoted string:
+ * a backslash before the match (`$&`), an HTTP quoted-pair.
+ */
+const QUOTED_PAIR = String.raw`\$&`;
+
+/**
  * A parameter value as WHATWG MIME Sniffing serializes it: as it is when it is
  * a non-empty HTTP token, else quoted, with `"` and `\` escaped.
  *
@@ -267,7 +314,7 @@ export function extractMimeEssence(contentType) {
  */
 function serializeParameterValue(value) {
   if (value && HTTP_TOKEN.test(value)) return value;
-  return `"${value.replace(/["\\]/g, String.raw`\$&`)}"`;
+  return `"${value.replace(/["\\]/g, QUOTED_PAIR)}"`;
 }
 
 /**
@@ -278,8 +325,10 @@ function serializeParameterValue(value) {
  * For a list, the type is sent as its essence, with the `charset` the browser
  * would take ({@link extractMimeType}) for a passive type, so text in `gbk`
  * is not read as another encoding. A type a browser runs as a document
- * ({@link isActiveDocumentType}) is sent as its essence only: it is served as
- * an attachment in a sandbox anyway.
+ * ({@link isActiveDocumentType}) is sent without its charset: it is served as
+ * an attachment in a sandbox anyway. A `multipart/*` type keeps the `boundary`
+ * of the entry the browser takes, active or not: without it, whoever reads
+ * the parts cannot find where one ends.
  *
  * @param {unknown} contentType
  * @returns {string}
@@ -287,15 +336,20 @@ function serializeParameterValue(value) {
  * @example
  * servedContentType('text/plain;charset=gbk, text/plain'); // 'text/plain;charset=gbk'
  * servedContentType('text/plain, text/html');               // 'text/html'
+ * servedContentType('text/plain, multipart/mixed; boundary=b'); // 'multipart/mixed;boundary=b'
  */
 export function servedContentType(contentType) {
-  const mimeType = extractMimeType(contentType);
+  const mimeType = selectMimeType(contentType);
   if (!mimeType) return 'application/octet-stream';
-  if (splitHeaderValues(contentType).length <= 1) return contentType.trim();
-  if (mimeType.charset === null || isActiveDocumentType(mimeType.essence)) {
-    return mimeType.essence;
-  }
-  return `${mimeType.essence};charset=${serializeParameterValue(mimeType.charset)}`;
+  if (splitHeaderValues(contentType).length <= 1) return trimHttp(contentType, HTTP_WHITESPACE);
+  const { essence, parameters } = mimeType;
+  const kept = [];
+  if (parameters.has('charset') && !isActiveDocumentType(essence)) kept.push('charset');
+  if (essence.startsWith('multipart/') && parameters.has('boundary')) kept.push('boundary');
+  return [
+    essence,
+    ...kept.map(name => `${name}=${serializeParameterValue(parameters.get(name))}`)
+  ].join(';');
 }
 
 /**

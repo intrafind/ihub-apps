@@ -134,42 +134,93 @@ function safeName(name, extension) {
 async function content({ ref, user, format = 'original', followed = false }) {
   const { project, item } = await load({ ref, user });
   assertIFinderGranted(item, user);
-  if (format !== 'text') {
-    if (item.storage === 'link') return linkContent(project, item, { user, format, followed });
-    const error = sourceProviderError(410, 'Only the extracted text of this document is kept');
-    error.code = 'ORIGINAL_DISCARDED';
-    throw error;
-  }
+  if (format !== 'text') return originalContent(project, item, { user, format, followed });
+  return textContent(project, item, user);
+}
+
+/**
+ * The original of an item (`format=original` or `pdf`): a link item's through
+ * {@link linkContent}; every other item keeps only its extracted text, so it
+ * answers `410 ORIGINAL_DISCARDED`.
+ *
+ * @param {Object} project - The project holding the item.
+ * @param {Object} item - The item.
+ * @param {{user: Object, format: string, followed: boolean}} options
+ * @returns {Promise<Object>} The original, as the source provider contract hands it over.
+ * @throws {Error} with `status` 410 and `code` `ORIGINAL_DISCARDED`
+ */
+async function originalContent(project, item, { user, format, followed }) {
+  if (item.storage === 'link') return linkContent(project, item, { user, format, followed });
+  const error = sourceProviderError(410, 'Only the extracted text of this document is kept');
+  error.code = 'ORIGINAL_DISCARDED';
+  throw error;
+}
+
+/**
+ * The item's extracted text as a `text/plain` download (`format=text`), with
+ * the read recorded in the audit log when reads are logged.
+ *
+ * @param {Object} project - The project holding the item.
+ * @param {Object} item - The item.
+ * @param {Object} user - The reader.
+ * @returns {Promise<{contentType: string, fileName: string, body: string}>}
+ * @throws {Error} the source provider error of a {@link KnowledgeError}
+ *   ({@link sourceErrorOf}); any other error as it is
+ */
+async function textContent(project, item, user) {
   try {
     const { text } = await getItemText(project, item, { user, purpose: 'ui' });
-    // The same read event the item-text route writes (`audit.logReads`):
-    // a citation's preview or download is a read of the document too.
-    if (configCache.getPlatform()?.audit?.logReads === true) {
-      logAudit({
-        actor: user,
-        action: 'read',
-        resource: 'projectItem',
-        resourceId: project.id,
-        source: 'sources',
-        summary: `Read ${item.kind} item "${auditItemName(item, item.id)}" (${item.text?.format || 'link'}) of project "${projectName(project)}" through a citation`
-      });
-    }
+    auditCitationRead(project, item, user);
     return {
       contentType: 'text/plain; charset=utf-8',
       fileName: safeName(item.name, 'txt'),
       body: text
     };
   } catch (error) {
-    if (error instanceof KnowledgeError) {
-      // The original of a link is an iFinder item and the reader's groups do
-      // not grant iFinder: the same 403 and code as a direct iFinder item.
-      if (error.notGranted === true) throw notGrantedError();
-      const status =
-        error.code === 'SOURCE_FORBIDDEN' ? 403 : error.code === 'ITEM_NOT_READY' ? 409 : 404;
-      throw sourceProviderError(status, error.message);
-    }
-    throw error;
+    throw error instanceof KnowledgeError ? sourceErrorOf(error) : error;
   }
+}
+
+/**
+ * The same read event the item-text route writes (`audit.logReads`): a
+ * citation's preview or download is a read of the document too. Nothing is
+ * written while reads are not logged.
+ *
+ * @param {Object} project - The project holding the item.
+ * @param {Object} item - The item read.
+ * @param {Object} user - The reader.
+ */
+function auditCitationRead(project, item, user) {
+  if (configCache.getPlatform()?.audit?.logReads !== true) return;
+  logAudit({
+    actor: user,
+    action: 'read',
+    resource: 'projectItem',
+    resourceId: project.id,
+    source: 'sources',
+    summary: `Read ${item.kind} item "${auditItemName(item, item.id)}" (${item.text?.format || 'link'}) of project "${projectName(project)}" through a citation`
+  });
+}
+
+/** The source provider status of a {@link KnowledgeError} code that is not `notGranted`. */
+const STATUS_BY_KNOWLEDGE_CODE = new Map([
+  ['SOURCE_FORBIDDEN', 403],
+  ['ITEM_NOT_READY', 409]
+]);
+
+/**
+ * The source provider error for a {@link KnowledgeError} raised while reading
+ * an item's text. The original of a link is an iFinder item and the reader's
+ * groups do not grant iFinder: the same 403 and code as a direct iFinder item
+ * ({@link notGrantedError}). Otherwise `SOURCE_FORBIDDEN` is 403,
+ * `ITEM_NOT_READY` 409 and every other code 404, with the error's message.
+ *
+ * @param {KnowledgeError} error
+ * @returns {Error} with `status`
+ */
+function sourceErrorOf(error) {
+  if (error.notGranted === true) return notGrantedError();
+  return sourceProviderError(STATUS_BY_KNOWLEDGE_CODE.get(error.code) ?? 404, error.message);
 }
 
 /**

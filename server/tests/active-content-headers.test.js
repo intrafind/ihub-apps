@@ -141,7 +141,59 @@ describe('extractMimeType (WHATWG Fetch, "extract a MIME type")', () => {
   });
 });
 
+describe('extractMimeType, the whitespace around an entry', () => {
+  it('Given a list whose last entry ends in a non-breaking space, when the type is extracted, then that entry is invalid and skipped, as Fetch skips it', () => {
+    assert.deepEqual(extractMimeType('text/plain;charset=gbk, image/png\u00a0'), {
+      essence: 'text/plain',
+      charset: 'gbk'
+    });
+    assert.deepEqual(extractMimeType('text/plain;charset=gbk, \u00a0image/png'), {
+      essence: 'text/plain',
+      charset: 'gbk'
+    });
+    assert.equal(extractMimeType('image/png\u00a0'), null);
+  });
+
+  it('Given a list whose last entry ends in HTTP whitespace, when the type is extracted, then that entry still wins', () => {
+    for (const value of [
+      'text/plain;charset=gbk, image/png ',
+      'text/plain;charset=gbk,\timage/png\t',
+      'text/plain;charset=gbk, image/png\r\n'
+    ]) {
+      assert.deepEqual(extractMimeType(value), { essence: 'image/png', charset: null }, value);
+    }
+  });
+});
+
 describe('servedContentType', () => {
+  it('Given a list whose last entry ends in a non-breaking space, when it is served, then the earlier valid type is sent; with a trailing space the last one is', () => {
+    assert.equal(
+      servedContentType('text/plain;charset=gbk, image/png\u00a0'),
+      'text/plain;charset=gbk'
+    );
+    assert.equal(servedContentType('text/plain;charset=gbk, image/png '), 'image/png');
+  });
+
+  it('Given a list whose browser-selected type is multipart, when it is served, then the boundary of that entry is sent with it', () => {
+    assert.equal(
+      servedContentType('application/octet-stream, multipart/mixed; boundary=report'),
+      'multipart/mixed;boundary=report'
+    );
+    assert.equal(
+      servedContentType('text/plain, multipart/form-data; boundary="a b"'),
+      'multipart/form-data;boundary="a b"'
+    );
+    // An active multipart type keeps its boundary too; it is still sandboxed.
+    const replace = servedContentType('text/plain, multipart/x-mixed-replace; boundary=frame');
+    assert.equal(replace, 'multipart/x-mixed-replace;boundary=frame');
+    assert.equal(isActiveDocumentType(replace), true);
+    // Only the selected entry's boundary: an earlier entry's is not carried over.
+    assert.equal(
+      servedContentType('multipart/mixed; boundary=old, multipart/mixed'),
+      'multipart/mixed'
+    );
+  });
+
   it('Given a list whose passive type inherits a charset, when it is served, then the charset is sent with the type', () => {
     assert.equal(servedContentType('text/plain;charset=gbk, text/plain'), 'text/plain;charset=gbk');
     assert.equal(

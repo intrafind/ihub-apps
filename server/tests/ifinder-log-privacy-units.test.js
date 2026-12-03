@@ -34,10 +34,15 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
   )
 }));
 
+const { serializeLogRecords } = await import('./helpers/serializeLogRecords.js');
 const { default: configCache } = await import('../configCache.js');
 const { auditItemName } = await import('../services/projects/projectAudit.js');
 await import('../services/projects/kinds/linkKinds.js');
-const { default: errorHandler, logPathOf } = await import('../middleware/errorHandler.js');
+const {
+  default: errorHandler,
+  captureRouteMount,
+  logPathOf
+} = await import('../middleware/errorHandler.js');
 const { default: authDebugService } = await import('../utils/authDebugService.js');
 const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 const { ServiceError } = await import('../utils/ServiceError.js');
@@ -45,10 +50,17 @@ const { assertIFinderWriteAllowed } = await import('../middleware/projectAccess.
 const { default: express } = await import('express');
 const { default: request } = await import('supertest');
 
-const logged = () => JSON.stringify(records);
+const logged = () => serializeLogRecords(records);
 
 beforeEach(() => {
   records.length = 0;
+});
+
+describe('Given a captured record that holds an Error, when `logged()` serializes the records, then its message and stack are inspected', () => {
+  test('an Error named after the document is caught', () => {
+    records.push({ level: 'error', args: ['failed', { error: new Error(DOC) }] });
+    expect(logged()).toContain(DOC);
+  });
 });
 
 describe('Given an iFinder document item, when an audit summary names it, then neither its id nor its title appears', () => {
@@ -70,6 +82,16 @@ describe('Given an iFinder document item, when an audit summary names it, then n
 
   test('an item of another kind whose name is its document id is called by its kind', () => {
     expect(auditItemName({ kind: 'page', name: DOC, ref: { documentId: DOC } })).toBe('iHub page');
+  });
+
+  test('a link to a document of another project, which takes the name of the original, is called a linked document', () => {
+    const names = [TERMS, 'Abmahnung Müller', DOC].map(name =>
+      auditItemName({ kind: 'project-item', name, ref: { projectId: 'p1', itemId: 'itm_9' } })
+    );
+    expect(names).toEqual(['Linked document', 'Linked document', 'Linked document']);
+    expect(auditItemName({ kind: 'project-item', ref: { projectId: 'p1', itemId: 'i' } })).toBe(
+      'Linked document'
+    );
   });
 
   test('other items keep their name, and the fallback is used without one', () => {
@@ -96,23 +118,7 @@ describe('Given a request that matched a route fails, when the error middleware 
     return res;
   }
 
-  test('a 500 of a matched route logs the pattern', () => {
-    const req = {
-      method: 'GET',
-      path: `/api/integrations/ifinder/files/${DOC}/content`,
-      baseUrl: '/api/integrations',
-      route: { path: ['/:integration/files/:id/content', '/:integration/files/:id/content/:f'] }
-    };
-    const res = respond();
-    errorHandler(new Error('boom'), req, res, () => {});
-    expect(res.statusCode).toBe(500);
-    expect(logged()).not.toContain(DOC);
-    expect(records[0].args[1].path).toBe(
-      '/api/integrations/:integration/files/:id/content|/:integration/files/:id/content/:f'
-    );
-  });
-
-  test('a 4xx of a matched route logs the pattern too', () => {
+  test('a 4xx of a route of the app itself logs the pattern', () => {
     const req = {
       method: 'GET',
       path: `/api/projects/p1/items/${DOC}`,
@@ -128,6 +134,94 @@ describe('Given a request that matched a route fails, when the error middleware 
     expect(logPathOf({ path: `/api/projects/${DOC}`, baseUrl: `/api/projects/${DOC}` })).toBe(
       '<unmatched>'
     );
+  });
+});
+
+describe('Given a route of a mounted router fails, when the global error middleware logs it, then it names the full route pattern, not the path', () => {
+  /**
+   * Real express, wired as `startup/worker.js` wires it: `captureRouteMount` first, the routers
+   * mounted on their paths, the global error middleware last. By the time the error middleware
+   * runs, express has restored `req.baseUrl` to the app's, while `req.route` still names the
+   * route inside the router.
+   */
+  function mountedApp(mount, router, { capture = true } = {}) {
+    const app = express();
+    if (capture) app.use(captureRouteMount);
+    app.use(mount, router);
+    app.use(errorHandler);
+    return app;
+  }
+
+  /** A router with the content route of `routes/integrations/files.js`, failing with `error`. */
+  function filesRouter(error) {
+    const router = express.Router();
+    router.get(
+      ['/:integration/files/:id/content', '/:integration/files/:id/content/:filename'],
+      () => {
+        throw error;
+      }
+    );
+    return router;
+  }
+
+  const FILES_PATTERN =
+    '/api/integrations/:integration/files/:id/content|/:integration/files/:id/content/:filename';
+
+  test('a 500 is logged with the mount and the route pattern, and no document id', async () => {
+    const app = mountedApp('/api/integrations', filesRouter(new Error('boom')));
+    const res = await request(app).get(`/api/integrations/ifinder/files/${DOC}/content`);
+    expect(res.status).toBe(500);
+    expect(records).toHaveLength(1);
+    expect(records[0].level).toBe('error');
+    expect(records[0].args[1]).toMatchObject({ method: 'GET', path: FILES_PATTERN, status: 500 });
+    expect(logged()).not.toContain(DOC);
+  });
+
+  test('a 4xx is logged with the full pattern too', async () => {
+    const app = mountedApp('/api/integrations', filesRouter(new ServiceError('NOT_FOUND', 'gone')));
+    const res = await request(app).get(`/api/integrations/ifinder/files/${DOC}/content/a.pdf`);
+    expect(res.status).toBe(404);
+    expect(records).toHaveLength(1);
+    expect(records[0].level).toBe('debug');
+    expect(records[0].args[1]).toMatchObject({ path: FILES_PATTERN, status: 404 });
+    expect(logged()).not.toContain(DOC);
+  });
+
+  test('a route of a router inside a router is logged with both mounts', async () => {
+    const outer = express.Router();
+    outer.use('/inner', filesRouter(new Error('boom')));
+    const app = mountedApp('/api/outer', outer);
+    const res = await request(app).get(`/api/outer/inner/ifinder/files/${DOC}/content`);
+    expect(res.status).toBe(500);
+    expect(records[0].args[1].path).toBe(
+      '/api/outer/inner/:integration/files/:id/content|/:integration/files/:id/content/:filename'
+    );
+    expect(logged()).not.toContain(DOC);
+  });
+
+  test('a route of the app reached past a router that matched nothing keeps no mount', async () => {
+    const app = express();
+    app.use(captureRouteMount);
+    app.use('/api/integrations', filesRouter(new Error('not reached')));
+    app.get('/api/integrations/:integration/other/:id', () => {
+      throw new Error('boom');
+    });
+    app.use(errorHandler);
+    const res = await request(app).get(`/api/integrations/ifinder/other/${DOC}`);
+    expect(res.status).toBe(500);
+    expect(records[0].args[1].path).toBe('/api/integrations/:integration/other/:id');
+    expect(logged()).not.toContain(DOC);
+  });
+
+  test('without the capture the mount is lost: what `captureRouteMount` is for', async () => {
+    const app = mountedApp('/api/integrations', filesRouter(new Error('boom')), {
+      capture: false
+    });
+    await request(app).get(`/api/integrations/ifinder/files/${DOC}/content`);
+    expect(records[0].args[1].path).toBe(
+      '/:integration/files/:id/content|/:integration/files/:id/content/:filename'
+    );
+    expect(logged()).not.toContain(DOC);
   });
 });
 

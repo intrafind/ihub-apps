@@ -37,8 +37,11 @@ const NOT_GRANTED = {
   permissions: { integrations: new Set(['ihub']) }
 };
 
-/** What the stand-in's link search names as the hit's id: the one asked for, another, or none. */
-const hit = { id: 'asked' };
+/**
+ * What the stand-in's link search names as the hit's id (the one asked for, another, or none), and
+ * whether the hit carries an access link (`noLink`: a document iFinder keeps only the text of).
+ */
+const hit = { id: 'asked', noLink: false };
 const requests = [];
 let server;
 let baseUrl;
@@ -55,7 +58,9 @@ function standIn(req, res) {
         documents: [
           {
             ...(named === undefined ? {} : { id: named }),
-            links: [{ type: 'ACCESS', url: `internal-api/v2/docs?id=${encodeURIComponent(asked)}` }]
+            links: hit.noLink
+              ? [{ type: 'PREVIEW', url: 'internal-api/v2/preview' }]
+              : [{ type: 'ACCESS', url: `internal-api/v2/docs?id=${encodeURIComponent(asked)}` }]
           }
         ]
       })
@@ -91,6 +96,7 @@ after(async () => {
 beforeEach(() => {
   requests.length = 0;
   hit.id = 'asked';
+  hit.noLink = false;
   originals.getIntegrations = configCache.getIntegrations;
   originals.authorization = iFinderTokenProvider.getAuthorizationHeader;
   const installations = installationsFor({
@@ -210,5 +216,27 @@ describe('Given the link search answers with a hit, when the hit names its id, t
     assert.equal(hitIsDocument({ document: { id: 'doc-b' } }, 'doc-a'), false);
     assert.equal(hitIsDocument({ links: [] }, 'doc-a'), true);
     assert.equal(hitIsDocument({ id: 42 }, '42'), true);
+  });
+});
+
+describe('Given a document iFinder offers no original of, when the files connector is asked for the original, then it says so', () => {
+  it('the error is marked `noOriginal`, keeps status 500 (the browser falls back to the text on it), and no document is fetched', async () => {
+    hit.noLink = true;
+    await assert.rejects(
+      ifinderFiles.content({ ref: { id: 'doc-a' }, user: GRANTED }),
+      error => error.noOriginal === true && error.status === 500
+    );
+    assert.deepEqual(
+      requests.filter(entry => entry.path === '/internal-api/v2/docs'),
+      []
+    );
+  });
+
+  it('a document that is not found is a 404 without the mark', async () => {
+    hit.id = 'doc-other';
+    await assert.rejects(
+      ifinderFiles.content({ ref: { id: 'doc-a' }, user: GRANTED }),
+      error => error.status === 404 && error.noOriginal === undefined
+    );
   });
 });

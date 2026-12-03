@@ -136,18 +136,53 @@ function readerContext(user) {
   return contexts.get(user);
 }
 
+/** Reads a stored project from the repository, every time it is asked. */
+function readProject(projectId) {
+  return getProjectRepository().get(projectId);
+}
+
+/**
+ * A project reader that reads each distinct project once and answers later
+ * calls for the same id with the same promise, for the links of one listing
+ * or one turn: many links into one project read that project once.
+ *
+ * A failed read is kept too, so every link into that project fails the same
+ * way. Use a fresh reader per listing or turn: it never sees later changes.
+ *
+ * @returns {(projectId: string) => Promise<Object|null>}
+ *
+ * @example
+ * const readProject = projectReaderOnce();
+ * await mayNameItems(project, project.items, user, { readProject });
+ */
+export function projectReaderOnce() {
+  const reads = new Map();
+  return projectId => {
+    if (!reads.has(projectId)) reads.set(projectId, readProject(projectId));
+    return reads.get(projectId);
+  };
+}
+
 /**
  * The source project and item a link reads, for the reading user.
  *
  * @param {Object} project - The project holding the link.
  * @param {Object} item - The link item.
  * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options] -
+ *   `readProject`: how the source project is read ({@link projectReaderOnce}
+ *   to share reads between links); the repository by default.
  * @returns {Promise<{project: Object, item: Object}>}
  * @throws {KnowledgeError} `SOURCE_FORBIDDEN` when the reader may not use the
  *   source, `SOURCE_GONE` when the source project or item is gone, `INVALID_REF`
  *   for a link to a link.
  */
-export async function loadLinkedItem(project, item, user) {
+export async function loadLinkedItem(
+  project,
+  item,
+  user,
+  { readProject: read = readProject } = {}
+) {
   const where = { projectId: project?.id, itemId: item?.id };
   const { projectId, itemId } = item?.ref || {};
   if (!user) {
@@ -157,7 +192,7 @@ export async function loadLinkedItem(project, item, user) {
       where
     );
   }
-  const source = projectId ? await getProjectRepository().get(projectId) : null;
+  const source = projectId ? await read(projectId) : null;
   if (!source || !sourceFeatureOn(source)) {
     throw new KnowledgeError('SOURCE_GONE', 'The project of this linked document is gone', where);
   }
@@ -214,16 +249,38 @@ export function mayNameUnreadItem(item, user) {
  * @param {Object} project - The project holding the item.
  * @param {Object} item - A stored item.
  * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options] -
+ *   How a link's source project is read ({@link loadLinkedItem}).
  * @returns {Promise<boolean>}
  */
-export async function mayNameItem(project, item, user) {
+export async function mayNameItem(project, item, user, options) {
   if (item?.kind !== PROJECT_ITEM_KIND || mayUseIFinder(user)) return mayReadItemOf(item, user);
   try {
-    const { item: original } = await loadLinkedItem(project, item, user);
+    const { item: original } = await loadLinkedItem(project, item, user, options);
     return mayReadItemOf(original, user);
   } catch {
     return false;
   }
+}
+
+/**
+ * {@link mayNameItem} for several items of one project, checked concurrently,
+ * in the order of `items`. The source projects of its links are read once
+ * each ({@link projectReaderOnce}); pass `readProject` to share those reads
+ * with other projects' items, as the plan of a turn does.
+ *
+ * @param {Object} project - The project holding the items.
+ * @param {Object[]} items - Stored items of that project.
+ * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options]
+ * @returns {Promise<boolean[]>} Whether each item may be named, by index.
+ *
+ * @example
+ * const named = await mayNameItems(project, usable, user);
+ * const catalog = usable.filter((_item, index) => named[index]);
+ */
+export function mayNameItems(project, items, user, { readProject = projectReaderOnce() } = {}) {
+  return Promise.all(items.map(item => mayNameItem(project, item, user, { readProject })));
 }
 
 /**

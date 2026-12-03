@@ -274,10 +274,10 @@ class IFinderService {
     const profileId = searchProfile || config.defaultSearchProfile;
 
     // The search terms are content: neither the log nor the progress event
-    // carries them, only their length.
+    // carries them, only their length. Nor does the line name the user: an
+    // id can be a login or an e-mail address.
     logger.debug('Searching in profile', {
       component: 'IFinderService',
-      userId: user?.id,
       queryLength: String(query).length,
       profileId
     });
@@ -1380,6 +1380,8 @@ class IFinderService {
    * @param {string} [params.searchProfile] - The search profile, already checked
    *   for this user (`connectors/ifinder/files.js` `checkedRef`)
    * @returns {Promise<string>} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
+   * @throws {Error} with `noOriginal: true` when the document is found but iFinder offers no
+   *   download link for it (a document of which iFinder keeps only the text)
    */
   async resolveDocumentLink({ documentId, user, searchProfile }) {
     if (!documentId) {
@@ -1444,7 +1446,10 @@ class IFinderService {
         operation: 'document_link',
         availableLinkTypes: linkTypes
       });
-      throw new Error(`No download link found for document: ${documentId}`);
+      // The document is there, but iFinder offers no original of it: a reader can take its text.
+      const error = new Error(`No download link found for document: ${documentId}`);
+      error.noOriginal = true;
+      throw error;
     }
 
     logger.info('Resolved download link for document', {

@@ -39,6 +39,7 @@ jest.unstable_mockModule('../services/integrations/iFinderTokenProvider.js', () 
   default: { getAuthorizationHeader: async () => 'Bearer test' }
 }));
 
+const { serializeLogRecords } = await import('./helpers/serializeLogRecords.js');
 const { default: configCache } = await import('../configCache.js');
 const { installationsFor } = await import('./helpers/installedIFinder.js');
 const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
@@ -62,6 +63,13 @@ beforeEach(() => {
 /** The `Content fetch error` records. */
 const failures = () => records.filter(entry => entry.args[0] === 'Content fetch error');
 
+describe('Given a captured record that holds an Error, when the records are serialized for the privacy check, then its message and stack are inspected', () => {
+  test('an Error named after the document is caught', () => {
+    const leaking = [{ level: 'error', args: ['Content fetch error', { error: new Error(DOC) }] }];
+    expect(serializeLogRecords(leaking)).toContain(DOC);
+  });
+});
+
 describe('Given iFinder refuses a document content fetch, when the failure is logged, then the line names the status and neither the document id nor the body', () => {
   test.each([403, 404, 413, 500])('a %i is logged with its status', async answered => {
     status = answered;
@@ -75,7 +83,7 @@ describe('Given iFinder refuses a document content fetch, when the failure is lo
       operation: 'content',
       status: answered
     });
-    const logged = JSON.stringify(records);
+    const logged = serializeLogRecords(records);
     expect(logged).not.toContain(DOC);
     expect(logged).not.toContain(BODY);
   });
