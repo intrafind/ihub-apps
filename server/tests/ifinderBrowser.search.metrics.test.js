@@ -267,18 +267,9 @@ describe('privacy', () => {
         status: span.status
       }))
     );
-    // Known, outside E3: the shared project loader reads an admin project file
-    // by the id asked for, and ConfigStore names that path on a debug line when
-    // there is none (`server/services/config/ConfigStore.js:221`). It is the same
-    // for every project route; the S3b handover reports it. Every other line counts.
-    const configStoreMiss = ({ level, args }) =>
-      level === 'debug' &&
-      args[0] === 'Configuration file not available' &&
-      args[1]?.component === 'ConfigStore';
-    expect(records.filter(configStoreMiss)).toHaveLength(1);
-    const logText = JSON.stringify(
-      records.filter(record => !configStoreMiss(record)).map(({ args }) => args)
-    );
+    // Every line counts: ConfigStore's line about a missing project file names
+    // the directory, not the id asked for.
+    const logText = JSON.stringify(records.map(({ args }) => args));
     expect(exporter.getFinishedSpans().length).toBeGreaterThan(0);
     expect(records.length).toBeGreaterThan(0);
     for (const sentinel of SENTINELS) {
