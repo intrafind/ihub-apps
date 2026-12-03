@@ -312,3 +312,70 @@ describe('Drawer with a ConfirmDialog on top', () => {
     }
   );
 });
+
+describe('Drawer body that scrolls', () => {
+  // jsdom lays nothing out: give every element a content taller than its box, or not.
+  const scrollProps = ['scrollHeight', 'clientHeight'];
+  const saved = {};
+  const setOverflow = overflows => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => (overflows ? 800 : 200)
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 300
+    });
+  };
+  beforeAll(() => {
+    for (const prop of scrollProps) {
+      saved[prop] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop);
+    }
+  });
+  afterEach(() => {
+    for (const prop of scrollProps) {
+      if (saved[prop]) Object.defineProperty(HTMLElement.prototype, prop, saved[prop]);
+      else delete HTMLElement.prototype[prop];
+    }
+  });
+
+  const bodyOf = dialog => dialog.querySelector('.overflow-y-auto');
+
+  it('takes focus itself when it scrolls and holds nothing focusable, so the keyboard can scroll it', async () => {
+    setOverflow(true);
+    const user = userEvent.setup();
+    render(
+      <Page>
+        <p>Only text</p>
+      </Page>
+    );
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    const body = bodyOf(screen.getByRole('dialog', { name: 'Change History' }));
+    expect(body).toHaveAttribute('tabindex', '0');
+
+    // Tab from the close button reaches it.
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await user.tab();
+    expect(body).toHaveFocus();
+  });
+
+  it('stays out of the Tab order when it holds something focusable', async () => {
+    setOverflow(true);
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    expect(bodyOf(screen.getByRole('dialog'))).not.toHaveAttribute('tabindex');
+  });
+
+  it('stays out of the Tab order when it does not scroll', async () => {
+    setOverflow(false);
+    const user = userEvent.setup();
+    render(
+      <Page>
+        <p>Only text</p>
+      </Page>
+    );
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    expect(bodyOf(screen.getByRole('dialog'))).not.toHaveAttribute('tabindex');
+  });
+});
