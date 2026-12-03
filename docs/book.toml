@@ -25,6 +25,13 @@ edit-url-template = "https://github.com/intrafind/ihub-apps/edit/main/docs/{path
 [preprocessor.frontmatter]
 command = "node ../scripts/mdbook-frontmatter.js"
 
+# Adds the release notes from releases/ as a part of their own, one page per release, before the
+# part named here. They are not in SUMMARY.md: the pages are generated at build time.
+[preprocessor.release-notes]
+command = "node ../scripts/mdbook-release-notes.js"
+before = ["frontmatter"]
+before-part = "Developer docs"
+
 [preprocessor.template]
 command = "mdbook-template"
 optional = true
