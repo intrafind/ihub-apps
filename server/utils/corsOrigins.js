@@ -61,6 +61,19 @@ export function processCorsOrigins(origins) {
 }
 
 /**
+ * The text without the slashes it ends with (a loop, not `/\/+$/`, which
+ * backtracks on a long run of slashes).
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function withoutTrailingSlashes(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '/') end -= 1;
+  return text.slice(0, end);
+}
+
+/**
  * Strip a trailing slash and any path component from an origin string so the
  * comparison is "scheme + host (+ port)" — the form the browser actually sends
  * in the Origin header. Idempotent on already-clean origins.
@@ -75,7 +88,7 @@ export function normalizeOriginForMatch(origin) {
   const trimmed = origin.trim();
   // Find the start of the path: the first "/" *after* the "://"
   const schemeEnd = trimmed.indexOf('://');
-  if (schemeEnd === -1) return trimmed.replace(/\/+$/, '');
+  if (schemeEnd === -1) return withoutTrailingSlashes(trimmed);
   const pathStart = trimmed.indexOf('/', schemeEnd + 3);
   return pathStart === -1 ? trimmed : trimmed.slice(0, pathStart);
 }

@@ -27,6 +27,20 @@ export const MOUNT = '/api/integrations/ifinder';
 const CONFIGURATION = '/internal-api/v2/search';
 const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
 
+/**
+ * Which stand-in answer a request asks for.
+ *
+ * @param {URL} url
+ * @returns {'configuration'|'fields'|null}
+ */
+function requestKind(url) {
+  if (url.pathname === CONFIGURATION && url.searchParams.get('action') === 'getconfiguration') {
+    return 'configuration';
+  }
+  if (url.pathname === FIELDS) return 'fields';
+  return null;
+}
+
 export const b64 = id => Buffer.from(id, 'utf8').toString('base64');
 const names = list => list.map(name => ({ name }));
 
@@ -145,13 +159,9 @@ export async function startBrowserStandIn() {
   let waiters = [];
   const held = [];
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://stand-in');
-    const kind =
-      url.pathname === CONFIGURATION && url.searchParams.get('action') === 'getconfiguration'
-        ? 'configuration'
-        : url.pathname === FIELDS
-          ? 'fields'
-          : null;
+    // Only a base to read the path and query of the request against.
+    const url = new URL(req.url, 'https://stand-in');
+    const kind = requestKind(url);
     state.requests.push({ kind, path: url.pathname });
     const answer = kind ? state[kind] : 404;
     if (kind && state.hold.has(kind)) {
