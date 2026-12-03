@@ -49,9 +49,13 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
 | Id not in the caller's list → 403 `INTEGRATION_SCOPE_NOT_ALLOWED` + `details.available` | `ifinderBrowserRoutes.profiles` → "a profile id that is not in the caller list"; "the configured default only … refused rather than passed unchecked" |
 | `If-None-Match` → 304 | `ifinderBrowserRoutes.profiles` → "sends If-None-Match with its ETag, then the answer is 304" |
 | 121st call in a minute → 429 + `Retry-After` | `ifinderBrowserRoutes.profiles` → "Given 120 calls of one user within a minute, when the 121st comes" |
-| Gate order 401 / 404 / 403, problem+json | `ifinderBrowserRoutes.profiles` → "an anonymous caller … 401"; "no iFinder installation … 404"; "groups do not grant it … 403" |
-| Origin: unlisted refused, same-origin passes, no Origin passes | `ifinderBrowserRoutes.profiles` → "origin the CORS allow-list does not name … 403 FORBIDDEN"; "an allow-list of * only … still refused"; "from iHub itself, from an origin the allow-list names, or without Origin" |
-| Upstream failures via `toServiceError`, no sentinel or profile id in `detail` | `ifinderBrowserRoutes.profiles` → "Given iFinder answers 500 / does not answer in time … maps through toServiceError" |
+| Gate order 401, then Origin 403, then 404, then grant 403, problem+json | `ifinderBrowserRoutes.profiles` → "an anonymous caller … 401"; "an origin the allow-list does not name, when iFinder is not configured or the user has no grant … the Origin check runs first"; "no iFinder installation … reads a profile (E2) … 404"; "groups do not grant it … 403" |
+| Origin: unlisted refused, `null` refused even when listed, cross-site/same-site without Origin refused, same-origin passes, no Origin passes | `ifinderBrowserRoutes.profiles` → "origin the CORS allow-list does not name … 403 FORBIDDEN"; "an allow-list that names the opaque origin null"; "no Origin and Sec-Fetch-Site %s … refused" / "… passes"; "an allow-list of * only … still refused"; "from iHub itself, from an origin the allow-list names, or without Origin" |
+| `Cache-Control`: E1 and a fallback E2 `private, no-cache`, an iFinder E2 `private, max-age=300` | `ifinderBrowserRoutes.profiles` → "the fallback facets … private, no-cache and keeps its ETag"; "the profile list … private, no-cache"; "sends If-None-Match with its ETag, then the answer is 304" |
+| Upstream failures via `toServiceError`, no sentinel or profile id in `detail` | `ifinderBrowserRoutes.profiles` → "the profile listing throws an IFinderError … runIFinderRequest maps it through toServiceError" (the runner's mapping only: the route falls back on iFinder failures) |
+| A client abort is a stop on spans (`ihub.aborted`, no `error.type`) | `ifinderBrowser.metrics` → "the field catalog read in flight … the fields span is a stop"; `s2-qa-abort` → "no span of the request is marked as failed" |
+| E2's profile id on no SERVER span | `telemetry-span-id-redaction` → "a SERVER span of the iFinder browser profile routes" |
+| Malformed percent-encoding → 400, id on no sink | `s2-qa-privacy` → "a profile id that is not valid percent-encoding"; `errorMiddleware` → "the router URIError of a malformed path parameter" |
 | Client abort aborts upstream, outcome `aborted`, no error log | `ifinderBrowserRoutes.profiles` → "the field catalog read in flight, when the client closes the connection"; "the profile list read in flight" |
 | Label precedence; markup is plain text | `iFinderProfileConfig` → describe "labels" (five tests) |
 | Metric label sets exactly allowed; privacy sentinel | `ifinderBrowser.metrics` → "every label set … is exactly an allowed one"; "a fallback reason outside the closed set … other"; "a sentinel profile id … neither is in a label, a span or a log line" |
@@ -79,7 +83,9 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
   `ifinderBrowserRoutes.profiles.test.js`. Note that a listed installation `defaultSearchProfile` still
   comes first in `iFinderScopes.listScopes`, before the user's choice.
 - `$$LANG$$` in a facet name is resolved with the UI language (`FacetsConfiguration.java:43, 328-357`).
-  iHub sends none, so such names stay unresolved and are dropped.
+  iHub sends no `appLanguage`, so iFinder uses the installation's default UI language
+  (`SourcesHandler.java:77-78`, `Locales.java:17-28`); the resulting name, such as
+  `sourceName#de.keyword`, holds a `#` and is dropped.
 - Translations: `{ translations: { <key>: { label_<lang>_<LANG> } } }` (`ConfigurationHandler.java:43-50,
   115-161`). The searchbar reads a facet label under `ifs.filter.<field>` (`ifs-constants.ts:11`,
   `ifs-language.ts:336-353`).
@@ -100,11 +106,44 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
   missing from the configuration or without `facetConfig` → `unavailable`; malformed → `unreadable`.
 - Sort orders: relevance always; the date orders unless the field catalog says `modificationDate` does not
   sort. The catalog (`getFields`, no progress event) is cached per base URL for 10 minutes, answers only.
+  Concurrent callers share one read per base URL; the read is aborted when the last caller has gone. It is
+  not read when the listing says `forbidden`, is dropped with the profile lists
+  (`iFinderSearchProfiles.onReset`), and a failure is logged once, at warn.
 - `detail` texts reuse the existing messages; tests compare `type`, `title`, `status`, `code`,
   `details`/`errors` with the fixtures. Differences from the fixtures' `detail`: `AUTH_REQUIRED` says
   "authentication required", `INTEGRATION_NOT_GRANTED` "Your groups may not use iFinder",
   `INTEGRATION_SCOPE_NOT_ALLOWED` "This iFinder search profile is not available to you".
 - No release note: the browser has no client until S6c, whose feature note (plan 7.6) covers it.
+
+## Fix round after the S2 QA (2026-12-03)
+
+The QA added `server/tests/s2-qa-*.test.js` (113 passing tests and 5 `DEFECT:` tests). One commit per
+finding or group; a fixed `DEFECT:` test lost only its prefix.
+
+| Finding | What changed | Proven by |
+| --- | --- | --- |
+| 1 Abort marks spans failed | `isAbortError` (`telemetry/spans.js`) treats `kind: 'aborted'` as a stop, for S1b's search spans too | `s2-qa-abort` "no span … marked as failed"; `ifinderBrowser.metrics` "the fields span is a stop" |
+| 2 Profile id on SERVER spans | `ID_SEGMENTS` (`telemetry/spanRedaction.js`) redacts `/integrations/ifinder/profiles/<id>` to `{profile}` | `telemetry-span-id-redaction` |
+| 3 Malformed percent-encoding → 500 | `toErrorResponse` maps a `URIError` with a 4xx status through `classifyHttp` (fixed text, debug log) | `s2-qa-privacy`; `errorMiddleware` |
+| 4 Gate order | Origin, then configured, then grant | `ifinderBrowserRoutes.profiles` "the Origin check runs first" |
+| 5 `Sec-Fetch-Site`, `null` | No Origin + `cross-site`/`same-site` refused; `isListedCorsOrigin` never lists `null` | `ifinderBrowserRoutes.profiles` (three tests) |
+| 6 `Cache-Control` | See the table above; swagger names both values, E1 lists 504, E2 no longer 502 | `ifinderBrowserRoutes.profiles` |
+| 7 Field catalog | See "Sort orders" above; `getFields({ logFailures: false })` | `iFinderProfileConfig` "one shared catalog read per base URL" (four tests), "not asked for at all", "logged once, at warn" |
+| 8 Cache hygiene | Only `ifs.filter.*` keys and `label_xx_XX`; control and bidi characters stripped; names cut to 200; expired entries swept on write | `iFinderProfileConfig` "what the per-user cache keeps" (five tests) |
+| 9 Limiter wrapper | Counts `rate_limited` only for `RATE_LIMITED` | `s2-qa-limiter` "the limiter store fails" |
+| 10 Default after the allow-list | `ifinder/defaultCandidates.js` keeps the candidates beside the parsed list; `listScopes` marks the first offered one | `s2-qa-profile-routes` "names a profile the allow-list does not offer"; `ifinderBrowserRoutes.profiles` (two tests) |
+| 12, 13 Comments, names, docs | `$$LANG$$` comment; three test names; C11 in `implementation/security.md` says the uniform 403 | — |
+
+Left open, waiting for the coordinator:
+
+- **11, a pinned profile iFinder does not list.** Ready as a patch, not committed: the chat input picker
+  and the task scopes section would then show the "no-profiles" hint for such a profile, and the old
+  project picker would count `fallback`. Validation and tool scope resolution do not change (`fixed`
+  comes first in `validateScope`, `listingConfirms` and `askableProfiles`).
+- **7, a 60 s failure cache of the catalog.** Not added: `s2-qa-profile-routes` "the field catalog
+  fails (500) … and the next read asks again" asserts the opposite.
+- **8, a 200-character cap on labels.** Not added: `s2-qa-profile-routes` "a very long label from
+  iFinder … unchanged" expects a 5000-character label back whole. Profile names are cut.
 
 ## How to continue
 
