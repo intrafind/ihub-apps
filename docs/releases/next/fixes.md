@@ -1,14 +1,5 @@
 # Fixes — Unreleased
 
-## iFinder: iHub starts in the default search profile you set in iFinder
-
-**For:** users
-
-iHub started every user in the first search profile iFinder listed, not in the one they had made
-their default in iFinder. iHub now starts in that default profile. With an older iFinder that
-marks its default the earlier way, that marker still counts. Without either, the first profile
-stays the default.
-
 ## Documents: files that could run scripts download instead of opening
 
 **For:** users · admins
