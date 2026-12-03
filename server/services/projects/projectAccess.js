@@ -381,3 +381,95 @@ export function satisfiesLevel(permissions, level) {
       return false;
   }
 }
+
+/**
+ * Whether `user` may use the project `projectId` at `level`, by the rules of
+ * the per-route gate `projectAccessRequired(level)` (`middleware/projectAccess.js`):
+ * the project is loaded as the caller (`loadProjectFor`; a smart collection
+ * through iFinder), the caller's standing is worked out (`callerContext`,
+ * `permissionsFor`), user projects stay dark while the `userProjects` feature
+ * is off (a full admin keeps the compliance view of a stored project), and the
+ * permission block must satisfy `level`.
+ *
+ * For callers outside `/api/projects` that only read from a project, such as
+ * the `inProject` marks of the iFinder browser's search (plan 4.2 E3, control
+ * C17). Every refusal is the same `null`, whether the projects feature is off
+ * (the gate's routes sit behind it, a caller outside them does not), the
+ * project does not exist, the caller may not see it, user projects are off or
+ * the level is not met: the caller answers them all alike (404), so the answer
+ * tells nothing about a project the caller may not use.
+ *
+ * The gate's modules are loaded lazily: `middleware/projectAccess.js` imports
+ * this module.
+ *
+ * @param {Object} user - `req.user`; its permissions are resolved here when missing.
+ * @param {unknown} projectId - The project id the request named.
+ * @param {'use'|'edit'|'share'|'own'} [level='use']
+ * @param {Object} [options]
+ * @param {AbortSignal} [options.signal] - Ends the load of a smart collection.
+ * @returns {Promise<{project: Object, permissions: ReturnType<typeof projectPermissions>}|null>}
+ *   The project and the caller's permissions, or `null` when the caller may not
+ *   use it at `level`.
+ * @throws {Error} `IFINDER_UNAVAILABLE` (503) when a smart collection cannot be
+ *   loaded because iFinder cannot be reached, as the gate answers it. A storage
+ *   failure is not caught: an authorization decision fails closed.
+ *
+ * @example
+ * const usable = await mayUseProject(req.user, 'p_8Kq2', 'use');
+ * if (!usable) throw new ServiceError('NOT_FOUND', 'Project not found');
+ */
+export async function mayUseProject(user, projectId, level = 'use', { signal } = {}) {
+  if (!ACCESS_LEVELS.includes(level)) {
+    throw new TypeError(`Unknown project access level: ${level}`);
+  }
+  if (typeof projectId !== 'string' || !projectId) return null;
+  const [
+    { callerContext, ensurePrincipal, permissionsFor },
+    { loadProjectFor },
+    { getProjectRepository },
+    { PROJECTS_FEATURE, isUserProjectsConfigured },
+    { isFeatureEnabled },
+    { isValidId },
+    { ServiceError },
+    { default: configCache }
+  ] = await Promise.all([
+    import('../../middleware/projectAccess.js'),
+    import('./projectLoader.js'),
+    import('./ProjectRepository.js'),
+    import('./projectSettings.js'),
+    import('../../featureRegistry.js'),
+    import('../../utils/pathSecurity.js'),
+    import('../../utils/ServiceError.js'),
+    import('../../configCache.js')
+  ]);
+  if (!isFeatureEnabled(PROJECTS_FEATURE, configCache.getFeatures())) return null;
+  if (!isValidId(projectId)) return null;
+  // The gate's principal: permissions resolved as the data routes resolve them.
+  const request = { user };
+  ensurePrincipal(request);
+  const principal = request.user;
+  if (!principal) return null;
+  const loaded = await loadProjectFor(principal, projectId, {
+    repository: getProjectRepository(),
+    signal
+  });
+  if (loaded.status === 'unavailable') {
+    throw new ServiceError('IFINDER_UNAVAILABLE', 'iFinder could not be reached', {
+      status: 503
+    });
+  }
+  const project = loaded.project || null;
+  if (!project) return null;
+  const context = callerContext(principal);
+  const permissions = permissionsFor(project, principal, context);
+  if (!permissions.canView) return null;
+  if (
+    project.ownership === 'user' &&
+    (!context.isAdmin || isIFinderProjectId(project.id)) &&
+    !isUserProjectsConfigured(configCache.getFeatures())
+  ) {
+    return null;
+  }
+  if (!satisfiesLevel(permissions, level)) return null;
+  return { project, permissions };
+}

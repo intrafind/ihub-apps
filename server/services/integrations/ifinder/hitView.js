@@ -4,8 +4,8 @@
 /**
  * The parts of an iFinder hit the project browser shows, built on the server
  * so that no iFinder HTML leaves it (implementation plan 4.3, backend.md 1.8.3,
- * security control C16). This slice (S3a) holds the snippets; the rest of the
- * hit view (`path`, `fileType`, `deepLink`, …) comes with E3 in S3b.
+ * security control C16): the snippets (S3a) and the whole hit of E3
+ * (`toHitView`, S3b), which names the members the browser shows and no other.
  *
  * ## What iFinder sends as teasers (read from the iFinder source)
  *
@@ -457,4 +457,262 @@ export function teasersToSegments(teasers) {
     if (segments.length > 0) snippets.push(segments);
   }
   return snippets;
+}
+
+/**
+ * The file types the browser tells apart (S6a contract `FILE_TYPES`). The
+ * client maps each to a tile and a label.
+ */
+export const FILE_TYPES = Object.freeze([
+  'pdf',
+  'word',
+  'excel',
+  'powerpoint',
+  'email',
+  'web',
+  'image',
+  'other'
+]);
+
+/** The file type of a media type, by its exact value (lower case, parameters removed). */
+const FILE_TYPE_BY_MEDIA_TYPE = Object.freeze({
+  'application/pdf': 'pdf',
+  'application/msword': 'word',
+  'application/rtf': 'word',
+  'text/rtf': 'word',
+  'application/vnd.oasis.opendocument.text': 'word',
+  'application/vnd.ms-excel': 'excel',
+  'text/csv': 'excel',
+  'application/vnd.oasis.opendocument.spreadsheet': 'excel',
+  'application/vnd.ms-powerpoint': 'powerpoint',
+  'application/vnd.oasis.opendocument.presentation': 'powerpoint',
+  'message/rfc822': 'email',
+  'application/vnd.ms-outlook': 'email',
+  'text/html': 'web',
+  'application/xhtml+xml': 'web'
+});
+
+/**
+ * The file type of a media type that names a family (`…wordprocessingml…`,
+ * `image/…`), checked in this order after {@link FILE_TYPE_BY_MEDIA_TYPE}.
+ */
+const FILE_TYPE_BY_MEDIA_PREFIX = Object.freeze([
+  ['application/vnd.openxmlformats-officedocument.wordprocessingml', 'word'],
+  ['application/vnd.ms-word', 'word'],
+  ['application/vnd.openxmlformats-officedocument.spreadsheetml', 'excel'],
+  ['application/vnd.ms-excel', 'excel'],
+  ['application/vnd.openxmlformats-officedocument.presentationml', 'powerpoint'],
+  ['application/vnd.ms-powerpoint', 'powerpoint'],
+  ['image/', 'image']
+]);
+
+/** The file type of a file name extension, when the media type says nothing. */
+const FILE_TYPE_BY_EXTENSION = Object.freeze({
+  pdf: 'pdf',
+  doc: 'word',
+  docx: 'word',
+  docm: 'word',
+  dot: 'word',
+  dotx: 'word',
+  odt: 'word',
+  rtf: 'word',
+  xls: 'excel',
+  xlsx: 'excel',
+  xlsm: 'excel',
+  ods: 'excel',
+  csv: 'excel',
+  ppt: 'powerpoint',
+  pptx: 'powerpoint',
+  pptm: 'powerpoint',
+  odp: 'powerpoint',
+  msg: 'email',
+  eml: 'email',
+  htm: 'web',
+  html: 'web',
+  aspx: 'web',
+  png: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  gif: 'image',
+  tif: 'image',
+  tiff: 'image',
+  bmp: 'image',
+  webp: 'image',
+  svg: 'image'
+});
+
+/**
+ * The browser's file type of a hit (E3 `items[].fileType`): by the media type
+ * iFinder indexed, else by the file name's extension, else `other`.
+ *
+ * @param {unknown} mediaType - e.g. `application/pdf`, `image/png; charset=binary`.
+ * @param {unknown} [fileName] - e.g. `Angebot.docx`.
+ * @returns {'pdf'|'word'|'excel'|'powerpoint'|'email'|'web'|'image'|'other'}
+ *
+ * @example
+ * fileTypeOf('application/vnd.openxmlformats-officedocument.wordprocessingml.document'); // 'word'
+ * fileTypeOf('application/octet-stream', 'Preisblatt.xlsx');                              // 'excel'
+ * fileTypeOf('application/zip', 'Archiv.zip');                                            // 'other'
+ */
+export function fileTypeOf(mediaType, fileName) {
+  if (typeof mediaType === 'string') {
+    const type = mediaType.split(';')[0].trim().toLowerCase();
+    if (Object.hasOwn(FILE_TYPE_BY_MEDIA_TYPE, type)) return FILE_TYPE_BY_MEDIA_TYPE[type];
+    const family = FILE_TYPE_BY_MEDIA_PREFIX.find(([prefix]) => type.startsWith(prefix));
+    if (family) return family[1];
+  }
+  if (typeof fileName === 'string') {
+    const dot = fileName.lastIndexOf('.');
+    const extension = dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : '';
+    if (Object.hasOwn(FILE_TYPE_BY_EXTENSION, extension)) return FILE_TYPE_BY_EXTENSION[extension];
+  }
+  return 'other';
+}
+
+/**
+ * The values of a field of a mapped hit as a list: iFinder keeps every field
+ * as a list, and `iFinderService.search` hands a list of one on as its value.
+ *
+ * @param {unknown} value
+ * @returns {unknown[]}
+ */
+function valuesOf(value) {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+/**
+ * The first value of a field that is a non-empty string, or `null`.
+ *
+ * @param {...unknown} candidates - Fields to try, in order.
+ * @returns {string|null}
+ */
+function firstText(...candidates) {
+  for (const candidate of candidates) {
+    const found = valuesOf(candidate).find(value => typeof value === 'string' && value.trim());
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
+/** The strings of a field that are not empty, in order and without repeats. */
+function textsOf(value) {
+  return [...new Set(valuesOf(value).filter(entry => typeof entry === 'string' && entry.trim()))];
+}
+
+/**
+ * The size of a file in bytes: the first value that is a whole number of at
+ * least 0, given as a number or as digits. Never `contentLength`, which counts
+ * the characters of the extracted text.
+ *
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+function sizeOf(value) {
+  for (const entry of valuesOf(value)) {
+    const number = typeof entry === 'string' && /^\d+$/.test(entry.trim()) ? Number(entry) : entry;
+    if (Number.isSafeInteger(number) && number >= 0) return number;
+  }
+  return null;
+}
+
+/**
+ * A date as ISO 8601 in UTC (`2025-12-28T08:00:00.000Z`): an ISO string or an
+ * epoch in milliseconds, as iFinder may store it. Anything else is `null`.
+ *
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function isoDateOf(value) {
+  const first = valuesOf(value)[0];
+  if (typeof first !== 'string' && typeof first !== 'number') return null;
+  const date = new Date(typeof first === 'string' && /^\d+$/.test(first) ? Number(first) : first);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * The folder path of a hit, outermost level first: the deepest
+ * `navigationTree` entry (iFinder indexes every prefix of the path, its levels
+ * joined by U+001F), else the labels of `sourceLocations`.
+ *
+ * @param {Object} hit - A hit as `iFinderService.search` maps it.
+ * @returns {string[]}
+ */
+function pathOf(hit) {
+  const levelsOf = entry => entry.split('\u001F').filter(level => level.trim());
+  const entries = valuesOf(hit.navigationTree).filter(entry => typeof entry === 'string');
+  let deepest = [];
+  for (const entry of entries) {
+    const levels = levelsOf(entry);
+    if (levels.length > deepest.length) deepest = levels;
+  }
+  if (deepest.length > 0) return deepest;
+  return textsOf(hit.sourceLocations?.label);
+}
+
+/**
+ * A link the browser may open: an absolute `http:` or `https:` URL, else `null`.
+ *
+ * @param {...unknown} candidates - Links to try, in order.
+ * @returns {string|null}
+ */
+function httpLinkOf(...candidates) {
+  for (const candidate of candidates) {
+    for (const value of valuesOf(candidate)) {
+      if (typeof value !== 'string') continue;
+      try {
+        const { protocol } = new URL(value);
+        if (protocol === 'http:' || protocol === 'https:') return value;
+      } catch {
+        // not an absolute URL: the next candidate
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * One hit of E3 (`items[]`, plan 4.3; S6a contract `IFinderWireHit`), built from
+ * a hit as `iFinderService.search` maps it. Only the members below leave the
+ * server: no iFinder HTML, no score, no field the browser does not show.
+ *
+ * - `documentId`, `title` (`''` when iFinder has none), `fileName`, `mediaType`;
+ * - `fileType` ({@link fileTypeOf});
+ * - `sizeBytes` from the file size (not the text length), `modifiedAt` as ISO 8601;
+ * - `creators`, `source` (the iFinder source name), `path` (the folder levels);
+ * - `deepLink`, an absolute `http(s)` URL (the hit's deep link, else its URL);
+ * - `snippets` from the teasers ({@link teasersToSegments}).
+ *
+ * `inProject` is the search's to add.
+ *
+ * @param {Object} hit - One entry of `iFinderService.search(...).results`.
+ * @returns {Object|null} `null` for a hit without a document id, which cannot be selected.
+ *
+ * @example
+ * toHitView({ id: 'sp:1', title: 'Rahmenvertrag', mediaType: 'application/pdf',
+ *   navigationTree: ['SharePoint', 'SharePoint\u001FEinkauf'], teasers: [] });
+ * // → { documentId: 'sp:1', title: 'Rahmenvertrag', fileName: null, mediaType: 'application/pdf',
+ * //     fileType: 'pdf', sizeBytes: null, modifiedAt: null, creators: [], source: null,
+ * //     path: ['SharePoint', 'Einkauf'], deepLink: null, snippets: [] }
+ */
+export function toHitView(hit) {
+  if (!hit || typeof hit !== 'object') return null;
+  const documentId = firstText(hit.id);
+  if (!documentId) return null;
+  const fileName = firstText(hit.filename, hit.file?.name);
+  const mediaType = firstText(hit.mediaType);
+  return {
+    documentId,
+    title: firstText(hit.title) ?? '',
+    fileName,
+    mediaType,
+    fileType: fileTypeOf(mediaType, fileName),
+    sizeBytes: sizeOf(hit.size ?? hit.file?.size),
+    modifiedAt: isoDateOf(hit.modificationDate),
+    creators: textsOf(hit.creators),
+    source: firstText(hit.sourceName),
+    path: pathOf(hit),
+    deepLink: httpLinkOf(hit.deepLink, hit.accessInfo?.deepLink, hit.url),
+    snippets: teasersToSegments(hit.teasers)
+  };
 }

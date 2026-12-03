@@ -428,6 +428,7 @@ export function outcomeOf(error) {
     case 'VALIDATION_FAILED':
       return mapped.cause && findIFinderError(mapped.cause) ? 'invalid_query' : 'invalid_request';
     case 'BAD_REQUEST':
+    case 'INVALID_CURSOR':
       return 'invalid_request';
     case 'INTEGRATION_NOT_GRANTED':
       return 'not_granted';
