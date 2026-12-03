@@ -414,8 +414,8 @@ test('over HTTP a fault replaces the next answer of its kind: a status, a hold t
   const held = http.request(new URL(path, standIn.baseUrl), { method: 'POST' });
   held.on('error', () => {});
   held.end(JSON.stringify(body));
-  // `arrived` holds since the first search: wait for this one.
-  while (standIn.count('search') < 3) await new Promise(resolve => setTimeout(resolve, 5));
+  // The third search is the held one.
+  await standIn.arrived('search', 3);
   held.destroy();
   assert.equal(await standIn.hangUp('search'), 'search');
   assert.deepEqual(standIn.hungUp, ['search']);

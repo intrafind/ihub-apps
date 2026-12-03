@@ -494,6 +494,8 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
   const held = new Set();
   const arrivals = [];
   let hangUpWaiters = [];
+  /** Callbacks of `arrived`; each returns true once it is satisfied. */
+  let arrivalWaiters = [];
 
   /** The fault for a request of `kind`, used up by one. */
   const takeFault = kind => {
@@ -520,6 +522,8 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
   const handle = (req, res) => {
     const kind = requestKind(req.method, new URL(req.url, 'http://127.0.0.1').pathname);
     arrivals.push(kind);
+    // The waiters continue in a microtask, after this handler has set the request up.
+    arrivalWaiters = arrivalWaiters.filter(waiter => !waiter());
     const fault = takeFault(kind);
     if (fault?.hold) {
       held.add(res);
@@ -612,9 +616,17 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
         hangUpWaiters.push(found => found === kind && resolve(found));
       });
     },
-    /** Resolves once a request of `kind` has arrived, answered or not. */
-    async arrived(kind) {
-      while (!arrivals.includes(kind)) await new Promise(resolve => setTimeout(resolve, 5));
+    /** Resolves once `times` requests of `kind` have arrived, answered or not. */
+    arrived(kind, times = 1) {
+      const reached = () => arrivals.filter(arrival => arrival === kind).length >= times;
+      if (reached()) return Promise.resolve();
+      return new Promise(resolve => {
+        arrivalWaiters.push(() => {
+          if (!reached()) return false;
+          resolve();
+          return true;
+        });
+      });
     },
     /** How many requests of `kind` arrived, answered or not. */
     count(kind) {
@@ -631,6 +643,7 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
       hungUp.length = 0;
       arrivals.length = 0;
       hangUpWaiters = [];
+      arrivalWaiters = [];
       for (const res of held) res.destroy();
       held.clear();
     },
