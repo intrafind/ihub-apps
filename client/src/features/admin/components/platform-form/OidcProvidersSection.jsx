@@ -365,7 +365,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     {t(
                       'admin.auth.logoutURLHelp',
-                      'When set, logging out of iHub also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of iHub only.'
+                      'When set, logging out of $t(product.nameShort) also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of $t(product.nameShort) only.'
                     )}
                   </p>
                   {/* Show the exact URI iHub will send, not just a wildcard: only
@@ -403,7 +403,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                     {t(
                       'admin.auth.postLogoutRedirectURLHelp',
-                      'Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when iHub is reachable under several hostnames. Keep the ?logout=true query - it stops iHub from immediately signing the user back in.'
+                      'Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when $t(product.nameShort) is reachable under several hostnames. Keep the ?logout=true query - it stops $t(product.nameShort) from immediately signing the user back in.'
                     )}
                   </p>
                 </div>
