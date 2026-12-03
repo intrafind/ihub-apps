@@ -164,6 +164,13 @@ The server never read the uploaded file. Imports now install the skill.
   files for the ones in the zip; files the zip does not carry are removed.
 - Each import is recorded in the audit log.
 
+## iFinder: The Default Search Profile Set in iFinder Is the Default in iHub
+
+iHub started every user in the first search profile iFinder listed, not in the one the user had
+made their default in iFinder. It now reads the default iFinder marks (`isDefault`); where an older
+iFinder marks none that way, the earlier marker still counts, and otherwise the first profile stays
+the default.
+
 ## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
 
 Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut
