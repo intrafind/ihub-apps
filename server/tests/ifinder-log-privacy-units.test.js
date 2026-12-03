@@ -34,6 +34,7 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
   )
 }));
 
+const { serializeLogRecords } = await import('./helpers/serializeLogRecords.js');
 const { default: configCache } = await import('../configCache.js');
 const { auditItemName } = await import('../services/projects/projectAudit.js');
 await import('../services/projects/kinds/linkKinds.js');
@@ -45,10 +46,17 @@ const { assertIFinderWriteAllowed } = await import('../middleware/projectAccess.
 const { default: express } = await import('express');
 const { default: request } = await import('supertest');
 
-const logged = () => JSON.stringify(records);
+const logged = () => serializeLogRecords(records);
 
 beforeEach(() => {
   records.length = 0;
+});
+
+describe('Given a captured record that holds an Error, when `logged()` serializes the records, then its message and stack are inspected', () => {
+  test('an Error named after the document is caught', () => {
+    records.push({ level: 'error', args: ['failed', { error: new Error(DOC) }] });
+    expect(logged()).toContain(DOC);
+  });
 });
 
 describe('Given an iFinder document item, when an audit summary names it, then neither its id nor its title appears', () => {
