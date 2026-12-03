@@ -1028,6 +1028,21 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
   });
 
+  test.each([
+    ['sort: null', { sort: null }, '/sort'],
+    ['a sort that is no order', { sort: 'title' }, '/sort'],
+    ['a q of 1001 characters', { q: 'x'.repeat(1001) }, '/q'],
+    ['filters that are no list', { filters: 'x' }, '/filters']
+  ])(
+    'Given a restore with %s, when the user sends it, then one issue at that member, NOT_WITH_DOCUMENT_IDS, and no lookup',
+    async (_label, extra, pointer) => {
+      const res = await search({ documentIds: ['offers:open-1'], ...extra });
+      expect(res.status).toBe(400);
+      expect(issuesOf(res.body)).toEqual([[pointer, 'NOT_WITH_DOCUMENT_IDS']]);
+      expect(searches()).toEqual([]);
+    }
+  );
+
   test('Given iFinder fills its page of a lookup of 50 ids with one document twice, when the user restores them, then all 50 still come back, once each', async () => {
     standIn.useResultSet(deepCorpus(150));
     const ids = Array.from(

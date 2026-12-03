@@ -209,9 +209,16 @@ async function resolveProfile({ user, requested, lang, signal }) {
  */
 async function checkRequest({ user, body, signal }) {
   const parsed = ifinderSearchBodySchema.safeParse(body);
-  const issues = parsed.success ? [] : bodyIssues(parsed.error);
   const restore = isRestoreBody(body);
-  issues.push(...restoreConflicts(body));
+  const conflicts = restoreConflicts(body);
+  // A member a restore does not take is one issue, `NOT_WITH_DOCUMENT_IDS`:
+  // what the schema thinks of its value (`sort: null` is no sort order) does
+  // not matter, since it may not be there at all.
+  const conflicting = new Set(conflicts.map(conflict => conflict.path[0]));
+  const issues = (parsed.success ? [] : bodyIssues(parsed.error)).filter(
+    issue => !conflicting.has(issue.path[0])
+  );
+  issues.push(...conflicts);
   const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
   const requested = parsed.success ? parsed.data.profileId : raw.profileId;
   const profileUsable =
