@@ -26,15 +26,15 @@ describe('Given a value filter, when a value holds an invisible or control chara
     ['DEL', 'Ada\u007f'],
     ['a C1 control (NEL)', 'Ada\u0085'],
     ['a C1 control (CSI)', 'Ada\u009b'],
-    ['a zero-width space', 'Ada​Grace'],
-    ['a right-to-left override', '‮Ada'],
-    ['a byte order mark', '﻿Ada']
+    ['a zero-width space', 'Ada\u200bGrace'],
+    ['a right-to-left override', '\u202eAda'],
+    ['a byte order mark', '\ufeffAda']
   ])('%s', (_label, value) => {
     expect(accepts([{ facet: 'creators.keyword', values: [value] }])).toBe(false);
   });
 
   test.each([
-    ['a folder level with a zero-width joiner', ['Legal', 'Con‍tracts']],
+    ['a folder level with a zero-width joiner', ['Legal', 'Con\u200dtracts']],
     ['a folder level with a C1 control', ['Legal\u0090']]
   ])('%s', (_label, node) => {
     expect(accepts([{ facet: 'navigationTree', node }])).toBe(false);
