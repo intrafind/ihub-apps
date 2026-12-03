@@ -18,6 +18,7 @@
  */
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { jest } from '@jest/globals';
 
 const { createHarness, collectionId } = await import('./helpers/ifinderTierHarness.js');
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
@@ -50,6 +51,7 @@ const { resetFieldCatalog } = await import('../services/integrations/ifinder/pro
 const { encodeCursor, searchHash } =
   await import('../services/integrations/ifinder/searchCursor.js');
 const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
+const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 const { ifinderProjectIdOf } = await import('../services/projects/projectConstants.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 
@@ -937,6 +939,32 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     await standIn.hangUp('search');
     expect(standIn.count('search')).toBe(2);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
+  });
+
+  test('Given the deadline runs out while the first lookup of 120 ids is answered, when the restore would start the second, then 504 TIMEOUT counted as timeout, not a 500 counted as other, and the second lookup is never sent', async () => {
+    standIn.useResultSet(deepCorpus(150));
+    configure({ timeout: 300 });
+    const original = iFinderService.search.bind(iFinderService);
+    // The first lookup is answered after the deadline, as one that did not listen to the signal.
+    const spy = jest.spyOn(iFinderService, 'search').mockImplementationOnce(async params => {
+      const answered = await original({ ...params, signal: undefined });
+      await new Promise(resolve => setTimeout(resolve, 400));
+      return answered;
+    });
+    try {
+      const ids = Array.from(
+        { length: 120 },
+        (_, index) => `deep:doc-${String(index + 1).padStart(4, '0')}`
+      );
+      const res = await search({ documentIds: ids }, freshUser('restoredeadline'));
+      expect(res.status).toBe(504);
+      expect(res.body.code).toBe('TIMEOUT');
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(standIn.count('search')).toBe(1);
+      expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([restoreLabels('timeout')]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

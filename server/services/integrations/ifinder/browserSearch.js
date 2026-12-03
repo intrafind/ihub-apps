@@ -59,6 +59,7 @@ import {
   quotePhrase,
   resolveSearchFilters
 } from './filterCompiler.js';
+import { fromFailure } from './IFinderError.js';
 import { toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
@@ -371,7 +372,11 @@ export function restoreQuery(ids) {
 async function restoreDocuments({ user, profile, ids, inProject, signal }) {
   const found = new Map();
   for (let start = 0; start < ids.length; start += RESTORE_BATCH_SIZE) {
-    signal?.throwIfAborted();
+    // Not `throwIfAborted()`: its bare `AbortError`/`TimeoutError` carries no
+    // iFinder facts, and the route would answer it as iHub's own fault (500,
+    // outcome `other`). Mapped as the iFinder call itself maps a fired signal:
+    // a deadline is `timeout` (504), a client that left `aborted`.
+    if (signal?.aborted) throw fromFailure('search', signal.reason, signal);
     const batch = ids.slice(start, start + RESTORE_BATCH_SIZE);
     const asked = new Set(batch);
     const results = await iFinderService.search({
