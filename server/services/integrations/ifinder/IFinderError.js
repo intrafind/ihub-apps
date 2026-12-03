@@ -359,13 +359,13 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
     );
   }
   if (status === 400 && queryPointer) {
-    return new ServiceError('VALIDATION_FAILED', 'iFinder cannot read this search query', {
+    return new ServiceError('VALIDATION_FAILED', 'iFinder could not read the search query.', {
       ...options,
       details: [
         {
           path: queryPointer.split('/').filter(Boolean),
           code: 'QUERY_SYNTAX',
-          message: 'iFinder cannot read this search query'
+          message: 'iFinder could not read the search query. Check brackets and quotation marks.'
         }
       ]
     });

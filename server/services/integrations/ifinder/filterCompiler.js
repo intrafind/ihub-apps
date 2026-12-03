@@ -117,9 +117,9 @@ const QUERY_OPERATOR_WORDS = Object.freeze(['AND', 'OR', 'NOT', 'UND', 'ODER', '
 const KIND_OF_SHAPE = Object.freeze({ values: 'terms', node: 'tree', range: 'date' });
 
 const ISSUE_MESSAGES = Object.freeze({
-  UNKNOWN_FACET: "The filter's facet is not one of the search profile's facets",
+  UNKNOWN_FACET: 'This search profile has no such facet.',
   FACET_NOT_TREE: 'A folder filter needs a folder facet',
-  FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet',
+  FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet.',
   INVALID: 'The filters are not valid',
   INVALID_SORT: 'Not a sort order of the browser'
 });

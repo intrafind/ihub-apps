@@ -34,7 +34,7 @@ export const MAX_SEARCH_OFFSET = 1000;
 const HASH_HEX_DIGITS = 32;
 
 /** The message of every refused cursor: it never says which part did not fit. */
-export const INVALID_CURSOR_MESSAGE = 'The page position belongs to another search';
+export const INVALID_CURSOR_MESSAGE = 'The page position belongs to another search.';
 
 /**
  * A value as JSON with the keys of every object in code-unit order, so that
