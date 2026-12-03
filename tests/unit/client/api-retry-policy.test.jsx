@@ -11,7 +11,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isRequestTimeout, shouldRetryOnce } from '../../../client/src/api/utils/retryPolicy';
+import {
+  isCancelledRequest,
+  isRequestTimeout,
+  shouldRetryOnce
+} from '../../../client/src/api/utils/retryPolicy';
 
 /** An axios error without a response. */
 const failed = (url, { method = 'get', code = 'ERR_NETWORK', retried = false } = {}) => ({
@@ -76,4 +80,22 @@ test('the response interceptor of the api client decides by this policy', () => 
   const client = fs.readFileSync(path.join(__dirname, '../../../client/src/api/client.js'), 'utf8');
   expect(client).toMatch(/import \{ shouldRetryOnce \} from '\.\/utils\/retryPolicy'/);
   expect(client).toMatch(/if \(shouldRetryOnce\(error\)\)/);
+});
+
+describe('Given a GET its caller cancelled (CR1: the picker closed, a newer search replaced it)', () => {
+  test.each([
+    '/projects/pickers/ifinder/search?q=lease',
+    '/projects/pickers/ifinder/profiles',
+    '/apps'
+  ])('to %s, then it is not retried', url => {
+    const cancelled = { ...failed(url, { code: 'ERR_CANCELED' }), name: 'CanceledError' };
+    expect(isCancelledRequest(cancelled)).toBe(true);
+    expect(shouldRetryOnce(cancelled)).toBe(false);
+  });
+
+  test('an error that wraps a cancelled request (`originalError`) is cancelled too; a network error is not', () => {
+    expect(isCancelledRequest({ originalError: { code: 'ERR_CANCELED' } })).toBe(true);
+    expect(isCancelledRequest({ code: 'ERR_NETWORK' })).toBe(false);
+    expect(isCancelledRequest(undefined)).toBe(false);
+  });
 });
