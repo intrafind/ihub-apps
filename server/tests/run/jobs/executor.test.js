@@ -763,6 +763,108 @@ describe('failures while ending and sweeping', () => {
   });
 });
 
+describe('an end that could not be written', () => {
+  beforeEach(clearRecords);
+
+  const eio = () => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+
+  it('a failed wait write keeps the place; the sweep writes the wait again and the run waits', async () => {
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      return { wait: { kind: 'approval', id: `int-${head.runId}` } };
+    };
+    const executor = executorOf(A, { hosts });
+    const transition = executor.store.transition.bind(executor.store);
+    let failures = 0;
+    executor.store.transition = async (handle, event, update) => {
+      if (event === 'wait' && failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return transition(handle, event, update);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(failures, 1);
+    assert.equal(await stateOf(executor, spec.runId), 'running');
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'running']],
+      'the place is kept, so the run is not lost to the sweep'
+    );
+    assert.equal((await slotsOf(executor)).length, 1);
+    await executor.sweep();
+    assert.equal(await stateOf(executor, spec.runId), 'waiting');
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'waiting']]
+    );
+    assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it('a failed finish write is written again by the sweep, then the place is given back', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const transition = executor.store.transition.bind(executor.store);
+    let failures = 0;
+    executor.store.transition = async (handle, event, update) => {
+      if (event === 'finish' && failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return transition(handle, event, update);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'running');
+    await executor.sweep();
+    assert.equal(await stateOf(executor, spec.runId), 'done');
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+    assert.deepEqual(hosts.executed, [spec.runId], 'run once');
+  });
+
+  it('a failed move to waiting after a good wait write: the sweep moves it, and a wake runs it', async () => {
+    const hosts = probe();
+    let firstTime = true;
+    const execute = hosts.host.execute;
+    hosts.host.execute = async args => {
+      if (firstTime) {
+        firstTime = false;
+        hosts.executed.push(args.head.runId);
+        return { wait: { kind: 'approval', id: 'int-1' } };
+      }
+      return execute(args);
+    };
+    const executor = executorOf(A, { hosts });
+    const toWaiting = executor.admission.toWaiting.bind(executor.admission);
+    let failures = 0;
+    executor.admission.toWaiting = async (...args) => {
+      if (failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return toWaiting(...args);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(failures, 1);
+    assert.equal(await stateOf(executor, spec.runId), 'waiting');
+    await executor.sweep();
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'waiting']]
+    );
+    await executor.wake(spec.runId);
+    await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the wake');
+    assert.deepEqual(hosts.ended, [], 'not ended as RUN_QUEUE_FULL');
+  });
+});
+
 describe('the heartbeat', () => {
   beforeEach(clearRecords);
 
