@@ -335,6 +335,36 @@ describe('retarget', () => {
     assert.equal(await a.end(CHAT, 'paused-run'), true);
     assert.equal((await a.state(CHAT)).busy, false);
   });
+
+  it('retarget to a paused stored job stays busy', async () => {
+    const a = claimsOf(A);
+    assert.equal((await post(a, 'job-p')).ok, true);
+    await jobs.create({
+      runId: 'job-p',
+      kind: 'chat',
+      origin: 'person',
+      recipe: { source: 'app', appId: 'desk', chatId: CHAT },
+      principal: { id: 'ada', groups: ['users'], authMode: 'local' },
+      chatId: CHAT
+    });
+    const claimed = await jobs.claimNext('job-p', { reason: 'start', workerId: A });
+    assert.equal(claimed.ok, true);
+    // The stored job pauses: its head is final ('done', PAUSED).
+    await jobs.transition(claimed.handle, 'finish', {
+      state: 'done',
+      endState: { code: 'PAUSED' }
+    });
+    await a.end(CHAT, 'job-p');
+    // The answer continues the paused run in memory, under the job's run id.
+    const answer = await post(a, 'drawn', { inMemory: true });
+    assert.equal(answer.ok, true);
+    assert.equal(await a.retarget(answer.claim, 'job-p'), true);
+    assert.equal((await a.state(CHAT)).busy, true);
+    assert.equal((await post(claimsOf(B), 'other')).code, CHAT_BUSY);
+    await a.end(CHAT, 'job-p');
+    assert.equal((await a.state(CHAT)).busy, false);
+    assert.equal((await post(claimsOf(B), 'other')).ok, true);
+  });
 });
 
 describe('a claim with a job', () => {

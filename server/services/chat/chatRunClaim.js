@@ -24,7 +24,9 @@
  *   listing covers that.
  * - **End.** A claim has ended when it carries `ended`. (a) When a job head
  *   exists under its run id, the claim ends with the job: the settle adds the
- *   mark, and a reader that finds the job final adds it too. (b) Without a
+ *   mark, and a reader that finds the job final adds it too. An in-memory
+ *   claim never reads a head: retargeted to a paused job it continues, the
+ *   final head of that job is not its end. (b) Without a
  *   head (an in-memory job, a refused admission, a stop before the head was
  *   created) the creating process writes the mark itself; another process
  *   writes it only on the ground `exited` for the claim's `workerId` (the
@@ -218,7 +220,7 @@ export class ChatRunClaims {
     if (claim.data.ended) return true;
     let job = null;
     try {
-      job = await this._job(claim.data.runId);
+      if (!claim.data.inMemory) job = await this._job(claim.data.runId);
     } catch (error) {
       // A job that cannot be read says nothing: the chat stays busy.
       logger.warn('The job of a chat run claim could not be read', {
@@ -229,7 +231,10 @@ export class ChatRunClaims {
       });
       return false;
     }
-    if (job && !job.headMissing) {
+    // An in-memory claim never has a head of its own: the head under its run
+    // id is that of a paused job the turn continues, and it says nothing of
+    // the turn that runs now.
+    if (job && !job.headMissing && !claim.data.inMemory) {
       const { isFinalState } = await import('../run/jobs/lease.js');
       if (!isFinalState(job.state)) return false;
       liveClaims.delete(liveKey(await this.workerId(), claim.data.runId));
