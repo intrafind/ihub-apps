@@ -485,21 +485,24 @@ export async function searchDocuments({ user, body, signal }) {
     progress: false
   });
 
-  const items = (Array.isArray(results?.results) ? results.results : [])
+  const hits = (Array.isArray(results?.results) ? results.results : []).slice(0, limit);
+  const items = hits
     .map(toHitView)
     .filter(Boolean)
-    .slice(0, limit)
     .map(hit => {
       const itemId = inProject?.get(hit.documentId);
       return itemId ? { ...hit, inProject: { itemId } } : hit;
     });
   const total = Number.isSafeInteger(results?.totalFound) ? results.totalFound : items.length;
-  const end = offset + items.length;
+  // The next page starts behind every hit iFinder returned, not behind the
+  // ones kept: a hit without a document id is dropped from `items`, and
+  // counting only the kept ones would repeat the last hit on the next page.
+  const end = offset + hits.length;
   const reachable = Math.min(total, MAX_SEARCH_OFFSET);
   return {
     body: {
       items,
-      nextCursor: items.length > 0 && end < reachable ? encodeCursor(end, hash) : null,
+      nextCursor: hits.length > 0 && end < reachable ? encodeCursor(end, hash) : null,
       total,
       truncated: total > MAX_SEARCH_OFFSET && end >= MAX_SEARCH_OFFSET,
       facets: withFacets ? facetBlocks(results?.facets, asked, resolved) : null,
