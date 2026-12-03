@@ -96,12 +96,30 @@ const DRAFT_LIMIT_KEYS = [
 ];
 
 /**
+ * Where a draft stays shorter than a personal app may be: a model asked for
+ * an app writes a short one (the brief names these sizes, `outputRules` in
+ * `appGeneratorBrief.js`), while a personal app may also be a copy of a long
+ * company app.
+ */
+const DRAFT_TIGHTER = Object.freeze({
+  system: 8000,
+  variableDefault: 200,
+  starterPrompts: 4,
+  starterMessage: 500
+});
+
+/**
  * The limits of a generated draft. They are tighter than the app schema, and
- * they are the caps of a personal app (`USER_APP_LIMITS`), so a draft always
+ * never above the caps of a personal app (`USER_APP_LIMITS`), so a draft always
  * fits into one.
  */
 export const DRAFT_LIMITS = Object.freeze(
-  Object.fromEntries(DRAFT_LIMIT_KEYS.map(key => [key, USER_APP_LIMITS[key]]))
+  Object.fromEntries(
+    DRAFT_LIMIT_KEYS.map(key => [
+      key,
+      Math.min(DRAFT_TIGHTER[key] ?? Infinity, USER_APP_LIMITS[key])
+    ])
+  )
 );
 
 /** The types of an input field the app schema knows. */
