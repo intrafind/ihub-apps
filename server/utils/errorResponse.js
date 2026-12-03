@@ -196,13 +196,32 @@ export function jsonPointer(path) {
     .join('');
 }
 
+/**
+ * The `code` of a Zod issue as an `errors[]` entry carries it: the code a
+ * schema set on its own check (`refine(fn, { params: { code } })`, e.g.
+ * `UNSUPPORTED_CHARACTERS`) or else Zod's issue code (`invalid_type`,
+ * `too_big`, `custom`, …). An issue without `params.code` keeps Zod's code, so
+ * every route whose schema sets none answers exactly as before.
+ *
+ * @param {{ code: string, params?: { code?: unknown } }} issue - A Zod issue.
+ * @returns {string}
+ *
+ * @example
+ * zodIssueCode({ code: 'custom', params: { code: 'UNSUPPORTED_CHARACTERS' } }); // 'UNSUPPORTED_CHARACTERS'
+ * zodIssueCode({ code: 'too_big' });                                           // 'too_big'
+ */
+export function zodIssueCode(issue) {
+  const own = issue.params?.code;
+  return typeof own === 'string' && own ? own : issue.code;
+}
+
 function classifyZod(error) {
   return {
     status: 400,
     code: 'VALIDATION_FAILED',
     errors: error.issues.map(issue => ({
       pointer: jsonPointer(issue.path),
-      code: issue.code,
+      code: zodIssueCode(issue),
       message: issue.message
     })),
     message: fallbackText('VALIDATION_FAILED')
