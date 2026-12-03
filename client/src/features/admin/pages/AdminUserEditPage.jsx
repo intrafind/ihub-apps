@@ -243,9 +243,6 @@ function AdminUserEditPage() {
   // Counted per resource: another resource or a blank "new" form opens without errors.
   const [saveAttempts, countSaveAttempt] = useSaveAttempts(userId);
 
-  // Generate a unique ID for new users
-  const generateUserId = () => `user_${crypto.randomUUID().replaceAll('-', '_')}`;
-
   const {
     data: user,
     setData: setUser,
@@ -270,9 +267,8 @@ function AdminUserEditPage() {
 
       return { ...userData, password: '' };
     },
-    // Initialize new user with generated ID
+    // A new user has no id: the server assigns it on create.
     makeDefault: () => ({
-      id: generateUserId(),
       username: '',
       email: null,
       fullName: '',

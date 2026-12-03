@@ -547,6 +547,17 @@ describe('project page rules', () => {
     expect(resolveProjectChatApp(apps, 'removed', 'summarizer')).toBe('summarizer');
     expect(resolveProjectChatApp(apps, null, 'removed')).toBe('chat');
   });
+
+  test("falls back to the start page's default app when project chats name none", () => {
+    const apps = [{ id: 'chat' }, { id: 'summarizer' }, { id: 'translator' }];
+    // resolveProjectChatApp(apps, project, platform.projects, ui.startPage)
+    expect(resolveProjectChatApp(apps, null, '', 'translator')).toBe('translator');
+    expect(resolveProjectChatApp(apps, null, undefined, 'translator')).toBe('translator');
+    expect(resolveProjectChatApp(apps, null, 'summarizer', 'translator')).toBe('summarizer');
+    expect(resolveProjectChatApp(apps, 'chat', 'summarizer', 'translator')).toBe('chat');
+    expect(resolveProjectChatApp(apps, null, 'removed', 'translator')).toBe('translator');
+    expect(resolveProjectChatApp(apps, null, '', 'removed')).toBe('chat');
+  });
 });
 
 describe('project errors', () => {
