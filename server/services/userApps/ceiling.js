@@ -629,14 +629,18 @@ export function effectiveUserApp(record, { runner, owner, settings, catalog, now
       };
     }
   }
-  // Linked projects: the ones both may use. The projects of the run are exactly this list: a
-  // chat of a personal app attaches no other project and runs in none (`resolveProjectScope`),
-  // and the picker stays off for it (`userProjects: false`).
-  const grantedProjects = decided.projects.filter(link => !link.reason).map(link => link.id);
-  if (grantedProjects.length > 0) {
-    app.projects = grantedProjects;
-    app.features = { ...app.features, projects: true, userProjects: false };
+  // Projects. While the administrator lets personal apps use projects, a chat of one runs inside
+  // a project and takes the projects its runner attaches, like any other app: those are projects
+  // the runner chose and may use in their own right, so the app opens nothing to them
+  // (`resolveProjectScope` checks each one for the runner). The linked projects are the ones both
+  // may use; `userProjects` follows the platform feature of user projects.
+  const projectsOn =
+    settings?.capabilities?.projects === true && catalog?.features?.projects !== false;
+  if (projectsOn) {
+    app.features = { projects: true, userProjects: catalog?.features?.userProjects !== false };
   }
+  const grantedProjects = decided.projects.filter(link => !link.reason).map(link => link.id);
+  if (grantedProjects.length > 0) app.projects = grantedProjects;
   // The owner runs their app under their own approval settings, whoever
   // saved the content: anyone allowed to change the app changes it, and the
   // owner does not confirm an editor's change (design 6.3). Everyone else is

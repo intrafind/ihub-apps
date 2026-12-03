@@ -122,7 +122,7 @@ graph TB
 
 ### Prerequisites
 
-- **Node.js 24+**: Download from [nodejs.org](https://nodejs.org)
+- **Node.js 24.15+**: Download from [nodejs.org](https://nodejs.org)
 - **Git**: Version control
 - **Code Editor**: VS Code recommended with these extensions:
   - ES7+ React/Redux/React-Native snippets
@@ -850,7 +850,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 
 | Tier | Workflow | What runs | When |
 |---|---|---|---|
-| Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request |
+| Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
 | Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`); none yet | every pull request |
@@ -860,6 +860,24 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 A server test is in the `pr` tier unless its path puts it into the `nightly` tier. `node scripts/run-server-tests.js --list` shows how many files each tier has. Put a test into the nightly tier only when it starts real server processes or runs for minutes.
 
 The runner tiers, the quarantine list and the test tools for runs (scripted model, fake clock, golden tests, difference list, fault harness) are described in [Testing Runs](run-testing.md).
+
+#### What a pull request runs
+
+A pull request runs only the jobs that the files it changes can affect. The first job of each pull request workflow, **Changed areas** (`.github/workflows/changed-areas.yml`), sorts the changed files into areas with `scripts/ci-changed-areas.js`, and each heavy job is skipped when its area is untouched. A skipped job counts as passed, so required checks do not block the pull request.
+
+| Area | Changed by | Jobs that need it |
+|---|---|---|
+| `ui` | `client/`, `shared/`, `server/defaults/` | Accessibility **axe-core** |
+| `app` | `client/`, `shared/`, `server/`, `docker/` | Route crawl, App builder (e2e), Agents and chat (gate), Prompt-injection blast radius |
+| `server` | `server/`, `shared/`, `docker/` | test-integration, Server boots, Response shapes, Fault tests (smoke), Cross-user authorization |
+| `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, the Node.js 26 run of it, Semgrep |
+| `build` | the above, `docs/`, `browser-extension/` | Build Check |
+
+Some files count for every area, because every job depends on them: the root `package.json` and `package-lock.json`, `tests/`, `scripts/`, the files under `.github/` that are not Markdown, and any path the script does not name. Some files count for none: `concepts/`, `.claude/`, Markdown outside `client/`, `server/` and `shared/`, and the configuration files of review bots.
+
+A pull request that changes only `docs/` or `concepts/` therefore runs the linters, the REUSE and secret checks, the build (for `docs/`) and, in **test-quick**, `npm run test:docs` instead of `npm run test:quick`: the jest suite, which holds the checks of the documentation (SUMMARY entries, links, retired words, release notes, portable file names), and the server test that scans the docs for old API paths. A test that reads `docs/` or `concepts/` belongs in the jest suite (`tests/unit/`) or in that script, or a docs-only pull request does not run it.
+
+Pushes to `main`, the nightly and runs started by hand run every job. When **Changed areas** fails, every job runs.
 
 #### The nightly run
 

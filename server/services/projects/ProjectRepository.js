@@ -730,7 +730,9 @@ export class ProjectRepository {
    * dropped from the list loses access the moment this write lands.
    *
    * @param {string} projectId
-   * @param {Array<Object>} members - Complete new list, already validated.
+   * @param {Array<Object>|((current: Array<Object>) => Array<Object>)} members - Complete new
+   *   list, already validated; or a function that derives it from the list stored right now,
+   *   under the project's lock (an addition that must not undo a change made since it was read).
    * @param {Object} [options]
    * @param {{id: string, name?: string}} [options.actor]
    * @param {(project: Object) => boolean} [options.authorize]
@@ -743,6 +745,7 @@ export class ProjectRepository {
       const { project, etag } = await this._loadUser(projectId);
       if (!project) return null;
       assertWritable(authorize, project);
+      if (typeof members === 'function') members = members(project.members || []);
       const roleBefore = new Map(
         (project.members || []).map(member => [memberTargetKey(member), member.role || 'user'])
       );
