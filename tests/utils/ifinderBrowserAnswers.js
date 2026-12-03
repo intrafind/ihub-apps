@@ -53,6 +53,17 @@ const FACET_VALUES_FACET_ID = 'application.keyword';
 const listOf = value => (Array.isArray(value) ? value : []);
 
 /**
+ * The hits of a page cut to an E3 `limit`, as the server caps it: a positive
+ * integer keeps at most that many (never more than 50), anything else keeps all.
+ *
+ * @param {Object[]} items - The hits of the page.
+ * @param {unknown} limit - The request's `limit`.
+ * @returns {Object[]} The kept hits.
+ */
+const itemsWithinLimit = (items, limit) =>
+  Number.isInteger(limit) && limit > 0 ? items.slice(0, Math.min(limit, MAX_SEARCH_LIMIT)) : items;
+
+/**
  * The facet kind each filter shape needs, as the server's filter compiler checks
  * it (plan 4.4, `FACET_KIND_MISMATCH`). A `node` is not checked here.
  */
@@ -160,6 +171,13 @@ export function createIFinderBrowserAnswers(loadFixture) {
     return { items, nextCursor: null, total: items.length, truncated: false, facets: null };
   }
 
+  /** Page 1 of a new search (or the empty page), its facets as the body asks. */
+  function firstPage(body) {
+    const page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
+    page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
+    return page;
+  }
+
   return {
     /** E1 `GET …/profiles`. */
     profiles() {
@@ -195,14 +213,11 @@ export function createIFinderBrowserAnswers(loadFixture) {
         // answer ends the load-more flow here instead of handing out a cursor that 400s.
         page = { ...loadFixture('search-page2'), nextCursor: null };
       } else {
-        page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
-        page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);
+        page = firstPage(body);
       }
 
       const restore = Array.isArray(body.documentIds);
-      if (!restore && Number.isInteger(body.limit) && body.limit > 0) {
-        page.items = page.items.slice(0, Math.min(body.limit, MAX_SEARCH_LIMIT));
-      }
+      if (!restore) page.items = itemsWithinLimit(page.items, body.limit);
       if (!body.projectId) page.items = page.items.map(({ inProject: _, ...hit }) => hit);
       return { json: { ...page, profileId } };
     },
