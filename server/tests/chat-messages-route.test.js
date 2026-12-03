@@ -543,6 +543,41 @@ describe('with platform.runs.chatJobs on', () => {
     await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
   });
 
+  test.each([
+    ['JSON', undefined],
+    ['event-stream', SSE]
+  ])(
+    'the app chat POST (%s) answers when its job ends before the turn runs',
+    async (_label, accept) => {
+      const chatId = newChat();
+      const repository = getChatRepository();
+      const getChat = repository.getChat;
+      // The chat is gone when the job's host reads it (after its claim): the
+      // job finds no question and runs nothing.
+      repository.getChat = function (...args) {
+        if (/executeChatTurnJob/.test(new Error().stack)) return Promise.resolve(null);
+        return getChat.apply(this, args);
+      };
+      let res;
+      try {
+        res = await appPost(chatId, 'first', { accept });
+      } finally {
+        repository.getChat = getChat;
+      }
+      expect(turn.calls).toHaveLength(0);
+      if (accept) {
+        expect(res.status).toBe(404);
+        expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+        expect(JSON.parse(res.text).code).toBe('NOT_FOUND');
+      } else {
+        expect(res.status).toBe(200);
+        expect(JSON.parse(res.text)).toMatchObject({ status: 'error', code: 'QUESTION_MISSING' });
+      }
+      await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+    },
+    10_000
+  );
+
   test("the app chat POST that supersedes a queued turn answers that turn's question", async () => {
     const chatId = newChat();
     const poke = executor.poke;

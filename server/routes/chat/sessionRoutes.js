@@ -159,10 +159,31 @@ export function turnRequestOf(req) {
  */
 function answerTurnAsJson(res, chatId, outcome) {
   if (outcome.status === 'failed') {
-    res.json({ status: 'error', message: outcome.error.message, code: outcome.error.code });
-  } else if (outcome.status === 'ran') {
+    res.json({
+      status: 'error',
+      message: outcome.error?.message || 'The answer did not run.',
+      code: outcome.error?.code || 'RUN_FAILED'
+    });
+  } else {
     res.json({ status: 'streaming', chatId });
   }
+}
+
+/**
+ * The problem a turn that ended before it ran answers on a POST that asked
+ * for a stream, which was never opened: a registered code for each way.
+ */
+function turnNotRunError(outcome) {
+  const code = outcome.error?.code;
+  if (code === 'SUPERSEDED' || code === 'ABORTED') {
+    return new ServiceError('ABORTED', 'The answer was stopped before it started', {
+      status: 409
+    });
+  }
+  if (code === 'QUESTION_MISSING') {
+    return new ServiceError('NOT_FOUND', 'Chat session not found', { status: 404 });
+  }
+  return new ServiceError('INTERNAL_ERROR', 'The answer did not run', { status: 500 });
 }
 
 /**
@@ -958,6 +979,12 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         // Refused when it was about to run, with no stream to say so: answered
         // here, after the turn let go of the chat.
         if (outcome.status === 'refused' && !outcome.told) throw refusalError(outcome.refusal);
+        // Its stored job ended before the turn ran (the chat or the question
+        // went, a supersede or a stop came first): nothing told the caller.
+        if (!res.headersSent) {
+          if (sink.answer) answerTurnAsJson(res, chatId, outcome);
+          else throw turnNotRunError(outcome);
+        }
       } catch (error) {
         const expected = error instanceof ServiceError || isLLMError(error);
         // Only an unexpected failure is logged here.
