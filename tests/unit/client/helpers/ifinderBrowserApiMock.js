@@ -21,8 +21,8 @@
  *   any other listed profile, `errors/integration-scope-not-allowed.json` otherwise
  * - `searchIFinderDocuments` → `search-page1.json` (the requested profile echoed,
  *   `selected` from `filters`, `facets: null` for `facets: false`, sliced to `limit`,
- *   `inProject` only with a `projectId`); `search-page2.json` for page 1's
- *   `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
+ *   `inProject` only with a `projectId`); `search-page2.json` with `nextCursor: null`
+ *   (the last page) for page 1's `nextCursor`; `errors/invalid-cursor.json` for any other cursor;
  *   `search-empty.json` for {@link NO_HITS_QUERY}; with `documentIds`, the hits of
  *   both pages with those ids (`limit` ignored); 403 scope for a profile `profiles.json`
  *   does not list

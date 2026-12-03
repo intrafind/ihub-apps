@@ -20,7 +20,9 @@
  *   `filters`; answers `facets: null` for `facets: false`, on page 2 and for a
  *   restore; slices to `limit` (capped at 50); sends `inProject` only when the
  *   request names a `projectId`; answers 400 `INVALID_CURSOR` for any cursor but
- *   page 1's `nextCursor`. A restore (`documentIds`) ignores `q`, `filters`,
+ *   page 1's `nextCursor`. Page 2 is the last page: its answer has
+ *   `nextCursor: null` (the fixture's cursor for page 3 is not handed out), so a
+ *   load-more flow ends there. A restore (`documentIds`) ignores `q`, `filters`,
  *   `sort`, `limit` and `facets`, as backend.md E3 says: the known hits of those
  *   ids in the order asked, unknown ids left out.
  * - E4 answers 404 `NOT_FOUND` for a facet the profile config does not list and
@@ -141,7 +143,9 @@ export function createIFinderBrowserAnswers(loadFixture) {
         if (body.cursor !== loadFixture('search-page1').nextCursor) {
           return { problem: 'invalid-cursor' };
         }
-        page = loadFixture('search-page2');
+        // Page 2 is the last page the mocks serve: no fixture answers its own cursor, so the
+        // answer ends the load-more flow here instead of handing out a cursor that 400s.
+        page = { ...loadFixture('search-page2'), nextCursor: null };
       } else {
         page = loadFixture(body.q === NO_HITS_QUERY ? 'search-empty' : 'search-page1');
         page.facets = body.facets === false ? null : withSelection(page.facets, body.filters);

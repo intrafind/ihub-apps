@@ -830,7 +830,10 @@ describe('the jest mock helper answers like the real functions', () => {
 
     expect(page1).toEqual(normalizeSearchPage(readFixture('search-page1')));
     expect(page1.items).toEqual(readFixture('search-page1').items.map(normalizeHit));
-    expect(page2).toEqual(normalizeSearchPage(readFixture('search-page2')));
+    // Page 2 is the mocks' last page: the fixture, ended (nextCursor null).
+    expect(page2).toEqual(
+      normalizeSearchPage({ ...readFixture('search-page2'), nextCursor: null })
+    );
     expect(empty.items).toEqual([]);
     expect(api.searchIFinderDocuments).toHaveBeenCalledTimes(3);
   });

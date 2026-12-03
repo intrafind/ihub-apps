@@ -158,6 +158,22 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
     ]);
   });
 
+  test('Given a load-more flow, when it follows nextCursor, then page 2 answers nextCursor: null and the flow ends without INVALID_CURSOR', async () => {
+    const { page } = await playwright();
+    const search = body => page.send(`${IFINDER}/documents/_search`, { method: 'POST', body });
+
+    const first = await search({ q: 'x' });
+    const second = await search({ q: 'x', cursor: first.json.nextCursor, facets: false });
+
+    expect(first.json.nextCursor).toBe(readFixture('search-page1').nextCursor);
+    expect(second.status).toBe(200);
+    expect(second.json).toEqual({
+      ...readFixture('search-page2'),
+      nextCursor: null,
+      profileId: 'contracts'
+    });
+  });
+
   test('Given an injected error as a string, then the route answers with it every time', async () => {
     const { page } = await playwright({ errors: { search: 'timeout' } });
 
@@ -475,6 +491,20 @@ describe('the jest mock (helpers/ifinderBrowserApiMock.js) answers as the server
 
     expect(browserErrorOf(unknown)).toMatchObject({ code: 'NOT_FOUND', status: 404 });
     expect(browserErrorOf(nodeOnTerms)).toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+  });
+
+  test('Given a load-more flow from page 1, when it follows nextCursor, then page 2 is the last page (nextCursor null) and no request fails', async () => {
+    const pages = [await api.searchIFinderDocuments({ q: 'x' })];
+    while (pages.at(-1).nextCursor) {
+      expect(pages.length).toBeLessThan(5);
+      pages.push(
+        await api.searchIFinderDocuments({ q: 'x', cursor: pages.at(-1).nextCursor, facets: false })
+      );
+    }
+
+    expect(pages).toHaveLength(2);
+    expect(pages.flatMap(page => page.items)).toHaveLength(40);
+    expect(pages[1].items).toEqual(normalizeSearchPage(readFixture('search-page2')).items);
   });
 
   test('Given each terms facet, then E4 answers its own values; a prefix narrows them', async () => {
