@@ -79,7 +79,7 @@ function mapProseLines(markdown, fn) {
       const fence = FENCE_RE.exec(line);
       if (fence) {
         if (!openFence) openFence = fence[1];
-        else if (fence[1][0] === openFence[0] && fence[1].length >= openFence.length) {
+        else if (fence[1].startsWith(openFence[0]) && fence[1].length >= openFence.length) {
           openFence = null;
         }
         return line;
@@ -172,7 +172,8 @@ export function rewriteReleaseLink(target, version, anchors) {
     (section && SECTION_HEADINGS[RELEASE_SECTIONS.find(s => s.file === `${section}.md`).key].id) ||
     '';
   const page = targetVersion === version ? '' : `../${targetVersion}/index.md`;
-  return `${page}${anchor ? `#${anchor}` : ''}` || target;
+  const suffix = anchor ? '#' + anchor : '';
+  return page + suffix || target;
 }
 
 const rewriteLinks = (markdown, version, anchors) =>
@@ -218,23 +219,40 @@ export function renderReleasePage(release, anchors) {
     }
   }
   for (const section of RELEASE_SECTIONS) {
-    const entries = release.sections[section.key].entries;
-    if (entries.length === 0) continue;
-    const heading = SECTION_HEADINGS[section.key];
-    used.add(heading.id);
-    blocks.push(`## ${heading.title} {#${heading.id}}`);
-    if (section.key === 'breakingChanges') {
-      blocks.push('> [!WARNING]\n> Action is needed before or after upgrading.');
-    }
-    for (const entry of entries) {
-      let id = entry.id;
-      for (let n = 2; used.has(id); n++) id = `${entry.id}-${n}`;
-      used.add(id);
-      blocks.push(`### ${entry.title} {#${id}}`);
-      if (entry.body) blocks.push(rewriteLinks(demote(entry.body.trim(), 1), version, anchors));
-    }
+    blocks.push(...renderSection(section, release, anchors, used));
   }
   return `${blocks.join('\n\n')}\n`;
+}
+
+/** `id`, or `id-2`, `id-3`, … when the page already has it; the result is added to `used`. */
+function uniqueId(id, used) {
+  let unique = id;
+  let n = 2;
+  while (used.has(unique)) {
+    unique = `${id}-${n}`;
+    n += 1;
+  }
+  used.add(unique);
+  return unique;
+}
+
+/** The blocks of one section of a release page: none when the section has no entries. */
+function renderSection(section, release, anchors, used) {
+  const entries = release.sections[section.key].entries;
+  if (entries.length === 0) return [];
+  const heading = SECTION_HEADINGS[section.key];
+  used.add(heading.id);
+  const blocks = [`## ${heading.title} {#${heading.id}}`];
+  if (section.key === 'breakingChanges') {
+    blocks.push('> [!WARNING]\n> Action is needed before or after upgrading.');
+  }
+  for (const entry of entries) {
+    blocks.push(`### ${entry.title} {#${uniqueId(entry.id, used)}}`);
+    if (entry.body) {
+      blocks.push(rewriteLinks(demote(entry.body.trim(), 1), release.version, anchors));
+    }
+  }
+  return blocks;
 }
 
 /** The part's entry page: every release with what it holds. */
