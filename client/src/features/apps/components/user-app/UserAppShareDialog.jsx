@@ -20,6 +20,7 @@ import {
   projectMembersToAdd,
   projectShareBlocker
 } from './userAppProjectSharing';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 const LINK_BUTTON_CLASS =
   'inline-flex items-center gap-1 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700';
@@ -284,7 +285,7 @@ function CopyLinkButton({ appId }) {
   const [copied, setCopied] = useState(false);
   const copy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(userAppLink(appId));
+      await writeClipboardText(userAppLink(appId));
       setCopied(true);
     } catch {
       // Without clipboard access nothing was copied, and nothing says it was.

@@ -329,8 +329,11 @@ query for 4xx logs.
 
 **New registry codes:** only `IFINDER_FACET_UNAVAILABLE: 502` (in `PROJECT_ERROR_CODES` or a new
 `IFINDER_ERROR_CODES` block), with `apiErrors.IFINDER_FACET_UNAVAILABLE` in `shared/i18n/en.json` and `de.json`.
-`QUERY_SYNTAX`, `UNKNOWN_FACET`, `UNSUPPORTED_CHARACTERS`, `FACET_NOT_TREE` are `errors[].code` values (validation item codes),
-not registry codes. *Decided in S6a (2026-12-03):* an `errors[]` entry is `{ pointer, code, message }`, all strings;
+`QUERY_SYNTAX`, `UNKNOWN_FACET`, `FACET_NOT_TREE`, `FACET_KIND_MISMATCH`, `UNSUPPORTED_CHARACTERS` and
+`INVALID_SORT` are `errors[].code` values (validation item codes), not registry codes; their pointers are in
+plan 4.4 (amended after S3a). Any other refusal of a Zod schema carries the code the schema set on its check
+(`params.code`) or else Zod's own code (`too_big`, `invalid_type`, …), on every route (`zodIssueCode` in
+`errorResponse.js`). *Decided in S6a (2026-12-03):* an `errors[]` entry is `{ pointer, code, message }`, all strings;
 `message`, like `detail`, is iHub's text and never echoes `q`, `prefix` or filter values. Everything else is existing: `VALIDATION_FAILED`, `INVALID_CURSOR`, `INTEGRATION_NOT_CONFIGURED`,
 `INTEGRATION_NOT_GRANTED`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `INTEGRATION_AUTH_REQUIRED`, `RATE_LIMITED`,
 `UPSTREAM_ERROR`, `SERVICE_UNAVAILABLE`, `TIMEOUT`, `QUOTA_FILES`, `KIND_NOT_ALLOWED`, `SOURCE_*`.
@@ -378,6 +381,10 @@ After a downgrade an older server rejects a ref with `filters` (`.strict()`): re
 Module `server/services/integrations/ifinder/filterCompiler.js`, pure, 100 % unit-tested.
 
 #### 1.8.1 To the public search/facet API (`filters[]` of `QueryStringQuery`, ANDed, `_buildFilterQueries` `:1186`)
+
+> **Superseded by plan section 4.7** (amended after S3a): the compiled forms are the searchbar's,
+> `(facet:"a" OR facet:"b")` and `(-facet:"a" AND -facet:"b")`, each wrapped in parentheses. The table below is
+> the original note.
 
 | Filter | Compiles to | Escaping |
 | --- | --- | --- |

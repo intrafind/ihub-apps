@@ -65,7 +65,7 @@ function userItemApi(errorMessage) {
     importItem: (projectId, upload) => importProjectItems(projectId, upload),
     fetchPages: () => fetchPickerPages(),
     searchIFinder: (query, options) => searchPickerIFinder(query, options),
-    fetchIFinderProfiles: () => fetchPickerIFinderProfiles(),
+    fetchIFinderProfiles: options => fetchPickerIFinderProfiles(options),
     checkUrl: url => checkPickerUrl(url),
     previewUrl: url => previewPickerUrl(url),
     crawlUrl: (url, options) => crawlPickerUrl(url, options),

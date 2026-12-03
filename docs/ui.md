@@ -326,17 +326,17 @@ built-in icons and instructions for adding custom SVGs.
 
 ```json
 "icons": {
-  "assistantMessage": "apps-svg-logo",
-  "userMessage": "user",
   "appsListLogo": "/uploads/assets/my-custom-logo.svg"
 }
 ```
 
-| Property           | Type   | Description                                                        |
-| ------------------ | ------ | ------------------------------------------------------------------ |
-| `assistantMessage` | String | Icon identifier for messages from the assistant                    |
-| `userMessage`      | String | Icon identifier for user messages                                  |
-| `appsListLogo`     | String | Icon identifier for the logo displayed on the apps list/home page  |
+| Property       | Type   | Description                                                       |
+| -------------- | ------ | ----------------------------------------------------------------- |
+| `appsListLogo` | String | Icon identifier for the logo displayed on the apps list/home page |
+
+> [!NOTE]
+> Since 5.7 the chat shows no icon next to a message. `icons.assistantMessage` and
+> `icons.userMessage` are still accepted in `ui.json`, but they have no effect. You can remove them.
 
 Icon values accept two formats:
 

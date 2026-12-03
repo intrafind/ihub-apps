@@ -7403,6 +7403,7 @@
       "contents": "In dieser Version",
       "backToContents": "Zurück zur Übersicht",
       "breakingChanges": "Breaking Changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Vor oder nach dem Upgrade ist eine Aktion erforderlich.",
       "features": "Neu & verbessert",
       "fixes": "Fehlerbehebungen",
@@ -14402,7 +14403,28 @@
       "stateLine": "Nur Sie sehen die App, bis Sie sie teilen.",
       "limits": "Eine eigene App kann noch keine Dokumentensammlung nutzen. Sie kann mit eingefügtem Text oder mit einer Datei arbeiten, die ein Benutzer anhängt.",
       "created": "App „{{name}}“ erstellt",
-      "copyNote": "Kopiert von „{{name}}“. Die Texte, Eingabefelder und Gesprächseinstiege werden übernommen. Mit wem die App geteilt ist, wird nicht übernommen, und was eigene Apps nicht nutzen dürfen, entfällt.",
+      "copyNote": "Kopiert von „{{name}}“. Die Texte, Eingabefelder und Gesprächseinstiege werden übernommen. Mit wem die App geteilt ist, wird nicht übernommen.",
+      "leftOutHeading": "Ihre App erhält diese Einstellungen des Originals nicht, weil eigene Apps sie nicht nutzen können oder Sie sie nicht nutzen dürfen:",
+      "leftOut": {
+        "outputSchema": "Ein festes Format für Antworten",
+        "responseRenderer": "Eine besondere Darstellung der Antworten",
+        "workflows": "Workflows",
+        "imageGeneration": "Bilderzeugung",
+        "thinking": "Einstellungen zum Nachdenken des Modells",
+        "documentTemplate": "Eine Dokumentvorlage",
+        "modelSettings": "Einstellungen für das KI-Modell, etwa die Temperatur",
+        "style": "Ein Schreibstil",
+        "usageGuide": "Die Nutzungsanleitung",
+        "integration": "Das verbundene System „{{id}}“",
+        "integrationActions": "Einige Funktionen des verbundenen Systems „{{id}}“",
+        "upload": "Dateien anhängen",
+        "webSearch": "Websuche",
+        "skills": "Skills",
+        "models": "Die Auswahl der KI-Modelle",
+        "projects": "Verknüpfte Projekte",
+        "webSearchSettings": "Die Einstellungen der Websuche",
+        "preferredModel": "Das bevorzugte KI-Modell"
+      },
       "copyUnsupported": "Diese App kann nicht in eine eigene App kopiert werden."
     },
     "edit": {
@@ -14678,5 +14700,20 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "ifinder": {
+    "facets": {
+      "sourceName": "Quelle",
+      "application": "Dateityp",
+      "creators": "Autor",
+      "languages": "Sprache",
+      "navigationTree": "Ordner",
+      "modificationDate": "Geändert"
+    },
+    "sort": {
+      "relevance": "Relevanz",
+      "newestFirst": "Neueste zuerst",
+      "oldestFirst": "Älteste zuerst"
+    }
   }
 }

@@ -24,6 +24,7 @@ import { auditLogger } from './auditLogger.js';
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from '../utils/ServiceError.js';
 import { isAdminDocsPagePath } from '../routes/staticRoutes.js';
+import { normalizeOriginForMatch, processCorsOrigins } from '../utils/corsOrigins.js';
 
 /**
  * Middleware to verify the Content-Length header before parsing the body.
@@ -110,77 +111,6 @@ function createAuthChain(authMiddlewares) {
 
     runNext();
   };
-}
-
-/**
- * Process CORS origins, replacing environment variables and handling special cases
- * @param {string|Array} origins - CORS origins configuration
- * @returns {Array|string|boolean} - Processed origins
- */
-function processCorsOrigins(origins) {
-  if (!origins) return false; // Deny cross-origin if not configured
-
-  if (typeof origins === 'string') {
-    // Handle environment variable replacement
-    if (origins.includes('${')) {
-      const processed = origins.replace(/\$\{([^}]+)\}/g, (match, envVar) => {
-        return process.env[envVar] || '';
-      });
-      // Split comma-separated values and filter out empty strings
-      return processed
-        .split(',')
-        .map(o => o.trim())
-        .filter(Boolean);
-    }
-    return origins;
-  }
-
-  if (Array.isArray(origins)) {
-    const processed = [];
-    for (const origin of origins) {
-      if (typeof origin === 'string' && origin.includes('${')) {
-        // Handle environment variable replacement
-        const envProcessed = origin.replace(/\$\{([^}]+)\}/g, (match, envVar) => {
-          return process.env[envVar] || '';
-        });
-        if (envProcessed && envProcessed !== origin) {
-          // Split comma-separated values if environment variable contains multiple origins
-          const envOrigins = envProcessed
-            .split(',')
-            .map(o => o.trim())
-            .filter(Boolean);
-          processed.push(...envOrigins);
-        } else if (envProcessed) {
-          processed.push(envProcessed);
-        }
-      } else if (origin) {
-        processed.push(origin);
-      }
-    }
-    return processed.length ? processed : false;
-  }
-
-  return origins;
-}
-
-/**
- * Strip a trailing slash and any path component from an origin string so the
- * comparison is "scheme + host (+ port)" — the form the browser actually sends
- * in the Origin header. Idempotent on already-clean origins.
- *
- *   "chrome-extension://abc/options.html"  -> "chrome-extension://abc"
- *   "chrome-extension://abc/"              -> "chrome-extension://abc"
- *   "https://app.example.com/"             -> "https://app.example.com"
- *   "https://app.example.com:8080"         -> "https://app.example.com:8080"
- */
-function normalizeOriginForMatch(origin) {
-  if (typeof origin !== 'string') return origin;
-  const trimmed = origin.trim();
-  // Find the start of the path: the first "/" *after* the "://"
-  const schemeEnd = trimmed.indexOf('://');
-  if (schemeEnd === -1) return trimmed.replace(/\/+$/, '');
-  const pathStart = trimmed.indexOf('/', schemeEnd + 3);
-  return pathStart === -1 ? trimmed : trimmed.slice(0, pathStart);
 }
 
 /**
@@ -308,13 +238,22 @@ export function setupMiddleware(app, platformConfig = {}) {
   // the request's async chain gets userId / oauthClientId / ip merged in
   // automatically. The store is a mutable object: the auth chain below
   // mutates it with user/client info once authentication has resolved.
+  //
+  // The request id is also the `X-Request-Id` header of every response and
+  // the `requestId` member of every problem+json body (`errorResponse.js`),
+  // so a user can quote it and an admin finds the request's log lines and
+  // audit entries. It is always minted here: a client-sent `X-Request-Id`
+  // is not trusted into the logs.
   app.use((req, res, next) => {
+    const requestId = randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+    res.locals.requestId = requestId;
     runWithContext(
       {
         ip: req.ip,
         userId: undefined,
         oauthClientId: undefined,
-        requestId: randomUUID(),
+        requestId,
         // Only for `telemetry/channel.js` (which client a turn came through);
         // the logger does not copy it into log lines.
         channelPath: req.path
@@ -400,7 +339,12 @@ export function setupMiddleware(app, platformConfig = {}) {
       'traceparent',
       'tracestate'
     ];
-    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag', 'Default-Model-Assigned'];
+    const REQUIRED_EXPOSED_HEADERS = [
+      'Content-Disposition',
+      'ETag',
+      'Default-Model-Assigned',
+      'X-Request-Id'
+    ];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
       const seen = new Set(corsConfig.allowedHeaders.map(h => String(h).toLowerCase()));
@@ -423,6 +367,8 @@ export function setupMiddleware(app, platformConfig = {}) {
       // ETag a cross-origin admin client cannot read the config revision it
       // must send back as If-Match. Without Default-Model-Assigned it cannot
       // tell the admin that saving a model made another one the default.
+      // Without X-Request-Id it cannot name the request a failure belongs to
+      // when the body is not a problem document.
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,

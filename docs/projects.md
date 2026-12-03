@@ -1415,7 +1415,7 @@ would go past it.
     },
     "retentionDays": 0,
     "loadAllMaxTokens": 50000,
-    "refreshTtl": 86400,
+    "refreshTtl": 604800,
     "kinds": {},
     "encryption": { "keyProvider": "local-file" },
     "scan": { "provider": "none", "command": "", "timeoutMs": 30000, "onError": "reject" },

@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 /** A value of the record, or a dash; never an invented one. */
 const show = value => (value === undefined || value === null || value === '' ? '–' : String(value));
@@ -99,7 +100,7 @@ export default function ProvenanceRecord({ record }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(json);
+      await writeClipboardText(json);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

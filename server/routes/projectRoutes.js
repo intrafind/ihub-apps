@@ -31,7 +31,8 @@ import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { logAudit } from '../services/AuditLogService.js';
-import { auditPublished } from '../services/projects/projectAudit.js';
+import { auditItemName, auditPublished } from '../services/projects/projectAudit.js';
+import { countedAdd } from '../services/projects/itemLinkTelemetry.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolvePrincipal } from '../services/loop/runIdentity.js';
 import runLog from '../services/loop/RunLog.js';
@@ -768,16 +769,20 @@ export default function registerProjectRoutes(app) {
       }
       const body = parseBody(addItemSchema, req);
       const service = getProjectService();
-      const { item, project: stored } = await service.addItem(req.project.id, body, {
-        user: req.user,
-        authorize: req.projectContext.authorize('edit')
-      });
+      const { item, project: stored } = await countedAdd(
+        { kind: body.kind, origin: 'single' },
+        () =>
+          service.addItem(req.project.id, body, {
+            user: req.user,
+            authorize: req.projectContext.authorize('edit')
+          })
+      );
       logAudit({
         req,
         action: 'create',
         resource: 'projectItem',
         resourceId: req.project.id,
-        summary: `Added ${item.kind} item "${item.name}" (${item.provenance.origin}) to project "${projectName(req.project)}"`
+        summary: `Added ${item.kind} item "${auditItemName(item)}" (${item.provenance.origin}) to project "${projectName(req.project)}"`
       });
       sendWithLocation(
         res,
@@ -883,7 +888,7 @@ export default function registerProjectRoutes(app) {
         action: 'update',
         resource: 'projectItem',
         resourceId: req.project.id,
-        summary: `Changed ${result.item.kind} "${result.item.name || itemId}" (${Object.keys(body).join(', ')}) in project "${projectName(req.project)}"`
+        summary: `Changed ${result.item.kind} "${auditItemName(result.item, itemId)}" (${Object.keys(body).join(', ')}) in project "${projectName(req.project)}"`
       });
       res.json(serializeItem(result.item, result.project));
     }
@@ -1004,7 +1009,7 @@ export default function registerProjectRoutes(app) {
         action: 'delete',
         resource: 'projectItem',
         resourceId: project.id,
-        summary: `Removed ${before?.kind || 'item'} "${before?.name || itemId}" from project "${projectName(project)}"`
+        summary: `Removed ${before?.kind || 'item'} "${auditItemName(before, itemId)}" from project "${projectName(project)}"`
       });
       res.status(204).end();
     }

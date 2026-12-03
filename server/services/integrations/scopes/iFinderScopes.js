@@ -21,6 +21,7 @@
  */
 import iFinderService from '../iFinderService.js';
 import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
+import { defaultCandidatesOf } from '../ifinder/defaultCandidates.js';
 import logger from '../../../utils/logger.js';
 import { appScopeSettings, pickDefaultScope } from './common.js';
 import { isCoveredByAllIntegrations } from '../../../../shared/appWildcards.js';
@@ -33,7 +34,20 @@ const DEFINITION_ID = 'com.intrafind/ifinder';
 /** Prefix of the tools that belong to the iFinder integration. */
 const TOOL_PREFIX = 'iFinder_';
 
-/** A scope the user may not search in. */
+/**
+ * What an answer to a client says about a search profile the caller may not
+ * use: it does not name the profile. An answer's `detail` is logged and
+ * forwarded, and a profile id goes on no log line (plan 4.8, control C21).
+ */
+export const SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE =
+  'This iFinder search profile is not available to you';
+
+/**
+ * A scope the user may not search in. Its message names the profile: it goes
+ * to the model of the user who asked (a tool result) and to their own chat
+ * input, never into an HTTP answer's `detail`
+ * ({@link SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE}).
+ */
 export class SearchProfileNotAllowedError extends Error {
   constructor(searchProfile, available = []) {
     super(
@@ -102,7 +116,15 @@ const iFinderScopes = {
   },
 
   /**
-   * The user's search profiles, narrowed to the allow-list.
+   * The user's search profiles, narrowed to the allow-list. When iFinder
+   * cannot say, the configured default and the allow-list are offered.
+   *
+   * @param {Object} params
+   * @param {Object} params.user
+   * @param {Object|null} params.app
+   * @param {AbortSignal} [params.signal] - The caller's signal. When it fires
+   *   during the read, the read's error is thrown (an `IFinderError` of kind
+   *   `aborted` or `timeout`) instead of offering the defaults.
    * @returns {Promise<{ scopes: Array, defaultScope: string, fixed: boolean,
    *   source: 'ifinder'|'configured-default', hint?: string }>}
    */
@@ -121,6 +143,11 @@ const iFinderScopes = {
           signal
         });
       } catch (error) {
+        // The caller went away or its own deadline ran out: there is nobody
+        // to offer a default to, and a caller that goes on (a picker search)
+        // must not take the default for the user's list and search on.
+        // Only iFinder's own failures fall back.
+        if (signal?.aborted) throw error;
         hint = error?.status === 403 ? 'forbidden' : 'unavailable';
         logger.debug('Could not read the search profiles of the user; offering the defaults', {
           component: 'IFinderScopes',
@@ -132,9 +159,16 @@ const iFinderScopes = {
       hint = 'unavailable';
     }
 
-    let scopes = (profiles || [])
-      .filter(profile => isAllowed(cfg, profile.id))
-      .map(profile => ({ id: profile.id, name: profile.name, userDefault: profile.isDefault }));
+    // The default is decided after the allow-list: the best candidate iFinder
+    // named (the user's choice, then the administrator's) that is offered.
+    let scopes = (profiles || []).filter(profile => isAllowed(cfg, profile.id));
+    const offered = new Set(scopes.map(profile => profile.id));
+    const ownDefault = profiles && defaultCandidatesOf(profiles).find(id => offered.has(id));
+    scopes = scopes.map(profile => ({
+      id: profile.id,
+      name: profile.name,
+      userDefault: profile.id === ownDefault
+    }));
     let source = 'ifinder';
     if (!profiles) {
       source = 'configured-default';
@@ -153,6 +187,12 @@ const iFinderScopes = {
     const pinned = pinnedScope(cfg, app);
     if (pinned) {
       const known = scopes.find(scope => scope.id === pinned);
+      // Still offered, but iFinder does not list it for the user: the list is
+      // then the configured one, not the user's own.
+      if (source === 'ifinder' && !profiles.some(profile => profile.id === pinned)) {
+        source = 'configured-default';
+        hint = 'no-profiles';
+      }
       scopes = [{ id: pinned, name: known?.name || pinned }];
     }
 
@@ -289,10 +329,9 @@ export async function resolveToolSearchProfile({
   });
   if (!result.ok) throw new SearchProfileNotAllowedError(requested, result.available);
   if (chosen && searchProfile && searchProfile !== result.scopeId) {
+    // Neither profile is named: a profile id goes on no log line (plan 4.8, C21).
     logger.debug('The model named another search profile than the chat; using the chat scope', {
-      component: 'IFinderScopes',
-      requested: searchProfile,
-      searchProfile: result.scopeId
+      component: 'IFinderScopes'
     });
   }
   return {

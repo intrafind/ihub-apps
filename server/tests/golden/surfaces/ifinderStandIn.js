@@ -21,14 +21,49 @@
  *
  * The result set is synthetic. No iFinder installation was asked for it.
  *
+ * ## Evaluating searches (the project browser, slice S3b)
+ *
+ * A result set with `profileDocuments` (search profile id → document ids)
+ * makes the search evaluate what it is asked instead of only looking the
+ * query up, as far as the project browser asks iFinder (read from the iFinder
+ * source, `publicapi/SearchController.java`, `tools/ParameterBuilder.java`):
+ *
+ * - several search profiles, each with its own documents; an unknown one is 404;
+ * - per-user ACL: a document with `readers` is found only by a token whose
+ *   `sub` is one of them (iHub signs the e-mail address as `sub` in the tests);
+ * - the query: one the result set lists under `queries`, `*` for all, else
+ *   every word of it in the title, the content or a teaser; a query with an
+ *   unbalanced `(` or `"` is refused with 400 and a message that repeats the
+ *   query (`InvalidQuerySyntax`, `openapi.yaml:1781`), which iHub must not pass on;
+ * - the `filters[]` iHub compiles (read back with `ifinderQueryReader.js`):
+ *   phrases on a field, a folder phrase on `navigationTree`, date ranges;
+ * - `sort=modificationDate:desc|asc`; without a sort, the order of the
+ *   result set (iFinder's relevance);
+ * - `return_facets`: TERMS facets over every hit (not only the page), counted
+ *   per document, most frequent first, at most `facetSize` values (default
+ *   10) and `has_more` beyond;
+ * - a document's `fields` (raw index fields, each a list or one value) and
+ *   `teasers` (the public API's `metadata.teasers`) go into its hit;
+ * - `configuration` and `fieldCatalog`, when the result set has them, answer
+ *   the configuration action and the field catalog
+ *   (`schema-types/document/fields`) verbatim.
+ *
+ * A result set without `profileDocuments` is answered exactly as before.
+ *
+ * `inject(fault)` makes the next request(s) of one kind fail: another status
+ * and body, a hold that never answers (the stand-in records when its caller
+ * hangs up), a delay, or a dropped connection. `tls` serves https.
+ *
  * @module tests/golden/surfaces/ifinderStandIn
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { byCodeUnit } from '../byCodeUnit.js';
+import { readFilter } from '../../helpers/ifinderQueryReader.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,7 +100,203 @@ function hitOf(document) {
   };
   // A scan has no title in the index.
   if (document.title) fields.title = [document.title];
-  return { document: fields, metadata: { score: document.score, teasers: [] } };
+  // Raw index fields of an evaluating result set (creators, navigationTree, …).
+  for (const [name, value] of Object.entries(document.fields ?? {})) {
+    fields[name] = Array.isArray(value) ? value : [value];
+  }
+  return {
+    document: fields,
+    metadata: { score: document.score, teasers: document.teasers ?? [] }
+  };
+}
+
+/**
+ * The values of a field of a document as the index holds them: a raw field
+ * (`fields`), else one of the fields every document of a result set has.
+ * `.keyword` names the same values (the exact-match field).
+ *
+ * @param {Object} document
+ * @param {string} field
+ * @returns {unknown[]}
+ */
+export function fieldValues(document, field) {
+  const name = field.endsWith('.keyword') ? field.slice(0, -'.keyword'.length) : field;
+  if (document.fields && Object.hasOwn(document.fields, name)) {
+    const value = document.fields[name];
+    return Array.isArray(value) ? value : [value];
+  }
+  const known = {
+    id: document.id,
+    title: document.title,
+    sourceName: document.sourceName,
+    sourceType: document.sourceType,
+    mediaType: document.mediaType,
+    language: document.language,
+    modificationDate: document.modificationDate,
+    'file.name': document.file?.name,
+    'file.size': document.file?.size,
+    url: document.url,
+    'sourceLocations.label': document.labels
+  };
+  const value = Object.hasOwn(known, name) ? known[name] : undefined;
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+/** The separator of the levels of a folder path in `navigationTree`. */
+const FOLDER_LEVEL_SEPARATOR = '\u001F';
+
+/** Whether one clause of a compiled filter holds for a document. */
+function clauseHolds(document, clause) {
+  const values = fieldValues(document, clause.field).map(String);
+  let holds;
+  if (clause.range) {
+    const days = values.map(value => value.slice(0, 10));
+    holds = days.some(
+      day =>
+        (clause.range.from === null || day >= clause.range.from) &&
+        (clause.range.to === null || day <= clause.range.to)
+    );
+  } else if (clause.field === 'navigationTree') {
+    // iFinder indexes every prefix of a folder path: a folder finds what is below it.
+    holds = values.some(
+      value =>
+        value === clause.phrase || value.startsWith(`${clause.phrase}${FOLDER_LEVEL_SEPARATOR}`)
+    );
+  } else {
+    holds = values.includes(clause.phrase);
+  }
+  return clause.negated ? !holds : holds;
+}
+
+/** Whether a compiled filter (`(a OR b)`, `(-a AND -b)`, a range) holds for a document. */
+function filterHolds(document, filter) {
+  const { connective, clauses } = readFilter(filter);
+  return connective === 'OR'
+    ? clauses.some(clause => clauseHolds(document, clause))
+    : clauses.every(clause => clauseHolds(document, clause));
+}
+
+/** Whether a query is one iFinder's parser refuses: an unbalanced `(` or `"`. */
+function unreadable(query) {
+  let depth = 0;
+  let quoted = false;
+  for (let at = 0; at < query.length; at++) {
+    const char = query[at];
+    if (char === '\\') {
+      at += 1;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (!quoted && char === '(') {
+      depth += 1;
+    } else if (!quoted && char === ')') {
+      depth -= 1;
+      if (depth < 0) return true;
+    }
+  }
+  return depth !== 0 || quoted;
+}
+
+/** The text a word of a query is looked for in: title, content and teasers, in lower case. */
+function searchableText(document) {
+  const teasers = JSON.stringify(document.teasers ?? []).replace(/<\/?em>/g, '');
+  return `${document.title ?? ''}\n${contentOf(document)}\n${teasers}`.toLowerCase();
+}
+
+/** The document ids a query finds, in the result set's order. */
+function idsOfQuery(resultSet, query) {
+  if (Object.hasOwn(resultSet.queries ?? {}, query)) return resultSet.queries[query];
+  const all = resultSet.documents.map(document => document.id);
+  if (query === '*') return all;
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map(word => word.replace(/^["(]+|[")]+$/g, ''))
+    .filter(Boolean);
+  const byId = new Map(resultSet.documents.map(document => [document.id, document]));
+  return all.filter(id => words.every(word => searchableText(byId.get(id)).includes(word)));
+}
+
+/** iFinder's TERMS facets over the documents found, as `FacetsResult` writes them. */
+function facetsOf(documents, facetIds, size) {
+  return {
+    metadata: { took: 1 },
+    results: facetIds.map(id => {
+      const counts = new Map();
+      for (const document of documents) {
+        for (const value of new Set(fieldValues(document, id).map(String))) {
+          counts.set(value, (counts.get(value) ?? 0) + 1);
+        }
+      }
+      const values = [...counts]
+        .sort(([a, x], [b, y]) => y - x || byCodeUnit(a, b))
+        .map(([value, count]) => ({ value, count }));
+      return { id, type: 'TERMS', has_more: values.length > size, values: values.slice(0, size) };
+    })
+  };
+}
+
+/** The 400 iFinder answers for a query or filter it cannot parse. */
+function syntaxError(query) {
+  return {
+    status: 400,
+    body: {
+      error: 'Bad Request',
+      message: `The query or one of the filters could not be parsed: ${query}`
+    }
+  };
+}
+
+/**
+ * The answer to a search of an evaluating result set (see the module comment).
+ *
+ * @param {Object} resultSet
+ * @param {string} profileId
+ * @param {URLSearchParams} searchParams
+ * @param {Object|null} body
+ * @param {{subject?: string}} context
+ * @returns {{status: number, body: Object}}
+ */
+function evaluateSearch(resultSet, profileId, searchParams, body, context) {
+  if (!Object.hasOwn(resultSet.profileDocuments, profileId)) {
+    return { status: 404, body: { error: 'unknown search profile' } };
+  }
+  const query = body?.query?.query;
+  if (typeof query !== 'string' || !query.trim() || unreadable(query)) return syntaxError(query);
+  const byId = new Map(resultSet.documents.map(document => [document.id, document]));
+  const inProfile = new Set(resultSet.profileDocuments[profileId]);
+  const filters = (Array.isArray(body?.filters) ? body.filters : []).map(entry => entry?.query);
+  let found;
+  try {
+    found = idsOfQuery(resultSet, query)
+      .filter(id => inProfile.has(id))
+      .map(id => byId.get(id))
+      .filter(Boolean)
+      .filter(document => !document.readers || document.readers.includes(context.subject))
+      .filter(document => filters.every(filter => filterHolds(document, filter)));
+  } catch {
+    return syntaxError(query);
+  }
+  const sort = searchParams.get('sort');
+  if (sort === 'modificationDate:desc' || sort === 'modificationDate:asc') {
+    const direction = sort.endsWith(':desc') ? -1 : 1;
+    found = [...found].sort(
+      (a, b) =>
+        direction * byCodeUnit(String(a.modificationDate), String(b.modificationDate)) ||
+        byCodeUnit(a.id, b.id)
+    );
+  }
+  const from = Number(searchParams.get('from') ?? 0);
+  const size = Number(searchParams.get('size') ?? 10);
+  const facetIds = searchParams.getAll('return_facets');
+  return {
+    status: 200,
+    body: {
+      metadata: { total_hits: found.length, took: 4, query_id: 'stand-in' },
+      results: found.slice(from, from + size).map(hitOf),
+      facets: facetIds.length > 0 ? facetsOf(found, facetIds, resultSet.facetSize ?? 10) : null
+    }
+  };
 }
 
 /** The claims of a bearer token and whether `publicKey` verifies its signature. */
@@ -126,20 +357,23 @@ function recordedQuery(searchParams) {
 const SEARCH = /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/_search$/;
 const DOCUMENT = /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/docs\/([^/]+)$/;
 const CONFIGURATION = '/internal-api/v2/search';
+const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
 
 /**
  * What the stand-in answers to one request.
  *
  * @param {Object} resultSet - {@link readResultSet}
  * @param {{method: string, pathname: string, searchParams: URLSearchParams, body: Object|null}} request
+ * @param {{subject?: string}} [context] - Who asks: the `sub` claim of the token.
  * @returns {{status: number, body: Object}}
  */
-export function answer(resultSet, { method, pathname, searchParams, body }) {
+export function answer(resultSet, { method, pathname, searchParams, body }, context = {}) {
   const byId = new Map(resultSet.documents.map(document => [document.id, document]));
   if (method === 'GET' && pathname === CONFIGURATION) {
     if (searchParams.get('action') !== 'getconfiguration') {
       return { status: 400, body: { error: 'unknown action' } };
     }
+    if (resultSet.configuration) return { status: 200, body: resultSet.configuration };
     return {
       status: 200,
       body: {
@@ -148,14 +382,22 @@ export function answer(resultSet, { method, pathname, searchParams, body }) {
             sources: resultSet.profiles.map(profile => ({
               value: Buffer.from(profile.id, 'utf8').toString('base64'),
               name: profile.name,
-              default: profile.default === true
+              // iFinder's own key; the result set files keep `default`.
+              isDefault: profile.default === true
             }))
           }
         ]
       }
     };
   }
+  if (method === 'GET' && pathname === FIELDS && resultSet.fieldCatalog) {
+    return { status: 200, body: resultSet.fieldCatalog };
+  }
   const search = SEARCH.exec(pathname);
+  if (method === 'POST' && search && resultSet.profileDocuments) {
+    const profileId = decodeURIComponent(search[1]);
+    return evaluateSearch(resultSet, profileId, searchParams, body, context);
+  }
   if (method === 'POST' && search) {
     if (decodeURIComponent(search[1]) !== resultSet.searchProfile) {
       return { status: 404, body: { error: 'unknown search profile' } };
@@ -204,17 +446,110 @@ export function answer(resultSet, { method, pathname, searchParams, body }) {
 }
 
 /**
+ * The kind of a request, as a fault names it.
+ *
+ * @param {string} method
+ * @param {string} pathname
+ * @returns {'search'|'configuration'|'fields'|'document'|'other'}
+ */
+export function requestKind(method, pathname) {
+  if (method === 'POST' && SEARCH.test(pathname)) return 'search';
+  if (pathname === CONFIGURATION) return 'configuration';
+  if (pathname === FIELDS) return 'fields';
+  if (DOCUMENT.test(pathname)) return 'document';
+  return 'other';
+}
+
+/**
+ * A fault the stand-in plays instead of its answer.
+ *
+ * @typedef {Object} StandInFault
+ * @property {'search'|'configuration'|'fields'|'document'|'any'} [on='search'] - Which requests.
+ * @property {number} [times=1] - For how many of them; `Infinity` for all.
+ * @property {number} [status] - Answer with this status ...
+ * @property {Object|string} [body] - ... and this body (JSON, or text as it is) ...
+ * @property {Object<string, string>} [headers] - ... and these headers.
+ * @property {boolean} [hold] - Never answer; the stand-in records when the caller hangs up.
+ * @property {number} [delayMs] - Answer (the fault's answer or the real one) this much later.
+ * @property {boolean} [destroy] - Drop the connection without an answer.
+ */
+
+/**
  * Start the stand-in on a free port of the loopback interface.
  *
  * @param {Object} options
  * @param {Object} [options.resultSet] - Default: the result set of the law consultation.
  * @param {crypto.KeyObject|string} options.publicKey - The public half of the key the installation
  *   signs its tokens with.
- * @returns {Promise<{baseUrl: string, requests: Object[], close: () => Promise<void>}>}
+ * @param {{key: string, cert: string}} [options.tls] - Serve https with this key and certificate.
+ * @returns {Promise<{baseUrl: string, requests: Object[], hungUp: string[],
+ *   inject: (fault: StandInFault) => void, hangUp: (kind: string) => Promise<string>,
+ *   arrived: (kind: string) => Promise<void>, reset: () => void, close: () => Promise<void>}>}
  */
-export async function startIFinderStandIn({ resultSet = readResultSet(), publicKey }) {
+export async function startIFinderStandIn({ resultSet = readResultSet(), publicKey, tls }) {
+  let current = resultSet;
   const requests = [];
-  const server = http.createServer((req, res) => {
+  const faults = [];
+  const hungUp = [];
+  const held = new Set();
+  const arrivals = [];
+  let hangUpWaiters = [];
+  /** Callbacks of `arrived`; each returns true once it is satisfied. */
+  let arrivalWaiters = [];
+
+  /** The fault for a request of `kind`, used up by one. */
+  const takeFault = kind => {
+    const index = faults.findIndex(fault => fault.on === 'any' || fault.on === kind);
+    if (index < 0) return null;
+    const fault = faults[index];
+    fault.times -= 1;
+    if (fault.times <= 0) faults.splice(index, 1);
+    return fault;
+  };
+
+  /** Writes an answer; `body` as JSON, or a string as it is. */
+  const send = (res, status, body, headers = {}) => {
+    if (res.destroyed) return;
+    const payload = typeof body === 'string' ? body : JSON.stringify(body);
+    res.writeHead(status, {
+      'content-type': 'application/json',
+      'content-length': Buffer.byteLength(payload),
+      ...headers
+    });
+    res.end(payload);
+  };
+
+  const handle = (req, res) => {
+    const kind = requestKind(req.method, new URL(req.url, 'http://127.0.0.1').pathname);
+    arrivals.push(kind);
+    // The waiters continue in a microtask, after this handler has set the request up.
+    arrivalWaiters = arrivalWaiters.filter(waiter => !waiter());
+    const fault = takeFault(kind);
+    if (fault?.hold) {
+      held.add(res);
+      res.on('close', () => {
+        held.delete(res);
+        if (res.writableEnded) return;
+        hungUp.push(kind);
+        for (const waiter of hangUpWaiters) waiter(kind);
+        hangUpWaiters = [];
+      });
+      return;
+    }
+    if (fault?.destroy) {
+      req.socket.destroy();
+      return;
+    }
+    const later = action => (fault?.delayMs ? setTimeout(action, fault.delayMs) : action());
+    if (fault?.status) {
+      req.resume();
+      later(() => send(res, fault.status, fault.body ?? { error: 'fault' }, fault.headers));
+      return;
+    }
+    answerRequest(req, res, response => later(() => send(res, response.status, response.body)));
+  };
+
+  const answerRequest = (req, res, reply) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
@@ -232,13 +567,14 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
         searchParams: url.searchParams,
         body
       };
-      const response = answer(resultSet, request);
+      const bearer = readBearer(req.headers.authorization, publicKey);
+      const response = answer(current, request, { subject: bearer?.claims?.sub });
       requests.push({
         method: request.method,
         path: decodeURIComponent(url.pathname),
         query: recordedQuery(url.searchParams),
         ...(body ? { body } : {}),
-        bearer: readBearer(req.headers.authorization, publicKey),
+        bearer,
         answered: {
           status: response.status,
           ...(Array.isArray(response.body.results) && response.body.metadata
@@ -249,22 +585,70 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
             : {})
         }
       });
-      const payload = JSON.stringify(response.body);
-      res.writeHead(response.status, {
-        'content-type': 'application/json',
-        'content-length': Buffer.byteLength(payload)
-      });
-      res.end(payload);
+      reply(response);
     });
-  });
+  };
+
+  const server = tls
+    ? https.createServer({ key: tls.key, cert: tls.cert }, handle)
+    : http.createServer(handle);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
   return {
-    baseUrl: `http://127.0.0.1:${server.address().port}`,
+    baseUrl: `${tls ? 'https' : 'http'}://127.0.0.1:${server.address().port}`,
     requests,
+    /** The kinds of the held requests whose caller hung up, in order. */
+    hungUp,
+    /**
+     * Play a fault instead of the answer to the next request(s) of one kind.
+     *
+     * @param {StandInFault} fault
+     */
+    inject(fault) {
+      faults.push({ on: 'search', times: 1, ...fault });
+    },
+    /** Resolves when the caller hangs up a held request of `kind`. */
+    hangUp(kind) {
+      if (hungUp.includes(kind)) return Promise.resolve(kind);
+      return new Promise(resolve => {
+        hangUpWaiters.push(found => found === kind && resolve(found));
+      });
+    },
+    /** Resolves once `times` requests of `kind` have arrived, answered or not. */
+    arrived(kind, times = 1) {
+      const reached = () => arrivals.filter(arrival => arrival === kind).length >= times;
+      if (reached()) return Promise.resolve();
+      return new Promise(resolve => {
+        arrivalWaiters.push(() => {
+          if (!reached()) return false;
+          resolve();
+          return true;
+        });
+      });
+    },
+    /** How many requests of `kind` arrived, answered or not. */
+    count(kind) {
+      return arrivals.filter(arrival => arrival === kind).length;
+    },
+    /** Answers from another result set from now on. */
+    useResultSet(next) {
+      current = next;
+    },
+    /** Forgets the requests, the faults and the held answers. */
+    reset() {
+      requests.length = 0;
+      faults.length = 0;
+      hungUp.length = 0;
+      arrivals.length = 0;
+      hangUpWaiters = [];
+      arrivalWaiters = [];
+      for (const res of held) res.destroy();
+      held.clear();
+    },
     async close() {
+      for (const res of held) res.destroy();
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
     }

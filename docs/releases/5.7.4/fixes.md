@@ -1,46 +1,35 @@
 # Fixes — 5.7.4
 
-## Attached HTML and SVG files no longer run script when opened directly
+## Chat: attached HTML and SVG files no longer run scripts
 
-An HTML, XHTML or SVG file attached to a chat, a shared chat or a scheduled task run was served
-with its own content type from the iHub address. Opening it directly could therefore run its
-script in the context of the signed-in user.
+**For:** users
 
-- These files are now served with a sandboxing `Content-Security-Policy`, so they still display
-  but cannot run script or reach the session.
-- PDFs and other attachment types are unchanged.
+An HTML, XHTML or SVG file attached to a chat or a scheduled task run could run a script when
+opened directly. The script ran with the rights of the signed-in user. These files now still
+display, but cannot run scripts or reach your session. Other files are unchanged.
 
-## MCP Gateway and A2A Endpoints Follow the API Rate Limit
+## Office add-in and browser extension: wrong iHub addresses fail at once
 
-The MCP gateway (`/mcp`), the A2A routes (`/a2a`), the MCP OAuth callback and the OAuth client
-metadata document had no request limit.
-They now count against `rateLimit.publicApi`. A signed-in caller counts per user or OAuth client,
-so many people behind one proxy or one hosted MCP client do not share a bucket.
+**For:** users
 
-- Anonymous requests count per address. The OAuth client metadata document, which authorization
-  servers fetch without credentials, and the OAuth callback share one per-address budget.
+A wrong iHub address used to fail late in the sign-in from the Office add-in or the browser
+extension. An address that is not a full `http` or `https` address now shows a clear error at
+once. Links that are not `http` or `https` no longer open from sources, project documents or the
+connect flow.
 
-- Clients that exceed the limit receive `429 Too Many Requests`.
-- Raise `rateLimit.publicApi` in `platform.json` if an automation legitimately needs more.
+## Groups: the app picker works with apps that have no English name
 
-## Office Add-in and Browser Extension Reject Malformed iHub Addresses
+**For:** admins
 
-An iHub address that is not an absolute `http(s)` URL now produces a clear error when signing in
-from the Office add-in or the browser extension, instead of failing later in the sign-in flow.
-Links that are not `http(s)` no longer open from sources, project documents or the connect flow.
+The app picker on a group page and on an OAuth client page failed for an app without an English
+name. The picker now shows the name in the language of the admin
+UI, or in another language of the app, or its ID. The app editor header shows the name too.
 
-## Admin rate limit now covers `POST /api/completions`
+## Admin: prompt tests count against the admin rate limit
 
-`POST /api/completions`, which administrators and content admins use to test prompts, called a
-model without any rate limit. It now shares the admin rate limit under
-**Platform → Security → Rate Limits** with the other admin requests.
+**For:** admins
 
-## Group and OAuth client pages open with an app that has no English name
+Testing a prompt in the admin area called a model without any rate limit. These tests
+(`POST /api/completions`) now share the admin rate limit with the other admin requests.
 
-The app picker on the page of a group with an explicit app list, and on an OAuth client page,
-could fail with an error when an app had its name in one language other than English, for example
-only in German. The picker expected an English name for every app.
-
-- The picker now shows and searches the name in the language of the user interface, then in
-  another language the app has, then the app's ID.
-- The header of the app editor shows such an app by its name instead of its ID.
+**Where:** **Admin → Security → Rate Limits**.

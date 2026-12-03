@@ -379,6 +379,25 @@ export function withScheduledTaskSpan({ appId, userId, trigger }, fn) {
 }
 
 /**
+ * What a retrieval call asked for (`ihub.retrieval.operation`): a closed set,
+ * anything else is `other`. A plain search sets none.
+ *
+ * - `profile_config`: iFinder's searchbar configuration (`getconfiguration`),
+ *   the user's search profiles and their facets;
+ * - `fields`: iFinder's field catalog (`getFields`);
+ * - `facet_values`, `facet_entries`, `access_probe`: the later browser calls
+ *   (plan 4.8).
+ */
+export const RETRIEVAL_OPERATIONS = Object.freeze([
+  'profile_config',
+  'fields',
+  'facet_values',
+  'facet_entries',
+  'access_probe'
+]);
+const RETRIEVAL_OPERATION_SET = new Set(RETRIEVAL_OPERATIONS);
+
+/**
  * Run a retrieval call (`retrieval {provider}`, CLIENT). `fn` returns the
  * result; `countOf(result)` says how many hits it has.
  *
@@ -386,12 +405,26 @@ export function withScheduledTaskSpan({ appId, userId, trigger }, fn) {
  * @param {string} provider - `project`, `ifinder`, `iassistant`, …
  * @param {() => Promise<T>} fn
  * @param {(result: T) => number|undefined} [countOf]
+ * @param {Object} [options]
+ * @param {string} [options.operation] - One of {@link RETRIEVAL_OPERATIONS}, set as
+ *   `ihub.retrieval.operation`; any other value is `other`
  * @returns {Promise<T>}
+ *
+ * @example
+ * await withRetrievalSpan('ifinder', () => readFields(), undefined, { operation: 'fields' });
  */
-export function withRetrievalSpan(provider, fn, countOf) {
+export function withRetrievalSpan(provider, fn, countOf, { operation } = {}) {
   return withSpan(
     `retrieval ${nameSegment(provider)}`,
-    { kind: SpanKind.CLIENT, attributes: { 'source.provider': provider } },
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        'source.provider': provider,
+        ...(operation
+          ? { 'ihub.retrieval.operation': bounded(operation, RETRIEVAL_OPERATION_SET) }
+          : {})
+      }
+    },
     async span => {
       const result = await fn();
       const count = countOf ? countOf(result) : undefined;
