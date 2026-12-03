@@ -172,7 +172,7 @@ stored state, so it says the same after a reload, after a restart, and when anot
 paused. While the pause is on, a scheduled run that waits to start shows as **Paused**.
 
 Workflow runs of the legacy engine are not on this page: the link **Workflow executions (legacy)**
-opens their page (shown while the Workflows page is on).
+opens their page (shown while the Workflows feature and its admin page are on).
 
 ### Stop
 

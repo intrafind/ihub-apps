@@ -24,6 +24,7 @@ import {
 } from '../../../client/src/features/admin/components/runs/adminRunFormat';
 import { makeAdminApiCall } from '../../../client/src/api/adminApi';
 import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
+import { PlatformConfigContext } from '../../../client/src/shared/contexts/platformConfigContextValue';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 
@@ -177,23 +178,33 @@ function LocationProbe() {
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 }
 
-async function renderPage(entry = '/admin/runs') {
+/** The platform config the page reads: by default the workflows feature is off, as shipped. */
+const platformConfigOf = (featuresMap = {}) => ({
+  platformConfig: { featuresMap },
+  isLoading: false,
+  error: null,
+  refreshConfig: () => {}
+});
+
+async function renderPage(entry = '/admin/runs', { featuresMap } = {}) {
   const view = render(
-    <AnnouncerProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route
-            path="/admin/runs"
-            element={
-              <>
-                <AdminRunsPage />
-                <LocationProbe />
-              </>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
-    </AnnouncerProvider>
+    <PlatformConfigContext.Provider value={platformConfigOf(featuresMap)}>
+      <AnnouncerProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route
+              path="/admin/runs"
+              element={
+                <>
+                  <AdminRunsPage />
+                  <LocationProbe />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AnnouncerProvider>
+    </PlatformConfigContext.Provider>
   );
   await screen.findByRole('heading', { level: 1, name: 'Runs' });
   // The list has loaded: its pause is known and its rows are drawn.
@@ -335,12 +346,19 @@ describe('Admin → Runs: the list', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/runs$/);
   });
 
-  test('links to the legacy workflow executions', async () => {
-    await renderPage();
+  test('links to the legacy workflow executions while the workflows feature is on', async () => {
+    await renderPage('/admin/runs', { featuresMap: { workflows: true } });
     expect(screen.getByRole('link', { name: 'Workflow executions (legacy)' })).toHaveAttribute(
       'href',
       '/admin/workflows/executions'
     );
+  });
+
+  test('offers no link to the workflow executions while the workflows feature is off', async () => {
+    // That page answers 403 then, as the Workflows item of the sidebar is hidden too.
+    await renderPage('/admin/runs', { featuresMap: { workflows: false } });
+    expect(screen.queryByRole('link', { name: 'Workflow executions (legacy)' })).toBeNull();
+    expect(screen.queryByText('Workflow runs of the old engine are not listed here.')).toBeNull();
   });
 });
 

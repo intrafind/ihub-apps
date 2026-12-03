@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { useCursorPager } from '../../../shared/hooks/useCursorPager';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+import { FeatureFlags } from '../../../../../shared/featureFlags.js';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import RunStateBadge from '../../../shared/components/RunStateBadge';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -72,7 +73,11 @@ function AdminRunsPage() {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const { platformConfig } = usePlatformConfig();
-  const showLegacyLink = platformConfig?.admin?.pages?.workflows !== false;
+  // The same rule as the Workflows item of the admin sidebar: the executions page answers only
+  // while its admin page and the workflows feature are on.
+  const showLegacyLink =
+    platformConfig?.admin?.pages?.workflows !== false &&
+    new FeatureFlags(platformConfig).isEnabled('workflows', false);
   const headingRef = useRef(null);
   // The element inside the details drawer that gets focus after a stop started there.
   const drawerFocusRef = useRef(null);
