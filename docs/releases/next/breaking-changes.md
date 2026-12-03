@@ -33,6 +33,7 @@ details.
 | Check                                                                                       | Affects you if                                      |
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | [Review MCP gateway approvals](#mcp-the-gateway-asks-for-approvals-and-sign-in-checks-the-issuer) | MCP clients use tools that need approval            |
+| [Let iHub read users' iFinder profiles](#ifinder-documents-open-only-in-a-search-profile-the-user-may-use) | users open iFinder documents outside the default profile |
 
 ### No action — users or admins may notice
 
@@ -310,6 +311,30 @@ such group.
 
 **If you do nothing:** the members of those groups lose their iFinder documents in projects.
 **Learn more:** [Projects → Who can read a project](../../projects-data-protection.md#who-can-read-a-project)
+
+## iFinder: documents open only in a search profile the user may use
+
+**For:** admins · **Action:** recommended, only if iHub cannot read your users' search profiles
+
+**Affects you if:** users open iFinder documents found outside the default search profile, and the
+server log (debug) shows `Could not read the search profiles of the user`.
+
+A document's preview, download and details could open in a search profile the user was not offered.
+They now open only in a profile iHub knows the user may use. This closes a gap, but some requests
+that worked before are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`.
+
+- A document opens in the installation's default profile, in one of the user's own profiles on the
+  allow-list, or in the profile the app pins or starts in.
+- iHub no longer reads the document in the pinned profile instead of the one asked for.
+- When iHub cannot read the user's profiles from iFinder, only the default profile and the app's
+  profile open. Before, any profile was passed on.
+
+**What to do:** in iFinder, give users the feature `fi_ifinder_allow`, so iHub can read their
+profiles.
+
+**If you do nothing:** for those users, documents from other profiles do not open. Search still
+works.
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
 ## Telemetry: spans show a pseudonym instead of the user
 

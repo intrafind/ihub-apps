@@ -157,19 +157,19 @@ The summaries now run one after another, and a later one includes the records th
 meantime. In a cluster they wait for each other where the storage provides a lock. The default
 file storage does this between the server processes of one machine.
 
-## iFinder: documents open only in a search profile the user may use
+## iFinder: a document id can no longer widen a search to other documents
 
 **For:** admins
 
-A document's preview, download or details could open in a search profile the user was not offered.
-A hostile document id could widen an iFinder query to other documents.
+A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
+search filters before it asks iFinder.
 
-- A document opens only in a profile the user may search, or that the app pins or starts in.
-  Others return 403 `INTEGRATION_SCOPE_NOT_ALLOWED`, and iHub no longer uses the pinned one instead.
 - Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
   `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
 - Saved search filters refuse invisible and control characters, dates that do not exist or end
   before they start, and lists over 8 KiB.
+
+Which search profile a document opens in is now checked too: see the breaking changes.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
