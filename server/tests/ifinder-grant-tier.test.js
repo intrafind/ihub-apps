@@ -16,7 +16,12 @@
  *     kind only (`withheldDocOf`), while a granted reader sees its name;
  *   - the `project` source provider (a citation's Preview, Download and
  *     Details) refuses such an item with 403 `INTEGRATION_NOT_GRANTED` before
- *     any iFinder call and before naming it (security review #1).
+ *     any iFinder call and before naming it (security review #1);
+ *   - a link to another project's item is named after its original: for a
+ *     reader without the grant it is refused or listed unnamed when its
+ *     original is an iFinder item, and also when its original cannot be
+ *     loaded (gone, or in a project the reader may not open), since the link
+ *     does not record its original's kind (fail closed).
  *
  * Every outgoing iFinder request is recorded by the fake iFinder of the tier
  * harness, so "no iFinder call" is checked, not assumed.
@@ -28,8 +33,10 @@ const ADA = { id: 'user-ada', name: 'ada', email: 'ada@example.com', groups: ['a
 const ADA_WITHDRAWN = { ...ADA, groups: ['noifinder'] };
 /** A member of Ada's shared project whose groups do not grant iFinder. */
 const NONE = { id: 'user-none', name: 'none', email: 'none@example.com', groups: ['noifinder'] };
+/** A member of Ada's shared project whose groups grant iFinder (the control reader). */
+const BEA = { id: 'user-bea', name: 'bea', email: 'bea@example.com', groups: ['authenticated'] };
 
-const h = await createHarness({ users: [ADA, NONE] });
+const h = await createHarness({ users: [ADA, NONE, BEA] });
 const { ifinder } = h;
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 const tier = await import('../services/projects/ifinder/IFinderTier.js');
@@ -40,6 +47,10 @@ const { isIFinderItem, mayReadItemOf } = await import('../services/integrations/
 const { ifinderProjectIdOf } = await import('../services/projects/projectConstants.js');
 const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
 const projectSource = await import('../services/sources/providers/project.js');
+const { default: express } = await import('express');
+const { default: request } = await import('supertest');
+const { default: filesRoutes } = await import('../routes/integrations/files.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 const securityEvents = [];
 const noop = () => {};
@@ -314,7 +325,7 @@ describe('Given a member without the iFinder grant, when a citation of an iFinde
     const text = await projectSource
       .content({ ref, user: NONE, format: 'text' })
       .catch(caught => caught);
-    expect(text).toMatchObject({ status: 403 });
+    expect(text).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
     expect(JSON.stringify({ message: text.message })).not.toContain(SECRET_TITLE);
 
     expect(ifinder.requests).toEqual([]);
@@ -328,5 +339,235 @@ describe('Given a member without the iFinder grant, when a citation of an iFinde
       user: ADA
     });
     expect(details.title).toBe(SECRET_TITLE);
+  });
+
+  test('Given the same link, when a member without the grant reads its text through the files route, then the answer is 403 with the code INTEGRATION_NOT_GRANTED, as for the iFinder item itself', async () => {
+    const linkId = await linkingProject(await sharedProject());
+
+    const res = await request(filesAppFor(NONE))
+      .get('/api/integrations/project/files/itm_link/content')
+      .query({ scope: linkId, format: 'text' });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
+    expect(res.text).not.toContain(SECRET_TITLE);
+    expect(ifinder.requests).toEqual([]);
+  });
+});
+
+/** The files route (`/api/integrations/:integration/files/...`) as `user` calls it. */
+function filesAppFor(user) {
+  const app = express();
+  app.use((req, _res, next) => {
+    req.user = { ...user, groups: [...user.groups] };
+    next();
+  });
+  app.use('/api/integrations', filesRoutes);
+  app.use(errorHandler);
+  return app;
+}
+
+describe('Given a link whose original cannot be loaded for the reader, when a reader without the iFinder grant meets it, then its stored name is withheld (fail closed); a granted reader sees it as before', () => {
+  const SECRET_TITLE = 'Abmahnung Mueller 2026';
+  const create = h.handlersFor('post', '/api/projects');
+  const provider = new LocalKnowledgeProvider();
+  /** The kind name a withheld link is listed under (`projectItemKind`). */
+  const LINK_KIND_NAME = 'From another project';
+
+  /** A project of `owner` holding `items`, shared with `members`. */
+  async function projectOf(owner, name, items, members = []) {
+    const repository = getProjectRepository();
+    const created = await h.drive(create, { user: owner, method: 'POST', body: { name } });
+    expect(created.statusCode).toBe(201);
+    await repository.mutate(created.body.id, p => ({ ...p, items }));
+    if (members.length) {
+      await repository.setMembers(
+        created.body.id,
+        members.map(member => ({ type: 'user', id: member.id, role: 'user' })),
+        { actor: owner }
+      );
+    }
+    return created.body.id;
+  }
+
+  const ifinderItem = {
+    id: 'itm_doc',
+    kind: 'ifinder-document',
+    name: SECRET_TITLE,
+    ref: { documentId: 'doc-a' },
+    storage: 'link',
+    pinned: false,
+    status: 'ready',
+    error: null,
+    provenance: { origin: 'linked' }
+  };
+
+  /** A link to `itm_doc` of `sourceId`, named after it as `resolveProjectItemLink` names it. */
+  const linkTo = (sourceId, extra = {}) => ({
+    id: 'itm_link',
+    kind: 'project-item',
+    name: SECRET_TITLE,
+    ref: { projectId: sourceId, itemId: 'itm_doc' },
+    storage: 'link',
+    pinned: false,
+    status: 'ready',
+    error: null,
+    provenance: { origin: 'linked' },
+    ...extra
+  });
+
+  /**
+   * Ada's project with the iFinder document, which no other member may open,
+   * and Ada's project with a link to it, shared with NONE and BEA. `gone`
+   * deletes the source project after the link was made.
+   *
+   * @returns {Promise<Object>} the linking project as stored
+   */
+  async function linkWhoseOriginal(state) {
+    const sourceId = await projectOf(ADA, 'Source', [ifinderItem]);
+    const linkId = await projectOf(ADA, 'Links', [linkTo(sourceId)], [NONE, BEA]);
+    if (state === 'gone') await getProjectRepository().delete(sourceId);
+    ifinder.reset();
+    return getProjectRepository().get(linkId);
+  }
+
+  const cases = [
+    ["whose original's project was deleted", 'gone'],
+    ['whose original sits in a project the reader cannot open', 'not theirs']
+  ];
+
+  test.each(cases)(
+    'Given a link %s, when a reader without the grant opens its details, then 403 INTEGRATION_NOT_GRANTED and the name is not told',
+    async (_label, state) => {
+      const project = await linkWhoseOriginal(state);
+
+      const details = await projectSource
+        .metadata({ ref: { id: 'itm_link', scope: project.id }, user: NONE })
+        .catch(caught => caught);
+
+      expect(details).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
+      expect(JSON.stringify({ message: details.message, title: details.title })).not.toContain(
+        SECRET_TITLE
+      );
+      expect(ifinder.requests).toEqual([]);
+      expect(refusals()).toEqual([]);
+    }
+  );
+
+  test.each(cases)(
+    'Given a link %s, when a reader without the grant lists the project in a chat, then the link is listed by its kind, unnamed, and left out of the catalog',
+    async (_label, state) => {
+      const project = await linkWhoseOriginal(state);
+
+      const { items } = await provider.list(project, { user: NONE });
+      const { unavailable } = await provider.loadAll(project, { user: NONE });
+      const plan = await planKnowledgeScope([{ project, mode: 'tools', origin: 'chat' }], {
+        model: { contextWindow: 128000, supportsTools: true },
+        settings: {},
+        ctx: { user: NONE, chatId: 'chat-x', language: 'en' }
+      });
+
+      expect(items).toEqual([
+        expect.objectContaining({
+          id: 'itm_link',
+          kind: 'project-item',
+          name: LINK_KIND_NAME,
+          title: null,
+          url: null,
+          unavailable: true
+        })
+      ]);
+      expect(unavailable).toEqual([expect.objectContaining({ document: 'itm_link' })]);
+      expect(unavailable[0].name).toBeUndefined();
+      expect(plan.projects[0].catalog).toEqual([]);
+      expect(JSON.stringify({ items, unavailable, plan })).not.toContain(SECRET_TITLE);
+      expect(ifinder.requests).toEqual([]);
+    }
+  );
+
+  test.each(cases)(
+    'Given a link %s, when a reader whose groups grant iFinder opens its details and lists it, then both name it as before (control)',
+    async (_label, state) => {
+      const project = await linkWhoseOriginal(state);
+
+      const details = await projectSource.metadata({
+        ref: { id: 'itm_link', scope: project.id },
+        user: BEA
+      });
+      const { items } = await provider.list(project, { user: BEA });
+      const { unavailable } = await provider.loadAll(project, { user: BEA });
+
+      expect(details.title).toBe(SECRET_TITLE);
+      expect(items[0]).toMatchObject({ id: 'itm_link', name: SECRET_TITLE });
+      expect(items[0].unavailable).toBeUndefined();
+      expect(unavailable).toEqual([
+        expect.objectContaining({ document: 'itm_link', name: SECRET_TITLE })
+      ]);
+    }
+  );
+
+  test('Given a link that is not ready, when a reader without the grant lists what could not be read, then it is unnamed, as its original is not loaded; a granted reader sees the name', async () => {
+    const sourceId = await projectOf(ADA, 'Source', [ifinderItem], [NONE, BEA]);
+    const linkId = await projectOf(
+      ADA,
+      'Links',
+      [linkTo(sourceId, { status: 'failed' })],
+      [NONE, BEA]
+    );
+    const project = await getProjectRepository().get(linkId);
+
+    const ungranted = (await provider.loadAll(project, { user: NONE })).unavailable;
+    const granted = (await provider.loadAll(project, { user: BEA })).unavailable;
+
+    expect(ungranted).toEqual([{ document: 'itm_link', reason: 'failed' }]);
+    expect(granted).toEqual([{ document: 'itm_link', name: SECRET_TITLE, reason: 'failed' }]);
+  });
+
+  test('Given a link to the iFinder item of a project the reader may open, when a reader without the grant lists the project, then the link is unnamed and out of the catalog', async () => {
+    const sourceId = await projectOf(ADA, 'Source', [ifinderItem], [NONE, BEA]);
+    const linkId = await projectOf(ADA, 'Links', [linkTo(sourceId)], [NONE, BEA]);
+    const project = await getProjectRepository().get(linkId);
+    ifinder.reset();
+
+    const { items } = await provider.list(project, { user: NONE });
+    const plan = await planKnowledgeScope([{ project, mode: 'tools', origin: 'chat' }], {
+      model: { contextWindow: 128000, supportsTools: true },
+      settings: {},
+      ctx: { user: NONE, chatId: 'chat-x', language: 'en' }
+    });
+
+    expect(items[0]).toMatchObject({ id: 'itm_link', name: LINK_KIND_NAME, unavailable: true });
+    expect(plan.projects[0].catalog).toEqual([]);
+    expect(JSON.stringify({ items, plan })).not.toContain(SECRET_TITLE);
+    expect(ifinder.requests).toEqual([]);
+  });
+
+  test('Given a link to an uploaded document of a project the reader may open, when a reader without the grant lists the project, then the link keeps its name (control: only iFinder and unknown originals are withheld)', async () => {
+    const upload = { id: 'itm_doc', kind: 'upload', name: 'notes.txt', status: 'ready', ref: {} };
+    const sourceId = await projectOf(ADA, 'Source', [upload], [NONE, BEA]);
+    const linkId = await projectOf(
+      ADA,
+      'Links',
+      [linkTo(sourceId, { name: 'notes.txt' })],
+      [NONE, BEA]
+    );
+    const project = await getProjectRepository().get(linkId);
+
+    const { items } = await provider.list(project, { user: NONE });
+
+    expect(items[0]).toMatchObject({ id: 'itm_link', name: 'notes.txt' });
+    expect(items[0].unavailable).toBeUndefined();
+  });
+
+  test('Given a link whose original is gone, when a reader without the grant asks for its details through the files route, then the answer is 403 with the code INTEGRATION_NOT_GRANTED and no name', async () => {
+    const project = await linkWhoseOriginal('gone');
+
+    const res = await request(filesAppFor(NONE))
+      .get('/api/integrations/project/files/itm_link')
+      .query({ scope: project.id });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'INTEGRATION_NOT_GRANTED' });
+    expect(res.text).not.toContain(SECRET_TITLE);
   });
 });
