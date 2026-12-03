@@ -500,7 +500,7 @@ turn has ended, frames on the GET).
   starts the run, which may be another one, numbers its frames from 1. On the app chat
   POST with `platform.runs.chatJobs` on the newer message stops the older turn
   and starts only after it has ended, so a newer POST never shares the chat
-  with an older turn still running; with the switch off (the default) the
+  with an older turn still running; with the switch off (set by an admin) the
   newer turn starts at once, as described next.
 - Closing the response stops a temporary chat's turn (cause
   `client_disconnected`, via `POST stream closed`); a kept chat's turn keeps

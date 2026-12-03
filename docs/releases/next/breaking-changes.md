@@ -53,7 +53,7 @@ The list of every run and the admin's stop of another user's run have their own 
   `{ items, persisted }`). Filters: `kind`, `user` (the id of the user a run runs as; it was
   `principalId`), `state`, `needsAttention`, `from`, `to`.
 - **Not in the new list:** the old list held every run of the run record. The new one leaves out
-  chat answers while `platform.runs.chatJobs` is off (the default), legacy workflow and agent
+  chat answers while `platform.runs.chatJobs` is off (it is on by default), legacy workflow and agent
   executions (they are under **Workflows → Executions**, `GET /api/admin/workflows/executions`), and runs
   from before the upgrade. A page looks at no more than 2000 runs, so a filtered page can be empty
   and still have a `nextCursor`.
@@ -77,6 +77,9 @@ follow `nextCursor` until it is `null`. A script that also needs chat answers (w
 workflow and agent executions from `GET /api/admin/workflows/executions`. Change scripts that stop other
 users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Do not pause
 unattended runs before a workflow webhook delivery you cannot lose.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## The Agent Factory Is Removed
 
@@ -119,6 +122,9 @@ text of that workflow's **agentProfileId** start field still names the removed e
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
 [Agent Factory (Removed)](../../agents.md).
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## Unattended Runs Never Use Admin Rights
 
 A scheduled task now runs with the rights of its owner's groups and never with admin rights,
@@ -153,6 +159,9 @@ to a group of the owner (for example `workflows` in the `admins` group in **Admi
 or add the owner to the projects. For one release, the internal switch
 `"runs": { "chatOnRunService": false }` in `platform.json` (server restart) brings the old
 behaviour back; it is removed in the next release.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## Run Limits Move to platform.runs; Watched Answers End After 60 Minutes
 
@@ -196,6 +205,9 @@ configuration management that set `scheduledTasks.maxConcurrentRuns` or
 `maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
 instead.
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In
 
 A scheduled task acts with the groups its owner had when iHub last saw the owner. For an owner
@@ -234,6 +246,9 @@ it:
 **Before upgrading:** nothing to do. Tell users of an identity provider whose tasks matter that a
 task pauses when they have not used iHub for 30 days, or raise `principalMaxAgeDays`.
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## A Second Server on the Same Contents Directory Refuses to Start
 
 iHub supports one server per contents directory (with any number of processes, `WORKERS`). Nothing enforced
@@ -259,6 +274,9 @@ supported. See [Multi-Server Deployment](../../multi-server-deployment.md).
 
 **Before upgrading:** if two servers share one contents directory today, stop one of them; the
 second refuses to start after the upgrade.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## Qwant Is No Longer a Web Search Engine
 

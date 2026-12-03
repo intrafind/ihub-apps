@@ -1456,7 +1456,7 @@ are not in the admin and need a server restart:
 ```json
 {
   "runs": {
-    "chatJobs": false,
+    "chatJobs": true,
     "chatOnRunService": true
   }
 }
@@ -1464,7 +1464,7 @@ are not in the admin and need a server restart:
 
 | Field              | Type    | Default | Description |
 | ------------------ | ------- | ------- | ----------- |
-| `chatJobs`         | Boolean | `false` | The turn of a kept chat is stored as a run that outlives its request (see [Chat Persistence → How a turn runs](chat-persistence.md#how-a-turn-runs)). Off, every turn runs in the server process that took the request, as before. `POST /api/chats/{chatId}/messages` exists in both positions. To roll back, set it to `false` |
+| `chatJobs`         | Boolean | `true`  | The turn of a kept chat is stored as a run that outlives its request and continues after a restart (see [Chat Persistence → How a turn runs](chat-persistence.md#how-a-turn-runs) and [Background Runs](background-runs.md)). Off, every turn runs in the server process that took the request, as in v5.7.2. `POST /api/chats/{chatId}/messages` exists in both positions. To roll back, set it to `false`; a value set in `platform.json` is kept at the upgrade |
 | `chatOnRunService` | Boolean | `true`  | Internal kill switch of the run service (see [Agent Loop](agent-loop.md)). `false` also turns `chatJobs` off, whatever it says, so the app chat POST (`POST /api/apps/{appId}/chat/{chatId}`) lands on the chat path of v5.7.2 |
 
 Rules the server applies at start, and says in its log:

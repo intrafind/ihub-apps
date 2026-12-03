@@ -7,34 +7,119 @@ adminPage: /admin/runs
 
 # Background Runs
 
-An answer in a chat and a scheduled run can outlive the server process that started them. This page
-says what continues after a restart, what stops, and what a person sees and does when the server
-stopped in the middle of an action that may have changed something.
+An answer in a chat and a scheduled run outlive the server process that started them. This page
+says what continues after a restart, what stops, which settings and which installations support
+it, what a person sees and does when the server stopped in the middle of an action that may have
+changed something, and how an administrator upgrades without losing work.
 
 The internals (the journal, the dispositions, the status table) are in
 [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
 
 ## What continues after a restart
 
+Since this release an answer in a kept chat continues by default (`platform.runs.chatJobs`, on
+unless an administrator set it to `false`). The chat then shows one answer, the whole one, with the
+line "Continued at {time} after the server restarted while this answer was being written.", also
+after a reload. Nothing that was already written is shown twice, and an action that may have
+changed something is never repeated ([below](#a-run-that-stopped-during-a-write)).
+
 | Work | After the server stopped while it ran |
 | ---- | ------------------------------------- |
 | A scheduled run | continues where it was ([Scheduled Tasks](scheduled-tasks.md)) |
-| An answer in a chat, with `platform.runs.chatJobs` on | continues where it was; the chat shows one answer with a "Continued at …" marker |
-| An answer in a chat, with `platform.runs.chatJobs` off, and always in a temporary chat, a guest's chat, or with pictures, sound or an item of an add-in | ends as interrupted: the server stopped while this answer was being written |
+| An answer in a kept chat (the default) | continues where it was, with the "Continued at …" line |
+| An answer with `platform.runs.chatJobs: false`, or with `platform.runs.chatOnRunService: false` | ends as interrupted, as in v5.7.2: "The server stopped while this answer was being written, and it could not be continued." |
+| An answer in a temporary chat, in a guest's or an anonymous visitor's chat, or while the chat history is off | ends as interrupted |
+| An answer to a message with pictures or sound, with the item an add-in shows, or with a prompt template other than the app's own | ends as interrupted |
+| An answer in an app that offers a legacy workflow as a tool | ends as interrupted |
+| The rest of an answer after a person answered its approval or question in the chat | ends as interrupted; an approval or question that is still open stays open after a restart |
+| A call through the OpenAI-compatible API (`/v1`), an app called by an MCP client or an A2A agent, a program with an API key | not continued: the caller's connection ended with the server, and the caller asks again |
 | A legacy workflow | does not continue as a run; a workflow that waits for a person still waits |
 
-A run continues only when the run ledger recorded it (`platform.runLog.enabled`, on by default),
-when it stopped less than `platform.runs.resumeMaxAgeMinutes` ago (default 30) and when it was not
-picked up more than `platform.runs.maxAttempts` times (default 2). Otherwise it ends with the
-reason. The keys are set in `platform.json → runs` and listed in
+An answer or a run continues only when:
+
+- the run ledger recorded it: on whenever a [storage provider](storage.md) is up, which every
+  installation has (see [Storage requirements](#storage-requirements));
+- it stopped less than `platform.runs.resumeMaxAgeMinutes` ago (default 30 minutes);
+- it was not picked up more than `platform.runs.maxAttempts` times (default 2);
+- the version that continues it can read its record. An answer that was running when an older
+  version stopped ends with "It was recorded by an earlier version that cannot continue it." An
+  upgrade from v5.7.2 has nothing to continue: answers ran in memory there and end as
+  interrupted.
+
+Otherwise it ends and says why. A model call can be sent twice when the server stopped while the
+model answered; that costs tokens and changes nothing.
+
+## Switches and supported combinations
+
+Two switches in `platform.json → runs` decide how a chat answer runs. Neither is in the admin; both
+need a server restart ([Platform → Run Limits and Switches](platform.md#run-limits-and-switches)).
+
+| `chatOnRunService` | `chatJobs` | How an answer in a kept chat runs | Supported |
+| ------------------ | ---------- | --------------------------------- | --------- |
+| not set (`true`) | not set (`true`) | as a stored run: continues after a restart, and on another server process when its own stops responding | yes, the default |
+| not set (`true`) | `false` | in the memory of the server process that took the message; ends as interrupted when that process ends | yes, the rollback |
+| `false` | any | the chat path of v5.7.2; `chatJobs` counts as `false` and the start says so in the log | yes, the kill switch, for one release |
+
+Both chat transports work in each of these positions: the stream on its own connection (the
+default) and **Answers in the request that sends the message** (`chatPostStream` under
+**Admin → Features**).
+
+The server says at every start, in its log, how answers run: stored, in memory (switch off), or on
+the v5.7.2 path (kill switch). With `chatJobs` on while the run ledger does not record, it warns
+that the stored answers cannot continue ("not resumable"); that combination is not supported.
+
+**Rolling back** is one step: set `"runs": { "chatJobs": false }` in `platform.json` and restart.
+Answers then run as in v5.7.2. An answer that was stored before the rollback and had not ended
+still continues after the restart; new ones do not. A value set in `platform.json` is kept at every
+upgrade.
+
+## Supported topology
+
+- **One server per contents directory**, with any number of server processes on one host
+  (`WORKERS`). A second server on the same contents directory refuses to start
+  ([Multi-Server Deployment](multi-server-deployment.md#one-server-per-contents-directory)).
+- **Exactly once on one host.** Each answer and each scheduled run is carried out by one server
+  process at a time, and a process that stops responding is replaced by another process of the
+  same server ([below](#a-server-process-that-stops-responding)). This is promised for the
+  processes of one server on one host and one file system, not across hosts.
+- **Not supported:** several hosts that run a server on one contents directory, and a contents
+  directory on network or object storage for the stored runs.
+
+## Limits
+
+The keys are set in `platform.json → runs`, most of them under **Admin → Usage Reports → Limits &
+quotas → Run limits**; the full table with ranges is in
 [Usage Limits](usage-limits.md#all-run-limits).
+
+| Key | Default | What it does here |
+| --- | ------- | ----------------- |
+| `resumeMaxAgeMinutes` | `30` | How long after its last sign of life an answer or run may still continue |
+| `maxAttempts` | `2` | How often an answer or run is picked up at most; a takeover counts too |
+| `heartbeatMs` | `45000` | How often a running answer or run shows a sign of life |
+| `takeoverMs` | `180000` | After how long without a sign of life another server process continues it |
+| `interactive.maxWallClockMinutes` | `60` | When an answer a person waits for stops, with **Continue** |
+| `maxQueuedPerUser` | not set | How many answers and runs one user may have waiting and running; one more is refused with `429 RUN_QUEUE_FULL` |
+| `unattended.maxConcurrent`, `unattended.maxConcurrentPerUser` | `4`, `1` | How many scheduled runs execute at once, in all and per owner; the others wait for a place. Chat answers do not wait for these places |
+
+## Storage requirements
+
+- **The run ledger records.** It does whenever a storage provider is up
+  ([Run Ledger → Enabling](run-ledger.md#enabling)). Its journals are in `contents/data/logs/run/`
+  and are deleted after the answer was stored.
+- **A storage provider that creates a document only when it does not exist yet.** The filesystem
+  provider does. Without it no stored run starts, and every answer runs in memory whatever
+  `chatJobs` says.
+- **All server processes on one file system**: `contents/data/` holds the stored runs
+  (`run-jobs`), the claims of a chat (`chat-run-claims`) and the boot records (`run-boots/`). They
+  hold ids, states and times, never message text, keys or tokens
+  ([PII and Data Handling](pii-data-handling.md)).
 
 ## A server process that stops responding
 
 With several processes on one host (`WORKERS` greater than 1) a scheduled run, or an answer in a
 chat with `platform.runs.chatJobs` on (see the table above), is also continued when the process that
 runs it **stops responding without ending**: it was stopped by the system, swapped out, or blocked
-in a long computation. With `chatJobs` off (the default) an answer stays with its process: it goes
+in a long computation. With `chatJobs` off (the rollback) an answer stays with its process: it goes
 on when the process responds again, and ends as interrupted when the process ends. Every running
 run shows a sign of life every `platform.runs.heartbeatMs` (default 45 seconds). When another
 process of the same server has seen no sign of life for `platform.runs.takeoverMs` (default 3
@@ -216,19 +301,6 @@ The pause is stored and survives a restart, so an upgrade does not lift it by ac
 is on, the server says so in its log at every start, the list of runs reports it
 (`unattendedPause`), and the metric `ihub.run_job.unattended_paused` is 1.
 
-### Upgrading
-
-1. On **Admin → Runs**, set the drain time to one long enough for the runs you see running and
-   choose **Pause unattended runs…** (API: `POST /api/admin/runs/_pause-unattended` with
-   `{ "drainMinutes": 15 }`).
-2. Filter the list by kind **Scheduled task** and state **Running**, and choose **Refresh** until no
-   scheduled run runs, or until the drain time ended. Go through every page (**Next page**) before
-   you conclude that nothing runs: a page looks at no more than 2000 runs, so it can be empty and
-   still have a next one. (API: `GET /api/admin/runs?state=running&kind=scheduled`, following
-   `nextCursor` until it is `null`.)
-3. Upgrade and restart the server. It starts paused, and the card says so.
-4. Choose **Resume unattended runs…** (API: `POST /api/admin/runs/_resume`).
-
 ### API
 
 | Route | What |
@@ -240,18 +312,51 @@ is on, the server says so in its log at every start, the list of runs reports it
 
 All four answer `403` to anyone but an administrator.
 
-The list holds the runs of the run service: scheduled runs, and the answers of stored chats when
-`platform.runs.chatJobs` is on. It does not hold chat answers while `chatJobs` is off (the
-default), legacy workflow and agent executions (they are on the **Workflows → Executions** page,
+The list holds the runs of the run service: scheduled runs, and the answers of stored chats while
+`platform.runs.chatJobs` is on (the default). It does not hold chat answers while `chatJobs` is
+off, legacy workflow and agent executions (they are on the **Workflows → Executions** page,
 `GET /api/admin/workflows/executions`), or runs from before the upgrade that introduced it. The rows
 come in the order of their run ids; a page looks at no more than 2000 runs, so with a filter a
 page can be empty and still have a `nextCursor`: follow it until it is `null`.
+
+## Upgrading
+
+Every breaking change of a release that touches runs links here. The procedure is the same each
+time: pause, drain, upgrade, resume.
+
+1. **Pause.** On **Admin → Runs**, set the drain time to one long enough for the runs you see
+   running and choose **Pause unattended runs…** (API: `POST /api/admin/runs/_pause-unattended`
+   with `{ "drainMinutes": 15 }`). New scheduled runs wait from now on; chat answers are not
+   paused.
+2. **Drain.** Filter the list by kind **Scheduled task** and state **Running**, and choose
+   **Refresh** until no scheduled run runs, or until the drain time ended. Go through every page
+   (**Next page**) before you conclude that nothing runs: a page looks at no more than 2000 runs,
+   so it can be empty and still have a next one. (API:
+   `GET /api/admin/runs?state=running&kind=scheduled`, following `nextCursor` until it is
+   `null`.) Filter by kind **Chat answer** to see the answers that are being written.
+3. **Upgrade.** Stop the server (a normal stop, `SIGTERM`, not `kill -9`), upgrade it, and start
+   it again on the same contents directory within `platform.runs.resumeMaxAgeMinutes` (30
+   minutes). A chat answer that was being written is put back at the stop and continues after the
+   start, with the "Continued at …" line; one the new version cannot read ends and says so. The
+   server starts paused, and the card says so.
+4. **Resume.** Choose **Resume unattended runs…** (API: `POST /api/admin/runs/_resume`). Queued
+   and put-back scheduled runs start.
+
+The first upgrade to this release comes from a version that ran answers in memory: an answer that
+is being written when that version stops ends as interrupted. Upgrade when few people chat, or ask
+them to wait for their answers. To keep answers as they ran before, set `"chatJobs": false` before
+the first start of the new version (see [Switches](#switches-and-supported-combinations)).
 
 ## Troubleshooting
 
 | You see | Why | What to do |
 | ------- | --- | ---------- |
-| An answer ends with "The server stopped while this answer was being written, and it could not be continued." | `platform.runs.chatJobs` is off, the chat is temporary or a guest's, or the run ledger is off | Turn the switch on where answers should continue ([Chat Persistence](chat-persistence.md)) |
+| An answer ends with "The server stopped while this answer was being written, and it could not be continued." | `platform.runs.chatJobs` or `chatOnRunService` is `false`, the chat is temporary or a guest's, the message was one that is not continued ([the table above](#what-continues-after-a-restart)), or the run ledger is off | Remove `"chatJobs": false` and `"chatOnRunService": false` from `platform.runs` where answers should continue, and restart ([Switches](#switches-and-supported-combinations)) |
+| An answer ends with "The server stopped while this answer was being written and was not back in time for the answer to continue." | The server was down longer than `resumeMaxAgeMinutes` | Ask again; raise `resumeMaxAgeMinutes` if outages last longer |
+| An answer ends with "It was recorded by an earlier version that cannot continue it." | It was being written when an older version stopped | Ask again |
+| The server log says at start that chat answers are "not resumable" | `chatJobs` is on and the run ledger does not record (no storage provider) | Check the storage provider ([Storage requirements](#storage-requirements)); until then answers end as interrupted at a restart |
+| The server log says chat turns run "on the v5.7.2 path" | `chatOnRunService` is `false` | Remove it when the reason for the kill switch is gone |
+| Something is wrong with answers since the upgrade and you want the earlier behaviour | | Set `"runs": { "chatJobs": false }` and restart ([Rolling back](#switches-and-supported-combinations)) |
 | A card **Needs attention** after a restart or a crash | An action was running when the server stopped | Check the target system; then **Leave as is** or **Run again…** |
 | "Run again" answers that nothing can be run again | The choice was made already (in another tab), a message was written instead, or a file the answer used was deleted | Reload the chat; ask again in a new message if needed |
 | The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
