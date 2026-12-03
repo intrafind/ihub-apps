@@ -175,3 +175,58 @@ describe('hostForLog', () => {
     expect(hostForLog(undefined)).toBe('invalid');
   });
 });
+
+/**
+ * The whole matrix of CLAUDE.md's SSL whitelist rule against the log change:
+ * a whitelisted and a non-whitelisted host, each through the proxy, past it
+ * (`noProxy`) and direct, each with a search URL and a document URL. The TLS
+ * bypass follows the whitelist alone; no routing logs the path or the query.
+ */
+describe('Given a whitelisted and a non-whitelisted host, each through the proxy, past it and direct, when a search URL and a document URL are fetched, then the bypass follows the whitelist and no log record holds the path or the query', () => {
+  const ROUTINGS = {
+    proxied: () => {},
+    bypassed: () => {
+      state.platform.proxy.noProxy = [WHITELISTED, OTHER];
+    },
+    direct: () => {
+      state.platform.proxy = { enabled: false };
+    }
+  };
+  const CASES = [];
+  for (const host of [WHITELISTED, OTHER]) {
+    for (const routing of Object.keys(ROUTINGS)) {
+      for (const [kind, url] of [
+        ['search', searchUrl(host)],
+        ['document', documentUrl(host)]
+      ]) {
+        CASES.push([host, routing, kind, url]);
+      }
+    }
+  }
+
+  /** Whether an agent skips certificate verification for the destination. */
+  function skipsVerification(agent) {
+    if (!agent) return false;
+    if (agent._destinationTlsOptions)
+      return agent._destinationTlsOptions.rejectUnauthorized === false;
+    return agent.options?.rejectUnauthorized === false;
+  }
+
+  test.each(CASES)('%s, %s, %s URL', async (host, routing, _kind, url) => {
+    ROUTINGS[routing]();
+    await httpFetch(url, { dependency: 'ifinder' });
+    expect(fetched).toHaveLength(1);
+    expect(skipsVerification(fetched[0].agent)).toBe(host === WHITELISTED);
+    expect(leaks(SEARCH_SENTINEL)).toEqual([]);
+    expect(leaks(DOCUMENT_SENTINEL)).toEqual([]);
+    expect(leaks('/internal-api/')).toEqual([]);
+    expect(leaks('/public-api/')).toEqual([]);
+  });
+
+  test('a proxy URL with credentials is logged without them', async () => {
+    state.platform.proxy.https = 'http://zquser:zq-proxy-secret-91@proxy.local:3128';
+    await httpFetch(searchUrl(WHITELISTED));
+    expect(leaks('zq-proxy-secret-91')).toEqual([]);
+    expect(leaks(SEARCH_SENTINEL)).toEqual([]);
+  });
+});
