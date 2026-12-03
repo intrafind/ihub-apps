@@ -1,0 +1,368 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { searchIFinderDocuments } from '../../../api/endpoints/ifinderBrowser';
+import { browserErrorOf, MAX_RESTORE_DOCUMENT_IDS } from '../contract';
+import { SELECTION_CAP, SELECTION_WRITE_THROTTLE_MS } from '../config';
+import { shortPathOf } from '../format';
+import {
+  getSelectionStorage,
+  readSelection,
+  removeOtherUsersSelections,
+  removeSelection,
+  writeSelection
+} from '../selectionStorage';
+
+/**
+ * @typedef {Object} SelectionEntry
+ * @property {string} documentId
+ * @property {string|null} profile - The profile the document was found in.
+ * @property {string} title - In memory only; never stored.
+ * @property {string|null} fileName
+ * @property {string} fileType
+ * @property {number|null} sizeBytes
+ * @property {string[]} path - At most three levels.
+ */
+
+/**
+ * @typedef {Object} RestoreOutcome
+ * @property {number} restored - Entries selected again.
+ * @property {number} unavailable - Stored ids iFinder did not return to the current user
+ *   (deleted, or no longer readable); never named.
+ * @property {number} droppedProfiles - Entries of a profile the user can no longer search in.
+ * @property {import('../contract').IFinderBrowserError|null} error - The restore failed; the
+ *   offer stays.
+ */
+
+/** A hit as a selection entry: only what the selection bar, popover and review show. */
+export function entryOf(hit, profile) {
+  return {
+    documentId: hit.documentId,
+    profile: profile ?? null,
+    title: typeof hit.title === 'string' ? hit.title : '',
+    fileName: hit.fileName ?? null,
+    fileType: hit.fileType ?? 'other',
+    sizeBytes: hit.sizeBytes ?? null,
+    path: shortPathOf(hit.path)
+  };
+}
+
+/** Split a list into chunks of `size`. */
+function chunksOf(list, size) {
+  const chunks = [];
+  for (let index = 0; index < list.length; index += size)
+    chunks.push(list.slice(index, index + size));
+  return chunks;
+}
+
+/**
+ * The documents the user has ticked, across pages and profiles (frontend.md
+ * 1.5, plan decision 10, controls C35/C36).
+ *
+ * In memory, an entry holds what the screen shows (title, file type, size,
+ * folder). In `sessionStorage` (`selectionStorage.js`) only document ids and
+ * profile ids are written, throttled to one write per 500 ms, and only while
+ * no restore offer is pending (the offer must not be overwritten before the
+ * user answers it).
+ *
+ * - Keyed by `documentId`: the first profile wins.
+ * - `room`: the destination's free places. A tick beyond them is refused
+ *   (`toggle` returns `'refused'`); so is one beyond {@link SELECTION_CAP}.
+ * - `clear()` returns a token for `undoClear(token)`.
+ * - **Restore.** When the browser opens and a stored selection of the same user
+ *   younger than 8 hours exists, `restoreOffer` is `{ count }`: a number, no
+ *   titles. Nothing is selected until `acceptRestore()`, which asks iFinder
+ *   again with E3 `documentIds` as the current user. Ids that do not come back
+ *   are counted as unavailable and never shown.
+ * - **User change.** Keys of every other user are removed when the hook mounts
+ *   and when `userId` changes; the in-memory selection of the previous user is
+ *   dropped too.
+ * - Blocked or full storage: the selection lives in memory, without an error.
+ *
+ * @param {Object} options
+ * @param {string} options.userId - The signed-in user's id.
+ * @param {string} options.destinationKey - `project:<id>`, `adminProject:<id>`.
+ * @param {{remaining: number}|null} [options.room] - Free places of the destination.
+ * @param {Storage|null} [options.storage] - Defaults to the tab's `sessionStorage`.
+ * @returns {Object} The selection; see the members below.
+ */
+export function useSelection({ userId, destinationKey, room = null, storage: given }) {
+  const storage = useMemo(() => (given === undefined ? getSelectionStorage() : given), [given]);
+  const [entries, setEntries] = useState(() => new Map());
+  const [restoreOffer, setRestoreOffer] = useState(null);
+  const [owner, setOwner] = useState(null);
+  const clearedRef = useRef(new Map());
+  const writeTimerRef = useRef(null);
+  const lastWriteRef = useRef(0);
+  const pendingWriteRef = useRef(null);
+  const offerRef = useRef(null);
+
+  const ownerKey = `${userId}\u0000${destinationKey}`;
+
+  const flush = useCallback(() => {
+    clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = null;
+    const pending = pendingWriteRef.current;
+    if (!pending) return;
+    pendingWriteRef.current = null;
+    // Removing an empty selection is not a write the throttle counts: the
+    // first tick after it is stored at once.
+    if (pending.entries.length > 0) lastWriteRef.current = Date.now();
+    writeSelection(storage, pending.userId, pending.destinationKey, pending.entries);
+  }, [storage]);
+
+  /** Write the pending selection after `wait` ms, unless a write is already scheduled. */
+  const scheduleFlush = useCallback(
+    wait => {
+      if (!writeTimerRef.current) writeTimerRef.current = setTimeout(flush, wait);
+    },
+    [flush]
+  );
+
+  // Persist ids and profiles, throttled; an empty selection is removed at once.
+  useEffect(() => {
+    if (owner !== ownerKey || offerRef.current) return;
+    const list = [...entries.values()];
+    pendingWriteRef.current = { userId, destinationKey, entries: list };
+    if (list.length === 0) {
+      flush();
+      return;
+    }
+    const wait = SELECTION_WRITE_THROTTLE_MS - (Date.now() - lastWriteRef.current);
+    if (wait <= 0) flush();
+    else scheduleFlush(wait);
+  }, [entries, owner, ownerKey, userId, destinationKey, flush, scheduleFlush]);
+
+  // Unmount or a new storage: write what is pending (this also clears the timer).
+
+  useEffect(() => flush, [flush]);
+
+  const count = entries.size;
+  const roomLeft = room && Number.isFinite(room.remaining) ? Math.max(0, room.remaining) : Infinity;
+  const remaining = Math.max(0, Math.min(roomLeft, SELECTION_CAP) - count);
+
+  // The latest selection and room, so the actions below stay stable across
+  // renders (rows are memoised) and two actions in one event see each other.
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const capRef = useRef(0);
+  capRef.current = Math.min(roomLeft, SELECTION_CAP);
+
+  const commit = useCallback(next => {
+    entriesRef.current = next;
+    setEntries(next);
+  }, []);
+
+  // A new user or destination: forget the old selection, remove other users'
+  // keys, and offer what this user stored for this destination. An effect, not
+  // state derived during render: it reads and cleans up sessionStorage.
+  /* eslint-disable @eslint-react/set-state-in-effect */
+  useEffect(() => {
+    removeOtherUsersSelections(storage, userId);
+    const stored = readSelection(storage, userId, destinationKey);
+    offerRef.current = stored;
+    setRestoreOffer(stored ? { count: stored.entries.length } : null);
+    commit(new Map());
+    clearedRef.current = new Map();
+    setOwner(ownerKey);
+  }, [commit, storage, userId, destinationKey, ownerKey]);
+  /* eslint-enable @eslint-react/set-state-in-effect */
+
+  const has = useCallback(documentId => entries.has(documentId), [entries]);
+
+  /**
+   * Tick or untick a hit.
+   *
+   * @param {import('../contract').IFinderHit} hit
+   * @param {string|null} profile
+   * @returns {'added'|'removed'|'refused'}
+   */
+  const toggle = useCallback(
+    (hit, profile) => {
+      const current = entriesRef.current;
+      const next = new Map(current);
+      if (current.has(hit.documentId)) {
+        next.delete(hit.documentId);
+        commit(next);
+        return 'removed';
+      }
+      if (current.size >= capRef.current) return 'refused';
+      next.set(hit.documentId, entryOf(hit, profile));
+      commit(next);
+      return 'added';
+    },
+    [commit]
+  );
+
+  /**
+   * Select several hits (a page, a range), as many as there is room for, in order.
+   *
+   * @param {import('../contract').IFinderHit[]} hits
+   * @param {string|null} profile
+   * @returns {{added: number, refusedForRoom: number}}
+   */
+  const addMany = useCallback(
+    (hits, profile) => {
+      const next = new Map(entriesRef.current);
+      let added = 0;
+      let refusedForRoom = 0;
+      for (const hit of hits) {
+        if (next.has(hit.documentId)) continue;
+        if (next.size >= capRef.current) {
+          refusedForRoom += 1;
+          continue;
+        }
+        next.set(hit.documentId, entryOf(hit, profile));
+        added += 1;
+      }
+      if (added > 0) commit(next);
+      return { added, refusedForRoom };
+    },
+    [commit]
+  );
+
+  const remove = useCallback(
+    documentId => {
+      if (!entriesRef.current.has(documentId)) return;
+      const next = new Map(entriesRef.current);
+      next.delete(documentId);
+      commit(next);
+    },
+    [commit]
+  );
+
+  /** Empty the selection; the returned token undoes it. */
+  const clear = useCallback(() => {
+    const token = Symbol('cleared');
+    clearedRef.current.set(token, entriesRef.current);
+    commit(new Map());
+    return token;
+  }, [commit]);
+
+  const undoClear = useCallback(
+    token => {
+      const previous = clearedRef.current.get(token);
+      if (!previous) return false;
+      clearedRef.current.delete(token);
+      commit(new Map(previous));
+      return true;
+    },
+    [commit]
+  );
+
+  /** Empty the selection and its stored copy for good (after an add, on "Discard"). */
+  const reset = useCallback(() => {
+    clearedRef.current = new Map();
+    offerRef.current = null;
+    setRestoreOffer(null);
+    commit(new Map());
+    removeSelection(storage, userId, destinationKey);
+  }, [commit, storage, userId, destinationKey]);
+
+  /** Decline the restore offer: the stored copy goes; what is selected now is stored instead. */
+  const dismissRestore = useCallback(() => {
+    offerRef.current = null;
+    setRestoreOffer(null);
+    removeSelection(storage, userId, destinationKey);
+    commit(new Map(entriesRef.current));
+  }, [commit, storage, userId, destinationKey]);
+
+  /**
+   * Select the stored documents again, as the current user: E3 with
+   * `documentIds`, one call per profile (and per 200 ids). Only what iFinder
+   * returns is selected, with the title it returns now; a document already in
+   * the project is left out without counting as unavailable.
+   *
+   * @param {Object} options
+   * @param {import('../contract').IFinderProfileListing|null} options.listing - Entries of a
+   *   profile not listed here are dropped and counted.
+   * @param {string|null} [options.projectId]
+   * @param {string} [options.lang]
+   * @param {AbortSignal} [options.signal]
+   * @returns {Promise<RestoreOutcome>}
+   */
+  const acceptRestore = useCallback(
+    async ({ listing, projectId = null, lang, signal } = {}) => {
+      const stored = offerRef.current;
+      if (!stored) return { restored: 0, unavailable: 0, droppedProfiles: 0, error: null };
+      const usable = new Set((listing?.items ?? []).map(item => item.id));
+      const byProfile = new Map();
+      let droppedProfiles = 0;
+      for (const entry of stored.entries) {
+        const profile = entry.profile ?? listing?.defaultProfile ?? null;
+        if (!profile || !usable.has(profile)) {
+          droppedProfiles += 1;
+          continue;
+        }
+        if (!byProfile.has(profile)) byProfile.set(profile, []);
+        byProfile.get(profile).push(entry.documentId);
+      }
+
+      const found = [];
+      let inProject = 0;
+      try {
+        for (const [profile, ids] of byProfile) {
+          for (const documentIds of chunksOf(ids, MAX_RESTORE_DOCUMENT_IDS)) {
+            const page = await searchIFinderDocuments({
+              profileId: profile,
+              q: '',
+              documentIds,
+              projectId: projectId || undefined,
+              lang,
+              signal
+            });
+            const asked = new Set(documentIds);
+            for (const hit of page.items) {
+              if (!asked.has(hit.documentId)) continue;
+              if (hit.inProject) inProject += 1;
+              else found.push(entryOf(hit, profile));
+            }
+          }
+        }
+      } catch (caught) {
+        return { restored: 0, unavailable: 0, droppedProfiles: 0, error: browserErrorOf(caught) };
+      }
+
+      const asked = stored.entries.length - droppedProfiles;
+      const unavailable = Math.max(0, asked - found.length - inProject);
+      offerRef.current = null;
+      setRestoreOffer(null);
+      const next = new Map(entriesRef.current);
+      let restored = 0;
+      for (const entry of found) {
+        if (next.size >= capRef.current) break;
+        if (!next.has(entry.documentId)) {
+          next.set(entry.documentId, entry);
+          restored += 1;
+        }
+      }
+      commit(next);
+      return { restored, unavailable, droppedProfiles, error: null };
+    },
+    [commit]
+  );
+
+  const list = useMemo(() => [...entries.values()], [entries]);
+  const profiles = useMemo(
+    () => [...new Set(list.map(entry => entry.profile).filter(Boolean))],
+    [list]
+  );
+
+  return {
+    entries: list,
+    count,
+    profiles,
+    remaining,
+    has,
+    toggle,
+    addMany,
+    remove,
+    clear,
+    undoClear,
+    reset,
+    restoreOffer,
+    acceptRestore,
+    dismissRestore
+  };
+}
