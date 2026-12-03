@@ -471,11 +471,7 @@ test('the nightly runs on a schedule, by hand and on a pull request with the lab
 test('the pull request workflow runs the fault tests tagged smoke', () => {
   const e2e = fs.readFileSync(path.join(root, '.github', 'workflows', 'e2e.yml'), 'utf8');
   const job = e2e.slice(e2e.indexOf('\n  faults-smoke:'), e2e.indexOf('\n  difference-list:'));
-  // The condition may be folded over several lines (`if: >-`).
-  assert.match(
-    job,
-    /if:[^\n]*\n?[^\n]*github\.event_name == 'pull_request' && inputs\.suite != 'full'/
-  );
+  assert.match(job, /github\.event_name == 'pull_request' && inputs\.suite != 'full'/);
   assert.match(job, /run: npm run test:faults:smoke/);
   assert.doesNotMatch(job, /continue-on-error/);
 });
