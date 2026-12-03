@@ -155,10 +155,11 @@ function parseMimeParameters(text) {
   while (position < text.length) {
     position += 1; // the `;`
     while (position < text.length && HTTP_WHITESPACE.has(text[position])) position += 1;
-    let nameEnd = position;
-    while (nameEnd < text.length && text[nameEnd] !== ';' && text[nameEnd] !== '=') nameEnd += 1;
-    const name = text.slice(position, nameEnd).toLowerCase();
-    position = nameEnd;
+    const nameStart = position;
+    while (position < text.length && text[position] !== ';' && text[position] !== '=') {
+      position += 1;
+    }
+    const name = text.slice(nameStart, position).toLowerCase();
     if (position >= text.length - 1) break; // no `=`, or nothing after it
     if (text[position] === ';') continue;
     const quoted = text[position + 1] === '"';
@@ -266,7 +267,7 @@ export function extractMimeEssence(contentType) {
  */
 function serializeParameterValue(value) {
   if (value && HTTP_TOKEN.test(value)) return value;
-  return `"${value.replace(/["\\]/g, '\\$&')}"`;
+  return `"${value.replace(/["\\]/g, String.raw`\$&`)}"`;
 }
 
 /**
