@@ -561,6 +561,10 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
    - Redact sensitive user information
    - Use sanitization for PII
    - Use user IDs or usernames instead of email addresses when possible
+   - Never log search terms, the body of an upstream error answer, or a full URL: a URL's query
+     string can carry search terms and its path a document id. Log a length, a status and a host
+     instead (see [What the Server Logs About Outgoing Requests and
+     iFinder](#what-the-server-logs-about-outgoing-requests-and-ifinder))
 
 6. **Production settings**:
    - Use `info` or `warn` level
@@ -574,6 +578,43 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
    - Console logging only (no file)
    - Review logs regularly
    - Use text format for readability
+
+## What the Server Logs About Outgoing Requests and iFinder
+
+Outgoing HTTP requests (`httpFetch` / `createAgent`, component `HttpConfig`) are logged with the
+host and the fixed operation label `outbound-agent` only, at every level: never the path, the query
+string or credentials in the URL. Whether a request went through the proxy, bypassed it, or skipped
+certificate verification for a whitelisted host is still logged, by host. A request that fails
+before an answer (connection refused, DNS, certificate) is reported as
+`request to <host> failed, reason: <code>`, without the URL, wherever its error is logged.
+
+The iFinder integration logs no search terms, no body of an iFinder error answer, no JWT subject
+(the user's e-mail or login name) and no document id, at any level, and its progress events and
+error messages carry no search terms or e-mail either:
+
+| Component | Entry | Fields |
+| --- | --- | --- |
+| `IFinderService` | `Searching in profile` (debug) | `userId`, `profileId`, `queryLength` |
+| `IFinderService` | `Error fetching search results` (error) | `profileId`, `status` |
+| `IFinderService` | `Fetching content for document`, `Successfully fetched document content` (info) | `operation: content`, `profileId`, `contentLength` |
+| `IFinderService` | `Content fetch error` (error) | `operation: content`, `status`, `code`, `errorType` |
+| `IFinderService` | `Metadata fields status`, `Successfully fetched document metadata` (info) | `operation: metadata`, field names, `took`, `score` |
+| `IFinderService` | `Searching for document link`, `Resolved download link for document` (info) | `operation: document_link` |
+| `iFinder` | `iFinder document proxy …` (debug, warn) | `operation: download`, `status` |
+| `iFinderJwt` | `Generating iFinder JWT` (debug) | `userId`, `scope`, `issuer`, `expiresIn` |
+| `ItemTextService` | `Could not fetch a link item` (warn) | `projectId`, `itemId`, `kind`, `code` |
+
+Two general rules keep ids out of the log as well:
+
+- The error middleware names a failed request by its route pattern
+  (`/api/integrations/:integration/files/:id/content`), not by its path, so a document id or a
+  project id in the path is not logged. A request that matched no route is named by its path.
+- With authentication debugging on (`auth.debug`), names, user names and e-mail addresses are
+  written as `[REDACTED]` and the query string of a logged URL is left out. Only
+  `auth.debug.includeRawData`, meant for a short troubleshooting session, writes them as they are.
+
+To find what a user searched for, ask them or reproduce the search in iFinder; the iHub log cannot
+tell. The chat message itself is still logged as `query` (above) where request logging is on.
 
 ## Migration Notes
 

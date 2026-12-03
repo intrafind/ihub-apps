@@ -148,6 +148,16 @@ document. Uploading files into a smart collection is not available.
   [Knowledge modes](projects.md#knowledge-modes).
 - Linked documents are checked against the reading user's own rights each time. An iFinder document
   the user may not open is left out of that user's answer.
+- iFinder documents and searches need the iFinder grant: the reading user's groups must allow the
+  iFinder integration (`permissions.integrations` holds `*`, `ifinder` or `com.intrafind/ifinder`)
+  to add one, to use the iFinder pickers of a project, to open a smart collection, and to read one.
+  For a member without the grant, iHub makes no iFinder request, and a citation's preview,
+  download or details of such an item answer 403 `INTEGRATION_NOT_GRANTED`. In a chat the item is
+  unavailable and unnamed: the model's list of the project's documents (`knowledge_list` and the
+  document list of the system prompt) shows it without its name, title or link, because a saved
+  search is named after its search terms by default and a document after its title. The project's
+  item list on the project page still shows the names until a later release (S9) hides them there
+  too.
 
 ## Where project text goes
 
@@ -256,7 +266,22 @@ address (subject to `audit.anonymizeIp`). The `resourceId` is the project id.
 | `execute` | `textRecognition` | Text recognition read the pages of a document |
 
 The summary of an entry names the project and the document (for example `Uploaded "contract.pdf"
-(52311 bytes) to project "Tender 2027"`). It never contains document text.
+(52311 bytes) to project "Tender 2027"`). It never contains document text. iFinder items are named
+by their kind, never by their name: a saved iFinder search (`ifinder-query`) as `iFinder search`,
+because its name is its search terms by default, and an iFinder document (`ifinder-document`) as
+`iFinder document`, because its name is its title or, when the adder gave none, its document id. Any
+other item whose name is its document id is named by its kind too.
+
+With `audit.verbosity` set to `request` or `full`, the summary of every other request also holds its
+request body (redacted for secrets, at most 500 characters), so it can hold the search terms of an
+iFinder picker request or a document id; keep the default `metadata` where that matters. A later
+release (S5) leaves those fields out of the body too.
+
+A user whose groups do not grant iFinder and who calls an iFinder picker of a project is refused and
+audited (`read` of resource `integration`, result `failure`); the refusal is also counted as the
+security event `integration_not_granted` (`ihub.security.events`, see [Telemetry](telemetry.md)), as
+is a refused add, change or smart-collection write. Reading a project with iFinder items without the
+grant is not counted: such a member sees the items as unavailable on every turn.
 
 `platform.audit.logReads` is `false` by default, because every citation preview would be an event.
 
