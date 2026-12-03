@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useId, useImperativeHandle, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import IFinderResultRow from './IFinderResultRow';
+import { BUSY_TEXT_AFTER_MS, MAX_RESULTS, PAGE_SIZE } from '../config';
+import { useRovingListbox } from '../hooks/useRovingListbox';
+
+/** Placeholder rows while the first page loads; hidden from screen readers. */
+const SKELETON_ROWS = 5;
+
+/**
+ * The result list: a multi-select `listbox` with roving focus (frontend.md
+ * 1.2, 1.8, 1.9), "Load more", the position line and the truncation note.
+ *
+ * While a search runs the previous hits stay, the list is `aria-busy` and
+ * dimmed, and after {@link BUSY_TEXT_AFTER_MS} "Searching…" shows. Skeleton
+ * rows (hidden from screen readers) appear only when there is nothing to keep.
+ *
+ * Focus: PageDown on the last row and the "Load more" button both put focus on
+ * the first new row once it arrives.
+ *
+ * @param {Object} props
+ * @param {import('../contract').IFinderHit[]} props.hits
+ * @param {number} props.total
+ * @param {boolean} props.hasMore
+ * @param {boolean} props.truncated
+ * @param {'idle'|'loading'|'loadingMore'|'ready'|'error'} props.status
+ * @param {number} props.generation - Changes with every new first page.
+ * @param {string} props.labelledBy - Id of the results heading (the list's name).
+ * @param {(hit: import('../contract').IFinderHit) => boolean} props.isSelected
+ * @param {(hit: import('../contract').IFinderHit) => 'inProject'|'noRoom'|null} props.disabledReasonOf
+ * @param {(index: number, modifiers: {shift: boolean}) => void} props.onToggle
+ * @param {(index: number) => void} props.onExtend
+ * @param {() => void} props.onSelectPage
+ * @param {(index: number) => void} props.onPreview
+ * @param {() => boolean} props.onLoadMore
+ * @param {(index: number) => void} [props.onActiveChange]
+ * @param {number|null} props.previewedIndex
+ * @param {import('react').Ref<{focusIndex: (index: number) => void}>} [props.apiRef]
+ * @returns {JSX.Element}
+ */
+export default function IFinderResultList({
+  hits,
+  total,
+  hasMore,
+  truncated,
+  status,
+  generation,
+  labelledBy,
+  isSelected,
+  disabledReasonOf,
+  onToggle,
+  onExtend,
+  onSelectPage,
+  onPreview,
+  onLoadMore,
+  onActiveChange,
+  previewedIndex,
+  apiRef
+}) {
+  const { t } = useTranslation();
+  const listId = useId();
+  const busy = status === 'loading' || status === 'loadingMore';
+  const [showBusyText, setShowBusyText] = useState(false);
+
+  const roving = useRovingListbox({
+    count: hits.length,
+    generation,
+    onToggle,
+    onExtend,
+    onSelectAll: onSelectPage,
+    onActivate: onPreview,
+    onLoadMore
+  });
+
+  useImperativeHandle(apiRef, () => ({ focusIndex: roving.focusIndex }), [roving.focusIndex]);
+
+  // The busy text goes as soon as the search settles (derived during render).
+  if (!busy && showBusyText) setShowBusyText(false);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const timer = setTimeout(() => setShowBusyText(true), BUSY_TEXT_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [busy]);
+
+  useEffect(() => {
+    onActiveChange?.(roving.activeIndex);
+  }, [roving.activeIndex, onActiveChange]);
+
+  const { focusIndex } = roving;
+  const handleClick = useCallback(
+    (index, event) => {
+      focusIndex(index);
+      onToggle(index, { shift: event.shiftKey });
+    },
+    [focusIndex, onToggle]
+  );
+
+  const handleLoadMore = () => {
+    if (onLoadMore()) roving.focusAfterLoad(hits.length);
+  };
+
+  const remaining = Math.max(0, Math.min(total, MAX_RESULTS) - hits.length);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={roving.listRef}
+        role="listbox"
+        aria-multiselectable="true"
+        tabIndex={-1}
+        aria-labelledby={labelledBy}
+        aria-busy={busy}
+        onKeyDown={roving.onKeyDown}
+        className={`min-h-0 flex-1 overflow-y-auto scroll-pb-24 ${busy && hits.length > 0 ? 'opacity-60' : ''}`}
+      >
+        {hits.map((hit, index) => (
+          <IFinderResultRow
+            key={hit.documentId}
+            hit={hit}
+            index={index}
+            setSize={total}
+            selected={isSelected(hit)}
+            disabledReason={disabledReasonOf(hit)}
+            previewed={previewedIndex === index}
+            idBase={listId}
+            tabbable={index === roving.activeIndex}
+            registerOption={roving.registerOption}
+            onOptionFocus={roving.onOptionFocus}
+            onClick={handleClick}
+            onPreview={onPreview}
+          />
+        ))}
+      </div>
+      {busy && hits.length === 0 && (
+        <div aria-hidden="true" className="space-y-px">
+          {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+            <div
+              key={index}
+              className="h-16 animate-pulse bg-gray-100 motion-reduce:animate-none dark:bg-gray-700/50"
+            />
+          ))}
+        </div>
+      )}
+      {showBusyText && (
+        <p className="px-3 py-1 text-sm text-gray-700 dark:text-gray-300">
+          {t('ifinderBrowser.states.searching')}
+        </p>
+      )}
+      {hits.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-3 py-2 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">
+          <span className="tabular-nums">
+            {t('ifinderBrowser.results.showing', { from: 1, to: hits.length, total })}
+          </span>
+          {hasMore && (
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              disabled={status === 'loadingMore'}
+              className="rounded-md border border-gray-500 px-3 py-1.5 font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-60 pointer-coarse:min-h-11 dark:border-gray-400 dark:text-gray-100 dark:hover:bg-gray-700"
+            >
+              {t('ifinderBrowser.results.loadMore', { count: Math.min(PAGE_SIZE, remaining) })}
+            </button>
+          )}
+          <span className="text-xs text-gray-600 dark:text-gray-400">
+            {t('ifinderBrowser.results.selectionKept')}
+          </span>
+        </div>
+      )}
+      {truncated && !hasMore && hits.length > 0 && (
+        <p className="px-3 pb-2 text-sm text-gray-700 dark:text-gray-300">
+          {t('ifinderBrowser.results.truncated', { max: MAX_RESULTS })}
+        </p>
+      )}
+    </div>
+  );
+}
