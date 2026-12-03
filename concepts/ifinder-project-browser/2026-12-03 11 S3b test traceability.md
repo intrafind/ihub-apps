@@ -6,6 +6,9 @@
 6.5 security) and [implementation/backend.md](implementation/backend.md) E3 and "Slice 3b".
 **Branch:** `feat/ifinder-browser-s3b` (based on `feat/ifinder-browser-s2`, with
 `feat/ifinder-browser-s3a` merged in).
+**Follow-up round (same day):** the restore of a stored selection (`documentIds`), the S2 update
+merged in again, the `INVALID_SORT` wording and the `has_more` note. See "Restore of a stored
+selection" below.
 
 This page says which test proves which acceptance line, which decisions the slice took and why,
 what the iFinder source says, and how to continue. Read it before you change a file listed here.
@@ -29,12 +32,15 @@ npm run test:server -- ifinder          # every iFinder file, the earlier slices
 | --- | --- |
 | E3 route, its swagger block, `queryPointerOf` | `server/routes/integrations/ifinderBrowser.js` |
 | The search: body check, profile, cursor, project marks, the iFinder call, facets | `server/services/integrations/ifinder/browserSearch.js` `searchDocuments` |
+| The restore: `_id:(…)` lookups of at most 50 ids, hits in the order sent | `server/services/integrations/ifinder/browserSearch.js` `restoreDocuments`, `restoreQuery` |
+| The restore rules: the id list, which members a restore does not take | `server/validators/ifinderBrowserSchema.js` `ifinderRestoreIdsSchema`, `restoreConflicts`, `isRestoreBody` |
+| `ihub.ifinder.search_kind` (`search`, `restore`) | `server/telemetry/metrics.js` `recordIFinderBrowserRequest`; passed by `runIFinderRequest` (`server/routes/integrations/ifinderRequest.js`) |
 | The page cursor (`base64url({ v: 1, o, h })`, 32 hex digits of SHA-256) | `server/services/integrations/ifinder/searchCursor.js` |
 | The hit view (`toHitView`, `fileTypeOf`) next to S3a's snippet segments | `server/services/integrations/ifinder/hitView.js` |
 | The E3 body schema, page size limits, the `profileId` rule (S2's file folded in) | `server/validators/ifinderBrowserSchema.js` `ifinderSearchBodySchema` |
 | "May this user use this project?" without an express request | `server/services/projects/projectAccess.js` `mayUseProject` |
 | `INVALID_CURSOR` → outcome `invalid_request` | `server/services/integrations/ifinder/IFinderError.js` `outcomeOf` |
-| Golden iFinder stand-in, now evaluating searches, with faults and https | `server/tests/golden/surfaces/ifinderStandIn.js` |
+| Golden iFinder stand-in, now evaluating searches and `_id:(…)` lookups, with faults and https | `server/tests/golden/surfaces/ifinderStandIn.js` (`idsOfLookup`) |
 | The index behind the contract fixtures | `server/tests/helpers/ifinderSearchCorpus.js` `contractCorpus`, `deepCorpus` |
 | Contract fixtures (copied byte for byte from the S6a branch) | `tests/fixtures/ifinder-browser/search-page1.json`, `search-page2.json`, `search-empty.json` |
 
@@ -59,6 +65,7 @@ npm run test:server -- ifinder          # every iFinder file, the earlier slices
 | Metric labels, operation `search`, retrieval span | `ifinderBrowser.search.metrics` → "label sets", "retrieval spans" |
 | Browse: empty `q` → `*`, newest first | `ifinderBrowserRoutes.search` → "Given an empty q" |
 | Per-user ACL (iFinder searches as the caller) | `ifinderBrowserRoutes.search` → "a document only Ada may read" |
+| `INVALID_SORT` as the fixture words it | `ifinderBrowserRoutes.search` → "a sort order the browser does not offer" (equals `errors/validation-invalid-sort.json`); `ifinderFilterCompiler` → "is refused with INVALID_SORT at /sort" |
 | Response shape contract | Not possible: `scripts/check-response-shapes.js` crawls `GET` routes only (its header, lines 11 and 24) |
 
 ## What the iFinder source says (read-only checkout under `/workspace/ifinder`)
@@ -92,12 +99,52 @@ npm run test:server -- ifinder          # every iFinder file, the earlier slices
   the public API.
 - The search asks iFinder only for the fields the hit view reads (`BROWSER_RETURN_FIELDS`), not the
   service's default list of 30.
-- `documentIds` (restore, S6a contract) is not implemented: S3a's schema has no E3 body; the strict body
-  refuses it as an unknown member. It needs a plan decision first.
-- Problem texts of `UNKNOWN_FACET`, `FACET_KIND_MISMATCH`, `QUERY_SYNTAX` and `INVALID_CURSOR` now match
-  the S6a fixtures. `INVALID_SORT` keeps S3a's text without the final period, because
-  `ifinderFilterCompiler.test.js:699` asserts it; the fixture `validation-invalid-sort.json` has the period.
+- `documentIds` is implemented in the follow-up round; see "Restore of a stored selection".
+- Problem texts of `UNKNOWN_FACET`, `FACET_KIND_MISMATCH`, `QUERY_SYNTAX`, `INVALID_CURSOR` and, since
+  the follow-up round, `INVALID_SORT` ("Not a sort order of the browser.") match the S6a fixtures.
+  The coordinator authorised changing the expected text in S3a's `ifinderFilterCompiler.test.js:699`.
 - No `Cache-Control` on E3: the plan sets none, and a POST answer is not cached without one.
+
+## Restore of a stored selection (`documentIds`)
+
+Plan 4.2 (`2026-12-02 07 Implementation plan.md:166`), frontend.md "Restore" (lines 196-204) and
+security C35 (`security.md:200`): the browser keeps a selection as ids and profiles only, and titles
+come back only through E3 as the current user. The rules below are the coordinator's decisions of
+the follow-up round.
+
+| Rule | As built | Proving test |
+| --- | --- | --- |
+| 1–200 unique ids, each by the one document id rule; a bad or repeated id → 400 at `/documentIds/<i>`, every issue at once | `ifinderRestoreIdsSchema` (the rule of `utils/ifinderDocumentId.js`, as refs and E5 use it); none or more than 200 at `/documentIds` | `ifinderBrowserRoutes.search` → "Given 201 ids / no id / a quote, \"\|\|\", a control character and a repeated id"; `ifinderBrowserSearch.unit` → describe "the restore rules of E3" |
+| With `documentIds`, a `q` with text, `filters`, `sort` or a `cursor` → 400, pointer at that member | `restoreConflicts`, item code `NOT_WITH_DOCUMENT_IDS` (new, next to S3a's filter codes; the S6a contract's `VALIDATION_ITEM_CODES` does not list it yet) | "documentIds with a q, filters, a sort and a cursor … all at once"; "documentIds with q / filters / cursor alone" |
+| Harmless forms pass: `q` empty or blank, `filters: []` or `null`, `cursor: null`; `limit` and `facets` pass and are ignored | `restoreConflicts` | "the body S6a's client sends for a restore … each is accepted"; "120 ids … limit and facets are ignored" |
+| iFinder is asked as the caller with `_id:("a" OR "b" …)`, at most 50 ids a call, one call after another, all under the request's signal | `restoreDocuments`, `restoreQuery` (`quotePhrase` of the filter compiler) | "3 stored ids … Ada can open 2" (the exact query); "120 ids … 3 lookups of at most 50 ids"; "holds the second lookup … 504 and the third lookup is never sent" |
+| Answer `{ items, nextCursor: null, total, truncated: false, facets: null, profileId }`, items in the order sent, missing ids absent and never named | `restoreDocuments` | "3 stored ids … Ada can open 2"; "Rita restores them" (ACL) |
+| `projectId` and `lang` apply: `inProject` as for a search, an unusable project 404 | `searchDocuments` → `projectDocuments` | "a usable projectId … inProject.itemId"; "a project the caller may not use, when Rita restores" |
+| Telemetry: operation `search`, `ihub.ifinder.search_kind` `restore`; no id and no id count on any label or span | `recordIFinderBrowserRequest({ searchKind })`, new closed set `IFINDER_SEARCH_KINDS` | `ifinderBrowser.search.metrics` → describe "restore of a stored selection" (labels, three retrieval spans for 120 ids, sentinel document ids) |
+| Stand-in answers `_id:(…)` under its per-user ACL | `idsOfLookup` in `ifinderStandIn.js` | `golden/surfaces/ifinderStandIn.test.js` → the two `_id:(…)` tests |
+
+Notes for the next person:
+
+- The S6a client (`client/src/api/endpoints/ifinderBrowser.js` `searchIFinderDocuments`) sends a
+  restore as `{ q: '', documentIds, facets: false }`, plus `profileId`, `projectId` and `lang` when
+  set. All of that is accepted. S6a's own notes (backend.md E3 "Decided in S6a", the fixture README
+  item 9, `ifinder-browser-api-edges.test.jsx` "sends them as given (the server ignores them)") say
+  the server *ignores* `q`, `filters` and `sort` on a restore; the server now refuses them instead.
+  The client test only checks what the client sends, so it still passes; S6a's wording should follow.
+- S6a's backend.md puts the pointer of `documentIds` + `cursor` at `/documentIds`; the server points
+  at `/cursor`, the offending member, as for `q`, `filters` and `sort`.
+- The lookups ask for no query logging (`queryLogging: false`), but `iFinderService.search` only
+  leaves `query_logging` out for `false`, and iFinder logs by default when it is absent (iFinder
+  `publicapi/SearchController.java:188`, `openapi.yaml:1676`). The title and existence checks of
+  project items (`IFinderTier.js:587`, `IFinderCollectionWriter.js:352`) have the same gap, and
+  `projects-ifinder-tier.test.js:569` pins the absent parameter. Fixing it means sending
+  `query_logging=disable` in `iFinderService.search` and changing that test; not done here.
+
+## Known limitations
+
+- `hasMore` of a facet block is iFinder's `has_more`, which iFinder computes against the hit page
+  size, not the facet size (iFinder `ifinder/webapp/app/src/main/java/com/intrafind/ifinder/publicapi/SearchController.java:42-65`),
+  so S6c must not trust `hasMore` to decide whether to offer "show more"; E4 lists all values.
 
 ## Open points for the next slice
 
