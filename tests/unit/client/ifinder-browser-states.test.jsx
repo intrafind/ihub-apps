@@ -113,6 +113,14 @@ const CASES = [
     'invalidRequest',
     enT('ifinderBrowser.states.invalidRequest')
   ],
+  // A restore with a q, filters, a sort or a cursor: the client never sends one (its restore is
+  // `{ q: '', documentIds, facets: false }`), so it has no notice of its own; the generic one stands in.
+  [
+    'validation-not-with-document-ids',
+    'VALIDATION_FAILED',
+    'invalidRequest',
+    enT('ifinderBrowser.states.invalidRequest')
+  ],
   [
     'validation-query-syntax',
     'VALIDATION_FAILED',
