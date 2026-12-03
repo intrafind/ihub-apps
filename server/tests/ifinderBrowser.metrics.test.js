@@ -15,6 +15,7 @@
  * `other`, and a sentinel profile id, served by iFinder and asked for, ends up
  * in no label, no span and no log line.
  */
+import http from 'node:http';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
@@ -32,7 +33,7 @@ const { createHarness } = await import('./helpers/ifinderTierHarness.js');
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
 const h = await createHarness({ users: [ADA] });
 
-const { startBrowserStandIn, startBrowserApp, get, configurationOf, source, facetConfig } =
+const { startBrowserStandIn, startBrowserApp, get, configurationOf, source, facetConfig, MOUNT } =
   await import('./helpers/ifinderBrowserApp.js');
 const { default: router } = await import('../routes/integrations/ifinderBrowser.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
@@ -181,6 +182,27 @@ describe('retrieval spans', () => {
     for (const span of retrievalSpans()) {
       expect(span.attributes['source.provider']).toBe('ifinder');
     }
+  });
+
+  test('Given the field catalog read in flight, when the client closes the connection, then the fields span is a stop (ihub.aborted, no error.type), and no span is marked as failed', async () => {
+    standIn.state.hold.add('fields');
+    const req = http.get(`${app.url}${MOUNT}/profiles/contracts`, { headers: AS_ADA });
+    req.on('error', () => {});
+    await standIn.arrived('fields');
+    req.destroy();
+    await standIn.hangUp('fields');
+    const fieldsSpan = () =>
+      retrievalSpans().find(span => span.attributes['ihub.retrieval.operation'] === 'fields');
+    for (let n = 0; n < 200 && !fieldsSpan(); n += 1) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+
+    expect(fieldsSpan()).toBeDefined();
+    expect(fieldsSpan().attributes).not.toHaveProperty('error.type');
+    expect(fieldsSpan().attributes['ihub.aborted']).toBe(true);
+    expect(
+      exporter.getFinishedSpans().filter(span => span.attributes['error.type'] !== undefined)
+    ).toEqual([]);
   });
 
   test('Given an operation outside the closed set, then the span says other; without one, it sets none', async () => {

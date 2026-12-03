@@ -281,7 +281,7 @@ describe('the client goes away while the field catalog is read', () => {
     expect(standIn.count('fields')).toBe(2);
   });
 
-  test('DEFECT: Given an E2 call waiting for the field catalog, when its client closes the connection, then no span of the request is marked as failed: a user stop is not an error', async () => {
+  test('Given an E2 call waiting for the field catalog, when its client closes the connection, then no span of the request is marked as failed: a user stop is not an error', async () => {
     const release = standIn.gate('fields');
     const first = open('/profiles/contracts');
     await standIn.arrived('fields');
