@@ -14,6 +14,7 @@ import { byCodeUnit } from '../byCodeUnit.js';
 import {
   answer,
   contentOf,
+  idsOfLookup,
   readResultSet,
   recordedNames,
   startIFinderStandIn
@@ -381,6 +382,26 @@ test('an evaluating result set refuses an unbalanced query with 400 and a messag
     assert.ok(refused.body.message.includes(query));
   }
   assert.equal(evaluate(evaluating(), { query: '"a (b"' }).status, 200);
+});
+
+test('an _id:(…) lookup names exactly its quoted ids, unescaped; any other query names none', () => {
+  assert.deepEqual(
+    [...idsOfLookup(String.raw`_id:("a" OR "b:c/d" OR "e\"f")`)],
+    ['a', 'b:c/d', 'e"f']
+  );
+  assert.deepEqual([...idsOfLookup('_id:("only")')], ['only']);
+  for (const query of ['_id:"a"', '_id:("a" OR b)', '_id:("a") OR *', '*', 'rahmenvertrag']) {
+    assert.equal(idsOfLookup(query), null, query);
+  }
+});
+
+test('an evaluating result set answers an _id:(…) lookup with those ids in its own order, within the profile and only what the token subject may read', () => {
+  const resultSet = evaluating();
+  const lookup = '_id:("c" OR "d" OR "a" OR "zz")';
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup })), ['a']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup, subject: ADA })), ['a', 'c']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup, profile: 'archive' })), ['d']);
+  assert.equal(evaluate(resultSet, { query: lookup }).body.metadata.total_hits, 1);
 });
 
 test('an evaluating result set answers the configuration and the field catalog it holds verbatim', () => {
