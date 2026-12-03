@@ -22,7 +22,7 @@ The optional `platform.json` file controls global platform behavior and is locat
     "defaultTemplate": "default",
     "watermark": {
       "enabled": true,
-      "text": "iHub Apps",
+      "text": "$t(product.name)",
       "position": "bottom-right",
       "opacity": 0.5
     },
@@ -358,7 +358,7 @@ Defaults for PDF exports. PDFs are rendered on the server (see [PDF Generation &
 - **defaultTemplate** (string) – Built-in design the export dialog starts with: `"default"`, `"professional"` or `"minimal"`. Default: `"default"`. A [document template](document-templates.md) marked as default, or the one an app pins, takes precedence
 - **watermark** (object) – The export dialog's default watermark, also applied when a request sends none
   - **enabled** (boolean) – Start with a watermark (`false` starts with an empty text)
-  - **text** (string) – Watermark text
+  - **text** (string) – Watermark text. The shipped `$t(product.name)` follows the product name; see [Localization → The product name and tagline](localization.md#the-product-name-and-tagline)
   - **position** (string) – `"bottom-right"`, `"bottom-left"` or `"bottom-center"`
   - **opacity** (number) – Opacity level (0.0-1.0)
 - **templates** (object) – Names and descriptions of the available templates

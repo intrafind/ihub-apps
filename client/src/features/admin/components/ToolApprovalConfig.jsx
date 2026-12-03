@@ -206,7 +206,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
           onChange={set('internal')}
           help={t(
             'admin.toolApproval.platformInternalHelp',
-            "Tools that stay inside your systems (iHub's own tools, internal integrations)."
+            "Tools that stay inside your systems ($t(product.nameShort)'s own tools, internal integrations)."
           )}
         />
         <ApprovalModeSelect

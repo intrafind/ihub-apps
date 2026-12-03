@@ -179,7 +179,7 @@ function SpeechServiceHint({ speechService, selectedModelMissing, t }) {
     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
       {t(
         'admin.apps.edit.dictationModelHint',
-        'The microphone streams through the iHub server to this transcription model. Users need access to the model through their groups.'
+        'The microphone streams through the $t(product.nameShort) server to this transcription model. Users need access to the model through their groups.'
       )}
     </p>
   );
