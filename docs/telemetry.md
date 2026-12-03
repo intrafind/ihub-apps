@@ -500,7 +500,9 @@ iHub product counters & gauges:
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
   500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
   browse, `restore` when it looks up a stored selection again (`documentIds`); the picker's
-  search carries no such label. The duration carries the operation, the search kind
+  search carries no such label, nor do the refusals of the browser's gate, limiter and JSON
+  check (`forbidden`, `not_configured`, `not_granted`, `rate_limited`, and `invalid_request` for
+  a body that is not JSON), which come before the body is read. The duration carries the operation, the search kind
   and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
   iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`; the search
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes

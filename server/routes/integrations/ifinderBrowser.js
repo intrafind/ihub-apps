@@ -610,7 +610,8 @@ function queryPointerOf(body) {
  *                 description: Ignored with a cursor
  *               projectId:
  *                 type: string
- *                 maxLength: 100
+ *                 maxLength: 200
+ *                 pattern: '^[a-zA-Z0-9._-]+$'
  *                 description: Marks the hits already in this project
  *               lang:
  *                 type: string
@@ -715,7 +716,7 @@ function queryPointerOf(body) {
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */
