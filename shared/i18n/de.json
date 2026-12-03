@@ -14700,5 +14700,20 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "ifinder": {
+    "facets": {
+      "sourceName": "Quelle",
+      "application": "Dateityp",
+      "creators": "Autor",
+      "languages": "Sprache",
+      "navigationTree": "Ordner",
+      "modificationDate": "Geändert"
+    },
+    "sort": {
+      "relevance": "Relevanz",
+      "newestFirst": "Neueste zuerst",
+      "oldestFirst": "Älteste zuerst"
+    }
   }
 }
