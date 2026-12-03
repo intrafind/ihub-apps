@@ -633,14 +633,16 @@ class IFinderService {
     const projectedFields =
       fields.includes('id') || fields.includes('*') ? fields : ['id', ...fields];
 
-    // Use the search method with _id:documentId query
+    // Use the search method with _id:documentId query. Loading a document by
+    // its id is not a search anyone typed, so it stays out of iFinder's query log.
     const searchResult = await this.search({
       query: `_id:\"${documentId}\"`,
       chatId,
       user,
       maxResults: 1,
       searchProfile,
-      returnFields: projectedFields
+      returnFields: projectedFields,
+      queryLogging: false
     });
 
     // The single hit, if it is the requested document. A hit whose id differs

@@ -13,6 +13,7 @@ and reload the page.
 
 **For:** users
 
-iFinder wrote some lookups into its query log that iHub had asked it to leave out: the titles of
-the documents in an iFinder project, and the check of which documents you may read when you add
-documents to one. iFinder no longer logs these lookups. Searches you run yourself are unchanged.
+iFinder wrote lookups into its query log that only load documents by their id: the titles of the
+documents in a project, the checks that a document exists and that you may read it, and reading a
+document. These lookups now stay out of the log. Searches that people and the AI run are still
+logged.
