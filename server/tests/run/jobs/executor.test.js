@@ -652,6 +652,22 @@ describe('the ground `exited`', () => {
     await observer.sweep();
     await until(async () => (await stateOf(observer, queued.runId)) === 'done', 'the queued run');
   });
+
+  it('forgets the heartbeat observation of a run once it ended', async () => {
+    const hosts = probe();
+    const holder = executorOf(A, { hosts });
+    const observer = executorOf(B, { hosts });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId);
+    await holder.submit(spec);
+    await gate.started;
+    await observer.sweep();
+    assert.equal(observer._observed.size, 1, 'the live holder is observed');
+    gate.release();
+    await until(async () => (await stateOf(holder, spec.runId)) === 'done', 'the held run');
+    await observer.sweep();
+    assert.equal(observer._observed.size, 0);
+  });
 });
 
 describe('failures while ending and sweeping', () => {

@@ -923,6 +923,10 @@ export class RunExecutor {
           );
         }
       }
+      // Observations of runs that no longer run under another holder go.
+      for (const [key, seen] of this._observed) {
+        if (byRun.get(seen.runId)?.entry.state !== 'running') this._observed.delete(key);
+      }
     } finally {
       await this._pump();
     }
@@ -1066,7 +1070,7 @@ export class RunExecutor {
     const before = this._observed.get(key);
     const same = before && before.heartbeatSeq === job.latest.heartbeatSeq;
     const seenAt = same ? before.seenAt : this.now();
-    this._observed.set(key, { heartbeatSeq: job.latest.heartbeatSeq, seenAt });
+    this._observed.set(key, { runId, heartbeatSeq: job.latest.heartbeatSeq, seenAt });
     const takeoverMs = this._settings().takeoverMs || 180_000;
     if (same && this.now() - seenAt >= takeoverMs && !before.warned) {
       this._observed.set(key, { ...this._observed.get(key), warned: true });
