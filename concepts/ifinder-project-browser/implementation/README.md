@@ -13,3 +13,9 @@ plan wins (its section 2.3 lists the resolved conflicts).
 | [qa.md](qa.md) | Senior QA and automation engineer | Test pyramid, recordings and anonymiser, stand-in, parity harness, accessibility, performance, charters, exit criteria |
 | [product.md](product.md) | Senior product manager | Issue decision, success metrics, MVP cut line, rollout and go/no-go, release notes, docs, communication |
 | [security.md](security.md) | Security specialist | Threat model, controls by slice, GA gates |
+
+Handover notes of built slices:
+
+| Note | Slice | Main content |
+| --- | --- | --- |
+| [2026-12-03 S3a filter compiler (handover)](2026-12-03%20S3a%20filter%20compiler%20(handover).md) | S3a | API of the filter compiler and the snippet builder, the iFinder query rules they rely on (with source anchors), the choices S3a made, and the AC → test map |
