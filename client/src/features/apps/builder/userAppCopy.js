@@ -22,7 +22,9 @@
  * (`pickUserAppContent`); the source's ID, owner, members, sharing,
  * publishing state and every company-only setting stay behind. What the
  * installation does not allow in an app of this person is removed on create
- * (`limitToAllowed` of `userAppSource.js`), and the server decides.
+ * (`limitToAllowed` of `userAppSource.js`), and the server decides. Both are
+ * named to the person on the copy screen: {@link featuresNotCopied} lists what
+ * no personal app can hold, `capabilitiesLeftOut` what this person may not use.
  *
  * Pure: no React, no request.
  *
@@ -32,6 +34,24 @@
  */
 
 import { isUserAppId, pickUserAppContent } from '../../../../../shared/userAppContent.js';
+
+/**
+ * The settings of a company app that no personal app can hold, by the code
+ * the copy screen names them with (`userApps.create.leftOut.<code>`). Only
+ * what a person could notice is named: an ID, the category or the order of
+ * the source is not something its copy is missing.
+ */
+const NOT_COPIED_FEATURES = Object.freeze([
+  ['outputSchema', ['outputSchema']],
+  ['responseRenderer', ['customResponseRenderer', 'rendererConfig']],
+  ['workflows', ['workflows']],
+  ['imageGeneration', ['imageGeneration']],
+  ['thinking', ['thinking']],
+  ['documentTemplate', ['documentTemplate', 'allowUserTemplateUploads']],
+  ['modelSettings', ['settings']],
+  ['style', ['preferredStyle']],
+  ['usageGuide', ['usageGuide']]
+]);
 
 /**
  * The `code` of the error a copy rejects with when the app cannot become a
@@ -136,7 +156,61 @@ export function copyableApps(companyApps, personalApps) {
  * //     capabilities: { upload: false, webSearch: true, skills: false, integrations: [] } }
  */
 export function copySourceOf(app) {
-  return { id: app.id, ...pickUserAppContent(app) };
+  const notCopied = featuresNotCopied(app);
+  return {
+    id: app.id,
+    ...pickUserAppContent(app),
+    ...(notCopied.length > 0 ? { notCopied } : {})
+  };
+}
+
+/** Whether a setting of the source has a value a person would miss. */
+function isSet(value) {
+  if (value === undefined || value === null || value === false || value === '') return false;
+  if (Array.isArray(value)) return value.length > 0;
+  if (isPlainObject(value)) {
+    if (value.enabled === false) return false;
+    return Object.keys(value).length > 0;
+  }
+  return true;
+}
+
+/** The IDs of the systems an app config binds, whatever form `integrations` has. */
+function integrationIdsOf(integrations) {
+  if (Array.isArray(integrations)) {
+    return integrations
+      .map(entry => (typeof entry === 'string' ? entry : entry?.id))
+      .filter(id => typeof id === 'string' && id !== '');
+  }
+  return isPlainObject(integrations) ? Object.keys(integrations) : [];
+}
+
+/**
+ * What of `app` no personal app can hold, so a copy is without it: the
+ * company-only settings it uses, and each connected system a personal app
+ * cannot bind (`pickUserAppContent` leaves such a binding out, for example
+ * one that names no action or iHub's own installation).
+ *
+ * @param {object} app - The source as `GET /api/apps/{appId}` answers it.
+ * @returns {Array<{ code: string, id?: string }>} In a stable order; empty
+ *   when the copy takes everything a person would notice.
+ *
+ * @example
+ * featuresNotCopied({ outputSchema: { type: 'object' }, integrations: [{ id: 'ihub', actions: ['x'] }] });
+ * // → [{ code: 'outputSchema' }, { code: 'integration', id: 'ihub' }]
+ */
+export function featuresNotCopied(app) {
+  if (!isPlainObject(app)) return [];
+  const result = NOT_COPIED_FEATURES.filter(([, keys]) => keys.some(key => isSet(app[key]))).map(
+    ([code]) => ({ code })
+  );
+  const kept = new Set(
+    (pickUserAppContent(app).capabilities?.integrations || []).map(binding => binding.id)
+  );
+  for (const id of new Set(integrationIdsOf(app.integrations))) {
+    if (!kept.has(id)) result.push({ code: 'integration', id });
+  }
+  return result;
 }
 
 /**

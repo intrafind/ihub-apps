@@ -257,28 +257,31 @@ describe('the content keys and caps', () => {
     expect(USER_APP_INTEGRATION_KEYS).toEqual(['id', 'actions']);
   });
 
-  test('the caps are those of section 4.4', () => {
+  test('the caps are those of section 4.4, raised to hold a copy of a company app', () => {
     expect(USER_APP_LIMITS).toMatchObject({
       languages: 5,
       name: 100,
       description: 500,
-      system: 8000,
+      system: 32000,
       prompt: 4000,
       messagePlaceholder: 200,
       variables: 8,
-      starterPrompts: 4,
+      variableDefault: 2000,
+      starterPrompts: 10,
       starterTitle: 80,
-      starterMessage: 500,
+      starterMessage: 2000,
+      greetingSubtitle: 1000,
       integrations: 5,
       integrationActions: 30,
       members: 100
     });
   });
 
-  test('the caps of a generated draft have the same names and values here', () => {
+  test('the caps of a generated draft have the same names here and fit into them', () => {
     // `DRAFT_LIMITS` of `server/services/appGenerator.js`, written out: that
     // module loads the config cache and cannot be imported here. The generator
-    // is to import its limits from this object (section 4.4).
+    // takes its limits from this object (section 4.4), and keeps a draft
+    // shorter where a personal app may hold a long copy of a company app.
     const draftLimits = {
       name: 100,
       description: 500,
@@ -295,7 +298,9 @@ describe('the content keys and caps', () => {
       starterTitle: 80,
       starterMessage: 500
     };
-    expect(USER_APP_LIMITS).toMatchObject(draftLimits);
+    for (const [key, value] of Object.entries(draftLimits)) {
+      expect(USER_APP_LIMITS[key]).toBeGreaterThanOrEqual(value);
+    }
     expect(Object.keys(USER_APP_LIMITS).sort()).toEqual(
       [
         ...Object.keys(draftLimits),

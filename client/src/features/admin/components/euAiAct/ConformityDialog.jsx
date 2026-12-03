@@ -7,6 +7,7 @@ import Icon from '../../../../shared/components/Icon';
 import Modal from '../../../../shared/components/Modal';
 import { disableConformity, enableConformity } from '../../../../api/euAiActAdminApi';
 import { formatWho } from './ConformityHistory';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 export const MIN_REASON = 20;
 export const MAX_REASON = 1000;
@@ -112,7 +113,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
 
   const copyReason = async () => {
     try {
-      await navigator.clipboard.writeText(reason);
+      await writeClipboardText(reason);
     } catch {
       /* clipboard unavailable */
     }

@@ -55,9 +55,11 @@ import { findDependencies } from './projectLinks.js';
 import { relinkProjects } from './projectRelink.js';
 import {
   MAX_ITEM_TEXT_CHARS,
+  MAX_MEMBERS,
   SMART_COLLECTION_SOURCE,
   isCollectionStub
 } from './projectConstants.js';
+import { memberTargetKey } from './projectAccess.js';
 
 const COMPONENT = 'ProjectService';
 
@@ -1625,6 +1627,43 @@ export class ProjectService {
         actor: actorOf(user),
         authorize
       });
+    } catch (error) {
+      throw translateError(error);
+    }
+  }
+
+  /**
+   * Add members to a user project, to the list stored at the moment of the write: a member
+   * already in it keeps their role, and a change made since the caller read the project stays.
+   *
+   * @param {string} projectId
+   * @param {Array<Object>} added - Members to add, already validated.
+   * @param {{user: Object, authorize?: Function}} options
+   * @returns {Promise<{project: Object, added: string[], removed: string[], changed: string[]}|null>}
+   */
+  async addMembers(projectId, added, { user, authorize }) {
+    if (!isUserProjectId(projectId)) {
+      throw new ProjectError('PERMISSION_DENIED', 'Admin projects have no members');
+    }
+    try {
+      return await this.repository.setMembers(
+        projectId,
+        current => {
+          const present = new Set(current.map(memberTargetKey));
+          const next = [...current];
+          for (const member of added) {
+            const key = memberTargetKey(member);
+            if (present.has(key)) continue;
+            present.add(key);
+            next.push(member);
+          }
+          if (next.length > MAX_MEMBERS) {
+            throw new ProjectError('BAD_REQUEST', `A project has at most ${MAX_MEMBERS} members`);
+          }
+          return next;
+        },
+        { actor: actorOf(user), authorize }
+      );
     } catch (error) {
       throw translateError(error);
     }
