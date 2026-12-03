@@ -196,7 +196,7 @@ function noActionsText(t, blocked, dynamicActions) {
   if (dynamicActions) {
     return t(
       'admin.integrations.page.noLiveActions',
-      'The system lists its actions when iHub connects. Test the connection to see them.'
+      'The system lists its actions when $t(product.nameShort) connects. Test the connection to see them.'
     );
   }
   return t(
@@ -1348,7 +1348,7 @@ function InstallationSettings({
       >
         {t(
           'admin.integrations.migration.settingsReadOnly',
-          'The settings are read-only until the migration state is resolved: iHub refuses to save values that were written for another definition version. Use the actions of the migration panel above.'
+          'The settings are read-only until the migration state is resolved: $t(product.nameShort) refuses to save values that were written for another definition version. Use the actions of the migration panel above.'
         )}
       </div>
       <fieldset

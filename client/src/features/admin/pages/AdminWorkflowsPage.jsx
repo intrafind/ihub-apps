@@ -346,7 +346,7 @@ function AdminWorkflowsPage() {
             <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
               {t(
                 'admin.workflows.subtitle',
-                'Create, edit, and manage agentic workflows for your iHub Apps'
+                'Create, edit, and manage agentic workflows for your $t(product.name)'
               )}
             </p>
           </div>
