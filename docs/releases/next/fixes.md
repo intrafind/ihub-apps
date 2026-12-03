@@ -1,5 +1,22 @@
 # Fixes — Unreleased
 
+## iFinder: iHub starts in the default search profile you chose in iFinder
+
+**For:** users
+
+iHub started every user in the first search profile iFinder assigned to them, even when they had
+chosen another profile as their default in iFinder. iHub now starts in the profile you chose. A
+default search profile your administrator set in iHub, for the installation or for an app, still
+comes first. Without any choice, iFinder's own default stays the default.
+
+## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
+
+**For:** users · admins
+
+When an administrator fixes the iFinder search profile for everyone or for an app, and iFinder does
+not offer that profile to a user, the profile picker now says that only the configured default is
+listed, instead of presenting it as one of the user's own profiles.
+
 ## Documents: files that could run scripts download instead of opening
 
 **For:** users · admins
