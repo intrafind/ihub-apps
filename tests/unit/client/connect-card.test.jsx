@@ -45,24 +45,27 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: endpoint => `/api/${endpoint.replace(/^\//, '')}`
 }));
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, defaultOrOptions, maybeOptions) => {
-      const options = typeof defaultOrOptions === 'object' ? defaultOrOptions : maybeOptions || {};
-      const text =
-        typeof defaultOrOptions === 'string'
-          ? defaultOrOptions
-          : typeof options.defaultValue === 'string'
-            ? options.defaultValue
-            : key;
-      return Object.entries(options).reduce(
-        (out, [name, value]) => out.replaceAll(`{{${name}}}`, value),
-        text
-      );
-    },
-    i18n: { language: 'en' }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, defaultOrOptions, maybeOptions) => {
+        const options =
+          typeof defaultOrOptions === 'object' ? defaultOrOptions : maybeOptions || {};
+        const text =
+          typeof defaultOrOptions === 'string'
+            ? defaultOrOptions
+            : typeof options.defaultValue === 'string'
+              ? options.defaultValue
+              : key;
+        return Object.entries(options).reduce(
+          (out, [name, value]) => out.replaceAll(`{{${name}}}`, value),
+          text
+        );
+      },
+      i18n: { language: 'en' }
+    })
   })
-}));
+);
 
 jest.mock('../../../client/src/utils/debugLog', () => ({
   __esModule: true,

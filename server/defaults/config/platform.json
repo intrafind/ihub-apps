@@ -38,7 +38,7 @@
     "defaultTemplate": "default",
     "watermark": {
       "enabled": true,
-      "text": "iHub Apps",
+      "text": "$t(product.name)",
       "position": "bottom-right",
       "opacity": 0.5
     },
@@ -347,8 +347,8 @@
     "appId": "",
     "oauthClientId": "",
     "oauthReferenceId": "",
-    "name": "iHub Apps",
-    "description": "Use your organization's iHub apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
+    "name": "$t(product.name)",
+    "description": "Use your organization's $t(product.nameShort) apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
     "instructions": "",
     "conversationStarters": []
   },
@@ -356,8 +356,8 @@
     "enabled": false,
     "oauthClientId": "",
     "displayName": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "description": {
       "en": "AI-powered assistant for Outlook",
@@ -635,8 +635,8 @@
     "enabled": false,
     "oauthClientId": "",
     "displayName": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "description": {
       "en": "AI-powered assistant for the browser",
@@ -679,8 +679,8 @@
     "enabled": false,
     "oauthClientId": "",
     "displayName": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "description": {
       "en": "AI-powered assistant for Nextcloud",

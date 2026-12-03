@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import AdminUICustomization, {
@@ -102,9 +102,9 @@ describe('AdminUICustomization', () => {
 
   it('shows what the default site title resolves to', async () => {
     await renderPage();
-    // Site title and PWA name both follow the product name.
+    // Site title, logo alt text and PWA name all follow the product name.
     const resolved = screen.getAllByTestId('resolved-product-name');
-    expect(resolved).toHaveLength(2);
+    expect(resolved).toHaveLength(3);
     resolved.forEach(node => expect(node).toHaveTextContent('Acme AI'));
     expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
   });
@@ -112,7 +112,7 @@ describe('AdminUICustomization', () => {
   it('saves a custom site title together with every other section', async () => {
     await renderPage();
 
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     fireEvent.change(screen.getByDisplayValue('Acme AI'), { target: { value: 'My Hub' } });
     expect(screen.getByRole('region', { name: 'Save changes' })).toBeInTheDocument();
 
@@ -145,7 +145,7 @@ describe('AdminUICustomization', () => {
       return { data: {} };
     });
 
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     fireEvent.change(screen.getByDisplayValue('Acme AI'), { target: { value: 'My Hub' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await flush();
@@ -175,7 +175,7 @@ describe('AdminUICustomization', () => {
       return Promise.resolve({ data: {} });
     });
 
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     fireEvent.change(screen.getByDisplayValue('Acme AI'), { target: { value: 'My Hub' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
@@ -204,21 +204,26 @@ describe('AdminUICustomization', () => {
 
   it('marks the tab that holds unsaved changes', async () => {
     await renderPage();
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     expect(screen.getByRole('tab', { name: /Branding/ })).toHaveTextContent('unsaved changes');
     expect(screen.getByRole('tab', { name: /Navigation/ })).not.toHaveTextContent('unsaved');
   });
 
   it('goes back to the product name without losing the custom text until saved', async () => {
     await renderPage();
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     fireEvent.change(screen.getByDisplayValue('Acme AI'), { target: { value: 'My Hub' } });
-    fireEvent.click(screen.getAllByLabelText('Use the product name (default)')[0]);
-    expect(screen.getAllByTestId('resolved-product-name')).toHaveLength(2);
-    fireEvent.click(screen.getByLabelText('Custom text per language'));
+    fireEvent.click(siteTitle().getByLabelText('Use the product name (default)'));
+    expect(screen.getAllByTestId('resolved-product-name')).toHaveLength(3);
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
     expect(screen.getByDisplayValue('My Hub')).toBeInTheDocument();
   });
 });
+
+/** Queries inside the "Site title" field of the Branding tab. */
+function siteTitle() {
+  return within(screen.getByRole('group', { name: 'Site title' }));
+}
 
 describe('normalizeUIConfig', () => {
   it('saves an empty site title and PWA name as the product name', () => {
