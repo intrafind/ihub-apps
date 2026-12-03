@@ -179,7 +179,7 @@ export function validateIFinderValues(values, { issuer }) {
       return {
         key: 'tokenExchangeProvider',
         messageKey: 'admin.integrations.editors.ifinder.tokenExchange.providerRequired',
-        messageDefault: 'Select the OIDC provider iHub shares with iFinder.'
+        messageDefault: 'Select the OIDC provider $t(product.nameShort) shares with iFinder.'
       };
     }
     return null;

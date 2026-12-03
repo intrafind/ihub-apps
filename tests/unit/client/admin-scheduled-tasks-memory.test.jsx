@@ -286,7 +286,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     expect(history).toHaveAttribute('max', '50000');
   });
 
-  it('has no concurrency fields and sends none: they are run limits now (V275)', async () => {
+  it('has no concurrency fields and sends none: they are run limits now (V276)', async () => {
     await renderPage();
     expect(screen.queryByLabelText(/Runs at the same time/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Open run limits' })).toHaveAttribute(

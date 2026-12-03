@@ -72,7 +72,7 @@ export default function SharedArtifactView({ share, formatDate, extraMore = [] }
         to="/"
         className="hidden lg:inline-flex items-center gap-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
       >
-        {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+        {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
         <Icon name="arrow-right" size="sm" />
       </Link>
     </div>
