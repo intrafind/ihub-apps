@@ -4,6 +4,7 @@
 import { DEFAULT_FONT } from './fonts.js';
 import { makePrintable, printableString } from './glyphs.js';
 import { markdownToContent, warn } from './markdownToPdfmake.js';
+import { addVerifiedSources } from '../../../../shared/sources/answerLinks.js';
 import { sanitizeBlocks, sanitizeImageMap, sanitizeStyles } from './sanitizeBlocks.js';
 import { isColor, resolveTheme, themeStyles } from './themes.js';
 import { checkImageDataUri, clampNumber, imagePixelSize, sanitizeMargin } from './validators.js';
@@ -473,7 +474,17 @@ export function buildDocument(spec, { svgImageCallback } = {}) {
     language: spec.language,
     warnings,
     nodeCount: 0,
-    imageBytes: 0
+    imageBytes: 0,
+    // The chat export (`buildChatExportSpec`) lists the addresses of the chat's sources;
+    // markdown blocks marked `answerLinks: true` print every other link as text
+    // (`shared/sources/answerLinks.js`). A spec can only make its links stricter this way.
+    answerLinks: Array.isArray(spec.answerLinks?.verified)
+      ? {
+          verified: addVerifiedSources(new Map(), {
+            items: spec.answerLinks.verified.slice(0, 1000).map(url => ({ url }))
+          })
+        }
+      : null
   };
 
   const images = sanitizeImageMap(spec.images, ctx);

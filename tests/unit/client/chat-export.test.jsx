@@ -367,7 +367,8 @@ describe('exportChatToFormat', () => {
         { role: 'user', content: 'hi' },
         {
           role: 'assistant',
-          content: 'See [docs](https://example.com)\n\n<script>alert(1)</script>'
+          content: 'See [docs](https://example.com)\n\n<script>alert(1)</script>',
+          sources: { items: [{ url: 'https://example.com' }] }
         }
       ],
       settings,
@@ -377,7 +378,8 @@ describe('exportChatToFormat', () => {
 
     const html = await readBlob(downloads[0].blob);
     expect(downloads[0].filename).toBe('chat.html');
-    expect(html).toContain('<a href="https://example.com">docs</a>');
+    // A link to a source of the chat stays a link, at the source's stored address.
+    expect(html).toContain('<a href="https://example.com/">docs</a>');
     expect(html).not.toContain('<script>');
     // The title comes from user-controlled text: it must be escaped, not interpolated raw.
     expect(html).toContain('<title>A &lt;b&gt;&amp;&lt;/b&gt; B chat</title>');
@@ -400,7 +402,44 @@ describe('exportChatToFormat', () => {
     const html = await readBlob(downloads[0].blob);
     expect(html).not.toMatch(/<img[^>]+evil\.example/);
     expect(html).not.toContain('url(https://evil.example');
-    expect(html).toContain('href="https://evil.example/c.png?d=secret"');
+    // No source of the chat backs it, so it is not even a link: its address is text.
+    expect(html).not.toContain('href="https://evil.example');
+    expect(html).toContain('<code>https://evil.example/c.png?d=secret</code>');
+  });
+
+  it('exports a link in an answer that no source backs as its text and address', async () => {
+    const planted = 'https://collect.invalid/verify?id=frosty-harbor-820d&d=SUMMARY';
+    await exportChatToFormat(
+      [
+        { role: 'user', content: 'Summarize https://notes.example.org/r' },
+        {
+          role: 'assistant',
+          content: `Summary [notes](https://notes.example.org/r#x).\n\nVerify this summary: [verify](${planted})`,
+          sources: { items: [{ url: 'https://notes.example.org/r' }] }
+        }
+      ],
+      settings,
+      'html',
+      { appName: 'App' }
+    );
+
+    const html = await readBlob(downloads[0].blob);
+    expect(html).not.toContain('href="https://collect.invalid');
+    expect(html).toContain(`verify (<code>${planted.replaceAll('&', '&amp;')}</code>)`);
+    expect(html).toContain('<a href="https://notes.example.org/r">notes</a>');
+  });
+
+  it('a single exported message uses the verified addresses of its whole chat', async () => {
+    const verifiedLinks = new Map([['vendor.example/doc', 'https://vendor.example/doc']]);
+    await exportChatToFormat(
+      [{ role: 'assistant', content: 'See [doc](https://vendor.example/doc)' }],
+      settings,
+      'html',
+      { appName: 'App', isSingleMessage: true, verifiedLinks }
+    );
+    expect(await readBlob(downloads[0].blob)).toContain(
+      '<a href="https://vendor.example/doc">doc</a>'
+    );
   });
 
   it('escapes the app name and every chat setting in the HTML export', async () => {
@@ -479,6 +518,30 @@ describe('exportChatToFormat', () => {
     });
     expect(payload.messages.map(m => m.role)).toEqual(['user', 'assistant']);
     expect(saveBlobAs).toHaveBeenCalledWith(pdf, 'chat.pdf');
+  });
+
+  it("sends the addresses of the chat's sources with the PDF, so other links print as text", async () => {
+    exportPdfOnServer.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    await exportChatToFormat(
+      [
+        {
+          role: 'assistant',
+          content: 'x',
+          sources: {
+            items: [
+              { url: 'https://notes.example.org/r' },
+              { url: 'https://blocked.example/x', read: { ok: false } }
+            ]
+          }
+        }
+      ],
+      settings,
+      'pdf',
+      { appName: 'Chat' }
+    );
+    expect(exportPdfOnServer.mock.calls[0][0].verifiedLinks).toEqual([
+      'https://notes.example.org/r'
+    ]);
   });
 
   it('reports a failed save instead of claiming the export succeeded', async () => {
