@@ -132,9 +132,19 @@ Every source file (`.js`, `.jsx`, `.cjs`, `.mjs`, `.ts`, `.tsx`, `.css`, `.sh`, 
 
 Add it to new files with `reuse annotate --copyright="IntraFind Software AG" --license=LicenseRef-iHub-Apps --exclude-year --single-line <file>` (CSS: omit `--single-line`; the tool then writes a `/* */` block, which you can compact to two lines). Files that cannot hold a comment (JSON, images, fonts, Markdown) are covered by glob in `REUSE.toml`; third-party code keeps its own notice and SPDX id there, with its text in `LICENSES/`. CI runs `reuse lint` (`.github/workflows/reuse.yml`). Bulk annotation commits belong in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 
+### Writing Docs and Release Notes ⚠️
+
+Full rules: `docs/documentation-guidelines.md` (readers, plain English, formatting, templates, screenshots). Short form:
+
+- **One main reader** per page and per release note entry: users, admins, operators or developers. Pages say it in front matter (`audience`, `type`); entries in a label line (`**For:** users · **Available:** on by default`).
+- **Outcome first.** The first sentence says what the reader gets or must do, in words a non-technical reader understands. How it works inside comes last or not at all; no internal names (run ledger, steer, worker thread, event loop, class or module names).
+- **Plain English for non-native readers:** sentences of 25 words at most, active voice, "you", present tense, the words of the UI and `docs/glossary.md`. "Returns", not "answers", for an API.
+- **UI path first, key second:** **Admin → Features → Personal apps** (`features.userApps`), with the admin page names from the guidelines' table. Users' docs name no keys.
+- **Screenshots** for every visible change: cropped, light theme, demo data, alt text, taken with `scripts/docs-screenshot.mjs` against the e2e server. Release-note screenshots go to `docs/assets/screenshots/releases/` and are never overwritten.
+
 ### Release Changelog
 
-Any change visible to admins or end users gets an entry in `docs/releases/next/` — use the `/document-feature` skill, which also decides when _not_ to write one (a fix to a feature that has not shipped yet, a near-duplicate of an existing entry). Never write into a numbered `docs/releases/<version>/` directory: the release pipeline creates those from `next/` when a tag is cut. Pure refactors, dependency bumps, and test-only changes get no entry.
+Any change visible to users, admins, operators or API developers gets an entry in `docs/releases/next/` — use the `/document-feature` skill, which also decides when _not_ to write one (a fix to a feature that has not shipped yet, a near-duplicate of an existing entry). Entries follow the templates in the guidelines: a feature body of about 120 words at most, a fix about 60, details in `docs/` behind a **Learn more** link. Anything that removes something, changes a default, access or approvals, or needs an admin to act is a **breaking change** with **Affects you if**, **What to do** and **If you do nothing** — never a bullet inside a feature. Never write into a numbered `docs/releases/<version>/` directory: the release pipeline creates those from `next/` when a tag is cut. Pure refactors, dependency bumps, and test-only changes get no entry.
 
 ### Documentation
 

@@ -23,6 +23,7 @@ import {
   useSecretRequestBlocked
 } from '../state/secretReveal';
 import { useConfirmAction } from '../hooks/useConfirmAction';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 function AdminOAuthClientsPage() {
   const { t } = useTranslation();
@@ -1036,7 +1037,7 @@ function AdminOAuthClientsPage() {
                       <button
                         onClick={async () => {
                           try {
-                            await navigator.clipboard.writeText(generatedToken.token);
+                            await writeClipboardText(generatedToken.token);
                           } catch (error) {
                             console.error('Failed to copy to clipboard:', error);
                             return;

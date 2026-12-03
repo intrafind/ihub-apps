@@ -4,8 +4,9 @@
 /**
  * The row menu of the admin tables (`DataTableKebabMenu`, opened from
  * `DataTableRowActions`): it opens below its button and, for a row at the
- * bottom of the window, above it, so every entry can be reached; and its
- * button carries its name in the language of the page.
+ * bottom of the window, above it, so every entry can be reached; its
+ * button carries its name in the language of the page; and an action placed
+ * in the menu is there even when it is destructive or the row has few actions.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -22,7 +23,9 @@ jest.mock('react-i18next', () => ({
 }));
 
 import DataTableKebabMenu from '../../../client/src/features/admin/components/data-table/DataTableKebabMenu';
-import DataTableRowActions from '../../../client/src/features/admin/components/data-table/DataTableRowActions';
+import DataTableRowActions, {
+  splitActions
+} from '../../../client/src/features/admin/components/data-table/DataTableRowActions';
 
 const ITEMS = [
   { id: 'one', label: 'One', onClick: jest.fn() },
@@ -87,5 +90,62 @@ describe('the name of the menu button', () => {
       </table>
     );
     expect(screen.getByRole('button', { name: 'Weitere Aktionen' })).toBeInTheDocument();
+  });
+});
+
+describe('an action placed in the menu', () => {
+  // The users page: view, edit, delete, and removing one user's AI acknowledgement.
+  const userActions = [
+    { id: 'view', label: 'View user' },
+    { id: 'edit', label: 'Edit user', priority: 'primary' },
+    { id: 'delete', label: 'Delete user', destructive: true },
+    {
+      id: 'removeAck',
+      label: 'Remove AI acknowledgement',
+      destructive: true,
+      placement: 'overflow'
+    }
+  ];
+  const ids = list => list.map(a => a.id);
+
+  test('goes into the menu although it is destructive', () => {
+    const { inline, overflow } = splitActions(userActions, {}, 3);
+    expect(ids(inline)).toEqual(['edit', 'delete']);
+    expect(ids(overflow)).toEqual(['view', 'removeAck']);
+  });
+
+  test('goes into the menu when the other actions are few enough to stay inline', () => {
+    const { inline, overflow } = splitActions(userActions.slice(1), {}, 3);
+    expect(ids(inline)).toEqual(['edit', 'delete']);
+    expect(ids(overflow)).toEqual(['removeAck']);
+  });
+
+  test('is left out for a row it is hidden for', () => {
+    const actions = userActions.map(a =>
+      a.id === 'removeAck' ? { ...a, hidden: row => !row.acknowledged } : a
+    );
+    expect(ids(splitActions(actions, { acknowledged: false }, 3).overflow)).toEqual(['view']);
+  });
+
+  test('is a menu entry that runs its action', () => {
+    place(100);
+    const onClick = jest.fn();
+    const row = { id: 'u1' };
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <DataTableRowActions
+              actions={userActions.map(a => (a.id === 'removeAck' ? { ...a, onClick } : a))}
+              row={row}
+            />
+          </tr>
+        </tbody>
+      </table>
+    );
+    expect(screen.queryByRole('button', { name: 'Remove AI acknowledgement' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Aktionen' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove AI acknowledgement' }));
+    expect(onClick).toHaveBeenCalledWith(row);
   });
 });
