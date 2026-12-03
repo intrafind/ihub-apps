@@ -1,7 +1,7 @@
 # Planted links, measure 1 on the client: frontend engineer's notes
 
 **Role:** senior frontend engineer, independent review.
-**Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md`.
+**Concept:** `concepts/planted-links/README.md`.
 **Branch read:** `feat/planted-links` (code as on 2026-12-03).
 **Scope:** measure 1 on the client. Measure 2 (prompts) and the server only where the client depends on them.
 

@@ -1,7 +1,7 @@
 # Planted links: accessibility and UX review
 
 **Role:** accessibility / UX designer, independent review.
-**Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md`, measure 1.
+**Concept:** `concepts/planted-links/README.md`, measure 1.
 **Target:** WCAG 2.2 AA; BITV 2.0 and EN 301 549 clause 9 follow from it (`docs/accessibility.md:19-27`).
 **Method:** I read the code on `feat/planted-links`. I computed contrast from the Tailwind 4 colour values in `client/node_modules/tailwindcss/theme.css:142-236`. I did not run a browser, axe or a screen reader. Every statement about screen reader output below is a prediction, not a test result.
 

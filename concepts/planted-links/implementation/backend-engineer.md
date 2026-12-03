@@ -1,6 +1,6 @@
 # Planted links: review by a senior backend engineer
 
-**Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md`
+**Concept:** `concepts/planted-links/README.md`
 **Branch:** `feat/planted-links` (V274 is the newest migration here and on `main`)
 **Focus:** measure 2 (prompts), and the server side of measure 1.
 

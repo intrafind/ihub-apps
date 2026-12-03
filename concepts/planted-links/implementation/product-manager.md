@@ -1,6 +1,6 @@
 # Planted links: product manager review
 
-**Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md`
+**Concept:** `concepts/planted-links/README.md`
 **Branch:** `feat/planted-links`, read on 2026-12-03.
 **Role:** product manager. Scope, MVP cut, defaults, admin UX, docs, release note, rollout.
 

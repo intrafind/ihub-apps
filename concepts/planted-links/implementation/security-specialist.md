@@ -1,7 +1,7 @@
 # Security review: verified and unverified links
 
 **Role:** security specialist, independent review.
-**Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md` (measure 1).
+**Concept:** `concepts/planted-links/README.md` (measure 1).
 **Branch:** `feat/planted-links`, read at 2026-12-03. No code changed.
 
 ## Verdict

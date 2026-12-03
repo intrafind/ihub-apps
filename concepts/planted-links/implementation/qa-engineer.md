@@ -1,6 +1,6 @@
 # Planted links: QA and test automation review
 
-**Role:** QA and automation engineer. **Concept:** `concepts/2026-12-03 Links in answers that a read page planted.md`. **Branch:** `feat/planted-links` at `ecccf9c`. **Date:** 2026-12-03.
+**Role:** QA and automation engineer. **Concept:** `concepts/planted-links/README.md`. **Branch:** `feat/planted-links` at `ecccf9c`. **Date:** 2026-12-03.
 
 Every claim below names the file and line it comes from, or a command I ran. "Ran" means I ran it in this container today.
 
