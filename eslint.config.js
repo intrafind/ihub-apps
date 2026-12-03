@@ -124,7 +124,7 @@ export default [
       'no-restricted-properties': [
         'error',
         {
-          object: 'crypto',
+          // No `object`: also catches window.crypto.randomUUID and globalThis.crypto.randomUUID.
           property: 'randomUUID',
           message: "Use v4 from 'uuid': crypto.randomUUID() is missing on plain-HTTP deployments."
         }
