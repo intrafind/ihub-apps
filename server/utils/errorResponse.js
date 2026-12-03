@@ -27,6 +27,8 @@
  *   the interpolation parameters of that message. It never holds `code`.
  * - `errors` (validation only): `[{ pointer, code, message }]`, `pointer` being an
  *   RFC 6901 JSON Pointer to the offending member.
+ * - `requestId` (inside a request): the request's id, the same as the `X-Request-Id`
+ *   response header and the `requestId` of its log lines and audit entries.
  *
  * OAuth endpoints keep their RFC 6749 body, `{ error, error_description }`.
  *
@@ -45,6 +47,7 @@ import {
 import { StorageError, storageHttpStatus } from '../storage/errors.js';
 import { isLLMError } from '../services/loop/contracts/errors.js';
 import { ServiceError } from './ServiceError.js';
+import { getContext } from './requestContext.js';
 
 const FALLBACK_TEXT = en.apiErrors;
 
@@ -274,12 +277,17 @@ export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 /**
  * The response an error becomes.
  *
+ * A problem body carries the extension member `requestId`, the id of the
+ * request (`X-Request-Id`, the `requestId` of its log lines and audit
+ * entries), when the error is answered inside a request.
+ *
  * @param {unknown} error - Whatever was thrown or passed to `next`
  * @param {Object} [options]
  * @param {boolean} [options.rfc=false] - Answer in the RFC 6749 shape (OAuth endpoints)
+ * @param {string} [options.requestId] - The request's id; the request context's by default
  * @returns {{status: number, body: Object, headers: Object<string, string>}}
  */
-export function toErrorResponse(error, { rfc = false } = {}) {
+export function toErrorResponse(error, { rfc = false, requestId = getContext()?.requestId } = {}) {
   const { status, code, details, errors, message } = classify(error);
   // A 4xx shows what was thrown. A 5xx shows it only when it is safe (publicMessage):
   // it may otherwise name paths, hosts, credentials or provider text. The real message
@@ -301,7 +309,8 @@ export function toErrorResponse(error, { rfc = false } = {}) {
       detail: text,
       code,
       ...(details ? { details } : {}),
-      ...(errors ? { errors } : {})
+      ...(errors ? { errors } : {}),
+      ...(typeof requestId === 'string' && requestId ? { requestId } : {})
     },
     headers
   };

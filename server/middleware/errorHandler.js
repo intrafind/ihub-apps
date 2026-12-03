@@ -40,7 +40,10 @@ export default function errorHandler(error, req, res, next) {
   if (res.headersSent) return next(error);
 
   const { status, body, headers } = toErrorResponse(error, {
-    rfc: RFC_ERROR_PATH.test(req.path || '')
+    rfc: RFC_ERROR_PATH.test(req.path || ''),
+    // Set by the request context middleware (`setup.js`); read from the
+    // response too, in case the async context did not reach this handler.
+    ...(typeof res.locals?.requestId === 'string' ? { requestId: res.locals.requestId } : {})
   });
 
   if (status >= 500) {

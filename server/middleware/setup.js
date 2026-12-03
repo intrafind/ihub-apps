@@ -308,13 +308,22 @@ export function setupMiddleware(app, platformConfig = {}) {
   // the request's async chain gets userId / oauthClientId / ip merged in
   // automatically. The store is a mutable object: the auth chain below
   // mutates it with user/client info once authentication has resolved.
+  //
+  // The request id is also the `X-Request-Id` header of every response and
+  // the `requestId` member of every problem+json body (`errorResponse.js`),
+  // so a user can quote it and an admin finds the request's log lines and
+  // audit entries. It is always minted here: a client-sent `X-Request-Id`
+  // is not trusted into the logs.
   app.use((req, res, next) => {
+    const requestId = randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+    res.locals.requestId = requestId;
     runWithContext(
       {
         ip: req.ip,
         userId: undefined,
         oauthClientId: undefined,
-        requestId: randomUUID(),
+        requestId,
         // Only for `telemetry/channel.js` (which client a turn came through);
         // the logger does not copy it into log lines.
         channelPath: req.path
