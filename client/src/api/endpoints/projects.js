@@ -315,6 +315,18 @@ export const updateProjectMembers = (projectId, members) =>
   call(() => apiClient.put(`${projectPath(projectId)}/members`, { members }));
 
 /**
+ * Add members to a project, to the list stored at the moment of the write: a
+ * member it already has keeps their role, and a change made since the caller
+ * read the project stays.
+ *
+ * @param {string} projectId
+ * @param {Array<{type: 'user'|'group'|'everyone', id?: string, role: 'user'|'editor'}>} members
+ * @returns {Promise<Object>} The project with its new member list.
+ */
+export const addProjectMembers = (projectId, members) =>
+  call(() => apiClient.post(`${projectPath(projectId)}/members/_add`, { members }));
+
+/**
  * Users and groups a project can be shared with, and which audiences are open.
  *
  * @param {string} [query] - Search text (users need at least two characters).

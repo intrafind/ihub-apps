@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The first and last characters of a hash, so it fits a narrow popover. */
 const shortHash = value =>
@@ -75,7 +76,7 @@ export function ProvenanceDetails({ provenance, models, extra }) {
 
   const copyHash = async () => {
     try {
-      await navigator.clipboard.writeText(hash);
+      await writeClipboardText(hash);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -140,27 +140,35 @@ export const USER_APP_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
  * The caps of a personal app. Text limits count characters per language. The
  * names from `name` to `starterMessage` are those of the generator's draft
  * limits, so one object serves both.
+ *
+ * They are large enough for a copy of the company apps in use: the largest seen
+ * had instructions of about 12,300 characters, 6 conversation starters, a starter
+ * of about 520 characters, a greeting subtitle of about 320 and an input field
+ * default of about 1,000. A copy over a cap cannot be saved, and the copy screen
+ * cannot edit every key, so a cap lower than the company apps makes "Copy an
+ * existing app" fail. The generator's brief still asks the model for shorter
+ * drafts (`outputRules` in `server/services/appGeneratorBrief.js`).
  */
 export const USER_APP_LIMITS = Object.freeze({
   /** Languages per localized text. */
   languages: 5,
   name: 100,
   description: 500,
-  system: 8000,
+  system: 32000,
   prompt: 4000,
   messagePlaceholder: 200,
   /** Input fields per app. */
   variables: 8,
   variableLabel: 80,
-  variableDefault: 200,
+  variableDefault: 2000,
   /** Options of one dropdown field. */
   options: 20,
   optionValue: 200,
   optionLabel: 100,
   /** Conversation starters per app. */
-  starterPrompts: 4,
+  starterPrompts: 10,
   starterTitle: 80,
-  starterMessage: 500,
+  starterMessage: 2000,
   /** Bound installations per app. */
   integrations: 5,
   /** Named actions per bound installation. */
@@ -169,7 +177,7 @@ export const USER_APP_LIMITS = Object.freeze({
   members: 100,
   /** The title and the subtitle of the greeting on an empty chat. */
   greetingTitle: 80,
-  greetingSubtitle: 200,
+  greetingSubtitle: 1000,
   /** The label of the send button of the start form. */
   submitLabel: 60,
   /** The most rows the input line may have. */
@@ -283,8 +291,8 @@ export const USER_APP_SCHEMA_DEFAULTS = Object.freeze({
  * spread from a record or a request body.
  *
  * `allowEmptyContent` starts `false`; the server then derives it from the
- * message template. `features` keeps the person chatting from attaching a
- * project to a chat that follows another person's instructions.
+ * message template. `features` starts with projects off; the ceiling switches
+ * them on while the administrator lets personal apps use projects.
  *
  * @param {string} id - The ID of the personal app.
  * @returns {object} A new object on every call.
