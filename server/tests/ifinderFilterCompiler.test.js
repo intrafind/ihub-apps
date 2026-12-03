@@ -696,7 +696,7 @@ describe('Given the sort orders of the browser, when one is compiled, then only 
     expect(answer.status).toBe(400);
     expect(answer.code).toBe('VALIDATION_FAILED');
     expect(answer.errors).toEqual([
-      { pointer: '/sort', code: 'INVALID_SORT', message: 'Not a sort order of the browser' }
+      { pointer: '/sort', code: 'INVALID_SORT', message: 'Not a sort order of the browser.' }
     ]);
     expect(JSON.stringify(answer)).not.toContain(CANARY);
   });

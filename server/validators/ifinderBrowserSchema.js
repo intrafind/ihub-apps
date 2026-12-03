@@ -357,7 +357,7 @@ export const ifinderSearchBodySchema = strictObject({
   sort: z
     .unknown()
     .refine(value => value === undefined || ifinderSortSchema.safeParse(value).success, {
-      error: 'Not a sort order of the browser',
+      error: 'Not a sort order of the browser.',
       params: { code: IFINDER_FILTER_ISSUE_CODES.INVALID_SORT }
     })
     .optional(),
