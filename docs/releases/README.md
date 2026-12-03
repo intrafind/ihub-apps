@@ -16,7 +16,8 @@ How to write an entry — readers, templates, length, screenshots — is in
 Screenshots of release notes live in `docs/assets/screenshots/releases/` and are never replaced.
 
 Each directory holds up to three files — `breaking-changes.md`, `features.md`, `fixes.md` — and
-each file is one `#` title followed by `##` entries. `next/` always has all three files; a
+each file is one `#` title followed by `##` entries. A `## Highlights` entry in `features.md` is the
+release's summary: What's New shows it above the breaking changes, not as a feature. `next/` always has all three files; a
 published release only has the files that have entries.
 
 `5.4.8` through `5.5.7` were reconstructed from git history in September 2026: their entries had

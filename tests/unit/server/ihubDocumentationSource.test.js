@@ -25,7 +25,8 @@ import {
   countEntries,
   isReleaseVersionName,
   parseReleaseSections,
-  sortVersionsNewestFirst
+  sortVersionsNewestFirst,
+  splitHighlights
 } from '../../../server/utils/releaseNotes.js';
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -74,8 +75,9 @@ describe('the generated documentation source', () => {
         const file = path.join(releasesDir, d.name, section.file);
         files[section.file] = existsSync(file) ? readFileSync(file, 'utf8') : '';
       }
-      const sections = parseReleaseSections(files);
-      return { version: d.name, sections, total: countEntries(sections).total };
+      // A release's `## Highlights` summarises it and is not counted as an entry.
+      const { highlights, sections } = splitHighlights(parseReleaseSections(files));
+      return { version: d.name, highlights, sections, total: countEntries(sections).total };
     })
     .filter(release => release.total > 0);
 
@@ -112,6 +114,18 @@ describe('the generated documentation source', () => {
       for (const entry of release.sections[section.key].entries) {
         expect(chapter).toContain(`\n#### ${entry.title}\n`);
       }
+    }
+  });
+
+  test("puts each release's highlights right under the release heading", () => {
+    const withHighlights = releases.filter(release => release.highlights);
+    expect(withHighlights.length).toBeGreaterThan(0);
+    for (const release of withHighlights) {
+      const heading =
+        release.version === UNRELEASED_VERSION ? 'Unreleased' : `Version ${release.version}`;
+      expect(chapter).toMatch(
+        new RegExp(`\\n## ${heading.replace(/\./g, '\\.')}\\n\\n(?:[^#].*\\n\\n)?### Highlights\\n`)
+      );
     }
   });
 });

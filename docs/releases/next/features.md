@@ -398,6 +398,20 @@ a wrong password and a sign-in blocked by LDAP hardening looked the same.
 
 **Learn more:** [LDAP and NTLM → NTLM issues](../../ldap-ntlm-authentication.md#ntlm-issues)
 
+## What's New: a large release opens with its highlights
+
+**For:** admins · **Available:** on by default
+
+**Admin → What's New** now shows a release's highlights in a panel above the breaking changes. You
+see the most important changes of a large release first, in plain words, and each one links to
+its entry. **Highlights** is also the first link under **In this release**.
+
+![The Highlights panel of release 5.7.1: five changes in plain words, each with a link](../../assets/screenshots/releases/admin-whats-new-highlights.png)
+
+The summary is not counted as a feature, so **New & improved** shows one entry less than before.
+
+**Learn more:** [Admin UI → What's New](../../admin-ui.md#whats-new)
+
 ## Server: new installations start without running migrations
 
 **For:** operators · **Available:** on by default

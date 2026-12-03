@@ -267,7 +267,9 @@ Two special entries come first in their file when a release is large:
   entry), who is affected, the action, and whether it is before or after the upgrade.
 - **`## Highlights`** — the first entry of `features.md` when the release has eight or more
   features. Three to five bullets for the business reader: the benefit in plain words, who
-  benefits, a link to the entry. No settings, no code.
+  benefits, a link to the entry. No settings, no code. **What's New** shows it as a panel above
+  the breaking changes and does not count it as a feature, so its links work as in `features.md`:
+  `#entry` for a feature, `breaking-changes.md#entry` for a breaking change.
 
 ### Choosing the file
 

@@ -132,7 +132,8 @@ new entry at the end of its reader's group (an entry is in a group by its label 
 reorder or rewrite other entries — except to extend the entry for the same capability.
 
 Two entries are written when the release is cut, not per change: `## Highlights` (first in
-`features.md`) and `## Upgrade checklist` (first in `breaking-changes.md`). When you add a
+`features.md`; What's New shows it as a panel above the breaking changes and does not count it as
+a feature) and `## Upgrade checklist` (first in `breaking-changes.md`). When you add a
 breaking change and `## Upgrade checklist` already exists in `next/`, add a row for it.
 
 ## Workflow

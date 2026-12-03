@@ -6896,6 +6896,7 @@
       "contents": "In this release",
       "backToContents": "Back to contents",
       "breakingChanges": "Breaking changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Action is needed before or after upgrading.",
       "features": "New & improved",
       "fixes": "Fixes",
