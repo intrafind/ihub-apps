@@ -198,7 +198,7 @@ function EntraDirectoryEditor({ instance, definition, onSaved, onCancel }) {
           title={t(`${K}.registrationSection`, 'App registration')}
           description={t(
             `${K}.registrationSectionHelp`,
-            'iHub looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.'
+            '$t(product.nameShort) looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.'
           )}
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -253,7 +253,7 @@ function AiAcknowledgementDialog({
             <p role="alert" className="mb-3 font-medium">
               {t(
                 'aiAcknowledgement.cookieBlocked',
-                'Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open iHub in its own tab to confirm.'
+                'Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open $t(product.nameShort) in its own tab to confirm.'
               )}
             </p>
           )}
@@ -317,7 +317,10 @@ function AiAcknowledgementDialog({
                   onClick={onOpenInBrowser}
                   className={buttonClass('primary', tone, compact)}
                 >
-                  {t('aiAcknowledgement.openInBrowser', 'Open iHub in the browser')}
+                  {t(
+                    'aiAcknowledgement.openInBrowser',
+                    'Open $t(product.nameShort) in the browser'
+                  )}
                 </button>
               )}
               {failed ? (

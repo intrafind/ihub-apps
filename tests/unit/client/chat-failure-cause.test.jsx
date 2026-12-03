@@ -19,18 +19,22 @@ import {
  * know keeps the server's message.
  */
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    // `t(key, fallback, params)` and `t(key, { defaultValue, ...params })`.
-    t: (key, fallbackOrOptions, params) => {
-      const options = typeof fallbackOrOptions === 'string' ? params : fallbackOrOptions;
-      const text =
-        typeof fallbackOrOptions === 'string' ? fallbackOrOptions : (options?.defaultValue ?? key);
-      return text.replace(/\{\{(\w+)\}\}/g, (_, name) => options?.[name]);
-    },
-    i18n: { language: 'en' }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      // `t(key, fallback, params)` and `t(key, { defaultValue, ...params })`.
+      t: (key, fallbackOrOptions, params) => {
+        const options = typeof fallbackOrOptions === 'string' ? params : fallbackOrOptions;
+        const text =
+          typeof fallbackOrOptions === 'string'
+            ? fallbackOrOptions
+            : (options?.defaultValue ?? key);
+        return text.replace(/\{\{(\w+)\}\}/g, (_, name) => options?.[name]);
+      },
+      i18n: { language: 'en' }
+    })
   })
-}));
+);
 
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => ({ platformConfig: { featuresMap: {} } })
@@ -68,7 +72,9 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 }));
 
 /** `t` that returns the English fallback, like the app without a loaded locale. */
-const t = (key, fallback) => (typeof fallback === 'string' ? fallback : key);
+const t = require('./helpers/i18nMock').withRefs((key, fallback) =>
+  typeof fallback === 'string' ? fallback : key
+);
 
 const CERTIFICATE_MESSAGE =
   'The AI model could not be reached securely: the iHub server does not trust the certificate of its service. Please tell your administrator.';

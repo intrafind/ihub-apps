@@ -75,7 +75,7 @@ function NumberSetting({ id, label, help, value, range, onChange }) {
 const TIER_POLICIES = [
   {
     value: 'ihub',
-    label: ['admin.projects.tierPolicy.ihub', 'iHub projects only'],
+    label: ['admin.projects.tierPolicy.ihub', '$t(product.nameShort) projects only'],
     help: [
       'admin.projects.tierPolicy.ihubHelp',
       'iFinder smart collections are not offered. This is the default.'
@@ -83,7 +83,10 @@ const TIER_POLICIES = [
   },
   {
     value: 'both',
-    label: ['admin.projects.tierPolicy.both', 'iHub projects and iFinder smart collections'],
+    label: [
+      'admin.projects.tierPolicy.both',
+      '$t(product.nameShort) projects and iFinder smart collections'
+    ],
     help: [
       'admin.projects.tierPolicy.bothHelp',
       'Users add their iFinder smart collections to their projects from the catalog, and choose the tier when they create a project.'
