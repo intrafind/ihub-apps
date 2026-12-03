@@ -101,6 +101,21 @@ browser tab. A script inside it could run on iHub's address.
   keeps a script from running even when the browser opens it.
 - Images, PDF, plain text, audio and video still open in the tab.
 
+## Copy buttons work over plain HTTP
+
+**For:** users · admins
+
+When iHub was opened over plain HTTP by a host name, such as `http://intranet-host:3000`, the Copy
+buttons did nothing. Copying an answer, a code block or a share link left the clipboard unchanged,
+and some buttons still showed "Copied".
+
+Copy now works there too. A button shows "Copied" only when something was copied; if nothing was,
+the text stays on screen for you to select.
+
+**For admins:** the same applies to the Copy buttons in the Admin UI, such as for an API key, the
+Office manifest URL, the Nextcloud embed URL and the client secret of the Copilot agent, which is
+shown only once.
+
 ## Admin: importing a skill as a zip works again
 
 **For:** admins
@@ -142,19 +157,19 @@ The summaries now run one after another, and a later one includes the records th
 meantime. In a cluster they wait for each other where the storage provides a lock. The default
 file storage does this between the server processes of one machine.
 
-## iFinder: documents open only in a search profile the user may use
+## iFinder: a document id can no longer widen a search to other documents
 
 **For:** admins
 
-A document's preview, download or details could open in a search profile the user was not offered.
-A hostile document id could widen an iFinder query to other documents.
+A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
+search filters before it asks iFinder.
 
-- A document opens only in a profile the user may search, or that the app pins or starts in.
-  Others return 403 `INTEGRATION_SCOPE_NOT_ALLOWED`, and iHub no longer uses the pinned one instead.
 - Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
   `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
 - Saved search filters refuse invisible and control characters, dates that do not exist or end
   before they start, and lists over 8 KiB.
+
+Which search profile a document opens in is now checked too: see the breaking changes.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
@@ -182,6 +197,7 @@ Turning telemetry on could send data where nobody configured it, and expose secr
 - OTLP exporter headers, such as tokens, are now stored encrypted and shown as `***REDACTED***`.
 - Sign-in codes and `token` or `key` URL parameters no longer reach the trace backend.
 - Prometheus counters no longer seem to reset with several server processes.
+
 Metrics keep their labels when spans are off. In Docker, `service.version` is the installed version.
 
 ## iFinder: search terms, document ids and e-mail stay out of the log
@@ -199,19 +215,6 @@ and the user id.
 - Traces and the progress of a document fetch no longer hold document or search profile ids.
 
 **Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
-
-## Copy Buttons Work When iHub Runs over Plain HTTP
-
-On an installation opened over plain HTTP by host name (such as `http://intranet-host:3000`, not
-`localhost`), Copy buttons did nothing: copying an answer, a code block, a share link, an API key,
-the Office manifest URL or the Nextcloud embed URL left the clipboard unchanged. Some buttons still
-showed "Copied", among them the Copilot agent's settings, which include a client secret shown only
-once. Browsers offer the clipboard interface only over HTTPS or on `localhost`.
-
-- Copy now falls back to the browser's older copy command where that interface is missing, so the
-  buttons work over plain HTTP too.
-- A button shows "Copied" only once something was copied; otherwise the value stays on screen to
-  select.
 
 ## iFinder: errors in projects name the cause
 

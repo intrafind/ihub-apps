@@ -106,16 +106,22 @@ async function usableApp(appId, user) {
  *    (`utils/ifinderDocumentId.js`), else 400;
  * 3. the search profile (`scope`), when one is asked for, is accepted as it
  *    is, never replaced (reviewer finding M1). It is accepted when it is
- *    - one the user may search, checked like a profile picked in the chat
- *      input (`iFinderScopes.validateScope` without an app: the user's own
- *      profiles within the admin's allow-list, or the profile the
- *      installation pins), or
+ *    - the installation's configured default (the admin's own choice), or the
+ *      profile the installation pins,
+ *    - one of the user's own profiles within the admin's allow-list, from a
+ *      list iFinder actually answered (`listScopes().verified`), or
  *    - the profile an app the user may use pins or defaults to, when the
  *      request names that app (`appId`);
  *    else 403 `INTEGRATION_SCOPE_NOT_ALLOWED` with `details.available`, the
  *    profiles the user may ask for. Replacing a profile with the pinned one is
  *    what the chat input's picker does; a document request names the profile
  *    the document was found in, and a different profile is a different answer.
+ *
+ *    Fail-closed: when the user's list cannot be read (iFinder down, or a user
+ *    without `fi_ifinder_allow`), no other profile is accepted, not even one on
+ *    the allow-list. The chat input's check (`iFinderScopes.validateScope`)
+ *    passes such a profile on, as the search itself then answers for it; a
+ *    document read names the profile it reads in, so it is not left to that.
  *
  * A request without a profile is read in the installation's default.
  *
@@ -146,27 +152,64 @@ async function checkedRef(ref, user, { appId } = {}) {
   }
   const requested = typeof ref.scope === 'string' && ref.scope ? ref.scope : undefined;
   if (!requested) return { id: ref.id };
-  const { default: iFinderScopes } = await import('../../../../scopes/iFinderScopes.js');
-  const own = await iFinderScopes.validateScope({ scopeId: requested, user, app: null });
-  if (own.ok && own.scopeId === requested) return { id: ref.id, scope: requested };
+  const { default: iFinderScopes, SearchProfileNotAllowedError } =
+    await import('../../../../scopes/iFinderScopes.js');
+  const listing = await iFinderScopes.listScopes({ user, app: null });
+  const defaultProfile = iFinderService.getConfig().defaultSearchProfile;
+  if (listingConfirms(listing, requested, defaultProfile)) return { id: ref.id, scope: requested };
   const app = await usableApp(appId, user);
   if (app) {
     // The app's own choice, as the installation's default is the admin's: the
     // profile it pins, or the one it starts its chats in.
     const { appScopeSettings } = await import('../../../../scopes/common.js');
-    if (appScopeSettings(app, 'ifinder').defaultScope === requested) {
+    const { defaultScope, pinnedScope } = appScopeSettings(app, 'ifinder');
+    if (requested === defaultScope || requested === pinnedScope) {
       return { id: ref.id, scope: requested };
     }
-    const forApp = await iFinderScopes.validateScope({ scopeId: requested, user, app });
-    if (forApp.ok && forApp.scopeId === requested) return { id: ref.id, scope: requested };
   }
-  const available = own.ok ? [own.scopeId].filter(Boolean) : own.available || [];
   throw refusal(
     403,
     'INTEGRATION_SCOPE_NOT_ALLOWED',
-    own.ok ? 'This search profile is not one you may search' : own.message,
-    { available }
+    listing.fixed
+      ? 'This search profile is not one you may search'
+      : new SearchProfileNotAllowedError(requested).message,
+    { available: askableProfiles(listing, defaultProfile) }
   );
+}
+
+/**
+ * Whether the user's profile listing (`iFinderScopes.listScopes`, without an
+ * app) lets a document be read in `requested`: the profile the installation
+ * pins when it pins one; else the configured default, or a profile of a list
+ * iFinder answered. A list that could not be read (`verified: false`) is only
+ * the configured fallback, and confirms nothing but the default.
+ *
+ * @param {{scopes: Array<{id: string}>, defaultScope: string, fixed: boolean,
+ *   verified: boolean}} listing
+ * @param {string} requested
+ * @param {string} defaultProfile - The installation's configured default.
+ * @returns {boolean}
+ */
+function listingConfirms(listing, requested, defaultProfile) {
+  if (listing.fixed) return requested === listing.defaultScope;
+  if (requested === defaultProfile) return true;
+  return listing.verified === true && listing.scopes.some(scope => scope.id === requested);
+}
+
+/**
+ * The profiles a refused request may ask for instead, as {@link listingConfirms}
+ * accepts them: the pinned profile, the user's listed profiles, or, when the
+ * list could not be read, the configured default.
+ *
+ * @param {{scopes: Array<{id: string}>, defaultScope: string, fixed: boolean,
+ *   verified: boolean}} listing
+ * @param {string} defaultProfile
+ * @returns {string[]}
+ */
+function askableProfiles(listing, defaultProfile) {
+  if (listing.fixed) return [listing.defaultScope].filter(Boolean);
+  if (listing.verified === true) return listing.scopes.map(scope => scope.id);
+  return [defaultProfile].filter(Boolean);
 }
 
 /**

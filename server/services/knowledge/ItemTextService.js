@@ -227,6 +227,28 @@ function handlerCallOf(item, ctx) {
 }
 
 /**
+ * The code a failed fetch of a link item other than iFinder (a page) is
+ * reported with, read from the handler's error message, which carries no
+ * status. iFinder items are classified by their error's facts instead
+ * (`knowledgeCodeOf`). `SOURCE_FORBIDDEN` when it says access was refused,
+ * else `SOURCE_GONE`. A message that says the source is gone wins over one
+ * that also says access was refused, and a message that says neither counts
+ * as gone.
+ *
+ * @param {string} message - The handler's error message.
+ * @returns {'SOURCE_GONE'|'SOURCE_FORBIDDEN'}
+ *
+ * @example
+ * fetchFailureCode('403 Forbidden');            // 'SOURCE_FORBIDDEN'
+ * fetchFailureCode('404 Not Found (forbidden)'); // 'SOURCE_GONE'
+ */
+function fetchFailureCode(message) {
+  const gone = /not found|404|gone/i.test(message);
+  const forbidden = /denied|forbidden|401|403/i.test(message);
+  return forbidden && !gone ? 'SOURCE_FORBIDDEN' : 'SOURCE_GONE';
+}
+
+/**
  * How much of its document a handler result is, for two different reasons
  * the model is told apart:
  *
@@ -360,12 +382,13 @@ export async function getItemText(project, item, ctx = {}) {
     return { text, cached: false, ...completenessOf(result?.metadata) };
   } catch (error) {
     const message = String(error?.message || 'fetch failed');
-    // By the facts the handler carries on (`status`, `kind`, `code`), never
-    // by the message: a document titled "Forbidden" is not a refusal (C8).
-    // 401/403 → SOURCE_FORBIDDEN, 404 → SOURCE_GONE, a profile the reader may
-    // not use → INTEGRATION_SCOPE_NOT_ALLOWED, a deadline → SOURCE_TIMEOUT,
-    // anything else → SOURCE_FAILED.
-    const code = knowledgeCodeOf(error);
+    // An iFinder item by the facts its error carries (`status`, `kind`,
+    // `code`), never by the message: a document titled "Forbidden" is not a
+    // refusal (K6, C8). 401/403 → SOURCE_FORBIDDEN, 404 → SOURCE_GONE, a
+    // profile the reader may not use → INTEGRATION_SCOPE_NOT_ALLOWED, a
+    // deadline → SOURCE_TIMEOUT, anything else → SOURCE_FAILED. Other link
+    // items (pages) carry no such facts and keep the message rule.
+    const code = call.type === 'ifinder' ? knowledgeCodeOf(error) : fetchFailureCode(message);
     recordProjectItemUnreadable(item.kind, unreadableReasonOf(code));
     // The handler's message can name what was searched for (an iFinder
     // search's terms); the log line carries the outcome only.

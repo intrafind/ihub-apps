@@ -731,6 +731,8 @@ class IFinderService {
     } catch (error) {
       // Not the error itself: a "not found" or "access denied" message names
       // the document. Its status, code and kind are enough to tell what failed.
+      // The status iFinder refused the document with travels on the typed
+      // error (`IFinderError.status`), so the line names it (403, 404, 413).
       logFailure('Content fetch error', 'content', error);
       this._handleError(error);
     }

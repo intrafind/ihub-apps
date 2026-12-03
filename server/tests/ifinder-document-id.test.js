@@ -188,3 +188,42 @@ describe('Given a 1000-character id, then it is accepted; given `a"||*:*||"b`, t
     expect(requests[0].body.query.query).toBe(`_id:"${id}"`);
   });
 });
+
+describe('the forbidden characters of an id', () => {
+  /**
+   * The set the rule was first written with, `[\s"\\()|\u0000-\u001f\u007f-\u009f]`,
+   * spelled out as the reference (a class that lists characters twice is what
+   * the rule no longer uses): whitespace, `"`, `\`, `(`, `)`, `|`, C0, DEL and C1.
+   */
+  const originalForbidden = char => {
+    const codePoint = char.codePointAt(0);
+    return (
+      /\s/u.test(char) ||
+      '"\\()|'.includes(char) ||
+      codePoint <= 0x1f ||
+      (codePoint >= 0x7f && codePoint <= 0x9f)
+    );
+  };
+
+  test('are exactly the original set, over every code point', () => {
+    const differing = [];
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const char = String.fromCodePoint(codePoint);
+      const forbidden = originalForbidden(char);
+      if (isIFinderDocumentId(`a${char}b`) === forbidden) differing.push(codePoint.toString(16));
+    }
+    expect(differing).toEqual([]);
+  });
+
+  test('include every control character (C0, DEL, C1) and the Unicode spaces', () => {
+    for (const char of ['\u0000', '\t', '\u001f', '\u007f', '\u0080', '\u0085', '\u009f']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
+    }
+    for (const char of ['\u00a0', '\u2028', '\u3000', '\ufeff']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
+    }
+    for (const char of ['\u00a1', '\u200b', '\u{1f600}']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(true);
+    }
+  });
+});

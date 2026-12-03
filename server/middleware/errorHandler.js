@@ -7,6 +7,28 @@ import { toErrorResponse } from '../utils/errorResponse.js';
 /** Endpoints that answer in the RFC 6749 shape, with or without a base path. */
 const RFC_ERROR_PATH = /(^|\/)(api\/oauth|\.well-known)(\/|$)/;
 
+/** What a log line names a request by when no route matched it. */
+export const UNMATCHED_LOG_PATH = '<unmatched>';
+
+/**
+ * The path a log line names a request by: the pattern of the route that
+ * matched (`/api/integrations/:integration/files/:id/content`), not the
+ * concrete path, which can carry a document id or another value of the
+ * request (plan 4.8). A request no route matched is named
+ * {@link UNMATCHED_LOG_PATH}: it can have been refused by a guard mounted on a
+ * pattern (the write guard of `/api/projects/:projectId` refusing a write to a
+ * smart collection, `ifc_…`), and its concrete path carries that id.
+ *
+ * @param {import('express').Request} req
+ * @returns {string}
+ */
+export function logPathOf(req) {
+  const pattern = req.route?.path;
+  if (pattern === undefined || pattern === null) return UNMATCHED_LOG_PATH;
+  const text = Array.isArray(pattern) ? pattern.map(String).join('|') : String(pattern);
+  return `${req.baseUrl || ''}${text}`;
+}
+
 /**
  * The global Express error middleware: the one place an error becomes an HTTP
  * response. Register it after every route. Express 5 forwards the rejection of
@@ -17,23 +39,6 @@ const RFC_ERROR_PATH = /(^|\/)(api\/oauth|\.well-known)(\/|$)/;
  * @param {import('express').Response} res
  * @param {import('express').NextFunction} next
  */
-/**
- * The path a log line names a request by: the pattern of the route that
- * matched (`/api/integrations/:integration/files/:id/content`), not the
- * concrete path, which can carry a document id or another value of the
- * request (plan 4.8). A request no route matched (a 404 of the router) is
- * named by its path.
- *
- * @param {import('express').Request} req
- * @returns {string}
- */
-export function logPathOf(req) {
-  const pattern = req.route?.path;
-  if (pattern === undefined || pattern === null) return req.path;
-  const text = Array.isArray(pattern) ? pattern.map(String).join('|') : String(pattern);
-  return `${req.baseUrl || ''}${text}`;
-}
-
 export default function errorHandler(error, req, res, next) {
   // The response has started: all that is left is Express's own handling,
   // which closes the connection.

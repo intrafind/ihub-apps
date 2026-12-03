@@ -68,14 +68,16 @@ const INLINE_TYPES = new Set([
 
 /**
  * Whether content of this type may keep an `inline` disposition: one of
- * {@link INLINE_TYPES}, or any `audio/*` or `video/*` type.
+ * {@link INLINE_TYPES}, or an `audio/*` or `video/*` type, and never a type
+ * that can run script ({@link isActiveContentType}): `audio/example+xml` is
+ * parsed as XML like every `+xml` type, so it is no passive audio file.
  *
  * @param {unknown} contentType - A `Content-Type` value, read as a browser reads it.
  * @returns {boolean}
  */
 export function isInlineContentType(contentType) {
   const essence = extractMimeEssence(contentType);
-  if (!essence) return false;
+  if (!essence || isActiveContentType(contentType)) return false;
   return INLINE_TYPES.has(essence) || /^(audio|video)\//.test(essence);
 }
 

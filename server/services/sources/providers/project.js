@@ -25,7 +25,7 @@ import { getItemText } from '../../knowledge/ItemTextService.js';
 import { KnowledgeError, docOf } from '../../knowledge/types.js';
 import { getProjectRepository } from '../../projects/ProjectRepository.js';
 import { loadProjectFor } from '../../projects/projectLoader.js';
-import { PROJECT_ITEM_KIND } from '../../projects/projectItemLinks.js';
+import { PROJECT_ITEM_KIND, loadLinkedItem } from '../../projects/projectItemLinks.js';
 import { isProjectsConfigured, isUserProjectsConfigured } from '../../projects/projectSettings.js';
 import { getSourceProvider, hasSourceProvider, sourceProviderError } from '../providers.js';
 import {
@@ -77,6 +77,33 @@ function assertIFinderGranted(item, user) {
   const error = sourceProviderError(403, IFINDER_NOT_GRANTED_MESSAGE);
   error.code = 'INTEGRATION_NOT_GRANTED';
   throw error;
+}
+
+/**
+ * {@link assertIFinderGranted} for the item a `project-item` link stands for.
+ * A link stores the name of its original (`resolveProjectItemLink`), so a link
+ * to an iFinder document is named after the document: a reader whose groups do
+ * not grant iFinder is refused before that name is read, as the text and the
+ * original of the same link are refused through the original's grant.
+ *
+ * A link whose original the reader cannot reach (its project gone or not
+ * theirs) is left to the caller: nothing of the original is read here.
+ *
+ * @param {Object} project - The project holding the link.
+ * @param {Object} item - Any item; only a `project-item` link is checked.
+ * @param {Object} user - The reader.
+ * @returns {Promise<void>}
+ * @throws {Error} with `status` 403 and `code` `INTEGRATION_NOT_GRANTED`
+ */
+async function assertLinkTargetGranted(project, item, user) {
+  if (item.kind !== PROJECT_ITEM_KIND || mayUseIFinder(user)) return;
+  let original;
+  try {
+    ({ item: original } = await loadLinkedItem(project, item, user));
+  } catch {
+    return;
+  }
+  assertIFinderGranted(original, user);
 }
 
 function safeName(name, extension) {
@@ -200,6 +227,7 @@ async function ifinderDetails(item, user) {
 async function metadata({ ref, user }) {
   const { project, item } = await load({ ref, user });
   assertIFinderGranted(item, user);
+  await assertLinkTargetGranted(project, item, user);
   const doc = docOf(project, item);
   // An iFinder document's own details (file, author, path, its deep link) come
   // from iFinder with the reader's rights, as for a citation of it in a chat.
