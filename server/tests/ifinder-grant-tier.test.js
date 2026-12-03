@@ -254,4 +254,58 @@ describe('Given a member without the iFinder grant, when a citation of an iFinde
     });
     expect(details.title).toBe(SECRET_TITLE);
   });
+  /** A second project of Ada's, shared with NONE, holding a link to `itm_doc`, named after it. */
+  async function linkingProject(sourceId) {
+    const repository = getProjectRepository();
+    const created = await h.drive(create, { user: ADA, method: 'POST', body: { name: 'Links' } });
+    expect(created.statusCode).toBe(201);
+    await repository.mutate(created.body.id, p => ({
+      ...p,
+      items: [
+        {
+          id: 'itm_link',
+          kind: 'project-item',
+          // `resolveProjectItemLink` names a link after its original.
+          name: SECRET_TITLE,
+          ref: { projectId: sourceId, itemId: 'itm_doc' },
+          storage: 'link',
+          pinned: false,
+          status: 'ready',
+          error: null,
+          provenance: { origin: 'linked' }
+        }
+      ]
+    }));
+    await repository.setMembers(created.body.id, [{ type: 'user', id: NONE.id, role: 'user' }], {
+      actor: ADA
+    });
+    return created.body.id;
+  }
+
+  test('Given a link to the iFinder item in another project, when a member without the grant opens its details, then 403 INTEGRATION_NOT_GRANTED, as for its text, and the name is not told', async () => {
+    const linkId = await linkingProject(await sharedProject());
+    const ref = { id: 'itm_link', scope: linkId };
+
+    const details = await projectSource.metadata({ ref, user: NONE }).catch(caught => caught);
+    expect(details).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
+    expect(JSON.stringify({ message: details.message })).not.toContain(SECRET_TITLE);
+
+    const text = await projectSource
+      .content({ ref, user: NONE, format: 'text' })
+      .catch(caught => caught);
+    expect(text).toMatchObject({ status: 403 });
+    expect(JSON.stringify({ message: text.message })).not.toContain(SECRET_TITLE);
+
+    expect(ifinder.requests).toEqual([]);
+    expect(refusals()).toEqual([]);
+  });
+
+  test('Given the same link, when the owner, whose groups grant iFinder, opens its details, then they name the document', async () => {
+    const linkId = await linkingProject(await sharedProject());
+    const details = await projectSource.metadata({
+      ref: { id: 'itm_link', scope: linkId },
+      user: ADA
+    });
+    expect(details.title).toBe(SECRET_TITLE);
+  });
 });
