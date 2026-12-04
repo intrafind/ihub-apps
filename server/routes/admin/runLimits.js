@@ -12,6 +12,12 @@
  * a key left out is unchanged, `null` removes the saved value, and `{}`
  * changes nothing and answers the unchanged limits.
  *
+ * Optimistic locking as on the other platform writes (`utils/configRevision.js`):
+ * GET and PATCH answer the revision of the stored platform.json as `ETag`; a
+ * PATCH with an `If-Match` that no longer names it is refused with 412
+ * `PRECONDITION_FAILED` and writes nothing. Without the header the PATCH
+ * behaves as before.
+ *
  * The run service reads the block on every run (`services/run/limits.js`), so
  * a change applies to the next run and needs no restart. The other keys of
  * the block (the internal kill switch, the limits a later version enforces)
@@ -26,6 +32,8 @@ import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
+import configStore from '../../services/config/ConfigStore.js';
 import logger from '../../utils/logger.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 import { RUN_LIMIT_FIELDS } from '../../validators/runLimitsSchema.js';
@@ -109,6 +117,30 @@ export function describeRunLimits(platform) {
   };
 }
 
+/**
+ * The stored platform.json (secrets encrypted, as the revision is computed
+ * from), `null` when there is none. Strict: an unreadable file is an error,
+ * never "nothing saved".
+ *
+ * @returns {Promise<Object|null>}
+ */
+async function readStoredPlatform() {
+  return configStore.readJsonStrict(PLATFORM_FILE);
+}
+
+/**
+ * Answer the limits and the revision of one read of the stored file, so the
+ * `ETag` names exactly the body the saved values were taken from. The runtime
+ * cache is the fallback only when there is no file.
+ *
+ * @param {import('express').Response} res
+ * @param {Object|null} stored - The stored platform.json, `null` when missing
+ */
+function sendLimits(res, stored) {
+  setRevisionHeaders(res, revisionOf(stored));
+  res.json(describeRunLimits(stored ?? configCache.getPlatform()));
+}
+
 function validationError(error) {
   return new ServiceError(
     'VALIDATION_FAILED',
@@ -136,19 +168,20 @@ export default function registerAdminRunLimitRoutes(app) {
    *       `platform.runs`), `default`, `min`, `max`, `scope` (installation, user,
    *       run), `groupOverride` (a group can lower it through `runLimits`),
    *       `saved` (the value in platform.json, null when unset) and `effective`
-   *       (what the next run uses).
+   *       (what the next run uses). The `ETag` header carries the revision
+   *       of the stored platform.json, for `If-Match` on the PATCH.
    *     tags: [Admin - Run Limits]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: "`{ limits: [{ key, default, min, max, scope, groupOverride, saved, effective }] }`"
+   *         description: "`{ limits: [{ key, default, min, max, scope, groupOverride, saved, effective }] }`; `ETag` header carries the revision"
    *       403:
    *         description: Admin access required
    */
-  app.get(buildServerPath('/api/admin/run-limits'), adminAuth, (req, res) => {
-    res.json(describeRunLimits(configCache.getPlatform()));
+  app.get(buildServerPath('/api/admin/run-limits'), adminAuth, async (req, res) => {
+    sendLimits(res, await readStoredPlatform());
   });
 
   /**
@@ -166,6 +199,12 @@ export default function registerAdminRunLimitRoutes(app) {
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
+   *     parameters:
+   *       - in: header
+   *         name: If-Match
+   *         required: false
+   *         schema: { type: string }
+   *         description: The ETag of the read the change is based on (GET /api/admin/run-limits or /api/admin/configs/platform). Optional; without it the change is saved as before.
    *     requestBody:
    *       required: true
    *       content:
@@ -186,11 +225,13 @@ export default function registerAdminRunLimitRoutes(app) {
    *                   maxWallClockMinutes: { type: integer, nullable: true, minimum: 1, maximum: 30 }
    *     responses:
    *       200:
-   *         description: Saved (or nothing to change); same shape as GET
+   *         description: Saved (or nothing to change); same shape as GET; `ETag` header carries the new revision
    *       400:
    *         description: "`VALIDATION_FAILED`: an unknown key, or a value outside its range"
    *       403:
    *         description: Admin access required
+   *       412:
+   *         description: "`PRECONDITION_FAILED`: platform.json changed since the read `If-Match` names; nothing was saved"
    */
   app.patch(buildServerPath('/api/admin/run-limits'), adminAuth, async (req, res) => {
     const parsed = updateSchema.safeParse(req.body ?? {});
@@ -201,15 +242,20 @@ export default function registerAdminRunLimitRoutes(app) {
         if (value !== undefined) changes.push({ section, name, value });
       }
     }
-    // An empty merge patch changes nothing: answer the limits as they are.
+    // An empty merge patch changes nothing: answer the limits as they are,
+    // after the same precondition a change would have to meet.
     if (changes.length === 0) {
-      res.json(describeRunLimits(configCache.getPlatform()));
+      const stored = await readStoredPlatform();
+      assertIfMatch(req, stored, 'platform');
+      sendLimits(res, stored);
       return;
     }
 
     // The stored file, not the cache: the cache holds env overrides and
-    // decrypted secrets, which must not be written back.
-    await updatePlatform(stored => {
+    // decrypted secrets, which must not be written back. `If-Match` is
+    // compared inside the update lock, on the body the change is made to.
+    const { data: saved } = await updatePlatform((stored, { exists = true } = {}) => {
+      assertIfMatch(req, exists ? stored : null, 'platform');
       const runs = stored.runs && typeof stored.runs === 'object' ? { ...stored.runs } : {};
       for (const { section, name, value } of changes) {
         const holder =
@@ -236,6 +282,6 @@ export default function registerAdminRunLimitRoutes(app) {
     });
     logger.info('Run limits saved', { component: COMPONENT, changes: summary });
 
-    res.json(describeRunLimits(configCache.getPlatform()));
+    sendLimits(res, saved);
   });
 }
