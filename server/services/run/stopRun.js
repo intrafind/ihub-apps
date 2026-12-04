@@ -184,8 +184,10 @@ export async function cancelJob(runId, executor, { by, message }) {
  *   when the run has no record (one that has not started, or that ended without one)
  * @param {Object} cause - Why and by whom (`services/chat/abortCause.js`)
  * @param {Object} [options]
- * @param {boolean} [options.ledger] - Whether `meta` is the run's ledger record (default: when
- *   `meta` is given) rather than one built from its job
+ * @param {boolean} [options.ledger=false] - Whether `meta` is the run's ledger record rather
+ *   than one built from its job. Only a caller that read the ledger passes true: a chat run
+ *   taken for recorded while its job has ended would get `stopRun`'s abort, which is keyed
+ *   by the chat and so reaches whatever turn the chat runs now
  * @param {'owner'|'admin'|'system'} [options.by='admin']
  * @param {Object} [options.executor] - Default: this process's run executor
  * @param {string} [options.reason] - For a workflow (`stopRun`)
@@ -197,7 +199,7 @@ export async function cancelRunTree(
   runId,
   meta,
   cause,
-  { by = 'admin', executor = getRunExecutor(), reason, engine, ledger = Boolean(meta) } = {}
+  { by = 'admin', executor = getRunExecutor(), reason, engine, ledger = false } = {}
 ) {
   const message =
     by === 'admin'
