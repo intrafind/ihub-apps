@@ -48,6 +48,13 @@ describe('wasContentsCreatedFromDefaults', () => {
     assert.equal(wasContentsCreatedFromDefaults(), true);
   });
 
+  it('is true when contents/ holds only the boot record this start wrote before the setup', async () => {
+    await fs.mkdir(path.join(CONTENTS, 'data', 'run-boots'), { recursive: true });
+    await fs.writeFile(path.join(CONTENTS, 'data', 'run-boots', '0000000001.json'), '{}');
+    await performInitialSetup();
+    assert.equal(wasContentsCreatedFromDefaults(), true);
+  });
+
   it('is false when a data volume holds documents from an earlier installation', async () => {
     await fs.mkdir(path.join(CONTENTS, 'data', 'chats'), { recursive: true });
     await fs.writeFile(path.join(CONTENTS, 'data', 'chats', 'old.json'), '{}');

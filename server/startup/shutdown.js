@@ -26,6 +26,15 @@ export async function shutdown() {
   } catch {
     // The scheduler may not have started
   }
+  // The run executor stops claiming, aborts the runs it holds and lets each
+  // write its end once it has returned; a run that does not return within
+  // the grace is settled after this process ended (RunExecutor.js).
+  try {
+    const { shutdownRunExecutor } = await import('../services/run/jobs/RunExecutor.js');
+    await shutdownRunExecutor();
+  } catch (error) {
+    logger.error('Could not stop the run executor', { component: 'Server', error: error?.message });
+  }
   // Stop all workflow triggers before shutdown
   try {
     const { resetTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');

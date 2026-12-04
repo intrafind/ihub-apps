@@ -42,9 +42,9 @@ import { runLimitSettings } from '../../services/run/limits.js';
 const PLATFORM_FILE = 'config/platform.json';
 const COMPONENT = 'AdminRunLimits';
 
-/** The limits the admin edits: every one this version enforces. */
+/** The limits the admin edits on the Run limits card; the others are set in `platform.json`. */
 export const EDITABLE_RUN_LIMITS = Object.freeze(
-  RUN_LIMIT_FIELDS.filter(field => field.enforced && field.type === 'number')
+  RUN_LIMIT_FIELDS.filter(field => field.enforced && field.editable && field.type === 'number')
 );
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

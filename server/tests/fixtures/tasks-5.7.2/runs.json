@@ -1,0 +1,82 @@
+[
+  {
+    "id": "r8205871199999-57200004",
+    "taskId": "st-57200000-0000-4000-8000-000000000004",
+    "ownerId": "oidc-ana",
+    "taskName": "Crawl check (running at the upgrade)",
+    "runNumber": 1,
+    "trigger": "manual",
+    "status": "running",
+    "scheduledFor": "2026-11-30T21:00:00.000Z",
+    "queuedAt": "2026-11-30T21:00:00.000Z",
+    "startedAt": "2026-11-30T21:00:05.000Z",
+    "finishedAt": null,
+    "durationMs": null,
+    "chatId": "00000000-0000-4000-8000-000000000004",
+    "appId": "desk",
+    "modelId": null,
+    "reason": null,
+    "usage": null,
+    "approval": null,
+    "execution": {
+      "token": "7b0c8a52-5720-4000-8000-000000000004",
+      "leaseUntil": "2026-11-30T21:03:05.000Z"
+    }
+  },
+  {
+    "id": "r8205871199999-57200005",
+    "taskId": "st-57200000-0000-4000-8000-000000000005",
+    "ownerId": "lou",
+    "taskName": "Weekly report (queued at the upgrade)",
+    "runNumber": 1,
+    "trigger": "manual",
+    "status": "queued",
+    "scheduledFor": "2026-11-30T21:00:00.000Z",
+    "queuedAt": "2026-11-30T21:00:00.000Z",
+    "startedAt": null,
+    "finishedAt": null,
+    "durationMs": null,
+    "chatId": "00000000-0000-4000-8000-000000000005",
+    "appId": "desk",
+    "modelId": null,
+    "reason": null,
+    "usage": null,
+    "approval": null
+  },
+  {
+    "id": "r8205871199999-57200006",
+    "taskId": "st-57200000-0000-4000-8000-000000000006",
+    "ownerId": "oidc-ana",
+    "taskName": "Ticket triage (waiting for approval)",
+    "runNumber": 1,
+    "trigger": "manual",
+    "status": "awaiting_approval",
+    "scheduledFor": "2026-11-30T21:00:00.000Z",
+    "queuedAt": "2026-11-30T21:00:00.000Z",
+    "startedAt": "2026-11-30T21:00:05.000Z",
+    "finishedAt": null,
+    "durationMs": null,
+    "chatId": "00000000-0000-4000-8000-000000000006",
+    "appId": "desk",
+    "modelId": null,
+    "reason": {
+      "code": "AWAITING_APPROVAL",
+      "message": "Waiting for your approval to run jira_create_issue",
+      "at": "2026-11-30T21:00:09.000Z"
+    },
+    "usage": null,
+    "approval": {
+      "interactionId": "int-57200006",
+      "ledgerRunId": "chat-57200006",
+      "toolId": "jira_create_issue",
+      "args": {
+        "summary": "Synthetic ticket"
+      },
+      "requestedAt": "2026-11-30T21:00:09.000Z",
+      "expiresAt": "2026-12-07T21:00:09.000Z",
+      "status": "pending"
+    },
+    "continuations": 1,
+    "ledgerRunIds": ["chat-57200006"]
+  }
+]

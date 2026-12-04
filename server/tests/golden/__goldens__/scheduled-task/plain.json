@@ -93,7 +93,7 @@
   ],
   "evidence": [
     {
-      "messageId": "<id:12>",
+      "messageId": "<id:11>",
       "record": {
         "app": {
           "config": "<sha256>",
@@ -143,7 +143,7 @@
         "ihubVersion": "<version>",
         "journalEnded": true,
         "knowledge": [],
-        "messageId": "<id:12>",
+        "messageId": "<id:11>",
         "model": {
           "id": "golden-model",
           "modelId": "gpt-golden",
@@ -489,12 +489,9 @@
         "approval": null,
         "chatId": "<id:1>",
         "durationMs": "<ms>",
-        "execution": {
-          "leaseUntil": "<ts>",
-          "token": "<id:8>"
-        },
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:8>",
+        "jobRunId": "st-<id:9>.<id:8>",
         "ledgerRunIds": [
           "chat-<id:3>"
         ],
@@ -506,7 +503,7 @@
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
         "status": "succeeded",
-        "taskId": "st-<id:10>",
+        "taskId": "st-<id:9>",
         "taskName": "Release watch",
         "trigger": "manual",
         "usage": {
@@ -532,12 +529,9 @@
       "approval": null,
       "chatId": "<id:1>",
       "durationMs": "<ms>",
-      "execution": {
-        "leaseUntil": "<ts>",
-        "token": "<id:8>"
-      },
       "finishedAt": "<ts>",
-      "id": "<id:9>",
+      "id": "<id:8>",
+      "jobRunId": "st-<id:9>.<id:8>",
       "ledgerRunIds": [
         "chat-<id:3>"
       ],
@@ -549,7 +543,7 @@
       "scheduledFor": "<ts>",
       "startedAt": "<ts>",
       "status": "succeeded",
-      "taskId": "st-<id:10>",
+      "taskId": "st-<id:9>",
       "taskName": "Release watch",
       "trigger": "manual",
       "usage": {
@@ -572,14 +566,14 @@
         "maxRuns": 0
       },
       "enabledTools": null,
-      "id": "st-<id:10>",
+      "id": "st-<id:9>",
       "instructions": "Report the state of record A-1. Run {{run_number}}.",
       "integrationScopes": null,
       "lastRun": {
         "chatId": "<id:1>",
         "durationMs": "<ms>",
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:8>",
         "reason": null,
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
@@ -621,7 +615,7 @@
         {
           "chatId": "<id:1>",
           "finishedAt": "<ts>",
-          "id": "<id:9>",
+          "id": "<id:8>",
           "status": "succeeded"
         }
       ],
@@ -648,8 +642,8 @@
       "modelId": "golden-model",
       "origin": {
         "createdVia": "scheduled-task",
-        "runId": "<id:9>",
-        "taskId": "st-<id:10>",
+        "runId": "<id:8>",
+        "taskId": "st-<id:9>",
         "taskName": "Release watch"
       },
       "ownerId": "golden-user",
@@ -665,7 +659,7 @@
       {
         "clientMessageId": "<id:2>",
         "content": "Report the state of record A-1. Run 1.",
-        "id": "<id:11>",
+        "id": "<id:10>",
         "role": "user",
         "runId": "chat-<id:3>",
         "ts": "<ts>"
@@ -678,7 +672,7 @@
         ],
         "content": "Record A-1 is open.",
         "finishReason": "stop",
-        "id": "<id:12>",
+        "id": "<id:11>",
         "provenance": {
           "ai_generated": true,
           "content_hash": {
@@ -747,7 +741,7 @@
       "src": "provider",
       "st": "ok",
       "surf": "task",
-      "task": "st-<id:10>",
+      "task": "st-<id:9>",
       "tc": 0,
       "trg": "manual",
       "ts": "<ts>",

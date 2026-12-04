@@ -117,3 +117,69 @@ raise it, only lower it, so give groups that should keep a shorter limit a lower
 configuration management that set `scheduledTasks.maxConcurrentRuns` or
 `maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
 instead.
+
+## Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In
+
+**For:** admins · **Action:** none — behaviour changes
+
+**Affects you if:** owners of scheduled tasks sign in through an identity provider (OIDC, a
+proxy, LDAP, Teams, NTLM). Tasks of local accounts are not affected.
+
+A scheduled task acts with the groups its owner had when iHub last saw the owner. Nothing
+refreshed them while the owner stayed away, so a person who left the company kept running tasks
+with their old rights. Now a task whose owner has not been seen for 30 days pauses, with the
+reason **Sign in again**.
+
+- **Resuming:** the owner's next request resumes the task; missed slots are not caught up.
+- **At the upgrade** no task pauses: the 30 days count from the first start.
+
+**What to do:** tell owners whose tasks matter, or change it under **Admin → Usage Reports → Limits
+& quotas → Run limits** (`platform.runs.principalMaxAgeDays`; `0` switches it off).
+
+**If you do nothing:** their tasks pause after 30 days without a request.
+
+**Learn more:** [Owners who stay away](../../scheduled-tasks.md#owners-who-stay-away)
+
+## Scheduled Runs Over the Limit of Waiting Approvals End
+
+**For:** admins · **Action:** none — behaviour changes
+
+**Affects you if:** one owner has many scheduled runs waiting for an approval at once.
+
+`platform.runs.maxWaitingPerUser` (default **50**) is now enforced. A scheduled run that asks for
+an approval while its owner already has that many runs waiting ends as failed (**You had as many
+runs waiting for approval as allowed**) instead of waiting. A group can lower the limit for its
+members.
+
+**What to do:** raise `maxWaitingPerUser` under **Admin → Usage Reports → Limits & quotas → Run
+limits** if owners keep more runs waiting.
+
+**If you do nothing:** runs over the limit end instead of waiting for an approval.
+
+**Learn more:** [Run limits](../../usage-limits.md#run-limits),
+[Scheduled tasks](../../scheduled-tasks.md#platform-limits)
+
+## A Second Server on the Same Contents Directory Refuses to Start
+
+**For:** operators · **Action:** required before upgrading, only if two servers share a contents
+directory
+
+**Affects you if:** you run more than one server or container on one contents directory (with
+any number of processes, `WORKERS`, in one server).
+
+Nothing enforced one server per directory, so a second container on a shared volume ran beside the
+first and both executed the same scheduled runs. Now every start writes a record to
+`contents/data/run-boots/` and refuses while the server of the previous record still runs.
+
+- **Another host or container:** the start watches the record for 30 seconds before it listens.
+  This happens only after a crash; a clean shutdown marks the record.
+- **Override:** start once with `IHUB_FORCE_BOOT=1` when you are sure no other server uses the
+  directory. The start is logged and audited (`force_boot`).
+
+**What to do:** stop one of the servers before the upgrade. On Kubernetes, add a `startupProbe`,
+so the liveness probe does not kill a start that waits.
+
+**If you do nothing:** the second server refuses to start.
+
+**Learn more:** [Multi-Server Deployment](../../multi-server-deployment.md),
+[Kubernetes](../../scaling.md#kubernetes)

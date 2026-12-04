@@ -23,7 +23,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { nextSlot, slotsBetween, staggerOffsetMs, parseInstant } from '../schedule.js';
-import { newRunId } from './ScheduledTaskRepository.js';
+import { newRunId, slotRunId } from './ScheduledTaskRepository.js';
 
 export const TASK_SCHEMA_VERSION = 1;
 export const TASK_STATUSES = Object.freeze(['active', 'paused', 'completed', 'disabled']);
@@ -50,25 +50,19 @@ export const NOTIFY_MODES = Object.freeze(['always', 'failure', 'never', 'change
 export const LATE_GRACE_MS = 10 * 60_000;
 /** Unseen run notifications kept per task. */
 export const MAX_UNSEEN_RUNS = 20;
-/**
- * How long an executing run's lease lasts without renewal. The worker running
- * it renews it well within that; one that stopped renewing is taken for dead.
- */
-export const RUN_LEASE_MS = 3 * 60_000;
-/** How often the executing worker renews its lease. */
-export const RUN_LEASE_RENEW_MS = 45_000;
 
 /**
- * Whether a `running` run is still held by a live worker — its execution lease
- * has not run out. A run without one (never started under a lease) is not.
+ * The id of the job that executes a run (`services/run/jobs/`): one job per
+ * run document. A run document that carries it was written for the run
+ * executor; one without it (in `queued` or `running`) was left by the runner
+ * of an earlier version and is closed at the first start after the upgrade.
  *
- * @param {Object|null} run
- * @param {number} now - ms
- * @returns {boolean}
+ * @param {string} taskId
+ * @param {string} runId
+ * @returns {string}
  */
-export function runLeaseHeld(run, now) {
-  const until = Date.parse(run?.execution?.leaseUntil || '');
-  return Number.isFinite(until) && until > now;
+export function jobRunIdOf(taskId, runId) {
+  return `${taskId}.${runId}`;
 }
 
 /**
@@ -195,12 +189,13 @@ export function reasonOf(code, message, now, extra = {}) {
  */
 export function newRunDocument(
   task,
-  { trigger, status, now, scheduledFor = null, reason = null, extra = {} }
+  { trigger, status, now, scheduledFor = null, reason = null, extra = {}, id = null }
 ) {
   const iso = new Date(now).toISOString();
   const executes = status === 'queued';
+  const runId = id || newRunId(now);
   return {
-    id: newRunId(now),
+    id: runId,
     taskId: task.id,
     ownerId: task.ownerId,
     taskName: task.name,
@@ -218,6 +213,7 @@ export function newRunDocument(
     reason,
     usage: null,
     approval: null,
+    ...(executes ? { jobRunId: jobRunIdOf(task.id, runId) } : {}),
     ...extra
   };
 }
@@ -318,6 +314,7 @@ export function planDueSlot(task, { now, settings }) {
           trigger: 'schedule',
           status: 'skipped',
           now,
+          id: slotRunId(task.id, missed[0], 'missed'),
           scheduledFor: new Date(missed[0]).toISOString(),
           reason: reasonOf(
             'MISSED',
@@ -343,13 +340,24 @@ export function planDueSlot(task, { now, settings }) {
           trigger,
           status: 'skipped',
           now,
+          id: slotRunId(task.id, runSlot, 'skipped'),
           scheduledFor,
           reason: reasonOf('PREVIOUS_RUN_ACTIVE', 'The previous run was still running', now)
         })
       );
       next.scheduledRunCount = (next.scheduledRunCount || 0) + 1;
     } else {
-      queued = newRunDocument(next, { trigger, status: 'queued', now, scheduledFor });
+      // The id comes from the task and the slot: two due-finders that plan
+      // the same slot (the plan is a conditional write under an advisory
+      // lock, which a stalled writer can outlive) write the same run, and its
+      // job is created once.
+      queued = newRunDocument(next, {
+        trigger,
+        status: 'queued',
+        now,
+        scheduledFor,
+        id: slotRunId(task.id, runSlot, 'run')
+      });
       attachQueuedRun(next, queued);
       runs.push(queued);
     }

@@ -6960,7 +6960,8 @@
           "admin": "Admin",
           "api": "API",
           "mcp": "MCP",
-          "schedule": "Geplante Aufgabe"
+          "schedule": "Geplante Aufgabe",
+          "system": "Server"
         }
       },
       "details": {
@@ -12563,11 +12564,14 @@
       "OWNER_MISSING": "Die Aufgabe hat keinen Eigentümer",
       "PAUSED_BY_OWNER": "Von Ihnen pausiert",
       "PERMISSION_REVOKED": "Sie dürfen keine geplanten Aufgaben mehr ausführen",
+      "PRINCIPAL_STALE": "Melden Sie sich erneut an: Sie haben sich länger nicht angemeldet, als dieser Server erlaubt, daher ist diese Aufgabe pausiert",
       "PREVIOUS_RUN_ACTIVE": "Der vorherige Lauf lief noch",
+      "RUN_QUEUE_FULL": "Sie hatten so viele wartende und laufende Läufe, wie erlaubt sind, daher wurde dieser Lauf nicht gestartet",
       "TASK_DELETED": "Die Aufgabe wurde gelöscht",
       "TASK_NOT_ACTIVE": "Die Aufgabe war nicht mehr aktiv, als der Lauf fällig war",
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
+      "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {
@@ -13576,6 +13580,7 @@
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
     "RUN_IN_PROGRESS": "Ein Lauf dieser Aufgabe ist bereits in Arbeit.",
+    "RUN_QUEUE_FULL": "Sie haben so viele wartende und laufende Läufe, wie erlaubt sind. Versuchen Sie es erneut, wenn einer davon beendet ist.",
     "RUN_NOT_ACTIVE": "Dieser Lauf ist nicht in Arbeit.",
     "NO_PENDING_APPROVAL": "Dieser Lauf wartet nicht auf eine Freigabe.",
     "APPROVAL_FAILED": "Die Freigabe konnte nicht gespeichert werden.",

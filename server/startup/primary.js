@@ -5,7 +5,8 @@ import cluster from 'node:cluster';
 import { loadJson } from '../configLoader.js';
 import logger from '../utils/logger.js';
 import { startStickyPrimary, logStickyRoutingCaveat } from '../clusterSticky.js';
-import { initPrimaryBus } from '../clusterBus.js';
+import { initPrimaryBus, publishFromPrimary, respondInPrimary } from '../clusterBus.js';
+import { BUS_ENDED_WORKERS, BUS_WORKER_EXITED } from '../services/run/jobs/processRegister.js';
 import { getQuotaLedger } from '../services/quota/QuotaLedger.js';
 import {
   RESTART_MESSAGE_KEY,
@@ -18,6 +19,27 @@ import { shutdownStorageBootstrap } from '../storage/bootstrap.js';
 import config from '../config.js';
 import { prepareContents, bootstrapStorageOrExit } from './bootstrap.js';
 import { describeWorkerSizing, workerExecArgv } from '../utils/workerSizing.js';
+
+/**
+ * The environment a worker is forked with (on top of the primary's). The
+ * flag of a forced start (`IHUB_BOOT_FORCED`, from `IHUB_FORCE_BOOT=1`) goes
+ * only to the first fork of worker 0, which audits it: a respawned worker 0
+ * would audit the same start again.
+ *
+ * @param {number} workerIndex
+ * @param {Object} options
+ * @param {number} options.workerCount
+ * @param {boolean} [options.respawn=false] - A replacement for a worker that died
+ * @param {Object} [options.env=process.env]
+ * @returns {Record<string, string>}
+ */
+export function workerEnv(workerIndex, { workerCount, respawn = false, env = process.env }) {
+  return {
+    WORKER_INDEX: String(workerIndex),
+    WORKERS: String(workerCount),
+    IHUB_BOOT_FORCED: !respawn && workerIndex === 0 ? env.IHUB_BOOT_FORCED || '' : ''
+  };
+}
 
 /**
  * Start the cluster primary: seed and migrate `contents/`, check the storage
@@ -81,8 +103,23 @@ export async function startPrimary({ workerCount, stickyRouting }) {
   // before the container is killed. The count goes along as `WORKERS`: a worker
   // reads it to know how many peers to wait for.
   cluster.setupPrimary({ execArgv: workerExecArgv(config.WORKER_SIZING) });
-  const forkWorker = workerIndex =>
-    cluster.fork({ WORKER_INDEX: String(workerIndex), WORKERS: String(workerCount) });
+  // The worker id of every worker this start forked (`<bootId>:<index>:<pid>`,
+  // as the run executor names its claims), and those whose exit was seen: a
+  // run held by an ended worker is settled by another one (the ground
+  // `exited`). Node emits `exit` after the system reported the end of the
+  // process, so no code of that worker runs afterwards.
+  const bootId = process.env.BOOT_ID || 'local';
+  const workerIds = new Map();
+  const endedWorkerIds = new Set();
+  respondInPrimary(BUS_ENDED_WORKERS, () => ({
+    ended: [...endedWorkerIds],
+    live: workers.filter(w => w && !w.isDead?.()).map(w => w.process.pid)
+  }));
+  const forkWorker = (workerIndex, { respawn = false } = {}) => {
+    const forked = cluster.fork(workerEnv(workerIndex, { workerCount, respawn }));
+    workerIds.set(forked.id, `${bootId}:${workerIndex}:${forked.process.pid}`);
+    return forked;
+  };
 
   for (let workerIndex = 0; workerIndex < workerCount; workerIndex++) {
     workers[workerIndex] = forkWorker(workerIndex);
@@ -95,6 +132,12 @@ export async function startPrimary({ workerCount, stickyRouting }) {
   let unconfirmedUpdateWorkerDeaths = 0;
 
   cluster.on('exit', (worker, code, signal) => {
+    const ended = workerIds.get(worker.id);
+    if (ended) {
+      endedWorkerIds.add(ended);
+      // The hint; a worker that missed it asks for the list.
+      publishFromPrimary(BUS_WORKER_EXITED, { workerId: ended });
+    }
     const slot = workers.findIndex(w => w === worker);
     if (shuttingDown) {
       logger.info({
@@ -147,7 +190,7 @@ export async function startPrimary({ workerCount, stickyRouting }) {
       signal,
       slot
     });
-    const replacement = forkWorker(slot >= 0 ? slot : workers.length);
+    const replacement = forkWorker(slot >= 0 ? slot : workers.length, { respawn: true });
     if (slot >= 0) {
       workers[slot] = replacement;
     } else {

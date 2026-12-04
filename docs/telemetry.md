@@ -232,12 +232,20 @@ less:
   `details.checks` naming what is not ready (`config`, `storage`, `contents`).
 
 ```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 5
+  failureThreshold: 24 # 120 s
 livenessProbe:
   httpGet: { path: /api/health, port: 3000 }
 readinessProbe:
   httpGet: { path: /api/ready, port: 3000 }
   periodSeconds: 10
 ```
+
+The `startupProbe` matters: after an unclean stop the server can wait 30 seconds before it
+listens (the check of its boot record, see [Kubernetes](scaling.md#kubernetes)), longer than the
+default liveness probe allows.
 
 On shutdown the server flushes telemetry first and in parallel with its other flushes, within
 1.5 seconds, so the last export interval of a rollout is not lost.
@@ -422,6 +430,19 @@ Users:
   `ihub.user_cleanup.outcome` (`completed`, `failed` = a step failed and runs again at the next
   start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
   start). Which step failed is in the audit log (resource `user`) and the server log, never a label
+
+Runs that wait to start or to continue (the run executor, scheduled runs today):
+
+- `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
+  quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
+  process that held the run ended, `recovered` = a claim that stopped before its create, put back
+  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`).
+  Which run and whose is in the server log, never a label
+- `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
+  every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
+
+Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
+warning with its run id.
 
 Capacity and dependencies:
 

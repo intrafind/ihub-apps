@@ -253,6 +253,25 @@
       "pr": "run-envelope-taint-usage",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "scheduled-run-as-job",
+      "title": "A scheduled run carries the id of its job instead of the lease of the old runner",
+      "state": "proposed",
+      "decision": "Proposed: scheduled runs execute as jobs of the run executor (run-executor-scheduled). The job's epoch says which process runs it, so the run document no longer carries the runner's lease (execution: { token, leaseUntil }) and gains jobRunId, the id of its job (<taskId>.<runId>). Nothing else of the run changes: the model requests, the tools, the answer, the evidence record, the ledger and the usage records are the same. The other changed places are the normalised ids: the lease token was the eighth id a run recorded, so every id recorded after it moves down by one (evidence messageId, the stored chat's message ids and origin, the usage record's task, the composer's updatedBy).",
+      "goldens": [
+        "scheduled-task/admin-owner.json",
+        "scheduled-task/approval-denied-headless.json",
+        "scheduled-task/memory-composer.json",
+        "scheduled-task/notes-injection.json",
+        "scheduled-task/plain.json",
+        "scheduled-task/tool.json"
+      ],
+      "parts": ["evidence", "result", "storedMessage", "usageRecords"],
+      "pr": "run-executor-scheduled",
+      "signedBy": null,
+      "signedOn": null,
+      "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In'; runs as jobs are described in docs/scheduled-tasks.md, 'Exactly one run per slot'."
     }
   ]
 }

@@ -6453,7 +6453,8 @@
           "admin": "Admin",
           "api": "API",
           "mcp": "MCP",
-          "schedule": "Scheduled task"
+          "schedule": "Scheduled task",
+          "system": "Server"
         }
       },
       "details": {
@@ -12564,11 +12565,14 @@
       "OWNER_MISSING": "The task has no owner",
       "PAUSED_BY_OWNER": "Paused by you",
       "PERMISSION_REVOKED": "You are no longer allowed to run scheduled tasks",
+      "PRINCIPAL_STALE": "Sign in again: you have not signed in for longer than this server allows, so this task is paused",
       "PREVIOUS_RUN_ACTIVE": "The previous run was still running",
+      "RUN_QUEUE_FULL": "You had as many runs waiting and running as allowed, so this run did not start",
       "TASK_DELETED": "The task was deleted",
       "TASK_NOT_ACTIVE": "The task was no longer active when the run was due",
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
+      "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
     },
     "memory": {
@@ -13577,6 +13581,7 @@
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
+    "RUN_QUEUE_FULL": "You have as many runs waiting and running as allowed. Try again when one of them has finished.",
     "RUN_NOT_ACTIVE": "This run is not in progress.",
     "NO_PENDING_APPROVAL": "This run is not waiting for approval.",
     "APPROVAL_FAILED": "The approval could not be recorded.",
