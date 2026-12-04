@@ -661,8 +661,11 @@ export class InteractionService extends EventEmitter {
    * trusting that every raise reached this worker over the cluster bus. The
    * `approverGroups` / `principalId` filters stay where they are: they are
    * post-filters, and applying them to a single page of a cursor-paged list
-   * would silently drop matches beyond it. Run- and chat-scoped calls sit on
-   * the per-turn paths and keep answering from the mirror.
+   * would silently drop matches beyond it. Run-, chat- and principal-scoped
+   * calls sit on per-turn and per-poll paths (a user's activity badge asks
+   * every minute) and keep answering from the mirror, which the cluster bus
+   * keeps current: paging every user's records to keep one user's few would
+   * cost a full namespace scan per poll.
    *
    * @param {Object} [filter]
    * @param {string} [filter.runId]
@@ -674,7 +677,7 @@ export class InteractionService extends EventEmitter {
    */
   async listPending({ runId, kind, approverGroups, principalId, chatId } = {}) {
     await this._ensureLoaded();
-    if (!runId && !chatId) await this._refreshPending();
+    if (!runId && !chatId && !principalId) await this._refreshPending();
     let items = [...this._byId.values()].filter(i => i.status === 'pending');
     if (runId) items = items.filter(i => i.runId === runId);
     if (kind) items = items.filter(i => i.kind === kind);

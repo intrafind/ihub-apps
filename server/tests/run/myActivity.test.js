@@ -48,7 +48,8 @@ function sourcesOf({
   tasks = {},
   taskRuns = {},
   states = {},
-  events = {}
+  events = {},
+  pendingCalls = []
 } = {}) {
   return {
     admission: {
@@ -63,7 +64,12 @@ function sourcesOf({
         items: summaries.filter(record => record.ownerId === ownerId && match(record))
       })
     },
-    interactions: { listPending: async () => interactions },
+    interactions: {
+      listPending: async (filter = {}) => {
+        pendingCalls.push(filter);
+        return interactions;
+      }
+    },
     chats: { getChat: async chatId => chats[chatId] || null },
     tasks: {
       getTask: async taskId => tasks[taskId] || null,
@@ -406,6 +412,19 @@ describe('listMyActivity', () => {
       (await listMyActivity(ME, mine)).rows.map(row => [row.runId, row.section]),
       [['r-bob-question', 'needs_you']]
     );
+  });
+
+  it('reads only the caller’s pending interactions, never every user’s', async () => {
+    // An unscoped `listPending()` pages the whole interactions namespace on
+    // each badge poll; the list asks per ledger id of the caller instead.
+    const pendingCalls = [];
+    await listMyActivity(ME, sourcesOf({ pendingCalls }));
+    assert.ok(pendingCalls.length > 0);
+    for (const filter of pendingCalls) {
+      assert.equal(typeof filter.principalId, 'string', 'every read is principal-scoped');
+      assert.notEqual(filter.principalId, 'bob');
+    }
+    assert.ok(pendingCalls.some(filter => filter.principalId === 'alice'));
   });
 
   it('never makes a row of somebody else’s record, whatever a source hands out', async () => {
