@@ -7,6 +7,8 @@ import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { logAudit } from '../AuditLogService.js';
+import { recordSecurityEvent } from '../../telemetry/metrics.js';
 import { isUnavailableError } from './oauthRefreshError.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
 import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
@@ -21,6 +23,12 @@ const JIRA_SCOPES = Object.freeze([
   'write:jira-work',
   'offline_access'
 ]);
+
+/**
+ * The security event of an attachment address outside the user's Jira
+ * (`ihub.security.events`); who it was is in the audit log, never on the metric.
+ */
+export const ADDRESS_REFUSED_EVENT = 'jira_attachment_address_refused';
 
 /** A Jira attachment id: the number Jira gives it, in decimal digits. */
 const ATTACHMENT_ID = /^\d+$/;
@@ -236,12 +244,19 @@ class JiraService {
    * id, and the API gateway below that cloud id. A redirect from there to
    * another host does not carry the token (node-fetch drops it).
    *
+   * Any other address is a security event: it is counted
+   * ({@link ADDRESS_REFUSED_EVENT}), audited with the user and the integration
+   * only, and logged with its host only. The file name, the path and the query
+   * stay out of all three.
+   *
    * @param {unknown} contentUrl - `content` of the attachment metadata.
    * @param {{ id: string, url?: string }} resource - The user's Jira site ({@link getJiraResource}).
+   * @param {Object} [context]
+   * @param {string} [context.userId] - Whose token it is, for the audit entry.
    * @returns {string} the URL to fetch
    * @throws {ServiceError} `UPSTREAM_ERROR` (502) for any other address
    */
-  attachmentContentUrl(contentUrl, resource) {
+  attachmentContentUrl(contentUrl, resource, { userId } = {}) {
     let url = null;
     try {
       url = typeof contentUrl === 'string' ? new URL(contentUrl) : null;
@@ -259,6 +274,15 @@ class JiraService {
     logger.warn('Refused a Jira attachment address outside the Jira site', {
       component: 'JiraService',
       host: url?.host ?? null
+    });
+    recordSecurityEvent(ADDRESS_REFUSED_EVENT);
+    logAudit({
+      actor: { id: userId },
+      action: 'read',
+      resource: 'integration',
+      resourceId: JIRA_INSTANCE_ID,
+      result: 'failure',
+      summary: 'Refused a Jira attachment address outside the Jira site'
     });
     throw new ServiceError(
       'UPSTREAM_ERROR',
@@ -619,7 +643,7 @@ class JiraService {
       }
 
       const attachmentInfo = await metaResponse.json();
-      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource);
+      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource, { userId });
 
       // Get attachment content as stream
       const controller = new AbortController();
@@ -674,22 +698,18 @@ class JiraService {
 
       const attachmentInfo = await metaResponse.json();
 
+      // Neither the file name nor the address of the bytes is logged.
       logger.info('Attachment metadata retrieved', {
         component: 'JiraService',
         attachmentId,
-        filename: attachmentInfo.filename,
         mimeType: attachmentInfo.mimeType,
         size: attachmentInfo.size
       });
 
       // The user's token goes only to an address of the user's Jira
-      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource);
+      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource, { userId });
 
-      logger.info('Downloading attachment', {
-        component: 'JiraService',
-        filename: attachmentInfo.filename,
-        contentUrl
-      });
+      logger.info('Downloading attachment', { component: 'JiraService', attachmentId });
 
       // Get attachment content with proper authorization
       const controller = new AbortController();

@@ -11,21 +11,75 @@
  * in Jira's metadata; an attachment id that is not a number is refused before anything is sent to
  * Atlassian; and the user's token goes only to the address of the bytes when that address is on
  * the Jira site (the configured one, or the one Atlassian reports for the user's cloud id) or below
- * the user's cloud id on the API gateway.
+ * the user's cloud id on the API gateway. A refused address is counted as the security event
+ * `jira_attachment_address_refused` and audited, and no file name or attachment URL reaches the
+ * counter, the audit log or the server log.
+ *
+ * The audit log is written below a temporary `CONTENTS_DIR`, set before any module of the server
+ * is loaded.
  *
  * Run: node --test server/tests/jira-attachment-upstream.test.js
  */
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import express from 'express';
 import request from 'supertest';
-import configCache from '../configCache.js';
-import JiraService, { isJiraAttachmentId } from '../services/integrations/JiraService.js';
-import jiraRouter from '../routes/integrations/jira.js';
-import { getAttachment as getAttachmentTool } from '../tools/jira.js';
-import errorHandler from '../middleware/errorHandler.js';
+
+const contentsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-jira-attachment-'));
+process.env.CONTENTS_DIR = contentsDir;
+
+const { default: configCache } = await import('../configCache.js');
+const { default: JiraService, isJiraAttachmentId } =
+  await import('../services/integrations/JiraService.js');
+const { default: jiraRouter } = await import('../routes/integrations/jira.js');
+const { getAttachment: getAttachmentTool } = await import('../tools/jira.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: logger } = await import('../utils/logger.js');
+const { flushAuditLog } = await import('../services/AuditLogService.js');
+const { initializeMetrics } = await import('../telemetry/metrics.js');
+
+/** Security events counted, as `[value, labels]`. */
+const securityEvents = [];
+const noop = () => {};
+initializeMetrics({
+  getMeter: () => ({
+    createCounter: name => ({
+      add: (value, labels) => {
+        if (name === 'ihub.security.events') securityEvents.push([value, labels]);
+      }
+    }),
+    createHistogram: () => ({ record: noop }),
+    createUpDownCounter: () => ({ add: noop }),
+    createObservableGauge: () => ({ addCallback: noop })
+  })
+});
+
+/** Every line the server logged during a test, as JSON of its arguments. */
+const logLines = [];
+const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug'];
+const originalLog = Object.fromEntries(LOG_LEVELS.map(level => [level, logger[level]]));
+for (const level of LOG_LEVELS) {
+  logger[level] = (...args) => {
+    logLines.push(JSON.stringify(args));
+  };
+}
+
+/** The audit entries written so far. */
+async function auditEntries() {
+  await flushAuditLog();
+  const dir = path.join(contentsDir, 'data', 'audit-log');
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .flatMap(file => fs.readFileSync(path.join(dir, file), 'utf8').split('\n'))
+    .filter(Boolean)
+    .map(line => JSON.parse(line));
+}
 
 const USER = { id: 'user-ada', groups: ['users', 'authenticated'] };
 const TOKEN = 'token-of-ada';
@@ -136,9 +190,16 @@ after(async () => {
     getIntegrations: original.getIntegrations
   });
   await new Promise(resolve => server.close(resolve));
+  Object.assign(logger, originalLog);
+  await flushAuditLog();
+  fs.rmSync(contentsDir, { recursive: true, force: true });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await flushAuditLog();
+  fs.rmSync(path.join(contentsDir, 'data', 'audit-log'), { recursive: true, force: true });
+  securityEvents.length = 0;
+  logLines.length = 0;
   received = [];
   attachments = {};
   siteUrl = base;
@@ -354,5 +415,124 @@ describe('Given Jira names where the bytes of an attachment are', () => {
 
     assert.equal(res.status, 502);
     assert.deepEqual(byteRequests(), []);
+  });
+});
+
+/** A file name and an address that must never be logged, counted or audited. */
+const SECRET_NAME = 'Kündigung-Müller-vertraulich.pdf';
+const SECRET_PATH = '/files/10001';
+const SECRET_QUERY = 'signature=do-not-log';
+
+/** Assert none of the attachment's name, path or query is in `text`. */
+function assertNothingOfTheAttachment(text, where) {
+  for (const secret of [
+    SECRET_NAME,
+    'Kündigung',
+    SECRET_PATH,
+    SECRET_QUERY,
+    'attachment/content'
+  ]) {
+    assert.equal(text.includes(secret), false, `${where} holds "${secret}": ${text}`);
+  }
+}
+
+describe('Given Jira names an address outside the Jira site for an attachment', () => {
+  beforeEach(() => {
+    attachments['10001'] = {
+      filename: SECRET_NAME,
+      mimeType: 'application/pdf',
+      content: site => `${site.replace('127.0.0.1', 'localhost')}${SECRET_PATH}?${SECRET_QUERY}`,
+      send: sendText('stolen')
+    };
+  });
+
+  it('When the proxy refuses it, then one security event is counted, labelled with the event only', async () => {
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 502);
+    assert.deepEqual(securityEvents, [
+      [1, { 'security.event': 'jira_attachment_address_refused' }]
+    ]);
+  });
+
+  it('When the proxy refuses it, then an audit entry names the user and the integration, and nothing of the attachment', async () => {
+    await fetchAttachment('10001');
+
+    const entries = (await auditEntries()).filter(entry => entry.resourceId === 'jira');
+    assert.equal(entries.length, 1, JSON.stringify(entries));
+    const [entry] = entries;
+    assert.equal(entry.actor.id, USER.id);
+    assert.equal(entry.resource, 'integration');
+    assert.equal(entry.result, 'failure');
+    assert.equal(entry.details, undefined);
+    assertNothingOfTheAttachment(JSON.stringify(entry), 'the audit entry');
+    assert.equal(JSON.stringify(entry).includes('localhost'), false);
+  });
+
+  it('When the Jira tool refuses it, then it is counted and audited the same way', async () => {
+    await assert.rejects(
+      JiraService.getAttachment({ attachmentId: '10001', userId: USER.id, returnBase64: true })
+    );
+
+    assert.deepEqual(securityEvents, [
+      [1, { 'security.event': 'jira_attachment_address_refused' }]
+    ]);
+    const entries = (await auditEntries()).filter(entry => entry.resourceId === 'jira');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].actor.id, USER.id);
+  });
+
+  it('When it is refused, then the log names the host at most, never the name, path or query', async () => {
+    await fetchAttachment('10001');
+
+    assert.ok(logLines.length > 0, 'the refusal is logged');
+    assertNothingOfTheAttachment(logLines.join('\n'), 'the log');
+  });
+});
+
+describe('Given an attachment on the Jira site is read', () => {
+  beforeEach(() => {
+    attachments['10001'] = {
+      filename: SECRET_NAME,
+      mimeType: 'application/pdf',
+      size: 5,
+      content: site => `${site}${SECRET_PATH}?${SECRET_QUERY}`,
+      send: sendText('bytes')
+    };
+  });
+
+  it('When the Jira tool reads it, then the log holds no file name and no address of it', async () => {
+    const result = await JiraService.getAttachment({
+      attachmentId: '10001',
+      userId: USER.id,
+      returnBase64: true
+    });
+
+    assert.equal(Buffer.from(result.content, 'base64').toString(), 'bytes');
+    assertNothingOfTheAttachment(logLines.join('\n'), 'the log');
+    assert.equal(logLines.join('\n').includes(base), false, 'the log holds a URL of the stand-in');
+  });
+
+  it('When the proxy serves it, then the log holds no file name and no address of it', async () => {
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 200);
+    assertNothingOfTheAttachment(logLines.join('\n'), 'the log');
+    assert.deepEqual(securityEvents, []);
+  });
+
+  it('When reading it fails at the address of its bytes, then the log holds no file name and no path', async () => {
+    attachments['10001'].send = res => {
+      res.writeHead(500);
+      res.end();
+    };
+
+    await assert.rejects(
+      JiraService.getAttachment({ attachmentId: '10001', userId: USER.id, returnBase64: true })
+    );
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 500);
+    assertNothingOfTheAttachment(logLines.join('\n'), 'the log');
   });
 });
