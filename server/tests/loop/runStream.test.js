@@ -125,6 +125,25 @@ function translated(eventData, streamId = 'wf-stream') {
 
 // ── run/resumed after a restart ─────────────────────────────────────────────
 
+test('run/resumed of a takeover keeps its reason, live and on a re-sync', t => {
+  const s = freshStream(t, 'resumed-takeover');
+  const runId = 'chat-run-resumed-takeover';
+  const live = new RunStreamEmitter({ streamId: s, runId, deliver: () => {} }).emit(RUN_RESUMED, {
+    attempt: 2,
+    reason: 'takeover'
+  });
+  assert.deepEqual(live?.data, { attempt: 2, reason: 'takeover' });
+  const [resynced] = projectLedgerEvent({
+    seq: 9,
+    runId,
+    ts: '2026-01-01T00:00:00.000Z',
+    type: RUN_LOG_EVENTS.RUN_RESUMED,
+    data: { attempt: 2, reason: 'takeover' },
+    epoch: 2
+  });
+  assert.deepEqual(resynced.data, { attempt: 2, reason: 'takeover' });
+});
+
 test('run/resumed after a restart keeps attempt and reason, live and on a re-sync; the client clears the text', t => {
   const s = freshStream(t, 'resumed');
   const runId = 'chat-run-resumed';
