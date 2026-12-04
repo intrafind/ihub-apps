@@ -50,9 +50,7 @@
  * @module services/integrations/ifinder/browserSearch
  */
 import iFinderService from '../iFinderService.js';
-import { resolveBrowserProfile, withAvailableProfiles } from './browserProfile.js';
-import { interactiveTimeoutMs } from '../ifinderConfig.js';
-import { getProfileConfig } from './profileConfig.js';
+import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import {
   compileSearchFilters,
   compileSort,
@@ -68,7 +66,6 @@ import { zodIssueCode } from '../../../utils/errorResponse.js';
 import {
   IFINDER_DEFAULT_PAGE_SIZE,
   IFINDER_MAX_PAGE_SIZE,
-  ifinderProfileIdSchema,
   ifinderSearchBodySchema,
   isRestoreBody,
   restoreConflicts
@@ -173,38 +170,9 @@ export function bodyIssues(error) {
 }
 
 /**
- * The profile a search runs in ({@link resolveBrowserProfile}, as E2) and,
- * for a search, its browser configuration. A restore reads no configuration:
- * it takes no filters to judge and asks for no facets.
- *
- * @param {Object} params
- * @param {Object} params.user
- * @param {string|undefined} params.requested - The body's `profileId`.
- * @param {string|undefined} params.lang
- * @param {boolean} params.restore - Whether the body restores a selection.
- * @param {AbortSignal} params.signal
- * @returns {Promise<{profile: {id: string, name: string}, listing: Object, config: Object|null}>}
- * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
- */
-async function resolveProfile({ user, requested, lang, restore, signal }) {
-  const { profile, listing } = await resolveBrowserProfile({ user, requested, signal });
-  if (restore) return { profile, listing, config: null };
-  const config = await getProfileConfig({
-    user,
-    profile,
-    listing,
-    lang,
-    signal,
-    timeout: interactiveTimeoutMs(),
-    // E2 counts a fallback; a search reads the same configuration on every page.
-    countFallback: false
-  });
-  return { profile, listing, config };
-}
-
-/**
  * Checks the body and its filters against the profile, every issue at once,
- * and resolves the profile. The filters can only be judged against a profile:
+ * and resolves the profile (`resolveBrowserContext`, as E4 does; a restore
+ * reads no configuration). The filters can only be judged against a profile:
  * with a `profileId` that is no profile id, the body's own issues are
  * answered alone. When the body has issues and the profile cannot be read
  * (refused, iFinder down), the body's issues are answered, not iFinder's.
@@ -230,19 +198,15 @@ async function checkRequest({ user, body, signal }) {
   );
   issues.push(...conflicts);
   const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const requested = parsed.success ? parsed.data.profileId : raw.profileId;
-  const profileUsable =
-    requested === undefined || ifinderProfileIdSchema.safeParse(requested).success;
-
-  let context = null;
-  if (profileUsable) {
-    const lang = parsed.success ? parsed.data.lang : undefined;
-    try {
-      context = await resolveProfile({ user, requested, lang, restore, signal });
-    } catch (error) {
-      if (issues.length === 0 || signal?.aborted) throw error;
-    }
-  }
+  const context = await resolveBrowserContext({
+    user,
+    requested: parsed.success ? parsed.data.profileId : raw.profileId,
+    lang: parsed.success ? parsed.data.lang : undefined,
+    signal,
+    // A restore reads no configuration: it takes no filters to judge and asks for no facets.
+    withConfig: !restore,
+    issues
+  });
   // A restore takes no filters (`restoreConflicts`): none to judge against the profile.
   const filters =
     context && !restore

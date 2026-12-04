@@ -13,9 +13,11 @@
  * 1. the facet id of the path must be one a facet can have
  *    (`IFINDER_FIELD_PATTERN`), else `404 NOT_FOUND` at once;
  * 2. checks the body (`ifinderFacetValuesBodySchema`, strict, and
- *    `facetValuesConflicts`) and resolves the profile as E3 does (the one
- *    named, or the user's default, only one of the user's own list, else
+ *    `facetValuesConflicts`) and resolves the profile and its configuration
+ *    as E3 does (`browserProfile.js` `resolveBrowserContext`: the one named,
+ *    or the user's default, only one of the user's own list, else
  *    `403 INTEGRATION_SCOPE_NOT_ALLOWED`);
+
  * 3. the facet must be one of the profile's facets as E2 lists them
  *    (fallback set included), else `404 NOT_FOUND`: the answer is the same
  *    whether or not iFinder knows the field, and iFinder is not asked for
@@ -58,9 +60,7 @@
  * @module services/integrations/ifinder/browserFacets
  */
 import iFinderService from '../iFinderService.js';
-import { resolveBrowserProfile, withAvailableProfiles } from './browserProfile.js';
-import { interactiveTimeoutMs } from '../ifinderConfig.js';
-import { getProfileConfig } from './profileConfig.js';
+import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
 import { toFacetValueView } from './hitView.js';
 import { BROWSE_QUERY, BROWSER_CHAT_ID, bodyIssues } from './browserSearch.js';
@@ -71,8 +71,7 @@ import {
   IFINDER_FILTER_ISSUE_CODES,
   IFINDER_MAX_FACET_VALUES,
   facetValuesConflicts,
-  ifinderFacetValuesBodySchema,
-  ifinderProfileIdSchema
+  ifinderFacetValuesBodySchema
 } from '../../../validators/ifinderBrowserSchema.js';
 
 /** The message of a refused body; the `errors[]` entries say what and where. */
@@ -140,32 +139,6 @@ export function facetValuesLimit(limit) {
 }
 
 /**
- * The profile a request runs in and its browser configuration (E2's facets).
- *
- * @param {Object} params
- * @param {Object} params.user
- * @param {string|undefined} params.requested - The body's `profileId`.
- * @param {string|undefined} params.lang
- * @param {AbortSignal} params.signal
- * @returns {Promise<{profile: {id: string}, listing: Object, config: Object}>}
- * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
- */
-async function resolveProfile({ user, requested, lang, signal }) {
-  const { profile, listing } = await resolveBrowserProfile({ user, requested, signal });
-  const config = await getProfileConfig({
-    user,
-    profile,
-    listing,
-    lang,
-    signal,
-    timeout: interactiveTimeoutMs(),
-    // E2 counts a fallback; E4 reads the same configuration on every call.
-    countFallback: false
-  });
-  return { profile, listing, config };
-}
-
-/**
  * The issues of the facet's kind: values are listed for a terms facet; a
  * folder path only for a folder facet; a date facet has no values to list.
  *
@@ -213,19 +186,14 @@ async function checkRequest({ user, facetId, body, signal }) {
   const issues = parsed.success ? [] : bodyIssues(parsed.error);
   issues.push(...facetValuesConflicts(body));
   const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const requested = parsed.success ? parsed.data.profileId : raw.profileId;
-  const profileUsable =
-    requested === undefined || ifinderProfileIdSchema.safeParse(requested).success;
-  if (!profileUsable) {
-    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
-  }
-
-  let context;
-  try {
-    const lang = parsed.success ? parsed.data.lang : undefined;
-    context = await resolveProfile({ user, requested, lang, signal });
-  } catch (error) {
-    if (issues.length === 0 || signal?.aborted) throw error;
+  const context = await resolveBrowserContext({
+    user,
+    requested: parsed.success ? parsed.data.profileId : raw.profileId,
+    lang: parsed.success ? parsed.data.lang : undefined,
+    signal,
+    issues
+  });
+  if (!context) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
   }
   // Only a facet of the profile's own list: the same answer whether or not
