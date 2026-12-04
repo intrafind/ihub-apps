@@ -1179,6 +1179,51 @@ describe('a chat whose run died with its process', () => {
     });
   });
 
+  it('is settled with the answer its journal completed, not as interrupted', async () => {
+    // The holder journaled its answer, could read neither its hold nor the
+    // answer claim, stored nothing, and its job ended: nobody continues it.
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const chat = await repository.getChat(CHAT_ID);
+      const events = [
+        ...LEDGER,
+        {
+          seq: 5,
+          runId: RUN_ID,
+          ts: 't5',
+          type: RUN_LOG_EVENTS.RUN_END,
+          data: {
+            status: 'completed',
+            finishReason: 'stop',
+            answer: { content: 'Found it.' }
+          }
+        }
+      ];
+      const runLog = fakeRunLog({ events, ended: true });
+      const settled = await settleInterruptedChat(chat, { repository, runLog });
+
+      assert.equal(settled.status, 'active');
+      assert.equal(settled.activeRunId, null);
+      const { messages } = await repository.getMessages(CHAT_ID);
+      const answer = messages[1];
+      assert.equal(answer.role, 'assistant');
+      assert.equal(answer.runId, RUN_ID);
+      assert.equal(answer.content, 'Found it.');
+      assert.equal(answer.error, undefined, 'no interrupted error over the journaled answer');
+      assert.equal(answer.activity.toolActivity.items[0].query, 'q');
+      assert.deepEqual(runLog.appended, [], 'the journal has its end already');
+    });
+  });
+
   it('is left while its run claim holds (a stored run waits for its place), and settled after', async () => {
     const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-chat-activity-claim-'));
     const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });

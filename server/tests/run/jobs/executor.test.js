@@ -22,10 +22,15 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 // The harness first: it isolates the contents directory before the server loads.
 import { startGoldenEnv } from '../../golden/harness.js';
-import { JobStore, RUN_CLAIMS_NAMESPACE } from '../../../services/run/jobs/JobStore.js';
+import {
+  JobRecordError,
+  JobStore,
+  RUN_CLAIMS_NAMESPACE
+} from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
 import { Admission, AdmissionStore, RUN_QUEUE_FULL } from '../../../services/run/jobs/admission.js';
 import {
+  END_REFUSED,
   RunExecutor,
   SHUTTING_DOWN,
   TOO_MANY_WAITING,
@@ -47,7 +52,7 @@ const GROUPS = {
       id: 'interns',
       inherits: ['users'],
       permissions: { apps: ['desk'], models: ['gpt'], prompts: [] },
-      runLimits: { unattended: { maxConcurrentPerUser: 1 } }
+      runLimits: { maxWaitingPerUser: 1, unattended: { maxConcurrentPerUser: 1 } }
     }
   }
 };
@@ -519,6 +524,41 @@ describe("the submitter's grace", () => {
   });
 });
 
+describe('the pump', () => {
+  beforeEach(clearRecords);
+
+  it('claims no further run of a pool and model that answered POOL_FULL in the same pass', async () => {
+    platform.runs.unattended.maxConcurrent = 1;
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const first = specOf();
+    const gate = hosts.hold(first.runId);
+    await executor.submit(first);
+    await gate.started;
+    const queued = [];
+    for (let i = 0; i < 5; i += 1) {
+      const spec = specOf();
+      queued.push(spec.runId);
+      await executor.submit(spec, { poke: false });
+    }
+    const startClaim = executor.admission.startClaim.bind(executor.admission);
+    const claimed = [];
+    executor.admission.startClaim = async (principalId, runId, options) => {
+      claimed.push(runId);
+      return startClaim(principalId, runId, options);
+    };
+    await executor._pump();
+    assert.equal(claimed.length, 1, 'one claim learns that the pool is full');
+    for (const runId of queued) assert.equal(await stateOf(executor, runId), 'queued');
+    gate.release();
+    await until(
+      async () =>
+        (await Promise.all(queued.map(id => stateOf(executor, id)))).every(s => s === 'done'),
+      'the queued runs'
+    );
+  });
+});
+
 describe('the sweep', () => {
   beforeEach(clearRecords);
 
@@ -752,6 +792,22 @@ describe('the ground `exited`', () => {
     );
     assert.deepEqual(await slotsOf(observer), []);
   });
+
+  it('forgets the heartbeat observation of a run once it ended', async () => {
+    const hosts = probe();
+    const holder = executorOf(A, { hosts });
+    const observer = executorOf(B, { hosts });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId);
+    await holder.submit(spec);
+    await gate.started;
+    await observer.sweep();
+    assert.equal(observer._observed.size, 1, 'the live holder is observed');
+    gate.release();
+    await until(async () => (await stateOf(holder, spec.runId)) === 'done', 'the held run');
+    await observer.sweep();
+    assert.equal(observer._observed.size, 0);
+  });
 });
 
 describe('pickup after a restart (resumable runs)', () => {
@@ -923,6 +979,76 @@ describe('pickup after a restart (resumable runs)', () => {
     assert.deepEqual(hosts.ended, [[spec.runId, 'RESUME_EXPIRED']]);
     assert.deepEqual(await entriesOf(survivor), [], 'its place in the queue is given back');
     assert.deepEqual(hosts.executed, [spec.runId], 'not started again');
+  });
+
+  /** Kill a worker: what it holds or claims never returns. */
+  function kill(executor) {
+    executor._stopping = true;
+    created.splice(created.indexOf(executor), 1);
+  }
+
+  it('a pickup claimer killed before its create: the run is still picked up and ends as done', async () => {
+    const hosts = probe();
+    const spec = await killedHolder(hosts);
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const picker = executorOf(B, {
+      hosts,
+      pause: stall.pause,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    assert.deepEqual((await picker.sweep()).pickedUp, [spec.runId]);
+    // Its pickup claim has its entry and slot for epoch 2, and dies before the create.
+    await stall.reached;
+    kill(picker);
+    const third = executorOf(`${BOOT}:2:4103`, {
+      hosts,
+      groundOf: async workerId => ([A, B].includes(workerId) ? 'exited' : null)
+    });
+    for (let sweep = 0; sweep < 4 && (await stateOf(third, spec.runId)) !== 'done'; sweep += 1) {
+      await third.sweep();
+    }
+    await until(async () => (await stateOf(third, spec.runId)) === 'done', 'the pickup');
+    const job = await third.store.read(spec.runId);
+    assert.equal(job.latest.reason, 'pickup');
+    assert.equal(job.latest.attempt, 2);
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 2, reason: 'pickup' }]);
+    assert.deepEqual(hosts.ended, [], 'nothing settled it');
+    assert.deepEqual(await slotsOf(third), []);
+    assert.deepEqual(await entriesOf(third), []);
+  });
+
+  it('SIGTERM, then a pickup claimer killed before its create: the fence keeps the release, and the run is picked up', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { putsBack: true });
+    await leaving.submit(spec);
+    await gate.started;
+    await leaving.shutdown({ graceMs: 1000 });
+    assert.equal((await leaving.store.read(spec.runId)).latest.state, 'released');
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const picker = executorOf(B, { hosts, pause: stall.pause });
+    picker.sweep().catch(() => {});
+    await stall.reached;
+    kill(picker);
+    const third = executorOf(`${BOOT}:2:4103`, {
+      hosts,
+      groundOf: async workerId => ([A, B].includes(workerId) ? 'exited' : null)
+    });
+    third._pump = async () => {};
+    await third.sweep();
+    assert.equal((await third.sweep()).recovered.length, 1, 'fenced at the second sighting');
+    const fenced = await third.store.read(spec.runId);
+    assert.equal(fenced.latest.reason, 'recovered');
+    assert.equal(fenced.latest.coversRelease, true);
+    delete third._pump;
+    await third.poke(spec.runId);
+    await until(async () => (await stateOf(third, spec.runId)) === 'done', 'the pickup');
+    const job = await third.store.read(spec.runId);
+    assert.equal(job.latest.reason, 'pickup', 'not started again from its question');
+    assert.equal(job.latest.attempt, 1, 'a shutdown is no failed attempt');
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 1, reason: 'pickup' }]);
+    assert.deepEqual(hosts.ended, []);
   });
 
   it('a wake lost before its create and fenced by the sweep is started again, not picked up', async () => {
@@ -1195,6 +1321,206 @@ describe('failures while ending and sweeping', () => {
       [[first.runId, 'waiting']]
     );
     assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it("a group's lower maxWaitingPerUser applies to its member's run at the wait", async () => {
+    // The installation allows 50 waiting runs; the group `interns` allows one.
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      return { wait: { kind: 'approval', id: `int-${head.runId}` } };
+    };
+    const executor = executorOf(A, { hosts });
+    const first = specOf({ principal: 'ivy' });
+    const second = specOf({ principal: 'ivy' });
+    await executor.submit(first);
+    await until(async () => (await stateOf(executor, first.runId)) === 'waiting', 'the wait');
+    await executor.submit(second);
+    await until(async () => (await stateOf(executor, second.runId)) === 'failed', 'the end');
+    assert.equal((await executor.store.read(second.runId)).latest.endState.code, TOO_MANY_WAITING);
+    assert.deepEqual(
+      (await entriesOf(executor, 'ivy')).map(entry => [entry.runId, entry.state]),
+      [[first.runId, 'waiting']]
+    );
+  });
+});
+
+describe('an end that could not be written', () => {
+  beforeEach(clearRecords);
+
+  const eio = () => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+
+  it('a failed wait write keeps the place; the sweep writes the wait again and the run waits', async () => {
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      return { wait: { kind: 'approval', id: `int-${head.runId}` } };
+    };
+    const executor = executorOf(A, { hosts });
+    const transition = executor.store.transition.bind(executor.store);
+    let failures = 0;
+    executor.store.transition = async (handle, event, update) => {
+      if (event === 'wait' && failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return transition(handle, event, update);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(failures, 1);
+    assert.equal(await stateOf(executor, spec.runId), 'running');
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'running']],
+      'the place is kept, so the run is not lost to the sweep'
+    );
+    assert.equal((await slotsOf(executor)).length, 1);
+    await executor.sweep();
+    assert.equal(await stateOf(executor, spec.runId), 'waiting');
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'waiting']]
+    );
+    assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it('a failed finish write is written again by the sweep, then the place is given back', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const transition = executor.store.transition.bind(executor.store);
+    let failures = 0;
+    executor.store.transition = async (handle, event, update) => {
+      if (event === 'finish' && failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return transition(handle, event, update);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'running');
+    await executor.sweep();
+    assert.equal(await stateOf(executor, spec.runId), 'done');
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+    assert.deepEqual(hosts.executed, [spec.runId], 'run once');
+  });
+
+  it('a failed move to waiting after a good wait write: the sweep moves it, and a wake runs it', async () => {
+    const hosts = probe();
+    let firstTime = true;
+    const execute = hosts.host.execute;
+    hosts.host.execute = async args => {
+      if (firstTime) {
+        firstTime = false;
+        hosts.executed.push(args.head.runId);
+        return { wait: { kind: 'approval', id: 'int-1' } };
+      }
+      return execute(args);
+    };
+    const executor = executorOf(A, { hosts });
+    const toWaiting = executor.admission.toWaiting.bind(executor.admission);
+    let failures = 0;
+    executor.admission.toWaiting = async (...args) => {
+      if (failures === 0) {
+        failures += 1;
+        throw eio();
+      }
+      return toWaiting(...args);
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(failures, 1);
+    assert.equal(await stateOf(executor, spec.runId), 'waiting');
+    await executor.sweep();
+    assert.deepEqual(
+      (await entriesOf(executor)).map(entry => [entry.runId, entry.state]),
+      [[spec.runId, 'waiting']]
+    );
+    await executor.wake(spec.runId);
+    await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the wake');
+    assert.deepEqual(hosts.ended, [], 'not ended as RUN_QUEUE_FULL');
+  });
+
+  it('an end the record refuses is not written again: the run ends as failed and the host learns it', async () => {
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      // A kind outside the record's vocabulary: every wait write is refused.
+      return { wait: { kind: 'not a token' } };
+    };
+    const executor = executorOf(A, { hosts });
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    const job = await executor.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, END_REFUSED);
+    assert.deepEqual(hosts.ended, [[spec.runId, END_REFUSED]]);
+    assert.equal(executor._unended.size, 0, 'no sweep writes it again');
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it('when even the failed end is refused, the place is given back instead of held for ever', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    let refused = 0;
+    executor.store.transition = async () => {
+      refused += 1;
+      throw new JobRecordError('A finish is not allowed: TEST');
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(refused, 2, 'the end, then the failed end');
+    assert.equal(executor._unended.size, 0);
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+    await executor.sweep();
+    assert.equal(refused, 2, 'the sweep does not write it again');
+  });
+});
+
+describe('the heartbeat', () => {
+  beforeEach(clearRecords);
+
+  it('a heartbeat in flight when the run returns lands before the end, never after it', async () => {
+    const hosts = probe();
+    let stalled;
+    const heartbeatStalled = new Promise(resolve => (stalled = resolve));
+    let letGo;
+    const heartbeatGoes = new Promise(resolve => (letGo = resolve));
+    let held = false;
+    const executor = executorOf(A, {
+      hosts,
+      storePause: async (point, info) => {
+        if (point !== 'holder.beforeWrite' || info.state !== 'running' || held) return;
+        held = true;
+        stalled();
+        await heartbeatGoes;
+      }
+    });
+    // A short interval, below what the settings allow, so that a beat comes during the run.
+    executor._settings = () => ({ heartbeatMs: 5 });
+    const spec = specOf();
+    const gate = hosts.hold(spec.runId);
+    await executor.submit(spec);
+    await gate.started;
+    await heartbeatStalled;
+    gate.release();
+    // Give the end every chance to write before the stalled heartbeat does.
+    for (let round = 0; round < 50; round += 1) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    letGo();
+    await executor.idle();
+    assert.equal(await stateOf(executor, spec.runId), 'done');
+    assert.deepEqual(await entriesOf(executor), []);
   });
 });
 

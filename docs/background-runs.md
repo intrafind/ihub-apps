@@ -49,7 +49,12 @@ ends for it with "Another server process continued the answer because this one s
 responding". The chat keeps one answer, the one of the process that continued.
 
 When a process cannot read whether the run is still its own (the storage fails), it does not go on
-either: the step fails, and nothing further is started on an unknown hold.
+either: the run fails at that step, and nothing further is started on an unknown hold. An action
+it was about to run is not run, and the run records it as not run. An answer the run had already
+finished is still stored when the answer claim can be made (it decides which answer the chat
+keeps); otherwise nothing is stored at that moment. The answer stays in the run's record and is
+stored later: by the process that continues the run, or, when none does, when the chat is next
+opened or listed.
 
 What this cannot exclude: a process that stopped responding in the very moment between its last
 check and an action finishes that action when it comes back. The action then runs once, late; the
@@ -99,10 +104,11 @@ simply try again, and the card says that a message was written instead and no lo
 ### Who may choose
 
 Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
-task. An administrator sees the card without the buttons and with the line "Only the person this
-run belongs to can choose what happens next."; the action's details are shown to them with
-passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
-refused for anyone else (`403`).
+task. Only they see the card. An administrator can read the same fields through
+`GET /api/runs/{runId}` (`attention[]`): without actions, with the line "Only the person this run
+belongs to can choose what happens next.", and with passwords, keys and tokens removed from the
+action's details, also a token in a link. No admin screen shows the card. "Run again" and "Leave as
+is" are refused for anyone else (`403`).
 
 ### What is kept
 
@@ -120,8 +126,9 @@ that it is deleted like the journal of every finished answer.
 | `POST /api/runs/{runId}/_leave-as-is` | owner | records the choice: `204` |
 
 Both choices answer `409 RUN_AGAIN_NOT_AVAILABLE` when nothing waits for them (the choice was made,
-a message was written instead, or the call id is not the one the run stopped at), or when what the
-run did can no longer be read back unchanged (a file it used was deleted). The new answer checks
+or a message was written instead). Run again also answers it when the call id is not the one the
+run stopped at, or when what the run did can no longer be read back unchanged (a file it used was
+deleted). The new answer checks
 once more when it starts, and also needs the app to still offer the action's tool: when it does
 not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
 offered again.
@@ -245,7 +252,9 @@ The list holds the runs of the run service: scheduled runs, and the answers of s
 default), legacy workflow and agent executions (they are on the **Workflows → Executions** page,
 `GET /api/admin/workflows/executions`), or runs from before the upgrade that introduced it. The rows
 come in the order of their run ids; a page looks at no more than 2000 runs, so with a filter a
-page can be empty and still have a `nextCursor`: follow it until it is `null`.
+page can be empty and still have a `nextCursor`: follow it until it is `null`. The cursor goes on
+after the last run id a page looked at, so a run removed or added while you page neither skips a
+row nor repeats one; a run added while you page is listed only when its id comes after that point.
 
 ## Troubleshooting
 

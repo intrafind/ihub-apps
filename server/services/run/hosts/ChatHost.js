@@ -55,7 +55,12 @@ import {
 } from '../../loop/seams/index.js';
 import { createChatChannel } from '../../chat/chatChannel.js';
 import { chatSteerSeam, createLeftover } from '../../chat/chatSteering.js';
-import { discardRunActivity, recordRunActivity } from '../../chat/runActivity.js';
+import {
+  activityOfLedger,
+  discardRunActivity,
+  recordRunActivity,
+  seedRunActivity
+} from '../../chat/runActivity.js';
 import { createPageReadGate, resolveMaxPageReads } from '../../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../../chat/turnSkillLog.js';
 import {
@@ -66,7 +71,7 @@ import {
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
 import { answerRecordOf, summaryOfAnswer } from '../../chat/chatAnswerClaim.js';
-import { currentHold } from '../jobs/fencing.js';
+import { HOLDER_UNKNOWN, currentHold } from '../jobs/fencing.js';
 import {
   chatTurnSeam,
   chatToolSeam,
@@ -888,6 +893,7 @@ export class ChatHost {
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
       resumeJournaled: false,
+      resumeEvents: null,
       app,
       model,
       llmMessages,
@@ -1049,6 +1055,10 @@ export class ChatHost {
     // What the turn does — its searches, tool calls, workflow steps — is
     // stored with the answer; folding starts before the first frame.
     recordRunActivity(runId);
+    // Continued after a restart: the calls the process before made are part
+    // of what the turn did.
+    if (turn.resumeJournaled && turn.resumeEvents) seedRunActivity(runId, turn.resumeEvents);
+    turn.resumeEvents = null;
     const attachments = normalizeAttachments(persist.attachments);
     // A resume after a connect has no user message: the person sent nothing.
     // A run continued after a restart has its question in its journal already.
@@ -1773,6 +1783,8 @@ export class ChatHost {
       turn.resumePlan = { kind: 'fresh' };
       return null;
     }
+    // What the run did before the restart: stored with its answer.
+    turn.resumeEvents = adopted.events;
     if (adopted.ended) {
       // The journal ended with an answer the chat does not hold yet (its
       // holder stopped, or was taken over, before it stored it): nothing is
@@ -1960,7 +1972,10 @@ export class ChatHost {
               // The answer says what the run needs (ids only): the chat draws the
               // card for it from the run (`GET /api/runs/{runId}`).
               ...(needs ? { needs } : {})
-            }
+            },
+            // The calls made before the restart (the one whose outcome is not
+            // known among them): nothing recorded this turn in this process.
+            activity: activityOfLedger(turn.runId, turn.resumeEvents) || undefined
           },
           clientConnected: hasChatClient(turn.chatId),
           onlyIfUnanswered: true,
@@ -2032,8 +2047,13 @@ export class ChatHost {
     const internal = { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' };
     // `_finishTurn` never ran, so nothing else releases the chat: without
     // this it stays `running` with a live `activeRunId` forever.
+    // Whether this process still holds the run could not be read
+    // (`HolderUnknownError`): nothing is stored on an unknown hold. The chat
+    // stays the run's; the holder that continues it, or its resume, stores
+    // the answer the journal holds (`_resumeAnswered`) or ends it.
+    const holderUnknown = error?.code === HOLDER_UNKNOWN;
     try {
-      if (persist) {
+      if (persist && !holderUnknown) {
         await materializeAssistantTurn({
           repository: persist.repository,
           chatId,

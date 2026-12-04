@@ -6,11 +6,14 @@
  * store, admission records, access check and audit log.
  *
  * Covered: the list (every job with state, process, attempts, principal and
- * model, metadata only; the filters; the cursor; 400 for a bad filter; the
+ * model, metadata only; the filters; the cursor, also when a run is removed
+ * or added while paging; 400 for a bad filter; the
  * pause in the response), the audited stop (a queued run ends as cancelled, a
  * running one stops, the runs it started are stopped with it, 404 for an
- * unknown run, 409 for one that ended, also a workflow or agent run whose
- * execution ended; every call in the audit log), pause and
+ * unknown run, 409 for one that ended, also a chat run whose job ended without
+ * a record (nothing on its chat is aborted) and a workflow or agent run whose
+ * execution ended; a chat run that still runs under a job that ended paused is
+ * stopped; every call in the audit log), pause and
  * resume (stored, audited, 400 for a bad drain time), and that
  * `GET /api/runs` is no longer served.
  */
@@ -290,6 +293,59 @@ describe('GET /api/admin/runs', () => {
     gate.release();
   });
 
+  /** One page of the list with `limit=1`. */
+  const pageOf = async cursor => {
+    const res = await h.send(
+      'get',
+      `/api/admin/runs?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      admin
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+
+  it('goes on after the run a page ended at when a run before it is removed', async () => {
+    const specs = [specOf(), specOf(), specOf()];
+    for (const spec of specs) await executor.submit(spec, { poke: false });
+    const ids = specs.map(spec => spec.runId).sort(byCodeUnit);
+    const first = await pageOf(null);
+    assert.deepEqual(
+      first.items.map(item => item.runId),
+      [ids[0]]
+    );
+    // Removed between the two requests (retention, a deleted user).
+    await executor.store.delete(ids[0]);
+    const second = await pageOf(first.nextCursor);
+    assert.deepEqual(
+      second.items.map(item => item.runId),
+      [ids[1]],
+      'the next run, not the one after it'
+    );
+  });
+
+  it('does not list a run twice when a run is added before the one a page ended at', async () => {
+    const specs = [specOf(), specOf()];
+    for (const spec of specs) await executor.submit(spec, { poke: false });
+    const ids = specs.map(spec => spec.runId).sort(byCodeUnit);
+    const first = await pageOf(null);
+    assert.deepEqual(
+      first.items.map(item => item.runId),
+      [ids[0]]
+    );
+    // Its id sorts just before the run the first page returned.
+    const earlier = { ...specOf(), runId: ids[0].slice(0, -1) };
+    assert.ok(earlier.runId < ids[0]);
+    await executor.submit(earlier, { poke: false });
+    const seen = [ids[0]];
+    let cursor = first.nextCursor;
+    while (cursor) {
+      const page = await pageOf(cursor);
+      seen.push(...page.items.map(item => item.runId));
+      cursor = page.nextCursor;
+    }
+    assert.deepEqual(seen, ids, 'every run once, in the order of their ids');
+  });
+
   it('answers 400 for a filter it does not know the value of', async () => {
     for (const query of [
       'state=sleeping',
@@ -396,6 +452,72 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
     const [entry] = await h.auditEntriesFor(done.runId);
     assert.equal(entry.result, 'failure');
     assert.equal(entry.details.stoppedSomething, false);
+  });
+
+  it('answers 409 for a chat run whose job ended without a record, and aborts nothing on its chat', async () => {
+    // A chat answer that ended before it ran (refused, or stopped while
+    // queued) keeps no record of its run: only the job is left. A stop of it
+    // must not reach the chat, where a newer turn may be producing.
+    const spec = specOf({ kind: 'chat', origin: 'person' });
+    const chatId = `chat-${spec.runId}`;
+    spec.recipe = { ...spec.recipe, chatId };
+    spec.chatId = chatId;
+    await executor.submit(spec);
+    await executor.idle();
+    const ended = (await executor.store.read(spec.runId)).state;
+    assert.ok(['done', 'failed'].includes(ended), ended);
+    const { activeRequests } = await import('../sse.js');
+    const newerTurn = new AbortController();
+    activeRequests.set(chatId, newerTurn);
+    try {
+      const res = await h.send('post', `/api/admin/runs/${spec.runId}/_cancel`, admin);
+      assert.equal(res.status, 409, JSON.stringify(res.body));
+      assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+      assert.equal(newerTurn.signal.aborted, false, 'the chat request is not aborted');
+      assert.equal(activeRequests.get(chatId), newerTurn);
+      const [entry] = await h.auditEntriesFor(spec.runId);
+      assert.equal(entry.result, 'failure');
+      assert.equal(entry.details.effect ?? null, null);
+      assert.equal(entry.details.stoppedSomething, false);
+    } finally {
+      activeRequests.delete(chatId);
+    }
+  });
+
+  it('stops a chat run that still runs under a job that ended paused, and answers 200', async () => {
+    // A stored turn that paused for an approval settles its job (`done`,
+    // `PAUSED`); the answer then runs in memory under the same run id, with
+    // its record open and its run bound to the chat's stream.
+    const { runId, chatId } = await h.seedUserRun(USERS.owner);
+    const spec = { ...specOf({ kind: 'chat', origin: 'person' }), runId, chatId };
+    spec.recipe = { ...spec.recipe, chatId };
+    const execute = hosts.host.execute;
+    hosts.host.execute = async () => ({ state: 'done', code: 'PAUSED' });
+    try {
+      await executor.submit(spec);
+      await executor.idle();
+    } finally {
+      hosts.host.execute = execute;
+    }
+    assert.equal((await executor.store.read(runId)).state, 'done');
+    const { activeRequests } = await import('../sse.js');
+    const { bindStreamRun, unbindStreamRun } = await import('../services/loop/RunStream.js');
+    const answer = new AbortController();
+    activeRequests.set(chatId, answer);
+    bindStreamRun(chatId, runId, null);
+    try {
+      const res = await h.send('post', `/api/admin/runs/${runId}/_cancel`, admin);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.effect, 'chat_aborted');
+      assert.equal(res.body.jobState, 'done');
+      assert.equal(answer.signal.aborted, true, 'the running answer is aborted');
+      const [entry] = await h.auditEntriesFor(runId);
+      assert.equal(entry.result, 'success');
+      assert.equal(entry.details.effect, 'chat_aborted');
+    } finally {
+      activeRequests.delete(chatId);
+      unbindStreamRun(chatId, runId);
+    }
   });
 
   it('answers 409 for a workflow or agent run whose execution ended, and leaves it as it is', async () => {

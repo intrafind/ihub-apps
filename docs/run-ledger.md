@@ -98,7 +98,8 @@ to recognise a repeat.
 
 If the journal cannot be written (a full or failing disk), the server logs `The run ledger could
 not be written before the call` and the call runs as it did before this rule; the events stay
-buffered and the next flush writes them.
+buffered and the next flush writes them. Events that reached the file but could not be fsynced are
+not buffered again, so the journal holds them once; the next flush of the run fsyncs the file.
 
 ## Resume after a restart
 
@@ -137,7 +138,8 @@ name:
 
 | The call | On resume |
 | -------- | --------- |
-| its result is recorded | the result is used; nothing runs |
+| its result is recorded | the tool message the model got is used; nothing runs (the preview of `tool/result` when it holds the whole message, else the copy the loop stored as `contentSpill`: for a result over the transcript limit, that is the bounded wrapper the model saw, not the spilled original) |
+| its result is recorded, but the message the model got cannot be read back (it carried a picture, or its `contentSpill` is unreadable) | as started without a result (the next two rows) |
 | it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
 | started, no result, a trusted read | it runs again |
 | started, no result, anything else | **never repeated**: the run ends as **needs attention** (`UNKNOWN_OUTCOME`) and names the call (`needs: [{ kind: 'unknown_outcome', callId, toolId, action }]` on the stored run, the run's summary and the stored answer: ids only, never the arguments). Its owner chooses **Leave as is** or **Run again**: see [Background Runs](background-runs.md) |
@@ -155,8 +157,8 @@ the process stopped (an answer stored, a pause for an approval or a question) is
 end is recorded, and a pause stays pending.
 
 **At a shutdown** (SIGTERM) a worker stops each run it holds and waits for it. A resumable run is
-then **put back**: its record says `released`, its place goes back to the queue with its attempt
-kept, no answer is stored and its journal stays open; the next process picks it up at once. A
+then **put back** (a scheduled run that had not started its turn yet as well): its record says
+`released`, its place goes back to the queue with its attempt kept, no answer is stored and its journal stays open; the next process picks it up at once. A
 shutdown is not a failed attempt. A run whose stop did not return within the grace is left as it is
 and picked up after the process exited.
 
@@ -186,8 +188,16 @@ process that continues it is `run/resumed` with `reason: "takeover"` and its own
 process may come back and write on before it stops at its next step; its records carry the lower
 epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
 found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
-the same way. The late end of the old process stays in the journal but does not change the run's
-summary (`GET /api/runs/{runId}`), which keeps the end of the process that continued. Which answer
+the same way. An end the old process writes after it learned that it was taken over (`run/end`
+marked `holdLost: true`, whatever its status: the `lease_lost` abort, or the error of a model call
+that failed while it stalled) is late as well when it landed before that `run/resumed`: it never
+ends the run the new process continues. An end the old process wrote before it knew of the takeover
+stands (a completed answer is stored, not asked for again). The late end of the old process
+stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
+the end of the process that continued. What is replayed to a client leaves late records out as well:
+`GET /api/runs/{runId}/events` (both views; the cursor pages the kept records), the ledger frames
+of a chat that reconnects to a running answer, and the activity rebuilt for an answer whose process
+stopped. The evidence record lists them apart. Which answer
 the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
 journal record that is the answer, the `run/end` of the completed run, which carries the answer as
 the chat stores it (`answer`: the text with its citation markers, the stored sources and the

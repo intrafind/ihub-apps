@@ -98,7 +98,7 @@ import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRu
 import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
-import { RUN_STARTED_EVENT } from '../../chat/runStartedEvent';
+import useFollowStartedRun from '../../chat/hooks/useFollowStartedRun';
 import CompareModeView from '../../chat/components/CompareModeView';
 import StarterPromptsView from '../../chat/components/StarterPromptsView';
 import GreetingView from '../../chat/components/GreetingView';
@@ -984,35 +984,8 @@ function AppChat({
   const aiAcknowledgement = useAiAcknowledgement();
 
   // A run started from the transcript ("Run again" on the card of a run that
-  // needs attention) is followed like a run found running when the chat opens:
-  // replayed, then streamed, and the stored transcript is read once it ended.
-  const shownChatIdRef = useRef(chatId);
-  shownChatIdRef.current = chatId;
-  useEffect(() => {
-    const onRunStarted = event => {
-      const { chatId: startedIn, runId } = event?.detail || {};
-      if (!runId || startedIn !== chatId) return;
-      reattachToRun(runId, {
-        onSettled: async () => {
-          if (shownChatIdRef.current !== startedIn) return;
-          try {
-            const settled = await fetchChat(startedIn);
-            if (shownChatIdRef.current !== startedIn) return;
-            loadServerMessages(Array.isArray(settled?.messages) ? settled.messages : []);
-            invalidateChatsCache();
-          } catch (err) {
-            // The live projection stays on screen; it is very probably right.
-            console.warn('Could not re-read the settled chat:', err.message);
-          }
-        }
-      }).catch(err => {
-        // The stored transcript is read when the chat is opened again.
-        console.warn('Could not follow the run started in this chat:', err.message);
-      });
-    };
-    window.addEventListener(RUN_STARTED_EVENT, onRunStarted);
-    return () => window.removeEventListener(RUN_STARTED_EVENT, onRunStarted);
-  }, [chatId, reattachToRun, loadServerMessages]);
+  // needs attention) is followed like a run found running when the chat opens.
+  useFollowStartedRun({ chatId, reattachToRun, loadServerMessages });
 
   // Form-based start (issue #2581): a new chat — or a new comparison, whose
   // panels hold transcripts of their own — opens with the start form in place
