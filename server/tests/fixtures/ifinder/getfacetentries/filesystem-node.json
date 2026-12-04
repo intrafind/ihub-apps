@@ -1,0 +1,22 @@
+{
+  "results": [
+    {
+      "facetname": "NavigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "2",
+          "term": "node"
+        }
+      ]
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

@@ -58,7 +58,15 @@
  *   `results: []`;
  * - `configuration` and `fieldCatalog`, when the result set has them, answer
  *   the configuration action and the field catalog
- *   (`schema-types/document/fields`) verbatim.
+ *   (`schema-types/document/fields`) verbatim;
+ * - `facetEntries` (`{ maxcount?, datepicker? }`, slice S4b) makes the internal
+ *   API's `action=getfacetentries` list the children of a folder over every
+ *   document the query and the `sFilter<N>` parameters find, as iFinder's
+ *   `FacetsMoreAction` and `FacetHitsHandler` do (`evaluateFacetEntries`):
+ *   counts that react to the filters, folder levels joined by U+001F, at
+ *   most `maxcount` children (default 5000). Without it the action is
+ *   answered as by an iFinder that does not know it: 400
+ *   `{ message: "Invalid action [getfacetentries]!" }`.
  *
  * A result set without `profileDocuments` is answered exactly as before.
  *
@@ -427,6 +435,143 @@ function evaluateSearch(resultSet, profileId, searchParams, body, context) {
   };
 }
 
+/** The action of the internal searchbar API that lists the children of a folder. */
+const FACET_ENTRIES_ACTION = 'getfacetentries';
+
+/** How many children iFinder answers when the result set names no `maxcount` (the admin UI's default). */
+const DEFAULT_MAXCOUNT = 5000;
+
+/**
+ * The `sFilter<N>` parameters as iFinder reads them (`ParameterHelper.java:137-176,
+ * 182-190, 241-272, 286-294`): every parameter whose name starts with `sFilter` and whose
+ * value is longer than two characters, the operator in its first two characters, the field up
+ * to the first `|`, the values split on U+001F (on `]\u001F[` for a field listed in
+ * `hierarchicalFacets`), one pair of brackets stripped from each.
+ *
+ * @param {URLSearchParams} searchParams
+ * @returns {Array<{field: string, exclude: boolean, values: string[]}>}
+ */
+function sFiltersOf(searchParams) {
+  const hierarchical = new Set(
+    (searchParams.get('hierarchicalFacets') ?? '').split(FOLDER_LEVEL_SEPARATOR)
+  );
+  const filters = [];
+  for (const [name, value] of searchParams) {
+    if (!name.startsWith('sFilter') || value.length <= 2) continue;
+    const operator = value.slice(0, 2);
+    if (operator !== '++' && operator !== '--') continue;
+    const end = value.indexOf('|');
+    if (end < 0) continue;
+    const field = value.slice(2, end);
+    const list = value.slice(end + 1);
+    const parts = hierarchical.has(field)
+      ? list
+          .replace(/^\[/, '')
+          .replace(/\]$/, '')
+          .split(`]${FOLDER_LEVEL_SEPARATOR}[`)
+          .map(part => `[${part}]`)
+      : list.split(FOLDER_LEVEL_SEPARATOR).map(part => part.trim());
+    const values = parts.map(part =>
+      part.startsWith('[') && part.endsWith(']') ? part.slice(1, -1) : part
+    );
+    filters.push({ field, exclude: operator === '--', values });
+  }
+  return filters;
+}
+
+/** Whether a document has one of the values of an `sFilter` (a folder finds what is below it). */
+function hasSFilterValue(document, { field, values }) {
+  const held = fieldValues(document, field).map(String);
+  return values.some(value =>
+    held.some(
+      found =>
+        found === value ||
+        (field === 'navigationTree' && found.startsWith(`${value}${FOLDER_LEVEL_SEPARATOR}`))
+    )
+  );
+}
+
+/**
+ * The answer of `getfacetentries` of an evaluating result set with `facetEntries` (slice
+ * S4b; see the module comment), as `FacetHitsHandler` writes it
+ * (`FacetHitsHandler.java:84-94, 121-166, 218-245`): the direct children of the folder
+ * `sPath` (levels joined by U+001F, blank is the root) in the facet `sName`, over the
+ * documents `sSearchTerm` and the `sFilter<N>` parameters find in the Base64 `profileId`,
+ * under the caller's read rights. Each document counts once per child, the deepest levels
+ * included (`navigationTree` holds every prefix of a path). Most frequent first, at most
+ * `facetEntries.maxcount` children, counts as strings, `hasMore` only when a filter on the
+ * facet itself is active (`FacetsConfiguration.isActiveFacet`). A folder without children is
+ * `results: []`; the date facets named in `facetEntries.datepicker` follow as empty blocks.
+ *
+ * @param {Object} resultSet
+ * @param {URLSearchParams} searchParams
+ * @param {{subject?: string}} context
+ * @returns {{status: number, body: Object}}
+ */
+function evaluateFacetEntries(resultSet, searchParams, context) {
+  const profileId = Buffer.from(searchParams.get('profileId') ?? '', 'base64').toString('utf8');
+  if (!Object.hasOwn(resultSet.profileDocuments, profileId)) {
+    return { status: 403, body: { message: 'You are not allowed to use this search profile.' } };
+  }
+  const evaluated = findDocuments(
+    resultSet,
+    profileId,
+    { query: { query: searchParams.get('sSearchTerm') ?? '*' } },
+    context
+  );
+  if (evaluated.error) return { status: 400, body: { message: evaluated.error.body.message } };
+  const filters = sFiltersOf(searchParams);
+  const found = evaluated.found.filter(document =>
+    filters.every(filter => hasSFilterValue(document, filter) !== filter.exclude)
+  );
+
+  const facet = searchParams.get('sName') ?? '';
+  const path = searchParams.get('sPath') ?? '';
+  const levels = path ? path.split(FOLDER_LEVEL_SEPARATOR) : [];
+  const counts = new Map();
+  for (const document of found) {
+    const children = new Set();
+    for (const value of fieldValues(document, facet).map(String)) {
+      const parts = value.split(FOLDER_LEVEL_SEPARATOR);
+      if (parts.length !== levels.length + 1) continue;
+      if (levels.every((level, index) => parts[index] === level)) children.add(parts.at(-1));
+    }
+    for (const child of children) counts.set(child, (counts.get(child) ?? 0) + 1);
+  }
+  const maxcount = resultSet.facetEntries.maxcount ?? DEFAULT_MAXCOUNT;
+  const entries = [...counts]
+    .sort(([a, x], [b, y]) => y - x || byCodeUnit(a, b))
+    .slice(0, maxcount)
+    .map(([term, count]) => ({ term, count: String(count) }));
+  const block = {
+    facetname: facet,
+    datepicker: false,
+    expanded: false,
+    hasMore: filters.some(filter => filter.field === facet),
+    hasMonolingual: false,
+    hierarchical: true,
+    termSort: '',
+    facets: entries
+  };
+  const datepickers = (resultSet.facetEntries.datepicker ?? []).map(name => ({
+    facetname: name,
+    datepicker: true,
+    expanded: false,
+    hasMore: false,
+    hasMonolingual: false,
+    hierarchical: false,
+    termSort: '',
+    facets: []
+  }));
+  return {
+    status: 200,
+    body: {
+      results: [...(entries.length > 0 ? [block] : []), ...datepickers],
+      systemData: { version: '6.9.0' }
+    }
+  };
+}
+
 /** The claims of a bearer token and whether `publicKey` verifies its signature. */
 function readBearer(header, publicKey) {
   const token = /^Bearer (.+)$/.exec(String(header ?? ''))?.[1];
@@ -500,8 +645,14 @@ const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
 export function answer(resultSet, { method, pathname, searchParams, body }, context = {}) {
   const byId = new Map(resultSet.documents.map(document => [document.id, document]));
   if (method === 'GET' && pathname === CONFIGURATION) {
-    if (searchParams.get('action') !== 'getconfiguration') {
-      return { status: 400, body: { error: 'unknown action' } };
+    const action = searchParams.get('action');
+    if (action === FACET_ENTRIES_ACTION && resultSet.facetEntries && resultSet.profileDocuments) {
+      return evaluateFacetEntries(resultSet, searchParams, context);
+    }
+    if (action !== 'getconfiguration') {
+      // iFinder's answer to an action it does not know (`SearchbarRequestType.java:21-29`,
+      // `ServletResponseUtil.java:34-54`): an iFinder without the folder call.
+      return { status: 400, body: { message: `Invalid action [${action}]!` } };
     }
     if (resultSet.configuration) return { status: 200, body: resultSet.configuration };
     return {
@@ -585,11 +736,16 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
  *
  * @param {string} method
  * @param {string} pathname
- * @returns {'search'|'facets'|'configuration'|'fields'|'document'|'other'}
+ * @param {URLSearchParams} [searchParams] - Tells the folder call (`action=getfacetentries`,
+ *   kind `facetEntries`) from the configuration action on the same path.
+ * @returns {'search'|'facets'|'configuration'|'facetEntries'|'fields'|'document'|'other'}
  */
-export function requestKind(method, pathname) {
+export function requestKind(method, pathname, searchParams) {
   if (method === 'POST' && SEARCH.test(pathname)) return 'search';
   if (method === 'POST' && FACETS.test(pathname)) return 'facets';
+  if (pathname === CONFIGURATION && searchParams?.get('action') === FACET_ENTRIES_ACTION) {
+    return 'facetEntries';
+  }
   if (pathname === CONFIGURATION) return 'configuration';
   if (pathname === FIELDS) return 'fields';
   if (DOCUMENT.test(pathname)) return 'document';
@@ -600,7 +756,7 @@ export function requestKind(method, pathname) {
  * A fault the stand-in plays instead of its answer.
  *
  * @typedef {Object} StandInFault
- * @property {'search'|'facets'|'configuration'|'fields'|'document'|'any'} [on='search'] - Which requests.
+ * @property {'search'|'facets'|'configuration'|'facetEntries'|'fields'|'document'|'any'} [on='search'] - Which requests.
  * @property {number} [times=1] - For how many of them; `Infinity` for all.
  * @property {number} [status] - Answer with this status ...
  * @property {Object|string} [body] - ... and this body (JSON, or text as it is) ...
@@ -656,7 +812,8 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
   };
 
   const handle = (req, res) => {
-    const kind = requestKind(req.method, new URL(req.url, 'http://127.0.0.1').pathname);
+    const { pathname, searchParams } = new URL(req.url, 'http://127.0.0.1');
+    const kind = requestKind(req.method, pathname, searchParams);
     arrivals.push(kind);
     // The waiters continue in a microtask, after this handler has set the request up.
     arrivalWaiters = arrivalWaiters.filter(waiter => !waiter());
