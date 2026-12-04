@@ -906,7 +906,7 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 - A stored run that waits for its place is told on the chat's stream as
   `run/queued`; `run/started` follows when a server process starts it.
 - The app chat POST keeps its contract instead: a second message replaces the
-  running answer. With `platform.runs.chatJobs` off (the default, and always
+  running answer. With `platform.runs.chatJobs` off (set by an admin, and always
   with `chatOnRunService: false`) it does so as in v5.7.2: the new turn starts
   at once and the running one is stopped. With the switch on it stops the
   running answer, waits until it has ended (up to 15 seconds) and then starts
@@ -1007,10 +1007,11 @@ Both chat routes start a turn the same way (the app chat POST with
    the claim. The first message of a new chat that is refused leaves no claim
    behind.
 3. **The run.**
-   - With `platform.runs.chatJobs` off (the default), the turn runs as an
-     **in-memory run** of the server process that took the request, as before:
+   - With `platform.runs.chatJobs` off (the rollback; the default is on), the
+     turn runs as an **in-memory run** of the server process that took the
+     request, as in v5.7.2:
      nothing is stored for it beyond the claim, and it ends with that process.
-   - With `platform.runs.chatJobs` on, the turn of a **kept chat** is a **stored
+   - With `platform.runs.chatJobs` on (the default), the turn of a **kept chat** is a **stored
      run** (`run-jobs`, kind `chat`, recipe `{ source: 'app', appId, chatId,
      messageId }`, ids only). The message is stored first, together with a
      **turn snapshot** (`turn` on the stored message: the model, style, output
@@ -1256,7 +1257,7 @@ Temporary chats keep expiring either way.
 ## Operational notes and limits
 
 - **A restart mid-turn.** A turn that runs as a resumable stored run (a
-  scheduled run, a chat turn with `platform.runs.chatJobs` on) continues after
+  scheduled run, a chat turn with `platform.runs.chatJobs` on, the default) continues after
   the restart ([Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart));
   while it waits to be picked up or runs, the chat is neither settled here nor
   removed by the retention sweep, and if it cannot continue, the run's own
@@ -1306,7 +1307,7 @@ Temporary chats keep expiring either way.
   the browser sets no overall time limit on that connection, only a limit of
   60 seconds without data (the server sends a heartbeat every 30).
 - **One in-flight turn per chat, still.** With `platform.runs.chatJobs` off
-  (the default) starting a turn on the app chat POST of a chat that is already
+  (the rollback) starting a turn on the app chat POST of a chat that is already
   producing aborts the first one. Two tabs on the same chat cannot corrupt the
   stored transcript, but they can cut each other off. The aborted turn's
   partial answer is stored next to the question it was answering rather than

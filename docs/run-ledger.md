@@ -104,7 +104,7 @@ not buffered again, so the journal holds them once; the next flush of the run fs
 ## Resume after a restart
 
 A run that executes as a stored run (a scheduled run, and a chat turn with `platform.runs.chatJobs`
-on) and that the ledger records continues after its server process stopped, from its journal. It
+on, the default) and that the ledger records continues after its server process stopped, from its journal. It
 is **resumable** when it was stored while `RunLog.isEnabled()` was true; any other run is ended as
 before.
 

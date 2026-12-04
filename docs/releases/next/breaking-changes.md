@@ -16,7 +16,7 @@ The list of every run and the admin's stop of another user's run have their own 
   `{ items, persisted }`). Filters: `kind`, `user` (the id of the user a run runs as; it was
   `principalId`), `state`, `needsAttention`, `from`, `to`.
 - **Not in the new list:** the old list held every run of the run record. The new one leaves out
-  chat answers while `platform.runs.chatJobs` is off (the default), legacy workflow and agent
+  chat answers while `platform.runs.chatJobs` is off (it is on by default), legacy workflow and agent
   executions (they are under **Workflows → Executions**, `GET /api/admin/workflows/executions`), and runs
   from before the upgrade. A page looks at no more than 2000 runs, so a filtered page can be empty
   and still have a `nextCursor`.
@@ -38,8 +38,12 @@ The list of every run and the admin's stop of another user's run have their own 
 follow `nextCursor` until it is `null`. A script that also needs chat answers (with
 `platform.runs.chatJobs` off) or legacy workflow and agent runs finds them no longer listed; read
 workflow and agent executions from `GET /api/admin/workflows/executions`. Change scripts that stop other
-users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Do not pause
-unattended runs before a workflow webhook delivery you cannot lose.
+users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Before you pause
+unattended runs, stop or redirect workflow webhook senders that do not retry on `503`: their
+deliveries during the pause are lost.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## The Agent Factory Is Removed
 
@@ -82,6 +86,9 @@ text of that workflow's **agentProfileId** start field still names the removed e
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
 [Agent Factory (Removed)](../../agents.md).
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## Unattended Runs Never Use Admin Rights
 
 A scheduled task now runs with the rights of its owner's groups and never with admin rights,
@@ -116,6 +123,9 @@ to a group of the owner (for example `workflows` in the `admins` group in **Admi
 or add the owner to the projects. For one release, the internal switch
 `"runs": { "chatOnRunService": false }` in `platform.json` (server restart) brings the old
 behaviour back; it is removed in the next release.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## Run Limits Move to platform.runs; Watched Answers End After 60 Minutes
 
@@ -159,6 +169,9 @@ configuration management that set `scheduledTasks.maxConcurrentRuns` or
 `maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
 instead.
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In
 
 **For:** admins · **Action:** none — behaviour changes
@@ -181,6 +194,9 @@ reason **Sign in again**.
 
 **Learn more:** [Owners who stay away](../../scheduled-tasks.md#owners-who-stay-away)
 
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
 ## Scheduled Runs Over the Limit of Waiting Approvals End
 
 **For:** admins · **Action:** none — behaviour changes
@@ -199,6 +215,9 @@ limits** if owners keep more runs waiting.
 
 **Learn more:** [Run limits](../../usage-limits.md#run-limits),
 [Scheduled tasks](../../scheduled-tasks.md#platform-limits)
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
 
 ## A Second Server on the Same Contents Directory Refuses to Start
 
@@ -224,3 +243,38 @@ so the liveness probe does not kill a start that waits.
 
 **Learn more:** [Multi-Server Deployment](../../multi-server-deployment.md),
 [Kubernetes](../../scaling.md#kubernetes)
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.
+
+## The App Chat POST Waits for a Running Answer
+
+Answers in a kept chat now run as stored runs by default (`platform.runs.chatJobs` is on, see
+"Answers Continue After a Server Restart" under Features). This changes what the app chat POST
+(`POST /api/apps/{appId}/chat/{chatId}`) answers to a caller that sends a message while an answer
+is still being written. A script or a custom client that calls the route directly (for example
+through the browser-extension token proxy) may need a change:
+
+- **A second message waits.** Until now it replaced the running answer at once. Now it stops the
+  running answer, waits until that has ended (up to 15 seconds) and then starts its own. When the
+  running answer does not end in that time, or another message took the chat meanwhile, it is
+  refused with `409 CHAT_BUSY` (problem+json, `details.runId` names the run) and not stored.
+- **JSON instead of a stream.** A stored run that the server process could not start at once (no
+  place is free, or another process took it) is answered with `{ status: 'streaming', chatId }` as
+  JSON, also when the request asked for `text/event-stream`. Its frames come over the chat's
+  stream (`GET /api/apps/{appId}/chat/{chatId}`), as they do for a JSON request.
+- **Chat messages count against `runs.maxQueuedPerUser`.** When an admin set that limit, a message
+  over it is refused with `429 RUN_QUEUE_FULL`. Without the limit (the default) nothing changes.
+
+Every other route is unchanged. See
+[Chat Persistence → Sending a message](../../chat-persistence.md#sending-a-message).
+
+**Before upgrading:** check scripts and custom clients that post to the app chat route: let them
+handle `409 CHAT_BUSY` (send again once the answer has ended, or stop it first with
+`POST /api/apps/{appId}/chat/{chatId}/stop`) and a JSON answer to a stream request. To keep the
+v5.7.2 behaviour instead, set `"runs": { "chatJobs": false }` in `platform.json` before the first
+start of the new version (a server restart applies it); answers then end as interrupted when the
+server stops, as before.
+
+Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
+pause unattended runs, let them drain, upgrade, resume.

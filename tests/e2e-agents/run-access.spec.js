@@ -91,7 +91,14 @@ test.describe('Run access by intent', () => {
       // The owner's stop is not the admin's: an admin stops through the admin route.
       const refused = await humanEvent(admin, runId, { kind: 'stop' });
       expect(refused.status, JSON.stringify(refused.body)).toBe(403);
-      // This run has ended, so the admin's stop stops nothing and says so.
+      // This run has ended, so the admin's stop stops nothing and says so. A stored run
+      // (`platform.runs.chatJobs`, on by default) is final a moment after its stream ended.
+      await expect
+        .poll(async () => (await (await admin.get(`/api/runs/${runId}`)).json()).state, {
+          message: 'the run to have ended',
+          timeout: 20_000
+        })
+        .toBe('done');
       const stopped = await admin.post(`/api/admin/runs/${runId}/_cancel`);
       expect(stopped.status(), await stopped.text()).toBe(409);
       expect((await stopped.json()).code).toBe('RUN_NOT_ACTIVE');

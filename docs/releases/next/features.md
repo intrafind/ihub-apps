@@ -58,7 +58,7 @@ what you can do.
 ## Admin: One Page for All Running Work, with Pause Before an Upgrade
 
 **Admin → Runs** (`/admin/runs`, under **Observability**) lists every run on the server: the runs
-of scheduled tasks, and the answers of stored chats when `platform.runs.chatJobs` is on. Before, an
+of scheduled tasks, and the answers of stored chats while `platform.runs.chatJobs` is on (the default). Before, an
 administrator saw the runs of one scheduled task at a time and stopped or paused them only through
 the API.
 
@@ -103,3 +103,28 @@ only visible in its own chat.
 - A preview feature, off by default: switch on **Activity** under **Admin → Features**.
 
 See [User Guide](../../user-guide.md#activity).
+
+## Answers Continue After a Server Restart
+
+An answer that iHub is writing in a kept chat now continues when the server restarts or crashes in
+the middle of it. Before, the answer ended with "The server stopped while this answer was being
+written", and the person had to ask again.
+
+- After the restart the chat shows one answer, the whole one, with the line *Continued at {time}
+  after the server restarted while this answer was being written*, also after a reload. Nothing
+  already written is shown twice.
+- An action that may have changed something (sending a mail, writing a ticket) and was running at
+  the crash is never repeated: the answer stops as **Needs attention** and asks the person.
+- With several server processes on one host (`WORKERS`), another process continues an answer whose
+  process stopped responding.
+- An answer continues when the server is back within `platform.runs.resumeMaxAgeMinutes` (30
+  minutes). Temporary and guest chats, messages with pictures or sound, the OpenAI-compatible API,
+  MCP and A2A callers and legacy workflows are not continued.
+- The answers that are being written are listed on **Admin → Runs** (kind **Chat answer**), and a
+  user's on **Activity** when that preview is on.
+- A script that posts to the app chat route while an answer is still being written now waits for
+  that answer to end and may get `409 CHAT_BUSY`; see "The App Chat POST Waits for a Running
+  Answer" under Breaking Changes.
+- On by default. To get the earlier behaviour back, set `"runs": { "chatJobs": false }` in
+  `platform.json` and restart; a value already set there is kept. Supported settings, topology and
+  the upgrade procedure: [Background Runs](../../background-runs.md).

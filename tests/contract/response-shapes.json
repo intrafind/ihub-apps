@@ -3048,7 +3048,32 @@
   "GET /api/admin/runs": {
     "status": 200,
     "shape": {
-      "items": [],
+      "items": [
+        {
+          "appId": "string",
+          "attempts": "number",
+          "cancelRequested": "boolean",
+          "chatId": "string",
+          "claimAgeSeconds": "number",
+          "claimedAt": "string",
+          "createdAt": "string",
+          "endReason": "string",
+          "kind": "string",
+          "lastActivityAt": "string",
+          "model": "string",
+          "needsAttention": "boolean",
+          "origin": "string",
+          "parentRunId": "null",
+          "pool": "string",
+          "principal": "object",
+          "reservedUntil": "null",
+          "runId": "string",
+          "stalled": "boolean",
+          "state": "string",
+          "taskId": "null",
+          "worker": "string"
+        }
+      ],
       "nextCursor": "null",
       "unattendedPause": {
         "drainEndsAt": "null",
