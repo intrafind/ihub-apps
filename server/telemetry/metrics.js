@@ -94,7 +94,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'security.event',
   // text watermark detection (RAG-1183): closed sets
   'ihub.watermark.route',
-  'ihub.watermark.status'
+  'ihub.watermark.status',
+  // runs on the run service (`ihub.runs.active`): a closed set of kinds
+  'run.kind'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -169,6 +171,8 @@ let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
 let pendingIndexCacheProvider = null;
+let runsActiveGauge = null;
+let pendingRunsProvider = null;
 
 // Telemetry self-monitoring (#4008)
 let telemetryExportFailuresCounter = null;
@@ -418,10 +422,15 @@ export function initializeMetrics(meterSource) {
     description: 'Always 1; the labels say which version runs and how telemetry is set up',
     unit: '1'
   });
+  runsActiveGauge = meter.createObservableGauge('ihub.runs.active', {
+    description: 'Runs on the run service in progress now, by run kind and model (per process)',
+    unit: '{run}'
+  });
 
   initializeOperationsInstruments(meter);
 
   attachIndexCacheObservers();
+  attachRunsObserver();
   attachTelemetryStatusObservers();
   attachFilesystemObservers();
 
@@ -532,6 +541,41 @@ function attachIndexCacheObservers() {
   pendingIndexCacheProvider = null;
   indexCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
   indexCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/**
+ * Register the provider of the active-runs gauge (`ihub.runs.active`): the
+ * runs on the run service in progress in this process, one entry per run
+ * kind and model. Kept until the gauge exists, like the index-cache provider.
+ *
+ * @param {Object} provider
+ * @param {() => Array<{kind: string, model: string, count: number}>} provider.getActiveRuns
+ */
+export function registerRunObservers(provider) {
+  if (!provider) return;
+  pendingRunsProvider = provider;
+  attachRunsObserver();
+}
+
+function attachRunsObserver() {
+  const provider = pendingRunsProvider;
+  if (!provider || !runsActiveGauge) return;
+  pendingRunsProvider = null;
+  runsActiveGauge.addCallback(result => {
+    try {
+      for (const { kind, model, count } of provider.getActiveRuns()) {
+        result.observe(
+          count,
+          filterMetricLabels({ 'run.kind': kind, 'gen_ai.request.model': model })
+        );
+      }
+    } catch (error) {
+      logger.warn('Failed to observe active runs', {
+        component: 'Telemetry',
+        error: error.message
+      });
+    }
+  });
 }
 
 /**

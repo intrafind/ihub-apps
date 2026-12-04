@@ -149,6 +149,23 @@ export function conversationSpanAttributes(conversationId) {
   return hash ? { 'gen_ai.conversation.id': hash } : {};
 }
 
+/**
+ * The span attribute for whom a run acts (`ihub.principal.id`), by the mode in
+ * effect: the principal is a user, so it is left out with `off`, hashed (with
+ * the user domain, so it equals the `user.hash` of that user) by default, and
+ * in clear text only with `clear`.
+ *
+ * @param {string|undefined|null} principalId
+ * @returns {Object} `{ 'ihub.principal.id': … }` or `{}`
+ */
+export function principalSpanAttributes(principalId) {
+  if (principalId === undefined || principalId === null || principalId === '') return {};
+  if (currentMode === 'off') return {};
+  if (currentMode === 'clear') return { 'ihub.principal.id': String(principalId) };
+  const hash = pseudonymise(principalId, 'user');
+  return hash ? { 'ihub.principal.id': hash } : {};
+}
+
 /** Reset the derived key and mode (tests only). */
 export function resetIdentityForTests() {
   derivedKey = null;
