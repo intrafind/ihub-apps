@@ -21,16 +21,24 @@
  *
  * An id is accepted when it
  *  - is a string of 1 to {@link IFINDER_DOCUMENT_ID_MAX_LENGTH} UTF-16 code units,
+ *  - is not whitespace only (`value.trim() !== ''`): an id is never trimmed,
+ *    so `' doc '` stays `' doc '`, but an id of spaces names no document,
  *  - holds no control character (C0 U+0000-U+001F, DEL U+007F and C1
  *    U+0080-U+009F; C1 holds U+0085 "next line", a line break for Java and
  *    many log viewers),
+ *  - holds no line or paragraph separator (U+2028, U+2029: line breaks for
+ *    JavaScript and many log viewers) and no format character (`\p{Cf}`: the
+ *    bidi controls U+202A-U+202E and U+2066-U+2069, which make an id read
+ *    differently from what it is, the zero-width characters U+200B-U+200D and
+ *    U+2060, the byte order mark U+FEFF, the soft hyphen U+00AD and the rest
+ *    of the class), which nobody can see in a picker, a log or an error,
  *  - is well-formed UTF-16 (no lone surrogate: `encodeURIComponent` throws on
  *    one, and JSON would carry it to iFinder as an invalid character), and
  *  - is not `.` or `..`, which a URL path resolves instead of sending
  *    (`…/docs/..` is the profile itself; `encodeURIComponent` leaves dots as
  *    they are, and the WHATWG URL parser also resolves `%2e%2e`).
  *
- * Every other character is allowed, whitespace and query syntax included.
+ * Every other character is allowed, other whitespace and query syntax included.
  * Where an id goes into a URL it is encoded (`encodeURIComponent` for a path
  * segment, `URLSearchParams` for a query parameter); where it goes into a
  * `Content-Disposition` header it passes `safeContentDisposition.js` or is
@@ -49,10 +57,12 @@ export const IFINDER_DOCUMENT_ID_MAX_LENGTH = 1024;
 
 /**
  * Characters an id may not hold: every control character (`\p{Cc}`: C0, DEL
- * and C1) and every lone surrogate (`\p{Cs}`; with the `u` flag a valid
- * surrogate pair is one code point outside that class).
+ * and C1), the line and paragraph separators (`\p{Zl}`, `\p{Zp}`: U+2028 and
+ * U+2029), every format character (`\p{Cf}`: bidi controls, zero-width
+ * characters, the byte order mark) and every lone surrogate (`\p{Cs}`; with
+ * the `u` flag a valid surrogate pair is one code point outside that class).
  */
-const FORBIDDEN_CHARACTERS = /\p{Cc}|\p{Cs}/u;
+const FORBIDDEN_CHARACTERS = /\p{Cc}|\p{Zl}|\p{Zp}|\p{Cf}|\p{Cs}/u;
 
 /**
  * Whether a value may be used as an iFinder document id.
@@ -65,12 +75,15 @@ const FORBIDDEN_CHARACTERS = /\p{Cc}|\p{Cs}/u;
  * isIFinderDocumentId('onedrive-d4HF8X5AZOWTbeGW'); // true
  * isIFinderDocumentId('Confluence page (draft)');   // true, quoted and escaped in a query
  * isIFinderDocumentId('doc\nid');                   // false
+ * isIFinderDocumentId('doc\u202eid');               // false, a bidi control
+ * isIFinderDocumentId('   ');                       // false, spaces only
  */
 export function isIFinderDocumentId(value) {
   return (
     typeof value === 'string' &&
     value.length > 0 &&
     value.length <= IFINDER_DOCUMENT_ID_MAX_LENGTH &&
+    value.trim() !== '' &&
     !FORBIDDEN_CHARACTERS.test(value) &&
     value !== '.' &&
     value !== '..'
@@ -79,8 +92,9 @@ export function isIFinderDocumentId(value) {
 
 /** The message every caller refuses an id with. Names the rule, never the id. */
 export const INVALID_IFINDER_DOCUMENT_ID_MESSAGE =
-  `Invalid document id: 1 to ${IFINDER_DOCUMENT_ID_MAX_LENGTH} characters, ` +
-  'without control characters or broken Unicode, and not "." or ".."';
+  `Invalid document id: 1 to ${IFINDER_DOCUMENT_ID_MAX_LENGTH} characters, not only spaces, ` +
+  'without control, line-separator or invisible format characters or broken Unicode, ' +
+  'and not "." or ".."';
 
 /**
  * The characters iFinder escapes with a backslash in a query value: the ones

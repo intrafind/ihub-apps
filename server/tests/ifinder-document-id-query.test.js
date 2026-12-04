@@ -23,8 +23,14 @@
  *  - drive getMetadata, the download link lookup and getContent, and assert the
  *    exact query string and URL sent.
  *
- * The id rule refuses control characters (a newline among them), lone
- * surrogates, `.` and `..` and ids over 1024 characters, before any iFinder call.
+ * The id rule refuses control characters (a newline among them), line and
+ * paragraph separators, format characters (bidi controls, zero-width
+ * characters, the byte order mark), lone surrogates, ids of spaces only, `.`
+ * and `..` and ids over 1024 characters, before any iFinder call.
+ *
+ * Also here: the status of a failed call is set where the error is thrown, so
+ * an id whose text reads like an error (`report not found`, `q3 timeout memo`)
+ * does not change it.
  */
 import { jest } from '@jest/globals';
 
@@ -45,12 +51,17 @@ jest.unstable_mockModule('../requestThrottler.js', () => ({
   throttledFetch: async (id, url, options = {}) => {
     const body = options.body ? JSON.parse(options.body) : null;
     requests.push({ id, url, body });
-    return response(answer({ id, url, body }));
+    const answered = answer({ id, url, body });
+    // An error stands for a request that failed without an answer (a timeout).
+    if (answered instanceof Error) throw answered;
+    return response(answered);
   }
 }));
 
+/** What the token step does; a test that needs it to fail replaces it. */
+let authorize = async () => 'Bearer test';
 jest.unstable_mockModule('../services/integrations/iFinderTokenProvider.js', () => ({
-  default: { getAuthorizationHeader: async () => 'Bearer test' }
+  default: { getAuthorizationHeader: async user => authorize(user) }
 }));
 
 const { default: configCache } = await import('../configCache.js');
@@ -111,9 +122,18 @@ const REFUSED = [
   ['a C1 control (next line)', 'doc\u0085id'],
   ['a lone high surrogate', 'doc\ud800id'],
   ['a lone low surrogate', 'doc\udc00id'],
+  ['a line separator (U+2028)', 'doc\u2028id'],
+  ['a paragraph separator (U+2029)', 'doc\u2029id'],
+  ['a right-to-left override (U+202E)', 'doc\u202eid'],
+  ['a zero-width space (U+200B)', 'doc\u200bid'],
+  ['a left-to-right isolate (U+2066)', 'doc\u2066id'],
+  ['a byte order mark (U+FEFF)', '\ufeffdoc'],
   ['a dot segment', '.'],
   ['a double-dot segment', '..'],
   ['the empty string', ''],
+  ['spaces only', '   '],
+  ['an ideographic space only', '\u3000'],
+  ['a non-breaking space between spaces', ' \u00a0 '],
   ['1025 characters', 'x'.repeat(1025)]
 ];
 
@@ -145,12 +165,14 @@ beforeAll(() => {
 beforeEach(() => {
   requests.length = 0;
   answer = () => ({ status: 200, body: { results: [], metadata: { total_hits: 0 } } });
+  authorize = async () => 'Bearer test';
 });
 
 describe('Given the ids iFinder pins its own escaping with, when iHub builds the query term, then it is the term iFinder builds', () => {
   // ParameterHelperTest.java:144-165 (`testEscapeSpecialChars`,
   // `testEscapeSpecialCharsQuotesValuesStartingOrEndingWithAQuote`). The ids
-  // with a line break are left out: iHub refuses them.
+  // with a line break and the id `' '` are left out: iHub refuses them (an id
+  // of spaces only names no document; see the test below).
   test.each([
     ['MUC otto', '"MUC otto"'],
     ['MUC [otto]', '"MUC \\[otto\\]"'],
@@ -159,10 +181,14 @@ describe('Given the ids iFinder pins its own escaping with, when iHub builds the
     ['{MUC} & a/b', '"\\{MUC\\} \\& a\\/b"'],
     ['"MUC OR otto', '"\\"MUC OR otto"'],
     ['MUC OR otto"', '"MUC OR otto\\""'],
-    ['"MUC"', '"\\"MUC\\""'],
-    [' ', '" "']
+    ['"MUC"', '"\\"MUC\\""']
   ])('%j becomes _id:%s', (id, term) => {
     expect(ifinderDocumentIdQuery(id)).toBe(`_id:${term}`);
+  });
+
+  test('the id " ", which iFinder escapes to `" "`, is refused before it becomes a term', () => {
+    expect(() => ifinderDocumentIdQuery(' ')).toThrow(TypeError);
+    expect(ifinderDocumentIdQuery(' a ')).toBe('_id:" a "');
   });
 
   test('an id in two pairs of quotes keeps them, unlike a facet value in iFinder', () => {
@@ -201,8 +227,9 @@ describe('Given an id with query syntax in it, when it becomes a query term, the
     for (let code = 0x20; code < 0x7f; code++) {
       const char = String.fromCharCode(code);
       for (const id of [char, `${char}"`, `"${char}`, `a${char}\\`, `\\${char}`]) {
-        // `.` alone is a dot segment, which the rule refuses (it goes into URL paths).
-        if (id === '.') continue;
+        // `.` alone is a dot segment and ` ` alone is blank; the rule refuses
+        // both (asserted in the REFUSED table and the pinned-ids describe).
+        if (id === '.' || id === ' ') continue;
         expect(idsOfQuery(ifinderDocumentIdQuery(id))).toEqual([id]);
       }
     }
@@ -219,7 +246,7 @@ describe('Given an id with query syntax in it, when it becomes a query term, the
   });
 });
 
-describe('Given the wide id rule, when an id is checked, then only control characters, lone surrogates, dot segments and over-long ids are refused', () => {
+describe('Given the wide id rule, when an id is checked, then only control, separator and format characters, lone surrogates, blank ids, dot segments and over-long ids are refused', () => {
   test.each(ADVERSARIAL)('accepts %s', (_label, id) => {
     expect(isIFinderDocumentId(id)).toBe(true);
     expect(ifinderDocumentKind.refSchema.safeParse({ documentId: id }).success).toBe(true);
@@ -242,17 +269,44 @@ describe('Given the wide id rule, when an id is checked, then only control chara
     expect(isIFinderDocumentId('a\ude00b')).toBe(false);
   });
 
-  test('the forbidden characters are exactly C0, DEL, C1 and the surrogates, over every code point', () => {
+  test('the forbidden characters are exactly C0, DEL, C1, the surrogates, U+2028, U+2029 and the format characters, over every code point', () => {
+    const FORMAT = /^\p{Cf}$/u;
     const differing = [];
     for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
+      const char = String.fromCodePoint(codePoint);
       const forbidden =
         codePoint <= 0x1f ||
         (codePoint >= 0x7f && codePoint <= 0x9f) ||
-        (codePoint >= 0xd800 && codePoint <= 0xdfff);
-      const id = `a${String.fromCodePoint(codePoint)}b`;
-      if (isIFinderDocumentId(id) === forbidden) differing.push(codePoint.toString(16));
+        (codePoint >= 0xd800 && codePoint <= 0xdfff) ||
+        codePoint === 0x2028 ||
+        codePoint === 0x2029 ||
+        FORMAT.test(char);
+      if (isIFinderDocumentId(`a${char}b`) === forbidden) differing.push(codePoint.toString(16));
     }
     expect(differing).toEqual([]);
+  });
+
+  test.each([
+    ['U+2028 line separator', 0x2028],
+    ['U+2029 paragraph separator', 0x2029],
+    ['U+202E right-to-left override', 0x202e],
+    ['U+200B zero-width space', 0x200b],
+    ['U+2066 left-to-right isolate', 0x2066],
+    ['U+FEFF byte order mark', 0xfeff]
+  ])('refuses %s anywhere in an id', (_label, codePoint) => {
+    const char = String.fromCodePoint(codePoint);
+    for (const id of [`${char}doc`, `doc${char}id`, `doc${char}`, char]) {
+      expect(isIFinderDocumentId(id)).toBe(false);
+      expect(() => ifinderDocumentIdQuery(id)).toThrow(TypeError);
+    }
+  });
+
+  test('an id of spaces only is refused, an id with spaces around a name is kept', () => {
+    for (const blank of [' ', '   ', '\u3000', '\u00a0', ' \u00a0 ', '\u2007\u202f']) {
+      expect(isIFinderDocumentId(blank)).toBe(false);
+      expect(ifinderDocumentKind.refSchema.safeParse({ documentId: blank }).success).toBe(false);
+    }
+    expect(isIFinderDocumentId(' doc ')).toBe(true);
   });
 });
 
@@ -352,14 +406,11 @@ describe('Given an iFinder whose document API splices the id raw (6.7 to 6.9), w
     ).rejects.toThrow(/Document not found: Confluence page 42\./);
   });
 
-  test('an answer that names the id asked for, or no id at all, is served', async () => {
-    for (const answeredId of ['Confluence page 42', ['Confluence page 42'], undefined]) {
+  test('an answer that names the id asked for, as a value or a one-entry list, is served', async () => {
+    for (const answeredId of ['Confluence page 42', ['Confluence page 42']]) {
       answer = () => ({
         status: 200,
-        body: {
-          document: { ...(answeredId === undefined ? {} : { id: answeredId }), content: 'mine' },
-          metadata: {}
-        }
+        body: { document: { id: answeredId, content: 'mine' }, metadata: {} }
       });
       const result = await iFinderService.getContent({
         documentId: 'Confluence page 42',
@@ -369,6 +420,166 @@ describe('Given an iFinder whose document API splices the id raw (6.7 to 6.9), w
       expect(result.content).toBe('mine');
       expect(result.documentId).toBe('Confluence page 42');
     }
+  });
+
+  // iFinder's document API names the id in every answer (the `Document` schema
+  // requires it, and `DocumentController.convertDocumentToNewApi` sets it on
+  // 6.7, 6.8, 6.9 and main). An answer without one cannot be checked, so it is
+  // not taken as the document asked for.
+  test.each([
+    ['no id at all', {}],
+    ['a null id', { id: null }],
+    ['an empty list', { id: [] }],
+    ['a list with the id and another', { id: ['Confluence page 42', 'other-document'] }],
+    ['an id that is an object', { id: { value: 'Confluence page 42' } }]
+  ])(
+    'a raw-splice stand-in that returns another document with %s answers not found, and its text is not served',
+    async (_label, named) => {
+      answer = () => ({
+        status: 200,
+        body: { document: { ...named, content: 'someone else' }, metadata: {} }
+      });
+      const failure = await iFinderService
+        .getContent({ documentId: 'Confluence page 42', user: USER, chatId: CHAT })
+        .then(
+          () => null,
+          error => error
+        );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure.message).toMatch(/Document not found: Confluence page 42\./);
+      expect(failure.message).not.toContain('someone else');
+      expect(failure.status).toBe(404);
+      await expect(
+        ifinderFiles.content({ ref: { id: 'Confluence page 42' }, user: USER, format: 'text' })
+      ).rejects.toMatchObject({ status: 404 });
+    }
+  );
+});
+
+/** What a promise rejected with, or null when it resolved. */
+const rejectionOf = promise =>
+  promise.then(
+    () => null,
+    error => error
+  );
+
+describe('Given an id whose text reads like an error, when iFinder refuses it or fails, then the status is the one the failure was thrown with, not one read from the text', () => {
+  const REPORT = 'report not found';
+  const MEMO = 'q3 timeout memo';
+  const AUTH = 'JWT authentication memo';
+
+  test.each([
+    [MEMO, 404, 404],
+    [AUTH, 404, 404],
+    [REPORT, 403, 403],
+    [MEMO, 403, 403],
+    [REPORT, 413, 413],
+    [REPORT, 500, 500],
+    [MEMO, 502, 502]
+  ])(
+    'Given the id %p and iFinder answering %p for its content, then getContent and the files connector fail with %p',
+    async (id, answered, expected) => {
+      answer = () => ({ status: answered, body: {} });
+      const failure = await rejectionOf(
+        iFinderService.getContent({ documentId: id, user: USER, chatId: CHAT })
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure.status).toBe(expected);
+      expect(failure.message).not.toMatch(/timed out|authentication failed/);
+      await expect(
+        ifinderFiles.content({ ref: { id }, user: USER, format: 'text' })
+      ).rejects.toMatchObject({ status: expected });
+    }
+  );
+
+  test.each([REPORT, MEMO, AUTH])(
+    'Given the id %p and no hit, then getMetadata and the files details fail with 404',
+    async id => {
+      const failure = await rejectionOf(
+        iFinderService.getMetadata({ documentId: id, user: USER, chatId: CHAT })
+      );
+      expect(failure?.status).toBe(404);
+      await expect(ifinderFiles.metadata({ ref: { id }, user: USER })).rejects.toMatchObject({
+        status: 404
+      });
+    }
+  );
+
+  test.each([REPORT, MEMO])(
+    'Given the id %p and no hit for its download link, then the files content fails with 404',
+    async id => {
+      answer = () => ({ status: 200, body: { documents: [] } });
+      const failure = await rejectionOf(
+        iFinderService.resolveDocumentLink({ documentId: id, user: USER })
+      );
+      expect(failure?.status).toBe(404);
+      await expect(ifinderFiles.content({ ref: { id }, user: USER })).rejects.toMatchObject({
+        status: 404
+      });
+    }
+  );
+
+  test.each([REPORT, MEMO])(
+    'Given the id %p of a document iFinder keeps no original of, then the files content fails with 500 and `noOriginal`, so a reader takes its text',
+    async id => {
+      answer = () => ({ status: 200, body: { documents: [{ id, links: [] }] } });
+      const failure = await rejectionOf(ifinderFiles.content({ ref: { id }, user: USER }));
+      expect(failure).toMatchObject({ status: 500, noOriginal: true });
+    }
+  );
+
+  test('Given an id of spaces only, when the service is called with it past the connector, then it is refused with 400 before any call', async () => {
+    const blank = '   ';
+    for (const call of [
+      () => iFinderService.getContent({ documentId: blank, user: USER, chatId: CHAT }),
+      () => iFinderService.getMetadata({ documentId: blank, user: USER, chatId: CHAT }),
+      () => iFinderService.resolveDocumentLink({ documentId: blank, user: USER })
+    ]) {
+      expect((await rejectionOf(call()))?.status).toBe(400);
+    }
+    expect(requests).toEqual([]);
+  });
+
+  test('Given a request that runs out of time, then the failure says it timed out, whatever the id', async () => {
+    answer = () =>
+      Object.assign(new Error('The operation was aborted due to timeout'), {
+        name: 'TimeoutError'
+      });
+    const failure = await rejectionOf(
+      iFinderService.getContent({ documentId: REPORT, user: USER, chatId: CHAT })
+    );
+    expect(failure?.message).toBe('iFinder request timed out. Please try again.');
+    await expect(
+      ifinderFiles.content({ ref: { id: REPORT }, user: USER, format: 'text' })
+    ).rejects.toMatchObject({ status: 500 });
+  });
+
+  test('Given the token step fails, then the failure says authentication failed, whatever the id', async () => {
+    authorize = async () => {
+      throw new Error('iFinder JWT requires authenticated user');
+    };
+    const failure = await rejectionOf(
+      iFinderService.getContent({ documentId: MEMO, user: USER, chatId: CHAT })
+    );
+    expect(failure?.message).toBe('iFinder authentication failed. Please check JWT configuration.');
+    expect(requests).toEqual([]);
+  });
+
+  test('Given iFinder cannot be reached, then the failure is a 500 that does not read as a timeout or a refusal', async () => {
+    answer = () =>
+      Object.assign(new Error('request to ifinder.test failed, reason: ECONNREFUSED'), {
+        name: 'FetchError',
+        type: 'system',
+        code: 'ECONNREFUSED'
+      });
+    const failure = await rejectionOf(
+      iFinderService.getContent({ documentId: MEMO, user: USER, chatId: CHAT })
+    );
+    expect(failure?.status).toBeUndefined();
+    expect(failure?.message).not.toMatch(/timed out/);
+    await expect(
+      ifinderFiles.content({ ref: { id: MEMO }, user: USER, format: 'text' })
+    ).rejects.toMatchObject({ status: 500 });
   });
 });
 

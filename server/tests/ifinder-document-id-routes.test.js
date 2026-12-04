@@ -3,8 +3,8 @@
 
 /**
  * The one iFinder document id rule (`utils/ifinderDocumentId.js`:
- * 1 to 1024 characters, no control characters or lone surrogates, not `.` or
- * `..`) at the routes, with the fake iFinder of the tier harness
+ * 1 to 1024 characters, not spaces only, no control, line-separator or format
+ * characters or lone surrogates, not `.` or `..`) at the routes, with the fake iFinder of the tier harness
  * recording every outgoing request (slice S1a of the iFinder project browser,
  * control C10, finding K10). `ifinder-document-id.test.js` covers the rule and
  * the service; this file drives the routes a client can call:
@@ -81,6 +81,11 @@ const HOSTILE = [
   ['DEL', 'doc\u007fid'],
   ['a lone surrogate', 'doc\ud800id'],
   ['a dot segment', '..'],
+  ['spaces only', '   '],
+  ['a line separator', 'doc\u2028id'],
+  ['a right-to-left override', 'doc\u202eid'],
+  ['a zero-width space', 'doc\u200bid'],
+  ['a byte order mark', '\ufeffdoc'],
   ['1025 characters', 'x'.repeat(1025)]
 ];
 
@@ -412,6 +417,51 @@ describe('Given a document id with query syntax, when a route takes it, then iFi
       maxResults: 10
     });
     expect(idSearches()[0].widened).toBe(true);
+  });
+});
+
+describe('Given an id with spaces around it, when the picker looks it up, then the lookup and the stored item name the same id', () => {
+  const PADDED = ' Confluence page 42 ';
+
+  test('the picker sends the id as typed, spaces included, and answers with that id', async () => {
+    ifinder.addDocument(PADDED, { title: 'Padded' });
+    ifinder.addDocument('Confluence page 42', { title: 'Unpadded' });
+    ifinder.reset();
+    const res = await drive(route.metadata, { user: ADA, query: { documentId: PADDED } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.documentId).toBe(PADDED);
+    expect(res.body.title).toBe('Padded');
+    const [search] = ifinder.calls('search');
+    expect(search.body.query.query).toBe('_id:" Confluence page 42 "');
+    expect(search.ids).toEqual([PADDED]);
+  });
+
+  test('the item added with that id stores it as sent', async () => {
+    const projectId = await newProject();
+    const res = await addItem(projectId, { kind: 'ifinder-document', ref: { documentId: PADDED } });
+    expect(res.statusCode).toBeLessThan(300);
+    expect(res.body.ref.documentId).toBe(PADDED);
+  });
+
+  test.each([
+    ['nothing', undefined],
+    ['the empty string', ''],
+    ['a list of ids', ['doc-a', 'doc-b']]
+  ])('a lookup with %s as the id is refused with 400', async (_label, documentId) => {
+    const res = await drive(route.metadata, { user: ADA, query: { documentId } });
+    expect(res.statusCode).toBe(400);
+    expect(ifinder.requests).toEqual([]);
+  });
+});
+
+describe('Given an id iFinder does not know, when the picker looks it up, then 404, not a server error', () => {
+  test.each([
+    ['an id', 'no-such-doc'],
+    ['an id that reads like an error', 'q3 timeout memo']
+  ])('%s', async (_label, id) => {
+    const res = await drive(route.metadata, { user: ADA, query: { documentId: id } });
+    expect(res.statusCode).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
   });
 });
 

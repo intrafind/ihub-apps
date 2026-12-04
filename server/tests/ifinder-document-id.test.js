@@ -200,9 +200,11 @@ describe('the forbidden characters of an id', () => {
   /**
    * S1a first wrote the rule with `[\s"\\()|]` plus every control character.
    * The widened rule keeps the control characters, adds the lone surrogates
-   * (an id `encodeURIComponent` cannot encode) and lets whitespace, `"`, `\`,
+   * (an id `encodeURIComponent` cannot encode), the line and paragraph
+   * separators and the format characters (bidi controls, zero-width
+   * characters, the byte order mark), and lets the other whitespace, `"`, `\`,
    * `(`, `)` and `|` through. `ifinder-document-id-query.test.js` checks the
-   * new set over every code point.
+   * set over every code point.
    */
   test('include every control character (C0, DEL, C1) and the lone surrogates', () => {
     for (const char of ['\u0000', '\t', '\u001f', '\u007f', '\u0080', '\u0085', '\u009f']) {
@@ -213,11 +215,17 @@ describe('the forbidden characters of an id', () => {
     }
   });
 
-  test('no longer include the Unicode spaces or the query-syntax characters', () => {
-    for (const char of [' ', ' ', ' ', '　', '﻿', '"', '\\', '(', ')', '|']) {
+  test('include the line and paragraph separators and the format characters', () => {
+    for (const char of [' ', ' ', '‮', '​', '⁦', '﻿', '­']) {
+      expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
+    }
+  });
+
+  test('do not include the other Unicode spaces or the query-syntax characters', () => {
+    for (const char of [' ', ' ', ' ', '　', '"', '\\', '(', ')', '|']) {
       expect(isIFinderDocumentId(`a${char}b`)).toBe(true);
     }
-    for (const char of ['¡', '​', '\u{1f600}']) {
+    for (const char of ['¡', '\u{1f600}']) {
       expect(isIFinderDocumentId(`a${char}b`)).toBe(true);
     }
   });

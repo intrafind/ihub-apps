@@ -934,10 +934,15 @@ iHub accepts every document id iFinder can index, also ids with spaces, quotes, 
 or `\`. Such ids come from the iFinder Indexing API (custom ids) and from sources such as Confluence
 Data Center. An id is refused with `400` (*Invalid document id: …*) only when it
 
-- is empty or longer than 1,024 characters,
-- holds a control character (a line break, a tab, U+0000-U+001F, U+007F-U+009F) or broken Unicode
-  (a lone surrogate), or
+- is empty, only spaces, or longer than 1,024 characters,
+- holds a control character (a line break, a tab, U+0000-U+001F, U+007F-U+009F), a line or paragraph
+  separator (U+2028, U+2029), an invisible format character (bidi controls such as U+202E or U+2066,
+  zero-width characters such as U+200B, the byte order mark U+FEFF) or broken Unicode (a lone
+  surrogate), or
 - is `.` or `..`.
+
+Spaces around an id are part of it: iHub never trims an id, so the picker looks up and stores the
+same id.
 
 An id is never put into a query as it is. iHub looks a document up with `_id:"<id>"`, the id quoted
 and every query character in it escaped with `\`, exactly as iFinder's own server looks a document
@@ -947,9 +952,15 @@ document asked for.
 
 The text of a document (`getContent`, a project's iFinder items) comes from iFinder's document API.
 Up to iFinder 6.9 that API puts the id into its own query without escaping it, so it may not find a
-document whose id holds spaces or query characters, or may find another one. iHub then answers
-*Document not found* and never shows another document's text. Details, metadata and the download
-use iHub's own escaped search and work with every release.
+document whose id holds spaces or query characters, or may find another one. iHub takes the answer
+only when it names the id asked for; otherwise it answers *Document not found* (`404`) and never
+shows another document's text. A server in front of iFinder (Tomcat, Spring Security) can also refuse
+an id with `/`, `\` or `%` in the URL path, which iHub then reports as not found. Details, metadata
+and the download use iHub's own escaped search and work with every release.
+
+Whether a failure is a `404`, a `403` or a `500` is decided where it happens, never from the text of
+the message, so an id such as `report not found` or `q3 timeout memo` does not change it. Log lines
+name the status and the kind of a failure, never the document id.
 
 ## Troubleshooting
 
@@ -974,7 +985,7 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
-| `400` *Invalid document id: …* | The id is empty, over 1,024 characters, holds a control character or broken Unicode, or is `.` or `..` (see [Document ids](#document-ids)) | Pass the hit's `id` as iFinder returns it, without line breaks added |
+| `400` *Invalid document id: …* | The id is empty, only spaces, over 1,024 characters, holds a control, line-separator or invisible format character or broken Unicode, or is `.` or `..` (see [Document ids](#document-ids)) | Pass the hit's `id` as iFinder returns it, without line breaks or invisible characters added |
 | `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` on a project's iFinder picker or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | Search returns nothing for a filter | Filter on a field without `.keyword`, or wrong casing of a value | Use `getFields` and `getFacetValues` |
