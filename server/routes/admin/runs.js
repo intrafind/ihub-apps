@@ -119,16 +119,23 @@ export function listFiltersOf(query = {}) {
   };
 }
 
-/** The opaque cursor: the storage page a list stopped in, and how far into it. */
+/**
+ * The opaque cursor: the storage page a list stopped in (`s`) and the last run
+ * id it looked at there (`after`). The page is read again and the list goes on
+ * after that id, not at a position in the page: a run removed or added before
+ * it in the meantime neither skips a run nor shows one twice.
+ */
 function encodeCursor(position) {
   return Buffer.from(JSON.stringify(position), 'utf8').toString('base64url');
 }
 
 function decodeCursor(cursor) {
-  if (cursor === undefined || cursor === null || cursor === '') return { s: null, k: 0 };
+  if (cursor === undefined || cursor === null || cursor === '') return { s: null, after: null };
   try {
-    const { s, k } = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
-    if ((s === null || typeof s === 'string') && Number.isSafeInteger(k) && k >= 0) return { s, k };
+    const { s, after } = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
+    if ((s === null || typeof s === 'string') && (after === null || typeof after === 'string')) {
+      return { s, after };
+    }
   } catch {
     // falls through to the refusal
   }
@@ -275,7 +282,7 @@ export async function listAdminRuns(
   const jobs = { isJobRunId, read: async () => null };
   const items = [];
   let pageCursor = position.s;
-  let skip = position.k;
+  let after = position.after;
   let scanned = 0;
   for (;;) {
     let page;
@@ -287,12 +294,14 @@ export async function listAdminRuns(
       }
       throw error;
     }
-    for (let index = skip; index < page.runIds.length; index += 1) {
+    for (const runId of page.runIds) {
+      // Looked at before: the storage lists keys in ascending code-unit order.
+      if (after !== null && runId <= after) continue;
       if (items.length >= limit || scanned >= MAX_SCAN) {
-        return { items, nextCursor: encodeCursor({ s: pageCursor, k: index }) };
+        return { items, nextCursor: encodeCursor({ s: pageCursor, after }) };
       }
       scanned += 1;
-      const runId = page.runIds[index];
+      after = runId;
       let job;
       try {
         job = await store.read(runId);
@@ -313,7 +322,8 @@ export async function listAdminRuns(
       });
       if (itemMatches(item, filters)) items.push(item);
     }
-    skip = 0;
+    // `after` is kept across pages: keys only grow, and a re-read page that
+    // no longer reaches it (runs added before it) must not list them twice.
     if (!page.nextCursor) return { items, nextCursor: null };
     pageCursor = page.nextCursor;
   }
@@ -393,7 +403,8 @@ export default function registerAdminRunRoutes(app) {
    *       The rows come in the order of their run ids, not by time. A page holds at most
    *       `limit` rows and looks at no more than 2000 runs; with a narrow filter it can
    *       hold fewer rows, or none, and still have a `nextCursor`: follow it until it is
-   *       null. A run created while paging can appear twice or be missed.
+   *       null. The cursor goes on after the last run id a page looked at: no run is listed
+   *       twice, and a run created while paging is listed only when its id comes after it.
    *
    *       Not listed: chat answers while `platform.runs.chatJobs` is off, and legacy
    *       workflow and agent executions (`GET /api/admin/workflows/executions`).
@@ -587,7 +598,11 @@ export default function registerAdminRunRoutes(app) {
     });
     let outcome = null;
     try {
-      outcome = await cancelRunTree(runId, meta, cause, { by: 'admin', reason: 'admin_stop' });
+      outcome = await cancelRunTree(runId, meta, cause, {
+        by: 'admin',
+        reason: 'admin_stop',
+        ledger: target.ledger
+      });
     } finally {
       // Every admin stop is on record, whatever became of it.
       logAudit({

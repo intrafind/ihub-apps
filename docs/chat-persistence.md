@@ -940,11 +940,14 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   `409 CHAT_BUSY`, and so does a message to a stored run that waits for its
   place (no answer runs yet to read it). Nothing is recorded on the run for a
   message it did not take. While the answer waits for an approval the answer
-  is `409 RUN_NOT_ACTIVE`. Each message handed to a running answer counts
-  towards the 30 messages a minute a person may send into running answers,
-  together with the steers of `POST /api/runs/{runId}/human-events`
-  (`429 RATE_LIMITED`); a message that starts a turn, whatever its `onBusy`,
-  does not count.
+  is `409 RUN_NOT_ACTIVE`. Each message the route hands on to a running
+  answer counts towards the 30 messages a minute a person may send into
+  running answers, together with the steers of
+  `POST /api/runs/{runId}/human-events` (`429 RATE_LIMITED`), also one the
+  answer ended before taking it (`409 CHAT_BUSY`). A message that starts a
+  turn, whatever its `onBusy`, and one refused before it is handed on (more
+  than text, a stored run that waits for its place, `409 RUN_NOT_ACTIVE`) do
+  not count.
 - `supersede` goes through the chat's run claim with `platform.runs.chatJobs`
   on and off: of two messages that supersede at the same moment, one starts
   its turn and the other answers `409 CHAT_BUSY` (a run whose claim was taken
@@ -981,7 +984,7 @@ run.
 Each chat of `GET /api/chats` carries `activeRun`: `{ runId, state }` of the
 run the chat has (read from its run claim and the stored run), or `null`. A
 chat that runs a turn of the app chat POST without a claim names that run as
-`running`.
+`running`, also when the chat still has the ended claim of an earlier turn.
 
 ### How a turn runs
 
@@ -1261,10 +1264,12 @@ Temporary chats keep expiring either way.
   host stores the answer with the reason. Any other turn lives in the worker
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
-  `activeRunId` no process holds. Listing or opening such a
-  chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
-  the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
-  it did — the tool calls and what they found; the live-only frames such as
+  `activeRunId` no process holds. Listing or opening such a chat settles it
+  (`services/chat/chatRecovery.js`): when the run's journal ended with a
+  completed answer (the process recorded it, then could not store it), that
+  answer is stored; otherwise it stores an answer with the error
+  `RUN_INTERRUPTED`, in both cases with whatever the run's ledger still knows
+  of what it did — the tool calls and what they found; the live-only frames such as
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
   execution says: one paused at a human checkpoint is still continued from its

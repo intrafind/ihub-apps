@@ -30,10 +30,12 @@ jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
   authorizeInteraction: async () => true
 }));
 const { default: runLog } = await import('../services/loop/RunLog.js');
-jest.spyOn(runLog, 'readEvents').mockImplementation(async (runId, { afterSeq, limit }) => {
-  readCalls.push({ afterSeq, limit });
-  return ledger.filter(e => e.seq > afterSeq).slice(0, limit);
-});
+jest
+  .spyOn(runLog, 'readEvents')
+  .mockImplementation(async (runId, { afterSeq, limit, dropLate }) => {
+    readCalls.push({ afterSeq, limit, dropLate });
+    return ledger.filter(e => e.seq > afterSeq).slice(0, limit);
+  });
 // No storage provider here: no run's journal was deleted.
 const journalDeleted = jest.spyOn(runLog, 'isJournalDeleted').mockResolvedValue(false);
 jest.unstable_mockModule('../utils/logger.js', () => ({
@@ -72,6 +74,13 @@ describe('run ledger events: cursor paging', () => {
       .expect(200);
     expect(end.body).toEqual({ runId: 'run1', items: [], nextCursor: null });
     expect(readCalls.map(c => c.afterSeq)).toEqual([0, 2, 4, 5]);
+  });
+
+  it('pages the journal without the late records of a holder that was taken over, in both views', async () => {
+    readCalls.length = 0;
+    await request(app).get('/api/runs/run1/events?limit=2').expect(200);
+    await request(app).get('/api/runs/run1/events?limit=2&view=sse').expect(200);
+    expect(readCalls.map(c => c.dropLate)).toEqual([true, true]);
   });
 
   it('caps a limit above the maximum instead of refusing it', async () => {

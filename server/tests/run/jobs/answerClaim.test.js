@@ -32,7 +32,8 @@ import { settleAssistantTurn, settleUserTurn } from '../../../services/chat/chat
 import { answerMessageIdOf, answerRecordOf } from '../../../services/chat/chatAnswerClaim.js';
 import { JobStore } from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
-import { Hold, runWithHold } from '../../../services/run/jobs/fencing.js';
+import { Hold, HolderUnknownError, runWithHold } from '../../../services/run/jobs/fencing.js';
+import { ChatHost } from '../../../services/run/hosts/ChatHost.js';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { stalledWriter } from '../../helpers/stalledWriter.js';
 
@@ -414,6 +415,110 @@ describe('the answer claim', () => {
         summary: { status: 'paused', content: '' }
       });
       assert.equal(await store.readAnswerClaim(runId), null);
+    });
+  });
+});
+
+describe('an answer stored while the hold cannot be read', () => {
+  /** A hold whose check cannot read the listing; `claimFails` breaks the claim too. */
+  function unknownHoldOf(store, runId, { claimFails = false } = {}) {
+    const unreadable = {
+      highestEpoch: async () => {
+        throw new Error('listing unavailable');
+      },
+      claimAnswer: claimFails
+        ? async () => {
+            throw new Error('claim unavailable');
+          }
+        : (...args) => store.claimAnswer(...args)
+    };
+    return new Hold({
+      runId,
+      epoch: 1,
+      store: unreadable,
+      kind: 'chat',
+      ownerId: OWNER,
+      retryMs: 0
+    });
+  }
+
+  it('the completed answer goes to the claim: it is stored and the chat is released', async () => {
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      const stored = await answer(unknownHoldOf(store, runId), {
+        repository,
+        chatId,
+        runId,
+        runLog: ledgerOf(journalOf(runId)),
+        summary: { status: 'completed', content: ANSWER, finishReason: 'stop' }
+      });
+      assert.equal(stored.message?.content, ANSWER);
+      assert.equal(stored.message.id, answerMessageIdOf(runId));
+      assert.equal(stored.released, true, 'the chat is released');
+      assert.equal((await store.readAnswerClaim(runId)).recordSeq, 2, 'the journaled answer');
+    });
+  });
+
+  it('a crash after the answer was journaled stores the journaled answer, not an error', async () => {
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      const stored = await answer(holdOf(store, runId, 1), {
+        repository,
+        chatId,
+        runId,
+        runLog: ledgerOf(journalOf(runId)),
+        summary: {
+          status: 'error',
+          content: '',
+          errorInfo: { code: 'INTERNAL_ERROR', message: 'Internal error' }
+        }
+      });
+      assert.equal(stored.message?.content, ANSWER);
+      assert.equal(stored.message.id, answerMessageIdOf(runId));
+    });
+  });
+
+  it('when the claim cannot be made either, nothing is stored', async () => {
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      const stored = await answer(unknownHoldOf(store, runId, { claimFails: true }), {
+        repository,
+        chatId,
+        runId,
+        runLog: ledgerOf(journalOf(runId)),
+        summary: { status: 'completed', content: ANSWER, finishReason: 'stop' }
+      });
+      assert.equal(stored.skipped, true);
+      assert.equal(stored.released, false);
+      assert.deepEqual(await assistantMessagesOf(repository, chatId), []);
+    });
+  });
+});
+
+describe('a chat turn that crashed on an unknown hold', () => {
+  it('stores no error answer and keeps the chat for the holder that continues the run', async () => {
+    await withStack(async ({ repository, store }) => {
+      const { runId, chatId } = await setUp({ repository, store });
+      const ends = [];
+      const host = new ChatHost({
+        runLog: ledgerOf(journalOf(runId)),
+        _endLedgerRun: (id, end) => ends.push([id, end.status])
+      });
+      const turn = {
+        persist: { repository },
+        chatId,
+        runId,
+        startedAt: Date.now(),
+        stream: { emit: () => null },
+        leftover: { takerFor: () => null }
+      };
+      await host._crashed(
+        turn,
+        new HolderUnknownError({ runId, epoch: 1, point: 'materializeAssistantTurn' })
+      );
+      assert.deepEqual(await assistantMessagesOf(repository, chatId), []);
+      const chat = await repository.getChat(chatId);
+      assert.equal(chat.activeRunId, runId, 'the chat still names the run');
     });
   });
 });

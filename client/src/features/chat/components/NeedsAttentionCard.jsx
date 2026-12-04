@@ -34,6 +34,24 @@ function serverText(t, field, extra = {}) {
   return t(field.labelKey, { ...(field.params || {}), ...extra, defaultValue: field.text || '' });
 }
 
+/**
+ * A choice refused because nothing waits for it any more (it was made, or a
+ * message was written instead): the card reads the run again, so it shows what
+ * happened instead of offering a choice that is gone.
+ *
+ * @param {unknown} err - The rejected request
+ * @param {() => Promise<void>} onChanged - Reads the run again
+ */
+async function rereadWhenDecided(err, onChanged) {
+  const code = err?.code || err?.originalError?.response?.data?.code;
+  if (code !== 'RUN_AGAIN_NOT_AVAILABLE') return;
+  try {
+    await onChanged();
+  } catch {
+    // The card keeps what it showed; the error says why.
+  }
+}
+
 const SECONDARY =
   'inline-flex items-center rounded-md border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
 const PRIMARY =
@@ -55,6 +73,15 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [started, setStarted] = useState(false);
+  const [shownCard, setShownCard] = useState(card);
+
+  // A run started again that the new run refused (a tool gone, a file
+  // changed) is undone on the server: once the card is read again and waits
+  // for a choice, it offers the choice again.
+  if (shownCard !== card) {
+    setShownCard(card);
+    if (!card.resolution) setStarted(false);
+  }
 
   const actions = started ? [] : Array.isArray(card.actions) ? card.actions : [];
   const inFlight = card.inFlight || {};
@@ -89,6 +116,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       const message = apiErrorMessage(err?.originalError || err, t, err?.message);
       setError(message);
       announce(message);
+      await rereadWhenDecided(err, onChanged);
     } finally {
       setBusy(false);
     }
@@ -110,6 +138,7 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       await onChanged();
     } catch (err) {
       setError(apiErrorMessage(err?.originalError || err, t, err?.message));
+      await rereadWhenDecided(err, onChanged);
     } finally {
       setBusy(false);
     }
@@ -310,11 +339,20 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
  * @param {(result: {runId: string, chatId: string}) => void} [props.onRunAgain] - Called once the
  *   new run started
  * @param {3|4} [props.headingLevel=3]
+ * @param {string|number} [props.revision] - Changes when what the card shows may
+ *   have changed elsewhere (the chat went on, a run settled): the card reads the
+ *   run again
  * @param {boolean} [props.takeFocus=false] - The card is live (the newest answer of the
  *   chat, the newest run on a task's page): it may take the focus
  * @returns {JSX.Element|null}
  */
-function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3, takeFocus = false }) {
+function NeedsAttentionCard({
+  runId,
+  onRunAgain,
+  headingLevel = 3,
+  takeFocus = false,
+  revision = null
+}) {
   const { t } = useTranslation();
   const [cards, setCards] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -330,9 +368,10 @@ function NeedsAttentionCard({ runId, onRunAgain, headingLevel = 3, takeFocus = f
     }
   }, [runId]);
 
+  // A new `revision` reads the run again.
   useEffect(() => {
     load().catch(() => setFailed(true));
-  }, [load]);
+  }, [load, revision]);
 
   if (!runId || failed) return null;
   if (cards === null) {

@@ -320,9 +320,13 @@ async function summariesOf(ledgerIds, sources) {
  */
 async function waitingInteractionsOf(ledgerIds, sources) {
   const byRun = new Map();
-  let pending = [];
+  const pending = [];
   try {
-    pending = await sources.interactions().listPending();
+    // Scoped to the caller's ledger ids: an unscoped call pages every user's
+    // interactions on each badge poll.
+    for (const principalId of new Set(ledgerIds.values())) {
+      pending.push(...(await sources.interactions().listPending({ principalId })));
+    }
   } catch (error) {
     warn('The pending interactions could not be read for the activity list', {
       error: error.message

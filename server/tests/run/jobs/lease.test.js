@@ -242,6 +242,35 @@ describe('job state and planning', () => {
     assert.equal(nextAttempt('takeover', { attempt: 1 }), 2);
   });
 
+  it('a fence over a holder release covers it: the pickup after it keeps the attempt', () => {
+    const release = { state: 'released', reason: 'pickup', attempt: 1, workerId: 'boot:0:1' };
+    const fence = planClaim({
+      latest: release,
+      latestEpoch: 1,
+      reason: 'recovered',
+      workerId: 'boot:2:3'
+    });
+    assert.equal(fence.ok, true);
+    assert.equal(fence.coversRelease, true);
+    assert.equal(fence.attempt, 1);
+    const fenced = { state: 'released', reason: 'recovered', attempt: 1, coversRelease: true };
+    assert.equal(nextAttempt('pickup', fenced), 1);
+    // A fence over a fence that covers a release covers it as well.
+    assert.equal(
+      planClaim({ latest: fenced, latestEpoch: 2, reason: 'recovered', workerId: 'w' })
+        .coversRelease,
+      true
+    );
+    // A fence over a wait covers nothing.
+    const overWait = planClaim({
+      latest: { state: 'waiting', reason: 'start', attempt: 1 },
+      latestEpoch: 1,
+      reason: 'recovered',
+      workerId: 'w'
+    });
+    assert.equal(overWait.coversRelease, undefined);
+  });
+
   it('keys epochs so that they sort as numbers, apart from the stop marker', () => {
     assert.equal(epochKey('run-1', 7), 'run-1__00000007');
     assert.ok(epochKey('run-1', 10) > epochKey('run-1', 9));

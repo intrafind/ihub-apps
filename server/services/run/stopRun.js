@@ -180,10 +180,14 @@ export async function cancelJob(runId, executor, { by, message }) {
  * Stop a run and every run it started that waits or runs on the run service.
  *
  * @param {string} runId
- * @param {Object|null} meta - The run's record (`kind`, `refs`), null for a job that has not
- *   started
+ * @param {Object|null} meta - The run's record (`kind`, `refs`), or what its job says of it
+ *   when the run has no record (one that has not started, or that ended without one)
  * @param {Object} cause - Why and by whom (`services/chat/abortCause.js`)
  * @param {Object} [options]
+ * @param {boolean} [options.ledger=false] - Whether `meta` is the run's ledger record rather
+ *   than one built from its job. Only a caller that read the ledger passes true: a chat run
+ *   taken for recorded while its job has ended would get `stopRun`'s abort, which is keyed
+ *   by the chat and so reaches whatever turn the chat runs now
  * @param {'owner'|'admin'|'system'} [options.by='admin']
  * @param {Object} [options.executor] - Default: this process's run executor
  * @param {string} [options.reason] - For a workflow (`stopRun`)
@@ -195,13 +199,13 @@ export async function cancelRunTree(
   runId,
   meta,
   cause,
-  { by = 'admin', executor = getRunExecutor(), reason, engine } = {}
+  { by = 'admin', executor = getRunExecutor(), reason, engine, ledger = false } = {}
 ) {
   const message =
     by === 'admin'
       ? 'An administrator stopped this run before it started.'
       : 'The run was stopped before it started.';
-  const one = async (id, record) => {
+  const one = async (id, record, hasRecord) => {
     let job = null;
     if (executor) {
       try {
@@ -214,12 +218,24 @@ export async function cancelRunTree(
         });
       }
     }
-    // A job that waited to start ran nothing that could be aborted.
-    const started = !(job?.settled === true);
+    // A job that waited to start ran nothing that could be aborted. A chat
+    // job that ended without a record of its run (refused, or stopped while
+    // queued) has nothing left to abort either: a chat's abort is keyed by the
+    // chat, not the run, so it would reach whatever the chat runs now, and
+    // `stopRun` cannot tell that apart without a record. A chat run that has
+    // a record is left to `stopRun`, which reads whether it ended and whether
+    // it is the run bound to the chat's stream: its job may be final while it
+    // still runs (a turn that paused for an approval settles its job, and the
+    // answer then runs in memory under the same run id). A workflow or agent
+    // run is stopped by its execution, which `stopRun` reads itself.
+    const ended =
+      job?.settled === true ||
+      (record?.kind === 'chat' && !hasRecord && isFinalState(job?.state ?? null));
+    const started = !ended;
     const effect = started ? await stopRun(id, record, cause, { reason, engine }) : null;
     return { runId: id, effect, job };
   };
-  const self = await one(runId, meta);
+  const self = await one(runId, meta, ledger);
   const children = [];
   if (executor) {
     let below = [];
@@ -233,7 +249,8 @@ export async function cancelRunTree(
       });
     }
     for (const childId of below) {
-      children.push(await one(childId, await runLog.resolveRunMeta(childId).catch(() => null)));
+      const record = await runLog.resolveRunMeta(childId).catch(() => null);
+      children.push(await one(childId, record, Boolean(record)));
     }
   }
   const stopped = item =>

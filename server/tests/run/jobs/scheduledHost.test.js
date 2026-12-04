@@ -16,6 +16,8 @@
  *   pause's drain time (`PARKED`) end it as failed and interrupted, a stop
  *   request as cancelled; a run that can be continued is put back instead
  *   (no end of its own).
+ * - A pause without drain time while a claimed run has not started its turn:
+ *   the run goes back to the queue with its attempt kept, and the resume runs it.
  * - 'Run now' over the owner's quota: `429 RUN_QUEUE_FULL` as problem+json,
  *   and the run leaves no trace (no history entry, no active run, the run
  *   number unchanged).
@@ -40,8 +42,15 @@ const { createJobSeal } = await import('../../../services/run/jobs/jobSeal.js');
 const { Admission, AdmissionStore } = await import('../../../services/run/jobs/admission.js');
 const { RunAbort, RunExecutor, setRunExecutorForTests } =
   await import('../../../services/run/jobs/RunExecutor.js');
-const { createScheduledTaskHost, outcomeOfTaskRun, registerRecipe, SCHEDULED_TASK_SOURCE } =
-  await import('../../../services/run/jobs/recipes.js');
+const {
+  createScheduledTaskHost,
+  outcomeOfTaskRun,
+  registerRecipe,
+  scheduledRunSpec,
+  SCHEDULED_TASK_SOURCE
+} = await import('../../../services/run/jobs/recipes.js');
+const { pauseUnattended, resumeUnattended } =
+  await import('../../../services/run/unattendedPause.js');
 
 const { principal, scriptedChatService, taskInput, toolCall, cleanup, setPlatform } = harness;
 
@@ -164,6 +173,102 @@ describe('a scheduled run that asks for approval, on the run executor', () => {
   });
 });
 
+describe('a run that waited longer than the owner age, approved after a sign-in', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is woken with the owner of the task as it is now: it runs, and the task stays active', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    current = scriptedChatService([toolCall('dangerous')]);
+    const queued = await tasks.requestRun(user, task.id);
+    await executor.idle();
+    assert.equal((await executor.store.read(queued.jobRunId)).state, 'waiting');
+
+    // 31 days later the owner signs in (the task's snapshot is refreshed, not
+    // the job) and approves.
+    const later = Date.now() + 31 * DAY;
+    const realNow = executor.now;
+    executor.now = () => later;
+    try {
+      const repository = getScheduledTaskRepository();
+      await repository.mutateTask(task.id, stored => ({
+        ...stored,
+        owner: { ...stored.owner, capturedAt: new Date(later).toISOString() }
+      }));
+      current = scriptedChatService([toolCall('dangerous'), openaiText(['Done.'])]);
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      await tick();
+      const job = await executor.store.read(queued.jobRunId);
+      assert.equal(job.state, 'done', 'not paused for the age of the submit-time snapshot');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+      const stored = await repository.getTask(task.id);
+      assert.equal(stored.status, 'active');
+    } finally {
+      executor.now = realNow;
+    }
+    await cleanup(user);
+  });
+
+  it('a queued run held past the owner age is claimed by the pump with the task’s owner as it is now', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    // Submitted but not claimed (a full pool held it): no hand-over pokes it again.
+    const poke = executor.poke;
+    executor.poke = () => null;
+    let queued;
+    try {
+      queued = await tasks.requestRun(user, task.id);
+    } finally {
+      executor.poke = poke;
+    }
+    assert.equal((await executor.store.read(queued.jobRunId)).state, 'queued');
+
+    // 31 days later: the owner signed in since (the task's snapshot is refreshed,
+    // not the job), and the pump claims the run.
+    const later = Date.now() + 31 * DAY;
+    const realNow = executor.now;
+    executor.now = () => later;
+    try {
+      const repository = getScheduledTaskRepository();
+      await repository.mutateTask(task.id, stored => ({
+        ...stored,
+        owner: { ...stored.owner, capturedAt: new Date(later).toISOString() }
+      }));
+      current = scriptedChatService([openaiText(['Done.'])]);
+      await executor._pump();
+      await executor.idle();
+      const job = await executor.store.read(queued.jobRunId);
+      assert.equal(job.state, 'done', 'not refused PRINCIPAL_STALE for the submit-time snapshot');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+      assert.equal((await repository.getTask(task.id)).status, 'active');
+    } finally {
+      executor.now = realNow;
+    }
+    await cleanup(user);
+  });
+
+  it('a skipped run for an old snapshot pauses the task only while its stored snapshot is old', async () => {
+    const { pauseTaskForSignIn } =
+      await import('../../../services/scheduler/tasks/taskExecution.js');
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const repository = getScheduledTaskRepository();
+    // Fresh (the owner signed in since the claim): the task stays active.
+    await pauseTaskForSignIn(task.id, null, { repository });
+    assert.equal((await repository.getTask(task.id)).status, 'active');
+    // Old: the task pauses for a sign-in.
+    await repository.mutateTask(task.id, stored => ({
+      ...stored,
+      owner: { ...stored.owner, capturedAt: new Date(Date.now() - 31 * DAY).toISOString() }
+    }));
+    await pauseTaskForSignIn(task.id, null, { repository });
+    const paused = await repository.getTask(task.id);
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.statusReason.code, 'PRINCIPAL_STALE');
+    await cleanup(user);
+  });
+});
+
 describe('outcomeOfTaskRun', () => {
   it('turns the end of a run into the end of its job', () => {
     assert.deepEqual(outcomeOfTaskRun(null), { state: 'cancelled', code: 'TASK_DELETED' });
@@ -264,6 +369,70 @@ describe('the executor’s abort reaches the run', () => {
       await cleanup(user);
     });
   }
+});
+
+describe('a pause without drain time while a claimed run has not started its turn', () => {
+  it('puts the run back in the queue with its attempt kept; the resume runs it', async () => {
+    const user = ada();
+    // Queued without the executor, then submitted as a run that can be continued.
+    setRunExecutorForTests(null);
+    let task;
+    let queued;
+    try {
+      task = await tasks.createTask(user, taskInput());
+      queued = await tasks.requestRun(user, task.id);
+    } finally {
+      setRunExecutorForTests(executor);
+    }
+    const spec = scheduledRunSpec(task, queued, { resumable: true });
+    // The host is held after the claim, before `executeTaskRun` starts the turn.
+    const real = createScheduledTaskHost({ deps: () => current?.deps || {} });
+    let claimed;
+    const atClaim = new Promise(resolve => (claimed = resolve));
+    let open;
+    const gate = new Promise(resolve => (open = resolve));
+    const restore = registerRecipe(SCHEDULED_TASK_SOURCE, {
+      ...real,
+      async execute(args) {
+        claimed();
+        await gate;
+        return real.execute(args);
+      }
+    });
+    current = scriptedChatService([openaiText(['Done.'])]);
+    try {
+      await executor.submit(spec);
+      await atClaim;
+      const attempt = (await executor.store.read(spec.runId)).latest.attempt;
+      assert.equal(Number.isInteger(attempt) && attempt >= 1, true, 'claimed');
+
+      await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
+      assert.deepEqual((await executor.sweep()).parked, [spec.runId]);
+      open();
+      await executor.idle();
+
+      const job = await executor.store.read(spec.runId);
+      assert.equal(job.state, 'queued', 'put back, not ended');
+      assert.equal(job.latest.state, 'released');
+      assert.equal(job.latest.attempt, attempt, 'its attempt is kept');
+      const run = await tasks.getRun(user, task.id, queued.id);
+      assert.equal(run.status, 'queued', 'the run did not start');
+      assert.equal(run.reason ?? null, null, 'no end recorded');
+      assert.deepEqual(current.requests, [], 'no model call');
+      assert.deepEqual(await slots(), [], 'its slot is free');
+
+      await resumeUnattended({ admission: executor.admission, bus: {} });
+      await executor.sweep();
+      await executor.idle();
+      assert.equal((await executor.store.read(spec.runId)).state, 'done');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+    } finally {
+      open();
+      restore();
+      await resumeUnattended({ admission: executor.admission, bus: {} });
+      await cleanup(user);
+    }
+  });
 });
 
 describe('Run now over the owner’s quota', () => {

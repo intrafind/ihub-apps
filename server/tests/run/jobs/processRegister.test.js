@@ -23,7 +23,9 @@ import {
   OBSERVE_MS,
   canProbe,
   earlierWorkerState,
+  isOtherBoot,
   listBootRecords,
+  readBootMarker,
   readPidNamespace,
   recordFileName,
   registerBoot
@@ -240,6 +242,92 @@ describe('a start registers itself', () => {
     assert.equal(canProbe({ ...SELF }, SELF), false, 'own pid');
     assert.equal(canProbe({ ...SELF, pid: 42, hostname: 'other' }, SELF), false);
     assert.equal(canProbe({ ...SELF, pid: 42, pidNs: undefined }, SELF), false);
+  });
+});
+
+describe('a reboot and a copied contents directory', () => {
+  const BOOT = { bootMarker: 'boot-now' };
+
+  it('a record of an earlier boot of this machine names a pid that is gone, whatever holds it now', async () => {
+    writeRecord(1, { bootId: 'old', ...SELF, pid: 4000, bootMarker: 'boot-before' });
+    const { result, clock } = register({ ...BOOT, probe: () => true });
+    const boot = await result;
+    assert.equal(boot.seq, 2);
+    assert.equal(boot.how, 'reboot');
+    assert.deepEqual(clock.slept, [], 'no wait');
+    assert.equal(boot.record.bootMarker, 'boot-now');
+  });
+
+  it('a record of the same boot whose pid is alive is still refused', async () => {
+    writeRecord(1, {
+      bootId: 'old',
+      ...SELF,
+      pid: 4000,
+      bootMarker: 'boot-now',
+      contentsDir: path.resolve(dir, '..', '..')
+    });
+    const { result } = register({
+      ...BOOT,
+      contentsDir: path.resolve(dir, '..', '..'),
+      probe: () => true
+    });
+    await assert.rejects(result, BootRefusedError);
+  });
+
+  it('a record copied with the contents directory from another path is not probed and does not refuse', async () => {
+    writeRecord(1, {
+      bootId: 'old',
+      ...SELF,
+      pid: 4000,
+      bootMarker: 'boot-now',
+      contentsDir: '/somewhere/else/contents'
+    });
+    let probed = 0;
+    const { result, warnings } = register({
+      ...BOOT,
+      contentsDir: '/here/contents',
+      probe: () => {
+        probed += 1;
+        return true;
+      }
+    });
+    const boot = await result;
+    assert.equal(boot.seq, 2);
+    assert.equal(probed, 0, 'the pid of the original server is never probed');
+    assert.equal(boot.record.contentsDir, '/here/contents');
+    assert.match(warnings[0], /another contents directory/);
+  });
+
+  it('an epoch of an earlier boot or of a copied directory is ended, though its pid is alive', () => {
+    const records = [
+      { record: { bootId: 'rebooted', ...SELF, pid: 4000, bootMarker: 'boot-before' } },
+      { record: { bootId: 'copied', ...SELF, pid: 4000, contentsDir: '/elsewhere' } }
+    ];
+    const self = { ...SELF, bootMarker: 'boot-now', contentsDir: '/here' };
+    for (const bootId of ['rebooted', 'copied']) {
+      assert.equal(
+        earlierWorkerState(`${bootId}:0:4001`, {
+          currentBootId: 'now',
+          records,
+          self,
+          probe: () => true
+        }),
+        'ended',
+        bootId
+      );
+    }
+  });
+
+  it('reads the boot id on Linux and the boot time in minutes elsewhere, with a tolerance', () => {
+    assert.equal(readBootMarker({ platform: 'linux', readFile: () => 'abc-123\n' }), 'abc-123');
+    assert.equal(
+      readBootMarker({ platform: 'darwin', now: () => 600_000, uptime: () => 60 }),
+      't:9'
+    );
+    assert.equal(isOtherBoot('t:100', 't:101'), false, 'clock jitter');
+    assert.equal(isOtherBoot('t:100', 't:200'), true);
+    assert.equal(isOtherBoot('a', 'b'), true);
+    assert.equal(isOtherBoot(undefined, 'b'), false, 'an older record');
   });
 });
 

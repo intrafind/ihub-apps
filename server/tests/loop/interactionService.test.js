@@ -682,3 +682,43 @@ test('settled interactions leave memory after the retention grace; pending ones 
   await svc.stop();
   await runLog.stop();
 });
+
+test('a principal-scoped listPending answers from the mirror without paging the namespace', async () => {
+  const { svc, runId, runLog } = await setup();
+  await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Mine?' },
+    source: { principalId: 'alice' }
+  });
+  await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Theirs?' },
+    source: { principalId: 'bob' }
+  });
+  const documents = svc._documents;
+  const listed = [];
+  const originalList = documents.list.bind(documents);
+  documents.list = (namespace, opts) => {
+    listed.push(namespace);
+    return originalList(namespace, opts);
+  };
+  try {
+    const mine = await svc.listPending({ principalId: 'alice' });
+    assert.deepEqual(
+      mine.map(i => i.prompt.message),
+      ['Mine?']
+    );
+    assert.deepEqual(listed, [], 'no namespace page was read for a per-user poll');
+    // The unscoped queue listing still pages the namespace.
+    await svc.listPending();
+    assert.ok(listed.includes(INTERACTIONS_NAMESPACE));
+  } finally {
+    documents.list = originalList;
+    await svc.stop();
+    await runLog.stop();
+  }
+});
