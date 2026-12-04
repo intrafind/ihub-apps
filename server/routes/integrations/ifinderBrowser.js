@@ -801,7 +801,7 @@ function facetQueryPointerOf(body) {
  *       the level holds `limit` children or more. The counts follow `q` and the
  *       filters; a filter iFinder's folder call cannot carry (a date range, a
  *       folder filter, the value `*`) is left out and `filtered` is false. A
- *       level of `node` longer than 256 characters is refused (`too_big`). When
+ *       level of `node` longer than 500 characters is refused (`too_big`). When
  *       iFinder does not offer the folder call, refuses it or answers
  *       something iHub cannot read, the answer is 502
  *       `IFINDER_FACET_UNAVAILABLE` (`details.reason` `unsupported`,
@@ -853,7 +853,7 @@ function facetQueryPointerOf(body) {
  *               node:
  *                 type: array
  *                 maxItems: 32
- *                 items: { type: string, minLength: 1, maxLength: 256 }
+ *                 items: { type: string, minLength: 1, maxLength: 500 }
  *                 description: The folder whose children a folder facet lists, outermost level first (`[]` is the top level); no control characters (`UNSUPPORTED_CHARACTERS`); refused on a terms facet (`FACET_NOT_TREE` at `/node`)
  *               limit:
  *                 type: integer
@@ -899,7 +899,7 @@ function facetQueryPointerOf(body) {
  *                   type: boolean
  *                   description: False when a filter could not be applied to the counts (folder facets only)
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 256 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 500 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:

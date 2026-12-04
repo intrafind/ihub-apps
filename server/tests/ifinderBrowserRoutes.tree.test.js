@@ -574,12 +574,12 @@ describe('validation of the folder call (E4 only)', () => {
     expect(folderCalls()).toEqual([]);
   });
 
-  test('Given a level of 257 characters, then 400 too_big at its pointer; one of 256 is sent', async () => {
-    const refused = await folderChildren({ node: ['Wiki', 'a'.repeat(257)] });
+  test('Given a level of 501 characters, then 400 too_big at its pointer; one of 500 is sent', async () => {
+    const refused = await folderChildren({ node: ['Wiki', 'a'.repeat(501)] });
     expect(refused.status).toBe(400);
     expect(issuesOf(refused.body)).toEqual([['/node/1', 'too_big']]);
     expect(folderCalls()).toEqual([]);
-    const sent = await folderChildren({ node: ['Wiki', 'a'.repeat(256)] });
+    const sent = await folderChildren({ node: ['Wiki', 'a'.repeat(500)] });
     expect(sent.status).toBe(200);
     expect(folderCalls()).toHaveLength(1);
   });

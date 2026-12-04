@@ -91,7 +91,10 @@ import {
 } from './ifinder/internalApi.js';
 import { FOLDER_LEVEL_SEPARATOR, toSFilters } from './ifinder/filterCompiler.js';
 import { MAX_HIT_LABEL_LENGTH, displayTextOf } from './ifinder/hitView.js';
-import { isIFinderFilterValue } from '../../validators/ifinderBrowserSchema.js';
+import {
+  IFINDER_MAX_FILTER_VALUE_LENGTH,
+  isIFinderFilterValue
+} from '../../validators/ifinderBrowserSchema.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 
 /** The action of iFinder's internal searchbar API that lists the children of a folder. */
@@ -106,8 +109,12 @@ const THROTTLE_ID = 'iFinderFacetEntries';
 /** The deepest folder path E4 takes, in levels (plan 4.2). */
 export const MAX_TREE_DEPTH = 32;
 
-/** The longest folder level E4 sends or answers, in code points (control C24). */
-export const MAX_TREE_LEVEL_LENGTH = 256;
+/**
+ * The longest folder level E4 sends or answers, in code points (plan 4.2 and
+ * 4.5, control C24): a filter's level and value length, so a child answered
+ * here can be sent back as a level of `node` and of a folder filter.
+ */
+export const MAX_TREE_LEVEL_LENGTH = IFINDER_MAX_FILTER_VALUE_LENGTH;
 
 /** How long the folder view stays hidden after iFinder could not list a folder (plan 4.7). */
 export const TREE_UNAVAILABLE_MS = 10 * 60 * 1000;

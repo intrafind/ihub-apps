@@ -62,8 +62,8 @@ const IFINDER_MAX_FILTERS = 20;
 /** Most values in one value filter. */
 const IFINDER_MAX_FILTER_VALUES = 50;
 
-/** Longest filter value or folder level, in characters. */
-const IFINDER_MAX_FILTER_VALUE_LENGTH = 500;
+/** Longest filter value or folder level, in characters (code points, as Zod counts them). */
+export const IFINDER_MAX_FILTER_VALUE_LENGTH = 500;
 
 /** Most levels of a folder filter (`node`). */
 const IFINDER_MAX_FOLDER_DEPTH = 32;

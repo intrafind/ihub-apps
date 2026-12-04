@@ -259,7 +259,8 @@ describe('parseFacetEntries fails closed', () => {
     ]);
   });
 
-  test('Given levels that cannot be shown or sent back, then they are left out and counted as dropped; a level of 256 characters stays', () => {
+  test('Given levels that cannot be shown or sent back, then they are left out and counted as dropped; a level of 500 characters stays', () => {
+    expect(MAX_TREE_LEVEL_LENGTH).toBe(500);
     const longest = 'a'.repeat(MAX_TREE_LEVEL_LENGTH);
     const level = parse({
       results: [

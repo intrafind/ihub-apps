@@ -29,10 +29,10 @@
  *    `node: null`: one issue per pointer), a date facet has no values to
  *    list (`FACET_KIND_MISMATCH` at `/facetId`); every issue at once,
  *    `400 VALIDATION_FAILED`;
- * 5. a folder (tree) facet (slice S4b): a level of `node` longer than
- *    {@link MAX_TREE_LEVEL_LENGTH} code points is `too_big` at `/node/<j>`
- *    (the schema has refused U+001F and every other control character with
- *    `UNSUPPORTED_CHARACTERS`); then the children of `node` (`[]` or absent:
+ * 5. a folder (tree) facet (slice S4b): the schema has refused a level of
+ *    `node` longer than 500 code points (`too_big` at `/node/<j>`, the
+ *    folder view's `MAX_TREE_LEVEL_LENGTH`), and U+001F and every other
+ *    control character (`UNSUPPORTED_CHARACTERS`); then the children of `node` (`[]` or absent:
  *    the root) from iFinder's internal `getfacetentries`
  *    (`iFinderFacetEntries.js`), as the user, with the query and the filters
  *    as `sFilter<N>` (the facet's own left out), inside the same `retrieval
@@ -94,7 +94,7 @@
  * @module services/integrations/ifinder/browserFacets
  */
 import iFinderService from '../iFinderService.js';
-import { MAX_TREE_LEVEL_LENGTH, getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
+import { getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
 import { resolveLanguage } from './profileConfig.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
@@ -124,9 +124,6 @@ export const NODE_NOT_TREE_MESSAGE = 'Only a folder facet takes a folder path.';
 
 /** The message of a date facet asked for its values: it has none to list. */
 export const DATE_FACET_MESSAGE = 'A date facet has no values to list.';
-
-/** The message of a folder level longer than the folder view sends (control C24). */
-export const LEVEL_TOO_LONG_MESSAGE = `A folder level of the folder view may hold at most ${MAX_TREE_LEVEL_LENGTH} characters`;
 
 /**
  * Compares the start of a value with a prefix: case- and accent-insensitive
@@ -332,35 +329,7 @@ function kindIssues(facet, raw, earlier) {
       message: NODE_NOT_TREE_MESSAGE
     });
   }
-  if (facet.kind === 'tree') issues.push(...levelLengthIssues(raw.node, earlier));
   return issues;
-}
-
-/**
- * The levels of a folder facet's `node` longer than the folder view sends
- * ({@link MAX_TREE_LEVEL_LENGTH} code points, control C24), as `too_big`
- * at `/node/<j>`. The schema has already refused an empty level, a level
- * with U+001F or another control character (`UNSUPPORTED_CHARACTERS`) and
- * one longer than a filter's 500; such a level is not reported twice.
- *
- * @param {unknown} node - The body's `node`.
- * @param {Array<{path: Array<string|number>}>} earlier - The body's issues so far.
- * @returns {Array<{path: Array<string|number>, code: string, message: string}>}
- */
-function levelLengthIssues(node, earlier) {
-  if (!Array.isArray(node)) return [];
-  const refused = new Set(
-    earlier
-      .filter(issue => issue.path.length === 2 && issue.path[0] === 'node')
-      .map(issue => issue.path[1])
-  );
-  return node.flatMap((level, index) =>
-    typeof level === 'string' &&
-    !refused.has(index) &&
-    Array.from(level).length > MAX_TREE_LEVEL_LENGTH
-      ? [{ path: ['node', index], code: 'too_big', message: LEVEL_TOO_LONG_MESSAGE }]
-      : []
-  );
 }
 
 /**
