@@ -4,7 +4,8 @@
 #   Comment on a PR (conversation tab or inline on the diff):
 #     @reviewer
 #     @reviewer focus on the auth changes in server/middleware
-#   Anything after `@reviewer` is passed to the reviewer as extra focus.
+#   Anything after `@reviewer` is passed to the reviewer as extra focus. The mention
+#   matches in any letter case (`@Reviewer`, `@REVIEWER`).
 #
 # Who can trigger it
 #   Only users whose repository permission is `admin` or `write` (GitHub
@@ -53,7 +54,8 @@ permissions: {}
 
 jobs:
   authorize:
-    # Cheap pre-filter on PR comments; the step below matches @reviewer exactly.
+    # Cheap pre-filter on PR comments (contains() ignores case); the step below
+    # matches @reviewer as a whole word, in any letter case.
     if: >-
       (github.event_name == 'pull_request_review_comment' ||
        github.event.issue.pull_request) &&
@@ -74,8 +76,8 @@ jobs:
           ACTOR_TYPE: ${{ github.event.comment.user.type }}
           BODY: ${{ github.event.comment.body }}
         run: |
-          # Whole-word mention only (not @reviewers, not inside an e-mail address).
-          if ! printf '%s' "$BODY" | grep -qE '(^|[^A-Za-z0-9_.@/-])@reviewer([^A-Za-z0-9_-]|$)'; then
+          # Whole-word mention only (not @reviewers, not inside an e-mail address), any case.
+          if ! printf '%s' "$BODY" | grep -qiE '(^|[^A-Za-z0-9_.@/-])@reviewer([^A-Za-z0-9_-]|$)'; then
             echo "allowed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
