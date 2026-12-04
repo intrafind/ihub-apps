@@ -13,6 +13,8 @@
  * Both are behind the admin guard. The group editor accepts `runLimits`.
  * Both answer the revision of the stored platform.json as `ETag`; a PATCH with
  * a stale `If-Match` is refused with 412 PRECONDITION_FAILED and writes nothing.
+ * `saved` is read from the stored file, `effective` from the runtime config the
+ * run service reads, so an `IHUB_PLATFORM__RUNS__*` override shows in `effective`.
  */
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -301,6 +303,36 @@ describe('If-Match on /api/admin/run-limits', () => {
     const res = await call('patch', { unattended: { maxWallClockMinutes: 10 } });
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     assert.equal(stored.runs.unattended.maxWallClockMinutes, 10);
+  });
+});
+
+describe('effective value with an env override', () => {
+  const ENV = 'IHUB_PLATFORM__RUNS__UNATTENDED__MAX_CONCURRENT';
+
+  beforeEach(() => {
+    process.env[ENV] = '5';
+    stored = { defaultLanguage: 'en' };
+    configCache.setCacheEntry('config/platform.json', structuredClone(stored));
+  });
+
+  after(() => {
+    delete process.env[ENV];
+  });
+
+  it('shows the override as effective on GET, and the stored value as saved', async () => {
+    assert.equal(configCache.getPlatform().runs?.unattended?.maxConcurrent, 5);
+    const limit = byKey((await call('get')).body)['unattended.maxConcurrent'];
+    assert.equal(limit.saved, null);
+    assert.equal(limit.effective, 5);
+  });
+
+  it('shows the override as effective in the PATCH response, and the saved value', async () => {
+    const res = await call('patch', { unattended: { maxConcurrent: 3 } });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(stored.runs.unattended.maxConcurrent, 3);
+    const limit = byKey(res.body)['unattended.maxConcurrent'];
+    assert.equal(limit.saved, 3);
+    assert.equal(limit.effective, 5);
   });
 });
 
