@@ -505,6 +505,10 @@
         "noAnswer": "The model reached its output limit before it wrote an answer. Try again, or ask for something smaller.",
         "cutOff": "The answer is incomplete: the model reached its output limit. Ask it to continue, or for a shorter answer."
       },
+      "timeLimit_one": "Stopped: this answer reached the time limit of {{count}} minute. What it wrote so far is kept.",
+      "timeLimit_other": "Stopped: this answer reached the time limit of {{count}} minutes. What it wrote so far is kept.",
+      "timeLimitContinue": "Continue",
+      "timeLimitContinueMessage": "Continue",
       "emptyAnswer": "The model returned no answer.",
       "inputParameters": "Input parameters",
       "starterPromptsTitle": "Starter prompts",
@@ -7196,8 +7200,6 @@
       "settings": {
         "maxTasksPerUser": "Tasks per user",
         "minIntervalMinutes": "Shortest interval (minutes)",
-        "maxConcurrentRuns": "Runs at the same time",
-        "maxConcurrentRunsPerUser": "Runs at the same time per user",
         "staggerMinutes": "Start spread (minutes)",
         "catchUpWindowHours": "Catch-up window (hours)",
         "maxConsecutiveFailures": "Pause after failures in a row",
@@ -7219,7 +7221,30 @@
         "clearConsequence": "Its owner, {{owner}}, loses the notes this task has written so far."
       },
       "memoryEnabledHint": "Off: runs neither read nor update the notes of a task (the notes are kept), and \"Only when something changed\" notifies after every run.",
-      "deleteConsequence": "The task stops running and its owner can no longer see it or its runs."
+      "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
+      "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
+      "concurrencyMovedLink": "Open run limits"
+    },
+    "runLimits": {
+      "title": "Run limits",
+      "description": "How long one answer may take and how many scheduled runs execute at once. Changes apply to the next run; no restart is needed. Leave a field empty to use the default.",
+      "interactiveTitle": "Answers people wait for",
+      "interactiveHint": "An answer in a chat, or an app called through the API. At the time limit the answer stops as with Stop answer and keeps what it wrote.",
+      "unattendedTitle": "Scheduled tasks",
+      "unattendedHint": "Runs that start by themselves. Runs beyond these limits wait in the queue.",
+      "fields": {
+        "interactiveMaxWallClockMinutes": "Time limit of an answer (minutes)",
+        "interactiveMaxToolRounds": "Tool rounds per answer",
+        "unattendedMaxConcurrent": "Runs at the same time",
+        "unattendedMaxConcurrentPerUser": "Runs at the same time per user",
+        "unattendedMaxWallClockMinutes": "Longest run (minutes)"
+      },
+      "range": "{{min}} to {{max}}, default {{default}}",
+      "groupsHint": "A group can lower these limits for its members, except Runs at the same time: set runLimits in the group's JSON view under Admin → Groups.",
+      "docs": "All run limits",
+      "saved": "Run limits saved. They apply to the next run.",
+      "loadFailed": "The run limits could not be loaded.",
+      "saveFailed": "The run limits could not be saved."
     },
     "overview": {
       "storage": {
@@ -12318,6 +12343,8 @@
     "client_evicted": "The browser connection timed out",
     "api_client_closed": "The API client closed the connection",
     "lease_lost": "The run lost its execution lease to another worker",
+    "time_limit_one": "Reached the time limit of {{count}} minute for an answer",
+    "time_limit_other": "Reached the time limit of {{count}} minutes for an answer",
     "unknown": "Stopped (the cause was not recorded)",
     "byYou": "you",
     "byAdmin": "an administrator",

@@ -57,8 +57,22 @@ export function abortCauseText(t, cause, viewer = {}) {
   return by ? `${base} (${by})` : base;
 }
 
-/** What stopped it: this client's wording for the kind, else the sentence the server stored. */
+/**
+ * What stopped it: this client's wording for the kind, else the sentence the server stored. A
+ * stop that enforced a limit (`time_limit`) names its value as `{{count}}` (and `{{limit}}`),
+ * so the wording takes the plural form that fits ("1 minute", "60 minutes").
+ */
 function kindText(t, cause) {
   const stored = cause.message || '';
-  return cause.kind ? t(`abortCauses.${cause.kind}`, { defaultValue: stored }) : stored;
+  if (!cause.kind) return stored;
+  if (!Number.isFinite(cause.limit?.value)) {
+    return t(`abortCauses.${cause.kind}`, { defaultValue: stored });
+  }
+  const value = cause.limit.value;
+  return t(`abortCauses.${cause.kind}`, {
+    defaultValue_one: stored,
+    defaultValue_other: stored,
+    count: value,
+    limit: value
+  });
 }

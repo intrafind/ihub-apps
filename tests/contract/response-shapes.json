@@ -1055,12 +1055,16 @@
         "retentionDays": "number",
         "spillThresholdBytes": "number"
       },
+      "runs": {
+        "unattended": {
+          "maxConcurrent": "number",
+          "maxConcurrentPerUser": "number"
+        }
+      },
       "scheduledTasks": {
         "approvalTimeoutHours": "number",
         "catchUpWindowHours": "number",
         "enabled": "boolean",
-        "maxConcurrentRuns": "number",
-        "maxConcurrentRunsPerUser": "number",
         "maxConsecutiveFailures": "number",
         "maxHistoryReadChars": "number",
         "maxInstructionLength": "number",
@@ -3024,6 +3028,23 @@
       }
     }
   },
+  "GET /api/admin/run-limits": {
+    "status": 200,
+    "shape": {
+      "limits": [
+        {
+          "default": "number",
+          "effective": "number",
+          "groupOverride": "boolean",
+          "key": "string",
+          "max": "number",
+          "min": "number",
+          "saved": "null|number",
+          "scope": "string"
+        }
+      ]
+    }
+  },
   "GET /api/admin/runs/:runId/evidence": {
     "skipped": "its parent path is not a readable list"
   },
@@ -3087,8 +3108,6 @@
         "approvalTimeoutHours": "number",
         "catchUpWindowHours": "number",
         "enabled": "boolean",
-        "maxConcurrentRuns": "number",
-        "maxConcurrentRunsPerUser": "number",
         "maxConsecutiveFailures": "number",
         "maxHistoryReadChars": "number",
         "maxInstructionLength": "number",
@@ -3273,6 +3292,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "runLimits": "object",
           "usageLimits": "object"
         },
         "required": ["string"],

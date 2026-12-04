@@ -471,10 +471,14 @@ Every abort of a turn carries a cause (`server/services/chat/abortCause.js`),
 passed as the reason of the turn's `AbortController` and relayed to the worker
 running it: what stopped it (`user_stop`, `run_stop`, `task_run_cancelled`,
 `task_deleted`, `task_disabled`, `chat_deleted`, `user_deleted`, `superseded`,
-`client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost`), the
-actor (a user, an administrator or the system), the code path that decided and
-the control that asked, the worker, and the time. An abort without a cause is
-recorded as `unknown`.
+`client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost`,
+`time_limit`), the actor (a user, an administrator or the system), the code path
+that decided and the control that asked, the worker, and the time. An abort
+without a cause is recorded as `unknown`. A stop that enforced a limit names it
+in `limit: { key, value, unit? }`: for `time_limit`, the answer reached
+[its time limit](usage-limits.md#the-time-limit-of-an-answer), with
+`key: 'runs.interactive.maxWallClockMinutes'`, the value in minutes and
+`unit: 'minutes'`.
 
 The cause is on the ledger's `run/end` and on `run/ended`, on the stored
 assistant message (`error: { code: 'ABORTED', message, cause }`), on a scheduled

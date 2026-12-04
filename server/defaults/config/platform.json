@@ -574,12 +574,16 @@
     "retentionDays": 30,
     "cleanupEnabled": true
   },
+  "runs": {
+    "unattended": {
+      "maxConcurrent": 4,
+      "maxConcurrentPerUser": 1
+    }
+  },
   "scheduledTasks": {
     "enabled": true,
     "maxTasksPerUser": 10,
     "minIntervalMinutes": 15,
-    "maxConcurrentRuns": 4,
-    "maxConcurrentRunsPerUser": 1,
     "staggerMinutes": 5,
     "catchUpWindowHours": 24,
     "maxConsecutiveFailures": 3,

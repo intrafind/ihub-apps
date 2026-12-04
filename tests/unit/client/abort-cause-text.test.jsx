@@ -1,3 +1,6 @@
+import i18next from 'i18next';
+import enStrings from '../../../shared/i18n/en.json';
+import deStrings from '../../../shared/i18n/de.json';
 import { abortCauseText } from '../../../client/src/shared/utils/abortCause';
 import { reasonText } from '../../../client/src/features/tasks/utils/taskFormat';
 
@@ -12,6 +15,13 @@ const t = (key, options) => {
   const text = known[key] ?? (typeof options === 'object' ? options.defaultValue : options) ?? key;
   return typeof options === 'object' && options?.id ? text.replace('{{id}}', options.id) : text;
 };
+
+/** A real i18next `t` over the given strings, as the client resolves plurals. */
+async function translator(lng, resources) {
+  const i18n = i18next.createInstance();
+  await i18n.init({ lng, resources: { [lng]: { translation: resources } } });
+  return i18n.t.bind(i18n);
+}
 
 const cause = (actor, kind = 'user_stop') => ({ kind, message: 'Stopped (server text)', actor });
 
@@ -75,4 +85,30 @@ test('a stopped run reads its cause instead of "The run was stopped"', () => {
   expect(reasonText(t, { code: 'ABORTED', message: 'The run was stopped' })).toBe(
     'The run was stopped'
   );
+});
+
+test('a stop at the time limit of an answer names the limit, in the fitting plural', async () => {
+  const stopped = value => ({
+    kind: 'time_limit',
+    message: 'Reached the time limit for an answer',
+    actor: { type: 'system' },
+    limit: { key: 'runs.interactive.maxWallClockMinutes', value, unit: 'minutes' }
+  });
+  const en = await translator('en', enStrings);
+  const de = await translator('de', deStrings);
+  expect(abortCauseText(en, stopped(60), { userId: 'u1' })).toBe(
+    'Reached the time limit of 60 minutes for an answer'
+  );
+  expect(abortCauseText(en, stopped(1), {})).toBe(
+    'Reached the time limit of 1 minute for an answer'
+  );
+  expect(abortCauseText(de, stopped(1), {})).toBe(
+    'Zeitlimit von 1 Minute für eine Antwort erreicht'
+  );
+  expect(abortCauseText(de, stopped(45), {})).toBe(
+    'Zeitlimit von 45 Minuten für eine Antwort erreicht'
+  );
+  // Without this client's wording, the server's sentence.
+  const none = await translator('en', {});
+  expect(abortCauseText(none, stopped(60), {})).toBe('Reached the time limit for an answer');
 });

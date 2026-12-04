@@ -40,14 +40,16 @@ import { updatePlatform, SKIP } from '../../utils/platformConfigStore.js';
 
 const int = (min, max) => z.number().int().min(min).max(max);
 
-/** Every field optional; unknown fields rejected rather than stored. */
+/**
+ * Every field optional; unknown fields rejected rather than stored. How many
+ * runs execute at once is not here: it is `platform.runs.unattended`
+ * (`/api/admin/run-limits`, moved there by V276).
+ */
 const settingsBodySchema = z
   .object({
     enabled: z.boolean(),
     maxTasksPerUser: int(0, 10_000),
     minIntervalMinutes: int(1, 60 * 24 * 31),
-    maxConcurrentRuns: int(1, 100),
-    maxConcurrentRunsPerUser: int(1, 100),
     staggerMinutes: int(0, 60),
     catchUpWindowHours: int(0, 24 * 31),
     maxConsecutiveFailures: int(0, 1000),

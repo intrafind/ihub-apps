@@ -36,6 +36,13 @@ you press Stop in a chat. Before, it went on running on the server until it fini
   work stops is up to that server.
 - Native connectors, script tools and workflows started that way still run to their end.
 
+## A Stopped Answer Keeps What It Had Written
+
+An answer stopped while it was being written (with **Stop answer**, by a newer message in the same
+chat, or at the time limit of an answer) showed its text until the chat was opened again; the
+stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
+everything that was shown, followed by the note that it was stopped.
+
 ## Sign-in: iHub opened directly signs you in again after iHub in a frame
 
 **For:** users

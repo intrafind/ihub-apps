@@ -1,5 +1,5 @@
 ---
-description: "Cap how many tokens a user may spend per model and period, and see who is close to a limit."
+description: "Cap how many tokens a user may spend per model and period, how long an answer may take and how many scheduled runs execute at once, and see who is close to a limit."
 audience: admin
 type: how-to
 adminPage: /admin/usage
@@ -7,7 +7,7 @@ adminPage: /admin/usage
 
 # Usage Limits
 
-Usage limits cap how many tokens one user may use, per model and across all models, in daily, weekly and monthly windows. Users see their budgets and when each one resets; administrators see everyone's usage against their limits.
+Usage limits cap how many tokens one user may use, per model and across all models, in daily, weekly and monthly windows. Users see their budgets and when each one resets; administrators see everyone's usage against their limits. [Run limits](#run-limits) cap how long one answer may take and how many scheduled runs execute at once.
 
 A typical use: offer a new preview model to everyone, with a small budget, without opening the full cost of the model to all users.
 
@@ -126,6 +126,8 @@ Every budget is drawn as a bar that is green, turns amber from 70 % and red from
 
 The user editor also shows the user's current usage, with a **Reset usage** button.
 
+**Run limits**, on the same tab, sets the time limit of an answer, its tool rounds, and how many scheduled runs execute at once and for how long. Each field shows its default; an empty field uses it. See [Run limits](#run-limits).
+
 ## API
 
 | Endpoint | Who | Purpose |
@@ -138,6 +140,86 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 | `GET /api/admin/usage/limits/models` | admin | per-model overview |
 | `GET /api/admin/usage/limits/groups` | admin | per-group overview |
 | `GET /api/admin/usage/limits/near` | admin | users at or above `threshold` (default `0.8`) of a budget, soonest reset first (`threshold`, `limit`) |
+| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved value (what `platform.json` holds) and effective value (what the next run uses, `IHUB_PLATFORM__RUNS__*` overrides included); PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … } }`: a key left out is unchanged, `null` restores a default. Both answer the revision of `platform.json` as `ETag`; a PATCH with an optional `If-Match` that no longer names it is refused with `412` `PRECONDITION_FAILED` and saves nothing |
+
+## Run limits
+
+Run limits say how long one answer may take and how many runs execute at once. They are kept in one block, `platform.json → runs`, and every run reads them when it starts, so a change applies to the next run without a restart. The limits this version enforces are edited under **Admin → Usage Reports → Limits & quotas → Run limits** (`/admin/usage?tab=limits`); the others are set in `platform.json`.
+
+### The time limit of an answer
+
+An answer a person waits for (a chat, or an app called through the [OpenAI-compatible API](openai-compatible-api.md)) ends after `runs.interactive.maxWallClockMinutes`, **60 minutes** by default, whether the chat is stored or not. It is stopped the way **Stop answer** stops it:
+
+- what it wrote so far is kept, as a stopped answer;
+- the chat says why: it stopped at the time limit for an answer, with the number of minutes;
+- **Continue** under the latest such answer sends a new message (“Continue”) that picks it up; it is a normal message and gets a time limit of its own.
+
+An app called through the API gets what it wrote as an answer cut short (`finish_reason: "length"` on `/chat/completions`, `status: "incomplete"` on `/responses`), marked `ihub_stop_reason: "time_limit"`; see [Models and apps](openai-compatible-api.md#models-and-apps-the-model-field).
+
+A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWallClockMinutes`, whichever is lower (30 minutes by default); it ends as a failed run, as before.
+
+`runs.interactive.maxToolRounds` (50) is how many tool rounds one answer may take; the last one is a final answer without tools.
+
+### Scheduled runs at the same time
+
+`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait in the queue. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V276, which moved an admin's values one to one.
+
+### Group overrides
+
+A group lowers the run limits of its members with `runLimits` in `groups.json` (**Admin → Groups → *group*** → JSON view). Only the limits marked *yes* under **Group override** below can be set there; a limit of the whole installation cannot. They are worked out like the token limits above:
+
+1. Each of the user's groups gives its own entry, or the most generous entry of its parents (`inherits`). A group with no entry is neutral.
+2. Across the groups that have an entry, the most generous one counts. `-1` means the installation's value, which lifts a lower value of another group.
+3. The result is never above the installation's value: a group only lowers.
+
+A scheduled run uses the groups its owner had when the task was last saved.
+
+```json
+// contents/config/groups.json → groups.interns
+{
+  "runLimits": {
+    "interactive": { "maxWallClockMinutes": 20, "maxToolRounds": 20 },
+    "unattended": { "maxConcurrentPerUser": 1 }
+  }
+}
+```
+
+### All run limits
+
+Every key is below `platform.json → runs`. *Scope* says what a limit is counted over: the installation, one user, one run, or one chat. A limit without a default sets nothing until an admin sets one. Limits marked *not enforced yet* are accepted and checked against their range, and are read by a later version; setting them changes nothing today. A value outside its range is brought into it.
+
+<!-- run-limits-table: kept equal to server/validators/runLimitsSchema.js by server/tests/run/limitsDocs.test.js -->
+
+| Key | Default | Range | Scope | Group override | What it limits |
+| --- | --- | --- | --- | --- | --- |
+| `interactive.maxWallClockMinutes` | `60` | 1–120 | run | yes | Minutes one answer a person waits for may take |
+| `interactive.maxToolRounds` | `50` | 1–200 | run | yes | Tool rounds of one answer a person waits for |
+| `unattended.maxConcurrent` | `4` | 1–100 | installation | no | Scheduled runs that execute at once |
+| `unattended.maxConcurrentPerUser` | `1` | 1–100 | user | yes | Scheduled runs of one owner that execute at once |
+| `unattended.maxWallClockMinutes` | `30` | 1–30 | run | yes | Minutes one scheduled run may take, together with the task's `maxRunMinutes` |
+| `unattended.maxConcurrentPerModel` | — | 1–100 | installation | no | Not enforced yet: runs without a person on one model at once |
+| `maxConcurrent` | — | 1–1000 | installation | no | Not enforced yet: runs that execute at once |
+| `maxConcurrentPerUser` | — | 1–100 | user | yes | Not enforced yet: runs of one user that execute at once |
+| `maxQueuedPerUser` | — | 1–1000 | user | yes | Not enforced yet: runs of one user that wait or execute |
+| `maxWaitingPerUser` | `50` | 0–1000 | user | yes | Not enforced yet: runs of one user that wait for an approval or an answer |
+| `maxAttempts` | `2` | 1–10 | run | no | Not enforced yet: attempts of one run after a restart |
+| `heartbeatMs` | `45000` | 5000–600000 | installation | no | Not enforced yet: milliseconds between two signs of life of a running run |
+| `takeoverMs` | `180000` | 30000–3600000 | installation | no | Not enforced yet: milliseconds without a sign of life before another server process takes a run over |
+| `resumeMaxAgeMinutes` | `30` | 0–1440 | run | no | Not enforced yet: how old an interrupted run may be and still continue after a restart |
+| `principalMaxAgeDays` | `30` | 0–365 | user | no | Not enforced yet: days since an owner's last sign-in after which their scheduled runs pause |
+| `maxGenerations` | `3` | 1–10 | chat | no | Not enforced yet: how many runs in a row a chat may start by itself |
+| `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | Not enforced yet: how often per hour a chat may continue by itself |
+| `subAgents.maxPerRun` | — | 0–50 | run | yes | Not enforced yet: sub-agents one run may start |
+| `subAgents.maxConcurrentPerUser` | — | 0–50 | user | yes | Not enforced yet: sub-agents of one user at once |
+| `subAgents.maxToolRounds` | — | 1–200 | run | yes | Not enforced yet: tool rounds of one sub-agent |
+| `subAgents.maxWallClockMinutes` | — | 1–120 | run | yes | Not enforced yet: minutes one sub-agent may take |
+| `subAgents.maxTokens` | — | 1–10000000 | run | yes | Not enforced yet: tokens one sub-agent may use |
+| `subAgents.maxOutputChars` | — | 100–1000000 | run | yes | Not enforced yet: characters of one sub-agent's report |
+| `subAgents.background` | `false` | — | installation | no | Not enforced yet: sub-agents may go on after the answer that started them |
+
+`runs.chatOnRunService` is not a limit: it is the internal switch of the run service (see [Agent Loop](agent-loop.md)).
+
+Two limits outside the block also bound how much runs at once, per model rather than per run: `platform.requestConcurrency` (25), the calls to one model that run at once across all server processes, and a model's own `concurrency`, which replaces it for that model. See [Platform Configuration](platform.md).
 
 ## Storage and privacy
 

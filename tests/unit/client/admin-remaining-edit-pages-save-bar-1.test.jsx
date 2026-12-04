@@ -167,8 +167,6 @@ describe('scheduled tasks settings save bar', () => {
     memoryEnabled: true,
     maxTasksPerUser: 10,
     minIntervalMinutes: 15,
-    maxConcurrentRuns: 4,
-    maxConcurrentRunsPerUser: 2,
     staggerMinutes: 0,
     catchUpWindowHours: 24,
     maxConsecutiveFailures: 5,
