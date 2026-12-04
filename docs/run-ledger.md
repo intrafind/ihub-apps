@@ -98,7 +98,8 @@ to recognise a repeat.
 
 If the journal cannot be written (a full or failing disk), the server logs `The run ledger could
 not be written before the call` and the call runs as it did before this rule; the events stay
-buffered and the next flush writes them.
+buffered and the next flush writes them. Events that reached the file but could not be fsynced are
+not buffered again, so the journal holds them once; the next flush of the run fsyncs the file.
 
 ## Resume after a restart
 
@@ -137,7 +138,8 @@ name:
 
 | The call | On resume |
 | -------- | --------- |
-| its result is recorded | the result is used; nothing runs |
+| its result is recorded | the tool message the model got is used; nothing runs (the preview of `tool/result` when it holds the whole message, else the copy the loop stored as `contentSpill`: for a result over the transcript limit, that is the bounded wrapper the model saw, not the spilled original) |
+| its result is recorded, but the message the model got cannot be read back (it carried a picture, or its `contentSpill` is unreadable) | as started without a result (the next two rows) |
 | it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
 | started, no result, a trusted read | it runs again |
 | started, no result, anything else | **never repeated**: the run ends as **needs attention** (`UNKNOWN_OUTCOME`) and names the call (`needs: [{ kind: 'unknown_outcome', callId, toolId, action }]` on the stored run, the run's summary and the stored answer: ids only, never the arguments). Its owner chooses **Leave as is** or **Run again**: see [Background Runs](background-runs.md) |
@@ -155,8 +157,8 @@ the process stopped (an answer stored, a pause for an approval or a question) is
 end is recorded, and a pause stays pending.
 
 **At a shutdown** (SIGTERM) a worker stops each run it holds and waits for it. A resumable run is
-then **put back**: its record says `released`, its place goes back to the queue with its attempt
-kept, no answer is stored and its journal stays open; the next process picks it up at once. A
+then **put back** (a scheduled run that had not started its turn yet as well): its record says
+`released`, its place goes back to the queue with its attempt kept, no answer is stored and its journal stays open; the next process picks it up at once. A
 shutdown is not a failed attempt. A run whose stop did not return within the grace is left as it is
 and picked up after the process exited.
 

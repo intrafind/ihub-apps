@@ -70,7 +70,8 @@ import {
   resolveRunContext,
   runContextVariables
 } from './taskModel.js';
-import { resolveOwnerPrincipal } from './ownerPrincipal.js';
+import { isOwnerSnapshotStale, resolveOwnerPrincipal } from './ownerPrincipal.js';
+import { runLimitSettings } from '../../run/limits.js';
 import { checkTaskPrincipal, SCHEDULED_TASK_ORIGIN, SCHEDULED_TASK_SOURCE } from './taskPolicy.js';
 import { scheduledRunSeams } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
@@ -398,7 +399,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     );
   }
 
-  if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+  // Put back at a shutdown (the job keeps its attempt), here and before the
+  // turn as well as during it: the next process runs it.
+  const releasesOnAbort = () =>
+    deps.releasable === true && signal?.aborted === true && signal.reason?.code === 'SHUTDOWN';
+  if (signal?.aborted) {
+    // Not started yet: the run stays `queued`.
+    if (releasesOnAbort()) return { ...run, released: true };
+    return finish(...endOfAbort(signal, null, now()));
+  }
   let started = false;
   // The ledger run of this attempt, on the run before the turn starts: a
   // restart continues it.
@@ -668,7 +677,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       }
     };
 
-    if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+    if (signal?.aborted) {
+      // Marked running, the turn not started: the pickup finds no journal
+      // and runs it from its question.
+      if (releasesOnAbort()) {
+        signal.removeEventListener?.('abort', onAbort);
+        return { ...run, released: true };
+      }
+      return finish(...endOfAbort(signal, null, now()));
+    }
     await service.logInteraction('chat_request', buildLogData(true));
     markChatDurable(run.chatId);
     let outcome;
@@ -711,7 +728,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
               }
             : {}),
           // Put back at a shutdown: an abort for it stores no answer.
-          releaseOnAbort: () => deps.releasable === true && signal?.reason?.code === 'SHUTDOWN'
+          releaseOnAbort: () => releasesOnAbort()
         })
       );
     } finally {
@@ -1094,7 +1111,9 @@ export async function closeTaskRun(taskId, runId, { status, code, message }, dep
  * The owner of a task has not signed in for longer than
  * `platform.runs.principalMaxAgeDays`: the run is skipped and the task pauses
  * with the reason, until the owner's next authenticated request resumes it
- * (`services/run/principalRefresh.js`).
+ * (`services/run/principalRefresh.js`). The task pauses only while its stored
+ * owner snapshot is still that old: an owner who signed in after the claim
+ * judged the job keeps the task active.
  *
  * @param {string} taskId
  * @param {string|null} runId - The run that did not start, if any
@@ -1114,19 +1133,34 @@ export async function pauseTaskForSignIn(taskId, runId, { repository, now = Date
       return { ...stored, status: 'skipped', finishedAt: new Date(at).toISOString(), reason };
     });
   }
-  const { settings } = currentPolicy();
+  const { settings, platform } = currentPolicy();
+  const maxAgeDays = runLimitSettings(platform).principalMaxAgeDays;
+  let held = false;
   await store.mutateTask(taskId, stored => {
     if (run && stored.activeRun?.id === run.id) {
       applyRunOutcome(stored, run, { now: at, settings, notify: false });
     }
-    if (stored.status === 'active') holdTask(stored, 'paused', reason);
+    // The owner may have signed in since the claim judged the job: a task
+    // whose stored snapshot is fresh stays active (its next run takes it).
+    held = false;
+    if (stored.status === 'active' && isOwnerSnapshotStale(stored, { now: at, maxAgeDays })) {
+      holdTask(stored, 'paused', reason);
+      held = true;
+    }
     return stored;
   });
   announceTaskChanged(taskId);
-  logger.info('Scheduled task paused until its owner signs in again', {
-    component: COMPONENT,
-    taskId
-  });
+  if (held) {
+    logger.info('Scheduled task paused until its owner signs in again', {
+      component: COMPONENT,
+      taskId
+    });
+  } else {
+    logger.info('A scheduled run was skipped for an old owner snapshot; the task stays active', {
+      component: COMPONENT,
+      taskId
+    });
+  }
 }
 
 /** The reason a task paused for its owner's sign-in shows. */

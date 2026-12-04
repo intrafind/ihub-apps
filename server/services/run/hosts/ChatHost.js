@@ -55,7 +55,12 @@ import {
 } from '../../loop/seams/index.js';
 import { createChatChannel } from '../../chat/chatChannel.js';
 import { chatSteerSeam, createLeftover } from '../../chat/chatSteering.js';
-import { discardRunActivity, recordRunActivity } from '../../chat/runActivity.js';
+import {
+  activityOfLedger,
+  discardRunActivity,
+  recordRunActivity,
+  seedRunActivity
+} from '../../chat/runActivity.js';
 import { createPageReadGate, resolveMaxPageReads } from '../../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../../chat/turnSkillLog.js';
 import {
@@ -880,6 +885,7 @@ export class ChatHost {
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
       resumeJournaled: false,
+      resumeEvents: null,
       app,
       model,
       llmMessages,
@@ -1041,6 +1047,10 @@ export class ChatHost {
     // What the turn does — its searches, tool calls, workflow steps — is
     // stored with the answer; folding starts before the first frame.
     recordRunActivity(runId);
+    // Continued after a restart: the calls the process before made are part
+    // of what the turn did.
+    if (turn.resumeJournaled && turn.resumeEvents) seedRunActivity(runId, turn.resumeEvents);
+    turn.resumeEvents = null;
     const attachments = normalizeAttachments(persist.attachments);
     // A resume after a connect has no user message: the person sent nothing.
     // A run continued after a restart has its question in its journal already.
@@ -1753,6 +1763,8 @@ export class ChatHost {
       turn.resumePlan = { kind: 'fresh' };
       return null;
     }
+    // What the run did before the restart: stored with its answer.
+    turn.resumeEvents = adopted.events;
     if (adopted.ended) return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
     turn.resumeJournaled = true;
     const plan = await planResume({
@@ -1933,7 +1945,10 @@ export class ChatHost {
               // The answer says what the run needs (ids only): the chat draws the
               // card for it from the run (`GET /api/runs/{runId}`).
               ...(needs ? { needs } : {})
-            }
+            },
+            // The calls made before the restart (the one whose outcome is not
+            // known among them): nothing recorded this turn in this process.
+            activity: activityOfLedger(turn.runId, turn.resumeEvents) || undefined
           },
           clientConnected: hasChatClient(turn.chatId),
           onlyIfUnanswered: true,

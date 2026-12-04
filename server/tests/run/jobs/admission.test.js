@@ -14,12 +14,15 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import fsCallbacks from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { scratchDocuments } from '../../helpers/testStorage.js';
 import { stalledWriter } from '../../helpers/stalledWriter.js';
 import { byCodeUnit } from '../../golden/byCodeUnit.js';
+import { KEY_PREFIX_SEGMENTS } from '../../../storage/namespaces.js';
+import { prefixPartition } from '../../../storage/providers/filesystem/paths.js';
 import {
   Admission,
   AdmissionStore,
@@ -67,6 +70,42 @@ async function versionsOf(namespace, scope) {
   const page = await scratch.documents.list(namespace, { prefix: `${scope}__`, limit: 100 });
   return page.items.map(item => item.key).sort(byCodeUnit);
 }
+
+describe('reading a record', () => {
+  it('a quota record is listed by its scope: the key prefix index has a partition for it', () => {
+    const scope = quotaScope('ada');
+    assert.equal(
+      prefixPartition(versionKey(scope, 1), KEY_PREFIX_SEGMENTS[QUOTA_NAMESPACE]),
+      scope
+    );
+  });
+
+  it("reads one principal's record without listing the records of the others", async () => {
+    const admission = admissionOf();
+    for (const principal of ['ada', 'bob', 'cy']) {
+      await admission.reserve(principal, run(`r-${principal}`), { maxQueued: 5 });
+    }
+    const original = fsCallbacks.promises.readdir;
+    const seen = [];
+    fsCallbacks.promises.readdir = function spy(dir, ...rest) {
+      seen.push(String(dir));
+      return original.call(this, dir, ...rest);
+    };
+    let record;
+    try {
+      record = await admission.store.read(QUOTA_NAMESPACE, quotaScope('ada'));
+    } finally {
+      fsCallbacks.promises.readdir = original;
+    }
+    assert.equal(record.data.principalId, 'ada');
+    assert.ok(seen.length > 0, 'the listing read a directory');
+    assert.deepEqual(
+      seen.filter(dir => path.basename(dir) === QUOTA_NAMESPACE),
+      [],
+      'the namespace directory with every principal is not read'
+    );
+  });
+});
 
 describe('the quota of a principal', () => {
   it('admits up to maxQueuedPerUser runs and refuses the next with RUN_QUEUE_FULL', async () => {

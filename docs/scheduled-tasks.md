@@ -74,7 +74,9 @@ share per model) and `maxConcurrentPerUser` (1 per owner; the rest wait for a fr
 place, and the owner's groups can lower it). `runs.maxQueuedPerUser` (not set: no
 limit) caps the runs one owner has waiting and executing together; a run over it is
 refused (`429 RUN_QUEUE_FULL` for **Run now**, `RUN_QUEUE_FULL` on a slot that came
-due). `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
+due). `runs.maxWaitingPerUser` (50) caps the runs of one owner that wait for an
+approval: a run that would be one more ends as failed (`TOO_MANY_WAITING`) instead of
+waiting, and the owner's groups can lower it. `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
 seen for that long; see [Owners who stay away](#owners-who-stay-away). They are
 edited under Admin → Usage Reports → Limits & quotas → Run limits or in
 `platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V276 moved

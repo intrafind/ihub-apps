@@ -107,7 +107,7 @@ import ChatService from '../services/chat/ChatService.js';
 import { principalRefOf, refusalError } from '../services/chat/chatTurnStart.js';
 import { startChatTurn, stopChatJob } from '../services/chat/chatTurnJob.js';
 import { CHAT_BUSY, chatActiveRun } from '../services/chat/chatRunClaim.js';
-import { sendSteer } from '../services/loop/steerMessage.js';
+import { assertNoPendingApproval, sendSteer } from '../services/loop/steerMessage.js';
 import { authorizeRun } from '../services/loop/runAccess.js';
 import { humanEventRequestSchema } from '../services/loop/contracts/interaction.js';
 import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
@@ -231,7 +231,11 @@ async function sendToRunningAnswer(req, busy, onBusy, { count }) {
   // run that waits for its place) has no answer to read the message.
   const auth = await authorizeRun(runId, req.user, { intent: 'steer' });
   if (!auth.ok) throw busy;
-  // Counted as a message into a running answer (429 over the limit).
+  // Refused before it is counted: a message no answer may take while it waits
+  // for an approval uses up nothing.
+  await assertNoPendingApproval(runId);
+  // Counted as a message into a running answer (429 over the limit), also one
+  // the answer ends before taking (`CHAT_BUSY` below).
   await count();
   const sent = await sendSteer(runId, {
     auth,
@@ -522,9 +526,11 @@ async function setChatAttachedProjects(req, repository, chat) {
  * @returns {void}
  */
 export default function registerChatRoutes(app, deps = {}) {
-  // A message a busy chat hands to its running answer counts as a steer
-  // (`onBusy`), in the budget of `POST /api/runs/{runId}/human-events`; a
-  // message that starts a turn, or that no answer may take, does not count.
+  // A message a busy chat hands on to its running answer counts as a steer
+  // (`onBusy`), in the budget of `POST /api/runs/{runId}/human-events`, also
+  // one the answer ended before taking. A message that starts a turn, one the
+  // route refuses first (more than text, a stored run that waits for its
+  // place, an answer that waits for an approval) does not count.
   const busyMessageLimiter = createRunSteerLimiter(deps.steerRateLimit, { counts: () => true });
   const countBusyMessage = (req, res) =>
     new Promise((resolve, reject) => {
@@ -1266,8 +1272,9 @@ export default function registerChatRoutes(app, deps = {}) {
    *           (only when `platform.runs.chatJobs` is on, for a stored run). `RATE_LIMITED`:
    *           more than 30 messages in a minute handed to running answers (`onBusy` `steer`
    *           or `queue` on a busy chat; counted with the steer events of
-   *           `POST /api/runs/{runId}/human-events`). A message that starts a turn does not
-   *           count.
+   *           `POST /api/runs/{runId}/human-events`), also one the answer ended before
+   *           taking it. A message that starts a turn, or that is refused with
+   *           `RUN_NOT_ACTIVE` or for carrying more than text, does not count.
    *       503:
    *         description: '`CHAT_STORAGE_UNAVAILABLE`: chats cannot be stored right now'
    */
