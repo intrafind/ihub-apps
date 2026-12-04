@@ -41,6 +41,7 @@ import {
   useScheduledTasksAvailable
 } from '../../features/tasks/hooks/useScheduledTasks';
 import { useProjectsAvailability } from '../../features/projects/hooks/useProjects';
+import { useActivityAvailable, useMyActivity } from '../../features/activity/hooks/useMyActivity';
 import {
   SIDEBAR_SESSION_KEY,
   WORKSPACE_PANE_EVENT,
@@ -52,7 +53,18 @@ const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
 
 // Navigation entries are real links (open-in-new-tab, middle click, history)
 // like the header links they replace; external targets open in a new tab.
-function NavItem({ icon, label, to, external = false, onClick, active, badge = null }) {
+function NavItem({
+  icon,
+  label,
+  to,
+  external = false,
+  onClick,
+  active,
+  badge = null,
+  srText = null,
+  trailing = null,
+  testId
+}) {
   const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left ${
     active
       ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
@@ -68,8 +80,14 @@ function NavItem({ icon, label, to, external = false, onClick, active, badge = n
         }
       />
       <span className="flex-1 min-w-0 truncate">{label}</span>
+      {/* With `srText` the name says the numbers in words, and the badge is decoration. */}
+      {srText ? <span className="sr-only">{` ${srText}`}</span> : null}
+      {trailing}
       {badge ? (
-        <span className="ml-auto text-xs rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 px-2 py-0.5">
+        <span
+          className="ml-auto text-xs rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 px-2 py-0.5"
+          aria-hidden={srText ? 'true' : undefined}
+        >
           {badge}
         </span>
       ) : null}
@@ -94,9 +112,23 @@ function NavItem({ icon, label, to, external = false, onClick, active, badge = n
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={className}
+      data-testid={testId}
     >
       {content}
     </Link>
+  );
+}
+
+/**
+ * The small glyph beside the Activity entry while something runs and nothing
+ * needs the person: decoration, the entry's name says it.
+ */
+function RunningGlyph() {
+  return (
+    <span aria-hidden="true" className="text-indigo-500 dark:text-indigo-300">
+      <Icon name="spinner" size="xs" className="animate-spin motion-reduce:hidden" />
+      <Icon name="clock" size="xs" className="hidden motion-reduce:inline-block" />
+    </span>
   );
 }
 
@@ -151,6 +183,10 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
   const { count: unseenTaskRuns } = useScheduledTaskNotifications();
+  // Activity (#3782): the viewer's running and waiting work. The badge counts
+  // only what needs the viewer; a glyph shows that something runs.
+  const activityEnabled = useActivityAvailable();
+  const { counts: activityCounts } = useMyActivity({ enabled: activityEnabled });
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
   const { chats, loading: chatsLoading, error: chatsError, hasMore: hasMoreChats } = useChats();
@@ -548,6 +584,17 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
   const isOnChats = location.pathname.startsWith('/chats');
   const isOnTasks = location.pathname.startsWith('/tasks');
   const isOnProjects = location.pathname.startsWith('/projects');
+  const isOnActivity = location.pathname.startsWith('/activity');
+  const activityLabel = t('sidebar.activity', 'Activity');
+  const needsYouCount = activityCounts?.needsYou ?? 0;
+  const runningCount = activityCounts?.running ?? 0;
+  // The name says both numbers; without an answer from the server it says none.
+  const activityNumbers = activityCounts
+    ? `(${t('activity.badge.needsYou', '{{count}} need you', {
+        count: needsYouCount
+      })}, ${t('activity.badge.running', '{{count}} running', { count: runningCount })})`
+    : null;
+  const activityName = activityNumbers ? `${activityLabel} ${activityNumbers}` : activityLabel;
   const projectsLabel = t('sidebar.projects', 'Projects');
   const tasksLabel = t('sidebar.tasks', 'Scheduled tasks');
   const unseenTasksLabel =
@@ -659,6 +706,32 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
         >
           <Icon name="search" size="md" />
         </button>
+
+        {activityEnabled && (
+          <Link
+            to="/activity"
+            title={activityName}
+            aria-label={activityName}
+            aria-current={isOnActivity ? 'page' : undefined}
+            className={`relative ${railItemClass(isOnActivity)}`}
+            data-testid="sidebar-activity-rail"
+          >
+            <Icon name="inbox" size="md" />
+            {needsYouCount > 0 ? (
+              <span
+                className="absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-[0.625rem] font-semibold ring-2 ring-gray-50 dark:ring-gray-900"
+                aria-hidden="true"
+              >
+                {needsYouCount}
+              </span>
+            ) : runningCount > 0 ? (
+              <span
+                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-gray-50 dark:ring-gray-900"
+                aria-hidden="true"
+              />
+            ) : null}
+          </Link>
+        )}
 
         <Link
           to="/apps"
@@ -888,6 +961,19 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
         {/* Nav items */}
         <nav className="px-2 pt-2 pb-1" aria-label={navigationLabel}>
+          {activityEnabled && (
+            <NavItem
+              icon="inbox"
+              label={activityLabel}
+              srText={activityNumbers}
+              to="/activity"
+              onClick={onMobileClose}
+              active={isOnActivity}
+              badge={needsYouCount > 0 ? String(needsYouCount) : null}
+              trailing={needsYouCount === 0 && runningCount > 0 ? <RunningGlyph /> : null}
+              testId="sidebar-activity"
+            />
+          )}
           <NavItem
             icon="home"
             label={t('sidebar.browseApps', 'Browse all apps')}

@@ -1,4 +1,78 @@
 {
+  "activity": {
+    "title": "Activity",
+    "intro": "What runs for you and what waits for you, across your chats and scheduled tasks. A row opens the chat or task it belongs to.",
+    "loading": "Loading activity…",
+    "error": "Activity could not be loaded.",
+    "retry": "Try again",
+    "sections": {
+      "needsYou": "Needs you",
+      "running": "Running"
+    },
+    "empty": {
+      "needsYou": "Nothing needs you.",
+      "running": "Nothing is running.",
+      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run."
+    },
+    "kinds": {
+      "chat": "Chat answer",
+      "scheduled": "Scheduled task",
+      "workflow": "Workflow"
+    },
+    "untitled": {
+      "chat": "Untitled chat",
+      "scheduled": "Untitled task",
+      "workflow": "Workflow run"
+    },
+    "reasons": {
+      "approval": "Waits for your approval before it runs an action.",
+      "question": "Has a question for you and waits for your answer.",
+      "review": "Waits for your review before it goes on.",
+      "message": "Has a message for you.",
+      "needsAttention": "It stopped and waits for you to decide what happens next.",
+      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it."
+    },
+    "expected": {
+      "approval": "Open it to approve or decline the action.",
+      "question": "Open it to answer the question.",
+      "review": "Open it to review the result.",
+      "message": "Open it to read the message.",
+      "needsAttention": "Open it to see what happened and choose.",
+      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on."
+    },
+    "actions": {
+      "openApproval": "Open the approval",
+      "openQuestion": "Open the question",
+      "openReview": "Open the review",
+      "openMessage": "Open the message",
+      "openAttention": "Open to choose",
+      "stop": "Stop",
+      "retry": "Check again"
+    },
+    "whatYouCanDo": "What you can do:",
+    "started": "Started",
+    "lastActivity": "Last activity",
+    "stopping": "Stopping…",
+    "stopRequested": "{{title}} is being stopped.",
+    "stopFailed": "The run could not be stopped. Try again.",
+    "stopWithChildren": "{{label}}…",
+    "stopConfirm": {
+      "title": "Stop \"{{title}}\" and the runs it started?",
+      "message_one": "This also stops the run it started. What it did so far stays.",
+      "message_other": "This also stops the {{count}} runs it started. What they did so far stays.",
+      "confirm": "Stop"
+    },
+    "announce": {
+      "needsYou": "{{title}} needs you.",
+      "needsYouMany": "{{count}} more things need you."
+    },
+    "badge": {
+      "needsYou_one": "{{count}} needs you",
+      "needsYou_other": "{{count}} need you",
+      "running_one": "{{count}} running",
+      "running_other": "{{count}} running"
+    }
+  },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
     "nameShort": "iHub",
@@ -11603,7 +11677,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task"
-    }
+    },
+    "activity": "Activity"
   },
   "chatHistory": {
     "title": "Your chats",

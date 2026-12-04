@@ -1,4 +1,78 @@
 {
+  "activity": {
+    "title": "Aktivität",
+    "intro": "Was für Sie läuft und was auf Sie wartet, über Ihre Chats und geplanten Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, zu der sie gehört.",
+    "loading": "Aktivität wird geladen…",
+    "error": "Die Aktivität konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "sections": {
+      "needsYou": "Wartet auf Sie",
+      "running": "Läuft"
+    },
+    "empty": {
+      "needsYou": "Nichts wartet auf Sie.",
+      "running": "Im Moment läuft nichts.",
+      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen."
+    },
+    "kinds": {
+      "chat": "Chat-Antwort",
+      "scheduled": "Geplante Aufgabe",
+      "workflow": "Workflow"
+    },
+    "untitled": {
+      "chat": "Chat ohne Titel",
+      "scheduled": "Aufgabe ohne Titel",
+      "workflow": "Workflow-Lauf"
+    },
+    "reasons": {
+      "approval": "Wartet auf Ihre Freigabe, bevor eine Aktion ausgeführt wird.",
+      "question": "Hat eine Frage an Sie und wartet auf Ihre Antwort.",
+      "review": "Wartet auf Ihre Prüfung, bevor es weitergeht.",
+      "message": "Hat eine Nachricht für Sie.",
+      "needsAttention": "Der Lauf hat angehalten und wartet auf Ihre Entscheidung, wie es weitergeht.",
+      "stalled": "Der Serverprozess, der den Lauf ausführt, zeigt keinen Fortschritt. Ein anderer übernimmt ihn von selbst, oder Sie stoppen ihn."
+    },
+    "expected": {
+      "approval": "Öffnen Sie den Lauf, um die Aktion freizugeben oder abzulehnen.",
+      "question": "Öffnen Sie den Lauf, um die Frage zu beantworten.",
+      "review": "Öffnen Sie den Lauf, um das Ergebnis zu prüfen.",
+      "message": "Öffnen Sie den Lauf, um die Nachricht zu lesen.",
+      "needsAttention": "Öffnen Sie den Lauf, um zu sehen, was passiert ist, und zu entscheiden.",
+      "noTarget": "Der Chat dazu ist nicht mehr verfügbar, deshalb kann der Lauf hier nicht beantwortet werden. Stoppen Sie ihn, wenn er nicht weiterlaufen soll."
+    },
+    "actions": {
+      "openApproval": "Freigabe öffnen",
+      "openQuestion": "Frage öffnen",
+      "openReview": "Prüfung öffnen",
+      "openMessage": "Nachricht öffnen",
+      "openAttention": "Zum Entscheiden öffnen",
+      "stop": "Stoppen",
+      "retry": "Erneut prüfen"
+    },
+    "whatYouCanDo": "Was Sie tun können:",
+    "started": "Gestartet",
+    "lastActivity": "Letzte Aktivität",
+    "stopping": "Wird gestoppt…",
+    "stopRequested": "{{title}} wird gestoppt.",
+    "stopFailed": "Der Lauf konnte nicht gestoppt werden. Versuchen Sie es erneut.",
+    "stopWithChildren": "{{label}}…",
+    "stopConfirm": {
+      "title": "„{{title}}“ und die gestarteten Läufe stoppen?",
+      "message_one": "Damit wird auch der Lauf gestoppt, den er gestartet hat. Was bisher erledigt wurde, bleibt.",
+      "message_other": "Damit werden auch die {{count}} Läufe gestoppt, die er gestartet hat. Was bisher erledigt wurde, bleibt.",
+      "confirm": "Stoppen"
+    },
+    "announce": {
+      "needsYou": "{{title}} wartet auf Sie.",
+      "needsYouMany": "{{count}} weitere Einträge warten auf Sie."
+    },
+    "badge": {
+      "needsYou_one": "{{count}} wartet auf Sie",
+      "needsYou_other": "{{count}} warten auf Sie",
+      "running_one": "{{count}} läuft",
+      "running_other": "{{count}} laufen"
+    }
+  },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
     "nameShort": "iHub",
@@ -11602,7 +11676,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe"
-    }
+    },
+    "activity": "Aktivität"
   },
   "chatHistory": {
     "title": "Ihre Chats",

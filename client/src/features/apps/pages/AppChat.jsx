@@ -137,6 +137,7 @@ import {
 import { ATTACH_PROJECT_QUERY_PARAM, PROJECT_QUERY_PARAM } from '../../projects/utils/projectView';
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
+import { linkedRunId } from '../../chat/utils/runLink';
 
 /**
  * Initialize variables with default values from app configuration
@@ -944,6 +945,7 @@ function AppChat({
     conversationTitle,
     loadServerMessages,
     reattachToRun,
+    restorePendingApproval,
     resetConversationState,
     addUserMessage,
     addAssistantMessage,
@@ -1399,6 +1401,15 @@ function AppChat({
             message => message.role === 'assistant' && message.runId === activeRunId
           );
         const runningRunId = answered ? null : activeRunId;
+        // Opened from the Activity page's link to a turn that waits for an
+        // approval (`#run-<runId>`): the turn stored no answer, so its card is
+        // put back from the run's pending interactions, to be answered here.
+        const linked = linkedRunId(window.location.hash);
+        if (!runningRunId && linked) {
+          restorePendingApproval(linked).catch(err =>
+            console.warn('Could not put the waiting approval back:', err.message)
+          );
+        }
         if (runningRunId) {
           reattachToRun(runningRunId, {
             onSettled: async () => {
