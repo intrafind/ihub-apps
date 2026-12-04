@@ -133,8 +133,8 @@ reason **Sign in again**.
 - **Resuming:** the owner's next request resumes the task; missed slots are not caught up.
 - **At the upgrade** no task pauses: the 30 days count from the first start.
 
-**What to do:** tell owners whose tasks matter, or change
-`platform.runs.principalMaxAgeDays` (`0` switches it off).
+**What to do:** tell owners whose tasks matter, or change it under **Admin → Usage Reports → Limits
+& quotas → Run limits** (`platform.runs.principalMaxAgeDays`; `0` switches it off).
 
 **If you do nothing:** their tasks pause after 30 days without a request.
 
