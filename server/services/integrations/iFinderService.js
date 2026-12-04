@@ -1503,7 +1503,11 @@ class IFinderService {
       new URLSearchParams({
         action: 'search',
         sSearchTerm: `_id:"${documentId}"`,
-        limit: '1'
+        limit: '1',
+        // A lookup by id stays out of iFinder's query log. The internal API's
+        // search already leaves it off; this says so explicitly
+        // (DataHandler.checkQueryLogging, ifinder/webapp/service/.../data/DataHandler.java:206-219).
+        disableQueryLog: 'true'
       });
 
     logger.info('Searching for document link', { component: 'IFinderService', documentId });

@@ -129,6 +129,17 @@ describe('iFinder query logging', () => {
       expect(queryLoggingOfTheSearch()).toEqual(['disable']);
     });
 
+    test('resolving the download link of a document by its id', async () => {
+      // Given a document whose download link iHub resolves through iFinder's internal API
+      // When the lookup is sent (its answer does not matter here)
+      await iFinderService
+        .resolveDocumentLink({ documentId: 'doc-1', user: USER })
+        .catch(() => undefined);
+      // Then it asks iFinder not to log the lookup
+      const lookup = requestedUrls().find(url => url.pathname.endsWith('/internal-api/v2/search'));
+      expect(lookup.searchParams.get('disableQueryLog')).toBe('true');
+    });
+
     test('a source that loads one document by its id', async () => {
       // Given a source that names one iFinder document
       // When its content is loaded
