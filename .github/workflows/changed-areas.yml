@@ -1,0 +1,110 @@
+# Changed areas
+#
+# Called by the pull request workflows as their first job. It lists the files the
+# pull request changes and says which areas of the repository they touch
+# (scripts/ci-changed-areas.js has the rules). The heavy jobs depend on it and are
+# skipped when their area is not touched: a concept or a docs page does not start
+# the accessibility scan, the browser suites or the server tests.
+#
+# A caller gates a job like this:
+#
+#   changes:
+#     if: github.event_name == 'pull_request'
+#     uses: $/.github/workflows/changed-areas.yml
+#     permissions:
+#       contents: read
+#       pull-requests: read
+#
+#   some-job:
+#     needs: changes
+#     if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
+#
+# The condition compares with 'false', so the job runs when the classification
+# was skipped (a push, a schedule, a manual run) or failed: only a successful
+# classification that says "not touched" skips it. `!cancelled()` keeps a failed
+# classification from skipping the job along with it.
+#
+# A skipped job counts as passed for a required status check, which is why the
+# jobs are skipped this way and never by a `paths:` filter on the workflow: a
+# required check that a pull request never triggers would block it.
+
+name: Changed areas
+
+on:
+  workflow_call:
+    outputs:
+      client:
+        description: 'client/ or shared/'
+        value: ${{ jobs.classify.outputs.client }}
+      server:
+        description: 'server/, shared/ or docker/'
+        value: ${{ jobs.classify.outputs.server }}
+      ui:
+        description: 'what changes a rendered page: client/, shared/, server/defaults/'
+        value: ${{ jobs.classify.outputs.ui }}
+      app:
+        description: 'client or server'
+        value: ${{ jobs.classify.outputs.app }}
+      docs:
+        description: 'docs/'
+        value: ${{ jobs.classify.outputs.docs }}
+      build:
+        description: 'what the production build packs'
+        value: ${{ jobs.classify.outputs.build }}
+      code:
+        description: 'client or server: the full test suite'
+        value: ${{ jobs.classify.outputs.code }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The list of the files of the pull request.
+      pull-requests: read
+    outputs:
+      client: ${{ steps.areas.outputs.client }}
+      server: ${{ steps.areas.outputs.server }}
+      ui: ${{ steps.areas.outputs.ui }}
+      app: ${{ steps.areas.outputs.app }}
+      docs: ${{ steps.areas.outputs.docs }}
+      build: ${{ steps.areas.outputs.build }}
+      code: ${{ steps.areas.outputs.code }}
+
+    steps:
+      - name: Checkout the classifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The script and the package.json that makes it an ES module; nothing else.
+          sparse-checkout: |
+            package.json
+            scripts/ci-changed-areas.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: List the changed files
+        # A renamed file is listed with its old path too: moving a file out of server/
+        # changes the server.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --paginate \
+            --jq '.[] | [.filename, .previous_filename // ""] | @tsv' > "$RUNNER_TEMP/changed-files.tsv"
+          wc -l < "$RUNNER_TEMP/changed-files.tsv"
+
+      - name: Classify
+        id: areas
+        run: node scripts/ci-changed-areas.js < "$RUNNER_TEMP/changed-files.tsv"

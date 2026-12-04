@@ -120,7 +120,7 @@ function ProjectFormFields({
             id={`${idPrefix}-defaultAppId`}
             value={form.defaultAppId || ''}
             disabled={disabled}
-            noneLabel={t('projects.form.defaultAppNone', 'No default (first available app)')}
+            noneLabel={t('projects.form.defaultAppNone', 'No default (the installation default)')}
             onChange={value => onChange('defaultAppId', value)}
             className={INPUT_CLASS}
           />

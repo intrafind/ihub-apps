@@ -287,6 +287,12 @@ describe('takeover of a holder that stands still', () => {
     // A continues: it fails assertHolder at the start of its work.
     releaseA();
     await until(() => holder.describe().held.length === 0, 'A to return');
+    // A looks at the queue once its run returned (`_pumpSoon`). That look
+    // ends now, while B holds the only slot: A claims nothing. Left pending,
+    // a slow look (a loaded machine) reached the pool after B freed the slot
+    // and A ran the queued job, which the idle of B below does not wait for.
+    await holder.idle();
+    assert.equal((await observer.store.read(other.runId)).state, 'queued', 'A took nothing');
     assert.deepEqual(
       hosts.calls.filter(call => call.epoch === 1),
       [],
@@ -318,7 +324,8 @@ describe('takeover of a holder that stands still', () => {
     );
     await observer.sweep();
     await observer.idle();
-    assert.equal((await observer.store.read(other.runId)).state, 'done', 'the queued run ran');
+    const ran = await observer.store.read(other.runId);
+    assert.deepEqual([ran.state, ran.latest.workerId], ['done', B], 'the queued run ran, on B');
     assert.equal((await observer.store.read(spec.runId)).latestEpoch, 2, 'ended once, as B');
     assert.equal(runsStuckForTests(), 0, 'no run is silent any more');
   });

@@ -13,9 +13,11 @@ import PersonalApiKeysCard from '../components/PersonalApiKeysCard';
 import ConnectedAppsCard from '../components/ConnectedAppsCard';
 import { SECONDARY_BUTTON, PRIMARY_BUTTON } from '../components/integrationButtons';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import { fetchUserIntegrations } from '../../../api/userIntegrationsApi';
 import { useConnectResult } from '../../integrations/connect/useConnectResult';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Settings → Integrations (#2922).
@@ -101,7 +103,8 @@ export default function IntegrationsPage() {
   const officeIntegration = platformConfig?.officeIntegration;
   const officeEnabled = officeIntegration?.enabled;
   const officeDisplayName =
-    getLocalizedContent(officeIntegration?.displayName, lang) || 'iHub Apps for Outlook';
+    localizeUiText(officeIntegration?.displayName, lang, t) ||
+    t('office.login.subtitle', '$t(product.name) for Outlook');
   const officeDescription =
     getLocalizedContent(officeIntegration?.description, lang) || 'AI-powered assistant for Outlook';
   const officeManifestUrl = buildApiUrl('integrations/office-addin/manifest.xml');
@@ -464,7 +467,7 @@ export default function IntegrationsPage() {
                         {t('integrations.page.iFinder.description', {
                           provider: iFinderAuthorization.provider.displayName,
                           defaultValue:
-                            'iHub uses your {{provider}} sign-in to search iFinder for you, also in scheduled tasks and workflows while you are signed out.'
+                            '$t(product.nameShort) uses your {{provider}} sign-in to search iFinder for you, also in scheduled tasks and workflows while you are signed out.'
                         })}
                       </p>
                     </div>
@@ -512,12 +515,15 @@ export default function IntegrationsPage() {
                         id="integrations-section-access"
                         className="text-lg font-semibold text-gray-900 dark:text-gray-100"
                       >
-                        {t('integrations.page.sections.access.title', 'Access to iHub')}
+                        {t(
+                          'integrations.page.sections.access.title',
+                          'Access to $t(product.nameShort)'
+                        )}
                       </h2>
                       <p className="text-sm text-gray-600 dark:text-gray-400">
                         {t(
                           'integrations.page.sections.access.description',
-                          'Tools and applications that use iHub Apps as you.'
+                          'Tools and applications that use $t(product.name) as you.'
                         )}
                       </p>
                     </div>
@@ -585,7 +591,10 @@ export default function IntegrationsPage() {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => navigator.clipboard?.writeText(officeManifestUrl)}
+                                  // The field beside it stays selectable when nothing could be copied.
+                                  onClick={() =>
+                                    writeClipboardText(officeManifestUrl).catch(() => {})
+                                  }
                                   className="shrink-0 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                                 >
                                   {t('integrations.page.office.copy')}

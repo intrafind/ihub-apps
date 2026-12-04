@@ -19,7 +19,7 @@ import ConfirmDialog from './ConfirmDialog';
 import CreateMenu from './CreateMenu';
 import IHubLogo from './IHubLogo';
 import { getLocalizedContent } from '../../utils/localizeContent';
-import { resolveTranslationRefs } from '../../utils/translationRefs';
+import { localizeUiText, resolveTranslationRefs } from '../../utils/translationRefs';
 import { rankAppShortcuts, readAppShortcutConfig } from '../../utils/appShortcuts';
 import useRecentAppIds from '../hooks/useRecentAppIds';
 import { START_PAGE_PATH } from '../../utils/homePage';
@@ -628,7 +628,9 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
   }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled]);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
-  const logoAlt = getLocalizedContent(uiConfig?.header?.logo?.alt, currentLanguage) || 'iHub';
+  const logoAlt =
+    localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
+    t('product.nameShort', 'iHub');
   // Vendor tagline is only shown when configured (no hard-coded vendor name).
   const tagline = uiConfig?.header?.tagline
     ? resolveTranslationRefs(getLocalizedContent(uiConfig.header.tagline, currentLanguage), t)

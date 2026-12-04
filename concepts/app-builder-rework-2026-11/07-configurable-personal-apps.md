@@ -463,3 +463,16 @@ reachable, user projects off, container and attachments ignored, instructions an
 - The builder was tested against a stub model, not a live one; whether a model proposes sensible
   settings from the catalogue is the evaluation of 03 section 8, which was not run.
 - `gitleaks` is not installed in this environment, so the pre-commit secret scan did not run.
+
+**Changed after release planning (owner's decision, 2026-12-01).** Personal apps take part in
+projects like other apps:
+
+- `capabilities.projects` is on by default (V273 turns the `false` V263 seeded on).
+- While it is on, the ceiling sets `features: { projects: true, userProjects: <platform> }` on every
+  personal app, so its chats run inside a project and take attached projects, and the project page
+  offers it. `resolveProjectScope` no longer drops the container and the attachments of a personal
+  app; each one still needs the runner's own `canUse`.
+- Open decision 2 of section 7 is reversed: the instructions of a linked project go into the prompt
+  of a personal app, as in a company app. A link of a personal app still never writes.
+- The share dialog of an app offers to share its linked projects with the same audiences as
+  "Can use" before it saves the app's members (the shortcut section 2.4 left out).

@@ -116,6 +116,29 @@ export default [
     }
   },
   {
+    // Browser APIs that exist only in secure contexts (HTTPS or localhost).
+    // iHub served over plain HTTP by host name (http://intranet-host:3000) has
+    // neither: a page that calls crypto.randomUUID() crashes, and a Copy button
+    // that calls navigator.clipboard does nothing.
+    files: ['client/**/*.jsx', 'client/**/*.js'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          // No `object`: also catches window.crypto.randomUUID and globalThis.crypto.randomUUID.
+          property: 'randomUUID',
+          message: "Use v4 from 'uuid': crypto.randomUUID() is missing on plain-HTTP deployments."
+        },
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message:
+            'Use writeClipboardText() or writeClipboardHtml() from shared/utils/clipboard: navigator.clipboard is missing on plain-HTTP deployments.'
+        }
+      ]
+    }
+  },
+  {
     files: ['server/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',

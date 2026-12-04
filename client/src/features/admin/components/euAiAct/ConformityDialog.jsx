@@ -7,6 +7,7 @@ import Icon from '../../../../shared/components/Icon';
 import Modal from '../../../../shared/components/Modal';
 import { disableConformity, enableConformity } from '../../../../api/euAiActAdminApi';
 import { formatWho } from './ConformityHistory';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 export const MIN_REASON = 20;
 export const MAX_REASON = 1000;
@@ -112,7 +113,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
 
   const copyReason = async () => {
     try {
-      await navigator.clipboard.writeText(reason);
+      await writeClipboardText(reason);
     } catch {
       /* clipboard unavailable */
     }
@@ -196,7 +197,7 @@ export default function ConformityDialog({ mode, isOpen, onClose, onDone, onRelo
                   <p>
                     {t(
                       'admin.euAiAct.master.vllm',
-                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of iHub. Restart vLLM without that option to stop marking at the source.'
+                      'A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of $t(product.nameShort). Restart vLLM without that option to stop marking at the source.'
                     )}
                   </p>
                 </div>

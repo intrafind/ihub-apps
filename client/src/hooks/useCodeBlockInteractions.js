@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { codeDownloadName } from '../utils/markdownHelpers';
 import { saveBlobAs } from '../utils/externalNavigation';
+import { writeClipboardText } from '../shared/utils/clipboard';
 
 // Helper to provide temporary feedback on a button
 const showButtonFeedback = (button, message, isSuccess = true) => {
@@ -71,8 +72,7 @@ export const useCodeBlockInteractions = () => {
       codeContent = codeContent.trim();
 
       if (isCopyBtn) {
-        navigator.clipboard
-          .writeText(codeContent)
+        writeClipboardText(codeContent)
           .then(() => showButtonFeedback(button, t('common.copied', 'Copied!'), true))
           .catch(err => {
             console.error('Failed to copy code block:', err);

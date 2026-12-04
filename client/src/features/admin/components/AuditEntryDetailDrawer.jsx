@@ -126,7 +126,7 @@ function GroupsSection({ groups, t }) {
               groups.externalTotal > 0
                 ? t(
                     'admin.auditLog.details.providerGroupsCount',
-                    '{{total}} received, {{mapped}} mapped to iHub groups',
+                    '{{total}} received, {{mapped}} mapped to $t(product.nameShort) groups',
                     { total: groups.externalTotal, mapped: groups.mappedCount }
                   )
                 : undefined

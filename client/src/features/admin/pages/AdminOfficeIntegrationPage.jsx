@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import Icon from '../../../shared/components/Icon';
 import ReorderableList from '../components/ReorderableList';
 import ResourceSelector from '../components/ResourceSelector';
@@ -18,6 +19,12 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The values the task pane's landing view accepts; mirrored in server/utils/officeStartPage.js. */
 const START_PAGE_CHOICES = new Set(['start', 'apps']);
@@ -210,25 +217,6 @@ function AdminOfficeIntegrationPage() {
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  // Stable client-side ids are used as React keys while the prompt list is edited.
-  // They are stripped before persisting so the server never sees them.
-  const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
-    title: {},
-    message: {}
-  });
-
-  // Keep only `{ [lang]: string }` entries so corrupted server data can't break
-  // React rendering further down the tree.
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
-  };
-
   const fetchStatus = async () =>
     (await makeAdminApiCall('/admin/office-integration/status', { method: 'GET' })).data;
 
@@ -253,15 +241,7 @@ function AdminOfficeIntegrationPage() {
         ? data.defaultMailAction
         : DEFAULT_MAIL_ACTION
     );
-    setStarterPrompts(
-      Array.isArray(data.starterPrompts)
-        ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
-            title: sanitizeLocalized(p?.title),
-            message: sanitizeLocalized(p?.message)
-          }))
-        : []
-    );
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
     // The loaded values are the unsaved-changes baseline (also after a reload).
     captureBaseline();
   };
@@ -658,7 +638,7 @@ function AdminOfficeIntegrationPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = {
         ...current,
         [field]: value
@@ -668,7 +648,7 @@ function AdminOfficeIntegrationPage() {
   };
 
   const handleAddPrompt = () => {
-    setStarterPrompts(prev => [...prev, emptyPrompt()]);
+    setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   };
 
   const handleRemovePrompt = index => {
@@ -832,7 +812,8 @@ function AdminOfficeIntegrationPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard?.writeText(manifestUrl)}
+                    // The field beside it stays selectable when nothing could be copied.
+                    onClick={() => writeClipboardText(manifestUrl).catch(() => {})}
                     className="shrink-0 rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
                     {t('admin.officeIntegration.copy', 'Copy')}
@@ -857,7 +838,7 @@ function AdminOfficeIntegrationPage() {
                       <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                         {t(
                           'admin.officeIntegration.addinIdShared',
-                          'Every iHub installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.'
+                          'Every $t(product.nameShort) installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.'
                         )}
                       </p>
                     )}
@@ -880,11 +861,10 @@ function AdminOfficeIntegrationPage() {
                 {t('admin.officeIntegration.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.officeIntegration.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.officeIntegration.description', 'Description')}
@@ -906,7 +886,7 @@ function AdminOfficeIntegrationPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       {t(
                         'admin.officeIntegration.allowedAppsDesc',
-                        'Which apps the add-in offers. By default a user sees every app their iHub groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.'
+                        'Which apps the add-in offers. By default a user sees every app their $t(product.nameShort) groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.'
                       )}
                     </p>
                   </div>

@@ -74,7 +74,9 @@
     }
   },
   "product": {
-    "name": "iHub Apps",
+    "name": "$t(product.nameShort) $t(product.nameAdditive)",
+    "nameShort": "iHub",
+    "nameAdditive": "Apps",
     "tagline": "by IntraFind"
   },
   "accessibility": {
@@ -104,7 +106,7 @@
       "chatQuota": "This chat has no room for more saved files; the file is sent with the message only",
       "storageQuota": "Your file storage is full; the file is sent with the message only",
       "fileTooLarge": "Too large to save; the file is sent with the message only",
-      "proxyBodyLimit": "Too large for the connection to iHub, so it was not saved to the chat; the file is sent with the message only",
+      "proxyBodyLimit": "Too large for the connection to $t(product.nameShort), so it was not saved to the chat; the file is sent with the message only",
       "unsupportedType": "This file type cannot be saved to the chat; the file is sent with the message only",
       "unreadable": "The server could not read this file, so it was not saved to the chat; the file is sent with the message only",
       "scanRejected": "Rejected by the security scan, so it was not saved to the chat; the file is sent with the message only",
@@ -151,7 +153,7 @@
   },
   "header": {
     "home": "Home",
-    "apps": "Apps",
+    "apps": "$t(product.nameShort)",
     "documentation": "Documentation",
     "github": "GitHub"
   },
@@ -399,6 +401,23 @@
       "blocked": "The larger window was blocked. Allow pop-ups for Outlook and try again.",
       "alreadyOpen": "The larger window is already open.",
       "failed": "The larger window could not be opened."
+    },
+    "login": {
+      "welcome": "Welcome",
+      "subtitle": "$t(product.name) for Outlook",
+      "authenticate": "Authenticate",
+      "bullets": {
+        "apps": "Use $t(product.nameShort) AI apps—chat, translation, email tools, and more—directly inside Outlook.",
+        "mailbox": "Work with your mailbox context when an app needs the current email or attachments.",
+        "chooseApp": "Choose an app after you connect, then chat and iterate in the task pane.",
+        "signIn": "Sign in with your $t(product.nameShort) account securely via the authentication popup."
+      },
+      "loading": {
+        "authenticating": "Authenticating…",
+        "popup": "Complete authentication in the popup…",
+        "token": "Getting your token…",
+        "apps": "Loading your apps…"
+      }
     }
   },
   "pages": {
@@ -712,28 +731,28 @@
     "steer": {
       "placeholder": "Add an instruction for the running answer…",
       "blockedPlaceholder": "Answer the question above first",
-      "hint": "iHub reads it at the next step of the running answer. Alt+Enter sends it after this answer.",
+      "hint": "$t(product.nameShort) reads it at the next step of the running answer. Alt+Enter sends it after this answer.",
       "stop": "Stop answer",
       "moreWays": "More ways to send",
       "sendAfter": "Send after this answer",
       "sendAfterShortcut": "Alt+Enter",
       "availableAfter": "Available when the answer is finished",
       "full": "20 messages are waiting. Remove one or wait.",
-      "appliedCaption": "Sent while iHub was working",
-      "appliedListLabel": "Messages sent while iHub was working",
+      "appliedCaption": "Sent while $t(product.nameShort) was working",
+      "appliedListLabel": "Messages sent while $t(product.nameShort) was working",
       "announceQueued": "Your message will be read at the next step",
       "announceSendAfter": "Your message will be sent as the next message",
-      "announceRead": "iHub read your message",
+      "announceRead": "$t(product.nameShort) read your message",
       "announceSentNext": "Your message was sent as the next message",
       "announceRemoved": "Your message was removed",
       "announceDropped": "Your message was not delivered",
-      "alreadyRead": "Already read by iHub",
+      "alreadyRead": "Already read by $t(product.nameShort)",
       "removeFailed": "The message could not be removed right now. Please try again.",
       "notSentForbidden": "Not sent: only the person this answer is written for can add a message to it.",
       "notSentApproval": "Not sent: answer the approval above first.",
       "notSentInvalid": "Not sent: the message could not be taken. Shorten it and try again.",
       "notSentTooMany": "Not sent: too many messages in a short time. Please wait a moment.",
-      "notSentBusy": "Not sent: iHub is busy. Please try again in a moment.",
+      "notSentBusy": "Not sent: $t(product.nameShort) is busy. Please try again in a moment.",
       "notSentRetry": "Not sent. Please try again.",
       "answerFinished": "Not sent. The answer had already finished: press Send to send it as a new message.",
       "notDelivered": "Not delivered",
@@ -742,22 +761,22 @@
       "copyToInputNamed": "Copy to input: {{text}}",
       "dismissNamed": "Close notice: {{text}}",
       "dropped": {
-        "expired": "iHub did not read it in time.",
+        "expired": "$t(product.nameShort) did not read it in time.",
         "queueFull": "Too many messages were waiting.",
         "runPaused": "The answer stopped to ask you something first.",
         "runStopped": "The answer was stopped.",
         "runFailed": "The answer ended with an error.",
         "superseded": "A newer message replaced the answer.",
-        "temporaryChat": "In a temporary chat, iHub does not send a next message on its own.",
+        "temporaryChat": "In a temporary chat, $t(product.nameShort) does not send a next message on its own.",
         "notStarted": "The next message could not be started.",
         "notSent": "It could not be sent.",
-        "ended": "The answer ended before iHub read it."
+        "ended": "The answer ended before $t(product.nameShort) read it."
       }
     },
     "failureCause": {
-      "certificateUntrusted": "The AI model could not be reached securely: the iHub server does not trust the certificate of its service. Please tell your administrator.",
+      "certificateUntrusted": "The AI model could not be reached securely: the $t(product.nameShort) server does not trust the certificate of its service. Please tell your administrator.",
       "serverError": "The service of the AI model failed to answer. The fault is on the side of the service; please try again later.",
-      "authenticationFailed": "The service of the AI model rejected the API key configured in iHub. Please tell your administrator.",
+      "authenticationFailed": "The service of the AI model rejected the API key configured in $t(product.nameShort). Please tell your administrator.",
       "accessDenied": "The service of the AI model does not allow this request with the configured API key. Please tell your administrator.",
       "apiKeyRequired": "The service of the AI model requires an API key, but none is configured for this model. Please tell your administrator.",
       "apiKeyNotConfigured": "No API key is configured for this AI model. Please tell your administrator.",
@@ -950,7 +969,7 @@
         "embedEnabled": "Allow embedding public file links",
         "embedEnabledHelp": "Public file links can get an embed code (iframe). Only the websites listed below may show it.",
         "embedOrigins": "Websites that may embed",
-        "embedOriginsHelp": "One origin per line (scheme and host, e.g. https://portal.example.com). With none listed, only iHub itself can show the embed."
+        "embedOriginsHelp": "One origin per line (scheme and host, e.g. https://portal.example.com). With none listed, only $t(product.nameShort) itself can show the embed."
       },
       "shares": {
         "title": "Shared chats",
@@ -1062,7 +1081,7 @@
         "service": "Speech recognition",
         "azureNotEnabled": "Azure Speech is not enabled below. Until it is, apps that follow the platform default use the browser.",
         "modelUnavailable": "This model is disabled, no longer exists or does not stream. Until a streaming model is chosen, apps that follow the platform default use the browser.",
-        "modelHint": "The microphone streams through the iHub server to this model; its endpoint and key stay on the server, and the text shows while the user speaks. Users need access to the model through their groups.",
+        "modelHint": "The microphone streams through the $t(product.nameShort) server to this model; its endpoint and key stay on the server, and the text shows while the user speaks. Users need access to the model through their groups.",
         "browserHint": "Runs in the browser with the Web Speech API. Which browsers support it, and where they send the audio, is up to the browser.",
         "noModels": "Enable a streaming transcription model (vLLM Realtime, Gemini Live or Mistral) under Admin → Models to offer it here."
       },
@@ -1075,7 +1094,7 @@
         "subscriptionKey": "Subscription Key",
         "subscriptionKeyPlaceholder": "Azure Speech key",
         "subscriptionKeyHint": "Stored encrypted at rest and never sent to the browser. A shown value of ***REDACTED*** means a key is already set — leave it to keep it. Leave it empty for an on-prem Azure Speech container, which needs no key — set its host above.",
-        "testHint": "Checks the key and region from the iHub server by requesting a token, using the values above. Speech recognition itself runs in the browser: use the live dictation test below.",
+        "testHint": "Checks the key and region from the $t(product.nameShort) server by requesting a token, using the values above. Speech recognition itself runs in the browser: use the live dictation test below.",
         "test": {
           "tokenIssued": "Key accepted: Azure issued a token for region \"{{region}}\".",
           "keyless": "No subscription key: keyless mode. Browsers connect straight to the host, so verify it with the live dictation test below.",
@@ -1362,7 +1381,7 @@
         "removedHint": "The model is disabled, not deleted: apps may still use it.",
         "importedAs": "{{remoteId}} → imported as {{id}}",
         "reasonMissing": "The provider no longer lists this model.",
-        "reasonUnsupported": "The provider now lists this model as something iHub cannot run.",
+        "reasonUnsupported": "The provider now lists this model as something $t(product.nameShort) cannot run.",
         "markingText": "Text",
         "markingImage": "Image",
         "doneSummary": "{{ok}} applied, {{failed}} not applied.",
@@ -1452,14 +1471,14 @@
         },
         "test": {
           "causes": {
-            "unreachable": "The iHub server could not reach the host. Check the host name and port, and that the server (not your browser) can reach it through your network, firewall or proxy.",
-            "tls": "The endpoint presents a certificate the iHub server does not trust, which is usual for a private CA. Add the host to the SSL whitelist under Security, or install the CA on the server.",
+            "unreachable": "The $t(product.nameShort) server could not reach the host. Check the host name and port, and that the server (not your browser) can reach it through your network, firewall or proxy.",
+            "tls": "The endpoint presents a certificate the $t(product.nameShort) server does not trust, which is usual for a private CA. Add the host to the SSL whitelist under Security, or install the CA on the server.",
             "auth": "The endpoint rejected the key. Check that it is the key for this endpoint and that it may list models.",
             "path": "The host answered, but not with a model list at this path. Check the URL; it usually ends in /v1.",
             "other": "Check the URL and the key, then test again."
           },
           "title": "Test the connection",
-          "intro": "iHub asks the endpoint for its model list from the server, with the key you entered.",
+          "intro": "$t(product.nameShort) asks the endpoint for its model list from the server, with the key you entered.",
           "running": "Connecting to {{host}}…",
           "success": "Connected",
           "host": "Host",
@@ -1474,11 +1493,11 @@
         "connection": {
           "urlHintAzure": "The endpoint of your Azure OpenAI resource, for example https://my-resource.openai.azure.com/openai/v1. A deployment URL copied from Azure (…/chat/completions?api-version=…) works too.",
           "urlHintGateway": "The API base, usually ending in /v1, for example https://llm-server.llmhub.t-systems.net/v2. Its /models listing or a chat completions URL works too.",
-          "urlHintSelfHosted": "The API base as the iHub server reaches it (not your browser), for example {{example}}.",
+          "urlHintSelfHosted": "The API base as the $t(product.nameShort) server reaches it (not your browser), for example {{example}}.",
           "idExists": "A provider with this ID already exists. Choose another ID, or edit that provider under Providers.",
           "title": "Connect {{provider}}",
-          "introBedrock": "The AWS region iHub lists and calls the models in, and a Bedrock API key. Both are stored on the AWS Bedrock provider (the key encrypted) when you finish.",
-          "intro": "Where iHub reaches the models, and the key it sends. Nothing is saved until the last step.",
+          "introBedrock": "The AWS region $t(product.nameShort) lists and calls the models in, and a Bedrock API key. Both are stored on the AWS Bedrock provider (the key encrypted) when you finish.",
+          "intro": "Where $t(product.nameShort) reaches the models, and the key it sends. Nothing is saved until the last step.",
           "serverKind": "Server",
           "serverKindHint": "vLLM is called with the vLLM adapter; LM Studio and Ollama with the OpenAI-compatible one.",
           "urlFixedHint": "The vendor's public API. Use the OpenAI-compatible gateway tile for a proxy in front of it.",
@@ -1718,10 +1737,10 @@
         "thinkingBudgetTokens": "Empty uses the reasoning effort: minimal 512, low 1,024, medium 2,048, high 8,192, extra high 16,384 tokens (none set: medium). Never more than half of the output limit.",
         "maxOutputTokens": "Empty means the default ({{value}}), not unlimited. Reasoning models spend their thinking tokens from this limit, so keep it well above the longest answer you expect.",
         "sampling": "Optional. Leave a field empty to use the model's or provider's own default; nothing is sent for it. A value set here applies to every request to this model.",
-        "marking": "Whether this model marks the text it generates as AI generated. Choose \"Provider marks the output\" only when the provider confirmed that in writing; iHub cannot check it. While the EU AI Act features are on, every output still gets a provenance record, whatever you choose here.",
+        "marking": "Whether this model marks the text it generates as AI generated. Choose \"Provider marks the output\" only when the provider confirmed that in writing; $t(product.nameShort) cannot check it. While the EU AI Act features are on, every output still gets a provenance record, whatever you choose here.",
         "markingStatementRef": "A document name or URL of the provider's written statement. It is only kept as a reference, never opened.",
-        "imageMarking": "What the provider embeds in the images this model generates (for example SynthID, an invisible watermark, or a C2PA manifest). iHub adds no mark of its own and never re-encodes a generated image, so the provider's mark stays intact. Choose \"Provider marks the output\" only when the provider confirmed that in writing; iHub cannot detect it and records it as declared, never as detected.",
-        "markingIhub": "iHub asks vLLM to watermark every answer; the vLLM server holds the key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied.",
+        "imageMarking": "What the provider embeds in the images this model generates (for example SynthID, an invisible watermark, or a C2PA manifest). $t(product.nameShort) adds no mark of its own and never re-encodes a generated image, so the provider's mark stays intact. Choose \"Provider marks the output\" only when the provider confirmed that in writing; $t(product.nameShort) cannot detect it and records it as declared, never as detected.",
+        "markingIhub": "$t(product.nameShort) asks vLLM to watermark every answer; the vLLM server holds the key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied.",
         "ttsUrl": "Speech endpoint of the provider. It stays server-side and never reaches the browser.",
         "ttsVoice": "Voice id of the provider: a Mistral preset such as en_paul_neutral, gb_jane_neutral or fr_marie_neutral, or the id of a voice saved in your Mistral account. Empty uses en_paul_neutral.",
         "ttsVoiceGoogle": "One of the prebuilt Gemini voices, such as Kore, Puck or Charon. Each speaks every language, which is detected from the text. Empty uses Kore.",
@@ -1814,7 +1833,7 @@
         "usesProviderKey": "The API key stored on this provider is used.",
         "providerKeyHint": "No API key is stored on this provider yet. The key entered here is saved encrypted on the provider when you import. Leave it empty to use the environment variable {{envVar}}, or to call an endpoint without authentication.",
         "url": "Endpoint URL",
-        "urlHint": "The API base (…/v1), its /models listing or a chat completions URL. iHub reads the model list from /models.",
+        "urlHint": "The API base (…/v1), its /models listing or a chat completions URL. $t(product.nameShort) reads the model list from /models.",
         "apiKey": "API key",
         "apiKeyHint": "Optional. Stored encrypted on the new provider, not on the models. Leave empty for endpoints without authentication, such as a local vLLM server.",
         "loadModels": "Load models",
@@ -1827,8 +1846,8 @@
         "selectAll": "Select all chat models",
         "model": "Model",
         "context": "Context",
-        "targetId": "iHub model ID",
-        "targetIdFor": "iHub model ID for {{name}}",
+        "targetId": "$t(product.nameShort) model ID",
+        "targetIdFor": "$t(product.nameShort) model ID for {{name}}",
         "markingHint": "The provider marks the output of these models as AI generated, so each one is imported with that declaration (EU AI Act, Art. 50). You can change it under Models → Output marking.",
         "azureHint": "Azure lists the models your resource offers, not your deployments. Enter the name of the deployment for each model you pick; it is sent as the model name.",
         "deploymentName": "Deployment name",
@@ -1882,9 +1901,9 @@
           "certificateUntrusted": "The certificate of the endpoint is not trusted",
           "invalidRegion": "This is not an AWS region"
         },
-        "unsupported": "iHub cannot run this model from this provider",
+        "unsupported": "$t(product.nameShort) cannot run this model from this provider",
         "gatewayCheckbox": "This endpoint is an iFinder Model Gateway",
-        "gatewayUrlHint": "The gateway root, for example https://gateway:9614. iHub reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.",
+        "gatewayUrlHint": "The gateway root, for example https://gateway:9614. $t(product.nameShort) reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.",
         "models": "Import models",
         "tools": "Tools"
       },
@@ -1995,11 +2014,11 @@
       "logoutURL": "Logout URL",
       "logoutURLOptional": "(Optional - enables full logout at the provider)",
       "logoutURLPlaceholder": "https://your-provider/.../logout",
-      "logoutURLHelp": "When set, logging out of iHub also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of iHub only.",
+      "logoutURLHelp": "When set, logging out of $t(product.nameShort) also ends the session at the provider (RP-Initiated Logout), so the next login always shows a real login prompt instead of silently reusing an active provider session. Leave empty to log out of $t(product.nameShort) only.",
       "logoutURLRegisterHint": "Register {{url}} as a valid post-logout redirect URI at your provider, or logout will fail with an error there. Providers that accept wildcards (e.g. Keycloak) can use {{wildcard}} instead.",
       "postLogoutRedirectURL": "Post-Logout Redirect URL",
       "postLogoutRedirectURLOptional": "(Optional - auto-detected)",
-      "postLogoutRedirectURLHelp": "Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when iHub is reachable under several hostnames. Keep the ?logout=true query - it stops iHub from immediately signing the user back in.",
+      "postLogoutRedirectURLHelp": "Where the provider sends the browser after logging out. Leave empty to detect it from the request. Override it for providers that match this URI exactly, or when $t(product.nameShort) is reachable under several hostnames. Keep the ?logout=true query - it stops $t(product.nameShort) from immediately signing the user back in.",
       "oauth": {
         "title": "OAuth Clients",
         "subtitle": "Manage OAuth 2.0 clients for external API access",
@@ -2125,7 +2144,7 @@
         "configSaveError": "Failed to save authorization server settings",
         "server": {
           "title": "Authorization Server",
-          "subtitle": "Configure iHub as an OAuth 2.0 / OpenID Connect authorization server",
+          "subtitle": "Configure $t(product.nameShort) as an OAuth 2.0 / OpenID Connect authorization server",
           "enable": "OAuth 2.0 Authorization Server",
           "enabledDesc": "The authorization server is active. Clients can obtain tokens and resource servers can validate them via JWKS.",
           "disabledDesc": "Enable the authorization server to allow external applications and resource servers to authenticate via OAuth 2.0.",
@@ -2350,7 +2369,7 @@
       "proxy": {
         "headersIgnoredWarning": "Unless PROXY_AUTH_TRUSTED_PROXIES or PROXY_AUTH_SHARED_SECRET is set on the server, the user and groups headers are ignored until you list trusted proxies or select a shared secret. Without one, any client that can reach the server could set them.",
         "trustedProxiesLabel": "Trusted Proxies",
-        "trustedProxiesHelp": "Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to iHub, set a shared secret as well.",
+        "trustedProxiesHelp": "Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to $t(product.nameShort), set a shared secret as well.",
         "sharedSecretHeaderLabel": "Shared Secret Header",
         "sharedSecretLabel": "Shared Secret",
         "sharedSecretHelp": "A secret the proxy sends in the shared secret header. When set, the headers are used only on requests that carry it. Together with trusted proxies, both must match: for a proxy elsewhere, add its address above or clear the list to rely on the secret alone.",
@@ -2363,9 +2382,9 @@
         "ldapLookupHelp": "When set, look up the authenticated user's group memberships in the selected LDAP provider and merge them with the groups supplied via the groups header and JWT claim. The LDAP provider must have admin credentials and group search configured."
       },
       "resource": "authentication settings",
-      "embedHintTitle": "Using iHub in an iframe of another site?",
-      "embedHintText": "Identity providers do not allow their login page in a frame. Allow the site that shows iHub, and the sign-in opens in a pop-up instead.",
-      "embedHintLink": "Set up iHub in another site",
+      "embedHintTitle": "Using $t(product.nameShort) in an iframe of another site?",
+      "embedHintText": "Identity providers do not allow their login page in a frame. Allow the site that shows $t(product.nameShort), and the sign-in opens in a pop-up instead.",
+      "embedHintLink": "Set up $t(product.nameShort) in another site",
       "subtitle": "Configure multiple authentication methods and user access settings. Enable dual authentication for maximum flexibility.",
       "saved": "Authentication configuration saved.",
       "saveFailed": "Failed to save configuration: {{error}}",
@@ -2520,7 +2539,7 @@
       "unknownApp": "not found",
       "disabledApp": "disabled",
       "allowedAppsTitle": "Available Apps",
-      "allowedAppsDesc": "Which apps the add-in offers. By default a user sees every app their iHub groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.",
+      "allowedAppsDesc": "Which apps the add-in offers. By default a user sees every app their $t(product.nameShort) groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.",
       "allowedAppsBadgeAll": "Currently: all apps",
       "allowedAppsBadgeLimited": "Currently: limited ({{count}} selected)",
       "allowedAppsClientMissing": "The add-in’s OAuth client could not be found, so its app access cannot be shown. Disable and enable the integration to create it again.",
@@ -2582,7 +2601,7 @@
       "mailActionNew": "New email",
       "mailActionInsert": "Insert into the open draft",
       "addinId": "Add-in ID",
-      "addinIdShared": "Every iHub installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.",
+      "addinIdShared": "Every $t(product.nameShort) installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.",
       "regenerateAddinId": "Generate new ID",
       "regenerateAddinIdDone": "New add-in ID generated. Download the manifest and deploy it again.",
       "regenerateAddinIdError": "Failed to generate a new add-in ID",
@@ -2591,17 +2610,17 @@
       "resource": "Office integration settings"
     },
     "embedAuth": {
-      "title": "iHub in another site",
-      "description": "Show iHub in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.",
-      "resource": "settings for iHub in another site",
+      "title": "$t(product.nameShort) in another site",
+      "description": "Show $t(product.nameShort) in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.",
+      "resource": "settings for $t(product.nameShort) in another site",
       "statusTitle": "Sign-in in a frame",
-      "enabledLabel": "Allow sign-in when iHub is shown in another site",
+      "enabledLabel": "Allow sign-in when $t(product.nameShort) is shown in another site",
       "enabledHint": "Identity providers such as Microsoft Entra ID do not allow their login page in a frame. With this on, the sign-in opens in a pop-up window and the frame continues when it is done.",
-      "noSiteWarning": "The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows iHub below.",
-      "offWithSitesNote": "The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and iHub is not limited to these sites.",
-      "insecurePage": "iHub is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.",
-      "originsTitle": "Sites that may show iHub",
-      "originsDesc": "While the switch is on, only these sites, and iHub itself, can show iHub in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show iHub.",
+      "noSiteWarning": "The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows $t(product.nameShort) below.",
+      "offWithSitesNote": "The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and $t(product.nameShort) is not limited to these sites.",
+      "insecurePage": "$t(product.nameShort) is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.",
+      "originsTitle": "Sites that may show $t(product.nameShort)",
+      "originsDesc": "While the switch is on, only these sites, and $t(product.nameShort) itself, can show $t(product.nameShort) in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show $t(product.nameShort).",
       "originLabel": "Site address",
       "originInvalid": "Enter an origin such as https://ifinder.example.com: scheme and host, without a path.",
       "addOrigin": "Add",
@@ -2611,16 +2630,16 @@
       "httpOrigin": "{{origin}} is not served over HTTPS. The session cookie of the frame needs HTTPS, so signing in from that site will not work.",
       "howTitle": "What people see, and what to know",
       "how1": "People click Sign in in the frame and allow the pop-up if their browser asks. If they are already signed in at the identity provider, the window closes by itself.",
-      "how2": "Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while iHub is shown by the site it was made for.",
+      "how2": "Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while $t(product.nameShort) is shown by the site it was made for.",
       "how3": "Saved settings apply at once, without a restart. Signing out in the frame ends the frame’s session only.",
       "saved": "Settings saved. They apply at once.",
       "saveError": "The settings could not be saved."
     },
     "nextcloudEmbed": {
       "title": "Nextcloud Embed",
-      "description": "Configure the embedded iHub experience that opens inside Nextcloud when a user picks a document and starts a chat.",
+      "description": "Configure the embedded $t(product.nameShort) experience that opens inside Nextcloud when a user picks a document and starts a chat.",
       "statusTitle": "Integration Status",
-      "statusEnabled": "The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe iHub.",
+      "statusEnabled": "The Nextcloud embed is enabled. Add a Nextcloud origin below to allow it to iframe $t(product.nameShort).",
       "statusDisabled": "Enable to auto-create an OAuth client and activate the embedded UI.",
       "enable": "Enable",
       "disable": "Disable",
@@ -2631,10 +2650,10 @@
       "embedUrlDesc": "The shipped Nextcloud app skeleton (nextcloud-app/) already points at this URL; this field is for reference and copy-paste when configuring a custom Nextcloud-side integration.",
       "copy": "Copy",
       "originsTitle": "Allowed Nextcloud Origins",
-      "originsDesc": "Only these Nextcloud origins may iframe iHub or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.",
+      "originsDesc": "Only these Nextcloud origins may iframe $t(product.nameShort) or postMessage selections to it. Used for both CSP frame-ancestors and the postMessage origin check.",
       "addOrigin": "Add",
       "originInvalid": "Enter a valid http(s) origin like https://cloud.example.com",
-      "noOrigins": "No origins added yet. Iframing iHub from a Nextcloud instance will be blocked until you add its origin here.",
+      "noOrigins": "No origins added yet. Iframing $t(product.nameShort) from a Nextcloud instance will be blocked until you add its origin here.",
       "displayTitle": "Display Settings",
       "displayName": "Display Name",
       "descriptionField": "Description",
@@ -2656,7 +2675,7 @@
       "step1": "Configure a Nextcloud cloud-storage provider under Admin → Integrations → Nextcloud (this powers the OAuth + WebDAV flow).",
       "step2": "Add your Nextcloud origin (e.g. https://cloud.example.com) above so the embed page accepts iframe and postMessage from it.",
       "step3": "Build & install the bundled Nextcloud app skeleton (see nextcloud-app/README.md in the iHub repo).",
-      "step4": "Users right-click any file in Nextcloud Files → \"Chat with iHub\" — the embed opens with the documents pre-attached.",
+      "step4": "Users right-click any file in Nextcloud Files → \"Chat with $t(product.nameShort)\" — the embed opens with the documents pre-attached.",
       "resource": "Nextcloud embed settings"
     },
     "cloudStorage": {
@@ -2668,7 +2687,7 @@
       "forceTitle": "Force Client Refresh",
       "forceDesc": "Trigger a force refresh for all clients. This will clear all browser caches, localStorage, and force clients to reload all assets (JS, CSS, fonts, configurations) without using browser cache. The disclaimer acceptance will be preserved.",
       "warningTitle": "Warning",
-      "warningDesc": "Every browser that uses iHub clears its cached files and reloads the next time iHub is loaded in it. Use this when deploying critical updates or when clients need to clear cached data.",
+      "warningDesc": "Every browser that uses $t(product.nameShort) clears its cached files and reloads the next time $t(product.nameShort) is loaded in it. Use this when deploying critical updates or when clients need to clear cached data.",
       "trigger": "Trigger Force Refresh",
       "triggering": "Triggering Force Refresh...",
       "triggerSuccess": "Force refresh triggered successfully! New salt: {{salt}}. All clients will refresh on their next page load.",
@@ -2864,11 +2883,11 @@
         "defaultBehavior": "By default, cookies are marked as secure in production environments, which means they will only be sent over HTTPS connections. This is the recommended security setting."
       },
       "forceRefreshConfirmTitle": "Force a refresh for all users?",
-      "forceRefreshConfirmMessage": "Every browser that uses iHub clears its cached files and its locally stored data, then reloads the next time iHub is loaded in it. Pages that are open now are not interrupted.",
+      "forceRefreshConfirmMessage": "Every browser that uses $t(product.nameShort) clears its cached files and its locally stored data, then reloads the next time $t(product.nameShort) is loaded in it. Pages that are open now are not interrupted.",
       "forceRefreshConfirmKept": "The disclaimer acceptance is kept; other settings stored only in the browser are cleared.",
       "forceRefreshConfirmSignIn": "Users whose sign-in is stored in the browser may have to sign in again.",
       "forceRefreshConfirmAction": "Force refresh",
-      "forceRefreshDone": "Force refresh triggered. Every browser clears its cached files and reloads the next time iHub is loaded in it.",
+      "forceRefreshDone": "Force refresh triggered. Every browser clears its cached files and reloads the next time $t(product.nameShort) is loaded in it.",
       "rollbackTitle": "Rollback Update"
     },
     "security": {
@@ -3000,8 +3019,8 @@
         "filterAcknowledged": "Acknowledged",
         "filterOutdated": "Outdated",
         "filterNever": "Not acknowledged",
-        "statusAcknowledged": "Acknowledged v{{version}}",
-        "statusOutdated": "Outdated (v{{version}}, v{{required}} required)",
+        "statusAcknowledged": "Acknowledged",
+        "statusOutdated": "Outdated",
         "statusNever": "Not acknowledged",
         "anonymousNote": "Confirmations of anonymous sessions appear only in the audit log.",
         "removeRow": "Remove AI acknowledgement",
@@ -3237,7 +3256,7 @@
       },
       "gateway": {
         "title": "MCP gateway (inbound)",
-        "subtitle": "Expose iHub tools, apps, and workflows over the Model Context Protocol so MCP-aware clients (Claude Desktop, Cursor, agents) can use them as tools.",
+        "subtitle": "Expose $t(product.nameShort) tools, apps, and workflows over the Model Context Protocol so MCP-aware clients (Claude Desktop, Cursor, agents) can use them as tools.",
         "loadError": "Failed to load platform config: {{error}}",
         "saveError": "Save failed: {{error}}",
         "enable": "Enable MCP gateway",
@@ -3253,9 +3272,9 @@
         "transportA2aDesc": "Serve an Agent Card at /.well-known/agent-card.json and mount /a2a alongside /mcp, behind the same OAuth + mcp:* scope gate (personal API keys work too). Apps and workflows become the agent's skills; supports message/send, message/stream, tasks/get and tasks/cancel.",
         "expose": "Exposed resources",
         "exposeDesc": "Resource families surfaced via MCP. Per-OAuth-client allowlists further restrict what an individual caller sees.",
-        "exposeTools": "iHub tools",
+        "exposeTools": "$t(product.nameShort) tools",
         "exposeToolsDesc": "Requires scope mcp:tools:read + mcp:tools:call",
-        "exposeApps": "iHub apps",
+        "exposeApps": "$t(product.nameShort) apps",
         "exposeAppsDesc": "Requires scope mcp:apps:invoke",
         "exposeWorkflows": "Workflows",
         "exposeWorkflowsDesc": "Requires scope mcp:workflows:run",
@@ -3269,15 +3288,15 @@
         "oauthToggleDesc": "Serves /api/oauth/authorize and /api/oauth/token. Enabling this also switches on OAuth client management and the authorization_code + refresh_token grants. A server restart is required after enabling it for the first time.",
         "dcrToggle": "Dynamic client registration (legacy fallback)",
         "dcrToggleDesc": "Lets MCP clients register their OAuth client at /api/oauth/register (RFC 7591). Identical public registrations are de-duplicated onto one record, and registered clients always go through user sign-in and consent with identity + mcp:* scopes only.",
-        "claudeHintDcr": "Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude registers its OAuth client automatically; users sign in to iHub and consent to the requested mcp:* scopes. Turn on Client ID Metadata Documents above to stop it registering at all.",
+        "claudeHintDcr": "Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude registers its OAuth client automatically; users sign in to $t(product.nameShort) and consent to the requested mcp:* scopes. Turn on Client ID Metadata Documents above to stop it registering at all.",
         "claudeHintManual": "Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above and enter the client ID of an OAuth client you created under /admin/oauth/clients (public client, grant types authorization_code + refresh_token, redirect URI https://claude.ai/api/mcp/auth_callback, plus the desired mcp:* scopes). Turn on Client ID Metadata Documents above to skip the manual client setup.",
         "clientIdSection": "Client identification",
-        "clientIdSectionDesc": "How an MCP client tells iHub who it is. A client picks the first option it can use, so leaving both on gives clients that support metadata documents the stable identity and everything else the legacy path.",
+        "clientIdSectionDesc": "How an MCP client tells $t(product.nameShort) who it is. A client picks the first option it can use, so leaving both on gives clients that support metadata documents the stable identity and everything else the legacy path.",
         "cimdToggle": "Client ID Metadata Documents (recommended)",
         "cimdToggleDesc": "The client's ID is an HTTPS URL pointing at a metadata document it publishes, so nothing is stored here — one stable identity for every user instead of a new client record per connection. Only the trusted hosts below are accepted, and users always sign in and consent.",
         "cimdHosts": "Trusted client hosts",
         "cimdHostsDesc": "Comma-separated hostnames whose metadata documents are accepted. Supports *.example.com for subdomains. An empty list accepts nobody; \"*\" accepts any HTTPS client and is not recommended.",
-        "claudeHintCimd": "Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude identifies itself with its metadata document at claude.ai — no client record is created here — and users sign in to iHub and consent to the requested mcp:* scopes.",
+        "claudeHintCimd": "Claude: Settings → Connectors → Add custom connector, then paste the endpoint URL above. Claude identifies itself with its metadata document at claude.ai — no client record is created here — and users sign in to $t(product.nameShort) and consent to the requested mcp:* scopes.",
         "claudeHintEnterprise": "Claude Team/Enterprise: an organisation admin can instead pin one pre-registered client for everyone — create a public OAuth client with the callback URL above and have them enter its client ID under the connector’s advanced settings.",
         "cimdBlockedHosts": "Blocked client hosts",
         "cimdBlockedHostsDesc": "Comma-separated hostnames that are refused even while they are trusted above, checked before any request leaves this server. Use it to cut off a vendor without editing the trusted list you want to keep. Blocking an individual client is done per client under OAuth → Clients.",
@@ -3291,7 +3310,7 @@
         "discoveryLabel": "Discovery:",
         "endpointLabel": "Endpoint:",
         "transportStateless": "Stateless mode",
-        "transportStatelessDesc": "Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when iHub runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.",
+        "transportStatelessDesc": "Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when $t(product.nameShort) runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.",
         "connectionHint": "Authenticate with an OAuth client (see /admin/oauth/clients) that grants the relevant mcp:* scopes."
       }
     },
@@ -3335,7 +3354,7 @@
       "saveDescription": "Privacy/event/activity-summary changes apply immediately. Toggling enabled, exporter or provider requires a server restart.",
       "referenceTitle": "Reference",
       "refEnvHint": "Standard OTEL_* environment variables (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_SERVICE_NAME, ...) are honored at startup.",
-      "refMetricsHint": "Custom iHub metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.",
+      "refMetricsHint": "Custom $t(product.nameShort) metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.",
       "resource": "telemetry settings",
       "genAiConventions": "OpenTelemetry Gen-AI semantic conventions:",
       "userIdMode": "User on spans",
@@ -3364,7 +3383,7 @@
       },
       "storage": {
         "title": "Disk space",
-        "description": "Filesystems holding the directories iHub writes to. Running low at {{warning}}% used, critical at {{critical}}%.",
+        "description": "Filesystems holding the directories $t(product.nameShort) writes to. Running low at {{warning}}% used, critical at {{critical}}%.",
         "none": "No disk information available.",
         "freeOfTotal": "{{free}} free of {{total}} ({{percent}} used)",
         "usedLabel": "{{name}} disk usage",
@@ -3461,7 +3480,7 @@
     },
     "onboarding": {
       "title": "First-run onboarding",
-      "description": "The setup wizard is shown to everyone until it has been completed. Turn it off if you configure iHub through platform.json, environment variables or configuration management.",
+      "description": "The setup wizard is shown to everyone until it has been completed. Turn it off if you configure $t(product.nameShort) through platform.json, environment variables or configuration management.",
       "disable": "Don't show the onboarding (setup wizard)",
       "disableHint": "Nobody is redirected to /setup any more. An admin can still open /setup directly.",
       "saved": "Onboarding setting saved",
@@ -3580,7 +3599,7 @@
           "pinInvalid": "Each pin needs an item as <type>:<name> (for example integration:org.ckan__open-data-portal) and a version range."
         },
         "deleteConsequence": "Its catalog disappears from the marketplace and the cached catalog data is removed. Items already installed from it stay installed.",
-        "deleteShipped": "This registry ships with iHub. There is no \"restore default\": to get it back, you have to add it again by hand.",
+        "deleteShipped": "This registry ships with $t(product.nameShort). There is no \"restore default\": to get it back, you have to add it again by hand.",
         "refreshFailed": "Refresh failed",
         "updateFailed": "Update failed"
       },
@@ -3593,7 +3612,7 @@
         "installedAt": "Installed",
         "noPreview": "No configuration preview available.",
         "compatibility": "Compatibility",
-        "compatibilityValue": "iHub {{requires}}",
+        "compatibilityValue": "$t(product.nameShort) {{requires}}",
         "tabs": {
           "overview": "Overview",
           "content": "Content",
@@ -3615,9 +3634,9 @@
       },
       "updateAvailable": "Update available",
       "updateTo": "Update {{from}} → {{to}}",
-      "incompatible": "Needs iHub {{requires}}; this server runs {{version}}.",
-      "incompatibleShort": "Not compatible with this iHub version",
-      "compatibilityLine": "Compatibility: iHub {{requires}}",
+      "incompatible": "Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.",
+      "incompatibleShort": "Not compatible with this $t(product.nameShort) version",
+      "compatibilityLine": "Compatibility: $t(product.nameShort) {{requires}}",
       "confirmUpdate": "The installed files are replaced with the catalog version; local edits are lost.",
       "noReleasesBetween": "The catalog lists no release notes between these versions.",
       "migration": {
@@ -3656,7 +3675,7 @@
           "unknown": "not stated"
         },
         "actionsDynamic": "listed by the server",
-        "actionsDynamicHint": "The server lists its actions when iHub connects to it; install and test the integration to see them.",
+        "actionsDynamicHint": "The server lists its actions when $t(product.nameShort) connects to it; install and test the integration to see them.",
         "noActions": "This integration declares no actions.",
         "unavailable": "The definition could not be read from the registry, so its facts are not shown."
       },
@@ -3837,6 +3856,8 @@
         "skillsEnabled": "Enable skills in this app",
         "skillsEnabledHelp": "Skills are opt-in. When off, the app gets no skill list, no skill tools and no active skills, even if users own or are shared skills.",
         "skillsAllowPersonal": "Allow users' personal skills",
+        "skillsAutoActivate": "Load the selected skills on every turn",
+        "skillsAutoActivateHelp": "The model gets the full instructions of the skills selected above from the start, instead of having to load them itself. Use it when the app depends on a skill; it costs the skill's length in tokens on every turn. Has no effect on \"All skills\" alone.",
         "skillsAllowPersonalHelp": "Offer users' own and shared skills in addition to the skills listed above. Turn off to allow only the listed skills.",
         "skillsAll": "All skills",
         "skillsAllHelp": "Every skill the user's groups grant, including skills installed later.",
@@ -3868,7 +3889,7 @@
         "initialRows": "Rows in a new chat",
         "initialRowsHint": "How tall the input is before the first message. Once the chat has started, the input is one line that grows as the user types.",
         "platformDefaultServiceHint": "Follows the default set under Admin → Voice Input, including later changes.",
-        "dictationModelHint": "The microphone streams through the iHub server to this transcription model. Users need access to the model through their groups.",
+        "dictationModelHint": "The microphone streams through the $t(product.nameShort) server to this transcription model. Users need access to the model through their groups.",
         "dictationModelUnavailable": "This model is disabled, no longer exists or does not stream, so voice input fails in this app.",
         "voiceMode": {
           "title": "Voice mode",
@@ -4361,7 +4382,7 @@
           "blank": "Start empty",
           "other": "Other ways to start",
           "link": {
-            "help": "A link to a website, or a page shown inside iHub.",
+            "help": "A link to a website, or a page shown inside $t(product.nameShort).",
             "action": "Create a link app"
           },
           "marketplace": "More apps in the Marketplace"
@@ -4460,7 +4481,7 @@
           "urlHelp": "The full address, starting with https://",
           "mode": "How should it open?",
           "redirect": "Open the website",
-          "iframe": "Show the website inside iHub",
+          "iframe": "Show the website inside $t(product.nameShort)",
           "iframeHelp": "Some websites do not allow being shown inside other pages."
         },
         "done": {
@@ -4742,7 +4763,7 @@
         "observed": "Observed",
         "copyDetails": "Copy",
         "copied": "Copied",
-        "reproduce": "Reproduce outside iHub:",
+        "reproduce": "Reproduce outside $t(product.nameShort):",
         "copyCurl": "Copy curl command",
         "copyToken": "Copy JWT",
         "stepSummary": "ok {{ok}} · warnings {{warn}} · failed {{fail}} · {{duration}}ms",
@@ -4846,7 +4867,7 @@
           "enterprise-managed": "enterprise",
           "oauth-client": "OAuth client"
         },
-        "oauthClient": "iHub signs in with one OAuth client (client credentials)"
+        "oauthClient": "$t(product.nameShort) signs in with one OAuth client (client credentials)"
       },
       "wizard": {
         "installTitle": "Install integration",
@@ -4869,11 +4890,11 @@
         "testResults": "Test results",
         "test": "Test connection",
         "testing": "Testing…",
-        "dynamicActionsEmpty": "The server lists its tools when iHub connects. Test the connection to see them; every tool is on until you switch some off.",
+        "dynamicActionsEmpty": "The server lists its tools when $t(product.nameShort) connects. Test the connection to see them; every tool is on until you switch some off.",
         "dynamicActionsUnavailable": "The server did not list its tools (not reachable, or nobody connected yet). Saving keeps the stored tool selection as it is; test the connection to see and change it.",
         "dynamicActionsHint": "These are the tools the server lists; a tool the server adds later is on by default.",
         "dynamicActionsAllowlistHint": "These are the tools the server lists; only the checked ones may run, and a tool the server adds later stays off until you switch it on.",
-        "runsCode": "This integration runs its own connector module in the iHub server process. Install it only from a publisher you trust.",
+        "runsCode": "This integration runs its own connector module in the $t(product.nameShort) server process. Install it only from a publisher you trust.",
         "description": "Description",
         "descriptionHelp": "What this installation holds, for admins and — where the integration reads it, like a people directory — for the model: say what is in it and what to search by.",
         "alwaysInstalledHelp": "This integration is always installed and enabled; switch single actions off below instead.",
@@ -4894,7 +4915,7 @@
         "resetTitle": "Reset the OAuth client registration of {{label}}?",
         "resetAction": "Reset registration",
         "disconnectConsequence": "They have to sign in again to use {{label}}.",
-        "resetConsequence": "The next sign-in registers iHub afresh; connected users may have to connect again."
+        "resetConsequence": "The next sign-in registers $t(product.nameShort) afresh; connected users may have to connect again."
       },
       "runsCode": "Runs code on this server",
       "incompatibleReason": "This installation offers no actions: its definition {{reason}}.",
@@ -4943,27 +4964,27 @@
       "cards": {
         "nextcloudEmbed": {
           "title": "Nextcloud Embed",
-          "description": "Embed iHub inside Nextcloud. Users start a chat from Nextcloud Files with documents pre-attached, similar to the Outlook add-in."
+          "description": "Embed $t(product.nameShort) inside Nextcloud. Users start a chat from Nextcloud Files with documents pre-attached, similar to the Outlook add-in."
         },
         "embedAuth": {
-          "title": "iHub in another site",
-          "description": "Show iHub in an iframe of iFinder or a portal, with sign-in through your identity provider (OIDC)."
+          "title": "$t(product.nameShort) in another site",
+          "description": "Show $t(product.nameShort) in an iframe of iFinder or a portal, with sign-in through your identity provider (OIDC)."
         },
         "copilotAgent": {
           "title": "Microsoft 365 Copilot",
-          "description": "Make iHub an agent in Microsoft 365 Copilot. Copilot runs iHub's apps through the MCP gateway, signed in with the user's iHub account."
+          "description": "Make $t(product.nameShort) an agent in Microsoft 365 Copilot. Copilot runs $t(product.nameShort)'s apps through the MCP gateway, signed in with the user's $t(product.nameShort) account."
         },
         "outlook": {
           "title": "Outlook Add-in",
-          "description": "Embed iHub apps inside the Outlook task pane. Users sign in with their iHub account and run prompts against the currently selected email."
+          "description": "Embed $t(product.nameShort) apps inside the Outlook task pane. Users sign in with their $t(product.nameShort) account and run prompts against the currently selected email."
         },
         "browserExtension": {
           "title": "Browser Extension",
-          "description": "Side-panel extension for Chrome / Edge / Firefox. Run any iHub app against the page the user is reading."
+          "description": "Side-panel extension for Chrome / Edge / Firefox. Run any $t(product.nameShort) app against the page the user is reading."
         },
         "mcpGateway": {
           "title": "MCP gateway",
-          "description": "Let external MCP clients use iHub's apps as tools, signed in through iHub's own OAuth server."
+          "description": "Let external MCP clients use $t(product.nameShort)'s apps as tools, signed in through $t(product.nameShort)'s own OAuth server."
         }
       },
       "tabs": {
@@ -4973,7 +4994,7 @@
       "noMatch": "Nothing matches \"{{query}}\".",
       "featureFlagOff": "The \"integrations\" feature flag is off. Enable it under Admin → Features to surface integration endpoints to clients.",
       "title": "Integrations",
-      "subtitle": "The systems iHub works with: install an integration from the catalog, point it at your system and bind it to apps. Inbound lists what connects to iHub.",
+      "subtitle": "The systems $t(product.nameShort) works with: install an integration from the catalog, point it at your system and bind it to apps. Inbound lists what connects to $t(product.nameShort).",
       "closeTestResults": "Close test results",
       "page": {
         "loadError": "Could not load the installation",
@@ -4990,7 +5011,7 @@
         "noFacts": "Nothing configured beyond the defaults.",
         "editSettings": "Edit settings",
         "actions": "Actions",
-        "noLiveActions": "The system lists its actions when iHub connects. Test the connection to see them.",
+        "noLiveActions": "The system lists its actions when $t(product.nameShort) connects. Test the connection to see them.",
         "noActions": "This integration offers no actions to the model; apps use it through their own settings.",
         "actionOff": "Off",
         "actionUnavailable": "Unavailable",
@@ -5018,7 +5039,7 @@
           "on": "On",
           "available": "Available"
         },
-        "description": "What connects to iHub: other applications that embed iHub or call its apps. Each one is configured on its own page."
+        "description": "What connects to $t(product.nameShort): other applications that embed $t(product.nameShort) or call its apps. Each one is configured on its own page."
       },
       "tile": {
         "noGroup": "No group grants it yet"
@@ -5055,13 +5076,13 @@
         "agentCard": "Agent Card",
         "endpoint": "Endpoint",
         "choices": {
-          "ihubSigned": "JWT signed by iHub",
+          "ihubSigned": "JWT signed by $t(product.nameShort)",
           "oidcTokenExchange": "OIDC token exchange",
           "streamableHttp": "Streamable HTTP",
           "sse": "SSE",
           "websocket": "WebSocket",
           "stdio": "Local process (stdio)",
-          "oidcKeyPair": "iHub OIDC key pair",
+          "oidcKeyPair": "$t(product.nameShort) OIDC key pair",
           "openldap": "OpenLDAP",
           "activeDirectory": "Active Directory",
           "ivbb": "IVBB directory (x500.bund.de)",
@@ -5085,7 +5106,7 @@
       "groups": {
         "clients": {
           "title": "Clients",
-          "description": "Where users work with iHub outside the web app: Outlook, the browser, Nextcloud, Microsoft 365 Copilot and other sites that show iHub in a frame. Each one is set up on its own page."
+          "description": "Where users work with $t(product.nameShort) outside the web app: Outlook, the browser, Nextcloud, Microsoft 365 Copilot and other sites that show $t(product.nameShort) in a frame. Each one is set up on its own page."
         },
         "peopleDirectories": {
           "title": "People directories",
@@ -5113,7 +5134,7 @@
         },
         "builtIn": {
           "title": "Built-in",
-          "description": "Integrations that ship with iHub, such as iFinder, iAssistant and Jira."
+          "description": "Integrations that ship with $t(product.nameShort), such as iFinder, iAssistant and Jira."
         },
         "catalog": {
           "title": "From the catalog",
@@ -5144,7 +5165,7 @@
           "apiKeyHelp": "A credential of type secret holding the {{engine}} API key. Add one under Admin → Integrations → Credentials.",
           "envFallback": "Without a credential, the server uses the environment variable {{env}} when it is set. A picked credential always wins.",
           "noKeyNeeded": "{{engine}} needs no API key.",
-          "searxngHint": "SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in iHub. Run Test connection to check the URL and the JSON output.",
+          "searxngHint": "SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in $t(product.nameShort). Run Test connection to check the URL and the JSON output.",
           "testResults": "Search engine test",
           "testHelp": "The test checks the API key or the instance URL of the values above (unsaved) and runs one live search from this server."
         },
@@ -5166,20 +5187,20 @@
           "oidcKeyPairMissingIssuerHelp": "Set the OAuth issuer URL under Admin → Authentication → OAuth Server before saving.",
           "info": {
             "title": "iFinder JWT authentication",
-            "description": "Every call runs as the signed-in user: iHub signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection."
+            "description": "Every call runs as the signed-in user: $t(product.nameShort) signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection."
           },
           "connectionSection": "iFinder connection",
           "baseUrl": "iFinder base URL",
           "baseUrlHelp": "Your iFinder / iAssistant server; the API paths are appended.",
           "authMode": {
             "label": "Token issuer",
-            "ihubSigned": "iHub signs the token",
+            "ihubSigned": "$t(product.nameShort) signs the token",
             "oidcTokenExchange": "Shared OIDC provider (token exchange)",
-            "oidcTokenExchangeHelp": "iHub and iFinder share one OIDC provider. iHub keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to iHub through that provider; background runs use the stored refresh token.",
-            "ihubSignedHelp": "iHub signs the iFinder token itself, with a private key or the iHub OIDC key pair. iFinder trusts iHub as the issuer."
+            "oidcTokenExchangeHelp": "$t(product.nameShort) and iFinder share one OIDC provider. $t(product.nameShort) keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to $t(product.nameShort) through that provider; background runs use the stored refresh token.",
+            "ihubSignedHelp": "$t(product.nameShort) signs the iFinder token itself, with a private key or the $t(product.nameShort) OIDC key pair. iFinder trusts $t(product.nameShort) as the issuer."
           },
-          "useOidcKeyPair": "Sign with the iHub OIDC key pair",
-          "useOidcKeyPairHelp": "Tokens are signed with the RSA key of the iHub OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust iHub as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.",
+          "useOidcKeyPair": "Sign with the $t(product.nameShort) OIDC key pair",
+          "useOidcKeyPairHelp": "Tokens are signed with the RSA key of the $t(product.nameShort) OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust $t(product.nameShort) as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.",
           "defaultScope": "Token scope",
           "jwtSubjectField": "User identity sent to iFinder",
           "jwtSubject": {
@@ -5214,7 +5235,7 @@
             "selectProvider": "Select a provider…",
             "providerDisabled": "disabled",
             "noProviders": "No OIDC provider is configured. Add the provider iFinder uses under Admin → Authentication first.",
-            "providerHelp": "The provider iHub and iFinder share. Its sign-in tokens are kept (encrypted) and exchanged for iFinder tokens with the client ID and secret configured for it under Admin → Authentication. Add \"offline_access\" to its scopes so background runs keep working.",
+            "providerHelp": "The provider $t(product.nameShort) and iFinder share. Its sign-in tokens are kept (encrypted) and exchanged for iFinder tokens with the client ID and secret configured for it under Admin → Authentication. Add \"offline_access\" to its scopes so background runs keep working.",
             "grantType": "Grant type",
             "grantEntraObo": "On-Behalf-Of (Microsoft Entra ID)",
             "grantTokenExchange": "Token exchange (RFC 8693: Zitadel, Keycloak)",
@@ -5222,15 +5243,15 @@
             "audienceObo": "Not used by On-Behalf-Of: Entra takes the audience from the scope (api://<ifinder-app-id>/.default).",
             "audienceHelp": "The client or project id of iFinder at the provider. The issued token carries it as \"aud\".",
             "scopeMap": "Scope map",
-            "scopeMapHelp": "Translates the scopes iHub asks for into the scopes of the provider (Zitadel role scopes, Entra api://…/.default). An empty value sends the iHub scope unchanged.",
+            "scopeMapHelp": "Translates the scopes $t(product.nameShort) asks for into the scopes of the provider (Zitadel role scopes, Entra api://…/.default). An empty value sends the $t(product.nameShort) scope unchanged.",
             "providerScopeFor": "Provider scope for {{scope}}",
             "unchanged": "(unchanged)",
             "extraScopes": "Additional scopes",
             "extraScopesHelp": "Space-separated scopes sent with every exchange.",
             "ifinderSetupTitle": "Configure iFinder with:",
             "providerIssuer": "issuer URL of the provider",
-            "ifinderSetupHelp": "The token iHub sends must also carry the fa_* claims iFinder reads, either as requested scopes or added by a claim mapper on the provider. The connection test shows which ones are present.",
-            "providerRequired": "Select the OIDC provider iHub shares with iFinder."
+            "ifinderSetupHelp": "The token $t(product.nameShort) sends must also carry the fa_* claims iFinder reads, either as requested scopes or added by a claim mapper on the provider. The connection test shows which ones are present.",
+            "providerRequired": "Select the OIDC provider $t(product.nameShort) shares with iFinder."
           },
           "baseUrlRequired": "Enter the iFinder base URL.",
           "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server."
@@ -5246,7 +5267,7 @@
             "bindAccount": "Bind account",
             "bindAccountNone": "None",
             "bindAccountSet": "Configured",
-            "description": "Where the directory lives and how iHub reaches it.",
+            "description": "Where the directory lives and how $t(product.nameShort) reaches it.",
             "direct": "Connect directly",
             "directHelp": "For directories without a sign-in provider, such as the external x500.bund.de.",
             "missingProvider": "The sign-in provider \"{{name}}\" is not configured. Save it in the authentication settings first, or choose another one.",
@@ -5277,7 +5298,7 @@
             "anonymous": "Anonymous",
             "anonymousHelp": "Only for directories that allow anonymous search, such as x500.bund.de. Active Directory normally does not.",
             "bindDn": "Bind DN",
-            "description": "How iHub signs in to the directory. Searches never run with a user's own password, because iHub does not keep it.",
+            "description": "How $t(product.nameShort) signs in to the directory. Searches never run with a user's own password, because $t(product.nameShort) does not keep it.",
             "noBindAccount": "This sign-in provider has no bind account. Choose anonymous access if the directory allows it, or a service account.",
             "password": "Password",
             "passwordHelp": "Choose the stored credential that holds the password.",
@@ -5291,13 +5312,13 @@
           "network": {
             "allowPlaintext": "Allow plain-text connections (ldap:// without StartTLS)",
             "allowedHosts": "Hosts allowed on private addresses",
-            "allowedHostsHelp": "One host per line. iHub refuses a directory host that resolves to a private, loopback or link-local address unless it is listed here or in the platform-wide SSRF allow-list. The host of a reused sign-in provider is always allowed.",
-            "description": "How the connection is secured and which servers iHub may reach.",
-            "plaintextRefused": "This directory uses ldap:// without StartTLS. iHub refuses the connection until plain text is allowed here — better switch to ldaps:// or StartTLS.",
+            "allowedHostsHelp": "One host per line. $t(product.nameShort) refuses a directory host that resolves to a private, loopback or link-local address unless it is listed here or in the platform-wide SSRF allow-list. The host of a reused sign-in provider is always allowed.",
+            "description": "How the connection is secured and which servers $t(product.nameShort) may reach.",
+            "plaintextRefused": "This directory uses ldap:// without StartTLS. $t(product.nameShort) refuses the connection until plain text is allowed here — better switch to ldaps:// or StartTLS.",
             "plaintextWarning": "Without TLS, the search terms and the records the directory returns — names, phone numbers, e-mail addresses — cross the network in plain text. Use ldaps://host:636, or ldap://host:389 with StartTLS, whenever the server supports it. A service account password is never sent in plain text.",
             "title": "Network",
             "tlsCa": "Trusted certificates",
-            "tlsCaHelp": "Only for a CA that the iHub server does not trust already. One name per line: the file contents/config/certs/<name>.pem on the server. When set, only these certificates verify the server's certificate. Leave empty to use the public roots and the server's operating system certificate store. Verification stays on unless the host is on the platform's SSL whitelist.",
+            "tlsCaHelp": "Only for a CA that the $t(product.nameShort) server does not trust already. One name per line: the file contents/config/certs/<name>.pem on the server. When set, only these certificates verify the server's certificate. Leave empty to use the public roots and the server's operating system certificate store. Verification stays on unless the host is on the platform's SSL whitelist.",
             "transport": "Transport",
             "tlsSettings": "TLS versions and cipher suites",
             "tlsDefault": "Node's default",
@@ -5454,7 +5475,7 @@
         },
         "entra": {
           "registrationSection": "App registration",
-          "registrationSectionHelp": "iHub looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.",
+          "registrationSectionHelp": "$t(product.nameShort) looks people up through Microsoft Graph with the client credentials of an app registration, not as the signed-in user. Grant the registration the application permissions User.Read.All and GroupMember.Read.All, with admin consent.",
           "tenantId": "Tenant ID",
           "tenantIdHelp": "The directory (tenant) id of your Entra ID tenant.",
           "clientId": "Application (client) ID",
@@ -5470,7 +5491,7 @@
           "testHelp": "Fetches a token with the values above (unsaved), falling back to the AZURE_* variables, and reads one user through Microsoft Graph."
         },
         "storage": {
-          "registerSection": "Register iHub with the provider",
+          "registerSection": "Register $t(product.nameShort) with the provider",
           "registerSectionHelp": "The provider sends users back to this URL after they sign in. It contains the installation id \"{{id}}\", which never changes.",
           "redirectToRegister": "Redirect URI to register",
           "register": {
@@ -5607,17 +5628,17 @@
         "confirm": {
           "restore": {
             "title": "Restore a backup of {{label}}?",
-            "message": "The installation’s values, its action policy and the bindings of its apps go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; iHub backs up the current state first.",
+            "message": "The installation’s values, its action policy and the bindings of its apps go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; $t(product.nameShort) backs up the current state first.",
             "definition": "The backup also holds the definition of v{{version}}; when the loaded definition is another version, it is put back too."
           },
           "adopt": {
             "title": "Adopt v{{version}} for {{label}}?",
-            "message": "You confirm that the stored values already fit {{definition}} v{{version}}. iHub checks them like the result of a migration and only then records the version; no value is changed. Values that do not fit are listed and nothing is recorded.",
+            "message": "You confirm that the stored values already fit {{definition}} v{{version}}. $t(product.nameShort) checks them like the result of a migration and only then records the version; no value is changed. Values that do not fit are listed and nothing is recorded.",
             "confirm": "Adopt version"
           },
           "revert": {
             "title": "Revert {{label}} to v{{version}}?",
-            "message": "The installation’s values, its action policy, the bindings of its apps and its marketplace entry go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; iHub backs up the current state first, so you can revert forward again.",
+            "message": "The installation’s values, its action policy, the bindings of its apps and its marketplace entry go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; $t(product.nameShort) backs up the current state first, so you can revert forward again.",
             "definition": "The definition goes back to v{{version}} too. Other installations of the same definition follow it: each gets its own backup of v{{version}} restored, or needs a review."
           }
         },
@@ -5642,7 +5663,7 @@
           "pendingStamp": "{{definition}} v{{to}} is loaded; this installation records v{{from}}. No migration lies between the versions, so it keeps working: Migrate now (or the next save) records v{{to}}.",
           "failed": "The migration to v{{to}} failed and changed nothing: the values are still those of v{{from}}. The installation offers no actions until you re-run the migration, restore the backup or uninstall it.",
           "downgrade": "The loaded definition v{{to}} is older than this installation’s v{{from}} (a downgrade). Migrations only run forward, so the installation offers no actions until you restore the backup of v{{to}}, adopt v{{to}} or uninstall it.",
-          "review": "iHub cannot tell which definition version the values of this installation were written for. It offers no actions until you restore a backup, adopt the loaded version v{{to}} or uninstall it.",
+          "review": "$t(product.nameShort) cannot tell which definition version the values of this installation were written for. It offers no actions until you restore a backup, adopt the loaded version v{{to}} or uninstall it.",
           "changes": "The migrations {{migrations}} change {{changes}}; a backup is made first.",
           "noChanges": "The migrations {{migrations}} change nothing this installation stores; a backup is made first.",
           "notPlanned": "The migrations {{migrations}} run; what they change could not be planned in advance. A backup is made first.",
@@ -5653,12 +5674,12 @@
           "backup": "Restore backup puts back {{backup}} (v{{version}}, taken {{date}}).",
           "noBackup": "No backup of this installation matches its state, so there is nothing to restore."
         },
-        "settingsReadOnly": "The settings are read-only until the migration state is resolved: iHub refuses to save values that were written for another definition version. Use the actions of the migration panel above.",
+        "settingsReadOnly": "The settings are read-only until the migration state is resolved: $t(product.nameShort) refuses to save values that were written for another definition version. Use the actions of the migration panel above.",
         "settingsReadOnlyLegend": "Settings (read-only)",
         "noActionsWhileBlocked": "No actions while the migration state is unresolved: the stored values do not belong to the loaded definition version.",
         "backups": {
           "title": "Backups",
-          "help": "iHub keeps a backup before every migration and at every version a multi-step update passes. Reverting puts back the definition of that version, the installation’s values and action policy, the bindings of its apps and its marketplace entry together.",
+          "help": "$t(product.nameShort) keeps a backup before every migration and at every version a multi-step update passes. Reverting puts back the definition of that version, the installation’s values and action policy, the bindings of its apps and its marketplace entry together.",
           "withDefinition": "with definition",
           "loaded": "loaded version",
           "taken": "Taken {{date}} by {{by}}",
@@ -5751,7 +5772,7 @@
           "duration": "{{ms}} ms",
           "sourceCount": "Answer Sources: {{count}}",
           "request": "Request as sent",
-          "noHttp": "No HTTP request was recorded (the action ran in iHub, or its system is reached another way).",
+          "noHttp": "No HTTP request was recorded (the action ran in $t(product.nameShort), or its system is reached another way).",
           "response": "Raw response",
           "truncated": "(shortened)",
           "sources": "Answer Sources",
@@ -5813,16 +5834,16 @@
         "openLabel": "Details of {{action}}: what it does, how to use it, test it",
         "open": "Details",
         "dataFlow": {
-          "internal": "Stays in iHub",
-          "external": "Leaves iHub"
+          "internal": "Stays in $t(product.nameShort)",
+          "external": "Leaves $t(product.nameShort)"
         },
-        "intro": "This is one action of the integration: a single thing the AI model can ask this system to do. Here you control what the model is told about it, how iHub treats it (read or write, where the data goes, whether a person must approve) and you can run it once to see that it works.",
+        "intro": "This is one action of the integration: a single thing the AI model can ask this system to do. Here you control what the model is told about it, how $t(product.nameShort) treats it (read or write, where the data goes, whether a person must approve) and you can run it once to see that it works.",
         "badgesLabel": "Current settings:",
         "whatLead": "What the AI model is told about this action. It reads the description and the parameters to decide when to call it and what to pass.",
-        "effectLead": "How iHub treats a call to this action. These values decide whether a person has to approve it first. The vendor’s declaration is not trusted on its own; your overrides are.",
+        "effectLead": "How $t(product.nameShort) treats a call to this action. These values decide whether a person has to approve it first. The vendor’s declaration is not trusted on its own; your overrides are.",
         "overridesTitle": "Change these settings",
         "sideEffectHelp": "What a call changes in the connected system: nothing (read), something (write) or it deletes data.",
-        "dataFlowHelp": "Whether the result stays inside iHub or is sent on to an outside service.",
+        "dataFlowHelp": "Whether the result stays inside $t(product.nameShort) or is sent on to an outside service.",
         "approvalHelp": "Whether a person has to confirm each call to this action in the chat before it runs.",
         "howLead": "Extra help for using this action well, and where it is already in use.",
         "usageLead": "How often this action was used, and how often approvals were granted or refused.",
@@ -5931,7 +5952,7 @@
       }
     },
     "sidebar": {
-      "backToApp": "Back to iHub",
+      "backToApp": "Back to $t(product.nameShort)",
       "adminPanel": "Admin Panel",
       "expand": "Expand sidebar",
       "collapse": "Collapse sidebar",
@@ -5982,7 +6003,7 @@
         "targetMissing": "Nothing selected yet — \"/\" keeps opening the start page until you choose a target.",
         "notHomeNotice": "The start page is not what \"/\" opens right now, but it stays reachable at /start — that is where the sidebar’s \"New chat\" button leads, so the settings below still apply.",
         "defaultApp": "Default chat app",
-        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used.",
+        "defaultAppHelp": "The app whose chat input is shown on the start page. When unset, the first app the user can access is used. Project chats start in this app too when it allows projects and the user may use it, unless the project or the project settings name another.",
         "firstAvailable": "First available app (automatic)",
         "showDefaultApp": "Show default chat app",
         "showDefaultAppHelp": "When off, the start page shows the greeting and apps but no chat input.",
@@ -6116,7 +6137,8 @@
         "disclaimerText": "Disclaimer Text",
         "disclaimerVersion": "Disclaimer Version",
         "disclaimerUpdated": "Last Updated",
-        "appsListLogoAlt": "Apps List Logo"
+        "appsListLogoAlt": "Apps List Logo",
+        "appsListTitleEmpty": "Empty text shows the built-in title of the apps page."
       },
       "nameField": {
         "follow": "Use the product name (default)",
@@ -6128,7 +6150,10 @@
         "changeName": "Rename the product once, for every language, in",
         "emptyFallback": "Empty text falls back to the product name when you save.",
         "followAnnounce": "Using the product name",
-        "customAnnounce": "Using custom text"
+        "customAnnounce": "Using custom text",
+        "followShort": "Use the short product name (default)",
+        "followAdditive": "Use the second part of the product name (default)",
+        "emptyUsesName": "Empty text uses the product name."
       },
       "branding": {
         "nameTitle": "Product name",
@@ -6136,10 +6161,11 @@
         "siteTitle": "Site title",
         "siteTitleHint": "Shown in the browser tab, in chat exports and on the sign-in screen.",
         "splitBrand": "Advanced: brand text in the sidebar",
-        "splitBrandHint": "The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). Clear both to show the site title instead.",
+        "splitBrandHint": "The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). By default they are the short product name and the second part of the product name.",
         "useSiteTitle": "Show the site title in the sidebar",
         "logoTitle": "Logo and icon",
-        "logoDescription": "Upload images in the Assets tab, then enter their path here."
+        "logoDescription": "Upload images in the Assets tab, then enter their path here.",
+        "useSplitBrand": "Show the name in two weights"
       },
       "pwa": {
         "maxChars60": "(max 60 chars)",
@@ -6175,7 +6201,8 @@
         "iconAppleHint": "Used by iOS Safari when saving to home screen (180×180 recommended).",
         "iconPreview": "{{label}} preview",
         "shortNameMax": "(max 15 chars)",
-        "descriptionPlaceholder": "AI-powered applications platform"
+        "descriptionPlaceholder": "AI-powered applications platform",
+        "shortNameEmpty": "Empty text uses the app name."
       },
       "linkTarget": "Open link in",
       "styles": {
@@ -6516,7 +6543,7 @@
         "effectiveGroups": "Effective groups",
         "effectiveGroupsHint": "The groups the user had for this action.",
         "providerGroups": "Groups from the identity provider",
-        "providerGroupsCount": "{{total}} received, {{mapped}} mapped to iHub groups",
+        "providerGroupsCount": "{{total}} received, {{mapped}} mapped to $t(product.nameShort) groups",
         "providerGroupsTruncated": "Showing the first {{shown}} of {{total}} groups.",
         "noProviderGroups": "The identity provider sent no groups.",
         "providerGroup": "Provider group",
@@ -6575,6 +6602,7 @@
       "contents": "In this release",
       "backToContents": "Back to contents",
       "breakingChanges": "Breaking changes",
+      "highlights": "Highlights",
       "breakingChangesHint": "Action is needed before or after upgrading.",
       "features": "New & improved",
       "fixes": "Fixes",
@@ -7162,8 +7190,8 @@
         "allowMarketplaceHelp": "Users browse the skills of the enabled registries and copy the ones they want, so you do not have to install every skill for everyone. Needs the Marketplace feature and a refreshed registry."
       },
       "system": "System",
-      "systemTooltip": "Delivered with iHub. It cannot be changed or deleted.",
-      "systemNotice": "This is a system skill delivered with iHub. It is updated with iHub and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.",
+      "systemTooltip": "Delivered with $t(product.nameShort). It cannot be changed or deleted.",
+      "systemNotice": "This is a system skill delivered with $t(product.nameShort). It is updated with $t(product.nameShort) and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.",
       "providedTools": "Tools this skill provides:",
       "view": "View",
       "deletedNamed": "Skill \"{{name}}\" deleted.",
@@ -7450,7 +7478,7 @@
       "integrations": {
         "label": "Integrations",
         "withUpdates": "{{enabled}} / {{total}} · {{count}} updates available",
-        "incompatible": "{{count}} installations cannot run on this iHub version"
+        "incompatible": "{{count}} installations cannot run on this $t(product.nameShort) version"
       },
       "users": {
         "active": "{{count}} active (30d)",
@@ -7517,7 +7545,7 @@
       "copied": "Copied",
       "copy": "Copy",
       "loadError": "Failed to load the Copilot agent settings",
-      "disabled": "Copilot agent disabled. Copilot can no longer sign in to iHub.",
+      "disabled": "Copilot agent disabled. Copilot can no longer sign in to $t(product.nameShort).",
       "enabled": "Copilot agent enabled. Register the sign-in in the Teams Developer Portal next.",
       "toggleError": "Failed to update the Copilot agent: ",
       "rotateTitle": "Issue a new client secret",
@@ -7527,18 +7555,18 @@
       "saveError": "Failed to save the settings: ",
       "downloadError": "Failed to build the package: ",
       "title": "Microsoft 365 Copilot",
-      "description": "Make iHub an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs iHub's apps for them — signed in with their own iHub account.",
+      "description": "Make $t(product.nameShort) an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs $t(product.nameShort)'s apps for them — signed in with their own $t(product.nameShort) account.",
       "statusTitle": "Integration status",
       "statusEnabled": "Enabled. Copilot signs users in with the OAuth client below and calls the MCP gateway.",
-      "statusDisabled": "Enabling creates the OAuth client Copilot signs users in with, and turns on iHub's OAuth server and MCP gateway, which the agent needs.",
+      "statusDisabled": "Enabling creates the OAuth client Copilot signs users in with, and turns on $t(product.nameShort)'s OAuth server and MCP gateway, which the agent needs.",
       "disable": "Disable",
       "enable": "Enable",
       "prereqClient": "OAuth client",
       "prereqOauth": "OAuth authorization server",
       "prereqGateway": "MCP gateway",
       "gatewaySettings": "Gateway settings",
-      "prereqApps": "The gateway offers iHub apps as tools",
-      "prereqAppsOff": "The gateway does not offer iHub apps — turn on \"Apps\" under the gateway's exposed capabilities",
+      "prereqApps": "The gateway offers $t(product.nameShort) apps as tools",
+      "prereqAppsOff": "The gateway does not offer $t(product.nameShort) apps — turn on \"Apps\" under the gateway's exposed capabilities",
       "secretLabel": "Client secret",
       "secretHint": "Shown only now. Enter it as the client secret in the Teams Developer Portal (step 1).",
       "step1Title": "1. Register the sign-in in the Teams Developer Portal",
@@ -7561,7 +7589,7 @@
       "name": "Name",
       "agentDescription": "Description",
       "instructions": "Instructions",
-      "instructionsHint": "What Copilot is told about iHub. Leave empty to use iHub's default instructions, shown as the placeholder.",
+      "instructionsHint": "What Copilot is told about $t(product.nameShort). Leave empty to use $t(product.nameShort)'s default instructions, shown as the placeholder.",
       "starters": "Conversation starters",
       "startersHint": "Suggestions Copilot shows when the agent is opened. Up to 12.",
       "starterTitle": "Title",
@@ -7571,11 +7599,11 @@
       "step3Title": "3. Upload the agent to Microsoft 365",
       "step3Desc": "Upload the package in the Microsoft 365 admin center under Copilot → Agents → Upload custom agent, then choose who gets it. Every download has a new version, so download again and re-upload after changing the settings.",
       "needsReferenceId": "Save the OAuth client registration ID from step 1 first.",
-      "needsHttps": "Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of iHub first.",
+      "needsHttps": "Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of $t(product.nameShort) first.",
       "downloading": "Building…",
       "download": "Download agent package",
-      "prereqHttps": "iHub's public address uses HTTPS",
-      "prereqHttpsOff": "iHub's public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)",
+      "prereqHttps": "$t(product.nameShort)'s public address uses HTTPS",
+      "prereqHttpsOff": "$t(product.nameShort)'s public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)",
       "resource": "Copilot agent settings"
     },
     "apiKeyStatus": {
@@ -7733,7 +7761,7 @@
         "status": "Status",
         "allStatuses": "All statuses"
       },
-      "description": "Knowledge you link to apps, workflows and agents: uploaded files, web pages, iHub pages and iFinder documents.",
+      "description": "Knowledge you link to apps, workflows and agents: uploaded files, web pages, $t(product.nameShort) pages and iFinder documents.",
       "createNew": "New project",
       "stats": {
         "total": "Total",
@@ -7799,7 +7827,7 @@
         "category": "Category",
         "categoryPlaceholder": "Optional category",
         "defaultApp": "Default app",
-        "defaultAppNone": "No default (first available app)",
+        "defaultAppNone": "No default (the installation default)",
         "defaultAppHint": "Chats in this project start in this app, so users who add the project to theirs get the right app selected automatically. They can still pick another app.",
         "tags": "Tags",
         "tagsPlaceholder": "hr, policies",
@@ -7896,7 +7924,7 @@
         "deleted": "deleted",
         "relinked": "{{count}} links updated",
         "kept": "Kept with its links, because not every item could move:",
-        "shipped": "This project ships with iHub and comes back at the next server start. Disable it then to keep it out of the way.",
+        "shipped": "This project ships with $t(product.nameShort) and comes back at the next server start. Disable it then to keep it out of the way.",
         "dependentsUnknown": "Which apps, workflows or agents link these projects could not be checked; the merge still updates their links."
       },
       "view": {
@@ -7930,17 +7958,17 @@
       },
       "defaultApp": {
         "label": "Default app for project chats",
-        "none": "First app in the list",
-        "help": "A chat in a project starts in the default app of the project; when the project has none, it starts in this app."
+        "none": "Start page's default chat app",
+        "help": "A chat in a project starts in the default app of the project; when the project has none, or the user cannot use it, it starts in this app. Left empty, it starts in the default chat app chosen for the start page, if it allows projects, else in the first app that allows projects."
       },
       "settings": {
         "title": "Project settings"
       },
       "tierPolicy": {
         "legend": "Where users find their projects",
-        "ihub": "iHub projects only",
+        "ihub": "$t(product.nameShort) projects only",
         "ihubHelp": "iFinder smart collections are not offered. This is the default.",
-        "both": "iHub projects and iFinder smart collections",
+        "both": "$t(product.nameShort) projects and iFinder smart collections",
         "bothHelp": "Users add their iFinder smart collections to their projects from the catalog, and choose the tier when they create a project.",
         "ifinder": "iFinder smart collections preferred",
         "ifinderHelp": "Smart collections can be added like under \"both\". Local projects stay usable and can still be created.",
@@ -8038,9 +8066,9 @@
       "applyNotice": "The server restarts. The current version and a snapshot of the configuration are kept, and you can roll back afterwards.",
       "installAndRestart": "Install and restart",
       "discard": "Discard",
-      "uploadRejectedByProxy": "The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of iHub may limit the request size or time. Copy the archive to the server and use \"File on the server\" instead.",
+      "uploadRejectedByProxy": "The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of $t(product.nameShort) may limit the request size or time. Copy the archive to the server and use \"File on the server\" instead.",
       "installFromFileTitle": "Install from file",
-      "installFromFileDesc": "For servers without internet access: download the release archive on another machine and hand it to iHub here. It is verified before anything is changed.",
+      "installFromFileDesc": "For servers without internet access: download the release archive on another machine and hand it to $t(product.nameShort) here. It is verified before anything is changed.",
       "expectedArchive": "This server needs",
       "releasesPage": "Releases page",
       "sourceTabs": "Where the archive is",
@@ -8163,7 +8191,7 @@
           "titleOnly": "Title only",
           "blank": "Blank"
         },
-        "found": "{{count}} layouts, slide format {{size}}. iHub picks the layout of each kind of slide by itself:",
+        "found": "{{count}} layouts, slide format {{size}}. $t(product.nameShort) picks the layout of each kind of slide by itself:",
         "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}."
       },
       "preview": {
@@ -8189,7 +8217,7 @@
         "deleteTitle": "Delete template",
         "deleteConfirm": "Delete \"{{name}}\" and its files? Apps that use it fall back to the default template."
       },
-      "subtitle": "Your corporate design for the PDF, Word and PowerPoint files iHub creates: your own Word and PowerPoint templates, the company name, the brand colours and the fields of your documents. The default template applies everywhere; an app can use a template of its own.",
+      "subtitle": "Your corporate design for the PDF, Word and PowerPoint files $t(product.nameShort) creates: your own Word and PowerPoint templates, the company name, the brand colours and the fields of your documents. The default template applies everywhere; an app can use a template of its own.",
       "errors": {
         "id": "Use 1–64 lower-case letters, digits and \"-\", starting with a letter or digit.",
         "reservedId": "This id is reserved; choose another one.",
@@ -8311,7 +8339,7 @@
       "platformDefault": "All tools",
       "platformDefaultHelp": "Applies where no data flow rule is set.",
       "platformInternal": "Internal tools",
-      "platformInternalHelp": "Tools that stay inside your systems (iHub's own tools, internal integrations).",
+      "platformInternalHelp": "Tools that stay inside your systems ($t(product.nameShort)'s own tools, internal integrations).",
       "platformExternal": "External tools",
       "platformExternalHelp": "Remote MCP servers, A2A agents and integrations whose data leaves your systems.",
       "sameAsAll": "Same as all tools",
@@ -8376,7 +8404,7 @@
           "oauthUser": "Per-user OAuth (each user signs in)",
           "serviceAccount": "Service account (one shared credential)"
         },
-        "oauthHelp": "Without a client ID iHub registers itself with the server (dynamic client registration or a client ID metadata document).",
+        "oauthHelp": "Without a client ID $t(product.nameShort) registers itself with the server (dynamic client registration or a client ID metadata document).",
         "prefix": "Value prefix (optional)",
         "scopes": "Scopes (optional, space-separated)",
         "scriptHelp": "A script integration signs in itself: its module reads its settings from ctx.values."
@@ -8442,7 +8470,7 @@
         "args": "Arguments (one per line)",
         "command": "Command",
         "env": "Environment variables",
-        "stdioWarning": "iHub starts this command on its server. A local process cannot be exported to a registry.",
+        "stdioWarning": "$t(product.nameShort) starts this command on its server. A local process cannot be exported to a registry.",
         "transport": "Transport",
         "transports": {
           "sse": "SSE (legacy)",
@@ -8481,10 +8509,10 @@
       },
       "saved": "Integration \"{{id}}\" saved.",
       "script": {
-        "help": "One ES module, no imports from its folder. export default { actions: { <name>: { run: async (args, ctx) => … } } }. ctx.values holds the install values, ctx.user the caller, ctx.runToolScript(script, { method }) runs one of iHub’s tool scripts. Declare the actions (description, parameters) on the next step.",
+        "help": "One ES module, no imports from its folder. export default { actions: { <name>: { run: async (args, ctx) => … } } }. ctx.values holds the install values, ctx.user the caller, ctx.runToolScript(script, { method }) runs one of $t(product.nameShort)’s tool scripts. Declare the actions (description, parameters) on the next step.",
         "module": "Connector module (actions/connector.js)",
         "skeleton": "Insert a stub for every action",
-        "warning": "The module runs inside the iHub server with its permissions. Only use code you trust."
+        "warning": "The module runs inside the $t(product.nameShort) server with its permissions. Only use code you trust."
       },
       "source": {
         "a2a": "A2A agent",
@@ -8497,7 +8525,7 @@
         "openapi": "OpenAPI",
         "openapiHelp": "Pick operations of an OpenAPI document (URL, file or paste).",
         "script": "Script",
-        "scriptHelp": "Actions backed by a JavaScript module that runs in iHub."
+        "scriptHelp": "Actions backed by a JavaScript module that runs in $t(product.nameShort)."
       },
       "steps": {
         "actions": "Actions",
@@ -8738,7 +8766,7 @@
         "contract": "The detector answered, but not in the expected format.",
         "ok": "The detector answered in {{ms}} ms.",
         "running": "Testing the connection…",
-        "unauthorizedNoKey": "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host.",
+        "unauthorizedNoKey": "The detector asks for authentication, but $t(product.nameShort) sends the model's API key only to the model URL's own host.",
         "unauthorizedNoModelKey": "The detector asks for authentication, but the model has no API key to send."
       },
       "detector": {
@@ -8818,7 +8846,7 @@
           "retentionForever": "Provenance records are kept without a time limit."
         },
         "model": {
-          "markedByIhub": "{{model}}: marked by iHub.",
+          "markedByIhub": "{{model}}: marked by $t(product.nameShort).",
           "markedByProvider": "{{model}} ({{kind}}): the provider marks the output; statement on file.",
           "statementMissing": "{{model}} ({{kind}}): marked by the provider, but no statement is referenced.",
           "markingAvailable": "{{model}} ({{kind}}): the provider declares a mark for this model, but the model does not say so. Sync with the provider to review it.",
@@ -8838,10 +8866,10 @@
           "detectorNotSet": "{{model}}: no detector URL. Verify cannot detect the watermark and the self-test cannot run.",
           "detectorNotChecked": "{{model}}: the detection endpoint could not be checked.",
           "detectorSlow": "{{model}}: the detector did not answer within the 3 s of this check. Test the connection to wait longer.",
-          "detectorUnauthorizedNoKey": "{{model}}: the detector asks for authentication, but iHub sends the model's API key only to the model URL's own host.",
+          "detectorUnauthorizedNoKey": "{{model}}: the detector asks for authentication, but $t(product.nameShort) sends the model's API key only to the model URL's own host.",
           "detectorUnauthorizedNoModelKey": "{{model}}: the detector asks for authentication, but the model has no API key to send.",
           "selfTestUnreachable": "{{model}}: the last self-test failed: the detector did not answer.",
-          "selfTestNotApplied": "{{model}}: the last self-test failed: iHub did not request a watermark for the sample text."
+          "selfTestNotApplied": "{{model}}: the last self-test failed: $t(product.nameShort) did not request a watermark for the sample text."
         }
       },
       "level": {
@@ -8872,7 +8900,7 @@
         "readC2pa": "Read C2PA marks of images",
         "readC2paHelp": "Reads the provider mark (C2PA manifest) of generated and uploaded images. Default: on.",
         "detection": "Detection thresholds",
-        "detectionIntro": "How iHub decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.",
+        "detectionIntro": "How $t(product.nameShort) decides whether a text carries the watermark, for the models detected at their image. For models detected by an iFinder Model Gateway, the gateway uses its own thresholds; only the time limit applies there too, with at least 40 s. Leave a field empty to use its default.",
         "detectionGatewayNote": "At least one model is detected by an iFinder Model Gateway. For those models the gateway decides, so the false-positive limit and the shortest text do not apply to them.",
         "alpha": "False-positive limit",
         "alphaHelp": "The chance that a text is wrongly called \"consistent with our watermark\". Smaller is stricter. Between 0 and 1, for example 0.0001.",
@@ -8946,7 +8974,7 @@
           "settings": "All settings and texts",
           "history": "The history of this switch"
         },
-        "vllm": "A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of iHub. Restart vLLM without that option to stop marking at the source.",
+        "vllm": "A vLLM server started with a watermark configuration that enforces marking keeps marking regardless of $t(product.nameShort). Restart vLLM without that option to stop marking at the source.",
         "reasonField": "Why are you switching this off?",
         "reasonHint": "Visible to all admins and kept in the audit trail. Do not enter personal data or secrets.",
         "counter": "{{count}} of 1000 characters, at least 20",
@@ -9002,7 +9030,7 @@
         "kind": "Kind",
         "marking": "Model marking",
         "markingNone": "None",
-        "markingIhub": "iHub watermark",
+        "markingIhub": "$t(product.nameShort) watermark",
         "markingProvider": "Provider (declared)",
         "keyId": "key {{id}}",
         "applied": "applied",
@@ -9290,7 +9318,7 @@
       "saveError": "Failed to save configuration",
       "invalidExtensionId": "Extension IDs must be 8–128 characters and contain only letters, digits, dots, dashes, or underscores.",
       "title": "Browser Extension",
-      "description": "Configure the iHub browser extension, its OAuth client, and which users can install it.",
+      "description": "Configure the $t(product.nameShort) browser extension, its OAuth client, and which users can install it.",
       "statusTitle": "Integration Status",
       "statusEnabled": "The browser extension integration is enabled. Users can sign in via the extension.",
       "statusDisabled": "Enable to auto-create the OAuth client and allow users to sign in from the extension.",
@@ -9302,7 +9330,7 @@
       "signingKeyMissingDesc": "Generate an RSA signing key to unlock the packaged ZIP / CRX download flow. The key fixes the extension ID so a single build works for everyone in your organisation. You only need this for end-user distribution — for unpacked dev installs use the \"Additional unpacked extension IDs\" textarea below to register each developer's Chrome-assigned ID.",
       "generateSigningKey": "Generate signing key",
       "packageTitle": "Packaged Extension",
-      "packageDesc": "Download a customised extension build for this iHub deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.",
+      "packageDesc": "Download a customised extension build for this $t(product.nameShort) deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.",
       "extensionId": "Extension ID",
       "previousExtensionId": "Previous ID (grace)",
       "keyCreated": "Key created",
@@ -9339,7 +9367,7 @@
       "setupTitle": "Distribution Instructions",
       "step1": "Load the extension folder under /browser-extension into Chrome via chrome://extensions → Developer mode → Load unpacked, or package and distribute via the Chrome Web Store.",
       "step2": "Copy the extension ID Chrome assigns and add it to the \"Extension IDs\" list above; save.",
-      "step3": "In the extension options page, point the extension at this iHub instance and sign in with PKCE.",
+      "step3": "In the extension options page, point the extension at this $t(product.nameShort) instance and sign in with PKCE.",
       "step4": "Add eligible users to the \"browser-extension\" group (or whichever group(s) you listed above) so they can sign in."
     },
     "cors": {
@@ -9399,7 +9427,7 @@
       "maxZipBytesHint": "Content before compression. 0 = no limit.",
       "kit": {
         "enabled": "Offer the built-in libraries to HTML artifacts",
-        "enabledHint": "Charts and interactive pages work without internet access: iHub inlines these vetted libraries into the preview, the embed page and every download. The assistant uses them by default and a public CDN only when a user asks for one.",
+        "enabledHint": "Charts and interactive pages work without internet access: $t(product.nameShort) inlines these vetted libraries into the preview, the embed page and every download. The assistant uses them by default and a public CDN only when a user asks for one.",
         "tableCaption": "Libraries in the kit",
         "library": "Library",
         "version": "Version",
@@ -9409,7 +9437,7 @@
         "status": "Status",
         "available": "Verified",
         "missing": "File missing or changed",
-        "supplyChain": "The files ship with iHub, copied unchanged from npm at exactly these versions and checked against their recorded SHA-256 before they are used."
+        "supplyChain": "The files ship with $t(product.nameShort), copied unchanged from npm at exactly these versions and checked against their recorded SHA-256 before they are used."
       },
       "description": "Generated files: storage, size limits, and what HTML artifacts may load",
       "conflict": "Someone else changed the artifact settings after you opened this page, so nothing was saved. Your edits are still here: load the current settings, then make your change again.",
@@ -9819,7 +9847,7 @@
         "run": "Check access",
         "error": "The check could not be run.",
         "subjectGroups": "Checked with the groups: {{groups}}",
-        "identityProviderNote": "This user signs in through an identity provider. Groups it sends at sign-in are not known here; only the groups stored in iHub were checked.",
+        "identityProviderNote": "This user signs in through an identity provider. Groups it sends at sign-in are not known here; only the groups stored in $t(product.nameShort) were checked.",
         "verdict": {
           "availableGroup": "Members of {{name}} can use this.",
           "unavailableGroup": "Members of {{name}} cannot use this.",
@@ -9881,8 +9909,8 @@
       },
       "openSslSettings": "Open the SSL / TLS settings",
       "remediation": {
-        "certificateUntrusted": "The iHub server does not trust the TLS certificate of this endpoint, which is typical for a private CA or a self-signed certificate. Add the host to the SSL domain whitelist and turn on \"Ignore invalid SSL certificates\".",
-        "serverError": "The endpoint itself failed. Check the status and logs of the service (or of a proxy in front of it) and try again; the configuration in iHub is probably correct.",
+        "certificateUntrusted": "The $t(product.nameShort) server does not trust the TLS certificate of this endpoint, which is typical for a private CA or a self-signed certificate. Add the host to the SSL domain whitelist and turn on \"Ignore invalid SSL certificates\".",
+        "serverError": "The endpoint itself failed. Check the status and logs of the service (or of a proxy in front of it) and try again; the configuration in $t(product.nameShort) is probably correct.",
         "authenticationFailed": "The endpoint rejected the API key. Check the key on the model or its provider.",
         "accessDenied": "The endpoint accepted the API key but does not allow this request. Check the permissions of the key and which models the account may use.",
         "apiKeyRequired": "The endpoint asks for an API key, but none is configured. Enter the key on the provider or the model and try again.",
@@ -9891,10 +9919,10 @@
         "wrongPath": "Nothing was found at this URL. Check the path (it usually ends in /v1/chat/completions) and the model ID.",
         "listNotFound": "No model list was found at this URL. Check the path: it usually ends in /v1 or /v1/models.",
         "connectionRefused": "Nothing accepts connections at this host and port. Check the port in the URL and that the service is running.",
-        "hostNotFound": "The host name could not be resolved. Check the spelling of the URL, or the DNS and proxy settings of the iHub server.",
-        "timeout": "The endpoint did not answer in time. Check the URL, that the service is running, and that the iHub server can reach it (firewall, VPN, proxy).",
+        "hostNotFound": "The host name could not be resolved. Check the spelling of the URL, or the DNS and proxy settings of the $t(product.nameShort) server.",
+        "timeout": "The endpoint did not answer in time. Check the URL, that the service is running, and that the $t(product.nameShort) server can reach it (firewall, VPN, proxy).",
         "requestTimeout": "The service took too long to answer. Try again, or check how busy the service is.",
-        "networkError": "The connection failed. Check that the iHub server can reach the host (firewall, VPN, outbound proxy).",
+        "networkError": "The connection failed. Check that the $t(product.nameShort) server can reach the host (firewall, VPN, outbound proxy).",
         "rateLimitExceeded": "The endpoint is limiting requests. Wait a moment and try again."
       }
     },
@@ -10113,8 +10141,8 @@
     "chatStorageUnavailable": "Chats cannot be stored right now, so this message was not sent. Please try again later or contact your administrator.",
     "clientHistoryNotAllowed": "This page is out of date. Reload it to continue the chat.",
     "guestCookieMissing": "This chat cannot be continued because your browser does not keep cookies for this site. Allow cookies for this site to continue chats here.",
-    "requestTooLargeProxy": "Your message with its attachments was too large and was refused before it reached iHub. Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of iHub limits the size of a request.",
-    "requestTooLargeServer": "Your message with its attachments is larger than iHub accepts. Remove or shrink an attachment and try again.",
+    "requestTooLargeProxy": "Your message with its attachments was too large and was refused before it reached $t(product.nameShort). Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of $t(product.nameShort) limits the size of a request.",
+    "requestTooLargeServer": "Your message with its attachments is larger than $t(product.nameShort) accepts. Remove or shrink an attachment and try again.",
     "sessionExpiredReconnecting": "Session expired. Reconnecting to authentication provider...",
     "chunkLoadTitle": "Page failed to load",
     "chunkLoadDescription": "A required resource could not be loaded. This may be due to a network issue or an application update.",
@@ -10303,12 +10331,12 @@
       "marking": "Marking",
       "markingNone": "Not marked by the model",
       "markingProvider": "Marked by the provider (declared)",
-      "markingIhub": "iHub watermark",
+      "markingIhub": "$t(product.nameShort) watermark",
       "hash": "Content hash (SHA-256)",
       "copyHash": "Copy hash",
       "copied": "Copied",
       "outputId": "Output ID",
-      "note": "iHub keeps this hash, not the text. The exact text can be looked up with it. No match does not mean a person wrote it.",
+      "note": "$t(product.nameShort) keeps this hash, not the text. The exact text can be looked up with it. No match does not mean a person wrote it.",
       "imageNote": "The provenance record keeps this hash, not the image itself. The unchanged file can be checked with it. Any marks the provider embedded are kept. No match does not mean a person made it.",
       "providerMark": {
         "title": "Content Credentials (C2PA)",
@@ -10320,7 +10348,7 @@
         },
         "signatureOk": "The signature matches the file.",
         "signatureBad": "The signature does not match the file: it was changed or damaged.",
-        "trustNote": "iHub does not check whether the signer is trusted.",
+        "trustNote": "$t(product.nameShort) does not check whether the signer is trusted.",
         "signer": "Signed by",
         "tool": "Created with",
         "signedAt": "Signed",
@@ -10387,7 +10415,7 @@
     "requestTimeout": "Request timed out after {timeout} seconds. The model might be under high load.",
     "llmApiError": "LLM API request failed with status {status}",
     "responseStreamError": "Error processing response stream: {error}",
-    "endpointUnreachable": "The {provider} endpoint for model {model} could not be reached: it did not answer the connection attempt. Check that the server is running and reachable from iHub (VPN, firewall, hostname).",
+    "endpointUnreachable": "The {provider} endpoint for model {model} could not be reached: it did not answer the connection attempt. Check that the server is running and reachable from $t(product.nameShort) (VPN, firewall, hostname).",
     "streamStalled": "The {provider} endpoint for model {model} stopped sending data before the answer was finished. Anything above this line is the partial answer — send the message again to retry.",
     "connectionRefused": "Connection refused when trying to access {provider} API for model {model}. Please check your connection or server configuration.",
     "dnsResolutionFailed": "Could not resolve hostname for {provider} API (model {model}). DNS lookup failed for {hostname}. If you are behind a corporate proxy, ensure HTTPS_PROXY is configured.",
@@ -10467,7 +10495,7 @@
     "title": "Disclaimer",
     "accept": "I understand",
     "versionInfo": "Version {{version}}, Last updated: {{date}}",
-    "defaultMessage": "iHub uses AI and can make mistakes. Please verify results carefully."
+    "defaultMessage": "$t(product.nameShort) uses AI and can make mistakes. Please verify results carefully."
   },
   "canvas": {
     "toolbox": {
@@ -10560,7 +10588,7 @@
   "integrations": {
     "page": {
       "title": "Integrations",
-      "subtitle": "The systems iHub can work with for you, and the tools that use iHub as you.",
+      "subtitle": "The systems $t(product.nameShort) can work with for you, and the tools that use $t(product.nameShort) as you.",
       "loading": "Loading integrations...",
       "authRequiredTitle": "Authentication Required",
       "authRequiredBody": "Please log in to manage your integrations.",
@@ -10616,7 +10644,7 @@
       },
       "sections": {
         "access": {
-          "title": "Access to iHub",
+          "title": "Access to $t(product.nameShort)",
           "description": "Tools and applications that use $t(product.name) as you."
         }
       },
@@ -10643,15 +10671,15 @@
           "profile": "Access your name and profile information",
           "email": "Access your email address",
           "offline_access": "Access resources when you are not actively using the app",
-          "mcpToolsRead": "List the iHub tools available to you",
-          "mcpToolsCall": "Run iHub tools on your behalf",
-          "mcpAppsInvoke": "Run iHub apps on your behalf",
-          "mcpWorkflowsRun": "Run iHub workflows on your behalf",
-          "mcpResourcesRead": "Read iHub sources and skills available to you"
+          "mcpToolsRead": "List the $t(product.nameShort) tools available to you",
+          "mcpToolsCall": "Run $t(product.nameShort) tools on your behalf",
+          "mcpAppsInvoke": "Run $t(product.nameShort) apps on your behalf",
+          "mcpWorkflowsRun": "Run $t(product.nameShort) workflows on your behalf",
+          "mcpResourcesRead": "Read $t(product.nameShort) sources and skills available to you"
         }
       },
       "iFinder": {
-        "description": "iHub uses your {{provider}} sign-in to search iFinder for you, also in scheduled tasks and workflows while you are signed out.",
+        "description": "$t(product.nameShort) uses your {{provider}} sign-in to search iFinder for you, also in scheduled tasks and workflows while you are signed out.",
         "authorizedSince": "Authorized via {{provider}} on {{date}}",
         "authorize": "Sign in via {{provider}}",
         "revoked": "iFinder authorization revoked",
@@ -10667,13 +10695,13 @@
       "connectNamed": "Connect {{name}}",
       "reconnectNamed": "Reconnect {{name}}",
       "disconnectTitle": "Disconnect {{name}}",
-      "disconnectConfirm": "iHub will no longer act as you in {{name}}. Chats that need it will ask you to connect again.",
+      "disconnectConfirm": "$t(product.nameShort) will no longer act as you in {{name}}. Chats that need it will ask you to connect again.",
       "disconnected": "{{name}} disconnected.",
       "disconnectFailed": "Could not disconnect {{name}}: {{message}}",
       "moreActions": "+{{count}} more",
       "available": {
         "title": "Available to you ({{count}})",
-        "description": "Everything your groups allow, and who iHub acts as in each. Connect once; chats use it afterwards.",
+        "description": "Everything your groups allow, and who $t(product.nameShort) acts as in each. Connect once; chats use it afterwards.",
         "empty": "No integration is available to you yet.",
         "loadFailed": "Your integrations could not be loaded. Reload the page to try again."
       },
@@ -10765,7 +10793,7 @@
         "noActions": "It offers no actions in chat.",
         "permissions": "What you allowed",
         "permissionLine": "{{effect}}: {{actions}}",
-        "actAsYou": "iHub acts as you in {{name}}.",
+        "actAsYou": "$t(product.nameShort) acts as you in {{name}}.",
         "scopes": "Technical permissions ({{count}})",
         "apps": "Apps that use it",
         "noApps": "None of the apps you can open uses it yet."
@@ -10775,11 +10803,11 @@
       "title": "Connect {{name}}",
       "titleReconnect": "Reconnect {{name}}",
       "titleScope": "{{name}} needs another permission",
-      "why": "To answer your request, iHub needs to act as you in {{name}}.",
-      "whyAction": "To run “{{action}}” for your request, iHub needs to act as you in {{name}}.",
-      "whyFiles": "To show your files, iHub needs to act as you in {{name}}.",
+      "why": "To answer your request, $t(product.nameShort) needs to act as you in {{name}}.",
+      "whyAction": "To run “{{action}}” for your request, $t(product.nameShort) needs to act as you in {{name}}.",
+      "whyFiles": "To show your files, $t(product.nameShort) needs to act as you in {{name}}.",
       "whyExpired": "Your connection to {{name}} has expired or was revoked. Sign in again to continue; your settings stay as they are.",
-      "whyScope": "This request needs a permission you have not granted to iHub yet. Reconnecting keeps your connection and adds it.",
+      "whyScope": "This request needs a permission you have not granted to $t(product.nameShort) yet. Reconnecting keeps your connection and adds it.",
       "signInAt": "You will sign in at {{host}}.",
       "newPermission": "New permission:",
       "permissions": "Permissions",
@@ -10810,13 +10838,13 @@
         "missing_code": "The sign-in to {{name}} did not return an authorization. Try again.",
         "invalid_state": "The sign-in to {{name}} could not be matched to your session. Try again.",
         "state_expired": "The sign-in to {{name}} took too long. Try again.",
-        "user_mismatch": "The sign-in to {{name}} was started by another iHub user. Try again.",
+        "user_mismatch": "The sign-in to {{name}} was started by another $t(product.nameShort) user. Try again.",
         "integration_not_found": "{{name}} is not available to you.",
         "exchange_failed": "{{name}} did not accept the sign-in. Try again or ask your administrator.",
         "discovery_failed": "The sign-in server of {{name}} could not be reached.",
-        "registration_failed": "iHub could not register with the sign-in server of {{name}}.",
+        "registration_failed": "$t(product.nameShort) could not register with the sign-in server of {{name}}.",
         "issuer_mismatch": "The sign-in answer did not come from the expected server for {{name}}.",
-        "public_url_mismatch": "The public URL of iHub changed; ask your administrator to check {{name}}.",
+        "public_url_mismatch": "The public URL of $t(product.nameShort) changed; ask your administrator to check {{name}}.",
         "invalid_client": "{{name}} could not be connected because the integration is misconfigured (for example an expired client secret). Please contact your administrator.",
         "callback_failed": "The sign-in to {{name}} could not be completed. Try again."
       }
@@ -11431,7 +11459,7 @@
     },
     "finish": {
       "addModels": "Add your models",
-      "addModelsDesc": "No model is set up yet. Pick the models of {{provider}} to use in iHub.",
+      "addModelsDesc": "No model is set up yet. Pick the models of {{provider}} to use in $t(product.nameShort).",
       "createApp": "Create your first app",
       "createAppDesc": "Build a custom AI assistant with a system prompt",
       "inviteUsers": "Invite users",
@@ -12152,7 +12180,7 @@
     "linkCopied": "Link copied.",
     "attachedToMail": "Added to your email as {{filename}}.",
     "openUnavailable": "This source has no link to open.",
-    "openBlocked": "The link could not be opened — this window blocked it. Try opening it from iHub in your browser.",
+    "openBlocked": "The link could not be opened — this window blocked it. Try opening it from $t(product.nameShort) in your browser.",
     "downloadUnavailable": "This document cannot be downloaded from here.",
     "downloadFailed": "The document could not be downloaded. Please try again.",
     "attachNeedsDraft": "Open a new email or a reply first, then add the document from there.",
@@ -12600,7 +12628,7 @@
     },
     "trigger": {
       "schedule": "Scheduled",
-      "manual": "Run now",
+      "manual": "Manual",
       "catchUp": "Catch-up"
     },
     "toast": {
@@ -13016,7 +13044,7 @@
       "subtitle": "A project keeps documents, instructions and chats together. It stays private until you share it.",
       "title": "New project",
       "tier": "Where to keep it",
-      "tierIhub": "In iHub",
+      "tierIhub": "In $t(product.nameShort)",
       "tierIhubHint": "Files, web pages and text, with instructions and sharing.",
       "tierIfinder": "As an iFinder smart collection",
       "tierIfinderHint": "A list of iFinder documents you can read. It also shows up in iFinder.",
@@ -13043,7 +13071,7 @@
       "userProjectsDisabled": "User projects are switched off.",
       "quotaCollectionDocuments": "A smart collection holds at most {{limit}} documents; this one already has {{used}}.",
       "documentNotReadable": "You cannot read this document in iFinder, so it cannot be added to a collection.",
-      "ifinderWritesDisabled": "Changing smart collections from iHub is switched off on this installation. Change them in iFinder.",
+      "ifinderWritesDisabled": "Changing smart collections from $t(product.nameShort) is switched off on this installation. Change them in iFinder.",
       "ifinderForbidden": "iFinder does not allow your account to change smart collections.",
       "tierNotAvailable": "Smart collections from iFinder are not available to you.",
       "ifinderUnavailable": "iFinder could not be reached. Try again in a moment.",
@@ -13063,7 +13091,7 @@
       "nameRequired": "A name is required.",
       "tooLong": "At most {{max}} characters.",
       "defaultApp": "Default app",
-      "defaultAppNone": "No default (first available app)",
+      "defaultAppNone": "No default (the installation default)",
       "defaultAppHint": "New chats of this project start in this app. Anyone can still pick another app when they start a chat."
     },
     "items": {
@@ -13095,7 +13123,7 @@
         "estimate": "Estimate"
       },
       "empty": "No items yet",
-      "emptyHint": "Add files, text, web pages, iHub pages, cloud or iFinder documents.",
+      "emptyHint": "Add files, text, web pages, $t(product.nameShort) pages, cloud or iFinder documents.",
       "errors": {
         "interrupted": "The upload was interrupted. Upload the file again.",
         "noText": "This PDF has no text layer (scanned). Run it through OCR and upload the result.",
@@ -13243,7 +13271,7 @@
       "editInstructions": "Edit instructions",
       "viewInstructions": "View instructions",
       "changeDefaultApp": "Change default app",
-      "noDefaultApp": "None — the first app is used",
+      "noDefaultApp": "None — the installation default is used",
       "editTitle": "Settings",
       "noInstructions": "No instructions.",
       "reset": "Discard changes",
@@ -13400,7 +13428,7 @@
     "tier": {
       "ifinder": "iFinder",
       "readOnly": "read-only",
-      "ifinderHint": "A smart collection from iFinder. iHub only reads it; change it in iFinder.",
+      "ifinderHint": "A smart collection from iFinder. $t(product.nameShort) only reads it; change it in iFinder.",
       "ifinderDetail": "Smart collection from iFinder",
       "ifinderManageHint": "A smart collection from iFinder. You can rename it and add or remove its documents here.",
       "ifinderDeletedDetail": "Smart collection, deleted in iFinder",
@@ -13817,7 +13845,7 @@
     "DEFINITION_MISSING": "The definition of this integration is not available.",
     "DUPLICATE_ID": "An integration with this ID already exists.",
     "ID_CHANGE": "The ID of an installation cannot be changed.",
-    "INCOMPATIBLE_DEFINITION": "This integration is not compatible with this version of iHub.",
+    "INCOMPATIBLE_DEFINITION": "This integration is not compatible with this version of $t(product.nameShort).",
     "INVALID_APPROVAL": "The approval settings are not valid.",
     "INVALID_AUTH_MODE": "The sign-in mode is not valid.",
     "INVALID_CONFIG": "The integration configuration is not valid.",
@@ -13893,7 +13921,7 @@
     "NO_VERSION_OFFERED": "No listed version matches the registry channel and pin.",
     "VERSION_NOT_NEWER": "An update only moves forward; the version is not newer than the installed one.",
     "VERSION_DESCRIPTOR_INVALID": "The version descriptor of the registry is not valid.",
-    "INCOMPATIBLE_IHUB_VERSION": "This iHub version is not compatible with the item.",
+    "INCOMPATIBLE_IHUB_VERSION": "This $t(product.nameShort) version is not compatible with the item.",
     "CODE_NOT_TRUSTED": "The registry is not trusted for code. Mark it as trusted for code to install this item.",
     "CODE_INTEGRITY_REQUIRED": "The catalog lists no hash for a code file of the item.",
     "INTEGRITY_MISMATCH": "A file of the item does not match the hash the catalog lists.",
@@ -13949,7 +13977,7 @@
     "EVIDENCE_NOT_RECORDED": "No evidence record was kept for this answer.",
     "JOURNAL_NOT_KEPT": "The events of this run are no longer kept. Read its evidence record instead.",
     "RUN_STEER_FORBIDDEN": "Only the person this answer is written for can send a message while it is being written.",
-    "STEER_ALREADY_APPLIED": "iHub has already read or sent this message, so it can no longer be removed.",
+    "STEER_ALREADY_APPLIED": "$t(product.nameShort) has already read or sent this message, so it can no longer be removed.",
     "UNATTENDED_RUNS_PAUSED": "An administrator has paused unattended runs. Send the request again later.",
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
@@ -14189,8 +14217,8 @@
     "copyAddress": "Copy address",
     "contextChanged": "What you selected changed while you were confirming. Check it, then send again.",
     "loadFailed": "The notice could not be loaded. Check your connection and try again.",
-    "cookieBlocked": "Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open iHub in its own tab to confirm.",
-    "openInBrowser": "Open iHub in the browser"
+    "cookieBlocked": "Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open $t(product.nameShort) in its own tab to confirm.",
+    "openInBrowser": "Open $t(product.nameShort) in the browser"
   },
   "runState": {
     "queued": "Queued",
@@ -14249,7 +14277,28 @@
       "stateLine": "Only you can see the app until you share it.",
       "limits": "An app of your own cannot use a document collection yet. It can work with text you paste or a file a user attaches.",
       "created": "App \"{{name}}\" created",
-      "copyNote": "Copied from \"{{name}}\". The texts, input fields and conversation starters are copied. Who the app is shared with is not copied, and what apps of your own may not use is left out.",
+      "copyNote": "Copied from \"{{name}}\". The texts, input fields and conversation starters are copied. Who the app is shared with is not copied.",
+      "leftOutHeading": "Your app will not have these settings of the original, because apps of your own cannot use them or you may not use them:",
+      "leftOut": {
+        "outputSchema": "A fixed format for answers",
+        "responseRenderer": "A special display of answers",
+        "workflows": "Workflows",
+        "imageGeneration": "Image generation",
+        "thinking": "Settings for reasoning",
+        "documentTemplate": "A document template",
+        "modelSettings": "Settings for the AI model, such as the temperature",
+        "style": "A writing style",
+        "usageGuide": "The usage guide",
+        "integration": "The connected system \"{{id}}\"",
+        "integrationActions": "Some functions of the connected system \"{{id}}\"",
+        "upload": "Attaching files",
+        "webSearch": "Web search",
+        "skills": "Skills",
+        "models": "The choice of AI models",
+        "projects": "Linked projects",
+        "webSearchSettings": "The settings of web search",
+        "preferredModel": "The preferred AI model"
+      },
       "copyUnsupported": "This app cannot be copied into an app of your own."
     },
     "edit": {
@@ -14349,7 +14398,25 @@
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
       "notAllowed": "You cannot share apps. Ask an administrator.",
-      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one."
+      "changed": "Someone changed the app in the meantime. If you save again, the list shown here replaces the stored one.",
+      "projects": {
+        "title": "Projects of this app",
+        "help": "People get documents from a project only if it is shared with them too. Projects are shared as \"Can use\".",
+        "loading": "Checking the projects of this app…",
+        "alsoShare": "Also share \"{{name}}\" with them",
+        "adds_one": "Adds 1 person or group from the list above.",
+        "adds_other": "Adds {{count}} people or groups from the list above.",
+        "upToDate": "Already shared with everyone above.",
+        "noEveryone": "Projects cannot be shared with everyone signed in on this installation; add people or groups instead.",
+        "failed": "The sharing of the app was not saved: \"{{name}}\" could not be shared. {{reason}} Projects shared before it stay shared. Untick it to share only the app.",
+        "blocked": {
+          "unavailable": "It could not be checked who \"{{name}}\" may be shared with, so it is not shared from here. Try again later or share it from the project.",
+          "missing": "You cannot open one of the projects of this app, so you cannot share it.",
+          "company": "\"{{name}}\" is a company project. Administrators decide who may use it.",
+          "collection": "\"{{name}}\" is an iFinder smart collection. Share it in iFinder.",
+          "notOwner": "Only the owner of \"{{name}}\" or someone who may share it can share it."
+        }
+      }
     },
     "publish": {
       "action": "Publish",
@@ -14493,13 +14560,13 @@
     "declined": "You declined. {{server}} was told no.",
     "failed": "The answer could not be sent.",
     "pageHost": "Opens {{host}}",
-    "pageNotice": "Check the address before you open it. iHub opens nothing by itself and sends nothing to the page.",
+    "pageNotice": "Check the address before you open it. $t(product.nameShort) opens nothing by itself and sends nothing to the page.",
     "pageOpen": "Open {{host}}",
     "pageOpenAgain": "Open again",
     "pageOpened": "Finish on {{host}}, then come back here and click Done.",
     "pageDone": "Done",
     "pageSent": "{{server}} was told you are done.",
-    "pageUnsafe": "iHub does not open this address."
+    "pageUnsafe": "$t(product.nameShort) does not open this address."
   },
   "textRecognition": {
     "recognized": "Text recognized",

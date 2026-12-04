@@ -22,8 +22,23 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: integration-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   test-integration:
+    needs: changes
+    # Only when the server changed (server/, shared/, docker/ or what every job depends on).
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
 
     env:
@@ -53,6 +68,9 @@ jobs:
 
   boot-smoke:
     name: Server boots
+    needs: changes
+    # Only when the server changed.
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
 
     env:

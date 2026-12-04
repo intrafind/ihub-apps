@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import { MAX_QUOTE_CHARS } from '../utils/quote';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * The selection of the pane's own DOM inside `root`, or null.
@@ -108,7 +109,7 @@ export default function SelectionScope({
     const current = selectionRef.current;
     if (!current) return;
     try {
-      await navigator.clipboard.writeText(current.text);
+      await writeClipboardText(current.text);
     } catch {
       // The browser's own copy still works on the selection.
     }
