@@ -908,7 +908,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *                 code:
    *                   type: string
    *       404:
-   *         description: App or model not found
+   *         description: >-
+   *           App or model not found. With `Accept: text/event-stream`, also `NOT_FOUND`
+   *           when the turn's stored run ended before the turn ran because its chat or
+   *           question was gone (the stream was never opened); a JSON request gets
+   *           `200` with `{ status: 'error', code: 'QUESTION_MISSING' }` instead.
    *         content:
    *           application/json:
    *             schema:
@@ -924,7 +928,13 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *           message stops did not end within 15 seconds, or another message took the
    *           chat meanwhile (a chat has one run at a time; a second message stops the
    *           running one and then starts). With the switch off a second message stops
-   *           the running answer and starts at once, as before.
+   *           the running answer and starts at once, as before. With
+   *           `Accept: text/event-stream`, also `ABORTED` when the turn's stored run was
+   *           stopped or superseded by a newer message before the turn ran (the stream
+   *           was never opened); a JSON request gets `200` with
+   *           `{ status: 'error', code }` instead. A turn refused just before it ran
+   *           (for example `CHAT_CONTAINER_CHANGED`) is answered with its own code, as
+   *           JSON and as `text/event-stream`.
    *       429:
    *         description: >-
    *           `RUN_QUEUE_FULL` — the caller has as many runs waiting and running as
