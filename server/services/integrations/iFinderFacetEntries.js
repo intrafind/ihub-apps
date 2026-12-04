@@ -171,7 +171,7 @@ export const FOLDER_UNAVAILABLE_MESSAGE = 'The folder view of iFinder is not ava
  * body without `message` is also what an invalid parameter
  * (`InvalidParameterException`, `SearchbarClientRuntimeException`) answers.
  */
-const UNKNOWN_ACTION_MESSAGE = /^Invalid action \[/;
+const UNKNOWN_ACTION_PREFIX = 'Invalid action [';
 
 /** A count as iFinder writes it: a string of digits (`Facet.toMap`). */
 const COUNT = /^\d+$/;
@@ -530,7 +530,7 @@ async function saysUnknownAction(response) {
     return (
       isRecord(body) &&
       typeof body.message === 'string' &&
-      UNKNOWN_ACTION_MESSAGE.test(body.message)
+      body.message.startsWith(UNKNOWN_ACTION_PREFIX)
     );
   } catch {
     return false;
