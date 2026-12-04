@@ -29,7 +29,10 @@
  *    `node: null`: one issue per pointer), a date facet has no values to
  *    list (`FACET_KIND_MISMATCH` at `/facetId`); every issue at once,
  *    `400 VALIDATION_FAILED`;
- * 5. a folder (tree) facet (slice S4b): the schema has refused a level of
+ * 5. a folder (tree) facet (slice S4b): on a fallback profile (E2 `source:
+ *    "fallback"`, iFinder 6.8 or a profile iHub could not read) iFinder is
+ *    not asked and the answer is `502 IFINDER_FACET_UNAVAILABLE`
+ *    (`unsupported`), recorded nowhere; the schema has refused a level of
  *    `node` longer than 500 code points (`too_big` at `/node/<j>`, the
  *    folder view's `MAX_TREE_LEVEL_LENGTH`), and U+001F and every other
  *    control character (`UNSUPPORTED_CHARACTERS`); then the children of `node` (`[]` or absent:
@@ -94,7 +97,7 @@
  * @module services/integrations/ifinder/browserFacets
  */
 import iFinderService from '../iFinderService.js';
-import { getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
+import { facetEntriesFailure, getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
 import { resolveLanguage } from './profileConfig.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
@@ -414,7 +417,8 @@ async function facetValuesOfIFinder(params, listing) {
  * @param {Object} params.user
  * @param {Object} params.data - The checked body.
  * @param {{id: string}} params.profile
- * @param {{facets: Array<{id: string, kind: string}>}} params.config - The profile's configuration (E2).
+ * @param {{source: string, facets: Array<{id: string, kind: string}>}} params.config - The
+ *   profile's configuration (E2); a `fallback` one is never asked for folders.
  * @param {{id: string}} params.facet - The folder facet.
  * @param {Array<Object>} params.otherFilters - The resolved filters without the facet's own.
  * @param {number} params.limit - The most children answered ({@link facetValuesLimit}).
@@ -431,6 +435,10 @@ async function listFolderChildren({
   limit,
   signal
 }) {
+  // A fallback profile (iFinder 6.8, or a profile iHub could not read): its
+  // folder facet comes from iHub's list, not iFinder's, so iFinder is not
+  // asked (`product.md` G8). This request fails; nothing is recorded.
+  if (config.source === 'fallback') throw facetEntriesFailure('unsupported');
   const node = data.node ?? [];
   const level = await withRetrievalSpan(
     'ifinder',

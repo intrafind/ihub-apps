@@ -503,6 +503,30 @@ function folderLevelsOf(searchParams) {
   return path === ROOT_LEVEL ? [] : path.split(FOLDER_LEVEL_SEPARATOR);
 }
 
+/**
+ * The facets a profile lists as hierarchical, as iFinder reads them from the
+ * profile's facet configuration (`FacetsConfiguration.isHierarchical`,
+ * `FacetsConfiguration.java:282-285`): the `facetConfig.hierarchical` names of
+ * the profile's source in the result set's `configuration`. A profile without
+ * a facet configuration lists none.
+ *
+ * @param {Object} resultSet
+ * @param {string} profileId
+ * @returns {Set<string>}
+ */
+function hierarchicalFacetsOf(resultSet, profileId) {
+  const wire = Buffer.from(profileId, 'utf8').toString('base64');
+  const blocks = Array.isArray(resultSet.configuration?.results)
+    ? resultSet.configuration.results
+    : [];
+  const sources = blocks.find(block => Array.isArray(block?.sources))?.sources ?? [];
+  const source = sources.find(candidate => candidate?.value === wire);
+  const names = Array.isArray(source?.facetConfig?.hierarchical)
+    ? source.facetConfig.hierarchical
+    : [];
+  return new Set(names.map(entry => entry?.name).filter(name => typeof name === 'string'));
+}
+
 /** Whether a document has one of the values of an `sFilter` (a folder finds what is below it). */
 function hasSFilterValue(document, { field, values }) {
   const held = fieldValues(document, field).map(String);
@@ -527,7 +551,9 @@ function hasSFilterValue(document, { field, values }) {
  * facet itself is active (`FacetsConfiguration.isActiveFacet`). A folder without children is
  * `results: []`; the date facets named in `facetEntries.datepicker` follow as empty blocks.
  * A query the stand-in cannot parse is answered as iFinder answers it: 200 with the date
- * blocks only (`SearchHandler.java:142-157`), never 400.
+ * blocks only (`SearchHandler.java:142-157`), never 400. A facet the profile's
+ * `configuration` does not list as hierarchical is answered as iFinder answers it:
+ * `hierarchical: false`, its values whole (`hierarchicalFacetsOf`).
  *
  * @param {Object} resultSet
  * @param {URLSearchParams} searchParams
@@ -566,11 +592,18 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
   );
 
   const facet = searchParams.get('sName') ?? '';
+  const hierarchical = hierarchicalFacetsOf(resultSet, profileId).has(facet);
   const levels = folderLevelsOf(searchParams);
   const counts = new Map();
   for (const document of found) {
     const children = new Set();
     for (const value of fieldValues(document, facet).map(String)) {
+      // A facet the profile does not list as hierarchical is a terms facet to iFinder:
+      // its values whole, `sPath` not read, no level cut off (`FacetHitsHandler.java:121-142`).
+      if (!hierarchical) {
+        children.add(value);
+        continue;
+      }
       const parts = value.split(FOLDER_LEVEL_SEPARATOR);
       if (parts.length !== levels.length + 1) continue;
       if (levels.every((level, index) => parts[index] === level)) children.add(parts.at(-1));
@@ -588,7 +621,7 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
     expanded: false,
     hasMore: filters.some(filter => filter.field === facet),
     hasMonolingual: false,
-    hierarchical: true,
+    hierarchical,
     termSort: '',
     facets: entries
   };

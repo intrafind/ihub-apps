@@ -403,6 +403,52 @@ describe('the answer matches the S6a contract fixtures in shape', () => {
   );
 });
 
+describe('a profile whose folder facet iFinder did not name', () => {
+  test('Given a fallback profile (no facet configuration, E2 source fallback) and its folder facet, then iFinder is not asked for folders: 502 IFINDER_FACET_UNAVAILABLE unsupported, and the folder view stays available', async () => {
+    const config = await get(app.url, '/profiles/offers', AS_ADA);
+    expect(config.body.source).toBe('fallback');
+    expect(config.body.facets).toContainEqual(
+      expect.objectContaining({ id: FOLDER_FACET, kind: 'tree' })
+    );
+    const res = await folderChildren({ profileId: 'offers', node: [] });
+    expect(res.status).toBe(502);
+    expect(problemOf(res.body)).toEqual(
+      problemOf(fixture('errors/ifinder-facet-unavailable.json'))
+    );
+    expect(folderCalls()).toEqual([]);
+    expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree: true });
+  });
+
+  test('Given a real profile whose folder facet iFinder answers with hierarchical: false, then 502 IFINDER_FACET_UNAVAILABLE unreadable for this request, and the folder view stays available', async () => {
+    standIn.inject({
+      on: 'facetEntries',
+      status: 200,
+      body: {
+        results: [
+          {
+            facetname: FOLDER_FACET,
+            datepicker: false,
+            expanded: false,
+            hasMore: false,
+            hasMonolingual: false,
+            hierarchical: false,
+            termSort: '',
+            facets: [{ term: `Wiki${SEP}PSO`, count: '4' }]
+          }
+        ],
+        systemData: { version: '6.9.0' }
+      }
+    });
+    const res = await folderChildren({ profileId: 'contracts', node: [] });
+    expect(res.status).toBe(502);
+    expect(problemOf(res.body)).toEqual({
+      ...problemOf(fixture('errors/ifinder-facet-unavailable.json')),
+      details: { reason: 'unreadable' }
+    });
+    expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree: true });
+  });
+});
+
 describe('failures', () => {
   test('Given an unreadable shape, then 502 IFINDER_FACET_UNAVAILABLE reason unreadable, outcome unreadable, and E1 reports capabilities.tree false for 10 minutes', async () => {
     const start = Date.UTC(2026, 11, 4, 9, 0, 0);

@@ -916,6 +916,15 @@ describe('the golden stand-in answers getfacetentries from the folder corpus', (
 
   // `ParameterHelper.getStringParameter` (`:123-128`): blank is no folder, the rest is trimmed;
   // `RequestBuilder.java:1003-1005`: `__ROOT__` is the top level.
+  test('Given a facet the profile does not list as hierarchical, then the stand-in answers as iFinder does: hierarchical false, its values whole', async () => {
+    const answer = await standInAnswer({ ...base, facet: 'application.keyword', node: [] });
+    expect(answer.results[0]).toMatchObject({
+      facetname: 'application.keyword',
+      hierarchical: false,
+      facets: expect.arrayContaining([{ term: 'PDF', count: expect.any(String) }])
+    });
+  });
+
   test('Given a query the stand-in cannot parse, then it answers as iFinder does: 200 with the date blocks only, never 400', async () => {
     expect(await standInAnswer({ ...base, node: [], query: 'Vertrag (2024' })).toEqual({
       results: [facetEntriesFixture('root.json').results.find(block => block.datepicker)],
