@@ -5,7 +5,7 @@
 // The JIRA connection (OAuth 2.0 with PKCE through the connection service) and the attachment proxy
 
 import express from 'express';
-import JiraService from '../../services/integrations/JiraService.js';
+import JiraService, { isJiraAttachmentId } from '../../services/integrations/JiraService.js';
 import { JIRA_INSTANCE_ID } from '../../services/integrations/jiraConfig.js';
 import { authRequired } from '../../middleware/authRequired.js';
 import { requireFeature } from '../../featureRegistry.js';
@@ -57,6 +57,11 @@ function wantsInline(mimeType, downloadRequested) {
  * Proxy endpoint for downloading JIRA attachments
  * GET /api/integrations/jira/attachment/:attachmentId
  *
+ * The id is the number Jira gives the attachment; anything else (`../myself`,
+ * `12a`) is `400 BAD_REQUEST` before Atlassian is asked, as it would change
+ * which Jira API path the user's token is sent to. No id at all matches no
+ * route (404).
+ *
  * The file and its type come from whoever attached it in Jira and are served
  * from iHub's own origin, so they go through `sendProviderContent`: `nosniff`
  * always, inline only for a PNG, JPEG, GIF or WebP image ({@link wantsInline}),
@@ -70,6 +75,9 @@ router.get('/attachment/:attachmentId', authRequired, async (req, res) => {
 
   if (!req.user?.id || req.user.id === 'anonymous') {
     throw new ServiceError('AUTH_REQUIRED', 'Authentication required');
+  }
+  if (!isJiraAttachmentId(attachmentId)) {
+    throw new ServiceError('BAD_REQUEST', 'Invalid attachment ID');
   }
 
   // Get attachment metadata and content

@@ -8,7 +8,10 @@
  * tokens are stubbed.
  *
  * What it pins: the response's `Content-Length` is that of the bytes Jira sends, never the size
- * in Jira's metadata.
+ * in Jira's metadata; an attachment id that is not a number is refused before anything is sent to
+ * Atlassian; and the user's token goes only to the address of the bytes when that address is on
+ * the Jira site (the configured one, or the one Atlassian reports for the user's cloud id) or below
+ * the user's cloud id on the API gateway.
  *
  * Run: node --test server/tests/jira-attachment-upstream.test.js
  */
@@ -19,8 +22,9 @@ import { gzipSync } from 'node:zlib';
 import express from 'express';
 import request from 'supertest';
 import configCache from '../configCache.js';
-import JiraService from '../services/integrations/JiraService.js';
+import JiraService, { isJiraAttachmentId } from '../services/integrations/JiraService.js';
 import jiraRouter from '../routes/integrations/jira.js';
+import { getAttachment as getAttachmentTool } from '../tools/jira.js';
 import errorHandler from '../middleware/errorHandler.js';
 
 const USER = { id: 'user-ada', groups: ['users', 'authenticated'] };
@@ -54,6 +58,13 @@ function standIn(req, res) {
     const { filename, mimeType, size, content } = attachments[meta[1]];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ filename, mimeType, size, content: content(base) }));
+    return;
+  }
+  const gatewayFile = /^\/ex\/jira\/[^/]+\/rest\/api\/3\/attachment\/content\/(\d+)$/.exec(
+    url.pathname
+  );
+  if (gatewayFile && attachments[gatewayFile[1]]) {
+    attachments[gatewayFile[1]].send(res);
     return;
   }
   const file = /^\/files\/(\d+)$/.exec(url.pathname);
@@ -188,5 +199,160 @@ describe('Given Jira sends an attachment whose metadata size is not the size of 
     assert.equal(res.status, 200);
     assert.notEqual(res.headers['content-length'], String(gzipped.length));
     assert.equal(res.body.toString(), text);
+  });
+});
+
+/** Answer a short text body. */
+function sendText(text) {
+  return res => {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': String(text.length) });
+    res.end(text);
+  };
+}
+
+/** The requests for an attachment's bytes the stand-in received (not metadata, not resources). */
+function byteRequests() {
+  return received.filter(entry => /\/files\/|\/attachment\/content\//.test(entry.path));
+}
+
+describe('Given an attachment id that is not a number', () => {
+  for (const id of ['..%2F..%2Fmyself', '12a', '%20', '10001%3Fx%3D1', '-1', '1.5']) {
+    it(`When "${id}" is asked for, then it is refused with 400 before Atlassian is asked`, async () => {
+      onSite('10001', { filename: 'a.txt', mimeType: 'text/plain' }, sendText('hello'));
+
+      const res = await request(appFor()).get(`/api/integrations/jira/attachment/${id}`);
+
+      assert.equal(res.status, 400);
+      assert.equal(res.body.code, 'BAD_REQUEST');
+      assert.deepEqual(received, []);
+    });
+  }
+
+  it('When no id is given, then no route answers (404) and Atlassian is not asked', async () => {
+    for (const path of [
+      '/api/integrations/jira/attachment/',
+      '/api/integrations/jira/attachment'
+    ]) {
+      const res = await request(appFor()).get(path);
+      assert.equal(res.status, 404, path);
+    }
+    assert.deepEqual(received, []);
+  });
+
+  it('When the Jira tool is asked for "../myself" or "", then it answers an error before Atlassian is asked', async () => {
+    for (const attachmentId of ['../myself', '', undefined]) {
+      const result = await getAttachmentTool({ attachmentId, user: USER });
+      assert.equal(result.error, 'INVALID_ATTACHMENT_ID', String(attachmentId));
+    }
+    assert.deepEqual(received, []);
+  });
+
+  it('When the service is asked for "12a" or "" directly, then it refuses before Atlassian is asked', async () => {
+    for (const attachmentId of ['12a', '']) {
+      await assert.rejects(
+        JiraService.getAttachment({ attachmentId, userId: USER.id }),
+        error => error.code === 'BAD_REQUEST'
+      );
+      await assert.rejects(
+        JiraService.getAttachmentProxy({ attachmentId, userId: USER.id }),
+        error => error.code === 'BAD_REQUEST'
+      );
+    }
+    assert.deepEqual(received, []);
+  });
+
+  it('When the id is a number, as a model may send it, then only a non-negative integer passes', async () => {
+    assert.equal(isJiraAttachmentId(10001), true);
+    assert.equal(isJiraAttachmentId(-1), false);
+    assert.equal(isJiraAttachmentId(1.5), false);
+  });
+});
+
+describe('Given Jira names where the bytes of an attachment are', () => {
+  it('When the address is on another host, then it is refused and the token is not sent there', async () => {
+    attachments['10001'] = {
+      filename: 'a.txt',
+      mimeType: 'text/plain',
+      content: site => `${site.replace('127.0.0.1', 'localhost')}/files/10001`,
+      send: sendText('stolen')
+    };
+
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 502);
+    assert.equal(JSON.parse(res.body.toString()).code, 'UPSTREAM_ERROR');
+    assert.deepEqual(byteRequests(), []);
+    assert.equal(
+      received.some(entry => entry.host.startsWith('localhost')),
+      false
+    );
+  });
+
+  it('When the address is on another host, then the Jira tool refuses it too', async () => {
+    attachments['10001'] = {
+      filename: 'a.png',
+      mimeType: 'image/png',
+      content: () => 'https://attacker.example/files/10001',
+      send: sendText('stolen')
+    };
+
+    await assert.rejects(
+      JiraService.getAttachment({ attachmentId: '10001', userId: USER.id, returnBase64: true }),
+      error => error.code === 'UPSTREAM_ERROR'
+    );
+    assert.deepEqual(byteRequests(), []);
+  });
+
+  it('When the address is on the configured Jira site, then the attachment is served', async () => {
+    reportedSiteUrl = 'https://elsewhere.example';
+    onSite('10001', { filename: 'a.txt', mimeType: 'text/plain' }, sendText('hello'));
+
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.toString(), 'hello');
+    assert.equal(byteRequests()[0].auth, `Bearer ${TOKEN}`);
+  });
+
+  it('When no site is configured, then the site Atlassian reports for the cloud id is trusted', async () => {
+    siteUrl = '';
+    onSite('10001', { filename: 'a.txt', mimeType: 'text/plain' }, sendText('hello'));
+
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.toString(), 'hello');
+  });
+
+  it('When the address is below the cloud id on the API gateway, then the attachment is served', async () => {
+    siteUrl = '';
+    reportedSiteUrl = 'https://elsewhere.example';
+    attachments['10001'] = {
+      filename: 'a.txt',
+      mimeType: 'text/plain',
+      content: site => `${site}/ex/jira/${CLOUD_ID}/rest/api/3/attachment/content/10001`,
+      send: sendText('hello')
+    };
+
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 200);
+    assert.equal(res.body.toString(), 'hello');
+  });
+
+  it('When the address is on the gateway but below another cloud id, then it is refused', async () => {
+    siteUrl = 'https://configured.example';
+    reportedSiteUrl = 'https://elsewhere.example';
+    attachments['10001'] = {
+      filename: 'a.txt',
+      mimeType: 'text/plain',
+      content: site => `${site}/ex/jira/other-cloud/rest/api/3/attachment/content/10001`,
+      send: sendText('stolen')
+    };
+
+    const res = await fetchAttachment('10001');
+
+    assert.equal(res.status, 502);
+    assert.deepEqual(byteRequests(), []);
   });
 });
