@@ -11,6 +11,31 @@ answer, could show the question without its answer until the chat was opened onc
 
 No action is needed after the upgrade.
 
+## App Calls Over MCP and A2A Are Checked and Audited
+
+An MCP `tools/call` of an app and an A2A task of an app run only for a caller whose permissions are
+resolved and whose groups grant the app.
+
+- A call that does not pass answers "You do not have permission to access app …" and no model is
+  called.
+- A refused app call is written to the audit log: action `execute`, resource `app`, result
+  `failure`. So is a tool call inside such a run, or over MCP, that is outside the tools the run
+  offered, or whose installation was disabled or removed after the tools were listed (resource
+  `tool`). A grant withdrawn from a group applies from the next MCP session or app run on, not to
+  one that is already running.
+- Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
+  give them.
+
+## Cancelling an MCP Tool Call Stops the App It Started
+
+When an MCP client cancels a `tools/call`, the app it started now stops as well, as it does when
+you press Stop in a chat. Before, it went on running on the server until it finished.
+
+- A call to an MCP or A2A connector passes the cancel on: the MCP server gets it, and an A2A agent
+  is asked to cancel its task if its task id is already known at that moment. Whether the remote
+  work stops is up to that server.
+- Native connectors, script tools and workflows started that way still run to their end.
+
 ## Sign-in: iHub opened directly signs you in again after iHub in a frame
 
 **For:** users

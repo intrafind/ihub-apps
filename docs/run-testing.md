@@ -556,3 +556,7 @@ The whole fault tier is too slow for every pull request. A fault test whose file
 ### A load smoke with tool rounds
 
 The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the fake LLM of the load harness and a server of its own, runs the profiles `smoke` and `agentic`, and fails when a scenario made no turn or a turn failed. The profile `agentic` makes every turn a turn with one to three tool rounds. It measures nothing at three users; it keeps the load harness working. See [`tests/load/README.md`](../tests/load/README.md).
+
+## Apps without a client
+
+`server/tests/helpers/appRunEnv.js` starts the environment the tests of apps without a client share (`mcp/appInvoker.test.js`, `mcp/mcpServerFiles.test.js` and the tests under `server/tests/run/`): the golden harness with a few apps, groups and integration tools, the real run service, MCP gateway and tool runner, and a scripted model. Use it instead of replacing a part of the run service with a mock.

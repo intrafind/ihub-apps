@@ -7,8 +7,8 @@
  * One method decides, `configCache.getAppForRequest(appId, user)`: a content
  * admin (or full admin) gets such an app, so that they can try it in the
  * interactive chat before they publish it. For every other principal, and for
- * every other way of running an app (scheduled task, workflow chat,
- * the request builder without `resolvedApp`), an unpublished app is the
+ * every other way of running an app (scheduled task, MCP and A2A, workflow
+ * chat, the request builder without `resolvedApp`), an unpublished app is the
  * same as an id that does not exist.
  *
  * The tests drive the real routes and services over a populated config cache
@@ -43,6 +43,9 @@ import RequestBuilder from '../services/chat/RequestBuilder.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { beginTranscriptionTurn } from '../services/chat/transcriptionTurn.js';
+import { RunService, appRunSpec } from '../services/run/RunService.js';
+import { HeadlessHost } from '../services/run/hosts/HeadlessHost.js';
+import { requestRunContext } from '../services/run/principalResolver.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
 import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
@@ -903,13 +906,19 @@ describe('the other ways of running an app treat an unpublished app as unknown',
   });
 
   it('the service MCP and A2A run apps through refuses an unpublished app, to an admin too', async () => {
-    const direct = await new ChatService().invokeAppInternal({
-      appId: UNPUBLISHED,
-      user: user('admin'),
-      messages: [{ role: 'user', content: 'hello' }]
-    });
+    const context = requestRunContext(user('admin'));
+    assert.equal(context.ok, true, context.message);
+    const direct = await new RunService().run(
+      appRunSpec({
+        context: context.context,
+        appId: UNPUBLISHED,
+        messages: [{ role: 'user', content: 'hello' }]
+      }),
+      new HeadlessHost()
+    );
     assert.equal(direct.status, 'error');
     assert.equal(direct.error.code, 'APP_NOT_FOUND');
+    assert.ok(!JSON.stringify(direct).includes(SECRET));
     assert.equal(turns.length, 0);
   });
 
@@ -970,7 +979,7 @@ describe('raw app lookups (ratchet)', () => {
    * shrink.
    */
   const BASELINE_FILE = path.join(here, 'app-unpublished-access.baseline.json');
-  const SCOPES = ['server/routes', 'server/services/chat'];
+  const SCOPES = ['server/routes', 'server/services/chat', 'server/services/run'];
   const EXCLUDED = 'server/routes/admin/';
   const RAW_LOOKUP = /\b(?:getApps|getAppsForUser|getAppForUserById)\(/g;
 

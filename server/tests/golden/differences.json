@@ -15,7 +15,7 @@
       "id": "tool-result-truncation",
       "title": "One rule for how a long tool result is cut, on every surface",
       "state": "proposed",
-      "decision": "Proposed: unify to the rule of the chat turn (the result goes to the model whole, and the compaction condenses it later). Today an app call through the MCP or A2A gateway also caps the results it collects for its caller at a fixed size. The cap of the collected copy stays as an option of the headless host; the model sees the same text on every surface.",
+      "decision": "Proposed: unify to the rule of the chat turn (the result goes to the model whole, and the compaction condenses it later). Today an app call through the MCP or A2A gateway also caps the results it collects for its caller at a fixed size. The cap of the collected copy stays as an option of the headless host; the model sees the same text on every surface. Moved to chat-on-run-service (it was attributed to run-service-headless): run-service-headless changes none of these goldens; the cap stays in the headless host as it was. The chat turns and the inference API, whose goldens this row names, move onto the run service in chat-on-run-service, which delivers the one rule.",
       "goldens": [
         "chat/compaction.json",
         "chat/compaction-post-stream.json",
@@ -25,7 +25,7 @@
         "inference-app/responses-non-stream.json"
       ],
       "parts": ["envelopes", "httpResponse", "ledger", "result", "toolCalls"],
-      "pr": "run-service-headless",
+      "pr": "chat-on-run-service",
       "signedBy": null,
       "signedOn": null
     },
@@ -33,10 +33,10 @@
       "id": "headless-approval-policy",
       "title": "One policy for a call that needs approval where nobody can approve",
       "state": "proposed",
-      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled.",
+      "decision": "Proposed: unify to \"refuse and tell the model\", with the code APPROVAL_REQUIRED_NO_USER, for every run without a person who can answer (MCP, A2A, the inference API). A scheduled task keeps its own route as an option: its run waits for the owner, and a refusal of the owner ends the run as cancelled. Moved to chat-on-run-service (it was attributed to run-service-headless): for MCP the golden already records the refusal with APPROVAL_REQUIRED_NO_USER (mcp/approval-refused.json), and run-service-headless keeps it without changing it. The inference API and the scheduled task move onto the run service in chat-on-run-service, which settles the rest of the row.",
       "goldens": ["mcp/approval-refused.json", "scheduled-task/approval-denied-headless.json"],
       "parts": ["approvals", "ledger", "modelRequests", "result", "toolCalls"],
-      "pr": "run-service-headless",
+      "pr": "chat-on-run-service",
       "signedBy": null,
       "signedOn": null
     },
@@ -44,7 +44,7 @@
       "id": "tool-error-text",
       "title": "The text a model gets for a failed or refused tool call is the same on every surface",
       "state": "proposed",
-      "decision": "Proposed: unify to the text of the chat turn. Today the chat turn, the app call and the gateway word the same refusal differently (a tool that is not registered, a refused approval, a refused question). The codes stay as they are; only the message text changes.",
+      "decision": "Proposed: unify to the text of the chat turn. Today the chat turn, the app call and the gateway word the same refusal differently (a tool that is not registered, a refused approval, a refused question). The codes stay as they are; only the message text changes. Moved to chat-on-run-service (it was attributed to run-service-headless): run-service-headless leaves every text this row names as it was, and none of these goldens changes. The chat turn moves onto the run service in chat-on-run-service, where the texts of the chat, the app call and the gateway become one.",
       "goldens": [
         "mcp/approval-refused.json",
         "mcp/error-mapping.json",
@@ -53,7 +53,7 @@
         "chat/approval-deny-post-stream.json"
       ],
       "parts": ["envelopes", "httpResponse", "ledger", "result", "toolCalls"],
-      "pr": "run-service-headless",
+      "pr": "chat-on-run-service",
       "signedBy": null,
       "signedOn": null
     },
@@ -163,7 +163,7 @@
       "id": "app-as-tool-removed",
       "title": "Chat apps no longer call other apps as tools, so the app-as-tool goldens are removed",
       "state": "proposed",
-      "decision": "Proposed, on the decision of Intradmin (2026-11-29): the model can no longer call an app as a tool in a chat (app.apps and the appAsTool feature are removed). The surface these goldens recorded is gone, so they are deleted, and the rows fail-open-removal and app-as-tool-display-fields, which named only these goldens, go with them. MCP and A2A keep calling apps as app__<appId> (goldens mcp/* and a2a/*).",
+      "decision": "Proposed, on the decision of Intradmin (2026-11-29): the model can no longer call an app as a tool in a chat (app.apps and the appAsTool feature are removed). The surface these goldens recorded is gone, so they are deleted, and the rows fail-open-removal, app-as-tool-display-fields and app-as-tool-caller-context, which named only these goldens, go with them. MCP and A2A keep calling apps as app__<appId> (goldens mcp/* and a2a/*).",
       "goldens": [
         "app-as-tool/approval-denied.json",
         "app-as-tool/depth-1.json",

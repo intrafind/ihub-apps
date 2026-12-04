@@ -4,8 +4,8 @@
     {
       "path": "services/chat/ChatService.js",
       "approval": "'seam'",
-      "count": 2,
-      "reason": "A chat turn and an app MCP or A2A runs (invokeAppInternal): the tools run inside the agent loop, whose first seam is the approval seam (chatApprovalSeam, or the headless one that refuses a gated call)."
+      "count": 1,
+      "reason": "A chat turn: the tools run inside the agent loop, whose first seam is the approval seam (chatApprovalSeam). An app MCP or A2A runs runs on the run service (services/run/), whose headless approval seam refuses a gated call."
     },
     {
       "path": "services/chat/chatSeams.js",
