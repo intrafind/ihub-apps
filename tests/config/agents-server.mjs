@@ -27,7 +27,12 @@
  *    - `POST /__counter/reset` sets the counter to zero;
  *    - `POST /__counter/hold`, `GET /__counter/waiting` and `POST /__counter/release`
  *      make the reads of the tool `e2e_counter_read` wait until a spec lets them go
- *      (`test-counter.mjs`).
+ *      (`test-counter.mjs`);
+ *    - `POST /__seed-job` writes a run that waits to start or to continue (a job) in
+ *      the state the body names, through the server's own job store, so its seal is
+ *      valid (`agents-jobs.mjs`), and answers `201 { runId, state, epoch }`. A sealed
+ *      record cannot be a static fixture: a spec that needs a job in a given state
+ *      seeds it here.
  *
  * ## The server runs as a test server
  *
@@ -62,6 +67,7 @@ import { prepareE2eContents } from './e2e-contents.mjs';
 import { createCounter } from './test-counter.mjs';
 import { seedTestTools } from './test-tools-contents.mjs';
 import { e2eContentsDir, removeDisposableContents } from './e2e-fresh-contents.mjs';
+import { openSeedJobStore, seedJob } from './agents-jobs.mjs';
 import {
   parseOverlay,
   readBaseline,
@@ -213,6 +219,9 @@ client.on('exit', code => {
   }
 });
 
+/** The job store of `POST /__seed-job`, opened on its first use. */
+let seedJobStore = null;
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -263,6 +272,16 @@ const control = http.createServer(async (req, res) => {
       }
       await restart({ signal: body.signal, overlay: nextOverlay });
       return answer(200, status());
+    }
+    if (req.method === 'POST' && req.url === '/__seed-job') {
+      const body = await readJsonBody(req);
+      seedJobStore ??= await openSeedJobStore();
+      try {
+        return answer(201, await seedJob(seedJobStore, body));
+      } catch (error) {
+        if (error instanceof TypeError) return answer(400, { error: error.message });
+        throw error;
+      }
     }
     return answer(404, { error: 'not found' });
   } catch (error) {

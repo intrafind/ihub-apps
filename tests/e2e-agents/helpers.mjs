@@ -269,6 +269,28 @@ export const counter = {
 };
 
 /**
+ * Jobs (runs that wait to start or to continue) in a given state, written by the
+ * suite's helper process through the server's job store so that their seal is
+ * valid (`tests/config/agents-jobs.mjs`). A sealed record cannot be a fixture.
+ */
+export const jobs = {
+  /**
+   * @param {Object} body - `{ recipe, principal, state?, runId?, kind?, origin?,
+   *   capturedAt?, waitingOn?, endCode?, workerId? }`
+   * @returns {Promise<{runId: string, state: string, epoch: number}>}
+   */
+  async seed(body) {
+    const res = await fetch(`${CONTROL}/__seed-job`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (res.status !== 201) throw new Error(`seed of a job: ${res.status} ${await res.text()}`);
+    return res.json();
+  }
+};
+
+/**
  * What the suite's server runs with: how often it was started, and the overlay
  * laid over the seeded settings (`{}` for the seeded ones; see `agents-server.mjs`).
  *
