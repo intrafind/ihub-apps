@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "value": "SharePoint",
+      "label": "SharePoint",
+      "count": 99,
+      "hasChildren": true
+    },
+    {
+      "value": "Fileshare",
+      "label": "Fileshare",
+      "count": 33,
+      "hasChildren": true
+    },
+    {
+      "value": "Exchange",
+      "label": "Exchange",
+      "count": 11,
+      "hasChildren": true
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

@@ -15,7 +15,9 @@
  *    `/api/integrations/ifinder/facets/<facet>/_search` → `{profile}`, `{facet}`;
  *  - CLIENT spans of the iFinder calls: `…/search-profiles/<profile>/docs/<id>`,
  *    `…/search-profiles/<profile>/facets/<facet>/_search` and
- *    `…/search-profiles/<profile>/_search` → `{profile}`, `{facet}` and `{id}`.
+ *    `…/search-profiles/<profile>/_search` → `{profile}`, `{facet}` and `{id}`;
+ *    and the folder call of slice S4b, `/internal-api/v2/search?action=getfacetentries&…`,
+ *    whose ids, folder levels, query and filters are all in the dropped query string.
  *
  * Real SDK spans go through the processor into an in-memory exporter, so the
  * test also proves the span name can be rewritten on an ended span.
@@ -185,6 +187,38 @@ describe('Given a CLIENT span of an iFinder call', () => {
       'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/facets/{facet}/_search'
     );
     expect(sentinelsIn(span)).toEqual([]);
+  });
+
+  test('when it lists the children of a folder (E4 getfacetentries, S4b), then the whole query string is dropped: the folder levels, the query, the filters and the Base64 profile id travel there', () => {
+    const LEVEL = 'zq-span-level-5d21';
+    const QUERY = 'zq-span-query-0b7c';
+    const VALUE = 'zq-span-value-e3f8';
+    const query = new URLSearchParams({
+      action: 'getfacetentries',
+      'searchprofile.applications': 'ifinder',
+      profileId: Buffer.from(PROFILE).toString('base64'),
+      sName: FACET,
+      hierarchicalFacets: FACET,
+      sPath: `Wiki\u001F${LEVEL}`,
+      sSearchTerm: QUERY,
+      appLanguage: 'de',
+      sFilter0: `++creators.keyword|[${VALUE}]`
+    }).toString();
+    const url = `https://ifinder.example.com/internal-api/v2/search?${query}`;
+    const span = exported(SpanKind.CLIENT, 'GET', {
+      'url.full': url,
+      'http.url': url,
+      'http.target': `/internal-api/v2/search?${query}`,
+      'url.query': query
+    });
+    expect(span.attributes['url.full']).toBe('https://ifinder.example.com/internal-api/v2/search');
+    expect(span.attributes['http.url']).toBe('https://ifinder.example.com/internal-api/v2/search');
+    expect(span.attributes['http.target']).toBe('/internal-api/v2/search');
+    expect(span.attributes).not.toHaveProperty('url.query');
+    const text = JSON.stringify({ name: span.name, ...span.attributes });
+    for (const sentinel of [LEVEL, QUERY, VALUE, FACET, Buffer.from(PROFILE).toString('base64')]) {
+      expect(text).not.toContain(sentinel);
+    }
   });
 });
 
