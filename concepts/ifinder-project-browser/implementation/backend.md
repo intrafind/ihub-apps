@@ -41,7 +41,7 @@ search" is a secondary link in the review step. The iFinder source repo is not i
 | C7 | F11: tier batch at `projectIFinderHandlers.js:316-366` | It is `server/routes/projectIFinderHandlers.js:318-364`; answers `Location: /api/projects/{id}` and `{ items, added, alreadyMember }` with **document ids** in `added` (Eng doc 2.3 says item ids) | Path and shape detail |
 | C8 | Eng 2.2: picker search is `POST …/_search` | Today it is `GET /api/projects/pickers/ifinder/search` (`projectItemRoutes.js:540`); schema `.passthrough()` and throws `BAD_REQUEST`, not `VALIDATION_FAILED` (`projectSchema.js:575-581`, `projectItemRoutes.js:543`) | Detail |
 | C9 | §5: `/profiles` today has one caller | Callers: `client/src/api/endpoints/projects.js:466,478`, `client/src/api/adminApi.js:961,974`, `tests/contract/response-shapes.json:6403-6430`, `tests/unit/client/projects-api.test.jsx:120`, `server/tests/projects-ifinder-stubs.test.js:328-329`. `/ifinder/metadata` (`projectItemRoutes.js:570`) has **no** client caller | OK, list is longer |
-| C10 | 3.8: getfacetentries "lists complete children" | It takes `start=0`, so it may page. Unknown until a response is recorded | Unverified |
+| C10 | 3.8: getfacetentries "lists complete children" | It takes `start=0`, so it may page. Unknown until a response is recorded | Unverified. **S4b (source):** it does not page; it answers at most the profile's `maxcount` children, which iHub cannot read |
 
 Verified as stated: F1 (`iFinderService.js:133-468`), F3 (`iFinderSearchProfiles.js:88`; the test stand-in
 encodes the same wrong key, `server/tests/golden/surfaces/ifinderStandIn.js:146-150`), F5
@@ -151,7 +151,8 @@ Response `200`:
 ```
 From `iFinderScopes.listScopes({ user, app: null, signal })` (`iFinderScopes.js:150-171`); `source` is
 `ifinder` or `configured-default`. `capabilities.tree`: the last `getfacetentries` outcome per base URL,
-memoised 10 min (unknown → `true`; unsupported → `false`).
+memoised 10 min (unknown → `true`; unsupported → `false`). **As built (S4b):** `false` after unreadable,
+forbidden or unsupported; see "As built in slice S4b" under E4.
 
 | Error | Status | Code |
 | --- | --- | --- |
@@ -247,7 +248,7 @@ expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 | Error | Status | Code |
 | --- | --- | --- |
 | tree call unsupported, forbidden (`fi_ifinder_allow`), or response unreadable | 502 | **new** `IFINDER_FACET_UNAVAILABLE` (`details.reason ∈ unsupported, forbidden, unreadable`); the client hides the folder facet, others keep working |
-| a filter value or level the internal API cannot carry (`\|`, `[`, `]`, `*`, `?`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
+| ~~a filter value or level the internal API cannot carry (`\|`, `[`, `]`, `*`, `?`)~~ **superseded (S4b): sent as they are; only control characters, U+001F included, are refused** | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
 
 **As built in slice S4a (2026-12-04, terms facets only).** Where this differs from the text above, this
 wins; the traceability note `2026-12-04 12 S4a test traceability.md` maps every rule to its test.
@@ -266,7 +267,7 @@ wins; the traceability note `2026-12-04 12 S4a test traceability.md` maps every 
 - **`profileId` is optional** (as E3): absent, the user's default profile. The body above shows it
   without `?`.
 - **Folder facet** (`kind: tree`) → 502 `IFINDER_FACET_UNAVAILABLE`, `details.reason: "unsupported"`, with
-  no iFinder call, until slice 4b. Outcome `upstream_error`.
+  no iFinder call, until slice 4b. Outcome `upstream_error`. **Replaced in S4b** (see below).
 - **Date facet** (`kind: date`) → 400 `VALIDATION_FAILED`, item `/facetId` `FACET_KIND_MISMATCH`: it has
   no values to list (the client filters it by range).
 - **`node`** on a terms facet → item `/node` `FACET_NOT_TREE` (also `node: []`); `prefix` with `node` → item
@@ -322,6 +323,63 @@ wins; the traceability note `2026-12-04 12 S4a test traceability.md` maps every 
   case (express routes `/API/Integrations/IFINDER/Facets/x/_search` to E4 too; security L2).
   `getFacetValues` no longer logs the facet id, and the browser call neither emits tool progress nor logs
   its failure (the route's error handling does, without the request's text).
+
+**As built in slice S4b (2026-12-04, folder facets).** Where this differs from the text above or from §1.8.2
+and §1.9, this wins; the traceability note `2026-12-04 13 S4b test traceability.md` maps every rule to its
+test. Code: `server/services/integrations/iFinderFacetEntries.js` (the call, the parser, `capabilities.tree`),
+`filterCompiler.js` `toSFilters`, `browserFacets.js` `listFolderChildren`.
+
+- **The call** (plan 4.7, read from the iFinder source): `GET {baseUrl}/internal-api/v2/search?action=getfacetentries`
+  with `sName` (the facet), `hierarchicalFacets` (every tree facet of the profile, joined by U+001F), `sPath`
+  (the levels of `node` joined by U+001F; blank is the root), `profileId` (Base64), `searchprofile.applications`
+  (as `getconfiguration`), `sSearchTerm` (`q`, or the browse query), `appLanguage` and the filters as
+  `sFilter0…`. GET only, all in the query string: the servlet reads a body for `action` alone
+  (`SearchbarInternalAPIServlet.java:99-107, 130-141`). **Not sent**, unlike §1.9: `sFilter` (raw into the
+  engine query), `start`, `limit`, `sSimDocId`, `sSearchMode`, `termSort`. As the user, through
+  `throttledFetch('iFinderFacetEntries', …)`, so the SSL whitelist and the proxy apply.
+- **Filters** (`toSFilters`, supersedes §1.8.2): a `values` filter is `++field|[a]␟[b]` ("any of these"),
+  `--field|[…]` only for `exclude: true`; a value that starts with `--` stays a value. The facet's own
+  filter is removed first. Left out, with `filtered: false`: a date range, a filter on a folder facet
+  (threat P4), the value `*` alone, a value `""x""` (iFinder reads both as patterns), the geo field
+  `georange`, and a field `isCompilableField` refuses. **Superseded:** "a level or value with `|`, `[`, `]`,
+  `*`, `?` → 400 `UNSUPPORTED_CHARACTERS`". iFinder escapes those itself (`ParameterHelper.java:192-240`),
+  so they are sent as they are; only U+001F and the other control characters the schema refuses are 400
+  `UNSUPPORTED_CHARACTERS`. A level longer than 256 code points is 400 `too_big` at `/node/{j}` (iHub's
+  bound, not iFinder's; the note above says 500).
+- **The answer** (`parseFacetEntries`, supersedes §1.9 "Parser"): exactly
+  `{ results: [{ facetname, hierarchical: true, facets: [{ count: "<digits>", term }] }, …] }`; the block
+  whose `facetname` is the facet is read, other blocks (date pickers) are skipped; `results: []` or no block
+  for the facet is an empty level. A `term` with U+001F (a full path, which an active folder filter in the
+  raw path gives), a `count` that is not a digit string of a safe integer, or any other envelope is a
+  `shape` error. Blank terms, terms the filter schema refuses, terms over 256 code points and terms without
+  display text are dropped and counted (`dropped`). There is no shape guessing (the three shapes of §1.9
+  are gone).
+- **Items** are `{ value, label, count }`: `value` is **one level** (the client builds `[...node, value]`,
+  plan 4.3), `label` its display text. `hasChildren` is left out: iFinder says nothing about children. Only at
+  depth 32 (`MAX_TREE_DEPTH`) is it `hasChildren: false`, because a deeper `node` is refused.
+- **`complete`** (supersedes §1.9 "Paging"): iFinder does not page and slices to the profile's `maxcount`,
+  which `getconfiguration` does not expose (`SourcesHandler.java:105-141`). `hasMore` is not read: it is
+  `true` only when the facet's own filter is active (`FacetHitsHandler.java:84-94`). So `complete =
+  dropped === 0 && items < limit`. **Limitation**: a `maxcount` below `limit` reads as complete.
+  `nextCursor` is always `null`.
+- **`prefix` without `node`** on a folder facet keeps the top folders whose label starts with it (the S4a
+  matcher); `prefix` with `node` stays a 400.
+- **Failures**: an unreadable answer → 502 `IFINDER_FACET_UNAVAILABLE` `reason: unreadable`, outcome
+  `unreadable`; iFinder 403 → `reason: forbidden`, outcome `forbidden`; iFinder 404 or 400 `Invalid action […]`
+  (an iFinder without the action) → `reason: unsupported`, outcome `upstream_error`. Every other failure
+  (429, 5xx, another 400, timeout, abort, TLS) maps as for E3. No `detail` or log line holds a level, a path,
+  a value or iFinder's text.
+- **`capabilities.tree`** (E1): per base URL, in memory, at most 16 installations (oldest dropped), cleared
+  when the configuration reloads. `true` before the first call and after a readable answer; `false` for
+  10 minutes after any of the three 502s above. **Consequence:** one user's 403 hides the folder facet for
+  every user of that installation for 10 minutes.
+- **Fixtures** (supersedes the §1.9 gate): `server/tests/fixtures/ifinder/getfacetentries/` holds answers
+  **derived by hand from the iFinder source and its unit tests**, not recorded; its `README.md` gives the
+  source lines. The recording per iFinder version and `scripts/redact-ifinder-fixture.js` are slice S11's.
+  The golden stand-in computes the same answers from a corpus (`server/tests/helpers/ifinderFolderCorpus.js`).
+- **Telemetry**: operation `facet_values` for both kinds (not `facet_entries`, which stays reserved); one
+  `retrieval ifinder` span with `ihub.result.count` (the children iFinder answered), holding the outbound
+  CLIENT span, whose `url.full` keeps no query.
 
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
@@ -506,6 +564,10 @@ came back. This contradicts README 3.8 ("no may-be-incomplete note") only if iFi
 | `<ver>/search-400-syntax.json` | recorded `Vertrag (2024` | error mapping test |
 | `README.md` | how to record (curl with a test user token), redaction rules, date, iFinder version | humans |
 
+> **Superseded in S4b** (see "As built in slice S4b" under E4): the parser reads one shape only, `complete`
+> is computed differently, the fixtures are derived from the iFinder source, and there is no gate on a
+> recording (plan 4.7); recordings and the redaction script are slice S11's.
+
 Redaction script `scripts/redact-ifinder-fixture.js`: replaces names/paths with stable pseudonyms, keeps
 structure, keys, counts and U+001F. **Gate:** slice 4b (tree) is not "done" without at least one recorded
 `getfacetentries` fixture; until then the tree facet ships with `capabilities.tree: false`. The stand-in
@@ -665,14 +727,15 @@ and every other id lookup (`_id:`, the title and existence checks of project ite
 
 - **Files:** route; `browserFacets.js`. **AC:** Given `prefix: "hu"`, then only values starting with "Hu"/"hü" (accent-insensitive) and `complete` reflects iFinder's `has_more`; given a facet not in the profile, ~~400 `UNKNOWN_FACET`~~ **404 `NOT_FOUND`** (coordinator decision, 2026-12-04; see "As built in slice S4a" under E4). **Tests:** `server/tests/ifinderBrowserRoutes.facets.test.js`.
 
-### Slice 4b: E4 folder children via `getfacetentries` (M; after 4a; **gated by a recorded fixture**)
+### Slice 4b: E4 folder children via `getfacetentries` (M; after 4a; ~~**gated by a recorded fixture**~~ not gated: plan 4.7; recordings are S11's)
 
 - **Files:** `server/services/integrations/iFinderFacetEntries.js`, `filterCompiler.js` (`toSFilters`), fixtures under `server/tests/fixtures/ifinder/<ver>/`, `scripts/redact-ifinder-fixture.js`, stand-in.
 - **AC:**
   - Given the recorded root/node fixtures, when E4 is called with `node: []` and `node: ["Wiki","PSO"]`, then the direct children with counts are returned, `complete` per §1.9.
   - Given an unreadable shape, then 502 `IFINDER_FACET_UNAVAILABLE reason=unreadable`, outcome `unreadable`, and E1 reports `capabilities.tree: false` for 10 min.
   - Given a date filter, then `filtered: false`.
-  - Given a level with `|`, then 400 `UNSUPPORTED_CHARACTERS` on E4 only.
+  - ~~Given a level with `|`, then 400 `UNSUPPORTED_CHARACTERS` on E4 only.~~ **Superseded (S4b):** a level with `|` is sent as it is; a level with U+001F is 400 `UNSUPPORTED_CHARACTERS` on E4 only.
+  - **As built:** see "As built in slice S4b" under E4 and `2026-12-04 13 S4b test traceability.md`. The fixtures live in `server/tests/fixtures/ifinder/getfacetentries/` (derived, not recorded); the redaction script is not written.
 - **Tests:** `server/tests/iFinderFacetEntries.test.js` (parser over every fixture; request URL assertion incl. U+001F and Base64 profile), SSL whitelist case.
 
 ### Slice 5: batch add, iHub tier and admin (M; after 1a; parallel with 2–4)
@@ -739,7 +802,7 @@ Backend: none beyond 4b.
   │     ├──► 9a ──► 9b (GA gate)
   │     └──► 10
   └──► 5 ──────────► 7
-2,3b,4a,5 ──► 6 (UI; backend: remove old routes)        * needs a recorded getfacetentries fixture
+2,3b,4a,5 ──► 6 (UI; backend: remove old routes)        * no longer gated (plan 4.7; S4b built)
 ```
 Parallel lanes after 1b: {2→3b→4}, {3a}, {5}, {9a→9b}, {10}. The client (6) starts against the contract in
 §1.4 once 2 and 3b merge; 4b can land last.
@@ -765,7 +828,7 @@ Parallel lanes after 1b: {2→3b→4}, {3a}, {5}, {9a→9b}, {10}. The client (6
 
 | # | Question | Owner |
 | --- | --- | --- |
-| Q-B1 | Does `getfacetentries` page (`start`) and with what page size? What is the response shape per iFinder version? Multi-value, range, node syntax and escaping of `sFilterN`? | iFinder Search/Apps team, via a recorded response |
+| Q-B1 | Does `getfacetentries` page (`start`) and with what page size? What is the response shape per iFinder version? Multi-value, range, node syntax and escaping of `sFilterN`? | iFinder Search/Apps team, via a recorded response. **Answered from the source for `main` (S4b, "As built" under E4); the shape per released version stays open until S11 records it** |
 | Q-B2 | When the access probe fails, redact for everyone (fail closed) or show titles? | DPO, product owner |
 | Q-B3 | Should a member **without** the iFinder grant still read linked documents of a shared project (G8)? Today yes | Product owner, admin |
 | Q-B4 | Write `maxDocumentChars: 50000` into existing installations (definition migration) or keep "unset = default"? | Product owner, ops |

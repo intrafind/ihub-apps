@@ -286,7 +286,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
-| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog); `facet_values`, `facet_entries` and `access_probe` come with the iFinder browser; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
+| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one facet of the iFinder browser; for a folder facet, the children of one folder, read from iFinder's internal searchbar API `getfacetentries`); `facet_entries` and `access_probe` are reserved for later browser calls; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -497,9 +497,11 @@ iHub product counters & gauges:
   query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
   browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
-  user), `timeout`, `upstream_error` (also the values of a folder facet, which iHub does not list
-  yet: 502 `IFINDER_FACET_UNAVAILABLE`), `unreadable`
-  (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
+  user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
+  its internal API answered 404 or "Invalid action", 502 `IFINDER_FACET_UNAVAILABLE` with
+  `reason: unsupported`), `unreadable`
+  (iFinder's answer could not be read; for a folder facet 502 `IFINDER_FACET_UNAVAILABLE` with
+  `reason: unreadable`; a 403 of the folder call is `forbidden`, with `reason: forbidden`), `aborted` (the client closed the connection; the iFinder
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
   500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
   browse, `restore` when it looks up a stored selection again (`documentIds`); the picker's
@@ -511,7 +513,12 @@ iHub product counters & gauges:
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes
   one such span per lookup of at most 50 ids, each with `ihub.result.count`; the values of a facet
   are one `retrieval ifinder` span with `ihub.retrieval.operation` `facet_values` and
-  `ihub.result.count` (the values iFinder answered, before the prefix). No label, span
+  `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet the
+  same span, counting the children iFinder answered, holds the outbound CLIENT span of the
+  `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
+  After an unreadable, forbidden or unsupported folder answer the browser hides the folder
+  view of that installation for 10 minutes (`capabilities.tree: false`); nothing is counted
+  for that beyond the request's own outcome. No label, span
   attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
   profile, document or project id, a title, or how many ids a restore named
 - `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
