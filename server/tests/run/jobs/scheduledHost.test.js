@@ -16,6 +16,8 @@
  *   pause's drain time (`PARKED`) end it as failed and interrupted, a stop
  *   request as cancelled; a run that can be continued is put back instead
  *   (no end of its own).
+ * - A pause without drain time while a claimed run has not started its turn:
+ *   the run goes back to the queue with its attempt kept, and the resume runs it.
  * - 'Run now' over the owner's quota: `429 RUN_QUEUE_FULL` as problem+json,
  *   and the run leaves no trace (no history entry, no active run, the run
  *   number unchanged).
@@ -40,8 +42,15 @@ const { createJobSeal } = await import('../../../services/run/jobs/jobSeal.js');
 const { Admission, AdmissionStore } = await import('../../../services/run/jobs/admission.js');
 const { RunAbort, RunExecutor, setRunExecutorForTests } =
   await import('../../../services/run/jobs/RunExecutor.js');
-const { createScheduledTaskHost, outcomeOfTaskRun, registerRecipe, SCHEDULED_TASK_SOURCE } =
-  await import('../../../services/run/jobs/recipes.js');
+const {
+  createScheduledTaskHost,
+  outcomeOfTaskRun,
+  registerRecipe,
+  scheduledRunSpec,
+  SCHEDULED_TASK_SOURCE
+} = await import('../../../services/run/jobs/recipes.js');
+const { pauseUnattended, resumeUnattended } =
+  await import('../../../services/run/unattendedPause.js');
 
 const { principal, scriptedChatService, taskInput, toolCall, cleanup, setPlatform } = harness;
 
@@ -360,6 +369,70 @@ describe('the executor’s abort reaches the run', () => {
       await cleanup(user);
     });
   }
+});
+
+describe('a pause without drain time while a claimed run has not started its turn', () => {
+  it('puts the run back in the queue with its attempt kept; the resume runs it', async () => {
+    const user = ada();
+    // Queued without the executor, then submitted as a run that can be continued.
+    setRunExecutorForTests(null);
+    let task;
+    let queued;
+    try {
+      task = await tasks.createTask(user, taskInput());
+      queued = await tasks.requestRun(user, task.id);
+    } finally {
+      setRunExecutorForTests(executor);
+    }
+    const spec = scheduledRunSpec(task, queued, { resumable: true });
+    // The host is held after the claim, before `executeTaskRun` starts the turn.
+    const real = createScheduledTaskHost({ deps: () => current?.deps || {} });
+    let claimed;
+    const atClaim = new Promise(resolve => (claimed = resolve));
+    let open;
+    const gate = new Promise(resolve => (open = resolve));
+    const restore = registerRecipe(SCHEDULED_TASK_SOURCE, {
+      ...real,
+      async execute(args) {
+        claimed();
+        await gate;
+        return real.execute(args);
+      }
+    });
+    current = scriptedChatService([openaiText(['Done.'])]);
+    try {
+      await executor.submit(spec);
+      await atClaim;
+      const attempt = (await executor.store.read(spec.runId)).latest.attempt;
+      assert.equal(Number.isInteger(attempt) && attempt >= 1, true, 'claimed');
+
+      await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
+      assert.deepEqual((await executor.sweep()).parked, [spec.runId]);
+      open();
+      await executor.idle();
+
+      const job = await executor.store.read(spec.runId);
+      assert.equal(job.state, 'queued', 'put back, not ended');
+      assert.equal(job.latest.state, 'released');
+      assert.equal(job.latest.attempt, attempt, 'its attempt is kept');
+      const run = await tasks.getRun(user, task.id, queued.id);
+      assert.equal(run.status, 'queued', 'the run did not start');
+      assert.equal(run.reason ?? null, null, 'no end recorded');
+      assert.deepEqual(current.requests, [], 'no model call');
+      assert.deepEqual(await slots(), [], 'its slot is free');
+
+      await resumeUnattended({ admission: executor.admission, bus: {} });
+      await executor.sweep();
+      await executor.idle();
+      assert.equal((await executor.store.read(spec.runId)).state, 'done');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+    } finally {
+      open();
+      restore();
+      await resumeUnattended({ admission: executor.admission, bus: {} });
+      await cleanup(user);
+    }
+  });
 });
 
 describe('Run now over the owner’s quota', () => {
