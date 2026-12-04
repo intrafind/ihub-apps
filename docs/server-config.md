@@ -213,7 +213,8 @@ For advanced proxy features, configure in `contents/config/platform.json`:
 - `https` (string): HTTPS proxy URL — same
 - `noProxy` (string **or** array of strings): Bypass list, either comma-separated
   (`"localhost,.local"`) or as an array (`["localhost", ".local"]`)
-- `urlPatterns` (array): Regex patterns for selective proxy (empty = all URLs)
+- `urlPatterns` (array): Regex patterns for selective proxy (empty = all URLs), tested
+  against the URL without its query string and fragment
 
 Proxy URLs saved from the admin UI are encrypted at rest and their passwords are
 redacted in API responses and logs.
