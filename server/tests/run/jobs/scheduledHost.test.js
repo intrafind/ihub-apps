@@ -198,6 +198,44 @@ describe('a run that waited longer than the owner age, approved after a sign-in'
     await cleanup(user);
   });
 
+  it('a queued run held past the owner age is claimed by the pump with the task’s owner as it is now', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    // Submitted but not claimed (a full pool held it): no hand-over pokes it again.
+    const poke = executor.poke;
+    executor.poke = () => null;
+    let queued;
+    try {
+      queued = await tasks.requestRun(user, task.id);
+    } finally {
+      executor.poke = poke;
+    }
+    assert.equal((await executor.store.read(queued.jobRunId)).state, 'queued');
+
+    // 31 days later: the owner signed in since (the task's snapshot is refreshed,
+    // not the job), and the pump claims the run.
+    const later = Date.now() + 31 * DAY;
+    const realNow = executor.now;
+    executor.now = () => later;
+    try {
+      const repository = getScheduledTaskRepository();
+      await repository.mutateTask(task.id, stored => ({
+        ...stored,
+        owner: { ...stored.owner, capturedAt: new Date(later).toISOString() }
+      }));
+      current = scriptedChatService([openaiText(['Done.'])]);
+      await executor._pump();
+      await executor.idle();
+      const job = await executor.store.read(queued.jobRunId);
+      assert.equal(job.state, 'done', 'not refused PRINCIPAL_STALE for the submit-time snapshot');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+      assert.equal((await repository.getTask(task.id)).status, 'active');
+    } finally {
+      executor.now = realNow;
+    }
+    await cleanup(user);
+  });
+
   it('a skipped run for an old snapshot pauses the task only while its stored snapshot is old', async () => {
     const { pauseTaskForSignIn } =
       await import('../../../services/scheduler/tasks/taskExecution.js');
