@@ -6,7 +6,8 @@
  * store, admission records, access check and audit log.
  *
  * Covered: the list (every job with state, process, attempts, principal and
- * model, metadata only; the filters; the cursor; 400 for a bad filter; the
+ * model, metadata only; the filters; the cursor, also when a run is removed
+ * or added while paging; 400 for a bad filter; the
  * pause in the response), the audited stop (a queued run ends as cancelled, a
  * running one stops, the runs it started are stopped with it, 404 for an
  * unknown run, 409 for one that ended, also a chat run whose job ended without
@@ -289,6 +290,59 @@ describe('GET /api/admin/runs', () => {
     assert.equal(bad.status, 400);
     assert.equal(bad.body.code, 'INVALID_CURSOR');
     gate.release();
+  });
+
+  /** One page of the list with `limit=1`. */
+  const pageOf = async cursor => {
+    const res = await h.send(
+      'get',
+      `/api/admin/runs?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      admin
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+
+  it('goes on after the run a page ended at when a run before it is removed', async () => {
+    const specs = [specOf(), specOf(), specOf()];
+    for (const spec of specs) await executor.submit(spec, { poke: false });
+    const ids = specs.map(spec => spec.runId).sort(byCodeUnit);
+    const first = await pageOf(null);
+    assert.deepEqual(
+      first.items.map(item => item.runId),
+      [ids[0]]
+    );
+    // Removed between the two requests (retention, a deleted user).
+    await executor.store.delete(ids[0]);
+    const second = await pageOf(first.nextCursor);
+    assert.deepEqual(
+      second.items.map(item => item.runId),
+      [ids[1]],
+      'the next run, not the one after it'
+    );
+  });
+
+  it('does not list a run twice when a run is added before the one a page ended at', async () => {
+    const specs = [specOf(), specOf()];
+    for (const spec of specs) await executor.submit(spec, { poke: false });
+    const ids = specs.map(spec => spec.runId).sort(byCodeUnit);
+    const first = await pageOf(null);
+    assert.deepEqual(
+      first.items.map(item => item.runId),
+      [ids[0]]
+    );
+    // Its id sorts just before the run the first page returned.
+    const earlier = { ...specOf(), runId: ids[0].slice(0, -1) };
+    assert.ok(earlier.runId < ids[0]);
+    await executor.submit(earlier, { poke: false });
+    const seen = [ids[0]];
+    let cursor = first.nextCursor;
+    while (cursor) {
+      const page = await pageOf(cursor);
+      seen.push(...page.items.map(item => item.runId));
+      cursor = page.nextCursor;
+    }
+    assert.deepEqual(seen, ids, 'every run once, in the order of their ids');
   });
 
   it('answers 400 for a filter it does not know the value of', async () => {

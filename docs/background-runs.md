@@ -210,7 +210,9 @@ The list holds the runs of the run service: scheduled runs, and the answers of s
 default), legacy workflow and agent executions (they are on the **Workflows → Executions** page,
 `GET /api/admin/workflows/executions`), or runs from before the upgrade that introduced it. The rows
 come in the order of their run ids; a page looks at no more than 2000 runs, so with a filter a
-page can be empty and still have a `nextCursor`: follow it until it is `null`.
+page can be empty and still have a `nextCursor`: follow it until it is `null`. The cursor goes on
+after the last run id a page looked at, so a run removed or added while you page neither skips a
+row nor repeats one; a run added while you page is listed only when its id comes after that point.
 
 ## Troubleshooting
 
