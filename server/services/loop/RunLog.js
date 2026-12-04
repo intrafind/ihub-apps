@@ -840,7 +840,11 @@ export class RunLog {
     // journal as a late record, which resume and the evidence leave out, but
     // it does not touch the run's summary or tell the run-end hooks. The run
     // is the new holder's; its end (an answer, `needs attention`) stands.
-    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && Boolean(currentHold()?.lost);
+    // Only the end of the held run itself: a child run (a utility call, a
+    // workflow) that ends in the same async context is nobody else's, and its
+    // end sets its summary.
+    const hold = currentHold();
+    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && hold?.runId === runId && Boolean(hold.lost);
 
     for (const fn of entry.listeners) {
       try {

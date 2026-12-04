@@ -493,6 +493,37 @@ async function endBeforeTakeover(t, end) {
   return { adopted, runId, onDisk: a.onDisk };
 }
 
+test('a child run that ends after its parent holder was taken over still sets its summary', async t => {
+  const { runLog } = await ledger(t);
+  const summaries = [];
+  const hooks = [];
+  runLog._store.recordRunEnd = summary => summaries.push(summary.runId);
+  t.after(runLog.onRunEnd(info => hooks.push(info.runId)));
+  const store = storeOf(1);
+  const parent = nextRunId();
+  const child = nextRunId();
+  const hold = new Hold({ runId: parent, epoch: 1, store });
+  await runWithHold(hold, async () => {
+    await runLog.startRun({
+      runId: parent,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    await runLog.startRun({
+      runId: child,
+      kind: 'utility',
+      parentRunId: parent,
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    store.state.highest = 2;
+    await assert.rejects(hold.check('model'));
+    runLog.endRun(child, { status: 'aborted', finishReason: 'aborted' });
+    runLog.endRun(parent, { status: 'aborted', finishReason: 'aborted' });
+  });
+  assert.deepEqual(summaries, [child], "the child's summary ends, the parent's late end does not");
+  assert.deepEqual(hooks, [child], "the child's run-end hook ran, the parent's did not");
+});
+
 test("the old holder's lease_lost abort, written before the new holder adopts the run, does not end the takeover", async t => {
   const {
     adopted,
