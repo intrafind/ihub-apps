@@ -188,6 +188,59 @@ describe('Given a CLIENT span of an iFinder call', () => {
   });
 });
 
+// Security L2 (S4a review): express routes paths case-insensitively, so
+// `/API/Integrations/IFINDER/Facets/<id>/_search` reaches E4 and must lose its
+// id as the lower-case path does.
+describe('Given a path in another case than the route', () => {
+  test.each([
+    [
+      'the facets route (E4)',
+      `/API/Integrations/IFINDER/Facets/${FACET}/_search`,
+      '/API/Integrations/IFINDER/Facets/{facet}/_search'
+    ],
+    [
+      'the profiles route (E2)',
+      `/api/INTEGRATIONS/iFinder/Profiles/${PROFILE}`,
+      '/api/INTEGRATIONS/iFinder/Profiles/{profile}'
+    ],
+    [
+      'the files route',
+      `/Api/Integrations/IFinder/FILES/${DOC}`,
+      '/Api/Integrations/IFinder/FILES/{id}'
+    ],
+    [
+      'the files content route',
+      `/api/integrations/ifinder/Files/${DOC}/Content/${FILE_NAME}`,
+      '/api/integrations/ifinder/Files/{id}/Content/{name}'
+    ]
+  ])(
+    'when a SERVER span of %s carries it, then the id is replaced in the target, the path and the name',
+    (_label, path, redacted) => {
+      const span = exported(SpanKind.SERVER, `POST ${path}`, {
+        'http.target': `${path}?x=1`,
+        'url.path': path,
+        'url.full': `https://ihub.example.com${path}`
+      });
+      expect(span.attributes['http.target']).toBe(redacted);
+      expect(span.attributes['url.path']).toBe(redacted);
+      expect(span.attributes['url.full']).toBe(`https://ihub.example.com${redacted}`);
+      expect(span.name).toBe(`POST ${redacted}`);
+      expect(sentinelsIn(span)).toEqual([]);
+    }
+  );
+
+  test.each([
+    [
+      '/x/Search-Profiles/p/Facets/f.keyword/_search',
+      '/x/Search-Profiles/{profile}/Facets/{facet}/_search'
+    ],
+    ['/x/SEARCH-PROFILES/p/DOCS/d', '/x/SEARCH-PROFILES/{profile}/DOCS/{id}'],
+    ['/x/search-PROFILES/p/_search', '/x/search-PROFILES/{profile}/_search']
+  ])('when an outbound iFinder path is %s, then it becomes %s', (input, output) => {
+    expect(redactIdSegments(input)).toBe(output);
+  });
+});
+
 describe('redactIdSegments', () => {
   test.each([
     ['/api/integrations/ifinder/files/doc-1', '/api/integrations/ifinder/files/{id}'],

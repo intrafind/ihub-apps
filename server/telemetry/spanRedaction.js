@@ -54,19 +54,23 @@ const PATH_ATTRIBUTES = ['url.path'];
  *   `…/search-profiles/<profile>/facets/<facet>/_search` and
  *   `…/search-profiles/<profile>/_search` (CLIENT spans of `httpFetch`).
  *
+ * Every pattern ignores case: express routes `/API/Integrations/IFINDER/…`
+ * as it routes `/api/integrations/ifinder/…`, so a path in another case
+ * reaches the same handler and must lose its value the same way.
+ *
  * The route family stays readable (`/files/{id}/content`); the value is gone.
  * The patterns are anchored to these paths: they run on every span, and a
  * `/docs/` elsewhere (iHub's own `/api/docs/…`, a crawled site) is left as it
  * is.
  */
 const ID_SEGMENTS = [
-  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/g, '$1{id}$2{name}'],
-  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/g, '$1{id}'],
-  [/(\/integrations\/ifinder\/profiles\/)[^/?#]+/g, '$1{profile}'],
-  [/(\/integrations\/ifinder\/facets\/)[^/?#]+/g, '$1{facet}'],
-  [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/g, '$1{profile}$2{id}'],
-  [/(\/search-profiles\/)[^/?#]+(\/facets\/)[^/?#]+/g, '$1{profile}$2{facet}'],
-  [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}']
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/gi, '$1{id}$2{name}'],
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/gi, '$1{id}'],
+  [/(\/integrations\/ifinder\/profiles\/)[^/?#]+/gi, '$1{profile}'],
+  [/(\/integrations\/ifinder\/facets\/)[^/?#]+/gi, '$1{facet}'],
+  [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/gi, '$1{profile}$2{id}'],
+  [/(\/search-profiles\/)[^/?#]+(\/facets\/)[^/?#]+/gi, '$1{profile}$2{facet}'],
+  [/(\/search-profiles\/)[^/?#]+/gi, '$1{profile}']
 ];
 
 /**

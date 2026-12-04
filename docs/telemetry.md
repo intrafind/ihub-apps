@@ -816,9 +816,9 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and of the iFinder browser
   (`/api/integrations/ifinder/profiles/{profile}`, `/api/integrations/ifinder/facets/{facet}/_search`),
   and on outbound iFinder calls (`…/search-profiles/{profile}/docs/{id}`,
-  `…/search-profiles/{profile}/facets/{facet}/_search`, `…/search-profiles/{profile}/_search`). The
-  route family stays readable; which document, profile or field it was does not reach the trace
-  backend.
+  `…/search-profiles/{profile}/facets/{facet}/_search`, `…/search-profiles/{profile}/_search`), in any
+  letter case (the routes match `/API/Integrations/IFINDER/…` too). The route family stays readable;
+  which document, profile or field it was does not reach the trace backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:
