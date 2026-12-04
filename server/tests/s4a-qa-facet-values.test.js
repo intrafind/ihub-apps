@@ -604,7 +604,7 @@ describe('S4a QA: E3 and E4 agree', () => {
   test('Given iFinder serves the same values a filter would refuse to E3 and E4, then E3 leaves out what E4 leaves out', async () => {
     const raw = [
       { value: 'Ada​Lovelace', count: 9 },
-      { value: 'Rechnung‮fdp.exe', count: 8 },
+      { value: 'Rechnung\u202efdp.exe', count: 8 },
       { value: 'x'.repeat(501), count: 7 },
       { value: 'Grace Hopper', count: '5' },
       { value: 2025, count: 3 },

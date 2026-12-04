@@ -568,7 +568,7 @@ describe('E4 values a filter would refuse', () => {
             has_more: false,
             values: [
               { value: 'Ada​Lovelace', count: 9 },
-              { value: 'Rechnung‮fdp.exe', count: 8 },
+              { value: 'Rechnung\u202efdp.exe', count: 8 },
               { value: 'Bell\u0007Ringer', count: 7 },
               { value: 'x'.repeat(501), count: 6 },
               { value: 'Grace Hopper', count: '5' },
