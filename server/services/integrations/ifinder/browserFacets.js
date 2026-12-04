@@ -29,9 +29,21 @@
  *    `node: null`: one issue per pointer), a date facet has no values to
  *    list (`FACET_KIND_MISMATCH` at `/facetId`); every issue at once,
  *    `400 VALIDATION_FAILED`;
- * 5. a folder (tree) facet is slice S4b's: until then `502
- *    IFINDER_FACET_UNAVAILABLE` with `details.reason: "unsupported"`, and
- *    iFinder is not asked; the client hides the folder facet;
+ * 5. a folder (tree) facet (slice S4b): a level of `node` longer than
+ *    {@link MAX_TREE_LEVEL_LENGTH} code points is `too_big` at `/node/<j>`
+ *    (the schema has refused U+001F and every other control character with
+ *    `UNSUPPORTED_CHARACTERS`); then the children of `node` (`[]` or absent:
+ *    the root) from iFinder's internal `getfacetentries`
+ *    (`iFinderFacetEntries.js`), as the user, with the query and the filters
+ *    as `sFilter<N>` (the facet's own left out), inside the same `retrieval
+ *    ifinder` span (`facet_values`). Answers `{ items: [{ value, label,
+ *    count }], nextCursor: null, complete, filtered }`, each value one level
+ *    (the client builds the child's path as `[...node, value]`).
+ *    iFinder not offering the call, refusing it or answering something
+ *    unreadable is `502 IFINDER_FACET_UNAVAILABLE` (`details.reason`
+ *    `unsupported`, `forbidden`, `unreadable`), and E1 reports
+ *    `capabilities.tree: false` for ten minutes; the client hides the
+ *    folder facet;
  * 6. a terms facet: `iFinderService.getFacetValues` as the user, read
  *    strictly (`strict: true`: only the block of this facet, only entries
  *    with a string or numeric value, `has_more` only when `true`, as E3 reads
@@ -67,8 +79,14 @@
  *
  * `filtered` is always `true` for a terms facet: every filter of the browser
  * (values, folder, date range) compiles to a public API filter, so the counts
- * honour all of them. It becomes `false` only where a filter cannot be
- * expressed (the internal API of S4b cannot carry a date range).
+ * honour all of them. For a folder facet it is `false` when a filter could
+ * not be sent as `sFilter<N>` (a date range, a folder filter, a value
+ * iFinder would not read literally; `filterCompiler.js` `toSFilters`).
+ *
+ * A folder level is `complete` when no child was left out and it holds
+ * fewer children than `limit` (`iFinderFacetEntries.js` `isLevelComplete`):
+ * iFinder answers at most the profile's `maxcount` children and does not
+ * say when it cut, and iHub cannot read `maxcount`.
  *
  * Nothing about the request goes on a log line, a span or a metric here: no
  * query, prefix, filter or facet value, facet or profile id, or user.
@@ -76,6 +94,8 @@
  * @module services/integrations/ifinder/browserFacets
  */
 import iFinderService from '../iFinderService.js';
+import { MAX_TREE_LEVEL_LENGTH, getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
+import { resolveLanguage } from './profileConfig.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
 import { toFacetValueView } from './hitView.js';
@@ -105,8 +125,8 @@ export const NODE_NOT_TREE_MESSAGE = 'Only a folder facet takes a folder path.';
 /** The message of a date facet asked for its values: it has none to list. */
 export const DATE_FACET_MESSAGE = 'A date facet has no values to list.';
 
-/** The message of a folder facet until slice S4b reads its levels. */
-export const FOLDER_UNAVAILABLE_MESSAGE = 'The folder view of iFinder is not available.';
+/** The message of a folder level longer than the folder view sends (control C24). */
+export const LEVEL_TOO_LONG_MESSAGE = `A folder level of the folder view may hold at most ${MAX_TREE_LEVEL_LENGTH} characters`;
 
 /**
  * Compares the start of a value with a prefix: case- and accent-insensitive
@@ -312,7 +332,35 @@ function kindIssues(facet, raw, earlier) {
       message: NODE_NOT_TREE_MESSAGE
     });
   }
+  if (facet.kind === 'tree') issues.push(...levelLengthIssues(raw.node, earlier));
   return issues;
+}
+
+/**
+ * The levels of a folder facet's `node` longer than the folder view sends
+ * ({@link MAX_TREE_LEVEL_LENGTH} code points, control C24), as `too_big`
+ * at `/node/<j>`. The schema has already refused an empty level, a level
+ * with U+001F or another control character (`UNSUPPORTED_CHARACTERS`) and
+ * one longer than a filter's 500; such a level is not reported twice.
+ *
+ * @param {unknown} node - The body's `node`.
+ * @param {Array<{path: Array<string|number>}>} earlier - The body's issues so far.
+ * @returns {Array<{path: Array<string|number>, code: string, message: string}>}
+ */
+function levelLengthIssues(node, earlier) {
+  if (!Array.isArray(node)) return [];
+  const refused = new Set(
+    earlier
+      .filter(issue => issue.path.length === 2 && issue.path[0] === 'node')
+      .map(issue => issue.path[1])
+  );
+  return node.flatMap((level, index) =>
+    typeof level === 'string' &&
+    !refused.has(index) &&
+    Array.from(level).length > MAX_TREE_LEVEL_LENGTH
+      ? [{ path: ['node', index], code: 'too_big', message: LEVEL_TOO_LONG_MESSAGE }]
+      : []
+  );
 }
 
 /**
@@ -384,6 +432,69 @@ async function facetValuesOfIFinder(params, listing) {
 }
 
 /**
+ * The children of one folder of a folder (tree) facet, as `user`: one
+ * `getfacetentries` call (`iFinderFacetEntries.js`) inside a `retrieval
+ * ifinder` span with `ihub.retrieval.operation: facet_values`, counting the
+ * children iFinder answered. `node` is the folder (`[]` or absent is the
+ * root), the query and the filters are E3's (the facet's own left out; a
+ * filter the internal API cannot carry is left out too, and the answer says
+ * `filtered: false`). A `prefix` (only without `node`) keeps the children
+ * whose label starts with it, as for a terms facet.
+ *
+ * @param {Object} params
+ * @param {Object} params.user
+ * @param {Object} params.data - The checked body.
+ * @param {{id: string}} params.profile
+ * @param {{facets: Array<{id: string, kind: string}>}} params.config - The profile's configuration (E2).
+ * @param {{id: string}} params.facet - The folder facet.
+ * @param {Array<Object>} params.otherFilters - The resolved filters without the facet's own.
+ * @param {number} params.limit - The most children answered ({@link facetValuesLimit}).
+ * @param {AbortSignal} params.signal
+ * @returns {Promise<{body: Object, outcome: 'ok'|'empty'}>}
+ */
+async function listFolderChildren({
+  user,
+  data,
+  profile,
+  config,
+  facet,
+  otherFilters,
+  limit,
+  signal
+}) {
+  const node = data.node ?? [];
+  const level = await withRetrievalSpan(
+    'ifinder',
+    () =>
+      getFacetEntries({
+        user,
+        config: iFinderService.getConfig(),
+        profileId: profile.id,
+        facet: facet.id,
+        treeFacets: config.facets.filter(entry => entry.kind === 'tree').map(entry => entry.id),
+        node,
+        query: data.q || BROWSE_QUERY,
+        language: resolveLanguage(data.lang),
+        filters: otherFilters,
+        signal
+      }),
+    result => result?.items?.length,
+    { operation: 'facet_values' }
+  );
+  const matches = prefixMatcher(data.prefix);
+  const items = level.items.filter(child => matches(child.label)).slice(0, limit);
+  return {
+    body: {
+      items,
+      nextCursor: null,
+      complete: isLevelComplete(level, limit),
+      filtered: level.filtered
+    },
+    outcome: items.length === 0 ? 'empty' : 'ok'
+  };
+}
+
+/**
  * List the values of one facet of the browser as `user`.
  *
  * @param {Object} params
@@ -398,7 +509,7 @@ async function facetValuesOfIFinder(params, listing) {
  * @throws {ServiceError} `NOT_FOUND`, `VALIDATION_FAILED`,
  *   `INTEGRATION_SCOPE_NOT_ALLOWED` (iHub's check, or iFinder refusing the
  *   profile; `details.available` either way), `IFINDER_FACET_UNAVAILABLE`
- *   (a folder facet); any other failure of iFinder as it comes (an
+ *   (iFinder cannot list a folder); any other failure of iFinder as it comes (an
  *   `IFinderError`), for the route to map.
  *
  * @example
@@ -418,15 +529,14 @@ export async function listFacetValues({ user, facetId, body, signal }) {
     body,
     signal
   });
+  // A facet counts "what else is there": its own filters are left out.
+  const otherFilters = resolved.filter(entry => entry.field !== facet.id);
+  const limit = facetValuesLimit(data.limit);
   if (facet.kind === 'tree') {
-    throw new ServiceError('IFINDER_FACET_UNAVAILABLE', FOLDER_UNAVAILABLE_MESSAGE, {
-      details: { reason: 'unsupported' }
-    });
+    return listFolderChildren({ user, data, profile, config, facet, otherFilters, limit, signal });
   }
 
-  // A facet counts "what else is there": its own filters are left out.
-  const others = resolved.filter(entry => entry.field !== facet.id).map(entry => entry.filter);
-  const limit = facetValuesLimit(data.limit);
+  const others = otherFilters.map(entry => entry.filter);
   // Checked and normalised once for the request, not once per value.
   const prefix = searchPrefix(data.prefix);
   const matches = prefixMatcher(prefix);

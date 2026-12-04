@@ -36,6 +36,8 @@ import {
   checkIFinderGrant
 } from '../../services/integrations/ifinderGrant.js';
 import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
+import iFinderService from '../../services/integrations/iFinderService.js';
+import { isTreeAvailable } from '../../services/integrations/iFinderFacetEntries.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
 import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
 import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
@@ -310,7 +312,7 @@ function sendWithEtag(res, body) {
  *                   properties:
  *                     tree:
  *                       type: boolean
- *                       description: Whether the browser can show a folder tree
+ *                       description: Whether the browser can show a folder tree; false for ten minutes after iFinder could not list a folder (the folder facet answered `IFINDER_FACET_UNAVAILABLE`), true otherwise
  *                 source:
  *                   type: string
  *                   enum: [ifinder, configured-default]
@@ -338,8 +340,9 @@ router.get('/profiles', authenticatedOnly, ifinderGate, ifinderBrowserLimiter, a
           defaultProfile: listing.defaultScope,
           fixed: listing.fixed,
           hint: listing.hint ?? null,
-          // The folder tree comes with slice S4b; until then the browser shows none.
-          capabilities: { tree: false },
+          // `false` for ten minutes after iFinder could not list a folder
+          // (`iFinderFacetEntries.js`); per installation, never per user.
+          capabilities: { tree: isTreeAvailable(iFinderService.getConfig().baseUrl) },
           source: listing.source
         },
         outcome: listing.source === 'ifinder' ? 'ok' : 'fallback'
@@ -789,9 +792,22 @@ function facetQueryPointerOf(body) {
  *       format or bidirectional character, more than 500 characters) is not
  *       listed.
  *
- *       A folder facet (kind `tree`) answers 502 `IFINDER_FACET_UNAVAILABLE`
- *       (`details.reason` `unsupported`) until the folder view is available,
- *       and the browser hides it. A date facet has no values to list (400,
+ *       A folder facet (kind `tree`) answers the children of the folder
+ *       `node` (`[]` or absent: the top level), each as one level (`value`;
+ *       the child's path is `[...node, value]`), with the documents in it and
+ *       below it, most frequent first; a child 32 levels deep has
+ *       `hasChildren: false`. iFinder answers at most the search profile's
+ *       `maxcount` children; `complete` is false when a child was left out or
+ *       the level holds `limit` children or more. The counts follow `q` and the
+ *       filters; a filter iFinder's folder call cannot carry (a date range, a
+ *       folder filter, the value `*`) is left out and `filtered` is false. A
+ *       level of `node` longer than 256 characters is refused (`too_big`). When
+ *       iFinder does not offer the folder call, refuses it or answers
+ *       something iHub cannot read, the answer is 502
+ *       `IFINDER_FACET_UNAVAILABLE` (`details.reason` `unsupported`,
+ *       `forbidden`, `unreadable`), the browser hides the folder facet, and
+ *       `GET /integrations/ifinder/profiles` reports `capabilities.tree: false`
+ *       for ten minutes. A date facet has no values to list (400,
  *       `FACET_KIND_MISMATCH` at `/facetId`). The request waits at most 10
  *       seconds for iFinder. Rate limited to 120 requests a minute per user,
  *       shared with the other browser routes.
@@ -837,8 +853,8 @@ function facetQueryPointerOf(body) {
  *               node:
  *                 type: array
  *                 maxItems: 32
- *                 items: { type: string, minLength: 1, maxLength: 500 }
- *                 description: A folder path for a folder facet; refused on a terms facet (`FACET_NOT_TREE` at `/node`)
+ *                 items: { type: string, minLength: 1, maxLength: 256 }
+ *                 description: The folder whose children a folder facet lists, outermost level first (`[]` is the top level); no control characters (`UNSUPPORTED_CHARACTERS`); refused on a terms facet (`FACET_NOT_TREE` at `/node`)
  *               limit:
  *                 type: integer
  *                 minimum: 1
@@ -864,23 +880,26 @@ function facetQueryPointerOf(body) {
  *                     properties:
  *                       value:
  *                         type: string
- *                         description: The value as a filter sends it back
+ *                         description: The value as a filter sends it back; for a folder facet one level, the last of the child's path `[...node, value]`
  *                       label:
  *                         type: string
  *                         description: Plain text without invisible characters
  *                       count: { type: integer }
+ *                       hasChildren:
+ *                         type: boolean
+ *                         description: Folder facets only, and only `false`, for a child 32 levels deep that cannot be opened; iFinder does not say whether a folder has children
  *                 nextCursor:
  *                   type: string
  *                   nullable: true
  *                   description: Always null; the values come in one answer
  *                 complete:
  *                   type: boolean
- *                   description: True when every value (with a prefix, every matching value) is in the answer; false when iFinder has more values than it answered or `limit` cut the matches
+ *                   description: True when every value (with a prefix, every matching value) is in the answer; false when iFinder has more values than it answered or `limit` cut the matches; for a folder facet false when a child was left out or the level holds `limit` children or more
  *                 filtered:
  *                   type: boolean
- *                   description: False when a filter could not be applied to the counts
+ *                   description: False when a filter could not be applied to the counts (folder facets only)
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 256 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:
@@ -894,7 +913,7 @@ function facetQueryPointerOf(body) {
  *       429:
  *         description: Too many requests, here or at iFinder (`RATE_LIMITED`, with `Retry-After`)
  *       502:
- *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`), or the facet is a folder facet the browser cannot list yet (`IFINDER_FACET_UNAVAILABLE`, `details.reason` `unsupported`)
+ *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`), or iFinder cannot list the folder (`IFINDER_FACET_UNAVAILABLE`, `details.reason` `unsupported`, `forbidden` or `unreadable`)
  *       503:
  *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
  *       504:

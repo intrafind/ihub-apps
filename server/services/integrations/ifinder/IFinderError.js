@@ -410,6 +410,12 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
   });
 }
 
+/** The outcome of an `IFINDER_FACET_UNAVAILABLE` by its `details.reason`; any other is `upstream_error`. */
+const FACET_UNAVAILABLE_OUTCOMES = Object.freeze({
+  unreadable: 'unreadable',
+  forbidden: 'forbidden'
+});
+
 /**
  * The outcome label of `ihub.ifinder.browser.requests` for a failure (plan
  * section 4.8). A success is `ok` or `empty`, decided by the route.
@@ -443,6 +449,12 @@ export function outcomeOf(error) {
       return 'timeout';
     case 'NOT_FOUND':
       return 'invalid_request';
+    case 'IFINDER_FACET_UNAVAILABLE':
+      // The folder view (slice S4b): iFinder's answer could not be read, or
+      // iFinder refused the call; an iFinder without the action is a failure.
+      return Object.hasOwn(FACET_UNAVAILABLE_OUTCOMES, mapped.details?.reason ?? '')
+        ? FACET_UNAVAILABLE_OUTCOMES[mapped.details.reason]
+        : 'upstream_error';
     default:
       return 'upstream_error';
   }
