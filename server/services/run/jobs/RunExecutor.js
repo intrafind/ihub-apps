@@ -59,7 +59,6 @@
  *
  * @module services/run/jobs/RunExecutor
  */
-import os from 'node:os';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -102,7 +101,7 @@ import {
   earlierWorkerState,
   listBootRecords,
   parseWorkerId,
-  readPidNamespace
+  selfIdentity
 } from './processRegister.js';
 
 const COMPONENT = 'RunExecutor';
@@ -241,6 +240,8 @@ export class RunExecutor {
     this._held = new Map();
     /** Worker ids of this start the primary announced as ended. */
     this._endedWorkers = new Set();
+    /** runId → a run whose end could not be written yet (the sweep writes it again). */
+    this._unended = new Map();
     /** runId → heartbeat observation of another holder, on this process's clock (`lease.js`). */
     this._observed = new Map();
     this._stopping = false;
@@ -250,6 +251,7 @@ export class RunExecutor {
     this._unsubscribe = [];
     this._sweeping = null;
     this._pumping = null;
+    this._pumpAgain = false;
     /** Run ids the submitter in this process gave up on: no grace for them here. */
     this._released = new Set();
     /** The pump that runs when the grace of a skipped entry ends. */
@@ -734,6 +736,8 @@ export class RunExecutor {
       runId,
       handle,
       head,
+      // Who the run acts as (its groups lower the caps checked at its end).
+      principal,
       admitted,
       controller,
       hold: null,
@@ -741,6 +745,8 @@ export class RunExecutor {
       // its epoch stays `running` and is settled on the ground `exited`.
       abandoned: this._shutDown,
       returned: false,
+      /** The heartbeat in flight, if any. */
+      beating: null,
       ended: null
     };
     // The fence of this execution: every chokepoint of the run checks that
@@ -769,8 +775,15 @@ export class RunExecutor {
         : null;
     if (claimReason === 'pickup') recordRunJobEvent('picked_up', head.kind);
     const heartbeatMs = this._heartbeatMs();
+    // One heartbeat at a time, and the end waits for the one in flight: its
+    // write (`running`) must not land after the end's write.
     const beat = setInterval(() => {
-      this._heartbeat(held).catch(() => {});
+      if (held.beating) return;
+      held.beating = this._heartbeat(held)
+        .catch(() => {})
+        .finally(() => {
+          held.beating = null;
+        });
     }, heartbeatMs);
     beat.unref?.();
     held.ended = (async () => {
@@ -802,6 +815,7 @@ export class RunExecutor {
         clearInterval(beat);
         held.returned = true;
       }
+      if (held.beating) await held.beating;
       try {
         // The end is the last act for this run; a shutdown whose grace ended
         // before the run returned leaves it to the ground `exited`.
@@ -872,7 +886,14 @@ export class RunExecutor {
     return false;
   }
 
-  /** Write how a held run ended, then give back its place. */
+  /**
+   * Write how a held run ended, then give back its place. A write that
+   * fails (other than for a job that is gone) keeps the place: the entry
+   * stays `running` with its slot, and every sweep of this process writes the
+   * end again until it lands (after this process ended, the ground `exited`
+   * settles the run). Giving the place back without the end written would
+   * leave a job that reads `running` and that no sweep looks at again.
+   */
   async _end(held, outcome) {
     const { handle, admitted, runId } = held;
     const principalId = admitted?.principalId ?? String(handle.ownerId ?? '');
@@ -883,64 +904,109 @@ export class RunExecutor {
       if (this._stopping && held.head.resumable === true && (await this._release(held))) return;
       outcome = { state: 'failed', code: INTERRUPTED };
     }
+    const state = ['done', 'failed', 'cancelled'].includes(outcome.state)
+      ? outcome.state
+      : 'failed';
     try {
       if (outcome.wait) {
         await this.store.transition(handle, 'wait', {
           waitingOn: outcome.wait,
           ...(outcome.needs ? { needs: outcome.needs } : {})
         });
-        if (admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
-        recordRunJobEvent('waiting', held.head.kind);
-        const caps = this.caps(poolOfHead(held.head), null, admitted?.model);
-        const waiting = await this.admission.toWaiting(principalId, runId, {
-          maxWaiting: caps.maxWaiting,
-          epoch: handle.epoch
+      } else {
+        await this.store.transition(handle, 'finish', {
+          state,
+          endState: { code: endCodeOf(outcome.code, state === 'done' ? 'DONE' : 'RUN_FAILED') },
+          // What the run needs to go on (a call whose outcome is unknown): ids only.
+          ...(Array.isArray(outcome.needs) && outcome.needs.length > 0
+            ? { needs: outcome.needs }
+            : {})
         });
-        if (waiting.moved) {
-          // Taken over after the check: the new holder copies this wait into
-          // its epoch and moves the entry (`JobStore.claim`, `WAITING_MEANWHILE`).
-          return;
-        }
-        if (!waiting.ok) {
-          // Too many runs wait for this user: this one ends instead.
-          const settled = await this.store.settle(runId, {
-            workerId: this.workerId,
-            state: 'failed',
-            endState: { code: TOO_MANY_WAITING }
-          });
-          await this._giveBack(held, principalId, { slot: false });
-          if (settled.ok) {
-            await this.recipeFor(held.head)?.onEnded?.(held.head, {
-              state: 'failed',
-              code: TOO_MANY_WAITING,
-              message: 'Too many of your runs were waiting for approval; this one was ended.'
-            });
-          }
-        }
+      }
+    } catch (error) {
+      if (error instanceof JobGoneError) {
+        this._unended.delete(runId);
+        await this._giveBack(held, principalId);
         return;
       }
-      const state = ['done', 'failed', 'cancelled'].includes(outcome.state)
-        ? outcome.state
-        : 'failed';
-      await this.store.transition(handle, 'finish', {
-        state,
-        endState: { code: endCodeOf(outcome.code, state === 'done' ? 'DONE' : 'RUN_FAILED') },
-        // What the run needs to go on (a call whose outcome is unknown): ids only.
-        ...(Array.isArray(outcome.needs) && outcome.needs.length > 0
-          ? { needs: outcome.needs }
-          : {})
-      });
-      recordRunJobEvent(state, held.head.kind);
-    } catch (error) {
-      if (!(error instanceof JobGoneError)) {
-        logger.error('The end of a run could not be written', {
+      if (!this._unended.has(runId)) {
+        logger.error('The end of a run could not be written; the sweep writes it again', {
           component: COMPONENT,
           runId,
           error: error.code || error.message
         });
       }
+      this._unended.set(runId, { held, outcome });
+      return;
     }
-    await this._giveBack(held, principalId);
+    this._unended.delete(runId);
+    if (!outcome.wait) {
+      recordRunJobEvent(state, held.head.kind);
+      await this._giveBack(held, principalId);
+      return;
+    }
+    // The wait is written: the slot goes, the entry waits. A failure from here
+    // on leaves the entry `running`; the sweep sees the epoch `waiting` and
+    // moves it.
+    try {
+      if (admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
+      recordRunJobEvent('waiting', held.head.kind);
+      const caps = this.caps(
+        poolOfHead(held.head),
+        held.principal || held.head.principalRef || null,
+        admitted?.model
+      );
+      const waiting = await this.admission.toWaiting(principalId, runId, {
+        maxWaiting: caps.maxWaiting,
+        epoch: handle.epoch
+      });
+      if (waiting.moved) {
+        // Taken over after the check: the new holder copies this wait into
+        // its epoch and moves the entry (`JobStore.claim`, `WAITING_MEANWHILE`).
+        return;
+      }
+      if (!waiting.ok) {
+        // Too many runs wait for this user: this one ends instead.
+        const settled = await this.store.settle(runId, {
+          workerId: this.workerId,
+          state: 'failed',
+          endState: { code: TOO_MANY_WAITING }
+        });
+        await this._giveBack(held, principalId, { slot: false });
+        if (settled.ok) {
+          await this.recipeFor(held.head)?.onEnded?.(held.head, {
+            state: 'failed',
+            code: TOO_MANY_WAITING,
+            message: 'Too many of your runs were waiting for approval; this one was ended.'
+          });
+        }
+      }
+    } catch (error) {
+      logger.error('A waiting run could not give back its slot; the sweep moves it', {
+        component: COMPONENT,
+        runId,
+        error: error.code || error.message
+      });
+    }
+  }
+
+  /**
+   * Whether a refused fence means the claimer never created its epoch, as
+   * opposed to having created it first (`SUPERSEDED`, or an epoch at or
+   * above the one the entry names). A fence is refused as well over an epoch
+   * that still runs (`HELD`): a pickup claims over the epoch of a holder
+   * that ended. The claimer is then known not to come back only when its
+   * process ended too (or it was this one, and holds no claim in flight).
+   *
+   * @private
+   */
+  async _claimNeverCreated(fence, job, entry) {
+    if (fence.code === REFUSALS.SUPERSEDED) return false;
+    if (!(job.latestEpoch < entry.claimEpoch)) return false;
+    const claimer = entry.claimBy;
+    if (typeof claimer !== 'string' || !claimer) return false;
+    if (claimer === this.workerId) return !this._claiming.has(entry.runId);
+    return (await this.groundOf(claimer)) === 'exited';
   }
 
   /**
@@ -1029,20 +1095,25 @@ export class RunExecutor {
   }
 
   _pumpSoon() {
-    if (this._pumping) return this._pumping;
+    if (this._pumping) {
+      // A run that ended during a pass may have freed a slot that pass looked
+      // at already: one more pass follows.
+      this._pumpAgain = true;
+      return this._pumping;
+    }
     this._pumping = new Promise(resolve => {
-      setImmediate(() => {
-        this._pump()
-          .catch(error =>
+      setImmediate(async () => {
+        do {
+          this._pumpAgain = false;
+          await this._pump().catch(error =>
             logger.warn('Queued runs could not be claimed', {
               component: COMPONENT,
               error: error.message
             })
-          )
-          .finally(() => {
-            this._pumping = null;
-            resolve();
-          });
+          );
+        } while (this._pumpAgain && !this._stopping);
+        this._pumping = null;
+        resolve();
       });
     });
     return this._pumping;
@@ -1115,9 +1186,16 @@ export class RunExecutor {
     for (const runId of this._released) if (!seen.has(runId)) this._released.delete(runId);
     if (graceEndsAt !== null) this._pumpAt(graceEndsAt);
     queued.sort(byQueuedAt);
+    // A pool (or its share for a model) that answered POOL_FULL in this pass
+    // stays full for the rest of it: its other runs are not claimed in vain.
+    // Keyed by pool and model, since the same code covers the per-model cap.
+    const full = new Set();
     for (const entry of queued) {
       if (this._stopping) return;
-      await this.poke(entry.runId);
+      const pair = typeof entry.model === 'string' ? `${entry.pool}|${entry.model}` : null;
+      if (pair && full.has(pair)) continue;
+      const result = await this.poke(entry.runId);
+      if (pair && result?.code === CLAIM_REFUSALS.POOL_FULL) full.add(pair);
     }
   }
 
@@ -1219,11 +1297,7 @@ export class RunExecutor {
     const state = earlierWorkerState(workerId, {
       currentBootId: this.bootId,
       records: listBootRecords(bootDirectory()),
-      self: {
-        hostname: os.hostname(),
-        pidNs: readPidNamespace(),
-        pid: Number(process.env.BOOT_PID) || process.pid
-      },
+      self: selfIdentity({ pid: Number(process.env.BOOT_PID) || process.pid }),
       currentPids
     });
     return state === 'ended' ? 'exited' : null;
@@ -1295,6 +1369,11 @@ export class RunExecutor {
     };
     if (this._stopping) return report;
     try {
+      // Ends this process could not write: written again first, before their
+      // entries are looked at.
+      for (const [runId, { held, outcome }] of [...this._unended]) {
+        await this._guarded('end', runId, report, () => this._end(held, outcome));
+      }
       const snapshot = await this.admission.snapshot();
       const byRun = new Map();
       for (const quota of snapshot.quotas) {
@@ -1421,7 +1500,7 @@ export class RunExecutor {
       if (seen === null || seen < 2) return;
       if (!record) {
         const fence = await this.store.recover(runId, epoch, { workerId: this.workerId });
-        if (!fence.ok) {
+        if (!fence.ok && !(await this._claimNeverCreated(fence, job, entry))) {
           // The claimer created its epoch first: it holds the job and its slot.
           await this.admission.sightEntry(principalId, runId, {
             state: 'running',
@@ -1430,6 +1509,12 @@ export class RunExecutor {
           });
           return;
         }
+        // Without a fence: a pickup claimed over an epoch that still runs
+        // under a holder that ended (no fence lands over a running epoch),
+        // and its claimer ended too before it created its own. No epoch was
+        // created, so no attempt was spent: the place goes back to the
+        // queue, and the next claim is a pickup on the ground `exited`.
+        if (!fence.ok) this.poke(runId)?.catch(() => {});
       }
       await this.admission.releaseSlot(entry.pool, runId, epoch);
       await this.admission.backToQueued(principalId, runId, epoch);
@@ -1443,6 +1528,8 @@ export class RunExecutor {
       await this.admission.toWaiting(principalId, runId);
       return;
     }
+    // An epoch of this process is held here, or its end is written again at
+    // the start of every sweep (`_unended`).
     if (job.state !== 'running' || job.latest?.workerId === this.workerId) return;
     const holder = job.latest.workerId;
     const ground = await this._groundOf(holder);

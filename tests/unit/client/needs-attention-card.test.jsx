@@ -84,6 +84,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // A test that fails early must not leave its queued answers to the next one.
+  [fetchRun, leaveRunAsIs, runCallAgain].forEach(mock => mock.mockReset());
   fetchRun.mockResolvedValue({ runId: 'chat-1', state: 'needs_attention', attention: [CARD] });
 });
 
@@ -241,6 +243,72 @@ describe('NeedsAttentionCard', () => {
     expect(resolution).toHaveTextContent(second);
     expect(resolution).not.toHaveTextContent(/MISSING:/);
     expect(screen.queryByTestId('needs-attention-expected')).toBeNull();
+  });
+
+  test('a new revision (the chat went on) reads the run again and shows the choice made', async () => {
+    const { rerender } = render(<NeedsAttentionCard runId="chat-1" revision="1" />);
+    await screen.findByTestId('needs-attention-runAgain');
+    // A message was written instead: the server resolved the choice.
+    fetchRun.mockResolvedValue({
+      attention: [
+        {
+          ...CARD,
+          actions: [],
+          resolution: { kind: 'continued', at: '2026-12-01T11:00:00.000Z' }
+        }
+      ]
+    });
+    rerender(<NeedsAttentionCard runId="chat-1" revision="2" />);
+    expect(await screen.findByTestId('needs-attention-resolution')).toHaveTextContent(
+      'A message was written instead'
+    );
+    expect(screen.queryByTestId('needs-attention-runAgain')).toBeNull();
+    expect(fetchRun).toHaveBeenCalledTimes(2);
+  });
+
+  test('a choice refused because it was made already reads the run again', async () => {
+    const refused = Object.assign(new Error('decided already'), {
+      code: 'RUN_AGAIN_NOT_AVAILABLE',
+      status: 409
+    });
+    leaveRunAsIs.mockRejectedValue(refused);
+    fetchRun.mockResolvedValueOnce({ attention: [CARD] }).mockResolvedValueOnce({
+      attention: [
+        {
+          ...CARD,
+          actions: [],
+          resolution: { kind: 'continued', at: '2026-12-01T11:00:00.000Z' }
+        }
+      ]
+    });
+    render(<NeedsAttentionCard runId="chat-1" />);
+    fireEvent.click(await screen.findByTestId('needs-attention-leaveAsIs'));
+    await waitFor(() => expect(fetchRun).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId('needs-attention-resolution')).toHaveTextContent(
+      'A message was written instead'
+    );
+    expect(screen.queryByTestId('needs-attention-leaveAsIs')).toBeNull();
+  });
+
+  test('a run again the new run refused offers the choice again once the card is read again', async () => {
+    runCallAgain.mockResolvedValue({ runId: 'chat-2', chatId: 'c1' });
+    fetchRun.mockResolvedValueOnce({ attention: [CARD] }).mockResolvedValueOnce({
+      attention: [
+        { ...CARD, actions: [], resolution: { kind: 'rerun', at: '2026-12-01T11:00:00.000Z' } }
+      ]
+    });
+    const { rerender } = render(<NeedsAttentionCard runId="chat-1" revision="1" />);
+    fireEvent.click(await screen.findByTestId('needs-attention-runAgain'));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Run again' }));
+    expect(await screen.findByTestId('needs-attention-started')).toBeInTheDocument();
+    // The new run was refused: the server undid the choice, and the chat settled.
+    fetchRun.mockResolvedValue({ attention: [CARD] });
+    rerender(<NeedsAttentionCard runId="chat-1" revision="2" />);
+    expect(await screen.findByTestId('needs-attention-runAgain')).toBeInTheDocument();
+    expect(screen.getByTestId('needs-attention-leaveAsIs')).toBeInTheDocument();
+    expect(screen.queryByTestId('needs-attention-started')).toBeNull();
+    expect(screen.queryByTestId('needs-attention-resolution')).toBeNull();
   });
 
   test('a run that needs nothing shows nothing', async () => {

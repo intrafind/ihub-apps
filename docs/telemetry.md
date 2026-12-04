@@ -232,12 +232,20 @@ less:
   `details.checks` naming what is not ready (`config`, `storage`, `contents`).
 
 ```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 5
+  failureThreshold: 24 # 120 s
 livenessProbe:
   httpGet: { path: /api/health, port: 3000 }
 readinessProbe:
   httpGet: { path: /api/ready, port: 3000 }
   periodSeconds: 10
 ```
+
+The `startupProbe` matters: after an unclean stop the server can wait 30 seconds before it
+listens (the check of its boot record, see [Kubernetes](scaling.md#kubernetes)), longer than the
+default liveness probe allows.
 
 On shutdown the server flushes telemetry first and in parallel with its other flushes, within
 1.5 seconds, so the last export interval of a rollout is not lost.

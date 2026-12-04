@@ -24,7 +24,9 @@
  *   listing covers that.
  * - **End.** A claim has ended when it carries `ended`. (a) When a job head
  *   exists under its run id, the claim ends with the job: the settle adds the
- *   mark, and a reader that finds the job final adds it too. (b) Without a
+ *   mark, and a reader that finds the job final adds it too. An in-memory
+ *   claim never reads a head: retargeted to a paused job it continues, the
+ *   final head of that job is not its end. (b) Without a
  *   head (an in-memory job, a refused admission, a stop before the head was
  *   created) the creating process writes the mark itself; another process
  *   writes it only on the ground `exited` for the claim's `workerId` (the
@@ -49,6 +51,7 @@ import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { EtagMismatchError } from '../../storage/errors.js';
 import { getStorage } from '../../storage/bootstrap.js';
 import logger from '../../utils/logger.js';
+import { isValidId } from '../../utils/pathSecurity.js';
 
 const COMPONENT = 'ChatRunClaim';
 
@@ -93,13 +96,16 @@ export function seqOfKey(chatId, key) {
   return SEQ_SUFFIX.test(suffix) ? Number(suffix) : null;
 }
 
-/** A chat that can hold claims: an id the store keys, without the separator. */
+/**
+ * A chat that can hold claims: an id without the separator whose claim keys
+ * the store accepts (the key adds the separator and the seq to the id).
+ */
 export function isClaimableChatId(chatId) {
   return (
     typeof chatId === 'string' &&
     chatId.length > 0 &&
-    chatId.length <= 200 &&
-    !chatId.includes('__')
+    !chatId.includes('__') &&
+    isValidId(claimKey(chatId, 0))
   );
 }
 
@@ -218,7 +224,7 @@ export class ChatRunClaims {
     if (claim.data.ended) return true;
     let job = null;
     try {
-      job = await this._job(claim.data.runId);
+      if (!claim.data.inMemory) job = await this._job(claim.data.runId);
     } catch (error) {
       // A job that cannot be read says nothing: the chat stays busy.
       logger.warn('The job of a chat run claim could not be read', {
@@ -229,7 +235,10 @@ export class ChatRunClaims {
       });
       return false;
     }
-    if (job && !job.headMissing) {
+    // An in-memory claim never has a head of its own: the head under its run
+    // id is that of a paused job the turn continues, and it says nothing of
+    // the turn that runs now.
+    if (job && !job.headMissing && !claim.data.inMemory) {
       const { isFinalState } = await import('../run/jobs/lease.js');
       if (!isFinalState(job.state)) return false;
       liveClaims.delete(liveKey(await this.workerId(), claim.data.runId));
@@ -530,9 +539,10 @@ export async function deleteChatRunClaims(chatId) {
 /**
  * The `activeRun` of a chat in the chat list: its run and where it stands,
  * read from the chat's highest run claim and its job (`ChatRunClaims.activeRun`).
- * A chat that is not running has none. A running chat that has no claim at all
- * holds a turn of the app chat POST with `platform.runs.chatJobs` off, which
- * takes none (the v5.7.2 path): its run is the one the chat names, running.
+ * A chat that is not running has none. A running chat whose highest claim is
+ * not of the run it names (no claim at all, or an ended claim of an earlier
+ * turn) holds a turn of the app chat POST with `platform.runs.chatJobs` off,
+ * which takes none (the v5.7.2 path): its run is the one the chat names, running.
  *
  * @param {Object} chat - A chat document of the list
  * @param {Object} [options]
@@ -546,7 +556,12 @@ export async function chatActiveRun(chat, { claims } = {}) {
     const source = claims || getChatRunClaims();
     const active = await source.activeRun(chat.id);
     if (active) return active;
-    return (await source.highest(chat.id)) ? null : { runId: chat.activeRunId, state: 'running' };
+    // A claim of the run the chat names that has ended: the run is settling
+    // (or recovery ends it). An ended claim of an earlier run, or none, leaves
+    // a turn that took no claim.
+    const top = await source.highest(chat.id);
+    if (top && top.data?.runId === chat.activeRunId) return null;
+    return { runId: chat.activeRunId, state: 'running' };
   } catch (error) {
     logger.warn('The run of a chat could not be read', {
       component: COMPONENT,

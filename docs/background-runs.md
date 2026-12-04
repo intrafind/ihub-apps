@@ -98,10 +98,11 @@ simply try again, and the card says that a message was written instead and no lo
 ### Who may choose
 
 Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
-task. An administrator sees the card without the buttons and with the line "Only the person this
-run belongs to can choose what happens next."; the action's details are shown to them with
-passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
-refused for anyone else (`403`).
+task. Only they see the card. An administrator can read the same fields through
+`GET /api/runs/{runId}` (`attention[]`): without actions, with the line "Only the person this run
+belongs to can choose what happens next.", and with passwords, keys and tokens removed from the
+action's details, also a token in a link. No admin screen shows the card. "Run again" and "Leave as
+is" are refused for anyone else (`403`).
 
 ### What is kept
 
@@ -119,8 +120,9 @@ that it is deleted like the journal of every finished answer.
 | `POST /api/runs/{runId}/_leave-as-is` | owner | records the choice: `204` |
 
 Both choices answer `409 RUN_AGAIN_NOT_AVAILABLE` when nothing waits for them (the choice was made,
-a message was written instead, or the call id is not the one the run stopped at), or when what the
-run did can no longer be read back unchanged (a file it used was deleted). The new answer checks
+or a message was written instead). Run again also answers it when the call id is not the one the
+run stopped at, or when what the run did can no longer be read back unchanged (a file it used was
+deleted). The new answer checks
 once more when it starts, and also needs the app to still offer the action's tool: when it does
 not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
 offered again.

@@ -162,6 +162,64 @@ describe('a scheduled run that asks for approval, on the run executor', () => {
   });
 });
 
+describe('a run that waited longer than the owner age, approved after a sign-in', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is woken with the owner of the task as it is now: it runs, and the task stays active', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    current = scriptedChatService([toolCall('dangerous')]);
+    const queued = await tasks.requestRun(user, task.id);
+    await executor.idle();
+    assert.equal((await executor.store.read(queued.jobRunId)).state, 'waiting');
+
+    // 31 days later the owner signs in (the task's snapshot is refreshed, not
+    // the job) and approves.
+    const later = Date.now() + 31 * DAY;
+    const realNow = executor.now;
+    executor.now = () => later;
+    try {
+      const repository = getScheduledTaskRepository();
+      await repository.mutateTask(task.id, stored => ({
+        ...stored,
+        owner: { ...stored.owner, capturedAt: new Date(later).toISOString() }
+      }));
+      current = scriptedChatService([toolCall('dangerous'), openaiText(['Done.'])]);
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      await tick();
+      const job = await executor.store.read(queued.jobRunId);
+      assert.equal(job.state, 'done', 'not paused for the age of the submit-time snapshot');
+      assert.equal((await tasks.getRun(user, task.id, queued.id)).status, 'succeeded');
+      const stored = await repository.getTask(task.id);
+      assert.equal(stored.status, 'active');
+    } finally {
+      executor.now = realNow;
+    }
+    await cleanup(user);
+  });
+
+  it('a skipped run for an old snapshot pauses the task only while its stored snapshot is old', async () => {
+    const { pauseTaskForSignIn } =
+      await import('../../../services/scheduler/tasks/taskExecution.js');
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const repository = getScheduledTaskRepository();
+    // Fresh (the owner signed in since the claim): the task stays active.
+    await pauseTaskForSignIn(task.id, null, { repository });
+    assert.equal((await repository.getTask(task.id)).status, 'active');
+    // Old: the task pauses for a sign-in.
+    await repository.mutateTask(task.id, stored => ({
+      ...stored,
+      owner: { ...stored.owner, capturedAt: new Date(Date.now() - 31 * DAY).toISOString() }
+    }));
+    await pauseTaskForSignIn(task.id, null, { repository });
+    const paused = await repository.getTask(task.id);
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.statusReason.code, 'PRINCIPAL_STALE');
+    await cleanup(user);
+  });
+});
+
 describe('outcomeOfTaskRun', () => {
   it('turns the end of a run into the end of its job', () => {
     assert.deepEqual(outcomeOfTaskRun(null), { state: 'cancelled', code: 'TASK_DELETED' });
