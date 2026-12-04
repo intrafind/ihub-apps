@@ -693,7 +693,7 @@ export function matchesProxyPattern(url, patterns) {
   for (const pattern of patterns) {
     if (typeof pattern !== 'string') continue;
     const regex = compileProxyPattern(pattern);
-    if (regex && regex.test(target)) return true;
+    if (regex?.test(target)) return true;
   }
 
   return false;
