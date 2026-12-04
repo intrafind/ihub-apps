@@ -39,7 +39,7 @@
  *    the root) from iFinder's internal `getfacetentries`
  *    (`iFinderFacetEntries.js`), as the user, with the query and the filters
  *    as `sFilter<N>` (the facet's own left out), inside the same `retrieval
- *    ifinder` span (`facet_values`). Answers `{ items: [{ value, label,
+ *    ifinder` span (`facet_entries`). Answers `{ items: [{ value, label,
  *    count }], nextCursor: null, complete, filtered }`, each value one level
  *    (the client builds the child's path as `[...node, value]`).
  *    iFinder not offering the call, refusing it or answering something
@@ -347,11 +347,13 @@ function kindIssues(facet, raw, earlier) {
  * @param {string} params.facetId - The checked facet id of the path.
  * @param {unknown} params.body
  * @param {AbortSignal} params.signal
+ * @param {(facet: {id: string, kind: string}) => void} [params.onFacet] - Called once the
+ *   facet is found, before its kind and the filters are checked.
  * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object, facet: Object, resolved: Array<Object>}>}
  * @throws {ServiceError} `NOT_FOUND` (404) for a facet the profile does not
  *   have; `VALIDATION_FAILED` (400) with one `errors[]` entry per issue.
  */
-async function checkRequest({ user, facetId, body, signal }) {
+async function checkRequest({ user, facetId, body, signal, onFacet }) {
   const parsed = ifinderFacetValuesBodySchema.safeParse(body);
   const issues = parsed.success ? [] : bodyIssues(parsed.error);
   issues.push(...facetValuesConflicts(body));
@@ -370,6 +372,7 @@ async function checkRequest({ user, facetId, body, signal }) {
   // iFinder knows the field, and before any of its values are asked for.
   const facet = context.config.facets.find(candidate => candidate.id === facetId);
   if (!facet) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
+  onFacet?.(facet);
 
   issues.push(...kindIssues(facet, raw, issues));
   const filters = resolveSearchFilters(raw.filters, { facets: context.config.facets });
@@ -406,8 +409,8 @@ async function facetValuesOfIFinder(params, listing) {
 /**
  * The children of one folder of a folder (tree) facet, as `user`: one
  * `getfacetentries` call (`iFinderFacetEntries.js`) inside a `retrieval
- * ifinder` span with `ihub.retrieval.operation: facet_values`, counting the
- * children iFinder answered. `node` is the folder (`[]` or absent is the
+ * ifinder` span with `ihub.retrieval.operation: facet_entries` (the internal
+ * API's action), counting the children iFinder answered. `node` is the folder (`[]` or absent is the
  * root), the query and the filters are E3's (the facet's own left out; a
  * filter the internal API cannot carry is left out too, and the answer says
  * `filtered: false`). A `prefix` (only without `node`) keeps the children
@@ -456,7 +459,7 @@ async function listFolderChildren({
         signal
       }),
     result => result?.items?.length,
-    { operation: 'facet_values' }
+    { operation: 'facet_entries' }
   );
   const matches = prefixMatcher(data.prefix);
   const items = level.items.filter(child => matches(child.label)).slice(0, limit);
@@ -480,6 +483,9 @@ async function listFolderChildren({
  *   it cannot be one (`facetIdOfParams`).
  * @param {unknown} params.body - The request body (E4, plan 4.2).
  * @param {AbortSignal} params.signal - Fires when the client leaves or the interactive deadline runs out.
+ * @param {(facet: {id: string, kind: string}) => void} [params.onFacet] - Called once the
+ *   facet is found among the profile's (the route names its metrics after the
+ *   kind: `folder_children` for a folder facet).
  * @returns {Promise<{body: Object, outcome: 'ok'|'empty'}>} `body` is E4's
  *   answer (`{ items, nextCursor, complete, filtered }`); `outcome` is
  *   `empty` when there is no value.
@@ -498,13 +504,14 @@ async function listFolderChildren({
  * });
  * body.items[0]; // { value: 'Mustermann, Erika', label: 'Mustermann, Erika', count: 41 }
  */
-export async function listFacetValues({ user, facetId, body, signal }) {
+export async function listFacetValues({ user, facetId, body, signal, onFacet }) {
   if (facetId === null) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
   const { data, profile, listing, config, facet, resolved } = await checkRequest({
     user,
     facetId,
     body,
-    signal
+    signal,
+    onFacet
   });
   // A facet counts "what else is there": its own filters are left out.
   const otherFilters = resolved.filter(entry => entry.field !== facet.id);

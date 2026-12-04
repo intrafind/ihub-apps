@@ -89,6 +89,19 @@ const OPERATION_BY_ROUTE = Object.freeze({
 });
 
 /**
+ * The `ihub.ifinder.operation` of an E4 request once its facet is known
+ * (plan 4.8): `folder_children` for a folder (tree) facet, `facet_values`
+ * for any other. Before the facet is known (the gate, the limiter, a facet
+ * the profile does not have) E4 counts as `facet_values`.
+ *
+ * @param {{kind: string}} facet - The profile's facet.
+ * @returns {'folder_children'|'facet_values'}
+ */
+function facetOperationOf(facet) {
+  return facet.kind === 'tree' ? 'folder_children' : 'facet_values';
+}
+
+/**
  * The `ihub.ifinder.operation` of a browser route, by the path it is mounted on.
  * The gate and the limiter count their refusals under it.
  */
@@ -938,12 +951,13 @@ router.post(
       res,
       'facet_values',
       { queryPointer: facetQueryPointerOf(req.body), target: 'profile' },
-      signal =>
+      (signal, { setOperation }) =>
         listFacetValues({
           user: req.user,
           facetId: facetIdOfParams(req.params),
           body: req.body,
-          signal
+          signal,
+          onFacet: facet => setOperation(facetOperationOf(facet))
         }),
       { component: BROWSER_COMPONENT }
     );

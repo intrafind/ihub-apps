@@ -15,7 +15,9 @@
  *   for, in a value iFinder serves and in iFinder's own error message ends up
  *   in no label, no span, no log line and no problem `detail`;
  * - the folder view (slice S4b): its outcomes (`unreadable` and `forbidden`
- *   among them) under the same operation `facet_values`, its span, and the
+ *   among them) under the operation `folder_children` once the facet is known
+ *   to be a folder facet (a refusal before that stays `facet_values`), its
+ *   `retrieval ifinder` span of operation `facet_entries`, and the
  *   same privacy for a folder level, the query and a filter value, which
  *   travel in the URL of iFinder's internal API (the CLIENT span's URL loses
  *   its query: `telemetry-span-id-redaction.test.js`).
@@ -130,14 +132,17 @@ const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
   spanProcessors: [new RedactingSpanProcessor(new SimpleSpanProcessor({ exporter }))]
 });
-const facetSpans = () =>
+const retrievalSpans = operation =>
   exporter
     .getFinishedSpans()
     .filter(
       span =>
         span.name === 'retrieval ifinder' &&
-        span.attributes['ihub.retrieval.operation'] === 'facet_values'
+        span.attributes['ihub.retrieval.operation'] === operation
     );
+const facetSpans = () => retrievalSpans('facet_values');
+/** The spans of the folder call: the internal API's `getfacetentries`. */
+const folderSpans = () => retrievalSpans('facet_entries');
 
 const LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'];
 const records = [];
@@ -179,7 +184,7 @@ beforeEach(() => {
 });
 
 describe('label sets', () => {
-  test('Given facet calls that answer, find nothing, are refused and fail, then each is counted under operation facet_values with its outcome, and every label is an allowed one', async () => {
+  test('Given facet calls that answer, find nothing, are refused and fail, then each is counted under operation facet_values with its outcome (the folder facet under folder_children), and every label is an allowed one', async () => {
     await facetValues(FILE_TYPE, { q: CONTRACT_QUERY });
     await facetValues(FILE_TYPE, { q: 'kurzarbeit' });
     await facetValues('languages.keyword', { q: CONTRACT_QUERY });
@@ -199,7 +204,7 @@ describe('label sets', () => {
       outcome('invalid_request'),
       outcome('invalid_query'),
       outcome('scope_denied'),
-      outcome('upstream_error'),
+      { ...outcome('upstream_error'), 'ihub.ifinder.operation': 'folder_children' },
       outcome('upstream_error')
     ]);
     const failed = type => ({ 'ihub.ifinder.operation': 'facet_values', 'error.type': type });
@@ -209,7 +214,7 @@ describe('label sets', () => {
       failed('invalid_request'),
       failed('invalid_query'),
       failed('scope_denied'),
-      failed('upstream_error'),
+      { ...failed('upstream_error'), 'ihub.ifinder.operation': 'folder_children' },
       failed('upstream_error')
     ]);
     for (const name of ['ihub.ifinder.browser.requests', 'ihub.ifinder.browser.duration']) {
@@ -239,14 +244,15 @@ describe('retrieval spans', () => {
     expect(facetSpans()).toEqual([]);
   });
 
-  test('Given a folder facet (slice S4b), then its getfacetentries call runs in one facet_values span too, here failing with error.type only (this iFinder does not know the action)', async () => {
+  test('Given a folder facet (slice S4b), then its getfacetentries call runs in one facet_entries span and no facet_values span, here failing with error.type only (this iFinder does not know the action)', async () => {
     const res = await facetValues('navigationTree', {});
     expect(res.status).toBe(502);
-    const spans = facetSpans();
+    expect(facetSpans()).toEqual([]);
+    const spans = folderSpans();
     expect(spans).toHaveLength(1);
     expect(spans[0].attributes).toEqual({
       'source.provider': 'ifinder',
-      'ihub.retrieval.operation': 'facet_values',
+      'ihub.retrieval.operation': 'facet_entries',
       'error.type': expect.any(String)
     });
   });
@@ -350,7 +356,7 @@ describe('the folder view (slice S4b)', () => {
 
   const folderChildren = body => facetValues('navigationTree', body);
 
-  test('Given folder calls that answer, find nothing, are refused and fail, then each is counted under facet_values with its outcome, and every label is an allowed one', async () => {
+  test('Given folder calls that answer, find nothing, are refused and fail, then each is counted under folder_children with its outcome, and every label is an allowed one', async () => {
     standIn.useResultSet(folderCorpusWithSentinel());
     await folderChildren({ node: [] });
     await folderChildren({ node: ['Exchange'] });
@@ -364,7 +370,7 @@ describe('the folder view (slice S4b)', () => {
 
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual(
       ['ok', 'empty', 'invalid_request', 'unreadable', 'forbidden', 'upstream_error'].map(
-        value => ({ 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': value })
+        value => ({ 'ihub.ifinder.operation': 'folder_children', 'ihub.ifinder.outcome': value })
       )
     );
     for (const name of ['ihub.ifinder.browser.requests', 'ihub.ifinder.browser.duration']) {
@@ -374,15 +380,28 @@ describe('the folder view (slice S4b)', () => {
     }
   });
 
-  test('Given a folder call, then iFinder is called in one retrieval ifinder span of operation facet_values, counting the children iFinder answered', async () => {
+  test("Given folder requests refused before the facet is known (another user's profile, a facet the profile does not have), then they stay under facet_values; one refused after it is known counts under folder_children", async () => {
+    standIn.useResultSet(folderCorpus());
+    await folderChildren({ node: [], profileId: 'archive' });
+    await facetValues('navigationTreeUnknown', { node: [] });
+    await folderChildren({ node: ['Wiki', ''] });
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': 'scope_denied' },
+      { 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': 'invalid_request' },
+      { 'ihub.ifinder.operation': 'folder_children', 'ihub.ifinder.outcome': 'invalid_request' }
+    ]);
+    expect(folderSpans()).toEqual([]);
+  });
+
+  test('Given a folder call, then iFinder is called in one retrieval ifinder span of operation facet_entries, counting the children iFinder answered', async () => {
     standIn.useResultSet(folderCorpus());
     const res = await folderChildren({ node: [] });
     expect(res.status).toBe(200);
-    const spans = facetSpans();
+    const spans = folderSpans();
     expect(spans).toHaveLength(1);
     expect(spans[0].attributes).toEqual({
       'source.provider': 'ifinder',
-      'ihub.retrieval.operation': 'facet_values',
+      'ihub.retrieval.operation': 'facet_entries',
       'ihub.result.count': 3
     });
   });

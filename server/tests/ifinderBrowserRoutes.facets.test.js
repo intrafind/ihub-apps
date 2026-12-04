@@ -677,7 +677,9 @@ describe('E4 folder and date facets, and node', () => {
     );
     expect(facetCalls()).toEqual([]);
     expect(standIn.count('facetEntries')).toBe(1);
-    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('upstream_error')]);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { ...outcome('upstream_error'), 'ihub.ifinder.operation': 'folder_children' }
+    ]);
   });
 
   test('Given node on a terms facet, when the user lists it, then 400 at /node as validation-node-not-tree.json, and iFinder is not asked', async () => {

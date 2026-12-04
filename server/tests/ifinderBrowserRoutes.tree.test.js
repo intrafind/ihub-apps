@@ -92,7 +92,7 @@ function fakeMeter() {
 }
 const labelsOf = name => (recorded[name] || []).map(([, labels]) => labels);
 const outcome = value => ({
-  'ihub.ifinder.operation': 'facet_values',
+  'ihub.ifinder.operation': 'folder_children',
   'ihub.ifinder.outcome': value
 });
 

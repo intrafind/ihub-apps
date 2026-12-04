@@ -286,7 +286,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
-| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one facet of the iFinder browser; for a folder facet, the children of one folder, read from iFinder's internal searchbar API `getfacetentries`); `facet_entries` and `access_probe` are reserved for later browser calls; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
+| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -489,8 +489,10 @@ iHub product counters & gauges:
   `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
   and sort orders, `search` for a search of the picker or of the browser, `facet_values` for the
-  values of one facet of the browser, `metadata`; `folder_children` comes with the browser's
-  folder route) and
+  values of one facet of the browser, `folder_children` for the children of one folder of a
+  folder facet, `metadata`; a request to the facet route counts as `facet_values` until the
+  facet is known to be a folder facet, so the refusals of the gate, the limiter, the profile
+  check and an unknown facet stay `facet_values`) and
   `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
   read, the configured default is offered; or a profile's own facets could not be used, the
   fallback facets are answered), `invalid_query` (iFinder cannot parse the
@@ -513,9 +515,9 @@ iHub product counters & gauges:
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes
   one such span per lookup of at most 50 ids, each with `ihub.result.count`; the values of a facet
   are one `retrieval ifinder` span with `ihub.retrieval.operation` `facet_values` and
-  `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet the
-  same span, counting the children iFinder answered, holds the outbound CLIENT span of the
-  `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
+  `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet a
+  `retrieval ifinder` span with `ihub.retrieval.operation` `facet_entries`, counting the
+  children iFinder answered, holds the outbound CLIENT span of the `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
   After an unreadable, forbidden or unsupported folder answer the browser hides the folder
   view of that installation for 10 minutes (`capabilities.tree: false`); nothing is counted
   for that beyond the request's own outcome. No label, span
