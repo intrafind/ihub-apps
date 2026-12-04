@@ -267,7 +267,7 @@ describe('parseFacetEntries fails closed', () => {
           { term: '', count: '1' },
           { term: '   ', count: '1' },
           { term: 'Zero​width', count: '1' },
-          { term: 'Bidi‮exe', count: '1' },
+          { term: 'Bidi\u202eexe', count: '1' },
           { term: `${longest}b`, count: '1' },
           { term: longest, count: '2' },
           { term: '😀'.repeat(MAX_TREE_LEVEL_LENGTH), count: '3' }
