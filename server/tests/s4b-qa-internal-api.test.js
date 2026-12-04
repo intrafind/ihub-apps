@@ -124,7 +124,7 @@ function iFinderReads(rawUrl) {
       exclude: operator === '--',
       field: value.slice(2, end),
       values: javaSplit(value.slice(end + 1), SEP)
-        .map(javaTrim)
+        .map(value => javaTrim(value))
         .map(part => (part.startsWith('[') && part.endsWith(']') ? part.slice(1, -1) : part))
     });
   }
