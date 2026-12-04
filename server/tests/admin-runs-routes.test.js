@@ -9,7 +9,8 @@
  * model, metadata only; the filters; the cursor; 400 for a bad filter; the
  * pause in the response), the audited stop (a queued run ends as cancelled, a
  * running one stops, the runs it started are stopped with it, 404 for an
- * unknown run, 409 for one that ended, also a workflow or agent run whose
+ * unknown run, 409 for one that ended, also a chat run whose job ended without
+ * a record (nothing on its chat is aborted) and a workflow or agent run whose
  * execution ended; every call in the audit log), pause and
  * resume (stored, audited, 400 for a bad drain time), and that
  * `GET /api/runs` is no longer served.
@@ -388,6 +389,36 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
     const [entry] = await h.auditEntriesFor(done.runId);
     assert.equal(entry.result, 'failure');
     assert.equal(entry.details.stoppedSomething, false);
+  });
+
+  it('answers 409 for a chat run whose job ended without a record, and aborts nothing on its chat', async () => {
+    // A chat answer that ended before it ran (refused, or stopped while
+    // queued) keeps no record of its run: only the job is left. A stop of it
+    // must not reach the chat, where a newer turn may be producing.
+    const spec = specOf({ kind: 'chat', origin: 'person' });
+    const chatId = `chat-${spec.runId}`;
+    spec.recipe = { ...spec.recipe, chatId };
+    spec.chatId = chatId;
+    await executor.submit(spec);
+    await executor.idle();
+    const ended = (await executor.store.read(spec.runId)).state;
+    assert.ok(['done', 'failed'].includes(ended), ended);
+    const { activeRequests } = await import('../sse.js');
+    const newerTurn = new AbortController();
+    activeRequests.set(chatId, newerTurn);
+    try {
+      const res = await h.send('post', `/api/admin/runs/${spec.runId}/_cancel`, admin);
+      assert.equal(res.status, 409, JSON.stringify(res.body));
+      assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+      assert.equal(newerTurn.signal.aborted, false, 'the chat request is not aborted');
+      assert.equal(activeRequests.get(chatId), newerTurn);
+      const [entry] = await h.auditEntriesFor(spec.runId);
+      assert.equal(entry.result, 'failure');
+      assert.equal(entry.details.effect ?? null, null);
+      assert.equal(entry.details.stoppedSomething, false);
+    } finally {
+      activeRequests.delete(chatId);
+    }
   });
 
   it('answers 409 for a workflow or agent run whose execution ended, and leaves it as it is', async () => {
