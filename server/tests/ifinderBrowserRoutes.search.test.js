@@ -1177,11 +1177,17 @@ describe('the diagnostic lines of an _id: lookup', () => {
   });
 });
 
-describe('gate parity of E1, E2 and E3', () => {
+describe('gate parity of E1, E2, E3 and E4', () => {
   const ROUTES = [
     ['E1', 'profiles', headers => get(app.url, '/profiles', headers)],
     ['E2', 'profile_config', headers => get(app.url, '/profiles/contracts', headers)],
-    ['E3', 'search', headers => post(app.url, SEARCH, { q: CONTRACT_QUERY }, headers)]
+    ['E3', 'search', headers => post(app.url, SEARCH, { q: CONTRACT_QUERY }, headers)],
+    [
+      'E4',
+      'facet_values',
+      headers =>
+        post(app.url, '/facets/application.keyword/_search', { q: CONTRACT_QUERY }, headers)
+    ]
   ];
 
   test.each(ROUTES)(
@@ -1304,10 +1310,10 @@ describe('gate parity of E1, E2 and E3', () => {
     expect(res.body.items.length).toBeGreaterThan(0);
   });
 
-  test('Given 120 calls of one user across E1, E2 and E3 within a minute, when the 121st comes, then it is 429 RATE_LIMITED: one budget for all browser routes', async () => {
+  test('Given 120 calls of one user across E1, E2, E3 and E4 within a minute, when the 121st comes, then it is 429 RATE_LIMITED: one budget for all browser routes', async () => {
     const asLimited = freshUser('limited');
     for (let n = 0; n < 120; n += 1) {
-      const [, , call] = ROUTES[n % 3];
+      const [, , call] = ROUTES[n % ROUTES.length];
       expect((await call(asLimited)).status).toBe(200);
     }
     const refused = await post(app.url, SEARCH, { q: CONTRACT_QUERY }, asLimited);
