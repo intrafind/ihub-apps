@@ -67,7 +67,7 @@ export const DURATION_KEYS = new Set([
   'ttft'
 ]);
 /** Hashes over content that carries the date or an id, so they differ from run to run. */
-export const VOLATILE_HASH_KEYS = new Set(['requestHash', 'messagesHash']);
+export const VOLATILE_HASH_KEYS = new Set(['requestHash', 'messagesHash', 'contentHash']);
 /** Frames that say the connection is alive and nothing about the run. */
 export const DROPPED_EVENT_TYPES = new Set(['heartbeat', 'stream/connected']);
 

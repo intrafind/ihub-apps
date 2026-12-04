@@ -1610,7 +1610,11 @@ async function runModelTurn(run) {
     claimed: Boolean(host.runId),
     // The job the turn runs as was stopped: the turn stops, also when that
     // came before it registered.
-    ...(host.abortSignal ? { abortSignal: host.abortSignal } : {})
+    ...(host.abortSignal ? { abortSignal: host.abortSignal } : {}),
+    // The job is continued after a restart, from its journal.
+    ...(host.restartResume ? { restartResume: host.restartResume } : {}),
+    // The job is put back at a shutdown: an abort for it stores no answer.
+    ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {})
   });
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.
@@ -1638,6 +1642,9 @@ async function runModelTurn(run) {
         message: outcome.refusal.message
       });
     }
+    // What the run needs to go on (a resume that stopped at a call whose
+    // outcome is unknown names it): ids only, for the job's record.
+    if (Array.isArray(result.refusal.needs)) outcome.needs = result.refusal.needs;
     return outcome;
   }
   return { status: 'ran', told: Boolean(run.stream), result };
@@ -1953,6 +1960,12 @@ async function endTurnClaim(host) {
  *   or a stored job, `chatTurnJob.js`); unlike `runId` it yields to nothing.
  * @param {AbortSignal|null} [host.abortSignal] - Stops the turn (the job it runs as was
  *   cancelled); a signal that is aborted already stops it as it registers.
+ * @param {{attempt: number, reason: string, fileScopes?: Object[]}|null} [host.restartResume] - The
+ *   job the turn runs as was picked up after a restart: the turn continues from the run's journal
+ *   (`ChatHost`, `services/run/jobs/resume.js`) instead of from its question.
+ * @param {(() => boolean)|null} [host.releaseOnAbort] - Asked when the turn was stopped: true when
+ *   the job is put back for the next process (a shutdown), so the turn stores no answer and does
+ *   not end its run.
  * @param {() => Promise<void>} [host.endClaim] - Ends the turn's run claim on the chat; called
  *   once the turn is over, before a next turn made of its leftover claims the chat.
  * @param {{settleClarifications: Function}|null} [host.leftover] - Given, the messages the
@@ -1997,13 +2010,25 @@ async function runTurnOnce(
     runId = null,
     jobRunId = null,
     leftover = null,
-    abortSignal = null
+    abortSignal = null,
+    restartResume = null,
+    releaseOnAbort = null
   }
 ) {
   const run = {
     turn,
     sink,
-    host: { chatService, getLocalizedError, timeoutMs, runId, jobRunId, leftover, abortSignal },
+    host: {
+      chatService,
+      getLocalizedError,
+      timeoutMs,
+      runId,
+      jobRunId,
+      leftover,
+      abortSignal,
+      restartResume,
+      releaseOnAbort
+    },
     durable: false,
     stream: null,
     streamRunId: null,

@@ -326,7 +326,13 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       approval: null
     });
   }
-  if (!run || run.status !== 'queued') return run || null;
+  // Picked up after a restart (`deps.resume`): a run that was in progress
+  // continues from its journal (`services/run/jobs/resume.js`), as the
+  // ledger run it was (`activeLedgerRunId`, kept on the run while it runs).
+  const resume = deps.resume || null;
+  const inProgress = run?.status === 'running' ? run.activeLedgerRunId : null;
+  const resuming = Boolean(resume && typeof inProgress === 'string' && inProgress);
+  if (!run || (run.status !== 'queued' && !resuming)) return run || null;
 
   const continuation = run.continuation || null;
   const startedAtMs = now();
@@ -348,7 +354,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       if (!ours) return null;
       written = true;
       return {
-        ...stored,
+        ...withoutActiveLedgerRun(stored),
         ...extra,
         ...(memoryMarker ? { memory: memoryMarker } : {}),
         status,
@@ -393,10 +399,22 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     );
   }
 
-  if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+  // Put back at a shutdown (the job keeps its attempt), here and before the
+  // turn as well as during it: the next process runs it.
+  const releasesOnAbort = () =>
+    deps.releasable === true && signal?.aborted === true && signal.reason?.code === 'SHUTDOWN';
+  if (signal?.aborted) {
+    // Not started yet: the run stays `queued`.
+    if (releasesOnAbort()) return { ...run, released: true };
+    return finish(...endOfAbort(signal, null, now()));
+  }
   let started = false;
+  // The ledger run of this attempt, on the run before the turn starts: a
+  // restart continues it.
+  const ledgerRunId = resuming ? inProgress : newLedgerRunId('chat');
   run = await repository.mutateRun(taskId, runId, stored => {
-    if (stored.status !== 'queued') return null;
+    const goesOn = resuming && stored.status === 'running';
+    if (stored.status !== 'queued' && !goesOn) return null;
     started = true;
     // `execution` was the lease of the runner before the run executor; the
     // job's epoch says who runs it now.
@@ -404,6 +422,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     return {
       ...rest,
       status: 'running',
+      // Kept while the run runs, so a restart finds the ledger run in progress.
+      activeLedgerRunId: ledgerRunId,
       startedAt: stored.startedAt || new Date(startedAtMs).toISOString()
     };
   });
@@ -574,7 +594,6 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     if (continuation?.approvedToolId) allowedTools.add(continuation.approvedToolId);
     for (const id of run.approvedTools || []) allowedTools.add(id);
     const integrationIssues = [];
-    const ledgerRunId = newLedgerRunId('chat');
     const { approvalGate, seams } = scheduledRunSeams({
       allowedTools,
       onIntegrationIssue: issue => integrationIssues.push(issue),
@@ -628,6 +647,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       },
       ...extra
     });
+    // Continued after a restart: the attempt before stored the question under
+    // this ledger run only when it got that far (the run is marked running
+    // before the turn is prepared).
+    const questionKept =
+      resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository));
     const persistence = {
       repository: chatRepository,
       ownerId: task.ownerId,
@@ -643,6 +667,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         ...(integrationScopes ? { integrationScopes } : {})
       }),
       ...(task.variables && !continuation ? { variables: task.variables } : {}),
+      ...(questionKept ? { questionStored: true } : {}),
       ...(continuation ? {} : { chat: { title: runTitle(task, run, language) } }),
       origin: {
         createdVia: SCHEDULED_TASK_ORIGIN,
@@ -652,7 +677,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       }
     };
 
-    if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+    if (signal?.aborted) {
+      // Marked running, the turn not started: the pickup finds no journal
+      // and runs it from its question.
+      if (releasesOnAbort()) {
+        signal.removeEventListener?.('abort', onAbort);
+        return { ...run, released: true };
+      }
+      return finish(...endOfAbort(signal, null, now()));
+    }
     await service.logInteraction('chat_request', buildLogData(true));
     markChatDurable(run.chatId);
     let outcome;
@@ -683,11 +716,28 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           extraSeams: seams,
           trigger: { type: 'schedule', source: SCHEDULED_TASK_SOURCE },
           maxWallClockMs: settings.maxRunMinutes * 60_000,
-          clientTimezone: task.schedule?.timezone || null
+          clientTimezone: task.schedule?.timezone || null,
+          // Continued after a restart: from the journal, with the task's files.
+          ...(resuming
+            ? {
+                restartResume: {
+                  attempt: resume.attempt,
+                  reason: resume.reason,
+                  fileScopes: [{ type: 'task', id: taskId }]
+                }
+              }
+            : {}),
+          // Put back at a shutdown: an abort for it stores no answer.
+          releaseOnAbort: () => releasesOnAbort()
         })
       );
     } finally {
       clearChatDurable(run.chatId);
+    }
+    // Put back for the next process: the run stays `running` and goes on there.
+    if (outcome?.released) {
+      signal?.removeEventListener?.('abort', onAbort);
+      return { ...run, released: true };
     }
     const watched = hasChatClient(run.chatId);
     const ledgerRunIds = [...(run.ledgerRunIds || []), ledgerRunId];
@@ -959,6 +1009,42 @@ const OWNER_GONE_CODES = new Set([
 ]);
 
 /**
+ * Whether a run's chat holds the question of a ledger run already: a run
+ * continued after a restart stores it again only when it does not. A chat
+ * that cannot be read counts as one without it (the question is stored).
+ *
+ * @param {string|undefined} chatId
+ * @param {string} ledgerRunId
+ * @param {{getMessages: Function}} [repository] - Default: the chat repository
+ * @returns {Promise<boolean>}
+ */
+export async function chatHoldsQuestion(chatId, ledgerRunId, repository = getChatRepository()) {
+  if (!chatId || !ledgerRunId) return false;
+  try {
+    const { messages } = await repository.getMessages(chatId);
+    return (messages || []).some(
+      message => message?.role === 'user' && message.runId === ledgerRunId
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A run without the ledger run it had in progress (`activeLedgerRunId`): kept
+ * only while the run runs, so a restart can continue it, and dropped when the
+ * run ends (its ledger runs are in `ledgerRunIds`).
+ *
+ * @param {Object} run
+ * @returns {Object}
+ */
+function withoutActiveLedgerRun(run) {
+  if (!run || run.activeLedgerRunId === undefined) return run;
+  const { activeLedgerRunId: _inProgress, ...rest } = run;
+  return rest;
+}
+
+/**
  * End a run whose job ended without its host: the process that held it ended
  * (`INTERRUPTED`), or its claim was refused (the owner is gone, a record does
  * not verify). A run that ended already is left as it is.
@@ -983,7 +1069,7 @@ export async function closeTaskRun(taskId, runId, { status, code, message }, dep
   const run = await repository.mutateRun(taskId, runId, stored => {
     if (isFinalRunStatus(stored.status)) return null;
     changed = true;
-    const { execution: _lease, ...rest } = stored;
+    const { execution: _lease, ...rest } = withoutActiveLedgerRun(stored);
     return {
       ...rest,
       status: disable ? 'skipped' : status,

@@ -1029,9 +1029,15 @@ Both chat routes start a turn the same way (the app chat POST with
      MCP App views reported, and an app that offers a legacy `workflow_*`
      tool. The OpenAI-compatible API, MCP and A2A never start stored chat runs.
    - A stored run is resumable only while the run ledger records
-     (`RunLog.isEnabled()`); the server says so at start. Resuming a turn after
-     a restart is not part of this version: a turn interrupted by a restart
-     ends as before.
+     (`RunLog.isEnabled()`); the server says so at start. A resumable turn
+     interrupted by a restart **continues** in the next server process, from
+     its journal: the chat shows one answer, with a "Continued at {time}
+     after the server restarted" marker (stored with the answer, so it shows
+     after a reload too), and an action that may have changed something and
+     was in flight is never repeated (the turn ends and says so). See
+     [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
+     At a shutdown the turn is put back for the next process instead of
+     ending.
 
 The switch rules are in [Platform configuration](platform.md#run-limits-and-switches).
 
@@ -1231,7 +1237,8 @@ Every removal is the same cascade `DELETE /api/chats/:id` performs, ledger runs
 and the chat's [evidence records](chat-evidence.md) included. Evidence of runs
 without a chat (`/v1` completions) older than `retentionDays` is removed every
 hour, also while the history is off. No rule removes a chat a turn is still producing into, here or on
-another worker; one a restart left `running` with nothing behind it expires as
+another worker, nor one whose stored run is not final (also while it waits to be
+picked up after a restart); one a restart left `running` with nothing behind it expires as
 usual. The rule is judged again under the chat's lock right before the delete,
 so a chat kept, written to or started since the scan stays. The sweep runs once at startup — so a misconfigured retention shows up
 in the log at boot rather than later — then every hour, on the cluster
@@ -1245,10 +1252,15 @@ Temporary chats keep expiring either way.
 
 ## Operational notes and limits
 
-- **A restart mid-turn interrupts the turn.** A durable run lives in the worker
+- **A restart mid-turn.** A turn that runs as a resumable stored run (a
+  scheduled run, a chat turn with `platform.runs.chatJobs` on) continues after
+  the restart ([Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart));
+  while it waits to be picked up or runs, the chat is neither settled here nor
+  removed by the retention sweep, and if it cannot continue, the run's own
+  host stores the answer with the reason. Any other turn lives in the worker
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
-  `activeRunId` no process holds. There is no resume. Listing or opening such a
+  `activeRunId` no process holds. Listing or opening such a
   chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
   the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
   it did — the tool calls and what they found; the live-only frames such as

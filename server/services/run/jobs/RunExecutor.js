@@ -28,7 +28,10 @@
  *   before its create is recovered at its second sighting (the claim behind a
  *   fence: the sweep creates the planned epoch as `recovered`), a slot nobody
  *   holds is freed at its second sighting, and a job held by a process that
- *   has ended (the ground `exited`) is settled as failed and interrupted.
+ *   has ended (the ground `exited`) is picked up again when it can be
+ *   resumed (`resume.js`: resumable, younger than `resumeMaxAgeMinutes`, of
+ *   this record format, picked up fewer than `maxAttempts` times), and
+ *   otherwise settled as failed with the code that says why.
  *
  * A process ended when the cluster primary saw its exit (it announces the
  * worker id, and answers with the list), or when its worker id carries the
@@ -37,10 +40,13 @@
  * silent keeps its job, its entry and its slot, and is only logged.
  *
  * At shutdown the process stops claiming, aborts the runs it holds, waits
- * until each has returned, and writes their end as its last act; a run that
- * has not returned when the grace ends is not settled by this process at all
- * (its epoch stays `running`, and it is settled on the ground `exited`).
- * Nothing is started a second time.
+ * until each has returned, and writes their end as its last act: a run that
+ * can be resumed is put back (`released`, its attempt kept) and the next
+ * process picks it up; any other run ends. A run that has not returned when
+ * the grace ends is not written by this process at all (its epoch stays
+ * `running`, and it is picked up or settled on the ground `exited`). A call
+ * that may change something and has no result is never repeated
+ * (`resume.js`).
  *
  * @module services/run/jobs/RunExecutor
  */
@@ -51,7 +57,7 @@ import { publish, request, subscribe } from '../../../clusterBus.js';
 import { recordRunJobEvent, recordRunJobSweep } from '../../../telemetry/metrics.js';
 import { resolve as resolveLimits, runLimitSettings } from '../limits.js';
 import { JobGoneError, JobRecordError, getJobStore, workerIdOf } from './JobStore.js';
-import { epochKey, isFinalState, REFUSALS } from './lease.js';
+import { epochKey, isFinalState, REFUSALS, releasedByHolder } from './lease.js';
 import { RUN_CLAIMS_NAMESPACE } from './JobStore.js';
 import { claimJob, describeEndState } from './claim.js';
 import { JobIntegrityError } from './jobSeal.js';
@@ -63,6 +69,7 @@ import {
   providerSupportsAdmission
 } from './admission.js';
 import { recipeFor } from './recipes.js';
+import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
   BUS_STOP,
@@ -397,7 +404,52 @@ export class RunExecutor {
       if (!(error instanceof JobIntegrityError)) throw error;
     }
     if (job && isFinalState(job.state)) return { ok: false, code: REFUSALS.FINAL };
-    const reason = job?.state === 'waiting' ? 'wake' : 'start';
+    let reason = job?.state === 'waiting' ? 'wake' : 'start';
+    let ground;
+    if (job?.state === 'running') {
+      // Held by a process that ended: the sweep put its place back, and the
+      // job is picked up (on the ground `exited`). Held by one that lives, or
+      // by this one: not claimed.
+      const holder = job.latest?.workerId;
+      ground = holder && holder !== this.workerId ? await this.groundOf(holder) : null;
+      if (ground !== 'exited') return { ok: false, code: REFUSALS.HELD, retry: true };
+      reason = 'pickup';
+    } else if (job?.state === 'queued' && releasedByHolder(job.latest)) {
+      // It ran before and its holder put it back at a shutdown: a pickup. A
+      // job behind the sweep's fence (`recovered`: a claim that never created
+      // its epoch) is started again, as before.
+      if (Number.isInteger(job.latest.attempt) && job.latest.attempt >= 1) reason = 'pickup';
+    }
+    if (reason === 'pickup' && job.head) {
+      const verdict = pickupVerdict({
+        head: job.head,
+        latest: job.latest,
+        now: this.now(),
+        settings: this._settings()
+      });
+      if (!verdict.pickup) {
+        const principalId = String(job.ownerId ?? job.head.principalRef?.id ?? '');
+        let entry = null;
+        if (ground) {
+          // Its holder ended. While its entry still runs, the sweep settles it
+          // with the slot it holds; once the sweep put it back in the queue
+          // (a pickup that found no free slot, and later no longer passes the
+          // verdict), nothing else would: it is settled here.
+          entry =
+            (await this.admission.quotaOf(principalId)).entries.find(
+              item => item.runId === runId
+            ) || {};
+          if (entry.state === 'running') return { ok: false, code: verdict.code, retry: true };
+        }
+        const ended = await this._settleInterrupted(runId, {
+          principalId,
+          entry,
+          head: job.head,
+          code: verdict.code
+        });
+        return { ok: false, code: verdict.code, ended };
+      }
+    }
     // Every claim path (a hand-over, a wake, the pump) judges the principal by
     // what its host holds now: a job's own reference is as old as its submit.
     const refresh =
@@ -406,6 +458,7 @@ export class RunExecutor {
     const result = await this.claim(runId, {
       workerId: this.workerId,
       reason,
+      ...(ground ? { ground } : {}),
       store: this.store,
       now: this.now,
       platform: this.platform(),
@@ -564,6 +617,12 @@ export class RunExecutor {
     };
     this._held.set(runId, held);
     recordRunJobEvent('claimed', head.kind);
+    // A pickup continues the run where its journal says it stands (`resume.js`).
+    const resume =
+      handle.record?.reason === 'pickup'
+        ? { attempt: handle.record.attempt, reason: PICKUP_REASON }
+        : null;
+    if (resume) recordRunJobEvent('picked_up', head.kind);
     const heartbeatMs = this._settings().heartbeatMs || 45_000;
     // One heartbeat at a time, and the end waits for the one in flight: its
     // write (`running`) must not land after the end's write.
@@ -592,7 +651,8 @@ export class RunExecutor {
             handle,
             principal,
             signal: controller.signal,
-            executor: this
+            executor: this,
+            ...(resume ? { resume } : {})
           });
         }
       } catch (error) {
@@ -660,6 +720,12 @@ export class RunExecutor {
   async _end(held, outcome) {
     const { handle, admitted, runId } = held;
     const principalId = admitted?.principalId ?? String(handle.ownerId ?? '');
+    if (outcome.release) {
+      // The host stopped the run for the shutdown and kept nothing of it as
+      // an end: it is put back, and the next process picks it up.
+      if (this._stopping && held.head.resumable === true && (await this._release(held))) return;
+      outcome = { state: 'failed', code: INTERRUPTED };
+    }
     const state = ['done', 'failed', 'cancelled'].includes(outcome.state)
       ? outcome.state
       : 'failed';
@@ -672,7 +738,11 @@ export class RunExecutor {
       } else {
         await this.store.transition(handle, 'finish', {
           state,
-          endState: { code: endCodeOf(outcome.code, state === 'done' ? 'DONE' : 'RUN_FAILED') }
+          endState: { code: endCodeOf(outcome.code, state === 'done' ? 'DONE' : 'RUN_FAILED') },
+          // What the run needs to go on (a call whose outcome is unknown): ids only.
+          ...(Array.isArray(outcome.needs) && outcome.needs.length > 0
+            ? { needs: outcome.needs }
+            : {})
         });
       }
     } catch (error) {
@@ -765,6 +835,60 @@ export class RunExecutor {
         error: error.code || error.message
       });
     }
+  }
+
+  /**
+   * Whether a refused fence means the claimer never created its epoch, as
+   * opposed to having created it first (`SUPERSEDED`, or an epoch at or
+   * above the one the entry names). A fence is refused as well over an epoch
+   * that still runs (`HELD`): a pickup claims over the epoch of a holder
+   * that ended. The claimer is then known not to come back only when its
+   * process ended too (or it was this one, and holds no claim in flight).
+   *
+   * @private
+   */
+  async _claimNeverCreated(fence, job, entry) {
+    if (fence.code === REFUSALS.SUPERSEDED) return false;
+    if (!(job.latestEpoch < entry.claimEpoch)) return false;
+    const claimer = entry.claimBy;
+    if (typeof claimer !== 'string' || !claimer) return false;
+    if (claimer === this.workerId) return !this._claiming.has(entry.runId);
+    return (await this.groundOf(claimer)) === 'exited';
+  }
+
+  /**
+   * Put a held run back at a shutdown: `released` into its own epoch (the
+   * attempt is kept), its slot freed and its entry queued again. False when
+   * the release could not be written; the run then ends instead.
+   */
+  async _release({ handle, admitted, runId, head }) {
+    try {
+      await this.store.transition(handle, 'release');
+    } catch (error) {
+      if (!(error instanceof JobGoneError)) {
+        logger.error('A run could not be put back at the shutdown', {
+          component: COMPONENT,
+          runId,
+          error: error.code || error.message
+        });
+      }
+      return false;
+    }
+    recordRunJobEvent('released', head.kind);
+    if (!admitted) return true;
+    try {
+      await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
+      await this.admission.backToQueued(admitted.principalId, runId, admitted.epoch);
+    } catch (error) {
+      // The sweep of the next process recovers a released epoch whose entry
+      // still runs.
+      logger.warn('The place of a run put back at the shutdown is left to the sweep', {
+        component: COMPONENT,
+        runId,
+        error: error.code || error.message
+      });
+    }
+    return true;
   }
 
   /**
@@ -1009,34 +1133,36 @@ export class RunExecutor {
   }
 
   /**
-   * Settle a run held by a process that ended: failed and interrupted, by a
-   * `settle` epoch on the ground `exited`; then tell the host and give back
-   * its place.
+   * Settle a run whose holder ended and that is not picked up: failed, with
+   * `code` (`INTERRUPTED`, or why it could not be resumed, `resume.js`), by a
+   * `settle` epoch (on the ground `exited` when its epoch still runs); then
+   * tell the host and give back its place.
    */
-  async _settleInterrupted(runId, { principalId, entry, head }) {
+  async _settleInterrupted(runId, { principalId, entry, head, code = INTERRUPTED }) {
     const settled = await this.store.settle(runId, {
       workerId: this.workerId,
       state: 'failed',
-      endState: { code: INTERRUPTED },
-      ground: 'exited'
+      endState: { code },
+      ...(entry ? { ground: 'exited' } : {})
     });
     const job = await this._readQuietly(runId);
     if (!settled.ok && job && !isFinalState(job.state)) return false;
     if (Number.isInteger(entry?.claimEpoch)) {
       await this.admission.releaseSlot(entry.pool, runId, entry.claimEpoch);
     }
-    await this.admission.remove(principalId, runId);
+    if (principalId) await this.admission.remove(principalId, runId);
     if (settled.ok) recordRunJobEvent('interrupted', head?.kind);
     if (settled.ok && head) {
-      logger.warn('A run held by a process that ended was settled as interrupted', {
+      logger.warn('A run held by a process that ended was settled', {
         component: COMPONENT,
-        runId
+        runId,
+        code
       });
       try {
         await this.recipeFor(head)?.onEnded?.(head, {
           state: 'failed',
-          code: INTERRUPTED,
-          message: describeEndState(INTERRUPTED)
+          code,
+          message: describeEndState(code)
         });
       } catch (error) {
         logger.warn('The host of an interrupted run could not record it', {
@@ -1065,6 +1191,7 @@ export class RunExecutor {
       recovered: [],
       slotsFreed: [],
       interrupted: [],
+      pickedUp: [],
       silent: []
     };
     if (this._stopping) return report;
@@ -1198,7 +1325,7 @@ export class RunExecutor {
       if (seen === null || seen < 2) return;
       if (!record) {
         const fence = await this.store.recover(runId, epoch, { workerId: this.workerId });
-        if (!fence.ok) {
+        if (!fence.ok && !(await this._claimNeverCreated(fence, job, entry))) {
           // The claimer created its epoch first: it holds the job and its slot.
           await this.admission.sightEntry(principalId, runId, {
             state: 'running',
@@ -1207,6 +1334,12 @@ export class RunExecutor {
           });
           return;
         }
+        // Without a fence: a pickup claimed over an epoch that still runs
+        // under a holder that ended (no fence lands over a running epoch),
+        // and its claimer ended too before it created its own. No epoch was
+        // created, so no attempt was spent: the place goes back to the
+        // queue, and the next claim is a pickup on the ground `exited`.
+        if (!fence.ok) this.poke(runId)?.catch(() => {});
       }
       await this.admission.releaseSlot(entry.pool, runId, epoch);
       await this.admission.backToQueued(principalId, runId, epoch);
@@ -1226,11 +1359,26 @@ export class RunExecutor {
     const holder = job.latest.workerId;
     const ground = await this._groundOf(holder);
     if (ground === 'exited') {
+      const verdict = pickupVerdict({
+        head: job.head,
+        latest: job.latest,
+        now: this.now(),
+        settings: this._settings()
+      });
+      if (verdict.pickup) {
+        // Its place goes back to the queue, and it is claimed as a pickup.
+        await this.admission.releaseSlot(entry.pool, runId, epoch);
+        await this.admission.backToQueued(principalId, runId, epoch);
+        report.pickedUp.push(runId);
+        this.poke(runId)?.catch(() => {});
+        return;
+      }
       if (
         await this._settleInterrupted(runId, {
           principalId,
           entry: { ...entry, claimEpoch: epoch },
-          head: job.head
+          head: job.head,
+          code: verdict.code
         })
       ) {
         report.interrupted.push(runId);

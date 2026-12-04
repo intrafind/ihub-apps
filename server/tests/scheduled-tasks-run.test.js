@@ -497,6 +497,57 @@ describe('a headless run', () => {
     await cleanup(user);
   });
 
+  it('a run stopped for a shutdown before its turn started is put back, not failed', async () => {
+    const user = ada();
+    const repository = getScheduledTaskRepository();
+    const shutdown = { code: 'SHUTDOWN' };
+    // Aborted before the run is marked running: it stays queued.
+    const task = await tasks.createTask(user, taskInput());
+    const queued = await tasks.requestRun(user, task.id);
+    const early = new AbortController();
+    early.abort(shutdown);
+    const { service, requests } = scriptedChatService([openaiText(['Never.'])]);
+    const before = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service, signal: early.signal, releasable: true }
+    );
+    assert.equal(before.released, true);
+    const kept = await repository.getRun(task.id, queued.id);
+    assert.equal(kept.status, 'queued');
+    assert.equal(kept.reason ?? null, null);
+    // Aborted after it was marked running, before the turn: it stays running.
+    const listeners = new Set();
+    let reads = 0;
+    const late = {
+      get aborted() {
+        reads += 1;
+        return reads > 1;
+      },
+      reason: shutdown,
+      addEventListener: (_type, listener) => listeners.add(listener),
+      removeEventListener: (_type, listener) => listeners.delete(listener)
+    };
+    const during = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service, signal: late, releasable: true }
+    );
+    assert.equal(during.released, true);
+    assert.equal(listeners.size, 0, 'the abort listener is removed');
+    const running = await repository.getRun(task.id, queued.id);
+    assert.equal(running.status, 'running');
+    assert.equal(requests.length, 0, 'no model call');
+    // A run that cannot be put back ends as interrupted, as before.
+    const other = await tasks.createTask(user, taskInput({ name: 'Evening digest' }));
+    const plain = await tasks.requestRun(user, other.id);
+    const failed = await executeTaskRun(
+      { taskId: other.id, runId: plain.id },
+      { chatService: service, signal: early.signal, releasable: false }
+    );
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.reason.code, 'INTERRUPTED');
+    await cleanup(user);
+  });
+
   it('runs a local owner with the groups users.json gives them now, not the saved ones', async () => {
     const kim = principal({ id: 'user-kim', authMode: 'local', groups: ['users'] });
     const task = await tasks.createTask(kim, taskInput());

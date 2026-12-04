@@ -67,18 +67,23 @@ test('stored pages and pictures become references hashed over their bytes; other
   const [msg] = ledgerMessages([
     { ...withPages, imageData: [...withPages.imageData, pasted, unstored] }
   ]);
+  // `base64At` and `dataUrl` let a resume after a restart put the picture back
+  // exactly as the model got it (`services/run/jobs/resume.js`).
   assert.deepEqual(msg.imageData[0], {
     fileType: 'image/jpeg',
     fileId: 'file_s',
     page: 0,
     sha256: hex(pngBytes),
-    bytes: pngBytes.length
+    bytes: pngBytes.length,
+    base64At: 0
   });
   assert.deepEqual(msg.imageData[2], {
     fileType: 'image/png',
     fileId: 'file_p',
     sha256: hex(pngBytes),
-    bytes: pngBytes.length
+    bytes: pngBytes.length,
+    base64At: 0,
+    dataUrl: 'data:image/png;base64,'
   });
   assert.equal(msg.imageData[3], unstored, 'no chat file: kept in full');
 });
