@@ -8,15 +8,16 @@
  * no default: a call without a known intent throws, so a new route cannot
  * inherit the widest rule by leaving the argument out.
  *
- * | Intent     | Owner | Admin who is not the owner      | Anonymous run, id only |
- * | ---------- | ----- | ------------------------------- | ---------------------- |
- * | `read`     | yes   | yes                             | yes                    |
- * | `stop`     | yes   | yes (`viaAdmin`, audited)       | no                     |
- * | `delete`   | yes   | yes (`viaAdmin`, audited)       | no                     |
- * | `feedback` | yes   | no                              | no                     |
- * | `answer`   | yes   | only for a run of no person     | no                     |
- * | `steer`    | yes   | no                              | no                     |
- * | `rerun`    | yes   | no                              | no                     |
+ * | Intent      | Owner | Admin who is not the owner      | Anonymous run, id only |
+ * | ----------- | ----- | ------------------------------- | ---------------------- |
+ * | `read`      | yes   | yes                             | yes                    |
+ * | `stop`      | yes   | no                              | no                     |
+ * | `adminStop` | yes   | yes (`viaAdmin`, audited)       | no                     |
+ * | `delete`    | yes   | yes (`viaAdmin`, audited)       | no                     |
+ * | `feedback`  | yes   | no                              | no                     |
+ * | `answer`    | yes   | only for a run of no person     | no                     |
+ * | `steer`     | yes   | no                              | no                     |
+ * | `rerun`     | yes   | no                              | no                     |
  *
  * **Owner.** The recorded principal, resolved in the identity mode the run
  * was written in. `steer` and `rerun` speak in the owner's voice, so they
@@ -28,12 +29,15 @@
  * again, so its owner is the guest who owns the run's chat: the caller whose
  * guest cookie hashes to the chat's `ownerId`. Reading stays possible for
  * whoever holds the run id. A run of an anonymous caller without a stored chat
- * has no owner anybody can prove to be, and only an admin stops or deletes it.
+ * has no owner anybody can prove to be, and only an admin stops (through the
+ * admin route) or deletes it.
  *
- * **Admin.** An admin reads every run and may stop or delete it; the decision
- * is marked `viaAdmin` so the route writes it to the audit log. Through this
- * module an admin never steers, re-runs, rates or answers in somebody else's
- * name.
+ * **Admin.** An admin reads every run and may delete it; the decision is
+ * marked `viaAdmin` so the route writes it to the audit log. An admin stops
+ * somebody else's run only through `POST /api/admin/runs/{runId}/_cancel`
+ * (`adminStop`, behind `adminAuth`, every call audited); the owner's `stop`
+ * (`human-events`) lets no admin through. Through this module an admin never
+ * steers, re-runs, rates or answers in somebody else's name.
  *
  * **Where this holds.** In the routes that ask this module: `/api/runs/*`,
  * `/api/interactions/pending`, the chat routes that answer an approval or a
@@ -110,7 +114,9 @@ function intentRule({
 
 const RUN_INTENT_RULES = Object.freeze({
   read: intentRule({ admin: true, idHolder: true, triggeredBy: true }),
-  stop: intentRule({ admin: true, triggeredBy: true }),
+  stop: intentRule({ triggeredBy: true }),
+  // Only `POST /api/admin/runs/{runId}/_cancel` asks this, behind `adminAuth`.
+  adminStop: intentRule({ admin: true, triggeredBy: true }),
   delete: intentRule({ admin: true, triggeredBy: true }),
   feedback: intentRule({ triggeredBy: true }),
   answer: intentRule({ adminOfNoPerson: true, triggeredBy: true }),

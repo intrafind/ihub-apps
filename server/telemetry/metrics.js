@@ -200,6 +200,9 @@ let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
 /** Running runs of other holders this process's last sweep saw silent past the takeover time. */
 let runJobsStuck = 0;
+let runJobPausedGauge = null;
+/** Whether unattended runs were paused when this process last read the pause (0 or 1). */
+let unattendedPaused = 0;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -1291,7 +1294,10 @@ export const RUN_JOB_EVENTS = Object.freeze([
   // such a holder had a model call out after its last check (a stale call).
   'taken_over',
   'lease_lost',
-  'stale_call'
+  'stale_call',
+  // The pause of unattended runs (`services/run/unattendedPause.js`): a run
+  // still running when the drain time ended was put back in the queue.
+  'parked'
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
@@ -1412,6 +1418,14 @@ function initializeOperationsInstruments(meter) {
   });
   runJobStuckGauge.addCallback(result => {
     result.observe(runJobsStuck);
+  });
+  runJobPausedGauge = meter.createObservableGauge('ihub.run_job.unattended_paused', {
+    description:
+      'Whether unattended runs are paused (1) or not (0), as this process last read the pause',
+    unit: '1'
+  });
+  runJobPausedGauge.addCallback(result => {
+    result.observe(unattendedPaused);
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1616,6 +1630,22 @@ export function recordRunQueued(kind, seconds) {
  */
 export function setRunsStuck(count) {
   runJobsStuck = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+}
+
+/**
+ * Whether unattended runs are paused, as this process last read the pause
+ * (`services/run/unattendedPause.js`). A gauge, so a pause left on after an
+ * upgrade shows on a dashboard.
+ *
+ * @param {boolean} paused
+ */
+export function setUnattendedPaused(paused) {
+  unattendedPaused = paused === true ? 1 : 0;
+}
+
+/** Tests: the value {@link setUnattendedPaused} keeps. */
+export function unattendedPausedForTests() {
+  return unattendedPaused;
 }
 
 /** Tests: the count {@link setRunsStuck} keeps. */

@@ -62,6 +62,7 @@ export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   const { default: runLog } = await import('../../services/loop/RunLog.js');
   const { default: interactionService } = await import('../../services/loop/InteractionService.js');
   const { default: registerRunRoutes } = await import('../../routes/runs.js');
+  const { default: registerAdminRunRoutes } = await import('../../routes/admin/runs.js');
   const { default: errorHandler } = await import('../../middleware/errorHandler.js');
   const { getChatRepository } = await import('../../services/chat/ChatRepository.js');
   const chatOwner = await import('../../services/chat/chatOwner.js');
@@ -87,6 +88,8 @@ export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
     next();
   });
   registerRunRoutes(app, runRouteDeps);
+  // The admin's audited stop of somebody else's run (`POST /api/admin/runs/{runId}/_cancel`).
+  registerAdminRunRoutes(app);
   /** Routes a test adds after the run routes (the inventory's scratch route). */
   const extra = express.Router();
   app.use(extra);

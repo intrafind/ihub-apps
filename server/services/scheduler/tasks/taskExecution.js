@@ -90,6 +90,7 @@ import { scheduledRunContext } from '../../run/principalResolver.js';
 import { withUsageAttribution } from '../../usage/usageAttribution.js';
 import { chatOnRunService, turnRunSpec } from '../../run/RunService.js';
 import { withScheduledTaskSpan } from '../../../telemetry/traces.js';
+import { PARKED, releasesRun } from '../../run/jobs/abortCodes.js';
 
 const COMPONENT = 'ScheduledTaskExecution';
 
@@ -228,6 +229,16 @@ async function authorizeRun(task, user, language) {
  * @returns {[string, Object]} status and reason for `finish`
  */
 function endOfAbort(signal, cause, at) {
+  if (signal?.aborted && signal.reason?.code === PARKED) {
+    return [
+      'failed',
+      reasonOf(
+        'INTERRUPTED',
+        'Unattended runs were paused while the run was in progress, and it could not be continued later',
+        at
+      )
+    ];
+  }
   if (signal?.aborted && signal.reason?.code === 'SHUTDOWN') {
     return [
       'failed',
@@ -399,10 +410,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     );
   }
 
-  // Put back at a shutdown (the job keeps its attempt), here and before the
-  // turn as well as during it: the next process runs it.
+  // Put back at a shutdown or at the end of a pause's drain time (the job
+  // keeps its attempt), here and before the turn as well as during it: the
+  // next process, or the resume, runs it.
   const releasesOnAbort = () =>
-    deps.releasable === true && signal?.aborted === true && signal.reason?.code === 'SHUTDOWN';
+    deps.releasable === true && signal?.aborted === true && releasesRun(signal.reason);
   if (signal?.aborted) {
     // Not started yet: the run stays `queued`.
     if (releasesOnAbort()) return { ...run, released: true };
@@ -434,9 +446,12 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     if (!run.chatId) return;
     abortChatRequest(
       run.chatId,
-      abortCause(signal.reason?.code === 'SHUTDOWN' ? 'unknown' : 'run_stop', {
+      abortCause(releasesRun(signal.reason) ? 'unknown' : 'run_stop', {
         ...(signal.reason?.code === 'SHUTDOWN'
           ? { message: 'The server stopped while the run was in progress' }
+          : {}),
+        ...(signal.reason?.code === PARKED
+          ? { message: 'Unattended runs were paused while the run was in progress' }
           : {}),
         via: 'run executor',
         related: { taskId, runId }
@@ -727,7 +742,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
                 }
               }
             : {}),
-          // Put back at a shutdown: an abort for it stores no answer.
+          // Put back at a shutdown or at the end of a pause's drain time: an
+          // abort for it stores no answer.
           releaseOnAbort: () => releasesOnAbort()
         })
       );

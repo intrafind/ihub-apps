@@ -4,13 +4,12 @@
 /**
  * Run routes — the unified runtime's HTTP surface (concept §5.4–§5.6).
  *
- *   GET    /api/runs                                  admin: list runs from the ledger index
  *   GET    /api/runs/:runId                           run metadata (owner, admin, or anonymous-run id possession)
  *   GET    /api/runs/:runId/events?cursor=&lt;c&gt;       ledger events (`view=sse` → SSE v2 envelopes for re-sync)
  *   DELETE /api/runs/:runId                           erase a run with cascade (owner, or admin: audited)
  *   GET    /api/runs/:runId/interactions              pending interactions of a run
  *   POST   /api/runs/:runId/interactions/:id/answer   THE one answer endpoint (owner or approver group)
- *   POST   /api/runs/:runId/human-events              steer / feedback (owner), stop (owner, or admin: audited)
+ *   POST   /api/runs/:runId/human-events              steer / feedback / stop (owner)
  *   DELETE /api/runs/:runId/human-events/:id          remove a queued message before it is read (owner)
  *   POST   /api/runs/:runId/_run-again                 run a call whose outcome is unknown again (owner)
  *   POST   /api/runs/:runId/_leave-as-is               leave such a call as it is (owner)
@@ -18,6 +17,10 @@
  *
  * Every access check names its intent (`services/loop/runAccess.js`); a new
  * route under `/api/runs` needs its row in `server/tests/routeInventory.table.js`.
+ *
+ * An admin lists, and stops, every run through `/api/admin/runs`
+ * (`routes/admin/runs.js`), where each stop is audited. `GET /api/runs` is
+ * not served until it lists the signed-in user's own runs.
  *
  * Workflow executions and agent runs are ledger runs too (runId === executionId),
  * so a paused `human` node is answered here; the answer resumes the execution
@@ -27,7 +30,6 @@
  */
 import { limitFrom, offsetCursor, offsetFromCursor } from '../utils/pagination.js';
 import { authRequired } from '../middleware/authRequired.js';
-import { adminAuth } from '../middleware/adminAuth.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId, isValidId } from '../utils/pathSecurity.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -54,13 +56,10 @@ import { authorizeChat } from '../services/chat/chatAccess.js';
 import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
-import { projectLedgerEvent, getStreamRun } from '../services/loop/RunStream.js';
+import { projectLedgerEvent } from '../services/loop/RunStream.js';
 import { clientEnvelope } from '../services/loop/clientProjection.js';
-import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
-import { getWorkflowEngine } from '../services/workflow/WorkflowEngine.js';
-import { abortChatRequest } from '../sse.js';
 import { userAbortCause } from '../services/chat/abortCause.js';
-import { cancelChatWorkflow } from '../tools/workflowRunner.js';
+import { stopRun } from '../services/run/stopRun.js';
 import logger from '../utils/logger.js';
 import { getChatEvidenceRepository } from '../services/chat/ChatEvidenceRepository.js';
 import {
@@ -122,55 +121,6 @@ function callIdOf(body) {
 }
 
 /**
- * `stop` is the one human event with a side effect: abort the run. A chat run
- * aborts its active model call (and any workflow it launched); a workflow or
- * agent run is cancelled on the engine.
- *
- * Abortable chat work is keyed by chat id, so the side effect is applied only
- * when the addressed run is the one currently producing on that chat: a run
- * that already ended, or that is no longer the run bound to the chat's stream,
- * records the event without aborting a newer turn of the same chat.
- * @returns {Promise<string|null>} what was stopped
- */
-async function stopRun(runId, meta, cause) {
-  const refs = runLog.getRunMeta(runId)?.refs || meta?.refs || {};
-  if (meta?.kind === 'chat' && refs.chatId) {
-    if (await runLog.hasEnded(runId)) return null;
-    const bound = getStreamRun(refs.chatId);
-    if (bound && bound.runId !== runId) return null;
-    abortChatRequest(refs.chatId, cause);
-    await cancelChatWorkflow(refs.chatId);
-    return 'chat_aborted';
-  }
-  // The registry read is async now that execution records live in the shared
-  // `runs` namespace instead of a per-worker Map. Left inside the `||` chain
-  // unawaited it would be a promise — always truthy — and every chat run
-  // would try to cancel a workflow. `||` still short-circuits, so a run the
-  // metadata already identifies never pays for the read.
-  const targetsExecution =
-    meta?.kind === 'workflow' ||
-    meta?.kind === 'agent' ||
-    Boolean(await getExecutionRegistry().get(runId));
-  if (targetsExecution) {
-    try {
-      // The execution may run on another worker: the engine relays the
-      // cancellation to whoever holds its abort controller.
-      const state = await getWorkflowEngine().cancelAnywhere(runId, 'user_stop');
-      return state?.cancelRelayed ? 'execution_cancel_relayed' : 'execution_cancelled';
-    } catch (err) {
-      if (err.code === 'EXECUTION_NOT_FOUND') return null;
-      throw err;
-    }
-  }
-  logger.debug('human/event stop recorded without an abortable target', {
-    component: 'RunRoutes',
-    runId,
-    kind: meta?.kind || null
-  });
-  return null;
-}
-
-/**
  * The refusal of a caller who knows a run and may not do `intent` with it.
  * A steer has its own code: the client shows why the message was not sent. Its
  * text names neither a chat nor an owner: the same code answers for an agent
@@ -210,25 +160,6 @@ async function requireRunAccess(runId, user, intent) {
   const auth = await loadRunAccess(runId, user, { intent });
   if (auth.ok) return auth;
   throw auth.status === 404 ? new ServiceError('NOT_FOUND', 'Run not found') : runForbidden(intent);
-}
-
-/**
- * The audit summary of an admin's stop of a run that is not their own.
- *
- * The entry is written for every such stop, also when nothing was running any
- * more: the summary says which of the two happened, so the audit log never
- * shows a stop that stopped nothing as an intervention. The run may belong to
- * no person (an agent's own identity, a trigger's system principal), so the
- * wording names no user.
- *
- * @param {boolean} completed - false when stopping threw
- * @param {string|null} effect - what `stopRun` stopped, null for nothing
- * @returns {string}
- */
-function adminStopSummary(completed, effect) {
-  if (!completed) return 'Admin stop of a run that is not their own failed';
-  if (!effect) return 'Admin sent a stop to a run that is not their own; nothing was running';
-  return 'Admin stopped a run that is not their own';
 }
 
 /**
@@ -307,18 +238,6 @@ export async function queuedChatRun(
  */
 export default function registerRunRoutes(app, deps = {}) {
   const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
-
-  app.get(buildServerPath('/api/runs'), adminAuth, async (req, res) => {
-    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 1000);
-    const runs = await runLog.listRuns({
-      from: req.query.from,
-      to: req.query.to,
-      kind: typeof req.query.kind === 'string' ? req.query.kind : undefined,
-      principalId: typeof req.query.principalId === 'string' ? req.query.principalId : undefined,
-      limit
-    });
-    res.json({ items: runs, persisted: runLog.isEnabled() });
-  });
 
   app.get(buildServerPath('/api/runs/:runId'), authRequired, async (req, res) => {
     const { runId } = req.params;
@@ -761,9 +680,11 @@ export default function registerRunRoutes(app, deps = {}) {
    *       a chat run's active model call (and any workflow it launched), or the
    *       engine cancels the workflow / agent execution.
    *
-   *       Who may send which kind: `steer` and `feedback` only the run's owner;
-   *       `stop` the owner, and an admin (written to the audit log). For a run of
-   *       an anonymous visitor the owner is the browser session that owns its chat.
+   *       Who may send which kind: only the run's owner, every kind. An admin
+   *       stops another user's run through `POST /api/admin/runs/{runId}/_cancel`,
+   *       which is written to the audit log; here an admin who is not the owner
+   *       gets 403. For a run of an anonymous visitor the owner is the browser
+   *       session that owns its chat.
    *       A `steer` is refused while the run waits for an approval, and one caller
    *       sends at most 30 of them per minute.
    *
@@ -848,8 +769,8 @@ export default function registerRunRoutes(app, deps = {}) {
       throw parsed.error;
     }
     const { kind, message, messageId, rating, mode } = parsed.data;
-    // Each kind is its own intent: a steer and a rating are the owner's alone,
-    // a stop is also an admin's.
+    // Each kind is its own intent, and each is the owner's alone: an admin
+    // stops through the audited admin route (`routes/admin/runs.js`).
     const auth = await requireRunAccess(runId, req.user, kind);
     // A message into the running answer (`services/loop/steerMessage.js`, the
     // path a busy chat's message takes too).
@@ -890,25 +811,7 @@ export default function registerRunRoutes(app, deps = {}) {
         via: 'POST /api/runs/:runId/human-events (stop)',
         related: { runId }
       });
-      let stopped = false;
-      try {
-        effect = await stopRun(runId, auth.meta, cause);
-        stopped = true;
-      } finally {
-        // An admin's stop of somebody else's run is on record whatever became
-        // of it; `effect` and the summary say whether anything was stopped.
-        if (auth.viaAdmin) {
-          auditAdminRunAction(
-            req,
-            'update',
-            runId,
-            auth.meta,
-            adminStopSummary(stopped, effect),
-            { event: 'stop', effect, stoppedSomething: Boolean(effect) },
-            stopped ? 'success' : 'failure'
-          );
-        }
-      }
+      effect = await stopRun(runId, auth.meta, cause);
     }
     // 200, as the route always answered: the event is recorded either way.
     res.json({ runId, seq: event?.seq ?? null, ...(effect ? { effect } : {}) });

@@ -282,6 +282,11 @@ many runs waiting and executing as `runs.maxQueuedPerUser` allows
 (`429 RUN_QUEUE_FULL`; the run leaves no entry in the history). A **Run now**
 while the server shuts down is kept and starts after the next start.
 
+While an administrator has paused unattended runs (before an upgrade or during
+an incident), a run, also one started with **Run now**, stays queued, and a run
+whose approval or question was answered waits, until they are resumed. See
+[Background Runs → Pause, drain and resume](background-runs.md#pause-drain-and-resume).
+
 ### Exactly one run per slot
 
 The scheduler that finds due slots runs in one server process of the

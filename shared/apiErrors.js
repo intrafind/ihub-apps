@@ -341,7 +341,12 @@ export const CHAT_ERROR_CODES = Object.freeze({
    * A queued message for a running answer (`DELETE /api/runs/{runId}/human-events/{id}`) that the
    * answer already read at a step, or sent as the next message: too late to remove.
    */
-  STEER_ALREADY_APPLIED: 409
+  STEER_ALREADY_APPLIED: 409,
+  /**
+   * An admin paused unattended runs (`POST /api/admin/runs/_pause-unattended`): a legacy workflow's
+   * webhook starts nothing until they are resumed. Send it again later.
+   */
+  UNATTENDED_RUNS_PAUSED: 503
 });
 
 /** MCP App views (`server/routes/mcpAppRoutes.js`) and the approval of their tool calls. */
