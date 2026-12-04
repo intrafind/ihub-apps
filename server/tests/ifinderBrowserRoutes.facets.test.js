@@ -728,13 +728,13 @@ describe('E4 folder and date facets, and node', () => {
 
 describe('E4 validation', () => {
   test('Given several faults in one body, when the user sends it, then 400 VALIDATION_FAILED with every issue at once, no message repeats a value, and iFinder is not asked for values', async () => {
-    const SECRET = 'zq-sentinel-validation-81c3';
+    const SENTINEL = 'zq-sentinel-validation-81c3';
     const res = await facetValues(FILE_TYPE, {
       q: 5,
-      prefix: `${SECRET}${'x'.repeat(100)}`,
+      prefix: `${SENTINEL}${'x'.repeat(100)}`,
       limit: 0,
       sort: 'relevance',
-      filters: [{ facet: 'secret_facet', values: [SECRET] }]
+      filters: [{ facet: 'secret_facet', values: [SENTINEL] }]
     });
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toContain(PROBLEM);
@@ -745,7 +745,7 @@ describe('E4 validation', () => {
       ['', 'unrecognized_keys'],
       ['/filters/0/facet', 'UNKNOWN_FACET']
     ]);
-    expect(JSON.stringify(res.body)).not.toContain(SECRET);
+    expect(JSON.stringify(res.body)).not.toContain(SENTINEL);
     expect(JSON.stringify(res.body)).not.toContain('"sort"');
     expect(facetCalls()).toEqual([]);
   });
