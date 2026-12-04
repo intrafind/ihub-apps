@@ -140,7 +140,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 | `GET /api/admin/usage/limits/models` | admin | per-model overview |
 | `GET /api/admin/usage/limits/groups` | admin | per-group overview |
 | `GET /api/admin/usage/limits/near` | admin | users at or above `threshold` (default `0.8`) of a budget, soonest reset first (`threshold`, `limit`) |
-| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved and effective value; PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … } }`: a key left out is unchanged, `null` restores a default |
+| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved and effective value; PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … } }`: a key left out is unchanged, `null` restores a default. Both answer the revision of `platform.json` as `ETag`; a PATCH with an optional `If-Match` that no longer names it is refused with `412` `PRECONDITION_FAILED` and saves nothing |
 
 ## Run limits
 
