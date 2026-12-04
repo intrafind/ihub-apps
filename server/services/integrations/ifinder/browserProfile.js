@@ -5,13 +5,15 @@
  * The search profile a request of the iFinder project browser runs in: one of
  * the caller's own list (`iFinderScopes.listScopes`), else
  * `403 INTEGRATION_SCOPE_NOT_ALLOWED` with `details.available` (plan 4.4).
- * The one helper of E2 (`GET /profiles/{profileId}`) and E3
- * (`POST /documents/_search`), so both refuse a profile in the same shape.
+ * The one helper of E2 (`GET /profiles/{profileId}`), E3
+ * (`POST /documents/_search`) and E4 (`POST /facets/{facetId}/_search`), so
+ * all refuse a profile in the same shape.
  *
  * @module services/integrations/ifinder/browserProfile
  */
 import iFinderScopes, { SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } from '../scopes/iFinderScopes.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
+import { isIFinderFailure, toServiceError } from './IFinderError.js';
 
 /**
  * The refusal of a profile the caller may not use: `403
@@ -61,4 +63,30 @@ export async function resolveBrowserProfile({ user, requested, signal }) {
   const profile = listing.scopes.find(scope => scope.id === wanted);
   if (!profile) throw profileRefusal(listing);
   return { profile, listing };
+}
+
+/**
+ * A failure of an iFinder call of E3 or E4 as the route should answer it:
+ * iFinder refusing the profile (403 or 404 on the call, which `toServiceError`
+ * maps to `INTEGRATION_SCOPE_NOT_ALLOWED`) becomes the same refusal as iHub's
+ * own profile check, with `details.available` from the caller's list (plan
+ * 4.4: "Profile not in the caller's list, or iFinder refuses it"). Any other
+ * failure is passed on as it is, for the route to map.
+ *
+ * @param {unknown} error - What the iFinder call rejected with.
+ * @param {{scopes: Array<{id: string}>}} listing - The caller's profile list.
+ * @returns {unknown}
+ *
+ * @example
+ * try {
+ *   return await iFinderService.search(params);
+ * } catch (error) {
+ *   throw withAvailableProfiles(error, listing);
+ * }
+ */
+export function withAvailableProfiles(error, listing) {
+  if (error instanceof ServiceError || !isIFinderFailure(error)) return error;
+  const mapped = toServiceError(error, { target: 'profile' });
+  if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') return error;
+  return profileRefusal(listing, { message: mapped.message, cause: error });
 }

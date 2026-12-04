@@ -1040,7 +1040,15 @@ class IFinderService {
    * @param {string} [params.sort]         `count:desc` (default), `value:asc` or `value:desc`.
    * @param {string} [params.searchProfile]
    * @param {AbortSignal} [params.signal]
-   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }
+   * @param {boolean} [params.progress=true] - Emit the `ifinder_facet_values` progress event. An
+   *   interactive call (the project browser's E4) has no run to report to: `false` emits nothing.
+   * @param {boolean} [params.logFailures=true] - Log a failure here; false when the
+   *   caller logs it itself, once (the project browser's E4, through its error middleware).
+   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }.
+   *   `hasMore` is iFinder's `has_more`: the endpoint asks the engine for `size + 1`
+   *   values and says whether more than `size` came back (iFinder
+   *   `publicapi/FacetsController.java:68, 105`), so it is true exactly when the facet has
+   *   values beyond those answered.
    */
   async getFacetValues({
     facet,
@@ -1051,7 +1059,9 @@ class IFinderService {
     maxValues = 50,
     sort = 'count:desc',
     searchProfile,
-    signal
+    signal,
+    progress = true,
+    logFailures = true
   }) {
     if (!facet || typeof facet !== 'string') {
       throw new Error('facet parameter is required');
@@ -1061,11 +1071,13 @@ class IFinderService {
     const cfg = this.getConfig();
     const profileId = searchProfile || cfg.defaultSearchProfile;
 
-    emitToolProgress(chatId, {
-      phase: 'ifinder_facet_values',
-      message: facet,
-      data: { facet, searchProfile: profileId }
-    });
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_facet_values',
+        message: facet,
+        data: { facet, searchProfile: profileId }
+      });
+    }
 
     try {
       const endpoint = cfg.endpoints.facets
@@ -1087,16 +1099,18 @@ class IFinderService {
         label: 'iFinderFacetValues',
         method: 'POST',
         body,
-        signal
+        signal,
+        logFailures
       });
 
       const blocks = this._normaliseFacets(data);
       const block = blocks.find(b => b.field === facet) ||
         blocks[0] || { values: [], hasMore: false };
 
+      // Neither the facet nor the profile: the browser's facet id comes from its request path.
       logger.info('Fetched iFinder facet values', {
         component: 'IFinderService',
-        facet,
+        operation: 'facet_values',
         valueCount: block.values.length
       });
 
@@ -1109,7 +1123,8 @@ class IFinderService {
         values: block.values
       };
     } catch (error) {
-      logger.error('Facet values error', { component: 'IFinderService', facet, error });
+      // By its facts only, and a caller that went away is not an error (plan 4.4).
+      if (logFailures) logFailure('Facet values error', 'facet_values', error);
       this._handleError(error);
     }
   }
