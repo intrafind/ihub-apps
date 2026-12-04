@@ -1,13 +1,5 @@
 # Fixes — Unreleased
 
-## Proxy: URL patterns are matched without the query string
-
-**For:** admins
-
-**Admin → Security → Outbound Proxy** (`proxy.urlPatterns`) tested each pattern against the whole
-URL, query string included. Text a user typed, such as an iFinder search, could decide whether a
-request went through the proxy. Patterns now see only the scheme, host, port and path.
-
 ## iFinder: iHub starts in the default search profile you chose in iFinder
 
 **For:** users
