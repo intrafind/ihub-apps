@@ -959,6 +959,76 @@ describe('pickup after a restart (resumable runs)', () => {
     assert.deepEqual(hosts.executed, [spec.runId], 'not started again');
   });
 
+  /** Kill a worker: what it holds or claims never returns. */
+  function kill(executor) {
+    executor._stopping = true;
+    created.splice(created.indexOf(executor), 1);
+  }
+
+  it('a pickup claimer killed before its create: the run is still picked up and ends as done', async () => {
+    const hosts = probe();
+    const spec = await killedHolder(hosts);
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const picker = executorOf(B, {
+      hosts,
+      pause: stall.pause,
+      groundOf: async workerId => (workerId === A ? 'exited' : null)
+    });
+    assert.deepEqual((await picker.sweep()).pickedUp, [spec.runId]);
+    // Its pickup claim has its entry and slot for epoch 2, and dies before the create.
+    await stall.reached;
+    kill(picker);
+    const third = executorOf(`${BOOT}:2:4103`, {
+      hosts,
+      groundOf: async workerId => ([A, B].includes(workerId) ? 'exited' : null)
+    });
+    for (let sweep = 0; sweep < 4 && (await stateOf(third, spec.runId)) !== 'done'; sweep += 1) {
+      await third.sweep();
+    }
+    await until(async () => (await stateOf(third, spec.runId)) === 'done', 'the pickup');
+    const job = await third.store.read(spec.runId);
+    assert.equal(job.latest.reason, 'pickup');
+    assert.equal(job.latest.attempt, 2);
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 2, reason: 'pickup' }]);
+    assert.deepEqual(hosts.ended, [], 'nothing settled it');
+    assert.deepEqual(await slotsOf(third), []);
+    assert.deepEqual(await entriesOf(third), []);
+  });
+
+  it('SIGTERM, then a pickup claimer killed before its create: the fence keeps the release, and the run is picked up', async () => {
+    const hosts = probe();
+    const leaving = executorOf(A, { hosts });
+    const spec = specOf({ resumable: true });
+    const gate = hosts.hold(spec.runId, { putsBack: true });
+    await leaving.submit(spec);
+    await gate.started;
+    await leaving.shutdown({ graceMs: 1000 });
+    assert.equal((await leaving.store.read(spec.runId)).latest.state, 'released');
+    const stall = stalledWriter({ at: 'claim.afterSlot' });
+    const picker = executorOf(B, { hosts, pause: stall.pause });
+    picker.sweep().catch(() => {});
+    await stall.reached;
+    kill(picker);
+    const third = executorOf(`${BOOT}:2:4103`, {
+      hosts,
+      groundOf: async workerId => ([A, B].includes(workerId) ? 'exited' : null)
+    });
+    third._pump = async () => {};
+    await third.sweep();
+    assert.equal((await third.sweep()).recovered.length, 1, 'fenced at the second sighting');
+    const fenced = await third.store.read(spec.runId);
+    assert.equal(fenced.latest.reason, 'recovered');
+    assert.equal(fenced.latest.coversRelease, true);
+    delete third._pump;
+    await third.poke(spec.runId);
+    await until(async () => (await stateOf(third, spec.runId)) === 'done', 'the pickup');
+    const job = await third.store.read(spec.runId);
+    assert.equal(job.latest.reason, 'pickup', 'not started again from its question');
+    assert.equal(job.latest.attempt, 1, 'a shutdown is no failed attempt');
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 1, reason: 'pickup' }]);
+    assert.deepEqual(hosts.ended, []);
+  });
+
   it('a wake lost before its create and fenced by the sweep is started again, not picked up', async () => {
     const hosts = probe();
     const stall = stalledWriter({

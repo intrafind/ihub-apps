@@ -768,6 +768,25 @@ export class RunExecutor {
   }
 
   /**
+   * Whether a refused fence means the claimer never created its epoch, as
+   * opposed to having created it first (`SUPERSEDED`, or an epoch at or
+   * above the one the entry names). A fence is refused as well over an epoch
+   * that still runs (`HELD`): a pickup claims over the epoch of a holder
+   * that ended. The claimer is then known not to come back only when its
+   * process ended too (or it was this one, and holds no claim in flight).
+   *
+   * @private
+   */
+  async _claimNeverCreated(fence, job, entry) {
+    if (fence.code === REFUSALS.SUPERSEDED) return false;
+    if (!(job.latestEpoch < entry.claimEpoch)) return false;
+    const claimer = entry.claimBy;
+    if (typeof claimer !== 'string' || !claimer) return false;
+    if (claimer === this.workerId) return !this._claiming.has(entry.runId);
+    return (await this.groundOf(claimer)) === 'exited';
+  }
+
+  /**
    * Put a held run back at a shutdown: `released` into its own epoch (the
    * attempt is kept), its slot freed and its entry queued again. False when
    * the release could not be written; the run then ends instead.
@@ -1236,7 +1255,7 @@ export class RunExecutor {
       if (seen === null || seen < 2) return;
       if (!record) {
         const fence = await this.store.recover(runId, epoch, { workerId: this.workerId });
-        if (!fence.ok) {
+        if (!fence.ok && !(await this._claimNeverCreated(fence, job, entry))) {
           // The claimer created its epoch first: it holds the job and its slot.
           await this.admission.sightEntry(principalId, runId, {
             state: 'running',
@@ -1245,6 +1264,12 @@ export class RunExecutor {
           });
           return;
         }
+        // Without a fence: a pickup claimed over an epoch that still runs
+        // under a holder that ended (no fence lands over a running epoch),
+        // and its claimer ended too before it created its own. No epoch was
+        // created, so no attempt was spent: the place goes back to the
+        // queue, and the next claim is a pickup on the ground `exited`.
+        if (!fence.ok) this.poke(runId)?.catch(() => {});
       }
       await this.admission.releaseSlot(entry.pool, runId, epoch);
       await this.admission.backToQueued(principalId, runId, epoch);
