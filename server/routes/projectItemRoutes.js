@@ -36,6 +36,8 @@ import { auditItemName } from '../services/projects/projectAudit.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import logger from '../utils/logger.js';
+import { errorFacts } from '../utils/errorFacts.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { getItemText } from '../services/knowledge/ItemTextService.js';
 import { readOriginal } from '../services/projects/ItemTextStore.js';
@@ -566,6 +568,36 @@ function readablePage(pageConfig, user) {
   return true;
 }
 
+/**
+ * The error a failed picker metadata lookup answers with, by the status the
+ * iFinder service threw it with (never by its message): a refusal (4xx, a
+ * document iFinder does not find among them) keeps its message for the user
+ * who asked, with the registry code of that status; any other failure keeps
+ * its 5xx status (500 when it has none) with a message that names no document,
+ * so the error middleware's log line holds no id.
+ *
+ * @param {unknown} error - What `iFinderService.getMetadata` threw.
+ * @returns {ServiceError}
+ */
+function ifinderLookupFailure(error) {
+  if (error instanceof ServiceError) return error;
+  const status = Number.isInteger(error?.status) ? error.status : 500;
+  if (status >= 400 && status < 500) {
+    const code =
+      { 400: 'BAD_REQUEST', 403: 'FORBIDDEN', 404: 'NOT_FOUND' }[status] || 'BAD_REQUEST';
+    return new ServiceError(code, error?.message || 'iFinder refused the lookup', { status });
+  }
+  logger.error('iFinder picker lookup failed', {
+    component: 'projectItemRoutes',
+    ...errorFacts(error)
+  });
+  return new ServiceError(
+    status === 500 ? 'INTERNAL_ERROR' : 'UPSTREAM_ERROR',
+    'iFinder could not look the document up',
+    { status: status >= 500 && status < 600 ? status : 500 }
+  );
+}
+
 /** The longest search profile id the iFinder pickers take, as `ifinderPickerSchema` does. */
 const MAX_PICKER_PROFILE_CHARS = 200;
 
@@ -629,7 +661,10 @@ export function registerProjectPickerRoutes(app) {
   });
 
   app.get(route('/ifinder/metadata'), ...ifinderGate, async (req, res) => {
-    const documentId = String(req.query?.documentId || '').trim();
+    // Not trimmed: the id is looked up as it will be stored (`ifinderDocumentIdSchema`
+    // keeps spaces around an id, which are part of it). A list (`?documentId=a&documentId=b`)
+    // is not an id.
+    const documentId = typeof req.query?.documentId === 'string' ? req.query.documentId : '';
     if (!documentId) throw new ServiceError('BAD_REQUEST', 'documentId is required');
     // The one document id rule, before any iFinder call.
     if (!isIFinderDocumentId(documentId)) {
@@ -647,12 +682,17 @@ export function registerProjectPickerRoutes(app) {
     const requested = rawProfile || undefined;
     const searchProfile = await pickerSearchProfile(req.user, requested);
     const { default: iFinder } = await import('../services/integrations/iFinderService.js');
-    const metadata = await iFinder.getMetadata({
-      documentId,
-      chatId: `project-picker-${req.user.id}`,
-      user: req.user,
-      ...(searchProfile ? { searchProfile } : {})
-    });
+    let metadata;
+    try {
+      metadata = await iFinder.getMetadata({
+        documentId,
+        chatId: `project-picker-${req.user.id}`,
+        user: req.user,
+        ...(searchProfile ? { searchProfile } : {})
+      });
+    } catch (error) {
+      throw ifinderLookupFailure(error);
+    }
     res.json(metadata);
   });
 

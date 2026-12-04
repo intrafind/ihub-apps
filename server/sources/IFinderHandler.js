@@ -114,7 +114,8 @@ class IFinderHandler extends SourceHandler {
       metadata: {
         type: 'ifinder',
         documentId,
-        link: metadataResult.url || `ifinder://document/${documentId}`, // Use document URL if available
+        // The id is one encoded path segment: ids may hold spaces, `#`, `?` or `/`.
+        link: metadataResult.url || `ifinder://document/${encodeURIComponent(documentId)}`,
         title: metadataResult.title,
         filename: firstValue(metadataResult.filename),
         author: metadataResult.author,
@@ -212,7 +213,7 @@ class IFinderHandler extends SourceHandler {
           mimeType: hit.mimeType,
           size: hit.size,
           lastModified: hit.lastModified,
-          link: hit.url || hit.deepLink || `ifinder://document/${hit.id}`,
+          link: hit.url || hit.deepLink || `ifinder://document/${encodeURIComponent(hit.id)}`,
           contentLength: contentResult.contentLength,
           truncated: contentResult.truncated || false
         })),
@@ -390,7 +391,7 @@ class IFinderHandler extends SourceHandler {
             metadata: {
               type: 'ifinder',
               documentId,
-              link: `ifinder://document/${documentId}`, // Provide link even on error
+              link: `ifinder://document/${encodeURIComponent(documentId)}`, // Provide link even on error
               error: error.message,
               loadedAt: new Date().toISOString()
             }

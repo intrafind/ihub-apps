@@ -29,13 +29,14 @@ import {
 } from '../../../../../../utils/ifinderDocumentId.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, mayUseIFinder } from '../../../../ifinderGrant.js';
 
-/** The status an iFinder service error stands for. */
+/**
+ * The status an iFinder service error stands for: the one it was thrown with
+ * (`iFinderService.js` sets it where it refuses or fails), else 500. Never read
+ * from the message, which names the document: an id such as `report not found`
+ * must not turn a failure into a 404.
+ */
 function statusOf(error) {
-  if (Number.isInteger(error?.status)) return error.status;
-  const message = String(error?.message || '');
-  if (message.includes('not found')) return 404;
-  if (message.includes('Access denied')) return 403;
-  return 500;
+  return Number.isInteger(error?.status) ? error.status : 500;
 }
 
 /**
