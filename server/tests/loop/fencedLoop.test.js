@@ -596,6 +596,35 @@ test("the old holder's lease_lost abort, written before the new holder adopts th
   );
 });
 
+test("the old holder's error end, written after it learned of the takeover and before the new holder adopts the run, does not end the takeover", async t => {
+  const {
+    adopted,
+    runId: id,
+    onDisk
+  } = await endBeforeTakeover(t, async (hold, runLog, runId) => {
+    // The model stream failed during the stall; the holder learns of the
+    // takeover at the end's check and still writes the outcome it had.
+    await assert.rejects(hold.check('runEnd'));
+    runLog.endRun(runId, {
+      status: 'error',
+      finishReason: 'error',
+      error: { code: 'MODEL_ERROR', message: 'The stream broke off.' }
+    });
+  });
+  assert.ok(adopted, 'B continues the journal');
+  assert.ok(!adopted.ended, 'the takeover goes on');
+  assert.equal(ofType(adopted.events, RUN_LOG_EVENTS.RUN_END).length, 0, 'the end is late');
+  const all = (await onDisk(id)).sort((x, y) => x.seq - y.seq);
+  const end = ofType(all, RUN_LOG_EVENTS.RUN_END)[0];
+  assert.equal(end.holdLost, true, 'the record says its holder knew of the loss');
+  const { events: kept, late } = dropLateRecords(all);
+  assert.equal(ofType(kept, RUN_LOG_EVENTS.RUN_END).length, 0);
+  assert.deepEqual(
+    late.map(event => [event.type, event.epoch]),
+    [[RUN_LOG_EVENTS.RUN_END, 1]]
+  );
+});
+
 test('a completed end of the old holder, written before the new holder adopts the run, still ends it', async t => {
   const { adopted } = await endBeforeTakeover(t, async (_hold, runLog, runId) => {
     runLog.endRun(runId, {
