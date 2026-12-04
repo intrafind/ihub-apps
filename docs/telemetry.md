@@ -485,17 +485,20 @@ iHub product counters & gauges:
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the project picker
   (`/api/projects/pickers/ifinder/*`) and the iFinder browser
-  (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`), by
+  (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
+  `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
-  and sort orders, `search` for a search of the picker or of the browser, `metadata`;
-  `facet_values` and `folder_children` come with the browser's later routes) and
+  and sort orders, `search` for a search of the picker or of the browser, `facet_values` for the
+  values of one facet of the browser, `metadata`; `folder_children` comes with the browser's
+  folder route) and
   `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
   read, the configured default is offered; or a profile's own facets could not be used, the
   fallback facets are answered), `invalid_query` (iFinder cannot parse the
-  query), `invalid_request` (a body, filter or page cursor that is not valid, or a project the
-  browser search may not use), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
+  browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
-  user), `timeout`, `upstream_error`, `unreadable`
+  user), `timeout`, `upstream_error` (also the values of a folder facet, which iHub does not list
+  yet: 502 `IFINDER_FACET_UNAVAILABLE`), `unreadable`
   (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
   500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
@@ -506,9 +509,11 @@ iHub product counters & gauges:
   and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
   iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`; the search
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes
-  one such span per lookup of at most 50 ids, each with `ihub.result.count`. No label, span
-  attribute or log line carries the query, a filter or facet value, a profile, document or project
-  id, a title, or how many ids a restore named
+  one such span per lookup of at most 50 ids, each with `ihub.result.count`; the values of a facet
+  are one `retrieval ifinder` span with `ihub.retrieval.operation` `facet_values` and
+  `ihub.result.count` (the values iFinder answered, before the prefix). No label, span
+  attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
+  profile, document or project id, a title, or how many ids a restore named
 - `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
   browser (`GET /api/integrations/ifinder/profiles/{profileId}`) answered with the fallback facets
   instead of the profile's own, by `ihub.ifinder.fallback_reason`: `forbidden` (iFinder refused
@@ -806,11 +811,14 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   query string and fragment, `url.query` is dropped, inbound (SERVER) spans lose the caller's IP
   address, and exception events lose message and stack trace. The OIDC callback `code` and
   `state`, signed URLs and `token` / `key` parameters therefore never reach the trace backend.
-- The same redaction replaces document and search profile ids in `url.full`, `http.url`,
+- The same redaction replaces document, search profile and facet ids in `url.full`, `http.url`,
   `http.target`, `url.path` and the span name: on inbound spans of the files routes
-  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and on outbound iFinder calls
-  (`…/search-profiles/{profile}/docs/{id}`, `…/search-profiles/{profile}/_search`). The route family
-  stays readable; which document or profile it was does not reach the trace backend.
+  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and of the iFinder browser
+  (`/api/integrations/ifinder/profiles/{profile}`, `/api/integrations/ifinder/facets/{facet}/_search`),
+  and on outbound iFinder calls (`…/search-profiles/{profile}/docs/{id}`,
+  `…/search-profiles/{profile}/facets/{facet}/_search`, `…/search-profiles/{profile}/_search`). The
+  route family stays readable; which document, profile or field it was does not reach the trace
+  backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:
