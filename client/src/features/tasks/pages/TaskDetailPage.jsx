@@ -75,6 +75,9 @@ export default function TaskDetailPage() {
   const [runDeletion, setRunDeletion] = useState(null);
   // Only the newest run that needs attention may take the focus with its card.
   const focusedAttentionRunId = runs.find(run => attentionRunIdOf(run))?.id ?? null;
+  // Changes when the run list does (a new run, the newest one settled): a
+  // "needs attention" card reads its run again.
+  const runsRevision = `${runs.length}:${runs[0]?.id ?? ''}:${runs[0]?.status ?? ''}`;
 
   const load = useCallback(async () => {
     try {
@@ -537,6 +540,7 @@ export default function TaskDetailPage() {
                             <NeedsAttentionCard
                               runId={attentionRunIdOf(run)}
                               onRunAgain={load}
+                              revision={runsRevision}
                               takeFocus={run.id === focusedAttentionRunId}
                             />
                           )}

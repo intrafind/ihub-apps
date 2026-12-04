@@ -154,6 +154,9 @@ function ChatMessage({
   insertActions = null,
   defaultInsertActionId = null, // Which of `insertActions` the main button runs.
   onInsertAction = null, // (actionId, content) => void
+  // Changes when the chat goes on or its newest answer settles: the "needs
+  // attention" card reads its run again (ChatMessageList).
+  attentionRevision = null,
   isLatestAssistantMessage = false, // Keeps the primary insert button always-visible on the most recent assistant response inside small Outlook panes.
   canvasEnabled = false,
   app = null, // App configuration for custom response rendering
@@ -1347,7 +1350,11 @@ function ChatMessage({
       {/* The answer stopped at a call whose outcome is unknown: the card the
           server words for it (a shared transcript has no run to ask). */}
       {!isUser && !readOnly && message.runId && hasNeeds(message) && (
-        <NeedsAttentionCard runId={message.runId} takeFocus={isLatestAssistantMessage} />
+        <NeedsAttentionCard
+          runId={message.runId}
+          takeFocus={isLatestAssistantMessage}
+          revision={attentionRevision}
+        />
       )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div

@@ -199,6 +199,15 @@ function MessageLog({
     }
   }
 
+  // Changes when the chat goes on (a message added) or the newest answer
+  // settles: a "needs attention" card further up reads its run again, so a
+  // choice made by writing a message, or a run again the new run refused,
+  // reaches the screen without a reload.
+  const lastMessage = displayedMessages[displayedMessages.length - 1];
+  const attentionRevision = `${displayedMessages.length}:${lastMessage.id}:${
+    lastMessage.loading ? 'busy' : 'settled'
+  }`;
+
   return (
     <div
       ref={observeContainer}
@@ -260,6 +269,7 @@ function MessageLog({
                 defaultInsertActionId={defaultInsertActionId}
                 onInsertAction={onInsertAction}
                 isLatestAssistantMessage={index === lastAssistantIndex}
+                attentionRevision={attentionRevision}
                 canvasEnabled={canvasEnabled}
                 app={app}
                 models={models}
