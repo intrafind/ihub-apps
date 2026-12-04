@@ -33,6 +33,7 @@ import { RunLedgerStore } from '../../services/loop/runLedgerStore.js';
 import { FilesystemAppendLog } from '../../storage/providers/filesystem/FilesystemAppendLog.js';
 import { Hold, dropLateRecords, runWithHold } from '../../services/run/jobs/fencing.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { abortCause } from '../../services/chat/abortCause.js';
 import { makeClient, sseResponse, MODELS } from './helpers/llmFixtures.js';
 import { stalledWriter } from '../helpers/stalledWriter.js';
 
@@ -460,4 +461,149 @@ test('the end of a holder that was taken over stays in the journal as a late rec
     [[1, 'aborted']],
     'journalled with its epoch'
   );
+});
+
+/**
+ * A (epoch 1) starts the run and writes its answer, then the store's highest
+ * epoch becomes 2 and A ends its journal with `end` before B (epoch 2) adopts
+ * the run. Returns what B's `resumeAfterRestart` adopted.
+ */
+async function endBeforeTakeover(t, end) {
+  const a = await ledger(t);
+  const b = await ledger(t, { baseDir: a.baseDir });
+  const runId = nextRunId();
+  const store = storeOf(1);
+  const holdA = new Hold({ runId, epoch: 1, store });
+  const holdB = new Hold({ runId, epoch: 2, store });
+  await runWithHold(holdA, async () => {
+    a.runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    a.runLog.append(runId, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, { step: 0, content: 'Done.' });
+    store.state.highest = 2;
+    await end(holdA, a.runLog, runId);
+  });
+  await a.runLog.flushRun(runId);
+  const adopted = await runWithHold(holdB, () =>
+    b.runLog.resumeAfterRestart(runId, { attempt: 2, reason: 'takeover' })
+  );
+  await b.runLog.flushRun(runId);
+  return { adopted, runId, onDisk: a.onDisk };
+}
+
+test('a hold that cannot be read at the tool check fails the run: the tool does not run, the call gets its result, no further model call', async t => {
+  const { runLog, onDisk } = await ledger(t);
+  const runId = nextRunId();
+  let checks = 0;
+  // The model check reads the listing; the three reads of the tool check fail.
+  const store = {
+    async highestEpoch() {
+      checks += 1;
+      if (checks >= 2 && checks <= 4) throw new Error('listing unavailable');
+      return 1;
+    }
+  };
+  const hold = new Hold({ runId, epoch: 1, store, retryMs: 0 });
+  const writes = [];
+  const { loop, requests } = loopWith([toolTurn({ key: 'k' }), textTurn('never')], { runLog });
+  await runWithHold(hold, () =>
+    runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    })
+  );
+  const result = await runWithHold(hold, () =>
+    loop.run({
+      runId,
+      kind: 'chat',
+      model: MODELS.openai,
+      messages: baseMessages,
+      tools: [WRITE_TOOL],
+      executeTool: async () => {
+        writes.push(1);
+        return { written: true };
+      }
+    })
+  );
+  assert.equal(result.status, 'error');
+  assert.equal(result.error?.code, 'HOLDER_UNKNOWN');
+  assert.equal(requests.length, 1, 'the model was not asked again');
+  assert.deepEqual(writes, [], 'the tool did not run');
+  await runLog.flushRun(runId);
+  const journal = await onDisk(runId);
+  assert.equal(callWithoutResult(journal), false, 'the call has its result');
+  const [toolResult] = ofType(journal, RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(toolResult.data.error?.code, 'NOT_RUN');
+});
+
+test('a child run that ends after its parent holder was taken over still sets its summary', async t => {
+  const { runLog } = await ledger(t);
+  const summaries = [];
+  const hooks = [];
+  runLog._store.recordRunEnd = summary => summaries.push(summary.runId);
+  t.after(runLog.onRunEnd(info => hooks.push(info.runId)));
+  const store = storeOf(1);
+  const parent = nextRunId();
+  const child = nextRunId();
+  const hold = new Hold({ runId: parent, epoch: 1, store });
+  await runWithHold(hold, async () => {
+    await runLog.startRun({
+      runId: parent,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    await runLog.startRun({
+      runId: child,
+      kind: 'utility',
+      parentRunId: parent,
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    store.state.highest = 2;
+    await assert.rejects(hold.check('model'));
+    runLog.endRun(child, { status: 'aborted', finishReason: 'aborted' });
+    runLog.endRun(parent, { status: 'aborted', finishReason: 'aborted' });
+  });
+  assert.deepEqual(summaries, [child], "the child's summary ends, the parent's late end does not");
+  assert.deepEqual(hooks, [child], "the child's run-end hook ran, the parent's did not");
+});
+
+test("the old holder's lease_lost abort, written before the new holder adopts the run, does not end the takeover", async t => {
+  const {
+    adopted,
+    runId: id,
+    onDisk
+  } = await endBeforeTakeover(t, async (hold, runLog, runId) => {
+    await assert.rejects(hold.check('runEnd'));
+    runLog.endRun(runId, {
+      status: 'aborted',
+      finishReason: 'aborted',
+      cause: abortCause('lease_lost')
+    });
+  });
+  assert.ok(adopted, 'B continues the journal');
+  assert.ok(!adopted.ended, 'the takeover goes on');
+  assert.equal(ofType(adopted.events, RUN_LOG_EVENTS.RUN_END).length, 0, 'the abort is late');
+  // Once B's marker is on disk, every reader leaves the abort out as well.
+  const all = (await onDisk(id)).sort((x, y) => x.seq - y.seq);
+  const { events: kept, late } = dropLateRecords(all);
+  assert.equal(ofType(kept, RUN_LOG_EVENTS.RUN_END).length, 0);
+  assert.deepEqual(
+    late.map(event => [event.type, event.epoch]),
+    [[RUN_LOG_EVENTS.RUN_END, 1]]
+  );
+});
+
+test('a completed end of the old holder, written before the new holder adopts the run, still ends it', async t => {
+  const { adopted } = await endBeforeTakeover(t, async (_hold, runLog, runId) => {
+    runLog.endRun(runId, {
+      status: 'completed',
+      finishReason: 'stop',
+      answer: { content: 'Done.' }
+    });
+  });
+  assert.equal(adopted.ended, true, 'the answer is stored, not asked for again');
+  assert.equal(ofType(adopted.events, RUN_LOG_EVENTS.RUN_END).length, 1);
 });

@@ -221,7 +221,7 @@ test('the appender fsyncs the file it flushed, and the directories of a new one'
   );
 });
 
-test('a failed fsync keeps the entries buffered and says so', async t => {
+test('a failed fsync rejects without re-buffering what was appended', async t => {
   const dir = await scratch(t, 'appender-flush-sync-fail-');
   const file = path.join(dir, 'a.jsonl');
   const appender = createJsonlAppender({
@@ -230,7 +230,7 @@ test('a failed fsync keeps the entries buffered and says so', async t => {
   });
   t.after(() => appender.stop());
   const original = fs.open;
-  t.mock.method(fs, 'open', async (...args) => {
+  const failing = t.mock.method(fs, 'open', async (...args) => {
     const handle = await original(...args);
     handle.sync = async () => {
       throw Object.assign(new Error('EIO: i/o error, fsync'), { code: 'EIO' });
@@ -238,8 +238,73 @@ test('a failed fsync keeps the entries buffered and says so', async t => {
     return handle;
   });
   appender.append({ stream: 'a', n: 1 });
-  await assert.rejects(appender.flushFile(file), { code: 'EIO' });
+  await assert.rejects(appender.flushFile(file), { code: 'EIO' }, 'the caller is told');
+  assert.equal(appender.queueLength(), 0, 'the line is in the file: not buffered again');
+  failing.mock.restore();
+
+  await appender.flush();
+  const lines = (await fs.readFile(file, 'utf8')).split('\n').filter(Boolean);
+  assert.deepEqual(
+    lines.map(line => JSON.parse(line)),
+    [{ stream: 'a', n: 1 }],
+    'written once, not again by the next drain'
+  );
+});
+
+test('a file that cannot be opened keeps the entries buffered', async t => {
+  const dir = await scratch(t, 'appender-flush-open-fail-');
+  const file = path.join(dir, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(dir, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  const original = fs.open;
+  t.mock.method(fs, 'open', async (file, flags, ...rest) => {
+    if (flags === 'a')
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    return original(file, flags, ...rest);
+  });
+  appender.append({ stream: 'a', n: 1 });
+  await assert.rejects(appender.flushFile(file), { code: 'EACCES' });
   assert.equal(appender.queueLength(), 1, 'not reported as written');
+  await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+});
+
+test('the appender fsyncs a file a batched drain queued before it wrote without a sync', async t => {
+  const dir = await scratch(t, 'appender-flush-drained-');
+  const nested = path.join(dir, 'runs');
+  const file = path.join(nested, 'a.jsonl');
+  const appender = createJsonlAppender({
+    getFilePath: entry => path.join(nested, `${entry.stream}.jsonl`),
+    flushIntervalMs: 60_000
+  });
+  t.after(() => appender.stop());
+  const opened = recordSyncs(t);
+  // The lock is busy (another run's flush, a read barrier, the sweep).
+  let release;
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  const busy = appender.withWriteLock(() => gate);
+  // The batched drain queues first, then the run appends its call and flushes.
+  const draining = appender.flush();
+  appender.append({ stream: 'a', type: 'tool/call' });
+  const flushing = appender.flushFile(file);
+  release();
+  await busy;
+  assert.equal(await draining, 1, 'the drain took the entry');
+  assert.equal(await flushing, 0, 'nothing was left buffered for the file');
+
+  const synced = opened.filter(entry => entry.synced).map(entry => entry.path);
+  assert.ok(synced.includes(file), 'the file the drain wrote is on stable storage');
+  for (const directory of [nested, dir]) {
+    assert.ok(synced.includes(directory), `the entry in ${directory} is synced`);
+  }
+  // Synced once: a later flush of the file with nothing new does not sync again.
+  opened.length = 0;
+  assert.equal(await appender.flushFile(file), 0);
+  assert.deepEqual(opened, []);
 });
 
 test('the appender waits for a drain in flight that holds entries of the file', async t => {
