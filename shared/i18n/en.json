@@ -3683,7 +3683,7 @@
       "userIdModePseudonymised": "Pseudonymised (recommended)",
       "userIdModeOff": "Not recorded",
       "userIdModeClear": "Clear text user id",
-      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement."
+      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting."
     },
     "systemResources": {
       "title": "System resources",
