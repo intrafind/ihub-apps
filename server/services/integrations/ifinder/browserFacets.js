@@ -21,7 +21,9 @@
  * 3. the facet must be one of the profile's facets as E2 lists them
  *    (fallback set included), else `404 NOT_FOUND`: the answer is the same
  *    whether or not iFinder knows the field, and iFinder is not asked for
- *    values (control C23);
+ *    values (control C23). E2 lists no field a filter cannot name (a meta
+ *    field such as `_index`, an operator word such as `OR`;
+ *    `profileConfig.js` `facetsFromConfig`), so E4 never lists one either;
  * 4. checks the facet's kind and the filters against the profile
  *    (`resolveSearchFilters`): a `node` on a terms facet is `FACET_NOT_TREE`
  *    at `/node` (unless the schema already refused `/node`, as for

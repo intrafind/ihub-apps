@@ -25,8 +25,16 @@ const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['a
 const BOB = { id: 'user-bob', name: 'Bob', email: 'bob@example.com', groups: ['noifinder'] };
 const h = await createHarness({ users: [ADA, BOB] });
 
-const { startBrowserApp, post, MOUNT, contractConfiguration, fullFieldCatalog } =
-  await import('./helpers/ifinderBrowserApp.js');
+const {
+  startBrowserApp,
+  post,
+  MOUNT,
+  configurationOf,
+  contractConfiguration,
+  facetConfig,
+  fullFieldCatalog,
+  source
+} = await import('./helpers/ifinderBrowserApp.js');
 const { startIFinderStandIn } = await import('./golden/surfaces/ifinderStandIn.js');
 const {
   contractCorpus,
@@ -346,6 +354,30 @@ describe('E4 the facet must be one of the profile', () => {
       expect(res.body.detail).toBe(fixture('errors/not-found.json').detail);
       expect(facetCalls()).toEqual([]);
       expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('invalid_request')]);
+    }
+  );
+
+  // Security L4 (S4a review): a field no filter can name is no facet of the
+  // profile (E2 leaves it out), so E4 never asks iFinder for its values.
+  test.each(['_index', 'OR'])(
+    'Given a profile whose configuration lists %p, when the user lists its values, then 404 NOT_FOUND and iFinder is not asked for values',
+    async facetId => {
+      standIn.useResultSet({
+        ...corpus,
+        configuration: configurationOf([
+          source('contracts', 'Verträge (SharePoint)', {
+            isDefault: true,
+            facets: facetConfig({ standard: ['_index', 'OR', FILE_TYPE] })
+          })
+        ])
+      });
+      const res = await facetValues(facetId, { q: CONTRACT_QUERY });
+      expect(res.status).toBe(404);
+      expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/not-found.json')));
+      expect(facetCalls()).toEqual([]);
+
+      const listed = await facetValues(FILE_TYPE, { q: CONTRACT_QUERY });
+      expect(listed.status).toBe(200);
     }
   );
 

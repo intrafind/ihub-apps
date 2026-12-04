@@ -239,6 +239,17 @@ describe('facets from a facetConfig', () => {
     expect(facets.map(facet => facet.id)).toEqual(['creators.keyword']);
   });
 
+  test('Given meta fields and operator words, which no filter can name, then they are dropped and the others kept (security L4)', () => {
+    const { facets } = facetsFromConfig(
+      readConfig({
+        standard: ['_index', 'creators.keyword', 'OR', '_exists_', 'NOT', 'application.keyword'],
+        hierarchical: ['_id']
+      }),
+      EN
+    );
+    expect(facets.map(facet => facet.id)).toEqual(['creators.keyword', 'application.keyword']);
+  });
+
   test('Given only names that are not field ids, then the reason is unreadable', () => {
     expect(facetsFromConfig(readConfig({ standard: ['a#b', '$$LANG$$'] }), EN)).toEqual({
       reason: 'unreadable'
