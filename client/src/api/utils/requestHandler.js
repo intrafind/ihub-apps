@@ -11,6 +11,22 @@ export { isTimeoutError } from './apiErrors';
 // Keep track of pending requests for deduplication
 const pendingRequests = new Map();
 
+/**
+ * Writes a failed request to the console. Only a fixed classification reaches
+ * it: the response body, the server's message and the query string can carry
+ * what the user typed (a proxy in front of iFinder may echo it), so they stay
+ * out. The code too, unless it is one of iHub's registry codes.
+ */
+function logApiError(error, enhancedError) {
+  const path = String(error.config?.url ?? '').split(/[?#]/)[0];
+  console.error(`API Error: ${enhancedError.status ?? 'network'} ${path}`, {
+    status: enhancedError.status,
+    code: isApiErrorCode(enhancedError.code) ? enhancedError.code : undefined,
+    method: error.config?.method,
+    path
+  });
+}
+
 // Handle API responses with in-memory caching and optional ETag support
 // Cache entries live only for the lifetime of the page. Data is kept in memory
 // and not persisted to sessionStorage.
@@ -90,18 +106,7 @@ export const handleApiResponse = async (
         // of the console should chase.
         if (enhancedError.isCancelled || isAbort(error)) throw enhancedError;
 
-        // Only a fixed classification reaches the console: the response body,
-        // the server's message and the query string can carry what the user
-        // typed (a proxy in front of iFinder may echo it), so they stay out.
-        // The code too, unless it is one of iHub's registry codes.
-        const path = String(error.config?.url ?? '').split(/[?#]/)[0];
-        console.error(`API Error: ${enhancedError.status ?? 'network'} ${path}`, {
-          status: enhancedError.status,
-          code: isApiErrorCode(enhancedError.code) ? enhancedError.code : undefined,
-          method: error.config?.method,
-          path
-        });
-
+        logApiError(error, enhancedError);
         throw enhancedError;
       } finally {
         // Always clear the pending request reference when done
