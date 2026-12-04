@@ -1243,6 +1243,62 @@ describe('gate parity of E1, E2, E3 and E4', () => {
     }
   );
 
+  // Security review of S4a: the Origin checks of E1–E4 (E4's own among them)
+  // against an allow-list that names one intranet host.
+  const ALLOWED_ORIGIN = 'https://intranet.example.com';
+  async function withAllowList(run) {
+    h.platform.cors = { origin: ['null', ALLOWED_ORIGIN] };
+    h.configCache.setCacheEntry('config/platform.json', h.platform);
+    try {
+      await run();
+    } finally {
+      delete h.platform.cors;
+      h.configCache.setCacheEntry('config/platform.json', h.platform);
+    }
+  }
+
+  const REFUSED_ORIGINS = [
+    ['a cross-site unlisted Origin', 'https://evil.example.com', 'cross-site'],
+    ['a same-site sibling host not listed', 'https://wiki.intranet.example.com', 'same-site'],
+    ['the opaque Origin null (listed, but it names no host)', 'null', undefined]
+  ];
+  test.each(
+    ROUTES.flatMap(([name, operation, call]) =>
+      REFUSED_ORIGINS.map(([label, origin, site]) => [name, label, origin, site, operation, call])
+    )
+  )(
+    'Given an allow-list, when %s is called with %s, then 403 FORBIDDEN and iFinder is not asked',
+    async (_name, _label, origin, site, operation, call) => {
+      await withAllowList(async () => {
+        const res = await call({
+          ...AS_ADA,
+          Origin: origin,
+          ...(site ? { 'Sec-Fetch-Site': site } : {})
+        });
+        expect(res.status).toBe(403);
+        expect(res.body.code).toBe('FORBIDDEN');
+        expect(standIn.requests).toEqual([]);
+        expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+          { 'ihub.ifinder.operation': operation, 'ihub.ifinder.outcome': 'forbidden' }
+        ]);
+      });
+    }
+  );
+
+  test.each(ROUTES)(
+    'Given an allow-list, when %s is called from the listed origin, then it passes the gate',
+    async (_name, _operation, call) => {
+      await withAllowList(async () => {
+        const res = await call({
+          ...AS_ADA,
+          Origin: ALLOWED_ORIGIN,
+          'Sec-Fetch-Site': 'same-site'
+        });
+        expect(res.status).toBe(200);
+      });
+    }
+  );
+
   test('Given a same-site request (a sibling host) with an Origin outside the CORS allow-list, when it posts a search, then the gate refuses it with 403 FORBIDDEN and iFinder is not asked', async () => {
     const res = await post(
       app.url,

@@ -24,6 +24,7 @@ const { default: router } = await import('../routes/integrations/ifinderBrowser.
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: iFinderSearchProfiles } =
   await import('../services/integrations/iFinderSearchProfiles.js');
+const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 const { resetFieldCatalog } = await import('../services/integrations/ifinder/profileConfig.js');
 
 const AS_ADA = { 'x-test-user': 'ada' };
@@ -96,10 +97,40 @@ const FACET_VALUES = '/facets/application.keyword/_search';
       expect((await post(app.url, FACET_VALUES, { q: CONTRACT_QUERY }, AS_ADA)).status).toBe(200);
       standIn.reset();
       setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['ifinder.internal'] });
-      const res = await post(app.url, FACET_VALUES, { q: CONTRACT_QUERY }, AS_ADA);
+
+      // Count what the second request asks iFinder for: the profile list and
+      // the configuration come from one fetch (`iFinderSearchProfiles.fetch`),
+      // the field catalog from `getFields`, the values from `getFacetValues`.
+      const originalFetch = iFinderSearchProfiles.fetch;
+      const originalGetFields = iFinderService.getFields;
+      const originalGetFacetValues = iFinderService.getFacetValues;
+      const asked = { configuration: 0, fields: 0, facetValues: 0 };
+      iFinderSearchProfiles.fetch = (...args) => {
+        asked.configuration += 1;
+        return originalFetch(...args);
+      };
+      iFinderService.getFields = function (...args) {
+        asked.fields += 1;
+        return originalGetFields.apply(this, args);
+      };
+      iFinderService.getFacetValues = function (...args) {
+        asked.facetValues += 1;
+        return originalGetFacetValues.apply(this, args);
+      };
+      let res;
+      try {
+        res = await post(app.url, FACET_VALUES, { q: CONTRACT_QUERY }, AS_ADA);
+      } finally {
+        iFinderSearchProfiles.fetch = originalFetch;
+        iFinderService.getFields = originalGetFields;
+        iFinderService.getFacetValues = originalGetFacetValues;
+      }
       expect(res.status).toBe(502);
       expect(res.body).toMatchObject({ code: 'UPSTREAM_ERROR', details: { reason: 'tls' } });
       expect(facetCalls()).toEqual([]);
+      // The profile list and the configuration were served from the cache: the
+      // facet call is the one request made, and the one that failed the handshake.
+      expect(asked).toEqual({ configuration: 0, fields: 0, facetValues: 1 });
     });
 
     test('Given a whitelisted host while ignoreInvalidCertificates is off, when the user lists a facet, then 502 with reason tls', async () => {
