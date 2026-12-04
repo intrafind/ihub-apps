@@ -50,7 +50,7 @@ import { ServiceError } from '../../../utils/ServiceError.js';
 import { publish, request, subscribe } from '../../../clusterBus.js';
 import { recordRunJobEvent, recordRunJobSweep } from '../../../telemetry/metrics.js';
 import { resolve as resolveLimits, runLimitSettings } from '../limits.js';
-import { JobGoneError, getJobStore, workerIdOf } from './JobStore.js';
+import { JobGoneError, JobRecordError, getJobStore, workerIdOf } from './JobStore.js';
 import { epochKey, isFinalState, REFUSALS } from './lease.js';
 import { RUN_CLAIMS_NAMESPACE } from './JobStore.js';
 import { claimJob, describeEndState } from './claim.js';
@@ -87,6 +87,12 @@ export const INTERRUPTED = 'INTERRUPTED';
 
 /** The end code of a run that would wait while its owner has `maxWaitingPerUser` waiting. */
 export const TOO_MANY_WAITING = 'TOO_MANY_WAITING';
+
+/**
+ * The end code of a run whose end the job record refused (an outcome the
+ * store cannot hold): it ends as failed instead of being written again.
+ */
+export const END_REFUSED = 'JOB_RECORD_INVALID';
 
 /** A submit while this process shuts down: the run is not refused, it is to be tried again. */
 export const SHUTTING_DOWN = 'SERVICE_UNAVAILABLE';
@@ -624,6 +630,12 @@ export class RunExecutor {
    * end again until it lands (after this process ended, the ground `exited`
    * settles the run). Giving the place back without the end written would
    * leave a job that reads `running` and that no sweep looks at again.
+   *
+   * A write the record refuses (`JobRecordError`: an outcome it cannot hold)
+   * would be refused again by every sweep: the run ends as failed
+   * (`END_REFUSED`) instead, and its host is told. When even that is refused,
+   * the place is given back, and the ground `exited` settles the job once
+   * this process ended.
    */
   async _end(held, outcome) {
     const { handle, admitted, runId } = held;
@@ -649,6 +661,21 @@ export class RunExecutor {
         await this._giveBack(held, principalId);
         return;
       }
+      if (error instanceof JobRecordError) {
+        logger.error('The job record refused the end of a run', {
+          component: COMPONENT,
+          runId,
+          error: error.code,
+          ...(outcome.refused ? {} : { fallback: END_REFUSED })
+        });
+        if (!outcome.refused) {
+          await this._end(held, { state: 'failed', code: END_REFUSED, refused: true });
+          return;
+        }
+        this._unended.delete(runId);
+        await this._giveBack(held, principalId);
+        return;
+      }
       if (!this._unended.has(runId)) {
         logger.error('The end of a run could not be written; the sweep writes it again', {
           component: COMPONENT,
@@ -663,6 +690,22 @@ export class RunExecutor {
     if (!outcome.wait) {
       recordRunJobEvent(state, held.head.kind);
       await this._giveBack(held, principalId);
+      if (outcome.refused) {
+        // The host recorded another end (a wait, a success): it learns this one.
+        try {
+          await this.recipeFor(held.head)?.onEnded?.(held.head, {
+            state: 'failed',
+            code: END_REFUSED,
+            message: 'The end of the run could not be recorded; it was ended as failed.'
+          });
+        } catch (error) {
+          logger.warn('The host of a run could not record its end', {
+            component: COMPONENT,
+            runId,
+            error: error.code || error.message
+          });
+        }
+      }
       return;
     }
     // The wait is written: the slot goes, the entry waits. A failure from here

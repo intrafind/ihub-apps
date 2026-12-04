@@ -22,10 +22,15 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 // The harness first: it isolates the contents directory before the server loads.
 import { startGoldenEnv } from '../../golden/harness.js';
-import { JobStore, RUN_CLAIMS_NAMESPACE } from '../../../services/run/jobs/JobStore.js';
+import {
+  JobRecordError,
+  JobStore,
+  RUN_CLAIMS_NAMESPACE
+} from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
 import { Admission, AdmissionStore, RUN_QUEUE_FULL } from '../../../services/run/jobs/admission.js';
 import {
+  END_REFUSED,
   RunExecutor,
   SHUTTING_DOWN,
   TOO_MANY_WAITING,
@@ -913,6 +918,45 @@ describe('an end that could not be written', () => {
     await executor.wake(spec.runId);
     await until(async () => (await stateOf(executor, spec.runId)) === 'done', 'the wake');
     assert.deepEqual(hosts.ended, [], 'not ended as RUN_QUEUE_FULL');
+  });
+
+  it('an end the record refuses is not written again: the run ends as failed and the host learns it', async () => {
+    const hosts = probe();
+    hosts.host.execute = async ({ head }) => {
+      hosts.executed.push(head.runId);
+      // A kind outside the record's vocabulary: every wait write is refused.
+      return { wait: { kind: 'not a token' } };
+    };
+    const executor = executorOf(A, { hosts });
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    const job = await executor.store.read(spec.runId);
+    assert.equal(job.state, 'failed');
+    assert.equal(job.latest.endState.code, END_REFUSED);
+    assert.deepEqual(hosts.ended, [[spec.runId, END_REFUSED]]);
+    assert.equal(executor._unended.size, 0, 'no sweep writes it again');
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+  });
+
+  it('when even the failed end is refused, the place is given back instead of held for ever', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    let refused = 0;
+    executor.store.transition = async () => {
+      refused += 1;
+      throw new JobRecordError('A finish is not allowed: TEST');
+    };
+    const spec = specOf();
+    await executor.submit(spec);
+    await executor.idle();
+    assert.equal(refused, 2, 'the end, then the failed end');
+    assert.equal(executor._unended.size, 0);
+    assert.deepEqual(await entriesOf(executor), []);
+    assert.deepEqual(await slotsOf(executor), []);
+    await executor.sweep();
+    assert.equal(refused, 2, 'the sweep does not write it again');
   });
 });
 
