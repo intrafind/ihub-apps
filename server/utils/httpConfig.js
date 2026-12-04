@@ -649,7 +649,40 @@ function compileProxyPattern(pattern) {
 }
 
 /**
+ * The part of a URL `proxy.urlPatterns` are tested against: its origin and
+ * path, without the query string and the fragment. The query of an outbound
+ * request can carry what a user typed (a search, a folder level of the iFinder
+ * browser, a filter value), and that text must not decide whether the request,
+ * with the user's credentials, goes through the proxy or around it.
+ *
+ * A URL that does not parse, or whose origin is opaque (a scheme without a
+ * host), is cut at its first `?` or `#` instead.
+ *
+ * @param {string} url
+ * @returns {string}
+ *
+ * @example
+ * proxyPatternTarget('https://ifinder.example.com/internal-api/v2/search?sPath=api.openai.com#x');
+ * // 'https://ifinder.example.com/internal-api/v2/search'
+ */
+export function proxyPatternTarget(url) {
+  const text = String(url ?? '');
+  try {
+    const parsed = new URL(text);
+    if (parsed.origin !== 'null') return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    // Not a URL: cut it by hand below.
+  }
+  const end = text.search(/[?#]/);
+  return end === -1 ? text : text.slice(0, end);
+}
+
+/**
  * Check if URL matches any of the configured URL patterns for selective proxy.
+ *
+ * The patterns are tested against the URL's origin and path only
+ * ({@link proxyPatternTarget}): never against its query string or fragment,
+ * which can hold a user's text.
  *
  * Each pattern is compiled independently: one uncompilable entry is skipped with
  * a warning naming it, and the remaining patterns are still evaluated. Wrapping
@@ -663,10 +696,11 @@ function compileProxyPattern(pattern) {
 export function matchesProxyPattern(url, patterns) {
   if (!patterns || patterns.length === 0) return true; // If no patterns, apply proxy to all
 
+  const target = proxyPatternTarget(url);
   for (const pattern of patterns) {
     if (typeof pattern !== 'string') continue;
     const regex = compileProxyPattern(pattern);
-    if (regex && regex.test(url)) return true;
+    if (regex && regex.test(target)) return true;
   }
 
   return false;
