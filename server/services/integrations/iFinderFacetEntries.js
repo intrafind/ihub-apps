@@ -51,29 +51,36 @@
  *
  * ## Failures
  *
- * The folder view is optional: what says it cannot work at all is answered
+ * The folder view is optional: what says it cannot work is answered
  * `502 IFINDER_FACET_UNAVAILABLE` with a `details.reason`, and the browser
  * hides the folder facet ({@link facetEntriesFailure}):
  *
- * | iFinder                                          | `reason`      |
- * | ------------------------------------------------ | ------------- |
- * | an answer {@link parseFacetEntries} cannot read  | `unreadable`  |
- * | 403 (`IllegalAccessError`, `…Servlet.java:79-89`) | `forbidden`  |
- * | 404, or 400 "Invalid action [x]!" (an iFinder without the action, `SearchbarRequestType.java:21-29`, `ServletResponseUtil.java:34-54`) | `unsupported` |
+ * | iFinder                                                     | `reason`      | Recorded |
+ * | ----------------------------------------------------------- | ------------- | -------- |
+ * | 200 JSON whose envelope {@link parseFacetEntries} does not know | `unreadable` | yes   |
+ * | 200 JSON with the facet's block `hierarchical: false`       | `unreadable`  | no       |
+ * | 400 "Invalid action [x]!" (`SearchbarRequestType.java:21-29`, `ServletResponseUtil.java:34-54`) | `unsupported` | yes |
+ * | 403 (`IllegalAccessError`, `…Servlet.java:79-89`): this user | `forbidden`  | no       |
+ * | 404                                                         | `unsupported` | no       |
  *
+ * A redirect (the call sends `redirect: 'manual'`) and a 2xx body that is no
+ * JSON (by its `content-type`, or because it does not parse) are
+ * `502 UPSTREAM_ERROR` (`details.reason: 'upstream'`), recorded nowhere.
  * Every other failure (429, 5xx, a timeout, the caller leaving, TLS, network,
  * another 400) is an `IFinderError` for the route's one mapping
  * (`toServiceError` through `runIFinderRequest`). No message, detail or log
  * line holds the folder path, a filter value, the query or iFinder's text
  * (control C27); iFinder's error body is read only to tell "Invalid action"
- * apart, and dropped.
+ * apart (at most its first 2,000 characters), and dropped.
  *
  * ## Whether the folder view works (E1 `capabilities.tree`)
  *
  * {@link isTreeAvailable} reports the last outcome per iFinder installation
  * (base URL, never a user): `false` for {@link TREE_UNAVAILABLE_MS} after an
- * answer that made the folder facet unavailable, `true` otherwise and
- * before the first call. In memory only, at most
+ * answer that is evidence about the installation ("Recorded" above), `true`
+ * otherwise and before the first call. An answer read after a configuration
+ * reload records nothing (the reload's generation, as
+ * `iFinderSearchProfiles` guards its own reads). In memory only, at most
  * {@link MAX_TRACKED_INSTALLATIONS} installations, dropped when the
  * configuration is reloaded.
  *
@@ -206,6 +213,26 @@ function shapeError(message) {
   });
 }
 
+/**
+ * The `shape` errors of a facet block in iFinder's known form whose
+ * `hierarchical` is `false`: iFinder answers so for a facet the profile does
+ * not list as hierarchical (`FacetsConfiguration.java:282-285`,
+ * `FacetHitsHandler.java:121-142`). That says something about this profile,
+ * not about the installation ({@link getFacetEntries} records nothing).
+ */
+const notHierarchicalErrors = new WeakSet();
+
+/**
+ * Whether a `shape` error of {@link parseFacetEntries} is a known facet block
+ * with `hierarchical: false`, not an answer the parser does not know.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isNotHierarchicalAnswer(error) {
+  return notHierarchicalErrors.has(error);
+}
+
 /** Whether a value is an object and not a list. */
 function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -239,7 +266,9 @@ function isUsableLevel(term) {
  * - `results` is a list of objects with a string `facetname` each;
  * - no block of the facet (`results: []`, or date blocks only): no children;
  * - the facet's block (the first with its `facetname`) has
- *   `hierarchical: true`, a boolean `hasMore` (not read) and a list `facets`
+ *   `hierarchical: true` (a block in this form with `hierarchical: false`
+ *   throws a `shape` error {@link isNotHierarchicalAnswer} tells apart), a
+ *   boolean `hasMore` (not read) and a list `facets`
  *   of objects with a string `term` without U+001F (a term is one level) and
  *   a `count` of digits that is a safe integer;
  * - a child whose level cannot be shown or sent back as a level
@@ -271,6 +300,15 @@ export function parseFacetEntries(payload, { facet, node = [] }) {
   }
   const block = payload.results.find(candidate => candidate.facetname === facet);
   if (!block) return { items: [], dropped: 0 };
+  if (
+    block.hierarchical === false &&
+    typeof block.hasMore === 'boolean' &&
+    Array.isArray(block.facets)
+  ) {
+    const error = shapeError('a block of the facet that is not hierarchical');
+    notHierarchicalErrors.add(error);
+    throw error;
+  }
   if (block.hierarchical !== true || typeof block.hasMore !== 'boolean') {
     throw shapeError('a block that is no folder facet');
   }
@@ -351,8 +389,10 @@ export function isTreeAvailable(baseUrl, now = Date.now()) {
 
 /**
  * Record the outcome of a `getfacetentries` call for {@link isTreeAvailable}.
- * Only an answer that makes the folder facet unavailable hides it; a
- * timeout, a 5xx or the caller leaving says nothing about the folder view.
+ * Only evidence about the installation hides the folder view
+ * ({@link getFacetEntries}: iFinder does not know the action, or answers JSON
+ * the parser does not know); one user's refusal, a timeout, a 5xx or the
+ * caller leaving says nothing about it.
  *
  * @param {string} baseUrl
  * @param {boolean} available - `true` after an answer that was read.
@@ -393,6 +433,52 @@ export function facetEntriesFailure(reason, cause) {
 }
 
 /**
+ * The `IFINDER_FACET_UNAVAILABLE` errors that are evidence about the
+ * installation, not about one request: {@link getFacetEntries} records the
+ * folder view as unavailable for them, and for no other failure.
+ */
+const installationFailures = new WeakSet();
+
+/**
+ * An `IFINDER_FACET_UNAVAILABLE` that says the installation cannot offer the
+ * folder view ({@link installationFailures}).
+ *
+ * @param {'unreadable'|'unsupported'} reason
+ * @param {unknown} cause
+ * @returns {ServiceError}
+ */
+function installationFailure(reason, cause) {
+  const failure = facetEntriesFailure(reason, cause);
+  installationFailures.add(failure);
+  return failure;
+}
+
+/**
+ * The `502 UPSTREAM_ERROR` (`details.reason: 'upstream'`) of an answer that
+ * fails this request only: a redirect, or a 2xx body that is no JSON. A
+ * `ServiceError` already, so the route's mapping (`queryPointer`) never
+ * applies.
+ *
+ * @param {unknown} [cause] - An `IFinderError` of the status, when there is one.
+ * @returns {ServiceError}
+ */
+function upstreamFailure(cause) {
+  return new ServiceError('UPSTREAM_ERROR', 'iFinder could not answer the request', {
+    details: { reason: 'upstream' },
+    ...(cause ? { cause } : {})
+  });
+}
+
+/** Whether a response says its body is JSON (`application/json`, `…+json`). */
+function isJsonResponse(response) {
+  const type = String(response.headers?.get?.('content-type') ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  return type === 'application/json' || type.endsWith('+json');
+}
+
+/**
  * Whether iFinder's 400 body says it does not know the action. The body is
  * read only for this and dropped.
  *
@@ -413,8 +499,14 @@ async function saysUnknownAction(response) {
 }
 
 /**
- * The error of an answer that is not 2xx: `IFINDER_FACET_UNAVAILABLE` for a
- * refusal and an unknown action, else the `IFinderError` of the status.
+ * The error of an answer that is not 2xx:
+ *
+ * - a redirect (the call sends `redirect: 'manual'`): `upstreamFailure`;
+ * - 400 "Invalid action [": `unsupported`, evidence about the installation;
+ * - 403 (this user's grant or profile): `forbidden`, this request only;
+ * - 404: `unsupported`, this request only (a proxy or a path in front of
+ *   iFinder can answer it as well as iFinder);
+ * - anything else: the `IFinderError` of the status, for the route's mapping.
  *
  * @param {Response} response
  * @returns {Promise<Error>}
@@ -423,14 +515,48 @@ async function failureOfResponse(response) {
   const failure = fromResponse(OPERATION, response, 'iFinder folder entries');
   if (response.status === 400) {
     return (await saysUnknownAction(response))
-      ? facetEntriesFailure('unsupported', failure)
+      ? installationFailure('unsupported', failure)
       : failure;
   }
   // The body is read to free the connection and dropped.
   await discardBody(response);
+  if (response.status >= 300 && response.status < 400) return upstreamFailure(failure);
   if (response.status === 403) return facetEntriesFailure('forbidden', failure);
   if (response.status === 404) return facetEntriesFailure('unsupported', failure);
   return failure;
+}
+
+/**
+ * The level a 2xx answer holds. A body that is no JSON (by its
+ * `content-type`, or because it does not parse) fails this request only
+ * (`upstreamFailure`); a known facet block with `hierarchical: false` is
+ * `unreadable` for this request only; JSON the parser does not know is
+ * `unreadable` and evidence about the installation.
+ *
+ * @param {Response} response
+ * @param {{url: string, signal?: AbortSignal, facet: string, node: string[]}} params
+ * @returns {Promise<{items: FolderChild[], dropped: number}>}
+ */
+async function levelOfAnswer(response, { url, signal, facet, node }) {
+  if (!isJsonResponse(response)) {
+    await discardBody(response);
+    throw upstreamFailure();
+  }
+  let payload;
+  try {
+    payload = await readJsonBody(response, { operation: OPERATION, url, signal });
+  } catch (error) {
+    if (error instanceof IFinderError && error.kind === 'shape') throw upstreamFailure();
+    throw error;
+  }
+  try {
+    return parseFacetEntries(payload, { facet, node });
+  } catch (error) {
+    if (!(error instanceof IFinderError && error.kind === 'shape')) throw error;
+    throw isNotHierarchicalAnswer(error)
+      ? facetEntriesFailure('unreadable', error)
+      : installationFailure('unreadable', error);
+  }
 }
 
 /**
@@ -454,7 +580,8 @@ async function failureOfResponse(response) {
  * @returns {Promise<{items: FolderChild[], dropped: number, filtered: boolean}>}
  *   `filtered` is `false` when a filter could not be sent ({@link toSFilters}).
  * @throws {ServiceError} `IFINDER_FACET_UNAVAILABLE` (502) with `details.reason`
- *   `unreadable`, `forbidden` or `unsupported`.
+ *   `unreadable`, `forbidden` or `unsupported`; `UPSTREAM_ERROR` (502,
+ *   `reason: upstream`) for a redirect or a body that is no JSON.
  * @throws {IFinderError} Any other failure, for `toServiceError`.
  *
  * @example
@@ -491,29 +618,29 @@ export async function getFacetEntries({
       filters: sFilters
     })
   );
+  // An answer read after a configuration reload says nothing about the
+  // installation the reload may point at now (as `iFinderSearchProfiles`
+  // writes its reads only under the generation they started in).
+  const generation = iFinderSearchProfiles.generation;
+  const current = () => iFinderSearchProfiles.generation === generation;
   const response = await fetchInternalApi({
     url,
     user,
     operation: OPERATION,
     throttleId: THROTTLE_ID,
     timeout: config.timeout,
-    signal
+    signal,
+    // A redirect fails the call: the user's token is never sent on to another address.
+    redirect: 'manual'
   });
 
   try {
     if (!response.ok) throw await failureOfResponse(response);
-    const payload = await readJsonBody(response, { operation: OPERATION, url, signal });
-    const level = parseFacetEntries(payload, { facet, node });
-    recordTreeOutcome(config.baseUrl, true);
+    const level = await levelOfAnswer(response, { url, signal, facet, node });
+    if (current()) recordTreeOutcome(config.baseUrl, true);
     return { ...level, filtered };
   } catch (error) {
-    const unavailable =
-      error instanceof IFinderError && error.kind === 'shape'
-        ? facetEntriesFailure('unreadable', error)
-        : error;
-    if (unavailable instanceof ServiceError && unavailable.code === 'IFINDER_FACET_UNAVAILABLE') {
-      recordTreeOutcome(config.baseUrl, false);
-    }
-    throw unavailable;
+    if (installationFailures.has(error) && current()) recordTreeOutcome(config.baseUrl, false);
+    throw error;
   }
 }

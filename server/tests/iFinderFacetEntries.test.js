@@ -512,16 +512,19 @@ describe(`Given seeded random filters (seed ${PROPERTY_SEED}), when they become 
 describe('getFacetEntries against a socket', () => {
   let server;
   let baseUrl;
-  /** What the next request is answered with: `[status, body]`. */
+  /** What the next request is answered with: `[status, body, headers?]`. */
   let reply;
+  /** While set, the socket waits for this promise before it answers. */
+  let held;
   const urls = [];
 
   beforeAll(async () => {
-    server = http.createServer((req, res) => {
+    server = http.createServer(async (req, res) => {
       urls.push({ method: req.method, url: req.url, authorization: req.headers.authorization });
-      const [status, body] = reply;
+      const [status, body, headers = {}] = reply;
+      if (held) await held;
       const text = typeof body === 'string' ? body : JSON.stringify(body);
-      res.writeHead(status, { 'content-type': 'application/json' });
+      res.writeHead(status, { 'content-type': 'application/json', ...headers });
       res.end(text);
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -537,6 +540,7 @@ describe('getFacetEntries against a socket', () => {
     h.setPlatform({ iFinder: { baseUrl, timeout: 5000 } });
     resetTreeAvailability();
     urls.length = 0;
+    held = null;
     reply = [200, facetEntriesFixture('node.json')];
   });
 
@@ -593,8 +597,8 @@ describe('getFacetEntries against a socket', () => {
   });
 
   /** The ServiceError or IFinderError a call rejects with. */
-  async function failureOf(status, body) {
-    reply = [status, body];
+  async function failureOf(status, body, headers) {
+    reply = [status, body, headers];
     return call().then(
       () => {
         throw new Error('The call succeeded');
@@ -603,11 +607,17 @@ describe('getFacetEntries against a socket', () => {
     );
   }
 
+  // Only evidence about the installation hides the folder view: JSON the parser does not know,
+  // and iFinder not knowing the action.
   test.each([
     ['an unreadable shape', 200, { results: 'x' }, 'unreadable', 'unreadable'],
-    ['a body that is no JSON', 200, '<html>', 'unreadable', 'unreadable'],
-    ['403', 403, { message: 'not allowed' }, 'forbidden', 'forbidden'],
-    ['404', 404, { message: 'no' }, 'unsupported', 'upstream_error'],
+    [
+      'a facet block without the known keys',
+      200,
+      { results: [{ facetname: FOLDER_FACET }] },
+      'unreadable',
+      'unreadable'
+    ],
     [
       '400 Invalid action',
       400,
@@ -628,6 +638,93 @@ describe('getFacetEntries against a socket', () => {
       expect(isTreeAvailable(baseUrl)).toBe(false);
     }
   );
+
+  // A refusal of this user, a 404 any proxy in front of iFinder can answer, and a profile that
+  // does not list the facet as hierarchical say nothing about the installation.
+  test.each([
+    ['403', 403, { message: 'not allowed' }, 'forbidden', 'forbidden'],
+    ['404', 404, { message: 'no' }, 'unsupported', 'upstream_error'],
+    [
+      'a facet block with hierarchical: false',
+      200,
+      {
+        results: [
+          {
+            facetname: FOLDER_FACET,
+            datepicker: false,
+            expanded: false,
+            hasMore: false,
+            hasMonolingual: false,
+            hierarchical: false,
+            termSort: '',
+            facets: [{ term: 'Wiki', count: '3' }]
+          }
+        ]
+      },
+      'unreadable',
+      'unreadable'
+    ]
+  ])(
+    'Given %s, then 502 IFINDER_FACET_UNAVAILABLE with the reason and the outcome, for this request only: the folder view stays available',
+    async (_, status, body, reason, outcome) => {
+      const error = await failureOf(status, body);
+      expect(error).toBeInstanceOf(ServiceError);
+      expect([error.code, error.status]).toEqual(['IFINDER_FACET_UNAVAILABLE', 502]);
+      expect(error.details).toEqual({ reason });
+      expect(outcomeOf(error)).toBe(outcome);
+      expect(isTreeAvailable(baseUrl)).toBe(true);
+    }
+  );
+
+  test.each([
+    ['a body that is no JSON', 200, '<html>', { 'content-type': 'text/html' }],
+    ['a JSON content-type with a body that does not parse', 200, '<html>', {}],
+    [
+      'an HTML error page with status 200 and no content-type',
+      200,
+      '<html>',
+      { 'content-type': '' }
+    ],
+    ['a redirect', 302, '', { location: '/login?next=getfacetentries' }]
+  ])(
+    'Given %s, then 502 UPSTREAM_ERROR reason upstream for this request only, and the folder view stays available',
+    async (_, status, body, headers) => {
+      const error = await failureOf(status, body, headers);
+      expect(error).toBeInstanceOf(ServiceError);
+      expect([error.status, error.code, error.details]).toEqual([
+        502,
+        'UPSTREAM_ERROR',
+        { reason: 'upstream' }
+      ]);
+      expect(toServiceError(error, { queryPointer: '/q' })).toBe(error);
+      expect(outcomeOf(error)).toBe('upstream_error');
+      expect(isTreeAvailable(baseUrl)).toBe(true);
+    }
+  );
+
+  test('Given iFinder redirects the folder call, then the redirect is not followed: the user token reaches no other address', async () => {
+    await failureOf(302, '', { location: '/elsewhere' });
+    expect(urls.map(({ url }) => new URL(url, baseUrl).pathname)).toEqual([
+      '/internal-api/v2/search'
+    ]);
+  });
+
+  test('Given the configuration is reloaded while the folder call is in flight, then its unreadable answer records nothing', async () => {
+    let release;
+    held = new Promise(resolve => {
+      release = resolve;
+    });
+    reply = [200, { results: 'x' }];
+    const pending = call().catch(error => error);
+    for (let n = 0; n < 200 && urls.length === 0; n += 1) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    iFinderSearchProfiles.reset();
+    release();
+    const error = await pending;
+    expect(error.details).toEqual({ reason: 'unreadable' });
+    expect(isTreeAvailable(baseUrl)).toBe(true);
+  });
 
   test.each([
     [

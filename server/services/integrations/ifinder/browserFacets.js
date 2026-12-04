@@ -41,9 +41,9 @@
  *    (the client builds the child's path as `[...node, value]`).
  *    iFinder not offering the call, refusing it or answering something
  *    unreadable is `502 IFINDER_FACET_UNAVAILABLE` (`details.reason`
- *    `unsupported`, `forbidden`, `unreadable`), and E1 reports
- *    `capabilities.tree: false` for ten minutes; the client hides the
- *    folder facet;
+ *    `unsupported`, `forbidden`, `unreadable`), and the client hides the
+ *    folder facet; E1 reports `capabilities.tree: false` for ten minutes only
+ *    after evidence about the installation (`iFinderFacetEntries.js`);
  * 6. a terms facet: `iFinderService.getFacetValues` as the user, read
  *    strictly (`strict: true`: only the block of this facet, only entries
  *    with a string or numeric value, `has_more` only when `true`, as E3 reads

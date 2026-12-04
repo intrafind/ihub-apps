@@ -448,7 +448,7 @@ describe('failures', () => {
     }
   });
 
-  test('Given iFinder 403 on getfacetentries, then the folder facet is reported unavailable (forbidden), outcome forbidden, and no path appears in any log line', async () => {
+  test('Given iFinder 403 on getfacetentries, then the folder facet is reported unavailable (forbidden) for this request, outcome forbidden, no path appears in any log line, and the installation keeps the folder view', async () => {
     const LEVEL = 'zq-sentinel-level-7c1e';
     standIn.inject({
       on: 'facetEntries',
@@ -468,21 +468,40 @@ describe('failures', () => {
       expect(logText).not.toContain(text);
     }
     expect(JSON.stringify(res.body)).not.toContain(LEVEL);
-    expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree: false });
+    expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree: true });
   });
 
   test.each([
-    ['404', 404, { message: 'Not Found' }],
-    ['400 Invalid action', 400, { message: 'Invalid action [getfacetentries]!' }]
+    ['404', 404, { message: 'Not Found' }, true],
+    ['400 Invalid action', 400, { message: 'Invalid action [getfacetentries]!' }, false]
   ])(
-    'Given iFinder answers %s, then the folder call is unsupported: 502 as ifinder-facet-unavailable.json',
-    async (_, status, body) => {
+    'Given iFinder answers %s, then the folder call is unsupported: 502 as ifinder-facet-unavailable.json; only the unknown action hides the folder view',
+    async (_, status, body, tree) => {
       standIn.inject({ on: 'facetEntries', status, body });
       const res = await folderChildren({ node: [] });
       expect(problemOf(res.body)).toEqual(
         problemOf(fixture('errors/ifinder-facet-unavailable.json'))
       );
       expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('upstream_error')]);
+      expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree });
+    }
+  );
+
+  test.each([
+    [
+      'a page that is no JSON',
+      { status: 200, body: '<html>login</html>', headers: { 'content-type': 'text/html' } }
+    ],
+    ['a redirect', { status: 302, body: '', headers: { location: '/login' } }]
+  ])(
+    'Given iFinder answers the folder call with %s, then 502 UPSTREAM_ERROR reason upstream, and the folder view stays available',
+    async (_, fault) => {
+      standIn.inject({ on: 'facetEntries', ...fault });
+      const res = await folderChildren({ node: [] });
+      expect(res.status).toBe(502);
+      expect([res.body.code, res.body.details]).toEqual(['UPSTREAM_ERROR', { reason: 'upstream' }]);
+      expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('upstream_error')]);
+      expect((await get(app.url, '/profiles', AS_ADA)).body.capabilities).toEqual({ tree: true });
     }
   );
 

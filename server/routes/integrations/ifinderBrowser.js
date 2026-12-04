@@ -312,7 +312,7 @@ function sendWithEtag(res, body) {
  *                   properties:
  *                     tree:
  *                       type: boolean
- *                       description: Whether the browser can show a folder tree; false for ten minutes after iFinder could not list a folder (the folder facet answered `IFINDER_FACET_UNAVAILABLE`), true otherwise
+ *                       description: Whether the browser can show a folder tree; false for ten minutes after iFinder showed that this installation cannot list folders (it does not know the folder call, or answers it in a form iHub cannot read), true otherwise; one user's refusal, a timeout or an iFinder error does not change it
  *                 source:
  *                   type: string
  *                   enum: [ifinder, configured-default]
@@ -805,9 +805,13 @@ function facetQueryPointerOf(body) {
  *       iFinder does not offer the folder call, refuses it or answers
  *       something iHub cannot read, the answer is 502
  *       `IFINDER_FACET_UNAVAILABLE` (`details.reason` `unsupported`,
- *       `forbidden`, `unreadable`), the browser hides the folder facet, and
- *       `GET /integrations/ifinder/profiles` reports `capabilities.tree: false`
- *       for ten minutes. A date facet has no values to list (400,
+ *       `forbidden`, `unreadable`) and the browser hides the folder facet.
+ *       Only when iFinder does not know the call, or answers JSON iHub cannot
+ *       read, does `GET /integrations/ifinder/profiles` report
+ *       `capabilities.tree: false`, for ten minutes; a refusal of this user
+ *       (`forbidden`), a 404 or a profile that does not list the facet as a
+ *       folder facet fail this request only. A redirect or an answer that is
+ *       no JSON is 502 `UPSTREAM_ERROR` (`upstream`). A date facet has no values to list (400,
  *       `FACET_KIND_MISMATCH` at `/facetId`). The request waits at most 10
  *       seconds for iFinder. Rate limited to 120 requests a minute per user,
  *       shared with the other browser routes.
