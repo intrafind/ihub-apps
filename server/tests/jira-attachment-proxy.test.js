@@ -227,6 +227,37 @@ describe('Given a Jira attachment whose file name holds header syntax or non-ASC
     );
   });
 
+  it('When the name holds a lone surrogate, then it is served with U+FFFD in its place', async () => {
+    const res = await fetchAttachment({
+      filename: 'broken\uD83D.png',
+      mimeType: 'image/png',
+      body: 'png-bytes'
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(Buffer.from(res.body).toString(), 'png-bytes');
+    assert.equal(
+      res.headers['content-disposition'],
+      `inline; filename="broken_.png"; filename*=UTF-8''broken%EF%BF%BD.png`
+    );
+  });
+
+  it('When the headers cannot be built, then the stream from Jira is destroyed', async () => {
+    const upstream = Readable.from([Buffer.from('never sent')]);
+    JiraService.getAttachmentProxy = async () => ({
+      mimeType: 'image/png',
+      get filename() {
+        throw new Error('unreadable name');
+      },
+      stream: upstream
+    });
+
+    const res = await request(appFor()).get('/api/integrations/jira/attachment/10001');
+
+    assert.equal(res.status, 500);
+    assert.equal(upstream.destroyed, true);
+  });
+
   it('When Jira names no file, then the download is named "download"', async () => {
     const res = await fetchAttachment({ filename: undefined, mimeType: 'application/zip' });
 

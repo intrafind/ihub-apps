@@ -74,15 +74,21 @@ router.get('/attachment/:attachmentId', authRequired, async (req, res) => {
     userId: req.user.id
   });
 
-  const inline = wantsInline(attachment.mimeType, download === 'true');
-  sendProviderContent(res, {
-    contentType: attachment.mimeType || 'application/octet-stream',
-    contentDisposition: buildContentDisposition(attachment.filename, {
-      type: inline ? 'inline' : 'attachment'
-    }),
-    contentLength: attachment.size,
-    stream: attachment.stream
-  });
+  try {
+    const inline = wantsInline(attachment.mimeType, download === 'true');
+    sendProviderContent(res, {
+      contentType: attachment.mimeType || 'application/octet-stream',
+      contentDisposition: buildContentDisposition(attachment.filename, {
+        type: inline ? 'inline' : 'attachment'
+      }),
+      contentLength: attachment.size,
+      stream: attachment.stream
+    });
+  } catch (error) {
+    // Nothing reads the response body from Jira now: release its connection.
+    attachment.stream?.destroy?.();
+    throw error;
+  }
 });
 
 export default router;

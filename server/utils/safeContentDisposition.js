@@ -5,6 +5,17 @@
 const DISPOSITION_TYPES = new Set(['attachment', 'inline']);
 
 /**
+ * What `encodeURIComponent` leaves as it is but an RFC 5987 `value-chars` may
+ * not hold (they are no `attr-char`): a `'` would end the language part early.
+ */
+const RFC5987_UNSAFE = /['()*]/g;
+
+/** `%XX` of one ASCII character. */
+function percentEncode(char) {
+  return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
+}
+
+/**
  * Build a safe `Content-Disposition` header value for a user-supplied
  * filename: an `attachment` by default, or `inline` when asked for.
  *
@@ -13,7 +24,9 @@ const DISPOSITION_TYPES = new Set(['attachment', 'inline']);
  * silently breaks on non-ASCII filenames. This helper emits both an
  * ASCII-safe `filename` (fallback for old clients) and an RFC 5987
  * `filename*=UTF-8''…` (per RFC 6266 §5) so the value can't escape the
- * quoted string and any client can recover the real name.
+ * quoted string and any client can recover the real name. A name that is not
+ * well-formed UTF-16 (a lone surrogate) gets U+FFFD in place of the broken
+ * character instead of failing the response.
  *
  * Asking for `inline` does not make content safe to show: whether a type may
  * be shown inline is `isInlineContentType`'s decision
@@ -32,9 +45,10 @@ const DISPOSITION_TYPES = new Set(['attachment', 'inline']);
  */
 export function buildContentDisposition(name, { type = 'attachment' } = {}) {
   const dispositionType = DISPOSITION_TYPES.has(type) ? type : 'attachment';
-  const raw = name && typeof name === 'string' ? name : 'download';
+  // A lone surrogate (half an emoji) makes `encodeURIComponent` throw; U+FFFD stands in for it.
+  const raw = (name && typeof name === 'string' ? name : 'download').toWellFormed();
   const asciiFallback = raw.replace(/[^\x20-\x7E]/g, '_').replace(/["\\\r\n]/g, '_');
-  const utf8Encoded = encodeURIComponent(raw);
+  const utf8Encoded = encodeURIComponent(raw).replace(RFC5987_UNSAFE, percentEncode);
   return `${dispositionType}; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`;
 }
 

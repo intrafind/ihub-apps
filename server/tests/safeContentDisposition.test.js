@@ -83,6 +83,26 @@ check(
   buildContentDisposition('hello 👋.txt')
 );
 
+console.log('\n🧪 buildContentDisposition — RFC 5987 attr-char\n');
+check(
+  'quote, parentheses and asterisk are percent-encoded in filename*',
+  `attachment; filename="it's (x)*.png"; filename*=UTF-8''it%27s%20%28x%29%2A.png`,
+  buildContentDisposition("it's (x)*.png")
+);
+
+console.log('\n🧪 buildContentDisposition — malformed UTF-16\n');
+let loneSurrogate;
+try {
+  loneSurrogate = buildContentDisposition('a\uD800b.png');
+} catch (error) {
+  loneSurrogate = `threw ${error.name}`;
+}
+check(
+  'a lone surrogate becomes U+FFFD instead of throwing',
+  `attachment; filename="a_b.png"; filename*=UTF-8''a%EF%BF%BDb.png`,
+  loneSurrogate
+);
+
 console.log('\n🧪 buildContentDisposition — inline\n');
 check(
   'inline keeps the same safe file name parameters',
