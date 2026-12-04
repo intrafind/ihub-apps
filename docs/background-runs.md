@@ -66,10 +66,11 @@ simply try again, and the card says that a message was written instead and no lo
 ### Who may choose
 
 Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
-task. An administrator sees the card without the buttons and with the line "Only the person this
-run belongs to can choose what happens next."; the action's details are shown to them with
-passwords, keys and tokens removed, also a token in a link. "Run again" and "Leave as is" are
-refused for anyone else (`403`).
+task. Only they see the card. An administrator can read the same fields through
+`GET /api/runs/{runId}` (`attention[]`): without actions, with the line "Only the person this run
+belongs to can choose what happens next.", and with passwords, keys and tokens removed from the
+action's details, also a token in a link. No admin screen shows the card. "Run again" and "Leave as
+is" are refused for anyone else (`403`).
 
 ### What is kept
 
