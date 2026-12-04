@@ -776,12 +776,18 @@ function facetQueryPointerOf(body) {
  *       The counts follow `q` and `filters` as E3 runs them, except the
  *       facet's own filters, which are left out: a facet shows what else there
  *       is. `prefix` keeps the values that start with it, ignoring case and
- *       accents ("hu" finds "Hubert" and "Hünig"); it is applied by iHub and
- *       never sent to iFinder. At most `limit` values are asked for (default
- *       100; more than 1,000 is cut to 1,000). `complete` is false when iFinder
- *       has more values than it answered; a prefix does not change it. A value
- *       that could not be sent back as a filter (a control, format or
- *       bidirectional character, more than 500 characters) is not listed.
+ *       accents ("hu" finds "Hubert" and "Hünig", "strasse" finds
+ *       "Straßenbau"); it is applied by iHub and never sent to iFinder. Leading
+ *       blanks of `prefix` are ignored, and a blank prefix is no prefix. At
+ *       most `limit` values are answered (default 100; more than 1,000 is cut
+ *       to 1,000). Without a prefix iFinder is asked for `limit` values; with
+ *       one, for its 1,000 most frequent values, of which the matching ones
+ *       are answered, at most `limit`: a rarer value is not found by a prefix.
+ *       `complete` is true when every value (with a prefix: every matching
+ *       value) is in the answer: iFinder had no more, and no match was cut by
+ *       `limit`. A value that could not be sent back as a filter (a control,
+ *       format or bidirectional character, more than 500 characters) is not
+ *       listed.
  *
  *       A folder facet (kind `tree`) answers 502 `IFINDER_FACET_UNAVAILABLE`
  *       (`details.reason` `unsupported`) until the folder view is available,
@@ -827,7 +833,7 @@ function facetQueryPointerOf(body) {
  *               prefix:
  *                 type: string
  *                 maxLength: 100
- *                 description: Keeps the values that start with it, ignoring case and accents; not with `node`
+ *                 description: Keeps the values that start with it, ignoring case and accents (leading blanks ignored; blank is no prefix); iFinder is then asked for 1000 values; not with `node`
  *               node:
  *                 type: array
  *                 maxItems: 32
@@ -869,7 +875,7 @@ function facetQueryPointerOf(body) {
  *                   description: Always null; the values come in one answer
  *                 complete:
  *                   type: boolean
- *                   description: False when iFinder has more values than it answered
+ *                   description: True when every value (with a prefix, every matching value) is in the answer; false when iFinder has more values than it answered or `limit` cut the matches
  *                 filtered:
  *                   type: boolean
  *                   description: False when a filter could not be applied to the counts

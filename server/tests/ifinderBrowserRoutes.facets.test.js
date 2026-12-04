@@ -202,6 +202,30 @@ function creatorsCorpus(counts) {
   };
 }
 
+/**
+ * One profile, `contracts`, with one document that carries every creator
+ * once: every value counts 1, so iFinder's order is the order of the values'
+ * code units (the stand-in's `count:desc` tie-break).
+ */
+function oneDocumentCorpus(creators) {
+  const base = creatorsCorpus({ placeholder: 1 });
+  base.documents[0].fields.creators = creators;
+  return base;
+}
+
+/**
+ * Creators whose `rank` (1-based) in iFinder's order is "Hubert, Anna", out
+ * of `total`: "A-…" before it, "Z-…" after it.
+ */
+function creatorsWithHubertAt(rank, total) {
+  const pad = index => String(index).padStart(4, '0');
+  return [
+    ...Array.from({ length: rank - 1 }, (_, index) => `A-${pad(index)}`),
+    'Hubert, Anna',
+    ...Array.from({ length: total - rank }, (_, index) => `Z-${pad(index)}`)
+  ];
+}
+
 /** The creators of the prefix tests: three start with "hu" in some case or accent. */
 const PEOPLE = {
   'Schulz, Hugo': 6,
@@ -273,9 +297,9 @@ describe('E4 prefix', () => {
       complete: true,
       filtered: true
     });
-    // The prefix stays in iHub: iFinder is asked for the values as without it.
+    // The prefix stays in iHub: iFinder is asked for its 1000 most frequent values.
     const [asked] = facetCalls();
-    expect(asked.query).toEqual({ size: '100', sort: 'count:desc' });
+    expect(asked.query).toEqual({ size: '1000', sort: 'count:desc' });
     expect(JSON.stringify(asked)).not.toContain('"hu"');
   });
 
@@ -289,17 +313,109 @@ describe('E4 prefix', () => {
     ]);
   });
 
-  test('Given iFinder has more values than the limit, when a prefix filters the answer, then complete stays false: a matching value may be among those iFinder did not answer', async () => {
+  test('Given more matches than the limit, when a prefix filters the answer, then the matches are cut to the limit and complete is false; iFinder is asked for 1000 values, not the limit', async () => {
     standIn.useResultSet(creatorsCorpus(PEOPLE));
     const res = await facetValues('creators.keyword', { prefix: 'hu', limit: 2 });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      items: [{ value: 'Hubert, Anna', label: 'Hubert, Anna', count: 5 }],
+      items: [
+        { value: 'Hubert, Anna', label: 'Hubert, Anna', count: 5 },
+        { value: 'Hünig, Eva', label: 'Hünig, Eva', count: 4 }
+      ],
       nextCursor: null,
       complete: false,
       filtered: true
     });
-    expect(facetCalls()[0].query.size).toBe('2');
+    expect(facetCalls()[0].query.size).toBe('1000');
+  });
+
+  test('Given as many matches as the limit and no more values, then all come back and complete is true', async () => {
+    standIn.useResultSet(creatorsCorpus(PEOPLE));
+    const res = await facetValues('creators.keyword', { prefix: 'hu', limit: 3 });
+    expect(res.body.items.map(item => item.value)).toEqual([
+      'Hubert, Anna',
+      'Hünig, Eva',
+      'HUBER, Max'
+    ]);
+    expect(res.body.complete).toBe(true);
+  });
+
+  test('Given a value at rank 500 of 700, when the user lists the creators with its prefix and the default limit, then it is found and complete is true; without the prefix it is not among the 100 answered', async () => {
+    standIn.useResultSet(oneDocumentCorpus(creatorsWithHubertAt(500, 700)));
+    const withPrefix = await facetValues('creators.keyword', { prefix: 'hub' });
+    expect(withPrefix.status).toBe(200);
+    expect(withPrefix.body).toEqual({
+      items: [{ value: 'Hubert, Anna', label: 'Hubert, Anna', count: 1 }],
+      nextCursor: null,
+      complete: true,
+      filtered: true
+    });
+    expect(facetCalls()[0].query).toEqual({ size: '1000', sort: 'count:desc' });
+
+    const withoutPrefix = await facetValues('creators.keyword', {});
+    expect(withoutPrefix.body.items).toHaveLength(100);
+    expect(withoutPrefix.body.items.map(item => item.value)).not.toContain('Hubert, Anna');
+    expect(withoutPrefix.body.complete).toBe(false);
+    expect(facetCalls()[1].query).toEqual({ size: '100', sort: 'count:desc' });
+  });
+
+  test('Given a value at rank 500 of 1100, when the user lists it by prefix, then it is found but complete is false: a match may be beyond the 1000 values iFinder answered', async () => {
+    standIn.useResultSet(oneDocumentCorpus(creatorsWithHubertAt(500, 1100)));
+    const res = await facetValues('creators.keyword', { prefix: 'hub' });
+    expect(res.body.items.map(item => item.value)).toEqual(['Hubert, Anna']);
+    expect(res.body.complete).toBe(false);
+  });
+
+  test('Given a value at rank 1001, when the user lists it by prefix, then it is not found: iHub filters the 1000 most frequent values only', async () => {
+    standIn.useResultSet(oneDocumentCorpus(creatorsWithHubertAt(1001, 1100)));
+    const res = await facetValues('creators.keyword', { prefix: 'hub' });
+    expect(res.body).toEqual({ items: [], nextCursor: null, complete: false, filtered: true });
+  });
+
+  test('Given no prefix, an empty one or only blanks, then iFinder is asked for the limit, as without a prefix; given a prefix, for 1000 values whatever the limit', async () => {
+    const sizes = [];
+    for (const body of [{}, { prefix: '' }, { prefix: '   ' }, { prefix: 'p', limit: 7 }]) {
+      standIn.reset();
+      standIn.useResultSet(corpus);
+      const res = await facetValues(
+        FILE_TYPE,
+        { q: CONTRACT_QUERY, limit: 7, ...body },
+        freshUser(`size${sizes.length}`)
+      );
+      expect(res.status).toBe(200);
+      sizes.push(facetCalls()[0].query.size);
+    }
+    expect(sizes).toEqual(['7', '7', '7', '1000']);
+  });
+
+  test('Given a prefix with leading blanks, then they are dropped (labels are trimmed); trailing blanks count: "Ada " does not match "Adams"', async () => {
+    standIn.useResultSet(
+      creatorsCorpus({ 'Adams, John': 3, 'Ada Lovelace': 2, 'Hubert, Anna': 1 })
+    );
+    const leading = await facetValues('creators.keyword', { prefix: '  hu' });
+    expect(leading.body.items.map(item => item.value)).toEqual(['Hubert, Anna']);
+    const trailing = await facetValues('creators.keyword', { prefix: 'Ada ' });
+    expect(trailing.body.items.map(item => item.value)).toEqual(['Ada Lovelace']);
+    const bare = await facetValues('creators.keyword', { prefix: 'ada' });
+    expect(bare.body.items.map(item => item.value)).toEqual(['Adams, John', 'Ada Lovelace']);
+  });
+
+  test('Given labels with letters the collation expands, when the user lists them by prefix, then "strasse" finds "Straßenbau", "straß" finds "Strassenbau" and "weiss" finds "Weiß, Anna"', async () => {
+    standIn.useResultSet(
+      creatorsCorpus({ 'Straßenbau AG': 3, 'Strassenbau GmbH': 2, 'Weiß, Anna': 1, Stratmann: 1 })
+    );
+    const strasse = await facetValues('creators.keyword', { prefix: 'strasse' });
+    expect(strasse.body.items.map(item => item.value)).toEqual([
+      'Straßenbau AG',
+      'Strassenbau GmbH'
+    ]);
+    const strass = await facetValues('creators.keyword', { prefix: 'straß' });
+    expect(strass.body.items.map(item => item.value)).toEqual([
+      'Straßenbau AG',
+      'Strassenbau GmbH'
+    ]);
+    const weiss = await facetValues('creators.keyword', { prefix: 'weiss' });
+    expect(weiss.body.items.map(item => item.value)).toEqual(['Weiß, Anna']);
   });
 
   test('Given a prefix that matches nothing, then items is empty and the outcome is empty', async () => {

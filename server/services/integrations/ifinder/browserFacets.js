@@ -17,7 +17,6 @@
  *    as E3 does (`browserProfile.js` `resolveBrowserContext`: the one named,
  *    or the user's default, only one of the user's own list, else
  *    `403 INTEGRATION_SCOPE_NOT_ALLOWED`);
-
  * 3. the facet must be one of the profile's facets as E2 lists them
  *    (fallback set included), else `404 NOT_FOUND`: the answer is the same
  *    whether or not iFinder knows the field, and iFinder is not asked for
@@ -48,12 +47,22 @@
  *    filtered }`, each value built by `toFacetValueView` as E3's facet blocks
  *    build theirs.
  *
- * `complete` is `!hasMore`. iFinder's facet endpoint asks the engine for
- * `size + 1` values and sets `has_more` when more than `size` came back
- * (iFinder `publicapi/FacetsController.java:68, 105`), so `complete: true`
- * means every value of the facet for this search is in the answer. A prefix
- * does not change it: it filters the values iFinder answered; when iFinder
- * had more, a matching value may be among those not answered, so the answer
+ * Without a prefix iFinder is asked for `limit` values
+ * ({@link facetValuesLimit}). With one, iFinder is asked for
+ * {@link IFINDER_MAX_FACET_VALUES} (1000) values, the most frequent first;
+ * iHub keeps those whose label starts with the prefix and cuts them to
+ * `limit` (engineering concept: "fetching ≤1000 values and filtering in
+ * iHub"). A value beyond the 1000 most frequent is not found by a prefix.
+ * A prefix with only blanks is no prefix; leading blanks are dropped (labels
+ * are trimmed), trailing ones count.
+ *
+ * `complete` is `true` when iFinder had no more values (`has_more` is not
+ * `true`) and no match was cut by `limit`. iFinder's facet endpoint asks the
+ * engine for `size + 1` values and sets `has_more` when more than `size` came
+ * back (iFinder `publicapi/FacetsController.java:68, 105`), so `complete:
+ * true` means every value of the facet for this search (with a prefix: every
+ * matching value) is in the answer. With a prefix and `has_more`, a matching
+ * value may be among the values beyond the 1000 asked for, so the answer
  * stays incomplete.
  *
  * `filtered` is always `true` for a terms facet: every filter of the browser
@@ -258,8 +267,11 @@ export function matchesPrefix(text, prefix) {
 }
 
 /**
- * How many values to ask iFinder for: `limit`, {@link IFINDER_DEFAULT_FACET_VALUES}
- * when absent, at most {@link IFINDER_MAX_FACET_VALUES}.
+ * How many values one answer holds at most: `limit`,
+ * {@link IFINDER_DEFAULT_FACET_VALUES} when absent, at most
+ * {@link IFINDER_MAX_FACET_VALUES}. Without a prefix iFinder is asked for as
+ * many; with one, for {@link IFINDER_MAX_FACET_VALUES}, and the matches are cut
+ * to this.
  *
  * @param {number|undefined} limit - The checked `limit` of the body.
  * @returns {number}
@@ -414,8 +426,10 @@ export async function listFacetValues({ user, facetId, body, signal }) {
 
   // A facet counts "what else is there": its own filters are left out.
   const others = resolved.filter(entry => entry.field !== facet.id).map(entry => entry.filter);
+  const limit = facetValuesLimit(data.limit);
   // Checked and normalised once for the request, not once per value.
-  const matches = prefixMatcher(data.prefix);
+  const prefix = searchPrefix(data.prefix);
+  const matches = prefixMatcher(prefix);
   const answer = await facetValuesOfIFinder(
     {
       facet: facet.id,
@@ -423,7 +437,8 @@ export async function listFacetValues({ user, facetId, body, signal }) {
       chatId: BROWSER_CHAT_ID,
       query: data.q || BROWSE_QUERY,
       filter: compileSearchFilters(others, { facets: config.facets }),
-      maxValues: facetValuesLimit(data.limit),
+      // With a prefix, the most values iFinder answers, filtered here and cut to `limit`.
+      maxValues: prefix === null ? limit : IFINDER_MAX_FACET_VALUES,
       searchProfile: profile.id,
       signal,
       progress: false,
@@ -433,14 +448,16 @@ export async function listFacetValues({ user, facetId, body, signal }) {
     listing
   );
 
-  const items = (Array.isArray(answer?.values) ? answer.values : [])
+  const found = (Array.isArray(answer?.values) ? answer.values : [])
     .map(toFacetValueView)
     .filter(view => view !== null && matches(view.label));
+  const items = found.slice(0, limit);
   return {
     body: {
       items,
       nextCursor: null,
-      complete: answer?.hasMore !== true,
+      // iFinder had no more values, and no match was cut by `limit`.
+      complete: answer?.hasMore !== true && found.length <= limit,
       // Every filter of the browser compiles to a public API filter.
       filtered: true
     },
