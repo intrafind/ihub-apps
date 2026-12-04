@@ -24,8 +24,10 @@
  *    values (control C23);
  * 4. checks the facet's kind and the filters against the profile
  *    (`resolveSearchFilters`): a `node` on a terms facet is `FACET_NOT_TREE`
- *    at `/node`, a date facet has no values to list (`FACET_KIND_MISMATCH` at
- *    `/facetId`); every issue at once, `400 VALIDATION_FAILED`;
+ *    at `/node` (unless the schema already refused `/node`, as for
+ *    `node: null`: one issue per pointer), a date facet has no values to
+ *    list (`FACET_KIND_MISMATCH` at `/facetId`); every issue at once,
+ *    `400 VALIDATION_FAILED`;
  * 5. a folder (tree) facet is slice S4b's: until then `502
  *    IFINDER_FACET_UNAVAILABLE` with `details.reason: "unsupported"`, and
  *    iFinder is not asked; the client hides the folder facet;
@@ -144,12 +146,15 @@ export function facetValuesLimit(limit) {
 /**
  * The issues of the facet's kind: values are listed for a terms facet; a
  * folder path only for a folder facet; a date facet has no values to list.
+ * A `node` the schema has already refused (`node: null`) is not reported a
+ * second time at `/node`.
  *
  * @param {{kind: string}} facet - The profile's facet.
  * @param {unknown} raw - The request body as an object.
+ * @param {Array<{path: Array<string|number>}>} earlier - The body's issues so far.
  * @returns {Array<{path: string[], code: string, message: string}>}
  */
-function kindIssues(facet, raw) {
+function kindIssues(facet, raw, earlier) {
   const issues = [];
   if (facet.kind === 'date') {
     issues.push({
@@ -158,7 +163,8 @@ function kindIssues(facet, raw) {
       message: DATE_FACET_MESSAGE
     });
   }
-  if (facet.kind !== 'tree' && raw.node !== undefined) {
+  const nodeRefused = earlier.some(issue => issue.path.length === 1 && issue.path[0] === 'node');
+  if (facet.kind !== 'tree' && raw.node !== undefined && !nodeRefused) {
     issues.push({
       path: ['node'],
       code: IFINDER_FILTER_ISSUE_CODES.FACET_NOT_TREE,
@@ -204,7 +210,7 @@ async function checkRequest({ user, facetId, body, signal }) {
   const facet = context.config.facets.find(candidate => candidate.id === facetId);
   if (!facet) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
 
-  issues.push(...kindIssues(facet, raw));
+  issues.push(...kindIssues(facet, raw, issues));
   const filters = resolveSearchFilters(raw.filters, { facets: context.config.facets });
   issues.push(...filters.issues);
   if (issues.length > 0) {

@@ -542,6 +542,13 @@ describe('E4 folder and date facets, and node', () => {
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('invalid_request')]);
   });
 
+  test('Given node null on a terms facet, then 400 with exactly one issue at /node: the schema refuses it, and it is not reported again as FACET_NOT_TREE', async () => {
+    const res = await facetValues(FILE_TYPE, { node: null });
+    expect(res.status).toBe(400);
+    expect(issuesOf(res.body)).toEqual([['/node', 'invalid_type']]);
+    expect(facetCalls()).toEqual([]);
+  });
+
   test('Given an empty node on a terms facet, then 400 at /node too', async () => {
     const res = await facetValues(FILE_TYPE, { node: [] });
     expect(res.status).toBe(400);
