@@ -89,11 +89,15 @@ export const handleApiResponse = async (
         // of the console should chase.
         if (enhancedError.isCancelled || isAbort(error)) throw enhancedError;
 
-        console.error(`API Error: ${enhancedError.originalMessage}`, {
+        // Only a fixed classification reaches the console: the response body,
+        // the server's message and the query string can carry what the user
+        // typed (a proxy in front of iFinder may echo it), so they stay out.
+        const path = String(error.config?.url ?? '').split(/[?#]/)[0];
+        console.error(`API Error: ${enhancedError.status ?? 'network'} ${path}`, {
           status: enhancedError.status,
-          userFriendlyMessage: enhancedError.message,
-          details: error.response?.data,
-          url: error.config?.url
+          code: enhancedError.code,
+          method: error.config?.method,
+          path
         });
 
         throw enhancedError;
