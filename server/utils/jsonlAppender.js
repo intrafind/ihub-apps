@@ -7,6 +7,25 @@ import logger from './logger.js';
 import { lockStats, recordTiming } from '../telemetry/waitDiagnostics.js';
 
 /**
+ * Flush the entries of a directory to stable storage; best effort where a
+ * directory cannot be fsynced (Windows, some network filesystems).
+ *
+ * @param {string} dir
+ * @returns {Promise<void>}
+ */
+async function syncDirectory(dir) {
+  let handle;
+  try {
+    handle = await fs.open(dir, 'r');
+    await handle.sync();
+  } catch {
+    // Not supported here: the file itself is synced either way.
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+/**
  * Create an append-only JSONL queue: entries are buffered in memory,
  * debounce-flushed to disk (grouped by resolved file path), with an unref'd
  * periodic safety-net flush, an optional overflow cap, and a write lock that
@@ -95,6 +114,38 @@ export function createJsonlAppender({
     }
   }
 
+  /**
+   * Files a batched drain appended to and nobody has fsynced since:
+   * `filePath -> { created, firstCreated }`, where `created` says that a drain
+   * created the file and `firstCreated` is the first directory its `mkdir`
+   * created (undefined when the directory was there).
+   *
+   * `flushFile` promises that a file's entries are on stable storage when it
+   * returns. A batched drain queued on the write lock before it can take that
+   * file's entries and write them without an fsync; `flushFile` then finds
+   * nothing buffered for the file, and this map tells it that the file still
+   * has to be synced (and, for a file the drain created, its directory
+   * entries). Bounded like `terminated`: past the cap the oldest files are
+   * forgotten, which only loses the sync of a file nobody flushed for a long
+   * time.
+   */
+  const unsynced = new Map();
+  const MAX_UNSYNCED = 10_000;
+
+  function noteUnsynced(filePath, { created, firstCreated }) {
+    const prior = unsynced.get(filePath);
+    // Re-inserted, so the cap forgets the file synced longest ago, not this one.
+    unsynced.delete(filePath);
+    unsynced.set(filePath, {
+      created: Boolean(prior?.created || created),
+      // The earlier drain's directory sits higher: it was created first.
+      firstCreated: prior?.firstCreated ?? firstCreated
+    });
+    while (unsynced.size > MAX_UNSYNCED) {
+      unsynced.delete(unsynced.keys().next().value);
+    }
+  }
+
   // In-process lock: reported as `mem:<component>` next to the file locks.
   const lockPrefix = `mem:${component}`;
   const flushKey = `appendLog.flush:${component}`;
@@ -145,10 +196,12 @@ export function createJsonlAppender({
     let firstError = null;
     for (const [filePath, entries] of byPath) {
       try {
-        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        const firstCreated = await fs.mkdir(path.dirname(filePath), { recursive: true });
+        const existed = await exists(filePath);
         await ensureTerminated(filePath);
         const lines = entries.map(e => JSON.stringify(e)).join('\n') + '\n';
         await fs.appendFile(filePath, lines, 'utf8');
+        noteUnsynced(filePath, { created: !existed, firstCreated });
         count += entries.length;
       } catch (error) {
         firstError = firstError || error;
@@ -160,12 +213,161 @@ export function createJsonlAppender({
     return count;
   }
 
+  async function exists(filePath) {
+    try {
+      await fs.access(filePath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Fsync the directory entries of a file that did not exist before: the
+   * file's in its directory, and a created directory's in the directory above
+   * it, up to the directory above `firstCreated`.
+   *
+   * @param {string} filePath
+   * @param {string|undefined} firstCreated - The first directory `mkdir` created
+   * @returns {Promise<void>}
+   */
+  async function syncNew(filePath, firstCreated) {
+    const dir = path.dirname(filePath);
+    const top = firstCreated ? path.dirname(firstCreated) : dir;
+    for (let current = dir; ; current = path.dirname(current)) {
+      await syncDirectory(current);
+      if (current === top || current === path.dirname(current)) break;
+    }
+  }
+
+  /**
+   * Fsync a file a batched drain wrote without a sync, when nothing of it is
+   * buffered any more. A file that is gone (retention deleted it) has nothing
+   * left to sync.
+   *
+   * @param {string} filePath
+   * @returns {Promise<void>}
+   */
+  async function syncDrained(filePath) {
+    const pending = unsynced.get(filePath);
+    if (!pending) return;
+    let handle;
+    try {
+      handle = await fs.open(filePath, 'r');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      unsynced.delete(filePath);
+      return;
+    }
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    if (pending.created) await syncNew(filePath, pending.firstCreated);
+    unsynced.delete(filePath);
+  }
+
   async function flush() {
     return withWriteLock(() => {
       // Only flushes that write something; an empty queue is a no-op.
       if (queue.length === 0) return 0;
       const startedAt = performance.now();
       return drainToDisk().finally(() => recordTiming('storage', flushKey, startedAt));
+    });
+  }
+
+  /**
+   * Append `text` to `filePath` and wait until it is on stable storage: the
+   * file is fsynced; a file that did not exist before also gets its directory
+   * entry fsynced, and so does every directory `mkdir` created for it. A file
+   * an unsynced batched drain created counts as new.
+   *
+   * An error thrown once `text` is in the file (the fsync or the close
+   * failed) carries `appended: true`: the caller must not write `text` again.
+   *
+   * @param {string} filePath
+   * @param {string} text
+   * @returns {Promise<void>}
+   */
+  async function appendDurably(filePath, text) {
+    // The first directory mkdir created, or undefined when the directory was there.
+    const firstCreated = await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const existed = await exists(filePath);
+    await ensureTerminated(filePath);
+    const handle = await fs.open(filePath, 'a');
+    try {
+      await handle.appendFile(text, 'utf8');
+    } catch (error) {
+      await handle.close().catch(() => {});
+      throw error;
+    }
+    // In the file now: until the sync succeeds, the next flushFile syncs it.
+    noteUnsynced(filePath, { created: !existed, firstCreated });
+    let syncError = null;
+    try {
+      await handle.sync();
+    } catch (error) {
+      syncError = error;
+    }
+    try {
+      await handle.close();
+    } catch (error) {
+      syncError = syncError || error;
+    }
+    if (syncError) {
+      syncError.appended = true;
+      throw syncError;
+    }
+    const pending = unsynced.get(filePath);
+    if (pending?.created) await syncNew(filePath, pending.firstCreated);
+    unsynced.delete(filePath);
+  }
+
+  /**
+   * Write the buffered entries of one file and leave every other entry
+   * buffered: a run ledger flushes one run's stream before a call that
+   * changes something (`RunLog.flushRun`), and the streams of the other runs
+   * keep their batching.
+   *
+   * Under the write lock, so a drain that is in flight (it may hold entries of
+   * this file in its local array) has finished before this returns, and a
+   * drain that took this file's entries without an fsync is synced here.
+   * Entries that could not be written are buffered again, in front of the
+   * others, and the error is thrown: the caller has to know that its entries
+   * are not on disk. Entries that reached the file but could not be fsynced
+   * are not buffered again — the next drain would write them twice — but the
+   * error is thrown all the same, and the next `flushFile` syncs the file.
+   *
+   * The entries are on stable storage when this returns, not only in the
+   * operating system's cache: the file is fsynced, and so is the directory
+   * entry of a file (and of directories) this call created. The rule it
+   * serves has to hold when the machine is lost, not only the process. The
+   * batched drains do not pay for this.
+   *
+   * @param {string} filePath - The file, as `getFilePath` resolves it
+   * @returns {Promise<number>} How many entries were written
+   */
+  async function flushFile(filePath) {
+    return withWriteLock(async () => {
+      const mine = [];
+      const rest = [];
+      for (const entry of queue) (getFilePath(entry) === filePath ? mine : rest).push(entry);
+      if (mine.length === 0) {
+        await syncDrained(filePath);
+        return 0;
+      }
+      queue = rest;
+      const startedAt = performance.now();
+      try {
+        await appendDurably(filePath, mine.map(e => JSON.stringify(e)).join('\n') + '\n');
+        return mine.length;
+      } catch (error) {
+        if (!error.appended) queue = mine.concat(queue);
+        throw error;
+      } finally {
+        recordTiming('storage', flushKey, startedAt);
+      }
     });
   }
 
@@ -224,5 +426,5 @@ export function createJsonlAppender({
     return queue.length;
   }
 
-  return { append, flush, drainToDisk, withWriteLock, stop, queueLength };
+  return { append, flush, flushFile, drainToDisk, withWriteLock, stop, queueLength };
 }

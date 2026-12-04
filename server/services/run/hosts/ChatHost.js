@@ -71,7 +71,9 @@ import {
   chatApprovalOptions,
   approvalRefusalPayload
 } from '../../chat/chatSeams.js';
-import { continuationMessages, replaceToolResult } from '../../chat/chatToolApproval.js';
+import { continuationMessages } from '../../chat/chatToolApproval.js';
+import { callToRun, callWithResult } from '../../loop/loopResume.js';
+import { killPoint } from '../../../utils/killPoint.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
 import { describeChatError } from '../../chat/chatErrors.js';
 import { LLM_ERROR_CODES } from '../../loop/contracts/errors.js';
@@ -327,35 +329,33 @@ function turnBudgets(turn) {
 /**
  * Where the turn's loop starts: a continuation of a turn that paused on an
  * approval puts the stored part of that turn in place of the decision message
- * (an approved call is run by the loop itself, `resume`, with the arguments
- * that were approved; a rejected or expired one gets its refusal as the tool
- * result), a resume after a connect (#3752) puts the stored step back (it
- * replaces nothing: it has no decision message) and runs the calls that failed
- * again through the seams, with no approval carried over.
+ * (an approved call is run by the loop itself, with the arguments that were
+ * approved; a rejected or expired one gets its refusal as the tool result), a
+ * resume after a connect (#3752) puts the stored step back (it replaces
+ * nothing: it has no decision message) and runs the calls that failed again
+ * through the seams, with no approval carried over.
  *
- * @returns {{messages: Array, resume: Object|null, startMessage: Object}}
+ * Both hand the loop the one resume shape (`services/loop/loopResume.js`):
+ * the transcript to continue and the calls in it that wait for a result.
+ *
+ * @returns {{messages: Array, resume: {messages: Array, pendingCalls: Array}|null,
+ *   startMessage: Object}}
  */
 function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
   const resume = toolApproval?.resume || null;
   let messages = llmMessages;
-  let loopResume = null;
+  let pendingCalls = null;
   if (resume?.call?.id && Array.isArray(resume.transcript) && resume.transcript.length) {
     messages = continuationMessages(llmMessages, resume.transcript, {
       question: resume.question
     });
     const toolName = String(resume.call.name || resume.call.toolId || 'tool');
+    const call = { id: resume.call.id, name: resume.call.name, args: resume.args || {} };
     if (resume.outcome === 'approved') {
-      loopResume = {
-        toolCall: {
-          id: resume.call.id,
-          type: 'function',
-          function: { name: resume.call.name, arguments: JSON.stringify(resume.args || {}) }
-        },
-        args: resume.args || {}
-      };
+      pendingCalls = [callToRun(call)];
     } else {
       const payload = approvalRefusalPayload(resume.outcome, toolName);
-      replaceToolResult(messages, resume.call.id, payload);
+      pendingCalls = [callWithResult(call, payload)];
       stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: 0,
         callId: String(resume.call.id),
@@ -371,7 +371,7 @@ function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
     messages = connectResumeMessages(llmMessages, connectResume.transcript, {
       question: connectResume.question
     });
-    loopResume = loopResumeOf(connectResume.calls);
+    pendingCalls = loopResumeOf(connectResume.calls);
     continuation = connectResume;
   }
   // The last message before what this turn's loop adds (a continuation
@@ -380,7 +380,11 @@ function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
     messages === llmMessages
       ? llmMessages[llmMessages.length - 1]
       : messages[messages.length - continuation.transcript.length - 1];
-  return { messages, resume: loopResume, startMessage };
+  return {
+    messages,
+    resume: pendingCalls ? { messages, pendingCalls } : null,
+    startMessage
+  };
 }
 
 /**
@@ -1377,12 +1381,13 @@ export class ChatHost {
       meta: { stream: turn.stream },
       seams,
       channel: parts.channel,
-      executeTool: (call, { toolId, toolDef, args, info, signal }) =>
+      executeTool: (call, { toolId, toolDef, args, info, signal, idempotencyKey }) =>
         svc.toolRunner.execute(call, {
           toolId,
           toolDef,
           args,
           signal,
+          idempotencyKey,
           toolContext: this._toolContext(turn, parts, info)
         })
     });
@@ -1422,6 +1427,8 @@ export class ChatHost {
         basis: carriedBasis({ prior, result })
       });
       if (stored) {
+        // The approval is kept with the chat; the card is not shown yet.
+        killPoint('approval-pause');
         stream.emit(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: result.pendingInteraction });
       } else {
         const notStored = {

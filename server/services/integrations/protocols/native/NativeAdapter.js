@@ -255,7 +255,9 @@ export async function run({ definition, instance, action, args = {}, context = {
     user: context.user,
     chatId: context.chatId,
     scope: context.scope,
-    params: context.params || {}
+    params: context.params || {},
+    // `<runId>:<callId>` of the loop's call: the same for every attempt of it.
+    ...(context.options?.idempotencyKey ? { idempotencyKey: context.options.idempotencyKey } : {})
   };
   if (definition.protocol.type === 'script') {
     // A custom script may call one of iHub's tool scripts (`server/tools/`):

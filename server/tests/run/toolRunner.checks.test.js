@@ -471,6 +471,27 @@ describe('tool runner checks (S10)', () => {
     assert.deepEqual(calls[1].options, {});
   });
 
+  it('idempotency-key: the key of the loop reaches the tool, never its parameters', async () => {
+    const { runner, calls } = spyRunner();
+    await runner.execute(null, {
+      toolId: 'lookup',
+      toolDef: lookup,
+      args: { idempotencyKey: 'from-the-model' },
+      idempotencyKey: 'chat-1:call_1',
+      toolContext: chatContext()
+    });
+    assert.equal(calls[0].options.idempotencyKey, 'chat-1:call_1');
+    assert.equal(calls[0].params.idempotencyKey, 'from-the-model', 'an argument stays an argument');
+    await runner.execute(null, {
+      toolId: 'lookup',
+      toolDef: lookup,
+      args: {},
+      idempotencyKey: '',
+      toolContext: chatContext()
+    });
+    assert.equal('idempotencyKey' in calls[1].options, false);
+  });
+
   it('display: a call is logged with the closed-set display fields, never its title', async () => {
     const logger = (await import('../../utils/logger.js')).default;
     const seen = [];
