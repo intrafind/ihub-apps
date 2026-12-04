@@ -512,9 +512,9 @@ describe('failures', () => {
     [
       'a 400 that is no unknown action',
       { status: 400, body: { message: 'Query could not be parsed' } },
-      400,
-      'VALIDATION_FAILED',
-      'invalid_query'
+      502,
+      'UPSTREAM_ERROR',
+      'upstream_error'
     ]
   ])(
     'Given iFinder answers %s, then the one mapping of S1b applies and the folder view stays available',
@@ -524,12 +524,18 @@ describe('failures', () => {
       const res = await folderChildren({ q: 'x', node: [] }, headers);
       expect(res.status).toBe(status);
       expect(res.body.code).toBe(code);
-      if (code === 'VALIDATION_FAILED')
-        expect(issuesOf(res.body)).toEqual([['/q', 'QUERY_SYNTAX']]);
+      expect(issuesOf(res.body)).toEqual([]);
       expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome(expectedOutcome)]);
       expect((await get(app.url, '/profiles', headers)).body.capabilities).toEqual({ tree: true });
     }
   );
+
+  test('Given a query iFinder cannot parse, then iFinder answers an empty level and so does E4: no QUERY_SYNTAX for a folder facet (known limitation)', async () => {
+    const res = await folderChildren({ q: 'Vertrag (2024', node: [] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [], nextCursor: null, complete: true, filtered: true });
+    expect(folderCalls()).toHaveLength(1);
+  });
 
   test('Given iFinder holds the folder call beyond the interactive timeout, then 504 TIMEOUT as timeout.json', async () => {
     configure({ timeout: 300 });

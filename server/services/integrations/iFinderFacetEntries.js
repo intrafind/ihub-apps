@@ -63,11 +63,13 @@
  * | 403 (`IllegalAccessError`, `…Servlet.java:79-89`): this user | `forbidden`  | no       |
  * | 404                                                         | `unsupported` | no       |
  *
- * A redirect (the call sends `redirect: 'manual'`) and a 2xx body that is no
- * JSON (by its `content-type`, or because it does not parse) are
- * `502 UPSTREAM_ERROR` (`details.reason: 'upstream'`), recorded nowhere.
- * Every other failure (429, 5xx, a timeout, the caller leaving, TLS, network,
- * another 400) is an `IFinderError` for the route's one mapping
+ * A redirect (the call sends `redirect: 'manual'`), any other 400 (never a
+ * query iFinder cannot read: `SearchHandler.java:142-157` answers that with
+ * 200 and an empty level) and a 2xx body that is no JSON (by its
+ * `content-type`, or because it does not parse) are `502 UPSTREAM_ERROR`
+ * (`details.reason: 'upstream'`), recorded nowhere. Every other failure (429,
+ * 5xx, a timeout, the caller leaving, TLS, network) is an `IFinderError` for
+ * the route's one mapping
  * (`toServiceError` through `runIFinderRequest`). No message, detail or log
  * line holds the folder path, a filter value, the query or iFinder's text
  * (control C27); iFinder's error body is read only to tell "Invalid action"
@@ -133,7 +135,18 @@ export const MAX_TRACKED_INSTALLATIONS = 16;
 /** The message of every `IFINDER_FACET_UNAVAILABLE`: iHub's text, never iFinder's. */
 export const FOLDER_UNAVAILABLE_MESSAGE = 'The folder view of iFinder is not available.';
 
-/** iFinder's message for an action it does not know (`SearchbarRequestType.java:21-29`). */
+/**
+ * iFinder's message for an action it does not know (`SearchbarRequestType.java:21-29`),
+ * which `ServletResponseUtil.responseErrorSilent` writes as `{ "message": … }`
+ * from 6.9 on (2026-09, `ServletResponseUtil.java:34-54`). Until then (6.7,
+ * 6.8 and the first 6.9 builds) it called `sendError`, and Spring Boot's error
+ * body carries no `message` unless `server.error.include-message` is set. The
+ * check stays this exact one: every one of those versions knows
+ * `getfacetentries` (`SearchbarInternalAPIServlet.java:57` on `release-6.7`
+ * to `release-6.9`), so none of them answers "Invalid action" to it, and a
+ * body without `message` is also what an invalid parameter
+ * (`InvalidParameterException`, `SearchbarClientRuntimeException`) answers.
+ */
 const UNKNOWN_ACTION_MESSAGE = /^Invalid action \[/;
 
 /** A count as iFinder writes it: a string of digits (`Facet.toMap`). */
@@ -455,7 +468,8 @@ function installationFailure(reason, cause) {
 
 /**
  * The `502 UPSTREAM_ERROR` (`details.reason: 'upstream'`) of an answer that
- * fails this request only: a redirect, or a 2xx body that is no JSON. A
+ * fails this request only: a redirect, a 400 other than "Invalid action",
+ * or a 2xx body that is no JSON. A
  * `ServiceError` already, so the route's mapping (`queryPointer`) never
  * applies.
  *
@@ -503,6 +517,10 @@ async function saysUnknownAction(response) {
  *
  * - a redirect (the call sends `redirect: 'manual'`): `upstreamFailure`;
  * - 400 "Invalid action [": `unsupported`, evidence about the installation;
+ * - any other 400: `upstreamFailure`. iFinder never answers a query it cannot
+ *   read with 400 (`SearchHandler.java:142-157` catches it and answers 200
+ *   with an empty level), so a 400 here is no `QUERY_SYNTAX`: a
+ *   `ServiceError` already, which the route's `queryPointer` does not touch;
  * - 403 (this user's grant or profile): `forbidden`, this request only;
  * - 404: `unsupported`, this request only (a proxy or a path in front of
  *   iFinder can answer it as well as iFinder);
@@ -516,7 +534,7 @@ async function failureOfResponse(response) {
   if (response.status === 400) {
     return (await saysUnknownAction(response))
       ? installationFailure('unsupported', failure)
-      : failure;
+      : upstreamFailure(failure);
   }
   // The body is read to free the connection and dropped.
   await discardBody(response);
@@ -581,7 +599,7 @@ async function levelOfAnswer(response, { url, signal, facet, node }) {
  *   `filtered` is `false` when a filter could not be sent ({@link toSFilters}).
  * @throws {ServiceError} `IFINDER_FACET_UNAVAILABLE` (502) with `details.reason`
  *   `unreadable`, `forbidden` or `unsupported`; `UPSTREAM_ERROR` (502,
- *   `reason: upstream`) for a redirect or a body that is no JSON.
+ *   `reason: upstream`) for a redirect, another 400 or a body that is no JSON.
  * @throws {IFinderError} Any other failure, for `toServiceError`.
  *
  * @example

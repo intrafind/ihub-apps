@@ -751,9 +751,11 @@ router.post(
 );
 
 /**
- * Where a query iFinder cannot read is pointed at for E4: `/q`, or
- * `/filters` when the request lists values without a query (iFinder then read
- * only the filters, which iHub compiled).
+ * Where a query iFinder cannot read is pointed at for E4 on a terms facet:
+ * `/q`, or `/filters` when the request lists values without a query (iFinder
+ * then read only the filters, which iHub compiled). The folder call never
+ * reaches it: iFinder answers its unreadable query with an empty level, and
+ * any 400 of it is a `ServiceError` already (`iFinderFacetEntries.js`).
  *
  * @param {unknown} body - The request body.
  * @returns {'/q'|'/filters'}
@@ -903,7 +905,7 @@ function facetQueryPointerOf(body) {
  *                   type: boolean
  *                   description: False when a filter could not be applied to the counts (folder facets only)
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 500 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 500 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query of a terms facet; for a folder facet iFinder answers such a query with an empty level)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:

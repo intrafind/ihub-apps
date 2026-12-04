@@ -526,6 +526,8 @@ function hasSFilterValue(document, { field, values }) {
  * `facetEntries.maxcount` children, counts as strings, `hasMore` only when a filter on the
  * facet itself is active (`FacetsConfiguration.isActiveFacet`). A folder without children is
  * `results: []`; the date facets named in `facetEntries.datepicker` follow as empty blocks.
+ * A query the stand-in cannot parse is answered as iFinder answers it: 200 with the date
+ * blocks only (`SearchHandler.java:142-157`), never 400.
  *
  * @param {Object} resultSet
  * @param {URLSearchParams} searchParams
@@ -543,7 +545,21 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
     { query: { query: searchParams.get('sSearchTerm') ?? '*' } },
     context
   );
-  if (evaluated.error) return { status: 400, body: { message: evaluated.error.body.message } };
+  const datepickers = (resultSet.facetEntries.datepicker ?? []).map(name => ({
+    facetname: name,
+    datepicker: true,
+    expanded: false,
+    hasMore: false,
+    hasMonolingual: false,
+    hierarchical: false,
+    termSort: '',
+    facets: []
+  }));
+  // iFinder answers a query it cannot parse with an empty level, never with 400:
+  // `SearchHandler.java:142-157` catches the engine's error and answers what it has.
+  if (evaluated.error) {
+    return { status: 200, body: { results: datepickers, systemData: { version: '6.9.0' } } };
+  }
   const filters = sFiltersOf(searchParams);
   const found = evaluated.found.filter(document =>
     filters.every(filter => hasSFilterValue(document, filter) !== filter.exclude)
@@ -576,16 +592,6 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
     termSort: '',
     facets: entries
   };
-  const datepickers = (resultSet.facetEntries.datepicker ?? []).map(name => ({
-    facetname: name,
-    datepicker: true,
-    expanded: false,
-    hasMore: false,
-    hasMonolingual: false,
-    hierarchical: false,
-    termSort: '',
-    facets: []
-  }));
   return {
     status: 200,
     body: {

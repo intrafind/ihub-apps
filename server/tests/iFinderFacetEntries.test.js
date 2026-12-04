@@ -726,14 +726,35 @@ describe('getFacetEntries against a socket', () => {
     expect(isTreeAvailable(baseUrl)).toBe(true);
   });
 
+  // iFinder answers a query it cannot read with 200 and an empty level (`SearchHandler.java:142-157`):
+  // a 400 that is no unknown action is no query syntax error.
+  test('Given another 400, then 502 UPSTREAM_ERROR reason upstream, already a ServiceError, so the route never reads it as QUERY_SYNTAX; the folder view stays available', async () => {
+    const error = await failureOf(400, { message: 'Query could not be parsed: secret' });
+    expect(error).toBeInstanceOf(ServiceError);
+    expect([error.status, error.code, error.details]).toEqual([
+      502,
+      'UPSTREAM_ERROR',
+      { reason: 'upstream' }
+    ]);
+    expect(toServiceError(error, { queryPointer: '/q' })).toBe(error);
+    expect(outcomeOf(error)).toBe('upstream_error');
+    expect(isTreeAvailable(baseUrl)).toBe(true);
+  });
+
   test.each([
-    [
-      'another 400',
-      400,
-      { message: 'Query could not be parsed: secret' },
-      400,
-      'VALIDATION_FAILED'
-    ],
+    ['an older Spring error body without message', 400, { status: 400, error: 'Bad Request' }],
+    ['a body that is no JSON', 400, 'Invalid action [getfacetentries]!'],
+    ['a message that only contains the words', 400, { message: 'x Invalid action [y]!' }]
+  ])(
+    'Given a 400 with %s, then it is no unknown action: 502 UPSTREAM_ERROR and nothing recorded',
+    async (_, status, body) => {
+      const error = await failureOf(status, body);
+      expect([error.code, error.details]).toEqual(['UPSTREAM_ERROR', { reason: 'upstream' }]);
+      expect(isTreeAvailable(baseUrl)).toBe(true);
+    }
+  );
+
+  test.each([
     ['429', 429, { message: 'busy' }, 429, 'RATE_LIMITED'],
     ['500', 500, { message: 'Unexpected error occurred' }, 502, 'UPSTREAM_ERROR'],
     ['503', 503, { message: 'down' }, 503, 'SERVICE_UNAVAILABLE']
@@ -844,6 +865,13 @@ describe('the golden stand-in answers getfacetentries from the folder corpus', (
 
   // `ParameterHelper.getStringParameter` (`:123-128`): blank is no folder, the rest is trimmed;
   // `RequestBuilder.java:1003-1005`: `__ROOT__` is the top level.
+  test('Given a query the stand-in cannot parse, then it answers as iFinder does: 200 with the date blocks only, never 400', async () => {
+    expect(await standInAnswer({ ...base, node: [], query: 'Vertrag (2024' })).toEqual({
+      results: [facetEntriesFixture('root.json').results.find(block => block.datepicker)],
+      systemData: { version: '6.9.0' }
+    });
+  });
+
   test.each([
     ['blanks around the path', { node: [' Wiki', 'PSO\t'] }, 'node.json'],
     ['a path of Java whitespace only', { node: ['\u3000 '] }, 'root.json'],

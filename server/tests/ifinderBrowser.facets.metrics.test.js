@@ -396,7 +396,7 @@ describe('the folder view (slice S4b)', () => {
     answers.push(
       await folderChildren({ q: QUERY_SENTINEL, node: ['Wiki', LEVEL_SENTINEL], filters })
     );
-    // iFinder repeats the unreadable query in its message.
+    // iFinder answers an unreadable query with an empty level (`SearchHandler.java:142-157`).
     answers.push(await folderChildren({ q: `${QUERY_SENTINEL} (`, node: [LEVEL_SENTINEL] }));
     // A level with U+001F, next to a sentinel.
     answers.push(await folderChildren({ node: [`${LEVEL_SENTINEL}\u001Fx`], filters }));
@@ -404,6 +404,7 @@ describe('the folder view (slice S4b)', () => {
     for (const fault of [
       { status: 200, body: { results: [{ facetname: 'navigationTree', term: failing }] } },
       { status: 403, body: { message: `not allowed: ${failing}` } },
+      { status: 400, body: { message: `failed: ${failing}` } },
       { status: 400, body: { message: `Invalid action [${failing}]!` } },
       { status: 500, body: { message: `failed: ${failing}` } }
     ]) {
@@ -413,7 +414,7 @@ describe('the folder view (slice S4b)', () => {
       );
     }
 
-    expect(answers.map(res => res.status)).toEqual([200, 200, 400, 400, 502, 502, 502, 502]);
+    expect(answers.map(res => res.status)).toEqual([200, 200, 200, 400, 502, 502, 502, 502, 502]);
     expect(answers[0].body.items.map(child => child.value)).toContain(LEVEL_SENTINEL);
     // The stand-in saw the level, the query and the filter value: they were sent.
     const sent = JSON.stringify(standIn.requests.map(request => request.query));
