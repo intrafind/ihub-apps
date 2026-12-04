@@ -827,24 +827,27 @@ export class RunLog {
     // Written for a job: the record names the epoch of its holder, so a record
     // a holder writes after it was taken over is known as late (`fencing.js`).
     const epoch = currentEpoch();
-    const event = {
-      seq: entry.seq,
-      ts: new Date().toISOString(),
-      runId,
-      type,
-      data: parsed,
-      ...(Number.isInteger(epoch) ? { epoch } : {})
-    };
-    if (type === RUN_LOG_EVENTS.RUN_END) entry.ended = true;
     // The end of a holder that was taken over (`fencing.js`): it stays in the
     // journal as a late record, which resume and the evidence leave out, but
     // it does not touch the run's summary or tell the run-end hooks. The run
     // is the new holder's; its end (an answer, `needs attention`) stands.
     // Only the end of the held run itself: a child run (a utility call, a
     // workflow) that ends in the same async context is nobody else's, and its
-    // end sets its summary.
+    // end sets its summary. The record says so (`holdLost`): whatever its
+    // status, the holder wrote it knowing that it no longer held the run, so
+    // it is late even when it lands before the new holder's marker.
     const hold = currentHold();
     const lateEnd = type === RUN_LOG_EVENTS.RUN_END && hold?.runId === runId && Boolean(hold.lost);
+    const event = {
+      seq: entry.seq,
+      ts: new Date().toISOString(),
+      runId,
+      type,
+      data: parsed,
+      ...(Number.isInteger(epoch) ? { epoch } : {}),
+      ...(lateEnd ? { holdLost: true } : {})
+    };
+    if (type === RUN_LOG_EVENTS.RUN_END) entry.ended = true;
 
     for (const fn of entry.listeners) {
       try {

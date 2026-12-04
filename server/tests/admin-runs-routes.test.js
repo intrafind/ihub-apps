@@ -12,7 +12,8 @@
  * running one stops, the runs it started are stopped with it, 404 for an
  * unknown run, 409 for one that ended, also a chat run whose job ended without
  * a record (nothing on its chat is aborted) and a workflow or agent run whose
- * execution ended; every call in the audit log), pause and
+ * execution ended; a chat run that still runs under a job that ended paused is
+ * stopped; every call in the audit log), pause and
  * resume (stored, audited, 400 for a bad drain time), and that
  * `GET /api/runs` is no longer served.
  */
@@ -472,6 +473,42 @@ describe('POST /api/admin/runs/{runId}/_cancel', () => {
       assert.equal(entry.details.stoppedSomething, false);
     } finally {
       activeRequests.delete(chatId);
+    }
+  });
+
+  it('stops a chat run that still runs under a job that ended paused, and answers 200', async () => {
+    // A stored turn that paused for an approval settles its job (`done`,
+    // `PAUSED`); the answer then runs in memory under the same run id, with
+    // its record open and its run bound to the chat's stream.
+    const { runId, chatId } = await h.seedUserRun(USERS.owner);
+    const spec = { ...specOf({ kind: 'chat', origin: 'person' }), runId, chatId };
+    spec.recipe = { ...spec.recipe, chatId };
+    const execute = hosts.host.execute;
+    hosts.host.execute = async () => ({ state: 'done', code: 'PAUSED' });
+    try {
+      await executor.submit(spec);
+      await executor.idle();
+    } finally {
+      hosts.host.execute = execute;
+    }
+    assert.equal((await executor.store.read(runId)).state, 'done');
+    const { activeRequests } = await import('../sse.js');
+    const { bindStreamRun, unbindStreamRun } = await import('../services/loop/RunStream.js');
+    const answer = new AbortController();
+    activeRequests.set(chatId, answer);
+    bindStreamRun(chatId, runId, null);
+    try {
+      const res = await h.send('post', `/api/admin/runs/${runId}/_cancel`, admin);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.effect, 'chat_aborted');
+      assert.equal(res.body.jobState, 'done');
+      assert.equal(answer.signal.aborted, true, 'the running answer is aborted');
+      const [entry] = await h.auditEntriesFor(runId);
+      assert.equal(entry.result, 'success');
+      assert.equal(entry.details.effect, 'chat_aborted');
+    } finally {
+      activeRequests.delete(chatId);
+      unbindStreamRun(chatId, runId);
     }
   });
 
