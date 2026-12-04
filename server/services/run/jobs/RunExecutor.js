@@ -372,8 +372,10 @@ export class RunExecutor {
       this.bus.subscribe(BUS_QUEUED, () => {
         if (!this._stopping) this._pumpSoon().catch(() => {});
       }),
-      // Unattended runs were resumed: what waited is claimed now. A pause
-      // stops claims by itself (every claim of an unattended run reads it).
+      // Unattended runs were resumed: what waited is claimed now. A pump in
+      // flight may have read the pause before the resume: `_pumpSoon` runs
+      // one more pass after it, which reads the pause again. A pause stops
+      // claims by itself (every claim of an unattended run reads it).
       onUnattendedPauseChange(
         view => {
           if (this._stopping) return;
