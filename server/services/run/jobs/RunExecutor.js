@@ -372,6 +372,10 @@ export class RunExecutor {
     }
     if (job && isFinalState(job.state)) return { ok: false, code: REFUSALS.FINAL };
     const reason = job?.state === 'waiting' ? 'wake' : 'start';
+    // Every claim path (a hand-over, a wake, the pump) judges the principal by
+    // what its host holds now: a job's own reference is as old as its submit.
+    const refresh =
+      principalRefresh || (job?.head ? await this._principalRefreshOf(job.head) : null);
     let admitted = null;
     const result = await this.claim(runId, {
       workerId: this.workerId,
@@ -380,7 +384,7 @@ export class RunExecutor {
       now: this.now,
       platform: this.platform(),
       ...this.claimOptions,
-      ...(principalRefresh ? { principalRefresh } : {}),
+      ...(refresh ? { principalRefresh: refresh } : {}),
       admit: async ({ plan, head, principal }) => {
         const principalId = String(plan.ownerId ?? head.principalRef.id);
         const pool = poolOfHead(head);
@@ -419,6 +423,29 @@ export class RunExecutor {
     }
     await this._afterRefusal(runId, result, admitted, job);
     return result;
+  }
+
+  /**
+   * The newest groups the job's host holds for the job's principal (a
+   * scheduled task's owner snapshot, refreshed at each sign-in), for the
+   * claim's `principalRefresh`. Null when the host has none, names another
+   * principal, or cannot be asked: the claim then judges the job's own
+   * reference.
+   */
+  async _principalRefreshOf(head) {
+    const host = this.recipeFor(head);
+    if (typeof host?.principalRefreshFor !== 'function') return null;
+    try {
+      const refresh = await host.principalRefreshFor(head);
+      return refresh && refresh.id === head.principalRef?.id ? refresh : null;
+    } catch (error) {
+      logger.warn('The host of a run could not name its principal’s current groups', {
+        component: COMPONENT,
+        runId: head.runId,
+        error: error.code || error.message
+      });
+      return null;
+    }
   }
 
   /** Give back what a refused claim took, and tell the host when the job ended or waits. */

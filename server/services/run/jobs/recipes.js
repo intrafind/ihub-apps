@@ -13,6 +13,9 @@
  *       execute({ head, handle, principal, signal, executor }) → outcome,
  *       onEnded(head, { state, code, message }),   // ended without the host
  *       onPaused(head, { code, message }, executor) // a claim paused it
+ *       principalRefreshFor(head) → { id, groups, capturedAt } | null
+ *                                                   // optional: the principal's
+ *                                                   // newest groups, for every claim
  *     }
  *
  * where an outcome is `{ state: 'done'|'failed'|'cancelled', code }`, or
@@ -130,6 +133,17 @@ export function createScheduledTaskHost({ deps = () => ({}) } = {}) {
       await executor.cancel(head.runId, { by: 'system', code });
       const { pauseTaskForSignIn } = await import('../../scheduler/tasks/taskExecution.js');
       await pauseTaskForSignIn(head.recipe.taskId, head.recipe.taskRunId, { code, message });
+    },
+
+    async principalRefreshFor(head) {
+      // The owner's sign-ins refresh the task's snapshot, not the job: a job
+      // held past the owner age (a full pool, a wait) is judged by the task.
+      const [{ getScheduledTaskRepository }, { principalRefreshOf }] = await Promise.all([
+        import('../../scheduler/tasks/ScheduledTaskRepository.js'),
+        import('../../scheduler/tasks/taskSource.js')
+      ]);
+      const task = await getScheduledTaskRepository().getTask(head.recipe.taskId);
+      return principalRefreshOf(task, { head });
     }
   });
 }
