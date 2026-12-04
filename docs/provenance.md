@@ -157,8 +157,9 @@ prompt, name, email, chat or run ID.**
   result never carries `user`. `POST /api/eu-ai-act/provenance/_verify` returns it to admins only (the
   card *Check an output* on the EU AI Act page shows it); any other caller gets the record without it.
 - **Applies from the moment it is saved.** Records already stored keep what they had.
-- **Kept when a user is deleted**, like the rest of the record, until the retention period ends. With
-  `pseudonymous` or `identified` the records hold personal data for that time: cover them in your data
+- **Taken off when a user is deleted.** Deleting a user removes `user` from every record that names them,
+  in any of the three forms; the rest of the record stays until the retention period ends. Until then, with
+  `pseudonymous` or `identified` the records of current users hold personal data: cover them in your data
   protection documentation.
 - Machine callers (API keys, OAuth clients) are named by the id they act as; every anonymous visitor is `anonymous`.
 

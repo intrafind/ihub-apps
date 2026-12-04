@@ -45,6 +45,7 @@ import crypto from 'node:crypto';
 import { testRegexSafely, MAX_TESTED_INPUT_LENGTH } from '../../utils/safeRegex.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import { requireStorage } from '../../storage/bootstrap.js';
+import { walkDocuments } from '../../storage/walk.js';
 import { resolveActorId } from './runIdentity.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { publish as busPublish, subscribe as busSubscribe } from '../../clusterBus.js';
@@ -519,6 +520,59 @@ export class InteractionService extends EventEmitter {
       });
     }
     return n > 0 ? `interactions:${n}` : null;
+  }
+
+  /**
+   * Cancel and remove every interaction a principal's runs raised: what
+   * deleting a user does to their pending approvals and questions.
+   *
+   * A pending one is cancelled first, so a run waiting on it in this process
+   * ends (its waiter is rejected), the `cancelled` listeners end the run a
+   * question paused, and the other workers see it settled; nobody can answer
+   * it any more and continue a run as a user who no longer exists. Then every
+   * document filed under the principal goes, pending and settled alike: from
+   * a parked write on, a pending approval holds the content of the write.
+   *
+   * @param {string[]} principalIds - The ids the principal's runs are filed under.
+   * @param {Object} [opts]
+   * @param {string} [opts.reason='user_deleted'] - Cancel reason a waiter sees.
+   * @returns {Promise<{cancelled: number, removed: number}>}
+   */
+  async forgetPrincipals(principalIds, { reason = 'user_deleted' } = {}) {
+    const ids = new Set((principalIds || []).filter(id => typeof id === 'string' && id.length > 0));
+    if (ids.size === 0) return { cancelled: 0, removed: 0 };
+    await this._ensureLoaded();
+    const filed = new Map();
+    for (const ownerId of ids) {
+      for await (const doc of walkDocuments(this._documents, INTERACTIONS_NAMESPACE, {
+        ownerId
+      })) {
+        if (isInteractionRecord(doc?.data)) filed.set(doc.key, doc.data);
+        else filed.set(doc.key, null);
+      }
+    }
+    // What only this worker's mirror holds (a store write that failed) goes too.
+    for (const record of this._byId.values()) {
+      if (ids.has(record.source?.principalId)) {
+        filed.set(interactionDocumentKey(record.id), record);
+      }
+    }
+    let cancelled = 0;
+    for (const record of filed.values()) {
+      if (record?.status !== 'pending') continue;
+      if (!this._byId.has(record.id)) this._byId.set(record.id, record);
+      const settled = await this.cancel(record.id, reason);
+      if (settled?.status === 'cancelled') cancelled += 1;
+    }
+    let removed = 0;
+    for (const [key, record] of filed) {
+      if (record) {
+        this._byId.delete(record.id);
+        this._clearEviction(record.id);
+      }
+      if (await this._documents.delete(INTERACTIONS_NAMESPACE, key)) removed += 1;
+    }
+    return { cancelled, removed };
   }
 
   /**

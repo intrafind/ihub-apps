@@ -12,7 +12,7 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
-import { getA2aTaskStore, taskStatus } from './a2aTaskStore.js';
+import { getA2aTaskStore, isFinalTaskState, taskStatus } from './a2aTaskStore.js';
 import { workflowAnswerParts } from '../workflow/answerParts.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
 import { ACCEPTED_TYPES } from '../projects/extractText.js';
@@ -817,13 +817,15 @@ async function runTaskTraced({
     // The final Task carries the provenance object in `metadata.provenance`.
     if (provenance) {
       await store.updateTask(task.id, t => {
+        if (isFinalTaskState(t.status?.state)) return false;
         t.metadata = { ...(t.metadata || {}), provenance };
       });
     }
     for (const fileArtifact of fileArtifacts) await store.setArtifact(task.id, fileArtifact);
     const updated = await store.setStatus(task.id, 'completed', statusMessage);
     finalState = updated?.status?.state || 'completed';
-    if (finalState === 'completed') {
+    // No task any more (its owner was deleted meanwhile): no conversation to continue either.
+    if (updated && finalState === 'completed') {
       await store.appendToContext({
         contextId,
         ownerId: user.id,

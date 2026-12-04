@@ -46,6 +46,7 @@ import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corp
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
+import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
@@ -72,6 +73,7 @@ import registerOfficeRoutes from '../routes/office.js';
 import registerNextcloudEmbedPageRoutes from '../routes/nextcloudEmbedPages.js';
 import { getLocalizedError, processMessageTemplates } from '../serverHelpers.js';
 import { buildApiPath } from '../utils/basePath.js';
+import logger from '../utils/logger.js';
 
 /**
  * Everything the worker registers on the Express app, in the order it is
@@ -160,6 +162,14 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // What the cleanup of a deleted user could not finish (a failed step, or
+      // a process that ended during it) runs again. In the background.
+      retryUserCleanupsAtBoot().catch(error =>
+        logger.error('The unfinished user cleanups could not be run again', {
+          component: 'Routes',
+          error: error.message
+        })
+      );
     }
   },
   app => registerVoiceRoutes(app),
