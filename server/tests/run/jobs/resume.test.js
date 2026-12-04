@@ -645,7 +645,9 @@ test('a recorded result that cannot be read back counts as none: a write stops t
   const write = await planResume({ events, files: noFiles, toolOf, readSpill: unreadable });
   assert.equal(write.kind, 'stop');
   assert.equal(write.code, RESUME_CODES.UNKNOWN_OUTCOME);
-  assert.deepEqual(write.needs, [{ kind: 'unknown_outcome', id: 'call_x' }]);
+  assert.deepEqual(write.needs, [
+    { kind: 'unknown_outcome', callId: 'call_x', toolId: 'close_ticket', action: 'close_ticket' }
+  ]);
   // A trusted read runs again instead.
   const asRead = await planResume({
     events,
