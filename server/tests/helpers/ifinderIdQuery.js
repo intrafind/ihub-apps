@@ -32,7 +32,7 @@
  * parsePhrase('"a\\"b" OR x'); // → { text: 'a"b', rest: ' OR x' }
  */
 export function parsePhrase(input) {
-  if (typeof input !== 'string' || input[0] !== '"') return null;
+  if (typeof input !== 'string' || !input.startsWith('"')) return null;
   let text = '';
   for (let index = 1; index < input.length; index++) {
     const char = input[index];

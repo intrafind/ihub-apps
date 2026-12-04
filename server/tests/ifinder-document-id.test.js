@@ -216,7 +216,7 @@ describe('the forbidden characters of an id', () => {
   });
 
   test('include the line and paragraph separators and the format characters', () => {
-    for (const char of [' ', ' ', '‮', '​', '⁦', '﻿', '­']) {
+    for (const char of ['\u2028', '\u2029', '\u202E', '\u200B', '\u2066', '\uFEFF', '\u00AD']) {
       expect(isIFinderDocumentId(`a${char}b`)).toBe(false);
     }
   });

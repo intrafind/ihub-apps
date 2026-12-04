@@ -344,21 +344,21 @@ export async function startMockIFinder({ tls } = {}) {
           // document, so a test sees the widening (`entry.widened`).
           const asked = query.includes('_id:') ? idsOfQuery(query) : null;
           if (query.includes('_id:') && !asked) entry.widened = true;
-          const ids = asked
-            ? asked
-            : entry.widened
-              ? [...state.documents.keys()]
-              : [...state.documents.entries()]
-                  .filter(([, document]) =>
-                    query
-                      .toLowerCase()
-                      .split(/\s+/)
-                      .filter(Boolean)
-                      .every(term =>
-                        `${document.title} ${document.content}`.toLowerCase().includes(term)
-                      )
-                  )
-                  .map(([id]) => id);
+          let ids;
+          if (asked) {
+            ids = asked;
+          } else if (entry.widened) {
+            ids = [...state.documents.keys()];
+          } else {
+            const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+            ids = [...state.documents.entries()]
+              .filter(([, document]) =>
+                terms.every(term =>
+                  `${document.title} ${document.content}`.toLowerCase().includes(term)
+                )
+              )
+              .map(([id]) => id);
+          }
           entry.ids = ids;
           const size = Number(url.searchParams.get('size') ?? 10);
           const hits = ids
