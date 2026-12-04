@@ -18,7 +18,7 @@
  *   alone (`SearchbarInternalAPIServlet.java:99-107, 130-141`,
  *   `SearchbarServletRequest.java:33-80`), so a parameter in a body is lost.
  *   The parameters therefore travel in the URL, and the URL is never logged
- *   (`httpConfig.js` `hostForLog`, control C5) nor put on a span with its
+ *   (`urlForLog.js` `hostForLog`, control C5) nor put on a span with its
  *   query (`spanRedaction.js`).
  * - The action is `FacetsMoreAction` (`SearchbarInternalAPIServlet.java:57`,
  *   `FacetsMoreAction.java:19-39`). Its facet comes from `sName`, its folder

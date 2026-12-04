@@ -27,7 +27,7 @@
  * @module services/integrations/ifinder/internalApi
  */
 import { throttledFetch } from '../../../requestThrottler.js';
-import { withHostOnlyMessage } from '../../../utils/httpConfig.js';
+import { withHostOnlyMessage } from '../../../utils/urlForLog.js';
 import iFinderTokenProvider from '../iFinderTokenProvider.js';
 import { IFinderError, fromFailure, fromResponse } from './IFinderError.js';
 

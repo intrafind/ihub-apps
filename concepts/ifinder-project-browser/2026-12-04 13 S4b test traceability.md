@@ -89,8 +89,8 @@ Paths below `ifinder/webapp/service/src/` unless a path says otherwise; `main`, 
 - **GET only, in the query string.** The internal servlet reads a body for `action` alone; every other
   parameter comes from the URL (`main/java/com/intrafind/ifinder/searchbar/api/internal/SearchbarInternalAPIServlet.java:99-107, 130-141`;
   `SearchbarServletRequest.java:33-80`). GET and POST share one handler (`:39`). So C25's "POST if iFinder
-  accepts it" is answered: it does not help. S1a's URL-log fix (C5) is in place: `server/utils/httpConfig.js`
-  `hostForLog`, used by the `createAgent` log lines.
+  accepts it" is answered: it does not help. S1a's URL-log fix (C5) is in place: `hostForLog` (in
+  `server/utils/urlForLog.js` since the fix round, with `withHostOnlyMessage`), used by the `createAgent` log lines.
 - **The action** is `FacetsMoreAction` (`SearchbarInternalAPIServlet.java:57`;
   `searchbar/action/FacetsMoreAction.java:19-39`). An unknown action answers 400 `{ message: "Invalid action [x]!" }`
   (`SearchbarRequestType.java:21-29`, `ServletResponseUtil.java:34-54`); a refused user 403
