@@ -22,6 +22,25 @@ const JIRA_SCOPES = Object.freeze([
 ]);
 
 /**
+ * The length of the body a `fetch` response hands over, from its own
+ * `Content-Length`, or undefined when it names none that holds. A compressed
+ * body is handed over decompressed, so its `Content-Length` (of the compressed
+ * bytes) does not hold; the size in Jira's metadata is no length of these bytes
+ * either.
+ *
+ * @param {Headers} headers - The headers of the content response.
+ * @returns {number|undefined} the length in bytes, or undefined to send the body chunked
+ */
+function bodyLength(headers) {
+  const encoding = headers.get('content-encoding');
+  if (encoding && encoding.trim().toLowerCase() !== 'identity') return undefined;
+  const length = headers.get('content-length');
+  if (!/^\d+$/.test(length ?? '')) return undefined;
+  const bytes = Number(length);
+  return Number.isSafeInteger(bytes) ? bytes : undefined;
+}
+
+/**
  * JIRA Service for comprehensive ticket management integration: the Jira
  * Cloud API as the signed-in user. The user's Atlassian connection (OAuth 2.0
  * with PKCE, token storage, refresh, disconnect) runs through the shared
@@ -513,6 +532,7 @@ class JiraService {
         filename: attachmentInfo.filename,
         mimeType: attachmentInfo.mimeType,
         size: attachmentInfo.size,
+        contentLength: bodyLength(contentResponse.headers),
         stream: contentResponse.body
       };
     } catch (error) {

@@ -64,7 +64,13 @@ beforeEach(() => {
   JiraService.getAttachmentProxy = async args => {
     calls.push(args);
     const { body, ...meta } = attachment;
-    return { ...meta, size: Buffer.byteLength(body), stream: Readable.from([Buffer.from(body)]) };
+    // `size` is Jira's metadata, deliberately wrong: the length served is `contentLength`.
+    return {
+      ...meta,
+      size: 999,
+      contentLength: Buffer.byteLength(body),
+      stream: Readable.from([Buffer.from(body)])
+    };
   };
 });
 

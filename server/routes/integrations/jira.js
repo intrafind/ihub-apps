@@ -85,7 +85,8 @@ router.get('/attachment/:attachmentId', authRequired, async (req, res) => {
       contentDisposition: buildContentDisposition(attachment.filename, {
         type: inline ? 'inline' : 'attachment'
       }),
-      contentLength: attachment.size,
+      // The length of the bytes Jira sends, not the size in its metadata; none: chunked.
+      contentLength: attachment.contentLength,
       stream: attachment.stream
     });
   } catch (error) {
