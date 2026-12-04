@@ -539,8 +539,17 @@ function IFinderBrowserForUser({
     queryRef.current?.focus();
   };
 
+  /**
+   * Cancel of the slow notice: the search stops and the controls go back to
+   * the results on screen (`search.cancel()`). A profile switch that is
+   * undone this way never took effect, so its "filters were removed" note
+   * goes. The notice and its button disappear, so focus moves to the query
+   * field (which reads out the restored query) rather than to the page.
+   */
   const cancelSlow = () => {
-    search.cancel();
+    const chosenProfileId = search.profileId;
+    const restored = search.cancel();
+    if (restored.profileId !== chosenProfileId) setSwitchNote(null);
     queryRef.current?.focus();
   };
 

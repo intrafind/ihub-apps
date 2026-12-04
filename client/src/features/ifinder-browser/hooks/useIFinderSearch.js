@@ -24,6 +24,18 @@ import {
  * @property {number} to - 1-based position of the page's last hit.
  */
 
+/**
+ * What the controls showed when a search was asked for: the query field (as
+ * submitted, not trimmed), the filters, the sort and the profile. Cancel puts
+ * the controls back to these values.
+ *
+ * @typedef {Object} SearchInputs
+ * @property {string} query
+ * @property {import('../filters').BrowserFilter[]} filters
+ * @property {string|null} sort
+ * @property {string|null} profileId
+ */
+
 const EMPTY_RESULT = Object.freeze({
   hits: [],
   /** The profile the hits were found in: a tick records this one, not the profile chosen now. */
@@ -64,6 +76,11 @@ const EMPTY_RESULT = Object.freeze({
  * - **Remedies** of a search the server refused for a filter or sort the
  *   profile does not offer (`removeSentFilter`, `resetSort`) run at once: the
  *   user asked for them with a button, so there is nothing to wait for.
+ *
+ * - **Cancel resets the controls.** `cancel()` stops the running search and
+ *   puts the query, filters, sort and profile back to those of the list on
+ *   screen (the last first page that arrived), or, before any page arrived,
+ *   to what the hook opened with. The hits stay.
  *
  * While a search runs, the previous hits stay (the list is `aria-busy`); after
  * {@link SLOW_AFTER_MS} `slow` turns true and `cancel()` is worth offering.
@@ -106,6 +123,20 @@ export function useIFinderSearch({
   const [submittedQuery, setSubmittedQuery] = useState(initial.query ?? '');
 
   const seqRef = useRef(0);
+  /**
+   * The inputs the hook opened with ({@link SearchInputs}): what Cancel
+   * restores while no first page has arrived. The profile is the one
+   * `initProfile` chose when none was given.
+   */
+  const openedRef = useRef(null);
+  if (openedRef.current === null) {
+    openedRef.current = {
+      query: initial.query ?? '',
+      filters: initial.filters ?? [],
+      sort: initial.sort ?? null,
+      profileId: initialProfileId
+    };
+  }
   /** The query of the last `submit()`: every first page searches it. */
   const submittedRef = useRef(initial.query ?? '');
   /** The status as the actions see it between renders. */
@@ -114,17 +145,19 @@ export function useIFinderSearch({
   const debounceRef = useRef(null);
   const slowRef = useRef(null);
   /**
-   * The last first page asked for: `body` as sent (without a cursor) and the
-   * browser `filters` it was made from. "Try again" repeats it as it is, and a
-   * refused filter is looked up in it. It is set when the request starts, so
-   * after a cancelled search it no longer belongs to the shown list.
+   * The last first page asked for: `body` as sent (without a cursor), the
+   * browser `filters` it was made from and the `inputs` of the controls
+   * ({@link SearchInputs}). "Try again" repeats it as it is, and a refused
+   * filter is looked up in it. It is set when the request starts; Cancel sets
+   * it back to the shown list's.
    */
   const ranBodyRef = useRef(null);
   /**
    * The first page of the shown list, in the same shape: set only when a first
    * page arrives. "Load more" repeats it with the list's cursor, and the
    * restart after an expired cursor repeats it as it is, so neither sends the
-   * inputs of a search that was cancelled or is still waiting.
+   * inputs of a search that was cancelled or is still waiting. Cancel restores
+   * the controls from its `inputs`.
    */
   const shownBodyRef = useRef(null);
   /** What `retry()` repeats: `{ kind, overrides }`. */
@@ -176,6 +209,8 @@ export function useIFinderSearch({
       const repeated = overrides.repeat === 'shown' ? shownBodyRef.current : ranBodyRef.current;
       let body;
       let ranFilters;
+      /** The first page's record (`body`, `filters`, `inputs`); unused for 'more'. */
+      let record = null;
       if (kind === 'more') {
         body = {
           ...shownBodyRef.current.body,
@@ -186,6 +221,7 @@ export function useIFinderSearch({
       } else if (overrides.repeat && repeated) {
         body = { ...repeated.body };
         ranFilters = repeated.filters;
+        record = repeated;
         ranBodyRef.current = repeated;
       } else {
         const input = { ...latestRef.current, ...overrides };
@@ -200,7 +236,17 @@ export function useIFinderSearch({
           lang: input.lang || undefined
         };
         ranFilters = input.filters;
-        ranBodyRef.current = { body, filters: ranFilters };
+        record = {
+          body,
+          filters: ranFilters,
+          inputs: {
+            query: submittedRef.current,
+            filters: input.filters,
+            sort: input.sort ?? null,
+            profileId: input.profileId ?? null
+          }
+        };
+        ranBodyRef.current = record;
       }
 
       changeStatus(kind === 'more' ? 'loadingMore' : 'loading');
@@ -239,7 +285,11 @@ export function useIFinderSearch({
           changeStatus('ready');
           setSlow(false);
           if (kind !== 'more') {
-            shownBodyRef.current = { body, filters: ranFilters };
+            // No profile chosen (the server's default): the shown list's own profile.
+            shownBodyRef.current = {
+              ...record,
+              inputs: { ...record.inputs, profileId: record.inputs.profileId ?? pageProfileId }
+            };
             setRan({ q: body.q, profileId: pageProfileId });
           }
           onSettledRef.current?.({
@@ -387,8 +437,17 @@ export function useIFinderSearch({
     [run]
   );
 
-  /** Choose the first profile without searching (the listing just arrived). */
-  const initProfile = useCallback(id => setProfileId(current => current ?? id), []);
+  /**
+   * Choose the first profile without searching (the listing just arrived). It
+   * is also the profile the hook opened with, which Cancel restores while no
+   * first page has arrived.
+   */
+  const initProfile = useCallback(id => {
+    if (openedRef.current.profileId == null) {
+      openedRef.current = { ...openedRef.current, profileId: id };
+    }
+    setProfileId(current => current ?? id);
+  }, []);
 
   /**
    * The next page of the shown list. Refused (`false`) unless the list has
@@ -418,16 +477,39 @@ export function useIFinderSearch({
   }, [run]);
 
   /**
-   * Stop the running search; the previous hits stay, and "Load more" goes on
-   * with them (the shown list's own first page, not the cancelled one). The
-   * filters, sort and profile chosen for the cancelled search stay chosen:
-   * the next change or submit searches with them.
+   * Stop the running search (or the change waiting for its debounce) and put
+   * the controls back to the results on screen: the query field, the
+   * submitted query, the filters, the sort and the profile become the inputs
+   * of the shown list's first page. Before any first page arrived (the first
+   * search was cancelled) they become what the hook opened with, and nothing
+   * counts as searched: a profile switch then waits for a search again.
+   *
+   * The hits stay, and "Load more" goes on with them. The selection is not
+   * this hook's and is not touched.
+   *
+   * @returns {SearchInputs} The inputs the controls now show; the browser
+   *   compares the profile to drop a "filters were removed" note of a switch
+   *   that never took effect.
+   *
+   * @example
+   * search.toggleFilter('application.keyword', 'PDF', 'PDF'); // slow…
+   * search.cancel(); // search.filters is the shown list's again
    */
   const cancel = useCallback(() => {
     stopTimers();
     invalidate();
     setSlow(false);
+    const shown = shownBodyRef.current;
+    const back = shown ? shown.inputs : openedRef.current;
+    submittedRef.current = back.query;
+    setSubmittedQuery(back.query);
+    setQuery(back.query);
+    setFilters(back.filters);
+    setSortOrder(back.sort);
+    setProfileId(back.profileId);
+    ranBodyRef.current = shown;
     changeStatus(resultRef.current.generation > 0 ? 'ready' : 'idle');
+    return back;
   }, [invalidate]);
 
   // Unmount: abort, and make every answer still on its way stale, so a closed
