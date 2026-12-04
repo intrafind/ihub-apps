@@ -480,7 +480,7 @@ function failureMessage(t, action, reason) {
       ? t('sources.openUnavailable', 'This source has no link to open.')
       : t(
           'sources.openBlocked',
-          'The link could not be opened — this window blocked it. Try opening it from iHub in your browser.'
+          'The link could not be opened — this window blocked it. Try opening it from $t(product.nameShort) in your browser.'
         );
   }
   if (action === 'attach') {
@@ -551,7 +551,8 @@ function returnFocus(messageKey) {
  * The side panel is not modal: the answer stays usable next to it, and its
  * badges keep highlighting the cards. The sheet covers the chat, so it is
  * modal and keeps keyboard focus inside until it is closed — except while one
- * of its dialogs (preview, details, app picker) is open on top of it.
+ * of its dialogs (preview, details, app picker) is open on top of it. When that
+ * dialog closes, the focus returns to the control that opened it.
  *
  * Its lists: what the answer cites, what was read for an answer that cites
  * nothing, and the rest it found — each only when it holds something.
@@ -584,15 +585,39 @@ function SourcesPanel({
   // not visible here ("Add to email", "Copy link").
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  // The control that opened the dialog on top of the panel: a source's ⋮
+  // button (its menu gives the focus back to it first), or a passage's "Show
+  // this passage in the document".
+  const dialogOpenerRef = useRef(null);
   // `md`, where the sheet becomes the side panel (as in AppSidebar).
   const isSidePanel = useMediaQuery('(min-width: 768px)');
+  // Where the sheet's trap puts the focus each time it activates, read then:
+  // Close when the sheet opens; when it activates again because a dialog on
+  // top of it closed, the control that opened that dialog, or Close if that
+  // control has left the sheet meanwhile.
+  const trapFocusRef = useMemo(
+    () => ({
+      get current() {
+        const opener = dialogOpenerRef.current;
+        if (opener?.isConnected && panelRef.current?.contains(opener)) return opener;
+        return closeRef.current;
+      }
+    }),
+    []
+  );
   // Focus goes back to what opened the panel (see `returnFocus`), so the trap
   // does not restore it.
   useFocusTrap(panelRef, {
     isActive: !isSidePanel && !dialog,
-    initialFocusRef: closeRef,
+    initialFocusRef: trapFocusRef,
     returnFocusOnDeactivate: false
   });
+  // Once the trap above has used it (effects run in order), the opener is
+  // forgotten: a later activation (the phone turned to landscape and back)
+  // starts at Close again.
+  useEffect(() => {
+    if (!dialog) dialogOpenerRef.current = null;
+  }, [dialog]);
 
   // "Add to email" exists in the Outlook task pane only, and works while a
   // mail is being written; which item is open is re-read on every change.
@@ -630,6 +655,17 @@ function SourcesPanel({
     card?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [focus]);
 
+  /**
+   * Opens a dialog on top of the panel and remembers the control that holds
+   * the focus, so that the focus returns there when the dialog closes.
+   *
+   * @param {{ type: 'preview'|'details'|'app', source: Object }} next
+   */
+  const openDialog = useCallback(next => {
+    dialogOpenerRef.current = document.activeElement;
+    setDialog(next);
+  }, []);
+
   const runAction = useCallback(
     async (action, source, passage = null) => {
       setError(null);
@@ -642,11 +678,11 @@ function SourcesPanel({
           closeSources();
           return;
         }
-        setDialog({ type: 'preview', source, ...focus });
+        openDialog({ type: 'preview', source, ...focus });
         return;
       }
       if (action === 'details' || action === 'openInApp') {
-        setDialog({ type: action === 'details' ? 'details' : 'app', source });
+        openDialog({ type: action === 'details' ? 'details' : 'app', source });
         return;
       }
       let result;
@@ -666,7 +702,7 @@ function SourcesPanel({
         );
       }
     },
-    [t, workspace]
+    [t, workspace, openDialog]
   );
 
   const closeDialog = useCallback(() => setDialog(null), []);
@@ -1203,11 +1239,17 @@ const MENU_ACTIONS = {
  * The source's other actions. "Add to email" is shown disabled, with the
  * reason, while no mail is being written — a received message has nothing to
  * attach to, which the entry says rather than leaving it to be discovered.
+ *
+ * Choosing an entry first gives the focus back to the ⋮ button (as
+ * `DataTableKebabMenu` does) and only then runs the action: a dialog the
+ * action opens (the preview) takes the focus from there and returns it there
+ * when it closes, instead of to `<body>` where the removed menu item left it.
  */
 function ActionsMenu({ source, actions, attachEnabled, onAction }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -1234,6 +1276,7 @@ function ActionsMenu({ source, actions, attachEnabled, onAction }) {
   return (
     <div className="relative" ref={menuRef}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen(shown => !shown)}
         aria-haspopup="menu"
@@ -1269,6 +1312,7 @@ function ActionsMenu({ source, actions, attachEnabled, onAction }) {
                     : undefined
                 }
                 onClick={() => {
+                  triggerRef.current?.focus();
                   setOpen(false);
                   onAction(action, source);
                 }}

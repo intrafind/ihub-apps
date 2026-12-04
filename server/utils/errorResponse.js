@@ -44,12 +44,27 @@ import {
   GENERIC_ERROR_CODES,
   LLM_API_ERROR_CODES
 } from '../../shared/apiErrors.js';
+import { resolveTranslationRefsWith } from '../../shared/translationRefs.js';
 import { StorageError, storageHttpStatus } from '../storage/errors.js';
 import { isLLMError } from '../services/loop/contracts/errors.js';
 import { ServiceError } from './ServiceError.js';
 import { getContext } from './requestContext.js';
 
-const FALLBACK_TEXT = en.apiErrors;
+/** A key of the built-in English texts, e.g. `product.nameShort`. */
+function builtInText(key) {
+  return key.split('.').reduce((node, part) => node?.[part], en);
+}
+
+// The texts refer to the product name with `$t(product.nameShort)`; the title of a problem
+// is plain text, so the references are resolved once, against the built-in English texts.
+const FALLBACK_TEXT = Object.freeze(
+  Object.fromEntries(
+    Object.entries(en.apiErrors).map(([code, text]) => [
+      code,
+      resolveTranslationRefsWith(text, builtInText)
+    ])
+  )
+);
 
 /** The generic code of an HTTP status, for errors that only carry a status. */
 const CODE_BY_STATUS = Object.freeze(

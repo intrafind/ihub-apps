@@ -1717,7 +1717,7 @@ function ModelFormEditor({
                       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                         {t(
                           'admin.models.hints.marking',
-                          'Whether this model marks the text it generates as AI generated. Choose "Provider marks the output" only when the provider confirmed that in writing; iHub cannot check it. While the EU AI Act features are on, every output still gets a provenance record, whatever you choose here.'
+                          'Whether this model marks the text it generates as AI generated. Choose "Provider marks the output" only when the provider confirmed that in writing; $t(product.nameShort) cannot check it. While the EU AI Act features are on, every output still gets a provenance record, whatever you choose here.'
                         )}
                       </p>
                       <EuAiActStateNote
@@ -1763,7 +1763,7 @@ function ModelFormEditor({
                             <p className="col-span-6 -mt-2 text-sm text-gray-500 dark:text-gray-400">
                               {t(
                                 'admin.models.hints.markingIhub',
-                                'iHub asks vLLM to watermark every answer; the vLLM server holds the key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied.'
+                                '$t(product.nameShort) asks vLLM to watermark every answer; the vLLM server holds the key. Greedy sampling (temperature 0) and structured output cannot be watermarked and are recorded as not applied.'
                               )}
                             </p>
                             <div className="col-span-6 sm:col-span-4">
@@ -1855,7 +1855,7 @@ function ModelFormEditor({
                       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                         {t(
                           'admin.models.hints.imageMarking',
-                          'What the provider embeds in the images this model generates (for example SynthID, an invisible watermark, or a C2PA manifest). iHub adds no mark of its own and never re-encodes a generated image, so the provider\'s mark stays intact. Choose "Provider marks the output" only when the provider confirmed that in writing; iHub cannot detect it and records it as declared, never as detected.'
+                          'What the provider embeds in the images this model generates (for example SynthID, an invisible watermark, or a C2PA manifest). $t(product.nameShort) adds no mark of its own and never re-encodes a generated image, so the provider\'s mark stays intact. Choose "Provider marks the output" only when the provider confirmed that in writing; $t(product.nameShort) cannot detect it and records it as declared, never as detected.'
                         )}
                       </p>
                       <div className="mt-4 grid grid-cols-6 gap-6">

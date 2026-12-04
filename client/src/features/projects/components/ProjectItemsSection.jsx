@@ -265,9 +265,12 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
       aria-labelledby="project-items-title"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        {/* Focusable from script (not in the Tab order): focus moves here once
+            documents were added and the add dialog has closed. */}
         <h2
           id="project-items-title"
-          className="text-base font-semibold text-gray-900 dark:text-gray-100"
+          tabIndex={-1}
+          className="rounded-sm text-base font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
         >
           {t('projects.items.title', 'Documents')}
         </h2>

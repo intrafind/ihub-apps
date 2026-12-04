@@ -352,6 +352,31 @@ export function AuthProvider({ children }) {
     if (!state.isLoading) bindChatIdsToUser(state.user?.id || 'anonymous');
   }, [state.isLoading, state.user?.id]);
 
+  // The iFinder browser keeps a user's ticked documents in sessionStorage for
+  // a while (`ihub.ifinderBrowser.selection.v1.<user>.<destination>`). When the
+  // signed-in user goes away (logout, an expired session) or another user
+  // takes over the tab, remove them, so the next person in this tab never
+  // finds them. The prefix is spelled out here, not imported, so the shared
+  // auth context does not pull in the lazily loaded browser; a test keeps it
+  // equal to `SELECTION_KEY_PREFIX` of `features/ifinder-browser/config.js`.
+  const previousUserIdRef = useRef(null);
+  useEffect(() => {
+    const userId = state.user?.id ?? null;
+    const previous = previousUserIdRef.current;
+    previousUserIdRef.current = userId;
+    if (previous === null || previous === userId) return;
+    try {
+      const keys = [];
+      for (let index = 0; index < sessionStorage.length; index += 1) {
+        const key = sessionStorage.key(index);
+        if (key?.startsWith('ihub.ifinderBrowser.selection.')) keys.push(key);
+      }
+      keys.forEach(key => sessionStorage.removeItem(key));
+    } catch {
+      // A storage the browser refuses to list holds nothing we could remove.
+    }
+  }, [state.user?.id]);
+
   // Load authentication status on mount and handle OIDC callback
   useEffect(() => {
     // Check if this is an OIDC callback

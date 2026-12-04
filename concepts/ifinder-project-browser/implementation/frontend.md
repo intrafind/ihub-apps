@@ -152,7 +152,10 @@ Rules:
 - Filter/sort changes **debounced 300 ms**; Enter/Search is immediate. Facets requested only on page 1
   (`facets: true`), `facets: false` on load-more (Engineering §2.2).
 - While loading, `hits` of the previous result stay (rendered `aria-busy`, dimmed with text "Searching…"
-  after 400 ms); status `slow` after 5 s exposes Cancel.
+  after 400 ms); status `slow` after 5 s exposes Cancel. `cancel({ isUsableProfile })` aborts and puts `query`,
+  `filters`, `sort` and the profile back to those of the list on screen (before any list: the opening state);
+  the hits stay. A cancelled load-more resets nothing, and a profile that is no longer usable is not restored
+  (decision of 2026-12-04, `implementation/2026-12-04 Cancel resets the controls.md`).
 - `INVALID_CURSOR` on load-more → restart page 1 silently, announce. Load-more stops at `MAX_RESULTS`
   or when the server sends `truncated: true`.
 - Empty query + no filters = "browse" (`q: ''`, server sorts newest first, README §4). The hook never sends `*`.
@@ -303,6 +306,9 @@ NVDA; if it is not read, `AnnouncerProvider` gets a portal target inside the top
 | `INTEGRATION_NOT_FOUND` / `INTEGRATION_NOT_CONFIGURED` (404) | any | Same as 7a without Retry ("iFinder is not set up"); normally the tab is hidden by `kinds` |
 | `INTEGRATION_SCOPE_NOT_ALLOWED` (403) | search, profile config | refetch profiles, switch to default, notice "…no longer available to you. Showing X." |
 | `VALIDATION_FAILED` + `errors[pointer=/q, code=QUERY_SYNTAX]` (400) | search | inline under query, `aria-invalid` on query |
+| `VALIDATION_FAILED` + `errors[pointer=/filters/i/values or /filters/i/range, code=FACET_KIND_MISMATCH]` (400; added 2026-12-03 after S3a) | search | notice "A filter does not fit this search profile." with "Remove the filter": the filter at index i of the refused request (and every filter of its facet and shape) goes and the search runs at once; an index that names no filter clears every filter, as a profile switch does. No retry, no code line |
+| `VALIDATION_FAILED` + `errors[pointer=/sort, code=INVALID_SORT]` (400; added 2026-12-03 after S3a) | search | notice "This search profile does not offer the chosen sort order." with "Use the default sort": no `sort` is sent, the server's default applies (relevance for a query, newest first for a browse), the search runs at once. No retry, no code line |
+| `VALIDATION_FAILED` + `errors[code=UNSUPPORTED_CHARACTERS]` (400) | search, facet values | text by pointer: `…/values/j` "A filter value contains characters…", `…/node/j` (also E4's own `/node/j`) "A folder name contains characters…"; any other pointer the generic `invalidRequest` |
 | `INVALID_CURSOR` (400) | load more | silent restart page 1 |
 | `RATE_LIMITED` (429, `Retry-After`) | search, facets | inline "Try again in N s", Retry enabled after N |
 | `SERVICE_UNAVAILABLE` (503; was `IFINDER_UNAVAILABLE`, corrected in S6a, 2026-12-03), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
@@ -380,37 +386,38 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.query.submit` | Search | Suchen |
 | `ifinderBrowser.query.clear` | Clear search | Suche leeren |
 | `ifinderBrowser.query.hint` | Search like in iFinder: words, "phrases", author:name | Suchen wie in iFinder: Wörter, "Phrasen", author:Name |
-| `ifinderBrowser.results.listLabel` | Search results | Suchergebnisse |
-| `ifinderBrowser.results.forQuery_one/_other` | {{count}} result for "{{query}}" / {{count}} results for "{{query}}" | {{count}} Treffer für „{{query}}“ (both) |
+| `ifinderBrowser.results.forQuery_one/_other` | {{count, number}} result for "{{query}}" / {{count, number}} results for "{{query}}" | {{count, number}} Treffer für „{{query}}“ (both) |
+| `ifinderBrowser.results.forQueryInProfile_one/_other` | {{count, number}} result for "{{query}}" in {{profile}} / {{count, number}} results for "{{query}}" in {{profile}} | {{count, number}} Treffer für „{{query}}“ in {{profile}} (both) |
 | `ifinderBrowser.results.inFolder_one/_other` | {{count}} document in {{folder}} / {{count}} documents in {{folder}} | {{count}} Dokument in {{folder}} / {{count}} Dokumente in {{folder}} |
-| `ifinderBrowser.results.all_one/_other` | {{count}} document / {{count}} documents | {{count}} Dokument / {{count}} Dokumente |
-| `ifinderBrowser.results.inProfile` | in {{profile}} | in {{profile}} |
+| `ifinderBrowser.results.all_one/_other` | {{count, number}} document / {{count, number}} documents | {{count, number}} Dokument / {{count, number}} Dokumente |
+| `ifinderBrowser.results.allInProfile_one/_other` | {{count, number}} document in {{profile}} / {{count, number}} documents in {{profile}} | {{count, number}} Dokument in {{profile}} / {{count, number}} Dokumente in {{profile}} |
 | `ifinderBrowser.results.sort` | Sort | Sortierung |
-| `ifinderBrowser.results.selectPage` | Select page | Seite auswählen |
-| `ifinderBrowser.results.keepSearch` | Keep this search | Suche behalten |
-| `ifinderBrowser.results.loadMore_one/_other` | Load {{count}} more | {{count}} weitere laden |
-| `ifinderBrowser.results.showing` | Showing {{from}}–{{to}} of {{total}} | {{from}}–{{to}} von {{total}} angezeigt |
-| `ifinderBrowser.results.truncated` | Narrow your search to see more than {{max}} results. | Grenzen Sie die Suche ein, um mehr als {{max}} Treffer zu sehen. |
+| `ifinderBrowser.results.selectPage` | Select all shown | Alle angezeigten auswählen |
+| `ifinderBrowser.results.keepSearch` | Keep this search | Diese Suche behalten |
+| `ifinderBrowser.results.loadMore_one/_other` | Load {{count}} more | {{count}} weiteren Treffer laden / {{count}} weitere Treffer laden |
+| `ifinderBrowser.results.showing` | Showing {{from, number}}–{{to, number}} of {{total, number}} | {{from, number}}–{{to, number}} von {{total, number}} angezeigt |
+| `ifinderBrowser.results.truncated` | Only the first {{max, number}} results are shown. Narrow your search to find the others. | Es werden nur die ersten {{max, number}} Treffer angezeigt. Grenzen Sie die Suche ein, um die übrigen zu finden. |
 | `ifinderBrowser.results.selectionKept` | Selection is kept across pages and profiles | Die Auswahl bleibt über Seiten und Profile hinweg erhalten |
 | `ifinderBrowser.results.inProject` | In project | Im Projekt |
 | `ifinderBrowser.results.inSelection` | In selection | Ausgewählt |
 | `ifinderBrowser.results.otherProfile` | Other profile | Anderes Profil |
 | `ifinderBrowser.results.restricted` | Restricted | Eingeschränkt |
 | `ifinderBrowser.results.noRoom` | The project takes no more documents | Das Projekt nimmt keine weiteren Dokumente auf |
+| `ifinderBrowser.results.notSelectable` | This document cannot be added to a project. | Dieses Dokument kann keinem Projekt hinzugefügt werden. |
 | `ifinderBrowser.results.preview` | Preview | Vorschau |
 | `ifinderBrowser.results.openInIFinder` | Open in iFinder | In iFinder öffnen |
 | `ifinderBrowser.facets.title` | Filters | Filter |
 | `ifinderBrowser.facets.reset` | Reset | Zurücksetzen |
-| `ifinderBrowser.facets.showMore_one/_other` | Show {{count}} more | {{count}} weitere anzeigen |
 | `ifinderBrowser.facets.showLess` | Show less | Weniger anzeigen |
 | `ifinderBrowser.facets.filterValues` | Filter {{facet}} | {{facet}} filtern |
-| `ifinderBrowser.facets.value_one/_other` | {{label}}, {{count}} document / {{label}}, {{count}} documents | {{label}}, {{count}} Dokument / {{label}}, {{count}} Dokumente |
+| `ifinderBrowser.facets.value_one/_other` | {{label}}, {{count, number}} document / {{label}}, {{count, number}} documents | {{label}}, {{count, number}} Dokument / {{label}}, {{count, number}} Dokumente |
 | `ifinderBrowser.facets.fallback` | The filters of this search profile could not be read; standard filters are shown. | Die Filter dieses Suchprofils konnten nicht gelesen werden; es werden Standardfilter angezeigt. |
 | `ifinderBrowser.facets.none` | This search profile has no filters. | Dieses Suchprofil hat keine Filter. |
 | `ifinderBrowser.facets.removedOnSwitch_one/_other` | {{count}} filter was removed: it does not exist in {{profile}}. / {{count}} filters were removed: they do not exist in {{profile}}. | {{count}} Filter wurde entfernt: Er existiert in {{profile}} nicht. / {{count}} Filter wurden entfernt: Sie existieren in {{profile}} nicht. |
 | `ifinderBrowser.facets.switchBack` | Switch back | Zurückwechseln |
 | `ifinderBrowser.facets.open` | Filters ({{count}}) | Filter ({{count}}) |
 | `ifinderBrowser.facets.apply_one/_other` | Show {{count}} result / Show {{count}} results | {{count}} Treffer anzeigen (both) |
+| `ifinderBrowser.chips.label` | {{facet}}: {{value}} | {{facet}}: {{value}} |
 | `ifinderBrowser.chips.remove` | Remove filter {{label}} | Filter {{label}} entfernen |
 | `ifinderBrowser.chips.clearAll` | Clear all | Alle entfernen |
 | `ifinderBrowser.chips.inFolder` | In: {{path}} | In: {{path}} |
@@ -508,9 +515,16 @@ Plurals use i18next `_one`/`_other` (both listed as one row, `_one` first). Germ
 | `ifinderBrowser.states.timeout` | iFinder did not answer in time. | iFinder hat nicht rechtzeitig geantwortet. |
 | `ifinderBrowser.states.rateLimited` | Too many searches in a short time. Try again in {{seconds}} s. | Zu viele Suchen in kurzer Zeit. Versuchen Sie es in {{seconds}} s erneut. |
 | `ifinderBrowser.states.querySyntax` | iFinder cannot read this query. Check brackets and quotes. | iFinder kann diese Suche nicht lesen. Prüfen Sie Klammern und Anführungszeichen. |
-| `ifinderBrowser.states.profileGone` | {{profile}} is no longer available to you. Showing {{fallback}}. | {{profile}} steht Ihnen nicht mehr zur Verfügung. Angezeigt wird {{fallback}}. |
+| `ifinderBrowser.states.filterMismatchTitle` | A filter does not fit this search profile. | Ein Filter passt nicht zu diesem Suchprofil. |
+| `ifinderBrowser.states.filterMismatchBody` | The search profile's filters have changed since the filter was set. Remove it to search again. | Die Filter des Suchprofils haben sich geändert, seit der Filter gesetzt wurde. Entfernen Sie ihn, um erneut zu suchen. |
+| `ifinderBrowser.states.filterMismatchAction` | Remove the filter | Filter entfernen |
+| `ifinderBrowser.states.invalidSortTitle` | This search profile does not offer the chosen sort order. | Dieses Suchprofil bietet die gewählte Sortierung nicht an. |
+| `ifinderBrowser.states.invalidSortAction` | Use the default sort | Standardsortierung verwenden |
+| `ifinderBrowser.states.unsupportedValue` | A filter value contains characters iFinder cannot search for. Remove the value and search again. | Ein Filterwert enthält Zeichen, nach denen iFinder nicht suchen kann. Entfernen Sie den Wert und suchen Sie erneut. |
+| `ifinderBrowser.states.unsupportedFolderLevel` | A folder name contains characters iFinder cannot search in. Choose another folder. | Ein Ordnername enthält Zeichen, mit denen iFinder nicht suchen kann. Wählen Sie einen anderen Ordner. |
+| `ifinderBrowser.states.profileGone` | {{profile}} is no longer available to you. Searching in {{fallback}} instead. | {{profile}} steht Ihnen nicht mehr zur Verfügung. Stattdessen wird in {{fallback}} gesucht. |
 | `ifinderBrowser.states.code` | Error code {{code}} | Fehlercode {{code}} |
-| `ifinderBrowser.announce.results_one/_other` | {{count}} result for {{query}} in {{profile}}. / {{count}} results … | {{count}} Treffer für {{query}} in {{profile}}. (both) |
+| `ifinderBrowser.announce.results_one/_other` | {{count, number}} result for {{query}} in {{profile}}. / {{count, number}} results … | {{count, number}} Treffer für {{query}} in {{profile}}. (both) |
 | `ifinderBrowser.announce.filtered` | Filtered by {{filters}}. | Gefiltert nach {{filters}}. |
 | `ifinderBrowser.shortcuts.title` | Keyboard shortcuts | Tastenkürzel |
 | `ifinderBrowser.shortcuts.slash` | / focuses the search field | / setzt den Fokus in das Suchfeld |
@@ -630,6 +644,9 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
   - Given 20 of 143 hits and focus on row 20, when `PageDown` is pressed, then page 2 is requested with the
     cursor and `facets: false`, and focus lands on row 21; announcer says "Showing 21–40 of 143".
   - Given a hit with `inProject`, then its option is `aria-disabled`, checked, and shows "In project" as text.
+  - Given a hit with `selectable: false`, then its option is `aria-disabled`, unchecked, and shows "This
+    document cannot be added to a project." as text; click, Space, Shift ranges and "Select all shown" leave
+    it out, and so do the counts.
   - Given room 2 and 3 ticks, then the third row is not selectable and its description says
     "The project takes no more documents".
   - Given 2 active filters, when the profile changes, then the query stays, filters are cleared, the

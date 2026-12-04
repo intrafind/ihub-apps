@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import Icon from '../../../shared/components/Icon';
 import ReorderableList from '../components/ReorderableList';
 import ResourceSelector from '../components/ResourceSelector';
@@ -837,7 +838,7 @@ function AdminOfficeIntegrationPage() {
                       <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                         {t(
                           'admin.officeIntegration.addinIdShared',
-                          'Every iHub installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.'
+                          'Every $t(product.nameShort) installation ships this ID. Generate a new one to install this server next to another one (for example dev and production) in the same Outlook.'
                         )}
                       </p>
                     )}
@@ -860,11 +861,10 @@ function AdminOfficeIntegrationPage() {
                 {t('admin.officeIntegration.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.officeIntegration.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.officeIntegration.description', 'Description')}
@@ -886,7 +886,7 @@ function AdminOfficeIntegrationPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       {t(
                         'admin.officeIntegration.allowedAppsDesc',
-                        'Which apps the add-in offers. By default a user sees every app their iHub groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.'
+                        'Which apps the add-in offers. By default a user sees every app their $t(product.nameShort) groups allow, exactly as in the web app. Limit the add-in to a few purpose-built apps here. The limit is stored on the add-in’s OAuth client.'
                       )}
                     </p>
                   </div>
