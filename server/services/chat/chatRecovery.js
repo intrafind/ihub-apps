@@ -53,6 +53,8 @@ import { getWorkflowEngine } from '../workflow/WorkflowEngine.js';
 import { executionHandoff } from '../workflow/executionChat.js';
 import { settleAssistantTurn } from './chatMaterializer.js';
 import { answerOfRun } from './ChatRepository.js';
+import { summaryOfAnswer } from './chatAnswerClaim.js';
+import { finalAnswerRecord } from '../run/jobs/resume.js';
 import { rebuildRunActivity } from './runActivity.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
@@ -313,8 +315,31 @@ async function workflowTurn(runId, execution, activity) {
 }
 
 /**
+ * The completed answer the run's journal holds (`resume.finalAnswerRecord`,
+ * late records of a holder that was taken over left out), or null. A holder
+ * that journaled its answer and then could not store it (neither its hold nor
+ * the answer claim could be read) ended the run; when no process continues
+ * it, that answer is what the chat keeps.
+ */
+async function journaledAnswerOf(runId, runLog) {
+  if (typeof runLog?.readEvents !== 'function') return null;
+  try {
+    return finalAnswerRecord(await runLog.readEvents(runId));
+  } catch (error) {
+    logger.warn('The journal of an interrupted run could not be read', {
+      component: COMPONENT,
+      runId,
+      error: error.message
+    });
+    return null;
+  }
+}
+
+/**
  * How a dead run is closed: the answer to store, and whether the run ends on
- * the ledger. An ordinary turn was interrupted. An `@workflow` turn is closed
+ * the ledger. An ordinary turn whose journal ended with a completed answer is
+ * closed with that answer; any other ordinary turn was interrupted. An
+ * `@workflow` turn is closed
  * by what its execution says it is (see {@link workflowTurn}) — the execution
  * outlives the chat bridge that died with the process. One that is neither
  * paused, completed nor cancelled was interrupted, and an execution left
@@ -343,7 +368,17 @@ async function closingTurn(runId, runLog, readJob) {
   });
 
   const execution = await executionOf(runId);
-  if (!execution) return interruptedTurn({});
+  if (!execution) {
+    const record = await journaledAnswerOf(runId, runLog);
+    if (record) {
+      const summary = summaryOfAnswer(record);
+      return {
+        summary: { ...summary, activity },
+        endRun: { status: 'completed', finishReason: summary.finishReason }
+      };
+    }
+    return interruptedTurn({});
+  }
   const turn = await workflowTurn(runId, execution, activity);
   if (turn) return turn;
   if (execution.status === 'running' || execution.status === 'pending') {

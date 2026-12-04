@@ -1,8 +1,6 @@
 {
   "job": ["en:userApps.list.empty.mine"],
-  "lease": ["en:abortCauses.lease_lost"],
   "worker": [
-    "de:abortCauses.lease_lost",
     "de:admin.projects.caches.hint",
     "de:admin.security.rateLimits.perAddress",
     "de:admin.systemResources.knowledge.capacity",
@@ -14,7 +12,6 @@
     "de:admin.systemResources.processes.worker",
     "de:admin.ui.pwa.enableHint",
     "de:admin.ui.pwa.swNote",
-    "en:abortCauses.lease_lost",
     "en:admin.projects.caches.hint",
     "en:admin.security.rateLimits.perAddress",
     "en:admin.systemResources.knowledge.capacity",

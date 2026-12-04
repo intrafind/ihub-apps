@@ -103,6 +103,7 @@ import {
 import { readResume } from './loopResume.js';
 import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
+import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
@@ -727,6 +728,10 @@ export class AgentLoop {
             forcedRejected: forcedToolUseRejected
           });
 
+          // A run of a job that another server process continued (it was taken
+          // over while this one stood still) starts no further model call
+          // (`run/jobs/fencing.js`): the check aborts it here.
+          await checkHold('model');
           callMessageCount = ctx.messages.length;
           const stream = await this.llmClient.execute({
             model,
@@ -1141,7 +1146,12 @@ export class AgentLoop {
             });
             if (nudge) nudges.push(nudge);
           }
-          const abortedOutcome = settled.find(o => o.error && isAbortError(o.error));
+          // An abort, or a hold that could not be read at a tool check: no
+          // further batch runs, and the error ends the loop after the synthetic
+          // results (an unknown hold fails the run, as at the model check).
+          const abortedOutcome = settled.find(
+            o => o.error && (isAbortError(o.error) || o.error.code === HOLDER_UNKNOWN)
+          );
           if (abortedOutcome) aborted = abortedOutcome.error;
           const terminating = settled.find(o => o.terminate);
           if (terminating) terminal = terminating.terminate;
@@ -1593,7 +1603,34 @@ export class AgentLoop {
     // approval is used up once it is there). A continuation that finds the
     // call without a result knows it started, and does not run it again.
     const durable = mustRecordBeforeRun(toolDef, { resumed });
-    if (durable) await this._flushRun(ctx, toolId, 'before the call');
+    if (durable) {
+      await this._flushRun(ctx, toolId, 'before the call');
+      // The order is fixed: the call is on disk with its epoch, then the
+      // holder is checked, then the tool runs. A holder that was taken over
+      // runs nothing; the new one finds the call without a result and does
+      // not repeat it (`run/jobs/fencing.js`).
+      try {
+        await checkHold('tool');
+      } catch (error) {
+        if (error?.code === HOLDER_UNKNOWN) {
+          // Whether this process still holds the run could not be read: the
+          // tool does not run, and the run fails (as at the model check). The
+          // call gets its result, which says so: no call is left on disk
+          // without one. Had this process lost the run, the record is late
+          // and a resume leaves it out.
+          this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+            step: iteration,
+            callId,
+            toolId,
+            name,
+            resultPreview: { error: true, reason: 'not_run' },
+            error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
+            durationMs: 0
+          });
+        }
+        throw error;
+      }
+    }
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
     let message;
