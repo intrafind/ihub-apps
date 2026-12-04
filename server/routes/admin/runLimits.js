@@ -95,11 +95,17 @@ function savedValue(platform, field) {
  * whether a group can lower it, the value platform.json holds (`saved`, null
  * when unset) and the value the next run uses (`effective`).
  *
- * @param {Object} platform - Platform configuration
+ * `saved` and `effective` can come from different bodies: the stored file
+ * holds what the admin saved, the runtime platform config (env placeholders
+ * resolved, `IHUB_PLATFORM__*` overrides applied) is what the run service
+ * reads (`services/run/limits.js`).
+ *
+ * @param {Object} platform - Platform configuration the saved values are read from
+ * @param {Object} [runtime=platform] - Platform configuration the next run uses
  * @returns {{limits: Array<Object>}}
  */
-export function describeRunLimits(platform) {
-  const settings = runLimitSettings(platform || {});
+export function describeRunLimits(platform, runtime = platform) {
+  const settings = runLimitSettings(runtime || {});
   return {
     limits: EDITABLE_RUN_LIMITS.map(field => {
       const [section, name] = field.key.split('.');
@@ -130,15 +136,18 @@ async function readStoredPlatform() {
 
 /**
  * Answer the limits and the revision of one read of the stored file, so the
- * `ETag` names exactly the body the saved values were taken from. The runtime
- * cache is the fallback only when there is no file.
+ * `ETag` names exactly the body the saved values were taken from. `effective`
+ * comes from the runtime cache, which the run service reads: it carries the
+ * env overrides and placeholders the stored file does not. The runtime cache
+ * is the source of the saved values too only when there is no file.
  *
  * @param {import('express').Response} res
  * @param {Object|null} stored - The stored platform.json, `null` when missing
  */
 function sendLimits(res, stored) {
   setRevisionHeaders(res, revisionOf(stored));
-  res.json(describeRunLimits(stored ?? configCache.getPlatform()));
+  const runtime = configCache.getPlatform();
+  res.json(describeRunLimits(stored ?? runtime, runtime));
 }
 
 function validationError(error) {
