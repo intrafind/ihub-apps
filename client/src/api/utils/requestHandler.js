@@ -4,6 +4,7 @@
 import cache, { DEFAULT_CACHE_TTL } from '../../utils/cache';
 import { API_REQUEST_TIMEOUT } from '../client';
 import { enhanceApiError, isAbort } from './apiErrors';
+import { isApiErrorCode } from '../../../../shared/apiErrors.js';
 
 export { isTimeoutError } from './apiErrors';
 
@@ -92,10 +93,11 @@ export const handleApiResponse = async (
         // Only a fixed classification reaches the console: the response body,
         // the server's message and the query string can carry what the user
         // typed (a proxy in front of iFinder may echo it), so they stay out.
+        // The code too, unless it is one of iHub's registry codes.
         const path = String(error.config?.url ?? '').split(/[?#]/)[0];
         console.error(`API Error: ${enhancedError.status ?? 'network'} ${path}`, {
           status: enhancedError.status,
-          code: enhancedError.code,
+          code: isApiErrorCode(enhancedError.code) ? enhancedError.code : undefined,
           method: error.config?.method,
           path
         });
