@@ -29,14 +29,17 @@
  * 5. a folder (tree) facet is slice S4b's: until then `502
  *    IFINDER_FACET_UNAVAILABLE` with `details.reason: "unsupported"`, and
  *    iFinder is not asked; the client hides the folder facet;
- * 6. a terms facet: `iFinderService.getFacetValues` as the user, inside a
- *    `retrieval ifinder` span (`ihub.retrieval.operation: facet_values`),
- *    with the query and the compiled filters (never a raw string,
- *    `filterCompiler.js`), but without the facet's own filters: a facet
- *    counts "what else is there", as the searchbar does. iFinder's `sFilter`
- *    (the internal API's free-text facet filter, which iFinder puts raw into
- *    the engine query) is never sent: this is the public API, and the
- *    `prefix` is applied here, in iHub ({@link matchesPrefix});
+ * 6. a terms facet: `iFinderService.getFacetValues` as the user, read
+ *    strictly (`strict: true`: only the block of this facet, only entries
+ *    with a string or numeric value, `has_more` only when `true`, as E3 reads
+ *    its facet blocks), inside a `retrieval ifinder` span
+ *    (`ihub.retrieval.operation: facet_values`), with the query and the
+ *    compiled filters (never a raw string, `filterCompiler.js`), but without
+ *    the facet's own filters: a facet counts "what else is there", as the
+ *    searchbar does. iFinder's `sFilter` (the internal API's free-text facet
+ *    filter, which iFinder puts raw into the engine query) is never sent:
+ *    this is the public API, and the `prefix` is applied here, in iHub
+ *    ({@link matchesPrefix});
  * 7. answers `{ items: [{ value, label, count }], nextCursor: null, complete,
  *    filtered }`, each value built by `toFacetValueView` as E3's facet blocks
  *    build theirs.
@@ -287,7 +290,8 @@ export async function listFacetValues({ user, facetId, body, signal }) {
       searchProfile: profile.id,
       signal,
       progress: false,
-      logFailures: false
+      logFailures: false,
+      strict: true
     },
     listing
   );

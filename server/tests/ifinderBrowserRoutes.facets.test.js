@@ -440,6 +440,85 @@ describe('E4 values a filter would refuse', () => {
   });
 });
 
+describe("E4 reads iFinder's answer as E3 does", () => {
+  test("Given iFinder answers the block of another facet only, when the user lists the creators, then no value is offered: never another facet's values in its place", async () => {
+    standIn.inject({
+      on: 'facets',
+      status: 200,
+      body: {
+        metadata: { took: 1 },
+        results: [
+          {
+            id: FILE_TYPE,
+            type: 'TERMS',
+            has_more: true,
+            values: [{ value: 'PDF', count: 3 }]
+          }
+        ]
+      }
+    });
+    const res = await facetValues('creators.keyword', { q: 'x' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ items: [], nextCursor: null, complete: true, filtered: true });
+  });
+
+  test.each([
+    ['a key', { key: 'Ada', count: 3 }],
+    ['a label', { label: 'Ada', count: 3 }],
+    ['an object', { value: { text: 'Ada' }, count: 3 }],
+    ['NaN', { value: Number.NaN, count: 3 }],
+    ['a bare string', 'Ada']
+  ])(
+    'Given an entry with %s instead of a value, then it is not offered; the others are',
+    async (_label, entry) => {
+      standIn.inject({
+        on: 'facets',
+        status: 200,
+        body: {
+          metadata: { took: 1 },
+          results: [
+            {
+              id: 'creators.keyword',
+              type: 'TERMS',
+              has_more: false,
+              values: [entry, { value: 'Grace Hopper', count: 1 }]
+            }
+          ]
+        }
+      });
+      const res = await facetValues('creators.keyword', { q: 'x' });
+      expect(res.body.items.map(item => item.value)).toEqual(['Grace Hopper']);
+    }
+  );
+
+  test.each([
+    ['true', true, false],
+    ['the text "true"', 'true', true],
+    ['1', 1, true]
+  ])(
+    'Given has_more %s, then complete is %p: only true means more',
+    async (_label, hasMore, complete) => {
+      standIn.inject({
+        on: 'facets',
+        status: 200,
+        body: {
+          metadata: { took: 1 },
+          results: [
+            {
+              id: 'creators.keyword',
+              type: 'TERMS',
+              has_more: hasMore,
+              values: [{ value: 'Grace Hopper', count: 1 }]
+            }
+          ]
+        }
+      });
+      const res = await facetValues('creators.keyword', { q: 'x' });
+      expect(res.body.complete).toBe(complete);
+    }
+  );
+});
+
 describe('E4 folder and date facets, and node', () => {
   test('Given the folder facet, when the user lists it, then 502 IFINDER_FACET_UNAVAILABLE reason unsupported as ifinder-facet-unavailable.json, and iFinder is not asked for values', async () => {
     const res = await facetValues('navigationTree', { q: CONTRACT_QUERY, node: [] });

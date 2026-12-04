@@ -650,8 +650,12 @@ function facetCount(count) {
 
 /**
  * One facet value of iFinder as the browser offers it: E3's facet blocks and
- * E4's value list both build their values here, so E4 never offers a value
- * E3 would not, and neither offers one a filter would refuse.
+ * E4's value list both build their values here, from iFinder's entries as
+ * iFinder sent them (E3 from the search's `facets`, E4 through
+ * `iFinderService.getFacetValues({ strict: true })`, which drops an entry
+ * without a string or numeric `value` and never reads another facet's
+ * block). So E4 never offers a value E3 would not, and neither offers one a
+ * filter would refuse.
  *
  * - `value` stays as iFinder sent it (a number becomes its text), for the
  *   round trip into a filter; a value a filter would refuse
