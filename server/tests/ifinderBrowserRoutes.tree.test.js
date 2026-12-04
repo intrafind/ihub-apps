@@ -584,6 +584,33 @@ describe('validation of the folder call (E4 only)', () => {
     expect(folderCalls()).toHaveLength(1);
   });
 
+  // iFinder reads `sPath` with `getStringParameter` (blank is no folder, the rest trimmed of
+  // every character up to U+0020) and reads `__ROOT__` as the top level: it would list another
+  // folder than the one the user opened.
+  test.each([
+    ['a first level with a leading blank', [' Wiki'], '/node/0'],
+    ['a last level with a trailing blank', ['Wiki', 'PSO '], '/node/1'],
+    ['a blank level', ['Wiki', '   '], '/node/1'],
+    ['a level of Java whitespace only (U+3000)', ['Wiki', '\u3000'], '/node/1'],
+    ['a level ending in a line separator (U+2028)', ['Wiki', 'PSO\u2028'], '/node/1'],
+    ['the top level name __ROOT__', ['__ROOT__'], '/node/0']
+  ])(
+    'Given %s, then 400 UNSUPPORTED_CHARACTERS at its pointer and iFinder is not asked',
+    async (_, node, pointer) => {
+      const res = await folderChildren({ node });
+      expect(res.status).toBe(400);
+      expect(issuesOf(res.body)).toEqual([[pointer, 'UNSUPPORTED_CHARACTERS']]);
+      expect(JSON.stringify(res.body)).not.toContain('PSO');
+      expect(folderCalls()).toEqual([]);
+    }
+  );
+
+  test('Given a level with blanks inside and a no-break space at its end (iFinder trims neither), then it is sent as it is', async () => {
+    const res = await folderChildren({ node: ['Wiki', 'P S O\u00A0'] });
+    expect(res.status).toBe(200);
+    expect(folderCalls()[0].query.sPath).toBe(`Wiki${SEP}P S O\u00A0`);
+  });
+
   test('Given an empty level or more than 32 levels, then 400 at /node', async () => {
     expect(issuesOf((await folderChildren({ node: ['Wiki', ''] })).body)).toEqual([
       ['/node/1', 'too_small']

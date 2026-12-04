@@ -279,6 +279,24 @@ describe('parseFacetEntries fails closed', () => {
     expect(level.items.map(child => child.count)).toEqual([2, 3]);
   });
 
+  test('Given terms iFinder would read as another folder when they are opened (a blank at an edge, Java whitespace, __ROOT__), then they are left out and counted as dropped', () => {
+    const level = parse({
+      results: [
+        blockOf([
+          { term: ' Wiki', count: '1' },
+          { term: 'PSO ', count: '1' },
+          { term: '\u3000', count: '1' },
+          { term: 'Akte\u2029', count: '1' },
+          { term: '__ROOT__', count: '1' },
+          { term: 'Q&A | *neu*?', count: '2' },
+          { term: 'Akte\u00A0', count: '3' }
+        ])
+      ]
+    });
+    expect(level.dropped).toBe(5);
+    expect(level.items.map(child => child.value)).toEqual(['Q&A | *neu*?', 'Akte\u00A0']);
+  });
+
   test('Given a node of 31 levels, then its children are 32 deep and carry hasChildren: false; above that no hasChildren is sent', () => {
     const payload = { results: [blockOf([{ term: 'Blatt', count: '1' }])] };
     const deep = Array.from({ length: 31 }, (_, index) => `L${index}`);
@@ -726,4 +744,14 @@ describe('the golden stand-in answers getfacetentries from the folder corpus', (
       expect(await standInAnswer({ ...base, ...request })).toEqual(facetEntriesFixture(name));
     }
   );
+
+  // `ParameterHelper.getStringParameter` (`:123-128`): blank is no folder, the rest is trimmed;
+  // `RequestBuilder.java:1003-1005`: `__ROOT__` is the top level.
+  test.each([
+    ['blanks around the path', { node: [' Wiki', 'PSO\t'] }, 'node.json'],
+    ['a path of Java whitespace only', { node: ['\u3000 '] }, 'root.json'],
+    ['the path __ROOT__', { node: ['__ROOT__'] }, 'root.json']
+  ])('Given %s in sPath, then the stand-in reads it as iFinder does', async (_, request, name) => {
+    expect(await standInAnswer({ ...base, ...request })).toEqual(facetEntriesFixture(name));
+  });
 });

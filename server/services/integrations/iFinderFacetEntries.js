@@ -93,6 +93,7 @@ import { FOLDER_LEVEL_SEPARATOR, toSFilters } from './ifinder/filterCompiler.js'
 import { MAX_HIT_LABEL_LENGTH, displayTextOf } from './ifinder/hitView.js';
 import {
   IFINDER_MAX_FILTER_VALUE_LENGTH,
+  isFolderViewLevel,
   isIFinderFilterValue
 } from '../../validators/ifinderBrowserSchema.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -212,15 +213,17 @@ function isRecord(value) {
 
 /**
  * Whether a child's level can be shown and sent back as a level of `node`:
- * visible text, at most {@link MAX_TREE_LEVEL_LENGTH} code points, and no
- * character a filter refuses ({@link isIFinderFilterValue}).
+ * visible text, at most {@link MAX_TREE_LEVEL_LENGTH} code points, no
+ * character a filter refuses ({@link isIFinderFilterValue}), and a level
+ * iFinder reads back as itself when it is opened ({@link isFolderViewLevel}:
+ * no blank or character up to U+0020 at either end, not `__ROOT__`).
  *
  * @param {string} term
  * @returns {boolean}
  */
 function isUsableLevel(term) {
   return (
-    term.trim() !== '' &&
+    isFolderViewLevel(term) &&
     isIFinderFilterValue(term) &&
     Array.from(term).length <= MAX_TREE_LEVEL_LENGTH &&
     displayTextOf(term, MAX_HIT_LABEL_LENGTH) !== null
@@ -240,8 +243,9 @@ function isUsableLevel(term) {
  *   of objects with a string `term` without U+001F (a term is one level) and
  *   a `count` of digits that is a safe integer;
  * - a child whose level cannot be shown or sent back as a level
- *   ({@link isUsableLevel}: blank, a control or format character, longer than
- *   {@link MAX_TREE_LEVEL_LENGTH}) is left out and counted in `dropped`.
+ *   ({@link isUsableLevel}: blank, a blank at either end, `__ROOT__`, a
+ *   control or format character, longer than {@link MAX_TREE_LEVEL_LENGTH})
+ *   is left out and counted in `dropped`.
  *
  * @param {unknown} payload - The parsed JSON body.
  * @param {Object} options

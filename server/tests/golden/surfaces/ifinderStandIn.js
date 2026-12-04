@@ -479,6 +479,30 @@ function sFiltersOf(searchParams) {
   return filters;
 }
 
+/** Every character Java's `Character.isWhitespace` counts. */
+const JAVA_WHITESPACE =
+  /^[\t\n\u000B\f\r\u001C-\u001F \u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]*$/u;
+
+/** iFinder's name of the top level (`Search.ROOT`). */
+const ROOT_LEVEL = '__ROOT__';
+
+/**
+ * The folder levels of `sPath` as iFinder reads them: `getStringParameter`
+ * (`ParameterHelper.java:123-128`) reads a blank value (Java whitespace only)
+ * as none and trims any other (`String.trim`: every character up to U+0020 at
+ * both ends); the search service reads `__ROOT__` as the top level
+ * (`RequestBuilder.java:1003-1005`).
+ *
+ * @param {URLSearchParams} searchParams
+ * @returns {string[]} `[]` for the top level
+ */
+function folderLevelsOf(searchParams) {
+  const raw = searchParams.get('sPath') ?? '';
+  if (JAVA_WHITESPACE.test(raw)) return [];
+  const path = raw.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  return path === ROOT_LEVEL ? [] : path.split(FOLDER_LEVEL_SEPARATOR);
+}
+
 /** Whether a document has one of the values of an `sFilter` (a folder finds what is below it). */
 function hasSFilterValue(document, { field, values }) {
   const held = fieldValues(document, field).map(String);
@@ -495,7 +519,7 @@ function hasSFilterValue(document, { field, values }) {
  * The answer of `getfacetentries` of an evaluating result set with `facetEntries` (slice
  * S4b; see the module comment), as `FacetHitsHandler` writes it
  * (`FacetHitsHandler.java:84-94, 121-166, 218-245`): the direct children of the folder
- * `sPath` (levels joined by U+001F, blank is the root) in the facet `sName`, over the
+ * `sPath` (levels joined by U+001F, read as iFinder reads it: `folderLevelsOf`) in the facet `sName`, over the
  * documents `sSearchTerm` and the `sFilter<N>` parameters find in the Base64 `profileId`,
  * under the caller's read rights. Each document counts once per child, the deepest levels
  * included (`navigationTree` holds every prefix of a path). Most frequent first, at most
@@ -526,8 +550,7 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
   );
 
   const facet = searchParams.get('sName') ?? '';
-  const path = searchParams.get('sPath') ?? '';
-  const levels = path ? path.split(FOLDER_LEVEL_SEPARATOR) : [];
+  const levels = folderLevelsOf(searchParams);
   const counts = new Map();
   for (const document of found) {
     const children = new Set();
