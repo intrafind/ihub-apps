@@ -142,7 +142,7 @@ name:
 | its result is recorded, but the message the model got cannot be read back (it carried a picture, or its `contentSpill` is unreadable) | as started without a result (the next two rows) |
 | it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
 | started, no result, a trusted read | it runs again |
-| started, no result, anything else | **never repeated**: the run ends with `UNKNOWN_OUTCOME` and names the call (`needs: [{ kind: 'unknown_outcome', id: <callId> }]` on the stored run) |
+| started, no result, anything else | **never repeated**: the run ends as **needs attention** (`UNKNOWN_OUTCOME`) and names the call (`needs: [{ kind: 'unknown_outcome', callId, toolId, action }]` on the stored run, the run's summary and the stored answer: ids only, never the arguments). Its owner chooses **Leave as is** or **Run again**: see [Background Runs](background-runs.md) |
 
 A model answer that was streaming when the process stopped is discarded and the model is asked
 again. The journal gets `run/resumed { attempt, reason: 'pickup' }`; the chat's stream gets the same
@@ -174,7 +174,7 @@ show it:
 | stopped | `cancelled` | `ABORTED`, `CANCELLED`, … | the stopped answer |
 | process stopped; not resumable | `failed` | `INTERRUPTED` | "The server stopped while this answer was being written, and it could not be continued." |
 | process stopped; could not continue | `failed` | `PICKUP_LIMIT`, `RESUME_EXPIRED`, `RESUME_FORMAT_OUTDATED`, `RESUME_TRANSCRIPT_CHANGED`, `RESUME_FILE_MISSING` | the reason, in the user's language |
-| a call that may have changed something has no result | `failed` | `UNKNOWN_OUTCOME` | what was in flight is not known; it was not repeated |
+| a call that may have changed something has no result | `needs_attention` until its owner chose, then `failed` | `UNKNOWN_OUTCOME` | the card: what was in flight, where and when, that it was not repeated, and **Leave as is** / **Run again…** ([Background Runs](background-runs.md)) |
 
 Exactly one part of the server settles a run: a stored run is continued or ended by the run
 executor; the chat's crash recovery (`chatRecovery.js`) only settles runs no stored run continues,
@@ -193,6 +193,7 @@ access, `GET /api/runs/:runId` and the admin run list.
 | ------------------------------------------ | -------------------------------------------------- |
 | `chat` (chat turns, Responses app turns)   | deleted after 15 minutes, once the chat released the run |
 | `inference` (`/v1/chat/completions`, Responses model calls) | deleted after 15 minutes, once the chat (a Responses conversation) released the run |
+| a `chat` run that stopped at a call whose outcome is unknown | kept until its owner chose **Leave as is** or **Run again**, or wrote a message instead (the summary's `attention.resolution`: `left`, `rerun`, `continued`), at most until `retentionDays`; then swept like any chat run. "Run again" continues from this journal, and a message written instead reads the call from it |
 | any kind that ended `paused` (approval, clarification) | kept while paused: the answer continues the same run (see [below](#deployment-assumptions)), which then ends and is deleted 15 minutes later like any chat run; a pause nobody answers keeps its journal until `retentionDays` |
 | `workflow`, `agent`, everything else       | kept until `retentionDays` (their evidence is not recorded yet) |
 
@@ -351,6 +352,8 @@ window, not the history.
 | `POST /api/runs/:runId/interactions/:interactionId/answer`| owner, or approver group  | Answer a question / approval / review                          |
 | `POST /api/runs/:runId/human-events`                      | owner; `stop` also admin (audited) | Deliver a `steer`, `stop` or `feedback` event into the run |
 | `DELETE /api/runs/:runId/human-events/:id`                | owner                     | Remove a queued message before the answer reads it: `204`, `409 STEER_ALREADY_APPLIED` once read or sent as the next turn |
+| `POST /api/runs/:runId/_run-again` `{ callId }`           | owner                     | Run a call whose outcome is unknown again, in a new run of the same chat: `202` with `Location: /api/runs/{newRunId}` and `{ runId, chatId }`; `409 RUN_AGAIN_NOT_AVAILABLE` when no such choice waits ([Background Runs](background-runs.md)) |
+| `POST /api/runs/:runId/_leave-as-is`                      | owner                     | Leave such a call as it is: `204`; `409 RUN_AGAIN_NOT_AVAILABLE` when no choice waits |
 | `GET /api/interactions/pending`                           | authenticated             | Queue of interactions the caller may see: their own, those of their approver groups, and for an admin all of them. An admin sees more than an admin may answer |
 
 ### Who may do what with a run
@@ -369,6 +372,7 @@ are not covered; see [Routes with their own check](#routes-with-their-own-check)
 | answer a question or an approval                 | yes   | only for a run that belongs to no person | no                      |
 | send a message into the running answer (`steer`) | yes   | no                         | no                                    |
 | remove such a message before it is read          | yes   | no                         | no                                    |
+| run a call whose outcome is unknown again, or leave it as is (`rerun`) | yes | no         | no                                    |
 
 A refusal is `403 FORBIDDEN`; for a `steer` it is `403 RUN_STEER_FORBIDDEN`. A run nobody recorded
 is `404 NOT_FOUND` for every caller.

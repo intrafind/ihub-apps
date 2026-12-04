@@ -811,7 +811,14 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       return finish(
         'failed',
         reasonOf(String(info.code || 'ERROR'), String(info.message || 'The run failed'), now()),
-        { ledgerRunIds, usage: addUsage(run.usage), watched }
+        {
+          ledgerRunIds,
+          usage: addUsage(run.usage),
+          watched,
+          // Stopped at a call whose outcome is unknown: ids only, for the job's
+          // record; the run's detail shows the card from its chat's run.
+          ...(Array.isArray(info.needs) && info.needs.length > 0 ? { needs: info.needs } : {})
+        }
       );
     }
     if (integrationIssues.length > 0) {

@@ -354,14 +354,28 @@ function waitingOnOf(waitingOn) {
   });
 }
 
-/** What a job needs to continue: references, never their content. */
+/** The ids a need may name beside its kind; nothing else is kept. */
+const NEED_ID_FIELDS = Object.freeze(['id', 'callId', 'toolId', 'action']);
+
+/**
+ * What a job needs to continue: references, never their content. A need is
+ * a kind and at least one id (`id`, or for a call whose outcome is unknown
+ * `callId`, `toolId` and `action`); a call's arguments are never kept here,
+ * they stay in the run's journal.
+ */
 function needsOf(needs) {
   if (needs === undefined || needs === null) return [];
   if (!Array.isArray(needs) || needs.length > MAX_LIST) fail('needs must be a short list');
-  return needs.map((need, index) => ({
-    kind: token(need?.kind, `needs[${index}].kind`),
-    id: id(need?.id, `needs[${index}].id`)
-  }));
+  return needs.map((need, index) => {
+    const out = { kind: token(need?.kind, `needs[${index}].kind`) };
+    for (const field of NEED_ID_FIELDS) {
+      if (need?.[field] !== undefined && need[field] !== null) {
+        out[field] = id(need[field], `needs[${index}].${field}`);
+      }
+    }
+    if (Object.keys(out).length === 1) fail(`needs[${index}] names no id`);
+    return out;
+  });
 }
 
 /** How a job ended: a code; the text a person reads is derived from it. */

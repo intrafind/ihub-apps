@@ -967,11 +967,12 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 
 | Field | Meaning |
 | ----- | ------- |
-| `state` | `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`: the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
+| `state` | `queued`, `running`, `waiting`, `done`, `failed`, `cancelled`, or `needs_attention`: the run ended at a call whose outcome is unknown and its owner has not chosen yet ([Background Runs](background-runs.md)). Otherwise the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
 | `attempt` | How often the stored run was started (0 while it waits for its first start); 1 for any other run |
 | `parentRunId` | The run that started this one, or `null` |
 | `needs` | What the stored run waits for before it can go on (empty otherwise) |
-| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, …), or `null` while it has not |
+| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, `UNKNOWN_OUTCOME`, …), or `null` while it has not |
+| `attention` | Only for a run that stopped at a call whose outcome is unknown: one card per call, worded by the server (`code`, `labelKey`, `params`, `text`, `inFlight { toolTitle, target, at, args }`, `expectedAction`, `actions[]`, `resolution`). `args` as recorded for the owner, redacted for anyone else; `actions` for the owner only ([Background Runs](background-runs.md)) |
 
 A stored chat run that waits for its place has no ledger yet: it is read
 through its job by the chat's owner and an admin, as its run will be, with

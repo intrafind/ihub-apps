@@ -252,6 +252,25 @@ export const counter = {
     if (!res.ok) throw new Error(`hold of the test counter: ${res.status}`);
   },
   /**
+   * Make every write of the counter (`e2e_counter_write`) wait for its answer: the
+   * write is counted when it arrives, and the tool call stays "running" until the
+   * spec releases it, or the server is stopped with the write in flight.
+   */
+  async holdWrites() {
+    const res = await fetch(`${CONTROL}/__counter/hold-writes`, { method: 'POST' });
+    if (!res.ok) throw new Error(`hold of the writes of the test counter: ${res.status}`);
+  },
+  /**
+   * The keys of the writes that wait for their answer, in the order they arrived.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async waitingWrites() {
+    const res = await fetch(`${CONTROL}/__counter/waiting`);
+    if (!res.ok) throw new Error(`the waiting writes of the test counter: ${res.status}`);
+    return (await res.json()).waitingWrites;
+  },
+  /**
    * The keys of the reads that wait, in the order they arrived. Two keys in the
    * list were read at the same time.
    *

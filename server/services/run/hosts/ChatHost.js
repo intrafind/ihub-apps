@@ -25,6 +25,7 @@
  * @module services/run/hosts/ChatHost
  */
 
+import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
 import {
   abortChatRequest,
@@ -105,8 +106,14 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
-import { chatFileLookup, planResume } from '../jobs/resume.js';
+import { RUN_AGAIN_CODES, chatFileLookup, planResume, planRunAgain } from '../jobs/resume.js';
 import { describeEndState } from '../jobs/claim.js';
+import {
+  ATTENTION_RESOLUTIONS,
+  insertBeforeQuestion,
+  unknownOutcomeMessages
+} from '../needsAttention.js';
+import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
 
@@ -217,6 +224,24 @@ function turnUsageAttribution(params) {
   if (currentUsageAttribution().origin) return {};
   return { origin: 'interactive' };
 }
+
+/**
+ * The id a call gets when it runs again: a call of its own, which a model
+ * provider takes as a tool call id (letters, digits, `_`).
+ *
+ * @returns {string}
+ */
+export function newRerunCallId() {
+  return `rerun_${crypto.randomUUID().replace(/-/g, '')}`;
+}
+
+/** What a refused "Run again" says, by the plan's code (`planRunAgain`). */
+const RUN_AGAIN_REFUSALS = Object.freeze({
+  [RUN_AGAIN_CODES.NOT_PENDING]:
+    'This run no longer waits for a choice about this action, so nothing was run again.',
+  [RUN_AGAIN_CODES.TOOL_GONE]:
+    'The app no longer offers the tool of this action, so it was not run again.'
+});
 
 /**
  * The summary of a turn refused before it started, with nothing stored.
@@ -612,6 +637,24 @@ export class ChatHost {
       const stopped = await this._planRestart(turn);
       if (stopped) return stopped;
     }
+    // "Run again" of a call whose outcome is unknown: where the run that
+    // stopped stood, with that call under a new id. Nothing runs when that
+    // cannot be rebuilt.
+    if (turn.runAgain) {
+      const stopped = await this._planRunAgain(turn);
+      if (stopped) return stopped;
+    }
+    // A message written instead of choosing for an answer that stopped at a
+    // call whose outcome is unknown: the model is told so before the message.
+    if (
+      turn.afterAttention &&
+      !turn.runAgain &&
+      turn.resumePlan?.kind !== 'continue' &&
+      !turn.toolApproval?.resume &&
+      !turn.connectResume
+    ) {
+      await this._tellUnknownOutcome(turn);
+    }
 
     this._register(turn);
     await this._continuePausedRun(turn);
@@ -645,6 +688,15 @@ export class ChatHost {
       // Picked up after a restart before its journal reached the disk: it runs
       // from its question, and its journal says it was continued.
       if (turn.restartResume) svc._appendResumedEvent(turn.runId, turn.restartResume);
+      // Run again: the journal names the call it repeats and the call's new id,
+      // which the evidence record links (`reruns`).
+      if (turn.runAgain?.call) {
+        svc.runLog.append(turn.runId, RUN_LOG_EVENTS.RUN_RERUN, {
+          callId: turn.runAgain.call.newCallId,
+          toolId: turn.runAgain.call.toolId,
+          of: { runId: turn.runAgain.runId, callId: turn.runAgain.call.callId }
+        });
+      }
     }
 
     // Scheduling tools resolve "tomorrow at nine" against the user's clock, so
@@ -764,6 +816,8 @@ export class ChatHost {
       claimed = false,
       abortSignal = null,
       restartResume = null,
+      runAgain = null,
+      afterAttention = null,
       releaseOnAbort = null
     } = params;
     const headless = params.headless ?? !streaming;
@@ -826,6 +880,8 @@ export class ChatHost {
       claimed,
       abortSignal,
       restartResume,
+      runAgain,
+      afterAttention,
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
       resumeJournaled: false,
@@ -1728,6 +1784,122 @@ export class ChatHost {
   }
 
   /**
+   * Where "Run again" starts (`services/run/jobs/resume.js`, `planRunAgain`):
+   * the transcript of the run that stopped, read from its journal and checked,
+   * with the call whose outcome is unknown under a new id. The new run offers
+   * its own tools, so the call is judged and approved as this run offers it.
+   * A plan that cannot be made refuses the turn with its code; nothing runs
+   * and nothing is stored.
+   *
+   * @private
+   * @returns {Promise<Object|null>} The turn's result when it ends here
+   */
+  async _planRunAgain(turn) {
+    const svc = this.svc;
+    const { runId, callId, fileScopes = [] } = turn.runAgain;
+    const events = await svc.runLog.readEvents(runId);
+    const plan = await planRunAgain({
+      events,
+      files: chatFileLookup({
+        scopes: [{ type: 'chat', id: turn.chatId }, ...fileScopes]
+      }),
+      toolOf: name =>
+        matchTool(name, turn.loopTools) || matchTool(name, turn.toolSearch?.deferred || []),
+      readSpill: ref => svc.runLog.readSpill(runId, ref),
+      callId,
+      newCallId: newRerunCallId()
+    });
+    if (plan.kind !== 'continue') {
+      const code = plan.code || RUN_AGAIN_CODES.NOT_PENDING;
+      logger.warn('A run could not be run again', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        code
+      });
+      return refusedTurn(turn.runId, {
+        status: 409,
+        code: 'RUN_AGAIN_NOT_AVAILABLE',
+        message: RUN_AGAIN_REFUSALS[code] || describeEndState(code),
+        details: { reason: code }
+      });
+    }
+    turn.runAgain = { ...turn.runAgain, call: plan.call };
+    turn.resumePlan = {
+      kind: 'continue',
+      messages: plan.messages,
+      pendingCalls: plan.pendingCalls
+    };
+    logger.info('A call whose outcome was unknown runs again', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId,
+      of: runId,
+      toolId: plan.call.toolId
+    });
+    return null;
+  }
+
+  /**
+   * The person wrote a message in a chat whose previous answer stopped at a
+   * call whose outcome is unknown (`needsAttention.js`, `afterAttentionOf`).
+   * The model gets that call, as the run recorded it, and a tool result that
+   * says the outcome is unknown, right before the new message; nothing is
+   * repeated. The choice the answer waited for is resolved as `continued`,
+   * so the card no longer offers "Run again" on a transcript that went on.
+   *
+   * A call that a "Run again" repeated already is not told again (its new
+   * answer is in the history). The journal of the run is read for the call's
+   * name and arguments; without it the model gets the same in words.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  async _tellUnknownOutcome(turn) {
+    const svc = this.svc;
+    const { runId, needs } = turn.afterAttention;
+    const summaries = svc.runSummaries || getRunSummaryRepository();
+    let attention = null;
+    try {
+      attention = (await summaries.get(runId))?.attention ?? null;
+    } catch (error) {
+      logger.warn('The summary of a run that stopped could not be read', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId,
+        error: error.message
+      });
+    }
+    if (attention?.resolution === ATTENTION_RESOLUTIONS.RERUN) return;
+    const events = await Promise.resolve(svc.runLog.readEvents?.(runId) ?? []).catch(() => []);
+    const told = unknownOutcomeMessages({
+      events,
+      needs,
+      toolOf: name => matchTool(name, turn.loopTools)
+    });
+    insertBeforeQuestion(turn.llmMessages, told);
+    if (!attention || attention.resolution) return;
+    try {
+      await summaries.changeAttention(runId, current =>
+        current && !current.resolution
+          ? {
+              ...current,
+              resolution: ATTENTION_RESOLUTIONS.CONTINUED,
+              resolvedAt: new Date().toISOString()
+            }
+          : undefined
+      );
+    } catch (error) {
+      logger.warn('A message after a run that needs attention was not noted on the run', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId,
+        error: error.message
+      });
+    }
+  }
+
+  /**
    * A run that cannot continue after a restart: its journal ends with the
    * reason, and the turn ends as refused with it (the job's host stores the
    * answer that says so).
@@ -1743,11 +1915,15 @@ export class ChatHost {
       runId: turn.runId,
       code
     });
+    const needs = Array.isArray(plan.needs) && plan.needs.length > 0 ? plan.needs : null;
     if (ledger) {
       this.svc._endLedgerRun(turn.runId, {
         status: 'error',
         finishReason: 'error',
         error: { code, message },
+        // A call whose outcome is unknown: the run needs its owner, who may
+        // run it again or leave it as is (`services/run/needsAttention.js`).
+        ...(needs ? { attention: { code, needs } } : {}),
         startedAt: turn.startedAt
       });
     }
@@ -1763,7 +1939,13 @@ export class ChatHost {
           summary: {
             status: 'error',
             content: '',
-            errorInfo: { code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code, message },
+            errorInfo: {
+              code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code,
+              message,
+              // The answer says what the run needs (ids only): the chat draws the
+              // card for it from the run (`GET /api/runs/{runId}`).
+              ...(needs ? { needs } : {})
+            },
             // The calls made before the restart (the one whose outcome is not
             // known among them): nothing recorded this turn in this process.
             activity: activityOfLedger(turn.runId, turn.resumeEvents) || undefined

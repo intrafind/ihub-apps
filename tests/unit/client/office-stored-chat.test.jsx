@@ -71,6 +71,7 @@ jest.mock('../../../client/src/utils/externalNavigation', () => ({
 
 const useStoredChatHydration =
   require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+const { announceRunStarted } = require('../../../client/src/features/chat/runStartedEvent');
 const useOfficeChatPersistence =
   require('../../../client/src/features/office/hooks/useOfficeChatPersistence').default;
 const {
@@ -173,6 +174,22 @@ describe('useStoredChatHydration', () => {
     renderHook(p => useStoredChatHydration(p), {
       initialProps: { isFreshChat: false, chatId: 'c1', ...props }
     });
+
+  test('a run started from the transcript ("Run again") is followed in the chat on screen', async () => {
+    mockFetchChat.mockResolvedValue({ chat: { id: 'c1', status: 'active' }, messages: [] });
+    const chat = makeChat();
+    hydrate({ chat });
+    await flush();
+    act(() => announceRunStarted({ chatId: 'other-chat', runId: 'r-elsewhere' }));
+    expect(chat.reattachToRun).not.toHaveBeenCalled();
+    act(() => announceRunStarted({ chatId: 'c1', runId: 'r2' }));
+    expect(chat.reattachToRun).toHaveBeenCalledWith('r2', expect.any(Object));
+    // Once it settled, the stored transcript is read again.
+    const settled = [{ id: 'm9', role: 'assistant', content: 'Sent.', runId: 'r2' }];
+    mockFetchChat.mockResolvedValue({ chat: { id: 'c1', status: 'active' }, messages: settled });
+    await act(() => chat.reattachToRun.mock.calls[0][1].onSettled());
+    expect(chat.loadServerMessages).toHaveBeenLastCalledWith(settled);
+  });
 
   test('a chat the pane minted and never sent is not fetched', () => {
     const chat = makeChat();
