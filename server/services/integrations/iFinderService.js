@@ -1072,7 +1072,10 @@ class IFinderService {
       searchProfile,
       maxResults: Math.max(0, sampleSize),
       returnFacets: facets,
-      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree']
+      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree'],
+      // A probe maps what the profile holds; nobody searched for anything, so it
+      // stays out of iFinder's query log, with or without a scope query.
+      queryLogging: false
     });
 
     const sampleDocs = (searchResult.results || []).map(hit => ({

@@ -193,6 +193,35 @@ describe('iFinder query logging', () => {
     });
   });
 
+  describe('the corpus probe stays out of the log', () => {
+    test('the discovery probe of a search profile', async () => {
+      // Given a probe of what a search profile holds, with its default query *:*
+      // When it runs
+      await iFinderService.discover({
+        searchProfile: 'p1',
+        chatId: 'c1',
+        user: USER,
+        includeFields: false
+      });
+      // Then its search asks iFinder not to log it: nobody searched for anything
+      expect(queryLoggingOfTheSearch()).toEqual(['disable']);
+    });
+
+    test('the AI probing a search profile with a scope query', async () => {
+      // Given the AI probes a profile, narrowed by a scope query
+      // When the discovery tool runs
+      await iFinderTool.discover({
+        searchProfile: 'p1',
+        query: 'sourceName:wiki',
+        chatId: 'c1',
+        user: USER,
+        includeFields: false
+      });
+      // Then the probe is still not logged: it maps the corpus, it answers no question
+      expect(queryLoggingOfTheSearch()).toEqual(['disable']);
+    });
+  });
+
   describe('the connection test stays out of the log', () => {
     test('the probe search of the connection test', async () => {
       // Given the iFinder configuration an admin tests
