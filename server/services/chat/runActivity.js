@@ -262,7 +262,8 @@ function finished(run) {
  */
 export async function rebuildRunActivity(runLog, runId) {
   try {
-    return activityOfLedger(runId, await runLog.readEvents(runId));
+    // A holder's records after it was taken over are not part of the run.
+    return activityOfLedger(runId, await runLog.readEvents(runId, { dropLate: true }));
   } catch (error) {
     logger.warn('Run activity not rebuilt from the ledger', {
       component: COMPONENT,

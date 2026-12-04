@@ -1134,13 +1134,26 @@ export class RunLog {
   /**
    * Read a run's persisted events. Returns [] when persistence is off or the
    * run has none.
+   *
+   * `dropLate` leaves out the late records of a holder that was taken over
+   * (`fencing.dropLateRecords`): what the run did, for a replay to a client
+   * (chat resume, `GET /api/runs/{runId}/events`, the rebuilt activity). The
+   * markers that make a record late can lie before `afterSeq`, so the whole
+   * journal is read and filtered before the page is cut; the filesystem
+   * provider parses the whole stream for every page anyway. A late record can
+   * share its `seq` with a kept one; dropping it first keeps every page free
+   * of such repeats. The raw journal (without `dropLate`) is the evidence's.
+   *
    * @param {string} runId
-   * @param {{afterSeq?:number, limit?:number}} [opts]
+   * @param {{afterSeq?:number, limit?:number, dropLate?:boolean}} [opts]
    */
-  async readEvents(runId, { afterSeq = 0, limit = Infinity } = {}) {
+  async readEvents(runId, { afterSeq = 0, limit = Infinity, dropLate = false } = {}) {
     if (!this.isEnabled()) return [];
     assertRunId(runId);
-    return this._store.readEvents(runId, { afterSeq, limit });
+    if (!dropLate) return this._store.readEvents(runId, { afterSeq, limit });
+    const { events } = dropLateRecords(await this._store.readEvents(runId));
+    const page = events.filter(event => (event.seq || 0) > afterSeq);
+    return Number.isFinite(limit) ? page.slice(0, Math.max(0, limit)) : page;
   }
 
   /**

@@ -193,7 +193,10 @@ the same way. The abort the old process writes when it learns that it was taken 
 ends the run the new process continues. Any other end of the old process written before the
 takeover stands (a completed answer is stored, not asked for again). The late end of the old process
 stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
-the end of the process that continued. Which answer
+the end of the process that continued. What is replayed to a client leaves late records out as well:
+`GET /api/runs/{runId}/events` (both views; the cursor pages the kept records), the ledger frames
+of a chat that reconnects to a running answer, and the activity rebuilt for an answer whose process
+stopped. The evidence record lists them apart. Which answer
 the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
 journal record that is the answer, the `run/end` of the completed run, which carries the answer as
 the chat stores it (`answer`: the text with its citation markers, the stored sources and the
