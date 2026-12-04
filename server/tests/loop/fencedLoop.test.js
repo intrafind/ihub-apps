@@ -493,6 +493,52 @@ async function endBeforeTakeover(t, end) {
   return { adopted, runId, onDisk: a.onDisk };
 }
 
+test('a hold that cannot be read at the tool check fails the run: the tool does not run, the call gets its result, no further model call', async t => {
+  const { runLog, onDisk } = await ledger(t);
+  const runId = nextRunId();
+  let checks = 0;
+  // The model check reads the listing; the three reads of the tool check fail.
+  const store = {
+    async highestEpoch() {
+      checks += 1;
+      if (checks >= 2 && checks <= 4) throw new Error('listing unavailable');
+      return 1;
+    }
+  };
+  const hold = new Hold({ runId, epoch: 1, store, retryMs: 0 });
+  const writes = [];
+  const { loop, requests } = loopWith([toolTurn({ key: 'k' }), textTurn('never')], { runLog });
+  await runWithHold(hold, () =>
+    runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    })
+  );
+  const result = await runWithHold(hold, () =>
+    loop.run({
+      runId,
+      kind: 'chat',
+      model: MODELS.openai,
+      messages: baseMessages,
+      tools: [WRITE_TOOL],
+      executeTool: async () => {
+        writes.push(1);
+        return { written: true };
+      }
+    })
+  );
+  assert.equal(result.status, 'error');
+  assert.equal(result.error?.code, 'HOLDER_UNKNOWN');
+  assert.equal(requests.length, 1, 'the model was not asked again');
+  assert.deepEqual(writes, [], 'the tool did not run');
+  await runLog.flushRun(runId);
+  const journal = await onDisk(runId);
+  assert.equal(callWithoutResult(journal), false, 'the call has its result');
+  const [toolResult] = ofType(journal, RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(toolResult.data.error?.code, 'NOT_RUN');
+});
+
 test('a child run that ends after its parent holder was taken over still sets its summary', async t => {
   const { runLog } = await ledger(t);
   const summaries = [];

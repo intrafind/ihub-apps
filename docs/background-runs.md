@@ -48,7 +48,8 @@ ends for it with "Another server process continued the answer because this one s
 responding". The chat keeps one answer, the one of the process that continued.
 
 When a process cannot read whether the run is still its own (the storage fails), it does not go on
-either: the step fails, and nothing further is started on an unknown hold.
+either: the run fails at that step, and nothing further is started on an unknown hold. An action
+it was about to run is not run, and the run records it as not run.
 
 What this cannot exclude: a process that stopped responding in the very moment between its last
 check and an action finishes that action when it comes back. The action then runs once, late; the
