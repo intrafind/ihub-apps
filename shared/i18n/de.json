@@ -14185,6 +14185,7 @@
     "ITEMS_NOT_EDITABLE": "Die Einträge dieses Projekts können hier nicht bearbeitet werden.",
     "SHARE_TARGET_INVALID": "Das Freigabeziel ist nicht gültig.",
     "IFINDER_UNAVAILABLE": "iFinder ist gerade nicht verfügbar.",
+    "IFINDER_FACET_UNAVAILABLE": "Die Ordneransicht von iFinder ist nicht verfügbar.",
     "IFINDER_WRITES_DISABLED": "Das Schreiben in iFinder-Sammlungen ist ausgeschaltet.",
     "UPLOAD_TOO_LARGE": "Der Upload ist zu groß.",
     "COPILOT_AGENT_DISABLED": "Der Microsoft-365-Copilot-Agent ist ausgeschaltet.",

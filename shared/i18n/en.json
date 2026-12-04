@@ -14186,6 +14186,7 @@
     "ITEMS_NOT_EDITABLE": "The items of this project cannot be edited here.",
     "SHARE_TARGET_INVALID": "The share target is not valid.",
     "IFINDER_UNAVAILABLE": "iFinder is not available right now.",
+    "IFINDER_FACET_UNAVAILABLE": "The folder view of iFinder is not available.",
     "IFINDER_WRITES_DISABLED": "Writing to iFinder collections is turned off.",
     "UPLOAD_TOO_LARGE": "The upload is too large.",
     "COPILOT_AGENT_DISABLED": "The Microsoft 365 Copilot agent is turned off.",
