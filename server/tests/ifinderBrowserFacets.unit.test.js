@@ -252,7 +252,7 @@ describe('toFacetValueView', () => {
 
   test.each([
     ['a zero-width space', 'Ada​Lovelace'],
-    ['a right-to-left override', 'Rechnung‮fdp.exe'],
+    ['a right-to-left override', 'Rechnung\u202efdp.exe'],
     ['a bell', 'Bell\u0007Ringer'],
     ['a unit separator', 'A\u001FB'],
     ['more than 500 characters', 'x'.repeat(501)],

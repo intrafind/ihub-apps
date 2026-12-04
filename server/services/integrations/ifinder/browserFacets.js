@@ -559,7 +559,7 @@ export async function listFacetValues({ user, facetId, body, signal }) {
   );
 
   const found = (Array.isArray(answer?.values) ? answer.values : [])
-    .map(toFacetValueView)
+    .map(entry => toFacetValueView(entry))
     .filter(view => view !== null && matches(view.label));
   const items = found.slice(0, limit);
   return {
