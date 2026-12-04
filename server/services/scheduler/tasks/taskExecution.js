@@ -399,7 +399,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     );
   }
 
-  if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+  // Put back at a shutdown (the job keeps its attempt), here and before the
+  // turn as well as during it: the next process runs it.
+  const releasesOnAbort = () =>
+    deps.releasable === true && signal?.aborted === true && signal.reason?.code === 'SHUTDOWN';
+  if (signal?.aborted) {
+    // Not started yet: the run stays `queued`.
+    if (releasesOnAbort()) return { ...run, released: true };
+    return finish(...endOfAbort(signal, null, now()));
+  }
   let started = false;
   // The ledger run of this attempt, on the run before the turn starts: a
   // restart continues it.
@@ -669,7 +677,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       }
     };
 
-    if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+    if (signal?.aborted) {
+      // Marked running, the turn not started: the pickup finds no journal
+      // and runs it from its question.
+      if (releasesOnAbort()) {
+        signal.removeEventListener?.('abort', onAbort);
+        return { ...run, released: true };
+      }
+      return finish(...endOfAbort(signal, null, now()));
+    }
     await service.logInteraction('chat_request', buildLogData(true));
     markChatDurable(run.chatId);
     let outcome;
@@ -712,7 +728,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
               }
             : {}),
           // Put back at a shutdown: an abort for it stores no answer.
-          releaseOnAbort: () => deps.releasable === true && signal?.reason?.code === 'SHUTDOWN'
+          releaseOnAbort: () => releasesOnAbort()
         })
       );
     } finally {

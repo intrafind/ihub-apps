@@ -157,8 +157,8 @@ the process stopped (an answer stored, a pause for an approval or a question) is
 end is recorded, and a pause stays pending.
 
 **At a shutdown** (SIGTERM) a worker stops each run it holds and waits for it. A resumable run is
-then **put back**: its record says `released`, its place goes back to the queue with its attempt
-kept, no answer is stored and its journal stays open; the next process picks it up at once. A
+then **put back** (a scheduled run that had not started its turn yet as well): its record says
+`released`, its place goes back to the queue with its attempt kept, no answer is stored and its journal stays open; the next process picks it up at once. A
 shutdown is not a failed attempt. A run whose stop did not return within the grace is left as it is
 and picked up after the process exited.
 
