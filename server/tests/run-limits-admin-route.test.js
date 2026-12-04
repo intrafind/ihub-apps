@@ -11,6 +11,8 @@
  * removes a value sent as `null` so the default applies, and refuses unknown
  * keys, values outside the range and an empty body with 400 problem+json.
  * Both are behind the admin guard. The group editor accepts `runLimits`.
+ * Both answer the revision of the stored platform.json as `ETag`; a PATCH with
+ * a stale `If-Match` is refused with 412 PRECONDITION_FAILED and writes nothing.
  */
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -78,16 +80,21 @@ function makeResponse() {
     res.headers[String(name).toLowerCase()] = value;
     return res;
   };
+  res.set = res.setHeader;
   return res;
 }
 
-async function call(method, body) {
+async function call(method, body, headers = {}) {
   const { handlers } = route(method);
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])
+  );
   const req = {
     params: {},
     body,
     query: {},
-    headers: {},
+    headers: lower,
+    get: name => lower[String(name).toLowerCase()],
     user: { id: 'admin', username: 'admin', groups: ['admins'] },
     ip: '127.0.0.1',
     originalUrl: '/api/admin/run-limits'
@@ -105,8 +112,10 @@ let originals;
 before(() => {
   originals = {
     updateJson: configStore.updateJson,
+    readJsonStrict: configStore.readJsonStrict,
     refresh: configCache.refreshCacheEntry
   };
+  configStore.readJsonStrict = async () => (stored === null ? null : structuredClone(stored));
   configStore.updateJson = async (_file, mutate) => {
     const next = await mutate(structuredClone(stored));
     if (next === undefined) return { data: stored, written: false };
@@ -120,6 +129,7 @@ before(() => {
 
 after(() => {
   configStore.updateJson = originals.updateJson;
+  configStore.readJsonStrict = originals.readJsonStrict;
   configCache.refreshCacheEntry = originals.refresh;
   fsSync.rmSync(ROOT, { recursive: true, force: true });
 });
@@ -238,6 +248,59 @@ describe('PATCH /api/admin/run-limits with an empty merge patch', () => {
       ),
       undefined
     );
+  });
+});
+
+describe('If-Match on /api/admin/run-limits', () => {
+  it('answers the revision of the stored file as ETag on GET and PATCH', async () => {
+    const read = await call('get');
+    assert.match(read.headers.etag, /^"[A-Za-z0-9_-]{43}"$/);
+    assert.equal(read.headers['cache-control'], 'no-store');
+    const saved = await call('patch', { unattended: { maxConcurrent: 3 } });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.match(saved.headers.etag, /^"[A-Za-z0-9_-]{43}"$/);
+    assert.notEqual(saved.headers.etag, read.headers.etag, 'the write changed the revision');
+    assert.equal((await call('get')).headers.etag, saved.headers.etag);
+  });
+
+  it('saves with the ETag of the read the change is based on', async () => {
+    const { headers } = await call('get');
+    const res = await call(
+      'patch',
+      { interactive: { maxToolRounds: 50 } },
+      { 'If-Match': headers.etag }
+    );
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(stored.runs.interactive.maxToolRounds, 50);
+  });
+
+  it('refuses a stale If-Match with 412 problem+json and writes nothing', async () => {
+    const { headers } = await call('get');
+    // Another admin saves in between.
+    assert.equal((await call('patch', { unattended: { maxConcurrent: 8 } })).statusCode, 200);
+    const before = structuredClone(stored);
+    const res = await call(
+      'patch',
+      { unattended: { maxConcurrent: 2 } },
+      { 'If-Match': headers.etag }
+    );
+    assert.equal(res.statusCode, 412, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'PRECONDITION_FAILED');
+    assert.equal(res.body.status, 412);
+    assert.match(String(res.headers['content-type']), /problem\+json/);
+    assert.deepEqual(stored, before, 'nothing written');
+  });
+
+  it('refuses a stale If-Match on an empty merge patch too', async () => {
+    const res = await call('patch', {}, { 'If-Match': '"stale"' });
+    assert.equal(res.statusCode, 412, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'PRECONDITION_FAILED');
+  });
+
+  it('saves without If-Match, as before', async () => {
+    const res = await call('patch', { unattended: { maxWallClockMinutes: 10 } });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(stored.runs.unattended.maxWallClockMinutes, 10);
   });
 });
 
