@@ -188,8 +188,12 @@ process that continues it is `run/resumed` with `reason: "takeover"` and its own
 process may come back and write on before it stops at its next step; its records carry the lower
 epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
 found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
-the same way. The late end of the old process stays in the journal but does not change the run's
-summary (`GET /api/runs/{runId}`), which keeps the end of the process that continued. Which answer
+the same way. The abort the old process writes when it learns that it was taken over (`run/end`,
+`aborted`, cause `lease_lost`) is late as well when it landed before that `run/resumed`: it never
+ends the run the new process continues. Any other end of the old process written before the
+takeover stands (a completed answer is stored, not asked for again). The late end of the old process
+stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
+the end of the process that continued. Which answer
 the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
 journal record that is the answer, the `run/end` of the completed run, which carries the answer as
 the chat stores it (`answer`: the text with its citation markers, the stored sources and the

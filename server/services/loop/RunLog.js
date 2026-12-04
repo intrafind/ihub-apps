@@ -512,7 +512,9 @@ export class RunLog {
     return this._store.withRunLock(runId, async () => {
       await this.flush();
       const all = await this._store.readEvents(runId);
-      const events = dropLateRecords(all).events;
+      // The abort of a holder this one took over is late even when it landed
+      // before this holder's marker (`fencing.dropLateRecords`).
+      const events = dropLateRecords(all, { epoch: currentEpoch() }).events;
       const start = events[0]?.type === RUN_LOG_EVENTS.RUN_START ? events[0] : null;
       if (!start) return null;
       // Ended before the process stopped (its end was not recorded by the

@@ -33,6 +33,7 @@ import { RunLedgerStore } from '../../services/loop/runLedgerStore.js';
 import { FilesystemAppendLog } from '../../storage/providers/filesystem/FilesystemAppendLog.js';
 import { Hold, dropLateRecords, runWithHold } from '../../services/run/jobs/fencing.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { abortCause } from '../../services/chat/abortCause.js';
 import { makeClient, sseResponse, MODELS } from './helpers/llmFixtures.js';
 import { stalledWriter } from '../helpers/stalledWriter.js';
 
@@ -460,4 +461,72 @@ test('the end of a holder that was taken over stays in the journal as a late rec
     [[1, 'aborted']],
     'journalled with its epoch'
   );
+});
+
+/**
+ * A (epoch 1) starts the run and writes its answer, then the store's highest
+ * epoch becomes 2 and A ends its journal with `end` before B (epoch 2) adopts
+ * the run. Returns what B's `resumeAfterRestart` adopted.
+ */
+async function endBeforeTakeover(t, end) {
+  const a = await ledger(t);
+  const b = await ledger(t, { baseDir: a.baseDir });
+  const runId = nextRunId();
+  const store = storeOf(1);
+  const holdA = new Hold({ runId, epoch: 1, store });
+  const holdB = new Hold({ runId, epoch: 2, store });
+  await runWithHold(holdA, async () => {
+    a.runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    });
+    a.runLog.append(runId, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, { step: 0, content: 'Done.' });
+    store.state.highest = 2;
+    await end(holdA, a.runLog, runId);
+  });
+  await a.runLog.flushRun(runId);
+  const adopted = await runWithHold(holdB, () =>
+    b.runLog.resumeAfterRestart(runId, { attempt: 2, reason: 'takeover' })
+  );
+  await b.runLog.flushRun(runId);
+  return { adopted, runId, onDisk: a.onDisk };
+}
+
+test("the old holder's lease_lost abort, written before the new holder adopts the run, does not end the takeover", async t => {
+  const {
+    adopted,
+    runId: id,
+    onDisk
+  } = await endBeforeTakeover(t, async (hold, runLog, runId) => {
+    await assert.rejects(hold.check('runEnd'));
+    runLog.endRun(runId, {
+      status: 'aborted',
+      finishReason: 'aborted',
+      cause: abortCause('lease_lost')
+    });
+  });
+  assert.ok(adopted, 'B continues the journal');
+  assert.ok(!adopted.ended, 'the takeover goes on');
+  assert.equal(ofType(adopted.events, RUN_LOG_EVENTS.RUN_END).length, 0, 'the abort is late');
+  // Once B's marker is on disk, every reader leaves the abort out as well.
+  const all = (await onDisk(id)).sort((x, y) => x.seq - y.seq);
+  const { events: kept, late } = dropLateRecords(all);
+  assert.equal(ofType(kept, RUN_LOG_EVENTS.RUN_END).length, 0);
+  assert.deepEqual(
+    late.map(event => [event.type, event.epoch]),
+    [[RUN_LOG_EVENTS.RUN_END, 1]]
+  );
+});
+
+test('a completed end of the old holder, written before the new holder adopts the run, still ends it', async t => {
+  const { adopted } = await endBeforeTakeover(t, async (_hold, runLog, runId) => {
+    runLog.endRun(runId, {
+      status: 'completed',
+      finishReason: 'stop',
+      answer: { content: 'Done.' }
+    });
+  });
+  assert.equal(adopted.ended, true, 'the answer is stored, not asked for again');
+  assert.equal(ofType(adopted.events, RUN_LOG_EVENTS.RUN_END).length, 1);
 });
