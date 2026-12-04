@@ -9,9 +9,9 @@
  * a prefix longer than the text, characters beyond the BMP, and how the
  * 100-character limit of `prefix` counts.
  *
- * The cases where the match is wrong (ß against ss in a longer text, a
- * combining mark with no precomposed letter) are in the S4a QA report and
- * its patch, not here.
+ * The cases where the match was wrong (ß against ss in a longer text, a
+ * combining mark with no precomposed letter) are in
+ * `s4a-qa-prefix-expansion-and-raw-values.test.js`, not here.
  */
 import { matchesPrefix } from '../services/integrations/ifinder/browserFacets.js';
 import {

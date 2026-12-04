@@ -279,10 +279,10 @@ describe('S4a QA: the prefix stays in iHub', () => {
     expect(withEmpty.body).toEqual(fixture('facet-values.json'));
   });
 
-  test('Given a blank prefix, then no value matches: labels are trimmed and the prefix is not (pinned behaviour, see the S4a QA report)', async () => {
+  test('Given a blank prefix, then it counts as no prefix: every value is listed, as without one (changed in the S4a fix round, fix 3)', async () => {
     const res = await facetValues(FILE_TYPE, { q: CONTRACT_QUERY, prefix: '   ' }, freshUser());
     expect(res.status).toBe(200);
-    expect(res.body.items).toEqual([]);
+    expect(res.body).toEqual(fixture('facet-values.json'));
   });
 
   test('Given a prefix of exactly 100 characters, then it is accepted; one of 101 is 400 too_big at /prefix and iFinder is not asked for values', async () => {

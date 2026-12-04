@@ -10,7 +10,13 @@
  * The route test (`ifinderBrowserRoutes.facets.test.js`) checks them end to
  * end; these pin the edges.
  */
-import { facetValuesLimit, matchesPrefix } from '../services/integrations/ifinder/browserFacets.js';
+import {
+  PREFIX_CUT_SLACK,
+  facetValuesLimit,
+  matchesPrefix,
+  prefixMatcher,
+  searchPrefix
+} from '../services/integrations/ifinder/browserFacets.js';
 import {
   MAX_HIT_LABEL_LENGTH,
   toFacetValueView
@@ -66,6 +72,147 @@ describe('matchesPrefix', () => {
     expect(matchesPrefix('😀 Team', '😀')).toBe(true);
     expect(matchesPrefix('😀 Team', '😀 t')).toBe(true);
     expect(matchesPrefix('😀 Team', '😁')).toBe(false);
+  });
+});
+
+describe('matchesPrefix: letters the collation expands, and combining marks', () => {
+  /** What the prefix collator itself says; the tests assert it, they do not invent it. */
+  const COLLATOR = new Intl.Collator('en', { usage: 'search', sensitivity: 'base' });
+
+  test.each([
+    ['Straßenbau', 'strasse'],
+    ['Straßenbau', 'strass'],
+    ['Strassenbau', 'straß'],
+    ['Weiß, Anna', 'weiss'],
+    ['Weiss, Anna', 'weiß'],
+    ['WEISS', 'Weiß'],
+    // A combining mark with no precomposed letter: two code points, compared as one letter.
+    ['quark', 'q̇'],
+    ['q̇uark', 'qu'],
+    ['q̣̇uark', 'qua']
+  ])('Given %p and prefix %p, then they match', (text, prefix) => {
+    expect(matchesPrefix(text, prefix)).toBe(true);
+  });
+
+  test.each([
+    ['æ', 'ae', 'Æsop', 'ae'],
+    ['æ', 'ae', 'Aesop', 'æs'],
+    ['ﬁ', 'fi', 'ﬁnance', 'fin'],
+    ['ﬁ', 'fi', 'finance', 'ﬁn']
+  ])(
+    'Given the collator compares %p and %p as it does, then %p and prefix %p match exactly when it says they are equal',
+    (left, right, text, prefix) => {
+      expect(matchesPrefix(text, prefix)).toBe(COLLATOR.compare(left, right) === 0);
+    }
+  );
+
+  test('The collator of this runtime equates ß with ss, æ with ae and ﬁ with fi (recorded for the report)', () => {
+    expect(COLLATOR.compare('ß', 'ss')).toBe(0);
+    expect([COLLATOR.compare('æ', 'ae'), COLLATOR.compare('ﬁ', 'fi')]).toEqual([0, 0]);
+  });
+
+  test.each([
+    ['Hünig, Eva', true],
+    ['Hubert, Anna', true],
+    ['HUBER, Max', true],
+    ['Schulz, Hugo', false],
+    ['Haase, Ute', false],
+    ['Müller, Hu', false]
+  ])('Given prefix "hu", then %p matches: %p', (text, expected) => {
+    expect(matchesPrefix(text, 'hu')).toBe(expected);
+  });
+
+  test.each([
+    ['Stratmann', 'strasse'],
+    ['Straßburg', 'strasse'],
+    ['Stra', 'strasse'],
+    ['Weißer', 'weisse '],
+    ['Adams', 'Ada ']
+  ])('Given %p and prefix %p, then they do not match', (text, prefix) => {
+    expect(matchesPrefix(text, prefix)).toBe(false);
+  });
+
+  test('Given a label whose start holds more combining marks than twice the prefix plus the slack, then it is not read that far (the bound of the cost)', () => {
+    // U+0316 has no precomposed letter with "a": every mark stays one code point.
+    const within = 2 * 'ab'.length + PREFIX_CUT_SLACK - 2;
+    expect(matchesPrefix(`a${'\u0316'.repeat(within)}b`, 'ab')).toBe(true);
+    expect(matchesPrefix(`a${'\u0316'.repeat(within + 1)}b`, 'ab')).toBe(false);
+  });
+});
+
+describe('searchPrefix and blank prefixes', () => {
+  test.each([
+    [undefined, null],
+    ['', null],
+    ['   ', null],
+    ['\t\n ', null],
+    ['  hu', 'hu'],
+    ['Ada ', 'Ada '],
+    ['Hünig', 'Hünig']
+  ])('Given %p, then the prefix is %p', (prefix, expected) => {
+    expect(searchPrefix(prefix)).toBe(expected);
+  });
+
+  test('Given a blank prefix, then every text matches, as without one', () => {
+    expect(matchesPrefix('Hubert', '   ')).toBe(true);
+    expect(prefixMatcher(' \t')('anything')).toBe(true);
+  });
+
+  test('Given leading blanks, then they are dropped; trailing blanks count', () => {
+    expect(matchesPrefix('Hubert', '  hu')).toBe(true);
+    expect(matchesPrefix('Ada Lovelace', 'Ada ')).toBe(true);
+    expect(matchesPrefix('Adams', 'Ada ')).toBe(false);
+  });
+});
+
+// Security L1 (S4a review): NFC orders a run of combining marks in quadratic
+// time. The label is cut to a bounded number of code points before it is
+// normalised, and the prefix is normalised once per request.
+describe('prefixMatcher: the cost of a value is bounded', () => {
+  const MARKS = ['\u0301', '\u0316', '\u0300', '\u0317'];
+  const heavy = Array.from(
+    { length: 1000 },
+    (_, index) => `a${Array.from({ length: 499 }, (_, mark) => MARKS[(mark + index) % 4]).join('')}`
+  );
+  const plain = Array.from({ length: 1000 }, (_, index) => `Name ${index}, Vorname`);
+
+  /** Milliseconds `work` takes, the best of three runs. */
+  function elapsed(work) {
+    let best = Infinity;
+    for (let run = 0; run < 3; run += 1) {
+      const started = process.hrtime.bigint();
+      work();
+      best = Math.min(best, Number(process.hrtime.bigint() - started) / 1e6);
+    }
+    return best;
+  }
+
+  /** Milliseconds to match every label with one matcher, built once as a request builds it. */
+  const matching = (labels, prefix) =>
+    elapsed(() => {
+      const matches = prefixMatcher(prefix);
+      for (const label of labels) matches(label);
+    });
+
+  test.each([
+    ['a', true],
+    ['b', false]
+  ])(
+    'Given 1000 labels of "a" and 499 combining marks of mixed classes and prefix %p, then they are matched in well under the cost of normalising them whole (< 50 ms, or 10 × plain labels)',
+    (prefix, expected) => {
+      expect(prefixMatcher(prefix)(heavy[0])).toBe(expected);
+      const budget = Math.max(50, 10 * matching(plain, prefix));
+      expect(matching(heavy, prefix)).toBeLessThan(budget);
+    }
+  );
+
+  test('Given the longest prefix (100 characters), then matching those labels still costs less than normalising them whole did', () => {
+    const prefix = 'p'.repeat(100);
+    expect(prefixMatcher(prefix)(heavy[0])).toBe(false);
+    const wholeNormalisation = elapsed(() => {
+      for (const label of heavy) label.normalize('NFC');
+    });
+    expect(matching(heavy, prefix)).toBeLessThan(wholeNormalisation);
   });
 });
 

@@ -43,7 +43,7 @@
  *    searchbar does. iFinder's `sFilter` (the internal API's free-text facet
  *    filter, which iFinder puts raw into the engine query) is never sent:
  *    this is the public API, and the `prefix` is applied here, in iHub
- *    ({@link matchesPrefix});
+ *    ({@link prefixMatcher});
  * 7. answers `{ items: [{ value, label, count }], nextCursor: null, complete,
  *    filtered }`, each value built by `toFacetValueView` as E3's facet blocks
  *    build theirs.
@@ -103,31 +103,158 @@ export const FOLDER_UNAVAILABLE_MESSAGE = 'The folder view of iFinder is not ava
  * Compares the start of a value with a prefix: case- and accent-insensitive
  * (`sensitivity: 'base'`), so "hu" matches "Hubert", "HU" and "Hünig". The
  * root collation (`en`), not the user's language, so the same prefix matches
- * the same values for every user.
+ * the same values for every user. It also equates letters the collation
+ * expands: "ß" and "ss", "æ" and "ae", the ligature "ﬁ" and "fi".
  */
 const PREFIX_COLLATOR = new Intl.Collator('en', { usage: 'search', sensitivity: 'base' });
 
 /**
- * Whether a text starts with a prefix, case- and accent-insensitive
- * ({@link PREFIX_COLLATOR}). Both are compared in NFC, character by
- * character (code points, never half of a pair), so a "ü" written as "u" and
- * a combining mark counts as the one character it shows. An empty prefix
- * matches every text.
+ * How many code points a cut of the label may be longer than twice the
+ * prefix: room for combining marks with no precomposed letter, which the
+ * collator ignores ("q̇" is two code points and compares as "q").
+ */
+export const PREFIX_CUT_SLACK = 4;
+
+/**
+ * The prefix a request matches with: its `prefix` without leading blanks
+ * (labels are trimmed, so a leading blank could never match), in NFC.
+ * Trailing blanks stay: "Ada " does not match "Adams".
+ *
+ * @param {unknown} prefix - The request's `prefix`.
+ * @returns {string|null} `null` when there is none, or only blanks: no prefix.
+ *
+ * @example
+ * searchPrefix('  Hü'); // 'Hü' (NFC)
+ * searchPrefix('   ');  // null
+ * searchPrefix('');     // null
+ */
+export function searchPrefix(prefix) {
+  if (typeof prefix !== 'string') return null;
+  const wanted = prefix.trimStart();
+  return wanted ? wanted.normalize('NFC') : null;
+}
+
+/**
+ * The first `count` code points of a text, without reading the rest of it.
+ *
+ * @param {string} text
+ * @param {number} count
+ * @returns {string}
+ */
+function leadingCodePoints(text, count) {
+  let end = 0;
+  let seen = 0;
+  for (const character of text) {
+    if (seen === count) break;
+    end += character.length;
+    seen += 1;
+  }
+  return text.slice(0, end);
+}
+
+/**
+ * The UTF-16 offset after each code point of a text: `ends[k - 1]` is where
+ * its first `k` code points end, so a cut never splits a surrogate pair.
+ *
+ * @param {string} text
+ * @returns {number[]}
+ */
+function codePointEnds(text) {
+  const ends = [];
+  let end = 0;
+  for (const character of text) {
+    end += character.length;
+    ends.push(end);
+  }
+  return ends;
+}
+
+/**
+ * U+FFFF: the highest primary weight of the root collation. A text that
+ * sorts before a prefix even with it appended differs from the prefix
+ * before its own end, so no longer start of the same label can equal the
+ * prefix ({@link prefixMatcher}).
+ */
+const HIGHEST_PRIMARY = '\uFFFF';
+
+/**
+ * A test of whether a label starts with a prefix, case- and accent-insensitive
+ * ({@link PREFIX_COLLATOR}), built once per request: the prefix is checked
+ * and normalised here ({@link searchPrefix}), not once per value.
+ *
+ * A label matches when one of its starts, cut by code points (never half of
+ * a pair) and compared in NFC, compares equal with the prefix. The collation
+ * may compare texts of different lengths as equal: "ß" (1) and "ss" (2), "ﬁ"
+ * and "fi", "q̇" (2) and "q" (1). So the cuts tried run from one code point
+ * to twice the prefix's length plus {@link PREFIX_CUT_SLACK}, and
+ * "Straßenbau" matches "strasse", "Strassenbau" matches "straß", "Weiß, Anna"
+ * matches "weiss" and "quark" matches "q̇".
+ *
+ * The cut is found by bisection, since a longer start of a label never
+ * sorts before a shorter one: a cut that sorts after the prefix sends the
+ * search to shorter cuts; one that sorts before it to longer cuts, unless it
+ * still sorts before it with {@link HIGHEST_PRIMARY} appended, which means it
+ * differs from the prefix and no cut can match.
+ *
+ * The cost per value is bounded whatever the label: only its first
+ * `2 × length + slack` code points are read and normalised, so a label of
+ * 500 combining marks costs no more than a short one (NFC orders a run of
+ * marks in quadratic time), and about `2 × log2(2 × length + slack)`
+ * comparisons are made.
+ *
+ * @param {unknown} prefix - The request's `prefix`.
+ * @returns {(label: string) => boolean} Matches every label when there is no
+ *   prefix ({@link searchPrefix}).
+ *
+ * @example
+ * const matches = prefixMatcher('hu');
+ * matches('Hünig, Eva');   // true
+ * matches('Schulz, Hugo'); // false
+ * prefixMatcher('strasse')('Straßenbau'); // true
+ */
+export function prefixMatcher(prefix) {
+  const wanted = searchPrefix(prefix);
+  if (wanted === null) return () => true;
+  const longest = 2 * codePointEnds(wanted).length + PREFIX_CUT_SLACK;
+  return label => {
+    const head = leadingCodePoints(label, longest).normalize('NFC');
+    const ends = codePointEnds(head);
+    let shorter = 1;
+    let longer = Math.min(longest, ends.length);
+    while (shorter <= longer) {
+      const cut = Math.floor((shorter + longer) / 2);
+      const start = head.slice(0, ends[cut - 1]);
+      const order = PREFIX_COLLATOR.compare(start, wanted);
+      if (order === 0) return true;
+      if (order > 0) {
+        longer = cut - 1;
+      } else if (PREFIX_COLLATOR.compare(start + HIGHEST_PRIMARY, wanted) < 0) {
+        return false;
+      } else {
+        shorter = cut + 1;
+      }
+    }
+    return false;
+  };
+}
+
+/**
+ * Whether a text starts with a prefix, as {@link prefixMatcher} decides. For
+ * one text; a request builds its matcher once.
  *
  * @param {string} text - A value's label.
  * @param {string|undefined} prefix - The request's `prefix`.
- * @returns {boolean}
+ * @returns {boolean} `true` for every text when there is no prefix or only blanks.
  *
  * @example
- * matchesPrefix('Hünig, Eva', 'hu');  // true
- * matchesPrefix('Hubert', 'HÜ');      // true
- * matchesPrefix('Schulz', 'hu');      // false
+ * matchesPrefix('Hünig, Eva', 'hu');     // true
+ * matchesPrefix('Hubert', 'HÜ');         // true
+ * matchesPrefix('Straßenbau', 'strasse'); // true
+ * matchesPrefix('Schulz', 'hu');         // false
+ * matchesPrefix('Adams', 'Ada ');        // false
  */
 export function matchesPrefix(text, prefix) {
-  if (!prefix) return true;
-  const wanted = Array.from(prefix.normalize('NFC'));
-  const head = Array.from(text.normalize('NFC')).slice(0, wanted.length);
-  return PREFIX_COLLATOR.compare(head.join(''), wanted.join('')) === 0;
+  return prefixMatcher(prefix)(text);
 }
 
 /**
@@ -287,6 +414,8 @@ export async function listFacetValues({ user, facetId, body, signal }) {
 
   // A facet counts "what else is there": its own filters are left out.
   const others = resolved.filter(entry => entry.field !== facet.id).map(entry => entry.filter);
+  // Checked and normalised once for the request, not once per value.
+  const matches = prefixMatcher(data.prefix);
   const answer = await facetValuesOfIFinder(
     {
       facet: facet.id,
@@ -306,7 +435,7 @@ export async function listFacetValues({ user, facetId, body, signal }) {
 
   const items = (Array.isArray(answer?.values) ? answer.values : [])
     .map(toFacetValueView)
-    .filter(view => view !== null && matchesPrefix(view.label, data.prefix));
+    .filter(view => view !== null && matches(view.label));
   return {
     body: {
       items,
