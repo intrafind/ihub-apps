@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
@@ -185,6 +185,18 @@ function IFinderBrowserForUser({
   const [previewIndex, setPreviewIndex] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [switchNote, setSwitchNote] = useState(null);
+  /**
+   * The note of a profile switch while its "Switch back" search runs. The note
+   * goes when Switch back is pressed; if that search is cancelled and the
+   * switched-to profile comes back, the note (and the filters it can restore)
+   * comes back with it. Cleared when a first page arrives.
+   */
+  const switchBackRef = useRef(null);
+  /** Counts Cancel presses; focus follows each one once the reset is committed. */
+  const [cancelCount, setCancelCount] = useState(0);
+  useLayoutEffect(() => {
+    if (cancelCount > 0) queryRef.current?.focus();
+  }, [cancelCount]);
   const [profileGone, setProfileGone] = useState(null);
   const [cleared, setCleared] = useState(null);
   const [restoring, setRestoring] = useState(false);
@@ -226,6 +238,7 @@ function IFinderBrowserForUser({
   );
 
   announceSettledRef.current = settled => {
+    if (settled.kind === 'page') switchBackRef.current = null;
     const profileName = nameOf(settled.profileId) ?? '';
     if (settled.kind === 'more') {
       if (settled.from > 0) {
@@ -505,11 +518,18 @@ function IFinderBrowserForUser({
 
   const handleProfileChange = profileId => {
     const { removed, previousProfileId } = search.setProfile(profileId);
+    switchBackRef.current = null;
     setProfileGone(null);
     setScopeLost(false);
     if (removed.length > 0) {
       const count = chipsOf(removed).length;
-      const note = { count, profileName: nameOf(profileId) ?? '', previousProfileId, removed };
+      const note = {
+        count,
+        profileId,
+        profileName: nameOf(profileId) ?? '',
+        previousProfileId,
+        removed
+      };
       setSwitchNote(note);
       announce(t('ifinderBrowser.facets.removedOnSwitch', { count, profile: note.profileName }));
     } else {
@@ -520,6 +540,8 @@ function IFinderBrowserForUser({
   const switchBack = () => {
     if (!switchNote) return;
     search.restoreProfile({ profileId: switchNote.previousProfileId, filters: switchNote.removed });
+    // Only a search that runs can be cancelled (none runs before the first search).
+    switchBackRef.current = hasSearched ? switchNote : null;
     setSwitchNote(null);
     // "Switch back" goes with the note; focus to where the profile is chosen.
     (scopeButtonRef.current ?? queryRef.current)?.focus();
@@ -541,16 +563,35 @@ function IFinderBrowserForUser({
 
   /**
    * Cancel of the slow notice: the search stops and the controls go back to
-   * the results on screen (`search.cancel()`). A profile switch that is
-   * undone this way never took effect, so its "filters were removed" note
-   * goes. The notice and its button disappear, so focus moves to the query
-   * field (which reads out the restored query) rather than to the page.
+   * the results on screen (`search.cancel()`), but never to a profile the
+   * listing no longer offers.
+   *
+   * - A profile switch undone this way never took effect, so its "filters
+   *   were removed" note goes; a cancelled "Switch back" brings its note back.
+   * - Focus moves to the query field once the reset is committed (the layout
+   *   effect on `cancelCount`), so a screen reader reads the restored query,
+   *   not the cancelled one. The notice and its button disappear, so focus
+   *   would otherwise fall to the page.
+   * - A reset is announced once, politely; a cancel that changed no control
+   *   (a "Load more", the same search again) announces nothing.
    */
   const cancelSlow = () => {
     const chosenProfileId = search.profileId;
-    const restored = search.cancel();
-    if (restored.profileId !== chosenProfileId) setSwitchNote(null);
-    queryRef.current?.focus();
+    const pendingNote = switchBackRef.current;
+    switchBackRef.current = null;
+    const isUsableProfile = id => !listing || listing.items.some(item => item.id === id);
+    const reset = search.cancel({ isUsableProfile });
+    if (reset && reset.inputs.profileId !== chosenProfileId) {
+      setSwitchNote(pendingNote?.profileId === reset.inputs.profileId ? pendingNote : null);
+    }
+    setCancelCount(count => count + 1);
+    if (reset) {
+      announce(
+        reset.from === 'shown'
+          ? t('ifinderBrowser.announce.cancelled')
+          : t('ifinderBrowser.announce.cancelledBeforeResults')
+      );
+    }
   };
 
   const handleClear = () => {

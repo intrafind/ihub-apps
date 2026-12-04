@@ -152,8 +152,9 @@ Rules:
 - Filter/sort changes **debounced 300 ms**; Enter/Search is immediate. Facets requested only on page 1
   (`facets: true`), `facets: false` on load-more (Engineering §2.2).
 - While loading, `hits` of the previous result stay (rendered `aria-busy`, dimmed with text "Searching…"
-  after 400 ms); status `slow` after 5 s exposes Cancel. `cancel()` aborts and puts `query`, `filters`, `sort`
-  and the profile back to those of the list on screen (before any list: the opening state); the hits stay
+  after 400 ms); status `slow` after 5 s exposes Cancel. `cancel({ isUsableProfile })` aborts and puts `query`,
+  `filters`, `sort` and the profile back to those of the list on screen (before any list: the opening state);
+  the hits stay. A cancelled load-more resets nothing, and a profile that is no longer usable is not restored
   (decision of 2026-12-04, `implementation/2026-12-04 Cancel resets the controls.md`).
 - `INVALID_CURSOR` on load-more → restart page 1 silently, announce. Load-more stops at `MAX_RESULTS`
   or when the server sends `truncated: true`.

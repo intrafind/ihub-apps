@@ -11,11 +11,18 @@
  * no search has completed yet (the first search was cancelled), they go back
  * to what the browser opened with (`start`, and the profile the listing
  * chose). The result list stays as it is, the selection is not touched, and
- * focus goes to the query field, never to the page.
+ * focus goes to the query field, never to the page, once it holds the
+ * restored query.
  *
- * Cancel itself announces nothing: the slow notice goes away, the result
- * list did not change, and the query field that takes focus reads out its
- * (restored) value.
+ * Review of the first version (2026-12-04):
+ * - A reset is announced once, politely: "Search cancelled. The search
+ *   settings match the results on screen again." (or "… are back to how they
+ *   were." after a cancelled first search). A cancel that changed no control
+ *   announces nothing.
+ * - A cancelled "Load more" resets nothing (it never used the controls).
+ * - A profile the listing no longer offers is not restored: after the
+ *   fallback from a profile taken away, the fallback stays.
+ * - A cancelled "Switch back" brings back the switch note and its filters.
  */
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
@@ -49,6 +56,11 @@ const IFinderBrowser =
 const {
   useIFinderSearch
 } = require('../../../client/src/features/ifinder-browser/hooks/useIFinderSearch');
+const { normalizeSearchPage } = require('../../../client/src/features/ifinder-browser/contract');
+const {
+  mismatchedFilterIndexOf
+} = require('../../../client/src/features/ifinder-browser/errorStates');
+const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
 
 const PROJECT = {
   key: 'project:prj_1',
@@ -56,6 +68,31 @@ const PROJECT = {
   room: { used: 10, limit: 200, remaining: 190 }
 };
 const PDF = { facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } };
+const CANCELLED_SHOWN = 'Search cancelled. The search settings match the results on screen again.';
+const CANCELLED_OPENED = 'Search cancelled. The search settings are back to how they were.';
+
+/** A promise the test settles; it ignores the request's signal, as a late axios answer can. */
+function manualAnswer() {
+  let resolve;
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Page 1 of the fixture as the real API function resolves it, for `profileId` with `total`. */
+function pageOf(profileId, total) {
+  return normalizeSearchPage({ ...loadFixture('search-page1'), profileId, total });
+}
+
+/** The profile listing as E1 answers it, with only the profiles `ids`; the first is the default. */
+function listingOf(ids) {
+  const wire = loadFixture('profiles');
+  const items = wire.items
+    .filter(item => ids.includes(item.id))
+    .map(item => ({ ...item, isDefault: item.id === ids[0] }));
+  return { ...wire, items, defaultProfile: ids[0] };
+}
 
 const flush = async () => {
   await act(async () => {});
@@ -181,10 +218,8 @@ describe('the hook: Cancel restores the inputs of the shown list', () => {
     expect(result.current.profileId).toBe('contracts');
     expect(result.current.filters).toEqual([PDF]);
     expect(restored).toEqual({
-      query: 'rahmenvertrag',
-      filters: [PDF],
-      sort: null,
-      profileId: 'contracts'
+      from: 'shown',
+      inputs: { query: 'rahmenvertrag', filters: [PDF], sort: null, profileId: 'contracts' }
     });
   });
 
@@ -199,19 +234,25 @@ describe('the hook: Cancel restores the inputs of the shown list', () => {
     expect(searchCalls()).toHaveLength(1);
   });
 
-  test('Given "Load more" running, when it is cancelled, then the list and the inputs stay as they were', async () => {
+  test('Given "Load more" running and a query typed meanwhile, when it is cancelled, then nothing is reset: the typed text stays and nothing counts as restored', async () => {
     const { result } = await shownList();
     api.__control.hangNext('searchIFinderDocuments');
     act(() => {
       result.current.loadMore();
     });
     expect(result.current.status).toBe('loadingMore');
+    act(() => result.current.setQuery('hosting'));
 
-    act(() => result.current.cancel());
+    let restored;
+    act(() => {
+      restored = result.current.cancel();
+    });
 
+    expect(restored).toBeNull();
     expect(result.current.status).toBe('ready');
     expect(result.current.hits).toHaveLength(20);
-    expect(result.current.query).toBe('rahmenvertrag');
+    expect(result.current.query).toBe('hosting');
+    expect(result.current.submittedQuery).toBe('rahmenvertrag');
     expect(result.current.filters).toEqual([]);
     expect(result.current.sort).toBeNull();
   });
@@ -270,6 +311,153 @@ describe('the hook: Cancel of the first search restores the opening state', () =
 
     expect(searchCalls()).toHaveLength(1);
     expect(result.current.status).toBe('idle');
+  });
+});
+
+describe('the hook: after Cancel the next requests use the restored inputs', () => {
+  /** "rahmenvertrag" in `contracts`, filtered by PDF and sorted newest first, on screen. */
+  async function filteredSortedList() {
+    const view = await shownList();
+    act(() => view.result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => view.result.current.setSort('-modificationDate'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    return view;
+  }
+
+  test('Given a cancelled switch to `offers`, when the user searches again, then the request carries the restored profile, filter and sort', async () => {
+    const { result } = await filteredSortedList();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    cancelWhenSlow(result);
+
+    act(() => result.current.submit());
+    await flush();
+
+    expect(searchCalls().at(-1)).toMatchObject({
+      profileId: 'contracts',
+      q: 'rahmenvertrag',
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }],
+      sort: '-modificationDate'
+    });
+  });
+
+  test('Given a cancelled sort change, when "Load more" runs, then page 2 of the shown list comes with its own sort and filter, and the controls keep them', async () => {
+    const { result } = await filteredSortedList();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => result.current.setSort('relevance'));
+    cancelWhenSlow(result);
+
+    act(() => {
+      result.current.loadMore();
+    });
+    await flush();
+
+    const more = searchCalls().at(-1);
+    expect(more).toMatchObject({
+      profileId: 'contracts',
+      sort: '-modificationDate',
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }],
+      facets: false
+    });
+    expect(more.cursor).toBeTruthy();
+    expect(result.current.hits).toHaveLength(40);
+    expect(result.current.sort).toBe('-modificationDate');
+    expect(result.current.filters).toEqual([PDF]);
+  });
+
+  test('Given a cancelled facet tick and then a filter of the wrong kind refused, when "Remove the filter" runs, then only that filter goes and the restored one is searched', async () => {
+    const { result } = await filteredSortedList();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => result.current.toggleFilter('application.keyword', 'Word', 'Word'));
+    cancelWhenSlow(result);
+    act(() => result.current.toggleFilter('modificationDate', '2024', '2024'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(mismatchedFilterIndexOf(result.current.error)).not.toBeNull();
+
+    // The fixture always names filter 0; the date filter is filter 1 of the request sent.
+    act(() => result.current.removeSentFilter(1));
+    await flush();
+
+    expect(result.current.filters).toEqual([PDF]);
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'] }
+    ]);
+    expect(result.current.error).toBeNull();
+  });
+
+  test('Given a cancelled facet tick, when its answer arrives late although aborted, then it is dropped: the list, its generation and the filters stay', async () => {
+    const { result } = await shownList();
+    const late = manualAnswer();
+    api.searchIFinderDocuments.mockImplementationOnce(() => late.promise);
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    cancelWhenSlow(result);
+    const generation = result.current.generation;
+
+    await act(async () => late.resolve(pageOf('contracts', 3)));
+    await flush();
+
+    expect(result.current.generation).toBe(generation);
+    expect(result.current.total).toBe(143);
+    expect(result.current.hits).toHaveLength(20);
+    expect(result.current.filters).toEqual([]);
+    expect(result.current.status).toBe('ready');
+  });
+});
+
+describe('the hook: a profile that may no longer be used is not restored', () => {
+  test('Given the shown list came from a profile that is gone, when the fallback search is cancelled, then the fallback profile stays, with no filters and no sort, and the query comes back', async () => {
+    const { result } = renderSearch({ initialProfileId: 'offers' });
+    act(() => result.current.setQuery('rahmenvertrag'));
+    act(() => result.current.submit());
+    await flush();
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    act(() => result.current.setSort('-modificationDate'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => result.current.setQuery('hosting'));
+    act(() => {
+      result.current.setProfile('contracts');
+    });
+
+    act(() => jest.advanceTimersByTime(5000));
+    let restored;
+    act(() => {
+      restored = result.current.cancel({ isUsableProfile: id => id !== 'offers' });
+    });
+
+    expect(result.current.profileId).toBe('contracts');
+    expect(result.current.filters).toEqual([]);
+    expect(result.current.sort).toBeNull();
+    expect(result.current.query).toBe('rahmenvertrag');
+    expect(restored.inputs.profileId).toBe('contracts');
+  });
+
+  test('Given the fallback is the profile the browser opened with, when its search is cancelled, then its opening filters and sort come back', async () => {
+    const { result } = renderSearch({ initial: { filters: [PDF], sort: 'relevance' } });
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    act(() => result.current.submit());
+    await flush();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => {
+      result.current.setProfile('contracts');
+    });
+    expect(result.current.filters).toEqual([]);
+
+    act(() => jest.advanceTimersByTime(5000));
+    act(() => {
+      result.current.cancel({ isUsableProfile: id => id !== 'offers' });
+    });
+
+    expect(result.current.profileId).toBe('contracts');
+    expect(result.current.filters).toEqual([PDF]);
+    expect(result.current.sort).toBe('relevance');
   });
 });
 
@@ -400,7 +588,7 @@ describe('the browser: the controls show the results on screen after Cancel', ()
     expect(document.activeElement).toBe(queryField());
   });
 
-  test('Given a cancelled search, then Cancel announces nothing of its own and the late answer announces nothing either', async () => {
+  test('Given a cancelled facet tick, then Cancel says once, politely, that the controls show the results on screen again', async () => {
     await renderBrowser();
     await searchFor('rahmenvertrag');
     api.__control.hangNext('searchIFinderDocuments');
@@ -410,6 +598,170 @@ describe('the browser: the controls show the results on screen after Cancel', ()
     act(() => jest.advanceTimersByTime(1000));
     await flush();
 
+    expect(mockAnnounce.mock.calls).toEqual([[CANCELLED_SHOWN]]);
+  });
+
+  test('Given a cancelled first search, then Cancel says the controls are back to how they were', async () => {
+    await renderBrowser({ start: { query: 'vertrag' } });
+    api.__control.hangNext('searchIFinderDocuments');
+    await searchFor('hosting');
+
+    await pressCancelWhenSlow();
+
+    expect(mockAnnounce.mock.calls).toEqual([[CANCELLED_OPENED]]);
+  });
+
+  test('Given the same query searched again, when that search is cancelled, then nothing was reset and nothing is announced', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    api.__control.hangNext('searchIFinderDocuments');
+    await searchFor('rahmenvertrag');
+
+    await pressCancelWhenSlow();
+
     expect(mockAnnounce).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(queryField());
+  });
+});
+
+describe('the browser: focus, the debounce, the profile notes and "Load more"', () => {
+  test('Given a cancelled search for "hosting", when the query field receives focus, then it already holds the restored "rahmenvertrag"', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    api.__control.hangNext('searchIFinderDocuments');
+    await searchFor('hosting');
+    act(() => jest.advanceTimersByTime(5300));
+    let valueAtFocus = null;
+    queryField().addEventListener('focus', event => {
+      valueAtFocus = event.target.value;
+    });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    act(() => cancel.focus());
+
+    fireEvent.click(cancel);
+    await flush();
+
+    expect(valueAtFocus).toBe('rahmenvertrag');
+  });
+
+  test('Given a slow facet search and a second tick waiting for its debounce, when Cancel is pressed, then nothing more is sent and both checkboxes are unticked', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.click(pdfCheckbox());
+    act(() => jest.advanceTimersByTime(5300));
+    const fileshare = () =>
+      screen.getAllByRole('checkbox', { name: 'Fileshare Recht, 33 documents' })[0];
+    fireEvent.click(fileshare());
+    const sent = searchCalls().length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    act(() => jest.advanceTimersByTime(1000));
+    await flush();
+
+    expect(searchCalls()).toHaveLength(sent);
+    expect(pdfCheckbox().checked).toBe(false);
+    expect(fileshare().checked).toBe(false);
+    expect(removeFilterButtons()).toHaveLength(0);
+    expect(document.activeElement).toBe(queryField());
+  });
+
+  test('Given results in a profile that was then taken away, when the fallback search is cancelled, then the fallback stays chosen and named, its notice stays true, and the next search runs in it', async () => {
+    await renderBrowser();
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Angebote & Ausschreibungen' }));
+    await flush();
+    await searchFor('vertrag');
+    expect(searchCalls().at(-1).profileId).toBe('offers');
+    api.__control.rejectNext('searchIFinderDocuments', 'integration-scope-not-allowed');
+    api.__control.resolveNext('fetchIFinderProfiles', listingOf(['contracts', 'intranet']));
+    api.__control.hangNext('searchIFinderDocuments');
+    await searchFor('hosting');
+    await flush();
+    expect(searchCalls().at(-1).profileId).toBe('contracts');
+    const gone =
+      'Angebote & Ausschreibungen is no longer available to you. Searching in Verträge (SharePoint) instead.';
+    expect(screen.getByText(gone)).toBeTruthy();
+
+    await pressCancelWhenSlow();
+
+    expect(screen.getByRole('button', { name: /Search in/ }).textContent).toContain(
+      'Verträge (SharePoint)'
+    );
+    expect(screen.getByText(gone)).toBeTruthy();
+    expect(queryField().value).toBe('vertrag');
+    await searchFor('vertrag');
+    expect(searchCalls().at(-1)).toMatchObject({
+      profileId: 'contracts',
+      q: 'vertrag',
+      filters: []
+    });
+  });
+
+  test('Given filters removed by a switch, when the "Switch back" search is cancelled, then the switched-to profile and its note with "Switch back" come back, and Switch back still restores the filter', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    fireEvent.click(pdfCheckbox());
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Angebote & Ausschreibungen' }));
+    await flush();
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch back' }));
+    await flush();
+    expect(screen.queryByRole('button', { name: 'Switch back' })).toBeNull();
+
+    await pressCancelWhenSlow();
+
+    expect(screen.getByRole('button', { name: /Search in/ }).textContent).toContain(
+      'Angebote & Ausschreibungen'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Switch back' }));
+    await flush();
+    expect(searchCalls().at(-1)).toMatchObject({
+      profileId: 'contracts',
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    });
+    expect(screen.queryByRole('button', { name: 'Switch back' })).toBeNull();
+  });
+
+  test('Given a completed "Switch back", when a later search is cancelled, then the old note does not come back', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    fireEvent.click(pdfCheckbox());
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Angebote & Ausschreibungen' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch back' }));
+    await flush();
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Intranet (English)' }));
+    await flush();
+
+    await pressCancelWhenSlow();
+
+    expect(screen.getByRole('button', { name: /Search in/ }).textContent).toContain(
+      'Verträge (SharePoint)'
+    );
+    expect(screen.queryByRole('button', { name: 'Switch back' })).toBeNull();
+  });
+
+  test('Given "Load more" is slow and a query is typed meanwhile, when Cancel is pressed, then the typed text stays, the list stays and nothing is announced', async () => {
+    await renderBrowser();
+    await searchFor('rahmenvertrag');
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.click(screen.getByRole('button', { name: /^Load \d+ more$/ }));
+    fireEvent.change(queryField(), { target: { value: 'hosting' } });
+
+    await pressCancelWhenSlow();
+
+    expect(queryField().value).toBe('hosting');
+    expect(options()).toHaveLength(20);
+    expect(mockAnnounce).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(queryField());
   });
 });

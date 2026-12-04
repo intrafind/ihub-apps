@@ -14934,7 +14934,9 @@
     "announce": {
       "results_one": "{{count, number}} Treffer für {{query}} in {{profile}}.",
       "results_other": "{{count, number}} Treffer für {{query}} in {{profile}}.",
-      "filtered": "Gefiltert nach {{filters}}."
+      "filtered": "Gefiltert nach {{filters}}.",
+      "cancelled": "Suche abgebrochen. Die Sucheinstellungen passen wieder zu den angezeigten Ergebnissen.",
+      "cancelledBeforeResults": "Suche abgebrochen. Die Sucheinstellungen sind wieder wie vorher."
     },
     "shortcuts": {
       "title": "Tastenkürzel",

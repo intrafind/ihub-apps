@@ -80,7 +80,8 @@ const EMPTY_RESULT = Object.freeze({
  * - **Cancel resets the controls.** `cancel()` stops the running search and
  *   puts the query, filters, sort and profile back to those of the list on
  *   screen (the last first page that arrived), or, before any page arrived,
- *   to what the hook opened with. The hits stay.
+ *   to what the hook opened with. The hits stay. A cancelled "Load more"
+ *   resets nothing, and a profile that may no longer be used is not restored.
  *
  * While a search runs, the previous hits stay (the list is `aria-busy`); after
  * {@link SLOW_AFTER_MS} `slow` turns true and `cancel()` is worth offering.
@@ -484,33 +485,72 @@ export function useIFinderSearch({
    * search was cancelled) they become what the hook opened with, and nothing
    * counts as searched: a profile switch then waits for a search again.
    *
+   * - **"Load more" resets nothing.** It never read the controls, so a
+   *   cancelled page only stops; text typed meanwhile stays.
+   * - **A profile the user may no longer search in is not restored**
+   *   (`isUsableProfile` says no, e.g. after the fallback from a profile that
+   *   was taken away). The profile chosen now stays, with the filters and
+   *   sort it opened with when it is the opening profile, else none: the
+   *   shown list's filters belong to the other profile. The query comes back.
+   *
    * The hits stay, and "Load more" goes on with them. The selection is not
    * this hook's and is not touched.
    *
-   * @returns {SearchInputs} The inputs the controls now show; the browser
-   *   compares the profile to drop a "filters were removed" note of a switch
-   *   that never took effect.
+   * @param {Object} [options]
+   * @param {(profileId: string) => boolean} [options.isUsableProfile] - Whether
+   *   a profile may still be searched in; every profile when left out.
+   * @returns {{inputs: SearchInputs, from: 'shown'|'opened'}|null} What the
+   *   controls show now and where it came from (the list on screen, or the
+   *   opening state), or `null` when nothing changed: a cancelled "Load more",
+   *   or controls that already showed those inputs. The browser announces a
+   *   reset and drops the note of a profile switch that never took effect.
    *
    * @example
    * search.toggleFilter('application.keyword', 'PDF', 'PDF'); // slow…
    * search.cancel(); // search.filters is the shown list's again
    */
-  const cancel = useCallback(() => {
-    stopTimers();
-    invalidate();
-    setSlow(false);
-    const shown = shownBodyRef.current;
-    const back = shown ? shown.inputs : openedRef.current;
-    submittedRef.current = back.query;
-    setSubmittedQuery(back.query);
-    setQuery(back.query);
-    setFilters(back.filters);
-    setSortOrder(back.sort);
-    setProfileId(back.profileId);
-    ranBodyRef.current = shown;
-    changeStatus(resultRef.current.generation > 0 ? 'ready' : 'idle');
-    return back;
-  }, [invalidate]);
+  const cancel = useCallback(
+    ({ isUsableProfile } = {}) => {
+      const pageOnly = statusRef.current === 'loadingMore';
+      stopTimers();
+      invalidate();
+      setSlow(false);
+      changeStatus(resultRef.current.generation > 0 ? 'ready' : 'idle');
+      if (pageOnly) return null;
+
+      const shown = shownBodyRef.current;
+      const opened = openedRef.current;
+      const current = latestRef.current;
+      const target = shown ? shown.inputs : opened;
+      const usable = id => id == null || !isUsableProfile || isUsableProfile(id);
+      let inputs = target;
+      if (!usable(target.profileId)) {
+        const own = current.profileId === opened.profileId;
+        inputs = {
+          query: target.query,
+          filters: own ? opened.filters : [],
+          sort: own ? opened.sort : null,
+          profileId: current.profileId
+        };
+      }
+      ranBodyRef.current = shown;
+
+      const changed =
+        inputs.query !== current.query ||
+        inputs.query !== submittedRef.current ||
+        inputs.sort !== (current.sort ?? null) ||
+        inputs.profileId !== current.profileId ||
+        JSON.stringify(inputs.filters) !== JSON.stringify(current.filters);
+      submittedRef.current = inputs.query;
+      setSubmittedQuery(inputs.query);
+      setQuery(inputs.query);
+      setFilters(inputs.filters);
+      setSortOrder(inputs.sort);
+      setProfileId(inputs.profileId);
+      return changed ? { inputs, from: shown ? 'shown' : 'opened' } : null;
+    },
+    [invalidate]
+  );
 
   // Unmount: abort, and make every answer still on its way stale, so a closed
   // browser announces nothing.

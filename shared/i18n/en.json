@@ -14935,7 +14935,9 @@
     "announce": {
       "results_one": "{{count, number}} result for {{query}} in {{profile}}.",
       "results_other": "{{count, number}} results for {{query}} in {{profile}}.",
-      "filtered": "Filtered by {{filters}}."
+      "filtered": "Filtered by {{filters}}.",
+      "cancelled": "Search cancelled. The search settings match the results on screen again.",
+      "cancelledBeforeResults": "Search cancelled. The search settings are back to how they were."
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
