@@ -319,6 +319,15 @@ function startCatalogRead({ user, baseUrl }) {
     { operation: 'fields' }
   )
     .then(fields => {
+      // An answer that names no field (an empty body, no descriptors) tells
+      // nothing: kept, it would cut every fallback facet and date sort for
+      // every user of the installation until it expired.
+      if (!fields?.totalFields) {
+        logger.warn('iFinder field catalog named no fields; the fallback facets are not cut', {
+          component: 'IFinderBrowser'
+        });
+        return null;
+      }
       const value = {
         aggregatable: new Set(fields?.aggregatable || []),
         sortable: new Set(fields?.sortable || [])
@@ -350,7 +359,7 @@ function startCatalogRead({ user, baseUrl }) {
 /**
  * iFinder's field catalog of the installation: which fields the index
  * aggregates and sorts on. Cached per base URL for {@link FIELD_CATALOG_TTL_MS};
- * only answers are cached.
+ * only answers that name at least one field are cached.
  *
  * Concurrent callers of one base URL share one read (single flight). Each
  * waits for it under its own `signal`, so a caller that goes away stops
@@ -364,7 +373,7 @@ function startCatalogRead({ user, baseUrl }) {
  * @param {string} params.baseUrl
  * @param {AbortSignal} [params.signal] - this caller's signal; it ends this caller's wait
  * @returns {Promise<{aggregatable: Set<string>, sortable: Set<string>}|null>} null when
- *   iFinder could not tell (the caller then assumes nothing is missing)
+ *   iFinder could not tell, or named no field (the caller then assumes nothing is missing)
  * @throws {IFinderError} only when `signal` fired: a caller that went away gets no answer
  */
 export async function getFieldCatalog({ user, baseUrl, signal }) {

@@ -534,6 +534,32 @@ describe('getProfileConfig: where the facets come from', () => {
     expect(fieldReads).toBe(3);
   });
 
+  test('Given iFinder answers the field catalog without any field (an empty body), then it is not kept and nothing is assumed missing', async () => {
+    resetFieldCatalog();
+    const before = fieldReads;
+    iFinderService.getFields = async () => {
+      fieldReads += 1;
+      return { totalFields: 0, aggregatable: [], sortable: [] };
+    };
+    expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
+    expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
+    expect(fieldReads - before).toBe(2);
+
+    iFinderSearchProfiles.getUserSearchConfiguration = async () => configurationWith(null);
+    const body = await getProfileConfig({
+      user: USER,
+      profile: PROFILE,
+      listing: LISTED,
+      lang: 'en'
+    });
+    expect(body.facets.map(facet => facet.id)).toEqual([...FALLBACK_FACET_IDS]);
+    expect(body.sortOptions.map(option => option.id)).toEqual([
+      'relevance',
+      '-modificationDate',
+      'modificationDate'
+    ]);
+  });
+
   test('Given iFinder refused the user the configuration (listing hint forbidden), when a profile is read, then the field catalog is not asked for at all', async () => {
     const listing = { source: 'configured-default', hint: 'forbidden', scopes: [] };
     const body = await getProfileConfig({ user: USER, profile: PROFILE, listing, lang: 'en' });
