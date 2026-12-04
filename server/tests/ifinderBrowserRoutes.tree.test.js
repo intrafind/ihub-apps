@@ -636,6 +636,34 @@ describe('validation of the folder call (E4 only)', () => {
     expect(folderCalls()[0].query.sPath).toBe(`Wiki${SEP}P S O\u00A0`);
   });
 
+  // The folder call carries the folder, the query and the filters in its URL; iFinder's
+  // Tomcat refuses a request line and headers (the JWT included) past 8 KB.
+  test.each([
+    [
+      'deep levels of non-ASCII characters',
+      { node: Array.from({ length: 8 }, () => 'ä'.repeat(100)) }
+    ],
+    [
+      'a short folder and long filter values',
+      {
+        node: ['Wiki'],
+        q: 'Rahmenvertrag',
+        filters: [{ facet: 'creators.keyword', values: ['ü'.repeat(400), 'ö'.repeat(400)] }]
+      }
+    ]
+  ])(
+    'Given %s that make the request target pass 4096 bytes, then 400 too_big at /node and iFinder is not asked',
+    async (_, body) => {
+      const res = await folderChildren(body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(issuesOf(res.body)).toEqual([['/node', 'too_big']]);
+      expect(JSON.stringify(res.body)).not.toMatch(/[äöü]/);
+      expect(folderCalls()).toEqual([]);
+      expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('invalid_request')]);
+    }
+  );
+
   test('Given an empty level or more than 32 levels, then 400 at /node', async () => {
     expect(issuesOf((await folderChildren({ node: ['Wiki', ''] })).body)).toEqual([
       ['/node/1', 'too_small']

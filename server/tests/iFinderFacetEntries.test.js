@@ -35,6 +35,7 @@ const h = await createHarness({ users: [ADA] });
 
 const {
   FACET_ENTRIES_ACTION,
+  MAX_REQUEST_TARGET_BYTES,
   MAX_TRACKED_INSTALLATIONS,
   MAX_TREE_LEVEL_LENGTH,
   TREE_UNAVAILABLE_MS,
@@ -586,6 +587,56 @@ describe('getFacetEntries against a socket', () => {
     for (const name of ['sFilter', 'start', 'limit', 'sSimDocId'])
       expect(sent.has(name)).toBe(false);
     expect(sent.get('action')).toBe(FACET_ENTRIES_ACTION);
+  });
+
+  test(`Given a request target of ${MAX_REQUEST_TARGET_BYTES} bytes, then it is sent; one byte more is refused with too_big at /node before iFinder is asked`, async () => {
+    const targetOf = node => {
+      const url = new URL(
+        `${baseUrl}/internal-api/v2/search?${facetEntriesParameters({
+          application: 'ifinder',
+          profileId: 'contracts',
+          facet: FOLDER_FACET,
+          treeFacets: [FOLDER_FACET],
+          node,
+          query: '*',
+          language: 'de',
+          filters: []
+        })}`
+      );
+      return Buffer.byteLength(`${url.pathname}${url.search}`);
+    };
+    // Levels of ASCII letters: one byte each; U+001F between levels is %1F.
+    const nodeOf = bytes => {
+      const room = bytes - targetOf([]);
+      const levels = [];
+      let left = room;
+      while (left > 0) {
+        const separator = levels.length === 0 ? 0 : 3;
+        const length = Math.min(500, left - separator);
+        levels.push('a'.repeat(length));
+        left -= length + separator;
+      }
+      return levels;
+    };
+    const fits = nodeOf(MAX_REQUEST_TARGET_BYTES);
+    expect(targetOf(fits)).toBe(MAX_REQUEST_TARGET_BYTES);
+    reply = [200, facetEntriesFixture('empty.json')];
+    await call({ node: fits });
+    expect(urls).toHaveLength(1);
+
+    const tooLarge = [...fits.slice(0, -1), `${fits.at(-1)}a`];
+    expect(targetOf(tooLarge)).toBe(MAX_REQUEST_TARGET_BYTES + 1);
+    const error = await call({ node: tooLarge }).then(
+      () => new Error('The call succeeded'),
+      failure => failure
+    );
+    expect(error).toBeInstanceOf(ServiceError);
+    expect(error.code).toBe('VALIDATION_FAILED');
+    expect(error.details.issues).toEqual([
+      { path: ['node'], code: 'too_big', message: expect.any(String) }
+    ]);
+    expect(urls).toHaveLength(1);
+    expect(outcomeOf(error)).toBe('invalid_request');
   });
 
   test('Given a date filter, then filtered is false', async () => {

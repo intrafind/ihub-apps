@@ -803,7 +803,9 @@ function facetQueryPointerOf(body) {
  *       the level holds `limit` children or more. The counts follow `q` and the
  *       filters; a filter iFinder's folder call cannot carry (a date range, a
  *       folder filter, the value `*`) is left out and `filtered` is false. A
- *       level of `node` longer than 500 characters is refused (`too_big`). When
+ *       level of `node` longer than 500 characters is refused (`too_big`), and
+ *       so is a request whose folder path, query and filters would make
+ *       iFinder's request longer than 4,096 bytes (`too_big` at `/node`). When
  *       iFinder does not offer the folder call, refuses it or answers
  *       something iHub cannot read, the answer is 502
  *       `IFINDER_FACET_UNAVAILABLE` (`details.reason` `unsupported`,
@@ -905,7 +907,7 @@ function facetQueryPointerOf(body) {
  *                   type: boolean
  *                   description: False when a filter could not be applied to the counts (folder facets only)
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 500 characters, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query of a terms facet; for a folder facet iFinder answers such a query with an empty level)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `UNSUPPORTED_CHARACTERS` at `/node/1` or `/filters/0/values/0`, `too_big` at `/node/1` for a level longer than 500 characters, `too_big` at `/node` when a folder facet's path, query and filters together are too long to send, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query of a terms facet; for a folder facet iFinder answers such a query with an empty level)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:

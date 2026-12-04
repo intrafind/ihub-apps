@@ -96,7 +96,8 @@ import {
   fetchInternalApi,
   internalApiUrl,
   readErrorText,
-  readJsonBody
+  readJsonBody,
+  requestTargetBytes
 } from './ifinder/internalApi.js';
 import { FOLDER_LEVEL_SEPARATOR, toSFilters } from './ifinder/filterCompiler.js';
 import { MAX_HIT_LABEL_LENGTH, displayTextOf } from './ifinder/hitView.js';
@@ -125,6 +126,20 @@ export const MAX_TREE_DEPTH = 32;
  * here can be sent back as a level of `node` and of a folder filter.
  */
 export const MAX_TREE_LEVEL_LENGTH = IFINDER_MAX_FILTER_VALUE_LENGTH;
+
+/**
+ * The largest request target (path and query, UTF-8, percent-encoded) of the
+ * folder call, in bytes. The folder, the query and the filters travel in the
+ * URL; iFinder's Tomcat refuses a request whose request line and headers
+ * together pass its `maxHttpHeaderSize` (8 KB by default), and the user's
+ * JWT in `Authorization` takes a good part of that. A larger request is
+ * refused by iHub (`too_big` at `/node`) before iFinder is asked.
+ */
+export const MAX_REQUEST_TARGET_BYTES = 4096;
+
+/** The message of a folder call too large to send; it names no level or value. */
+export const REQUEST_TOO_LARGE_MESSAGE =
+  'The folder path, the query and the filters are too long for the folder view';
 
 /** How long the folder view stays hidden after iFinder could not list a folder (plan 4.7). */
 export const TREE_UNAVAILABLE_MS = 10 * 60 * 1000;
@@ -597,6 +612,8 @@ async function levelOfAnswer(response, { url, signal, facet, node }) {
  * @param {AbortSignal} [params.signal] - The request's signal (interactive deadline, client leaving).
  * @returns {Promise<{items: FolderChild[], dropped: number, filtered: boolean}>}
  *   `filtered` is `false` when a filter could not be sent ({@link toSFilters}).
+ * @throws {ServiceError} `VALIDATION_FAILED` (400, `too_big` at `/node`) when the
+ *   request target would pass {@link MAX_REQUEST_TARGET_BYTES}; iFinder is not asked.
  * @throws {ServiceError} `IFINDER_FACET_UNAVAILABLE` (502) with `details.reason`
  *   `unreadable`, `forbidden` or `unsupported`; `UPSTREAM_ERROR` (502,
  *   `reason: upstream`) for a redirect, another 400 or a body that is no JSON.
@@ -636,6 +653,11 @@ export async function getFacetEntries({
       filters: sFilters
     })
   );
+  if (requestTargetBytes(url) > MAX_REQUEST_TARGET_BYTES) {
+    throw new ServiceError('VALIDATION_FAILED', REQUEST_TOO_LARGE_MESSAGE, {
+      details: [{ path: ['node'], code: 'too_big', message: REQUEST_TOO_LARGE_MESSAGE }]
+    });
+  }
   // An answer read after a configuration reload says nothing about the
   // installation the reload may point at now (as `iFinderSearchProfiles`
   // writes its reads only under the generation they started in).
