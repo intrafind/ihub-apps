@@ -565,7 +565,7 @@ describe('opening a collection', () => {
     const search = ifinder.calls('search')[0];
     assert.equal(search.sub, ADA.email, "titles are fetched with the reader's own rights");
     assert.equal(search.scope, 'fa_index_read', 'a document search needs no collections role');
-    assert.equal(search.query.query_logging, undefined, 'the lookup stays out of the query log');
+    assert.equal(search.query.query_logging, 'disable', 'the lookup stays out of the query log');
   });
 
   it('names a document without a title by its file name', async () => {
@@ -630,7 +630,7 @@ describe('opening a collection', () => {
       [TITLE_BATCH, 100]
     );
     assert.ok(searches.every(request => request.query.size === '100'));
-    assert.ok(searches.every(request => request.query.query_logging === undefined));
+    assert.ok(searches.every(request => request.query.query_logging === 'disable'));
 
     await drive(route.get, { user: ADA, params: { projectId: pid(1) } });
     assert.equal(ifinder.calls('search').length, 2, 'the titles are cached for this user');
