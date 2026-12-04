@@ -500,8 +500,9 @@ iHub product counters & gauges:
   browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
   user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
-  its internal API answered 404 or "Invalid action", 502 `IFINDER_FACET_UNAVAILABLE` with
-  `reason: unsupported`), `unreadable`
+  its internal API answered 404 or "Invalid action", or the profile has no facet configuration of
+  its own, 502 `IFINDER_FACET_UNAVAILABLE` with `reason: unsupported`; and a folder call answered
+  with a redirect, a page that is no JSON or another 400, 502 `UPSTREAM_ERROR`), `unreadable`
   (iFinder's answer could not be read; for a folder facet 502 `IFINDER_FACET_UNAVAILABLE` with
   `reason: unreadable`; a 403 of the folder call is `forbidden`, with `reason: forbidden`), `aborted` (the client closed the connection; the iFinder
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
@@ -518,8 +519,10 @@ iHub product counters & gauges:
   `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet a
   `retrieval ifinder` span with `ihub.retrieval.operation` `facet_entries`, counting the
   children iFinder answered, holds the outbound CLIENT span of the `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
-  After an unreadable, forbidden or unsupported folder answer the browser hides the folder
-  view of that installation for 10 minutes (`capabilities.tree: false`); nothing is counted
+  Only an answer that tells about the installation (iFinder's 400 "Invalid action", or a JSON
+  answer whose envelope iHub does not know) hides the folder view of that installation for 10
+  minutes (`capabilities.tree: false`); a 403, a 404, a redirect, a page that is no JSON or a
+  facet iFinder does not answer as a folder facet fails that request only. Nothing is counted
   for that beyond the request's own outcome. No label, span
   attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
   profile, document or project id, a title, or how many ids a restore named

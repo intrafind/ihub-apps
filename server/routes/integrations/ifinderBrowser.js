@@ -810,8 +810,9 @@ function facetQueryPointerOf(body) {
  *       A folder facet (kind `tree`) answers the children of the folder
  *       `node` (`[]` or absent: the top level), each as one level (`value`;
  *       the child's path is `[...node, value]`), with the documents in it and
- *       below it, most frequent first; a child 32 levels deep has
- *       `hasChildren: false`. iFinder answers at most the search profile's
+ *       below it, most frequent first. A `node` of 32 levels can be opened;
+ *       a child 32 levels deep has `hasChildren: false`, because its own
+ *       children would be 33 levels deep and cannot be listed. iFinder answers at most the search profile's
  *       `maxcount` children; `complete` is false when a child was left out or
  *       the level holds `limit` children or more. The counts follow `q` and the
  *       filters; a filter iFinder's folder call cannot carry (a date range, a
@@ -908,7 +909,7 @@ function facetQueryPointerOf(body) {
  *                       count: { type: integer }
  *                       hasChildren:
  *                         type: boolean
- *                         description: Folder facets only, and only `false`, for a child 32 levels deep that cannot be opened; iFinder does not say whether a folder has children
+ *                         description: Folder facets only, and only `false`, for a child 32 levels deep. It can be opened (a `node` of 32 levels is taken), but its children would be 33 levels deep and cannot be listed, so the browser does not offer to open it. iFinder does not say whether a folder has children
  *                 nextCursor:
  *                   type: string
  *                   nullable: true

@@ -185,8 +185,9 @@ const COUNT = /^\d+$/;
  * @property {string} value - The child's level, as iFinder sent it; sent back as the last level of a `node`.
  * @property {string} label - The level as the browser shows it ({@link displayTextOf}).
  * @property {number} count - The documents in the child and below it.
- * @property {false} [hasChildren] - Only `false`, for a child at {@link MAX_TREE_DEPTH}:
- *   iFinder does not say whether a folder has children.
+ * @property {false} [hasChildren] - Only `false`, for a child at {@link MAX_TREE_DEPTH}: a
+ *   `node` of that many levels is taken, but its children would be one level deeper, which E4
+ *   refuses. iFinder does not say whether a folder has children.
  */
 
 /**

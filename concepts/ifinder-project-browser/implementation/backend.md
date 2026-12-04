@@ -151,8 +151,9 @@ Response `200`:
 ```
 From `iFinderScopes.listScopes({ user, app: null, signal })` (`iFinderScopes.js:150-171`); `source` is
 `ifinder` or `configured-default`. `capabilities.tree`: the last `getfacetentries` outcome per base URL,
-memoised 10 min (unknown → `true`; unsupported → `false`). **As built (S4b):** `false` after unreadable,
-forbidden or unsupported; see "As built in slice S4b" under E4.
+memoised 10 min (unknown → `true`; unsupported → `false`). **As built (S4b fix round):** `false` only after
+evidence about the installation (iFinder's 400 "Invalid action [", or a JSON 200 whose envelope the parser does
+not know), never after one user's 403; see "As built in slice S4b" under E4.
 
 | Error | Status | Code |
 | --- | --- | --- |
@@ -338,25 +339,36 @@ test. Code: `server/services/integrations/iFinderFacetEntries.js` (the call, the
   engine query), `start`, `limit`, `sSimDocId`, `sSearchMode`, `termSort`. As the user, through
   `throttledFetch('iFinderFacetEntries', …)`, so the SSL whitelist and the proxy apply.
 - **Filters** (`toSFilters`, supersedes §1.8.2): a `values` filter is `++field|[a]␟[b]` ("any of these"),
-  `--field|[…]` only for `exclude: true`; a value that starts with `--` stays a value. The facet's own
+  `--field|[…]` only for `exclude: true` (iFinder reads the two prefixes at `ParameterHelper.java:157-176`
+  and drops a filter without one); a value that starts with `--` stays a value. The facet's own
   filter is removed first. Left out, with `filtered: false`: a date range, a filter on a folder facet
-  (threat P4), the value `*` alone, a value `""x""` (iFinder reads both as patterns), the geo field
-  `georange`, and a field `isCompilableField` refuses. **Superseded:** "a level or value with `|`, `[`, `]`,
-  `*`, `?` → 400 `UNSUPPORTED_CHARACTERS`". iFinder escapes those itself (`ParameterHelper.java:192-240`),
-  so they are sent as they are; only U+001F and the other control characters the schema refuses are 400
-  `UNSUPPORTED_CHARACTERS`. A level longer than 256 code points is 400 `too_big` at `/node/{j}` (iHub's
-  bound, not iFinder's; the note above says 500).
+  (threat P4), the value `*` alone (iFinder passes it unescaped, as "match all", `ParameterHelper.java:1094`),
+  a value `""x""` (iFinder drops the outer pair of quotes, so it matches the literal `"x"`, quotes included,
+  `:1109-1137`), the geo field `georange`, and a field `isCompilableField` refuses. **Superseded:** "a level or
+  value with `|`, `[`, `]`, `*`, `?` → 400 `UNSUPPORTED_CHARACTERS`". iFinder escapes those itself
+  (`processDataValue` and `escapeSpecialChar`, `ParameterHelper.java:1091-1137`), so they are sent as they
+  are; only U+001F and the other control characters the schema refuses are 400 `UNSUPPORTED_CHARACTERS`.
+  A level longer than 500 code points is 400 `too_big` at `/node/{j}` (plan 4.2). A level iFinder would
+  read as another folder is 400 `UNSUPPORTED_CHARACTERS` at `/node/{j}`: one that is blank, starts or ends
+  with a character up to U+0020 or a Java whitespace character (iFinder trims `sPath`,
+  `ParameterHelper.getStringParameter`, `:123-128`), or is `__ROOT__` (the top level,
+  `RequestBuilder.java:1003-1005`). A request whose target (path and query, percent-encoded) passes
+  6,656 bytes is 400 `too_big` at `/node` before iFinder is asked: the URL and the JWT share Tomcat's 8 KB,
+  and one level of 500 four-byte characters is 6,000 bytes encoded.
 - **The answer** (`parseFacetEntries`, supersedes §1.9 "Parser"): exactly
   `{ results: [{ facetname, hierarchical: true, facets: [{ count: "<digits>", term }] }, …] }`; the block
   whose `facetname` is the facet is read, other blocks (date pickers) are skipped; `results: []` or no block
   for the facet is an empty level. A `term` with U+001F (a full path, which an active folder filter in the
   raw path gives), a `count` that is not a digit string of a safe integer, or any other envelope is a
-  `shape` error. Blank terms, terms the filter schema refuses, terms over 256 code points and terms without
-  display text are dropped and counted (`dropped`). There is no shape guessing (the three shapes of §1.9
+  `shape` error, and so is a block of the facet with `hierarchical: false` (502 `unreadable`, but not recorded,
+  see below). Blank terms, terms the filter schema refuses, terms over 500 code points, terms iFinder would
+  trim or read as the top level, and terms without display text are dropped and counted (`dropped`). There is no shape guessing (the three shapes of §1.9
   are gone).
 - **Items** are `{ value, label, count }`: `value` is **one level** (the client builds `[...node, value]`,
-  plan 4.3), `label` its display text. `hasChildren` is left out: iFinder says nothing about children. Only at
-  depth 32 (`MAX_TREE_DEPTH`) is it `hasChildren: false`, because a deeper `node` is refused.
+  plan 4.3), `label` its display text. `hasChildren` is left out: iFinder says nothing about children. A child 32
+  levels deep (`MAX_TREE_DEPTH`) has `hasChildren: false`, so the browser does not offer to open it: E4
+  takes a `node` of 32 levels, but that folder's own children would be 33 levels deep, and a `node` of 33
+  levels is refused.
 - **`complete`** (supersedes §1.9 "Paging"): iFinder does not page and slices to the profile's `maxcount`,
   which `getconfiguration` does not expose (`SourcesHandler.java:105-141`). `hasMore` is not read: it is
   `true` only when the facet's own filter is active (`FacetHitsHandler.java:84-94`). So `complete =
@@ -364,22 +376,36 @@ test. Code: `server/services/integrations/iFinderFacetEntries.js` (the call, the
   `nextCursor` is always `null`.
 - **`prefix` without `node`** on a folder facet keeps the top folders whose label starts with it (the S4a
   matcher); `prefix` with `node` stays a 400.
-- **Failures**: an unreadable answer → 502 `IFINDER_FACET_UNAVAILABLE` `reason: unreadable`, outcome
-  `unreadable`; iFinder 403 → `reason: forbidden`, outcome `forbidden`; iFinder 404 or 400 `Invalid action […]`
-  (an iFinder without the action) → `reason: unsupported`, outcome `upstream_error`. Every other failure
-  (429, 5xx, another 400, timeout, abort, TLS) maps as for E3. No `detail` or log line holds a level, a path,
-  a value or iFinder's text.
+- **Failures** (S4b fix round): a JSON 200 whose envelope the parser does not know → 502
+  `IFINDER_FACET_UNAVAILABLE` `reason: unreadable`, outcome `unreadable`, recorded; a block with
+  `hierarchical: false` → the same 502, not recorded; iFinder 400 whose JSON `message` starts with
+  `Invalid action [` (an iFinder without the action) → `reason: unsupported`, outcome `upstream_error`,
+  recorded; iFinder 404 → `reason: unsupported`, not recorded; iFinder 403 → `reason: forbidden`, outcome
+  `forbidden`, not recorded. A fallback profile (E2 `source: "fallback"`) is not asked at all: 502
+  `unsupported`, not recorded. A 3xx (the call is sent with `redirect: 'manual'`), a 200 that is no JSON
+  or cannot be parsed, and every other 400 → 502 `UPSTREAM_ERROR` `reason: upstream` (no `QUERY_SYNTAX`:
+  iFinder answers a query it cannot read with 200 and an empty level, `SearchHandler.java:142-157`). Every
+  other failure (429, 5xx, timeout, abort, TLS) maps as for E3. No `detail`, error message, `cause` or log
+  line holds a level, a path, a value, the URL's query or iFinder's text; bodies are read with a cap (5 MB
+  of JSON, 2,000 characters of an error body).
 - **`capabilities.tree`** (E1): per base URL, in memory, at most 16 installations (oldest dropped), cleared
   when the configuration reloads. `true` before the first call and after a readable answer; `false` for
-  10 minutes after any of the three 502s above. **Consequence:** one user's 403 hides the folder facet for
-  every user of that installation for 10 minutes.
+  10 minutes only after evidence about the installation: the 400 "Invalid action" or an unknown envelope.
+  An answer read after a configuration reload records nothing (generation guard, as
+  `iFinderSearchProfiles`). **Consequence** (S4b fix round): one user's 403, a 404, a redirect, a page that
+  is no JSON or a `hierarchical: false` block fails that request only; the folder facet stays offered to
+  every user.
 - **Fixtures** (supersedes the §1.9 gate): `server/tests/fixtures/ifinder/getfacetentries/` holds answers
   **derived by hand from the iFinder source and its unit tests**, not recorded; its `README.md` gives the
   source lines. The recording per iFinder version and `scripts/redact-ifinder-fixture.js` are slice S11's.
   The golden stand-in computes the same answers from a corpus (`server/tests/helpers/ifinderFolderCorpus.js`).
-- **Telemetry**: operation `facet_values` for both kinds (not `facet_entries`, which stays reserved); one
-  `retrieval ifinder` span with `ihub.result.count` (the children iFinder answered), holding the outbound
-  CLIENT span, whose `url.full` keeps no query.
+- **Telemetry** (S4b fix round, plan 4.8): `ihub.ifinder.browser.requests` / `.duration` count the folder
+  path as `folder_children` once the facet is known to be a folder facet; the refusals before that (gate,
+  limiter, JSON check, profile check, unknown facet) stay `facet_values`. One `retrieval ifinder` span with
+  `ihub.retrieval.operation: facet_entries` and `ihub.result.count` (the children iFinder answered), holding
+  the outbound CLIENT span, whose `url.full` keeps no query.
+- **Known limitation**: iFinder answers a search that fails (a query it cannot read, an engine error)
+  with 200 and no folders (`SearchHandler.java:142-157`), so E4 answers an empty, complete level.
 
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
@@ -533,6 +559,11 @@ with `<script>`, nested `<em>`, unclosed tags, attributes.
 
 ### 1.9 `getfacetentries`: unknown shape, parser and fixture plan
 
+> **Superseded in S4b** (see "As built in slice S4b" under E4): the parser reads one shape only, `complete`
+> is computed differently, the fixtures are derived from the iFinder source, and there is no gate on a
+> recording (plan 4.7); recordings and the redaction script are slice S11's. The call's parameters differ too
+> (no `start`, `termSort` or `sSearchMode`). The text below is the original note.
+
 Call (README 3.8): `GET {baseUrl}/internal-api/v2/search?action=getfacetentries&sName=<facet>&hierarchicalFacets=<facet>&sPath=<levels joined by U+001F>&profileId=<base64(profileId)>&sSearchTerm=<q|*>&sFilterN=…&start=0&termSort=&appLanguage=<lang>&sSearchMode=multiword`,
 as the user (`iFinderTokenProvider.getAuthorizationHeader`), through `throttledFetch('iFinderFacetEntries', …)`
 → `httpFetch` with `dependency: 'ifinder'` (`requestThrottler.js:400-418`): SSL whitelist and proxy apply, no
@@ -563,10 +594,6 @@ came back. This contradicts README 3.8 ("no may-be-incomplete note") only if iFi
 | `<ver>/getfacetentries-root.json`, `-node.json`, `-filtered.json`, `-paged.json` | recorded | `iFinderFacetEntries.test.js` |
 | `<ver>/search-400-syntax.json` | recorded `Vertrag (2024` | error mapping test |
 | `README.md` | how to record (curl with a test user token), redaction rules, date, iFinder version | humans |
-
-> **Superseded in S4b** (see "As built in slice S4b" under E4): the parser reads one shape only, `complete`
-> is computed differently, the fixtures are derived from the iFinder source, and there is no gate on a
-> recording (plan 4.7); recordings and the redaction script are slice S11's.
 
 Redaction script `scripts/redact-ifinder-fixture.js`: replaces names/paths with stable pseudonyms, keeps
 structure, keys, counts and U+001F. **Gate:** slice 4b (tree) is not "done" without at least one recorded
