@@ -92,7 +92,7 @@ export function exportedLogAttributes(info) {
  * but only when it has a pseudonym's shape and the mode is not `off`.
  *
  * @param {Object} [info] - The winston log entry
- * @returns {Object} `{ 'user.hash': … }`, `{ 'user.id': … }` or `{}`
+ * @returns {Object} What `userSpanAttributes()` returns for the mode, or `{}`
  */
 function userAttributes(info) {
   if (info?.userId !== undefined) return userSpanAttributes(info.userId);
