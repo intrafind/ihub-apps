@@ -603,6 +603,23 @@ describe('the scan after a user deletion', () => {
         });
       }
     });
+    // The run claims of a stored chat of the owner, and of a chat whose first
+    // post stopped before its question was stored.
+    defineSeed('chat-run-claims', async owner => {
+      const { ChatRunClaims } = await import('../services/chat/chatRunClaim.js');
+      const claims = new ChatRunClaims({
+        documents,
+        workerId: 'boot:0:1',
+        readJob: async () => null,
+        groundOf: async () => null
+      });
+      for (const [chatId, runId] of [
+        [`chat-${owner}`, `chat-run-${owner}`],
+        [`chat-${owner}-unstored`, `chat-run2-${owner}`]
+      ]) {
+        expect(await claims.claim({ chatId, runId, ownerId: owner })).toMatchObject({ ok: true });
+      }
+    });
     // An admin's decision names the admin, and is kept on purpose (`keeps`).
     defineSeed('integration-requests-hidden', async owner => {
       const { getIntegrationRequestService } =

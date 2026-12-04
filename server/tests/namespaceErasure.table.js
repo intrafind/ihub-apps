@@ -80,6 +80,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'the sweep drops the run id of a job that was deleted.'
   },
   // Written by the step itself: the deletion time is what refuses a job queued before it.
+  // Filed under the chat's owner; deleted with the chat, and by owner in the same step.
+  'chat-run-claims': { filedUnder: 'user', step: 'chats' },
   'deleted-principals': {
     filedUnder: 'system',
     step: 'runJobs',

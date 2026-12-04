@@ -40,6 +40,7 @@ import {
   settleInterruptedChat
 } from '../services/chat/chatRecovery.js';
 import { snapshotMessage } from '../services/chat/ChatShareRepository.js';
+import { ChatRunClaims, setChatRunClaimsForTests } from '../services/chat/chatRunClaim.js';
 import {
   ChatEvidenceRepository,
   evidenceWritesSettled
@@ -1176,6 +1177,58 @@ describe('a chat whose run died with its process', () => {
       assert.equal((await settleInterruptedChat(settled, { repository, runLog })).status, 'error');
       assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 2);
     });
+  });
+
+  it('is left while its run claim holds (a stored run waits for its place), and settled after', async () => {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-chat-activity-claim-'));
+    const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+    await provider.initialize();
+    const repository = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      logger: quietLogger()
+    });
+    const options = {
+      documents: provider.documents,
+      readJob: async () => null,
+      groundOf: async () => null
+    };
+    // The claim was created by another process, which nobody saw end.
+    const creator = new ChatRunClaims({ ...options, workerId: 'boota:0:8101' });
+    setChatRunClaimsForTests(new ChatRunClaims({ ...options, workerId: 'boota:1:8102' }));
+    try {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      assert.equal(
+        (await creator.claim({ chatId: CHAT_ID, runId: RUN_ID, ownerId: 'user-1' })).ok,
+        true
+      );
+      const runLog = fakeRunLog();
+      const chat = await repository.getChat(CHAT_ID);
+      // No ledger entry and no request: only the claim says the run is coming.
+      assert.equal(isChatRunAlive(chat, { runLog }), false);
+      const kept = await settleInterruptedChat(chat, { repository, runLog });
+      assert.equal(kept.status, 'running');
+      assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 1);
+
+      await creator.end(CHAT_ID, RUN_ID);
+      const settled = await settleInterruptedChat(chat, { repository, runLog });
+      assert.equal(settled.status, 'error');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages[1].error.code, RUN_INTERRUPTED);
+    } finally {
+      setChatRunClaimsForTests(null);
+      await provider.shutdown();
+      await fs.rm(baseDir, { recursive: true, force: true });
+    }
   });
 
   it('does not take the text a paused turn stored for the answer of its continuation', async () => {

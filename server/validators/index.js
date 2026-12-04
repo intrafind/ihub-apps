@@ -163,3 +163,21 @@ export const chatPostSchema = {
     toolApprovalCapable: z.boolean().optional()
   })
 };
+
+/**
+ * `POST /api/chats/{chatId}/messages` (#3777): one new message for a chat,
+ * with the setup of the turn. The fields are those of the app chat POST
+ * (`chatPostSchema`), with `message` for the one new message instead of a list,
+ * the app in the body, and the client's time zone.
+ */
+export const chatMessageSchema = {
+  params: z.object({
+    chatId: z.string().min(1).max(200)
+  }),
+  body: chatPostSchema.body.omit({ messages: true }).extend({
+    appId: z.string().min(1).max(200),
+    message: z.object({}).passthrough(),
+    /** The sender's IANA time zone, for the tools and the scheduling note of the prompt. */
+    clientTimezone: z.string().min(1).max(64).optional()
+  })
+};

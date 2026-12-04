@@ -163,7 +163,10 @@ afterEach(async () => {
   }
 });
 
-function executorOf(workerId, { hosts, clock, pause, groundOf, storePause, admissionPause } = {}) {
+function executorOf(
+  workerId,
+  { hosts, clock, pause, groundOf, storePause, admissionPause, submitterGraceMs, timers } = {}
+) {
   const now = clock?.now || Date.now;
   const executor = new RunExecutor({
     store: new JobStore({
@@ -184,7 +187,9 @@ function executorOf(workerId, { hosts, clock, pause, groundOf, storePause, admis
     claimOptions: { lookupUser, documents },
     groundOf: groundOf || (async () => null),
     bus: quietBus(),
-    pause
+    pause,
+    ...(submitterGraceMs !== undefined ? { submitterGraceMs } : {}),
+    ...(timers ? { timers } : {})
   });
   created.push(executor);
   return executor;
@@ -438,6 +443,65 @@ describe('pools', () => {
       2,
       'executed before the wait and after the wake'
     );
+  });
+});
+
+describe("the submitter's grace", () => {
+  beforeEach(clearRecords);
+
+  /** The interactive pool full with one held run; a second run queued without a poke. */
+  async function fullPoolAndQueued(executor, hosts) {
+    platform.runs.maxConcurrent = 1;
+    const first = specOf({ origin: 'person' });
+    const gate = hosts.hold(first.runId);
+    await executor.submit(first);
+    await gate.started;
+    const second = specOf({ origin: 'person' });
+    await executor.submit(second, { poke: false });
+    return { gate, second };
+  }
+
+  it('a run its submitter could not claim takes the next free place at once', async () => {
+    const hosts = probe();
+    const executor = executorOf(A, { hosts });
+    const { gate, second } = await fullPoolAndQueued(executor, hosts);
+    // The submitter pokes, the pool is full, and it gives the run to the queue.
+    assert.notEqual((await executor.poke(second.runId))?.ok, true);
+    executor.releaseToQueue(second.runId);
+    gate.release();
+    // No sweep and no grace: the place the first run gave back is the second's.
+    await until(async () => (await stateOf(executor, second.runId)) === 'done', 'the second run');
+  });
+
+  it('a run still in its grace is taken by a pump when the grace ends, not at the next sweep', async () => {
+    const hosts = probe();
+    const clock = createFakeClock();
+    // The timer of the pump due at the end of the grace, fired by the test.
+    const due = [];
+    const timers = {
+      setTimeout: (fn, ms) => {
+        const timer = { fn, ms, unref() {} };
+        due.push(timer);
+        return timer;
+      },
+      clearTimeout: timer => {
+        const at = due.indexOf(timer);
+        if (at !== -1) due.splice(at, 1);
+      }
+    };
+    const executor = executorOf(A, { hosts, clock, submitterGraceMs: 10_000, timers });
+    const { gate, second } = await fullPoolAndQueued(executor, hosts);
+    clock.advance(2000);
+    gate.release();
+    await executor.idle();
+    // Within the grace the pump left it to its submitter, and set a pump for its end.
+    assert.equal(await stateOf(executor, second.runId), 'queued');
+    assert.equal(due.length, 1);
+    assert.ok(due[0].ms > 7000 && due[0].ms <= 8001, `due in ${due[0].ms} ms`);
+    // The grace ends: that pump, not the next sweep, takes the run.
+    clock.advance(8001);
+    due.shift().fn();
+    await until(async () => (await stateOf(executor, second.runId)) === 'done', 'the second run');
   });
 });
 
