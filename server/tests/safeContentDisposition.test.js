@@ -83,5 +83,17 @@ check(
   buildContentDisposition('hello 👋.txt')
 );
 
+console.log('\n🧪 buildContentDisposition — inline\n');
+check(
+  'inline keeps the same safe file name parameters',
+  `inline; filename="Pr_fung _a_.png"; filename*=UTF-8''Pr%C3%BCfung%20%22a%22.png`,
+  buildContentDisposition('Prüfung "a".png', { type: 'inline' })
+);
+check(
+  'an unknown type falls back to attachment',
+  `attachment; filename="a.png"; filename*=UTF-8''a.png`,
+  buildContentDisposition('a.png', { type: 'inline; evil=1' })
+);
+
 console.log(`\n${failures === 0 ? '🎉 All tests passed.' : `❌ ${failures} failure(s).`}`);
 process.exit(failures === 0 ? 0 : 1);
