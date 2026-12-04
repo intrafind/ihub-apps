@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import useChatMessages from './useChatMessages';
 import useEventSource, { TURN_END_HOLD_MS } from '../../../shared/hooks/useEventSource';
 import { sendAppChatMessage, checkAppChatStatus, fetchChat } from '../../../api';
+import { chatTurnRequest } from '../../../api/chatTurnRequest';
 import { enhanceApiError, expireSession } from '../../../api/utils/apiErrors';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import { setConversationId } from '../../../utils/chatId';
@@ -33,6 +34,7 @@ import { setConnectResumeStatus } from '../../integrations/connect/connectResume
 import useRunSteering, { isSteerFrame } from './useRunSteering';
 
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 
 /** Feature flag: send a turn and read its frames on one POST (`featureRegistry`). */
 export const CHAT_POST_STREAM_FEATURE = 'chatPostStream';
@@ -205,6 +207,10 @@ const REQUEST_TOO_LARGE_MESSAGES = {
  *   and answers them with `submitToolApproval` (#2945). It tells the server so with every
  *   request (`toolApprovalCapable`); a surface that does not is treated as headless and a
  *   tool call that needs approval is refused instead of waiting for a card nobody sees.
+ * @param {boolean} [options.messagesRoute=true] - Whether this surface sends a message through
+ *   `POST /api/chats/{chatId}/messages` when the server advertises it
+ *   (`platformConfig.chats.messagesRoute`). The Office add-in and the browser extension pass
+ *   false and stay on the app chat POST. The route is chosen in one place, `chatTurnRequest`.
  */
 function useAppChat({
   appId,
@@ -216,7 +222,8 @@ function useAppChat({
   ephemeral = false,
   hydrates = true,
   toolApprovals = false,
-  onSendRefused
+  onSendRefused,
+  messagesRoute = true
 }) {
   const { t } = useTranslation();
   // The AI-use acknowledgement gate; null outside its provider (then the server decides).
@@ -231,6 +238,11 @@ function useAppChat({
   const postStreamEnabled = useFeatureFlags().isEnabled(CHAT_POST_STREAM_FEATURE, false);
   const postStreamEnabledRef = useRef(postStreamEnabled);
   postStreamEnabledRef.current = postStreamEnabled;
+  // Read when a turn is sent too: the messages route, when this surface may use it and
+  // the server offers it.
+  const { platformConfig } = usePlatformConfig() ?? {};
+  const messagesRouteRef = useRef(false);
+  messagesRouteRef.current = messagesRoute && platformConfig?.chats?.messagesRoute === true;
   // Whether the stream open now is a turn's own POST stream (it ends with its
   // turn) rather than the chat's GET stream (it carries every run of the chat).
   const onPostStreamRef = useRef(false);
@@ -685,7 +697,8 @@ function useAppChat({
         appId,
         chatId,
         messages,
-        toolApprovals ? { ...params, toolApprovalCapable: true } : params
+        toolApprovals ? { ...params, toolApprovalCapable: true } : params,
+        { messagesRoute: messagesRouteRef.current }
       );
       pendingMessageDataRef.current = null;
       // The server has the turn — the chat is in the store from here on.
@@ -1397,6 +1410,7 @@ function useAppChat({
   const openTurn = useCallback(() => {
     const pending = pendingMessageDataRef.current;
     if (!pending) return;
+    // The chat's GET stream; the POST goes to the route `chatTurnRequest` chooses.
     const url = buildApiUrl(`apps/${pending.appId}/chat/${pending.chatId}`);
     if (!postStreamEnabledRef.current) {
       onPostStreamRef.current = false;
@@ -1407,29 +1421,34 @@ function useAppChat({
     const params = toolApprovals
       ? { ...pending.params, toolApprovalCapable: true }
       : pending.params;
-    void startTurn(
-      url,
-      { messages: pending.messages, ...params },
-      {
-        // The turn is the server's from here (the chat is in the store); a
-        // refusal can no longer happen.
-        onAccepted: () => {
-          if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
-          onMessageAcceptedRef.current?.(pending.chatId);
-        },
-        onRefused: error => handleSendError(sendErrorOf(error)),
-        // JSON instead of a stream: an @workflow mention, whose frames come
-        // over the GET (it backfills what it missed on connect).
-        onAnswer: () => {
-          if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
-          onMessageAcceptedRef.current?.(pending.chatId);
-          onPostStreamRef.current = false;
-          initEventSource(url);
-        },
-        onDropped: resumeDroppedTurn,
-        onLost: refuse => void followLostTurn(pending, refuse)
-      }
-    );
+    const turnRequest = chatTurnRequest({
+      appId: pending.appId,
+      chatId: pending.chatId,
+      messages: pending.messages,
+      params,
+      messagesRoute: messagesRouteRef.current
+    });
+    startTurn(buildApiUrl(turnRequest.path), turnRequest.body, {
+      // The turn is the server's from here (the chat is in the store); a
+      // refusal can no longer happen.
+      onAccepted: () => {
+        if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+        onMessageAcceptedRef.current?.(pending.chatId);
+      },
+      onRefused: error => handleSendError(sendErrorOf(error)),
+      // JSON instead of a stream: an @workflow mention, or (messages route) a
+      // turn that waits for a place or runs in another server process; its
+      // frames come over the GET (it backfills what it missed on connect).
+      onAnswer: () => {
+        if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
+        onMessageAcceptedRef.current?.(pending.chatId);
+        onPostStreamRef.current = false;
+        initEventSource(url);
+      },
+      onDropped: resumeDroppedTurn,
+      // A turn that cannot be followed is reported as the failure it is.
+      onLost: refuse => followLostTurn(pending, refuse).catch(() => refuse())
+    }).catch(error => handleSendError(sendErrorOf(error)));
   }, [
     initEventSource,
     startTurn,

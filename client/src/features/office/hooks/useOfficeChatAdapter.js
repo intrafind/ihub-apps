@@ -102,7 +102,10 @@ function useOfficeChatAdapter({
     onMessageComplete,
     onMessageAccepted,
     ephemeral,
-    onSendRefused
+    onSendRefused,
+    // The add-in and the extension are installed apart from the server and keep the
+    // app chat POST, whose contract does not change (#3777).
+    messagesRoute: false
   });
   const { chatSettings: storedChatSettings, chatVariables: storedChatVariables } =
     useStoredChatHydration({ chat, chatId, isFreshChat });

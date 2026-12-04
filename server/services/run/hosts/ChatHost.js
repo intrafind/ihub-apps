@@ -211,9 +211,12 @@ function turnUsageAttribution(params) {
  *
  * @param {string} runId
  * @param {Object} refusal
+ * @param {Object} [options]
+ * @param {boolean} [options.told=false] - The turn's stream was told the refusal
+ *   (`stream/error`, `run/ended`); otherwise the caller tells it
  * @returns {Object}
  */
-function refusedTurn(runId, refusal) {
+function refusedTurn(runId, refusal, { told = false } = {}) {
   return {
     runId,
     status: 'error',
@@ -221,6 +224,7 @@ function refusedTurn(runId, refusal) {
     finishReason: 'error',
     errorInfo: refusal,
     refusal,
+    refusalTold: told,
     knowledgeSources: []
   };
 }
@@ -1006,7 +1010,7 @@ export class ChatHost {
       if (turn.trackRequest && activeRequests.get(chatId) === turn.controller) {
         activeRequests.delete(chatId);
       }
-      return refusedTurn(runId, refusal);
+      return refusedTurn(runId, refusal, { told: true });
     }
     return null;
   }

@@ -98,7 +98,10 @@ describe('the claim of a chat', () => {
     const busy = await post(a, 'run-2');
     assert.equal(busy.ok, false);
     assert.equal(busy.code, CHAT_BUSY);
-    assert.deepEqual(busy.holder, { seq: 1, runId: 'run-1', inMemory: false, ownerId: 'ada' });
+    // `at`: when the holder claimed, so a supersede sent before it never stops it.
+    const { at, ...holder } = busy.holder;
+    assert.deepEqual(holder, { seq: 1, runId: 'run-1', inMemory: false, ownerId: 'ada' });
+    assert.equal(at, (await storedClaims())[0].at);
     assert.equal(await a.end(CHAT, 'run-1'), true);
     for (let n = 2; n <= 5; n += 1) {
       assert.equal((await post(a, `run-${n}`, { inMemory: true })).ok, true);

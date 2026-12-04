@@ -4689,6 +4689,7 @@
     "shape": {
       "items": [
         {
+          "activeRun": "null",
           "activeRunId": "null",
           "appId": "string",
           "createdAt": "string",
@@ -5060,6 +5061,7 @@
         "scriptHosts": ["string"]
       },
       "chats": {
+        "messagesRoute": "boolean",
         "persistence": "boolean",
         "sharing": {
           "allowArtifacts": "boolean",

@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { mcpAppContextSchema } from '../services/mcp/mcpAppContext.js';
+import { CHAT_ON_BUSY_MODES } from '../../shared/runEvents.js';
 export { zSafeId } from './common.js';
 
 export {
@@ -178,6 +179,13 @@ export const chatMessageSchema = {
     appId: z.string().min(1).max(200),
     message: z.object({}).passthrough(),
     /** The sender's IANA time zone, for the tools and the scheduling note of the prompt. */
-    clientTimezone: z.string().min(1).max(64).optional()
+    clientTimezone: z.string().min(1).max(64).optional(),
+    /**
+     * What to do when the chat has a run: hand the message to the running answer
+     * (`steer`), send it once the answer ended (`queue`), or stop the answer and
+     * answer this message instead (`supersede`). Without it a busy chat answers 409
+     * `CHAT_BUSY`.
+     */
+    onBusy: z.enum(CHAT_ON_BUSY_MODES).optional()
   })
 };

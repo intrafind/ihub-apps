@@ -4,6 +4,7 @@
 import { apiClient, streamingApiClient, IS_DEV_BUILD } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
 import { shortenedTimeout } from '../utils/devTimeout';
+import { chatTurnRequest } from '../chatTurnRequest';
 
 /**
  * The request settings of the chat POST: nothing of its own, except in a
@@ -53,21 +54,26 @@ export const fetchAppDetails = async (appId, options = {}) => {
   );
 };
 
-export const sendAppChatMessage = async (appId, chatId, messages, options = {}) => {
+export const sendAppChatMessage = async (
+  appId,
+  chatId,
+  messages,
+  options = {},
+  { messagesRoute = false } = {}
+) => {
   if (!appId || !chatId || !messages) {
     throw new Error('Missing required parameters');
   }
+  const { path, body } = chatTurnRequest({
+    appId,
+    chatId,
+    messages,
+    params: options,
+    messagesRoute
+  });
 
   return handleApiResponse(
-    () =>
-      streamingApiClient.post(
-        `/apps/${appId}/chat/${chatId}`,
-        {
-          messages,
-          ...options
-        },
-        chatPostConfig()
-      ),
+    () => streamingApiClient.post(`/${path}`, body, chatPostConfig()),
     null, // No caching for chat messages
     null,
     false // Don't deduplicate chat requests
