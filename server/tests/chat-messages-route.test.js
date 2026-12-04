@@ -578,6 +578,29 @@ describe('with platform.runs.chatJobs on', () => {
     10_000
   );
 
+  test('the JSON app chat POST answers a turn its job refused when it was about to run as problem+json 409', async () => {
+    const chatId = newChat();
+    // Refused at persistence (`settleUserTurn`) inside the job's turn: nothing
+    // told it on the POST, so the route answers it once the turn let go.
+    ChatService.prototype.runTurn = async params => {
+      turn.calls.push(params);
+      return {
+        status: 'error',
+        refusal: { message: 'The chat moved', code: 'CHAT_CONTAINER_CHANGED' }
+      };
+    };
+    const res = await appPost(chatId, 'first');
+    expect(turn.calls).toHaveLength(1);
+    expect(res.status).toBe(409);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(JSON.parse(res.text)).toMatchObject({
+      status: 409,
+      code: 'CHAT_CONTAINER_CHANGED',
+      detail: 'The chat moved'
+    });
+    await waitFor(async () => (await claimsOf(chatId)).every(claim => claim.ended), 'the end');
+  });
+
   test("the app chat POST that supersedes a queued turn answers that turn's question", async () => {
     const chatId = newChat();
     const poke = executor.poke;
