@@ -84,7 +84,7 @@ stop work: the defaults are the stricter choice and each is one check.
 
 | Topic | Positions | Resolution |
 | --- | --- | --- |
-| Item names on batch add | Backend: take the client-sent title, no existence check in v1. Security: server-side existence check as the adder is mandatory (C29) | **Server check, in S5.** One `_id:(…)` search per 50 ids with the strict id rule of S1a (K10); the item name is iFinder's title; ids iFinder does not return are `skipped: NOT_FOUND`. It stops forged names reaching other members and proves the adder could see each document. Batch budget raised to 3 s for 200 |
+| Item names on batch add | Backend: take the client-sent title, no existence check in v1. Security: server-side existence check as the adder is mandatory (C29) | **Server check, in S5.** One `_id` search per 50 ids with the id rule of S1a (K10), each id quoted and escaped (`ifinderDocumentIdQuery`, see [09](2026-12-04%2009%20Wide%20document%20id%20rule.md)); the item name is iFinder's title; ids iFinder does not return are `skipped: NOT_FOUND`. It stops forged names reaching other members and proves the adder could see each document. Batch budget raised to 3 s for 200 |
 | Unknown profile on E2 | Security: 404 to avoid probing. Backend: 403 `INTEGRATION_SCOPE_NOT_ALLOWED` as the chat does | **403 for any id not in the caller's list, whether it exists or not**: no oracle, and the same code the chat client already handles |
 | Unknown `facetId` | Backend: 400 `UNKNOWN_FACET`. Security: 404 | **Path parameter → 404 `NOT_FOUND`; a facet inside `filters[]` → 400 `VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET`** |
 | Cursor binding | Backend: hash of profile, query, filters, sort. Security: also the user | **Includes the user id** (C18) |
@@ -163,7 +163,7 @@ sort: 'relevance' | '-modificationDate' | 'modificationDate'
 
 E3 body: { profileId?, q (0..1000, empty = browse newest first), filters?, sort?, limit? (default 20, capped 50),
            cursor? (≤ 200), facets? (boolean, default true, ignored with a cursor), projectId?, lang?,
-           documentIds? (≤ 200, strict id rule; restores a stored selection: returns only the ids the caller can open now) }
+           documentIds? (≤ 200, id rule of S1a; restores a stored selection: returns only the ids the caller can open now) }
 E4 body: { profileId, q?, filters?, prefix? (≤ 100, terms only), node? (tree only), limit? (default 100, cap 1000), lang? }
 E5 body: { items: [{ kind: 'ifinder-document', ref: { documentId, searchProfile? } }] }   // 1..200; name set by the server
 ```
@@ -243,7 +243,7 @@ profile refused → `INTEGRATION_SCOPE_NOT_ALLOWED`, timeout → `SOURCE_TIMEOUT
 
 ### 4.6 Data model
 
-- `ifinder-document` ref: `documentId` up to 1024 with the S1a id rule. Only loosens.
+- `ifinder-document` ref: `documentId` up to 1024 with the S1a id rule (widened on 2026-12-04: any id without control characters, quoted and escaped in queries; see [09](2026-12-04%2009%20Wide%20document%20id%20rule.md)). Only loosens.
 - `ifinder-query` ref gains optional `filters` and `sort` (S1a accepts them; S7 uses them). `maxResults` stays
   1–100 (browser default 20). `maxLength` stays as an optional per-item override, clamped to the installation
   setting at read time. Existing items stay valid; items are data, so **no migration**.
@@ -789,7 +789,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | --- | --- | --- |
 | **ACL leak in shared projects**: titles, saved queries, filter values, error messages, audit entries, `knowledge_list`, cache entries | Leaks (K4, F8) | Per-viewer probe and redaction (S9b), counts not names to the model (S9a), names from the adder's check (S5), audit without titles (S1a, S5), cache key per user (S7) |
 | **Query privacy**: logs, progress events, error bodies, URL logs, spans, metrics, audit | Leaks (K1) | Sentinel tests over every sink (S1a, S1b, every slice); POST bodies; no query in labels or attributes |
-| **Injection** into iFinder query syntax through filters, folder levels, document ids, cursor | Possible for ids (K10) | Structured filters compiled on the server (S3a); `URLSearchParams` only and refused characters on the internal call (S4b); one id rule (S1a); signed, user-bound cursor (S3b) |
+| **Injection** into iFinder query syntax through filters, folder levels, document ids, cursor | Possible for ids (K10) | Structured filters compiled on the server (S3a); `URLSearchParams` only and refused characters on the internal call (S4b); one id rule (S1a) and one escaping function for every `_id` query (2026-12-04, [09](2026-12-04%2009%20Wide%20document%20id%20rule.md)); signed, user-bound cursor (S3b) |
 | **Authorization bypass**: grant, pinned profile, project membership for `inProject`, admin views | Present (F6, K2) | `ifinderGate` on every route (S1a, S2); validated profile used (S1a); project `use` check before marks (S3b); `edit` on batch (S5); admin redaction (S9b) |
 | **Stored XSS** through the content route, snippets, labels, deep links | Present for the content route (K3) | Safe content types (S1a); segments only, no `dangerouslySetInnerHTML` (S3a, S6b); labels as text; `http(s)` deep links only (S6c) |
 | **SSRF / TLS**: base URL is admin config; every call through `httpFetch` | Correct today | New calls through `throttledFetch` → `httpFetch` with the SSL whitelist; tests with a whitelisted and a non-whitelisted host (S3b, S4b) |

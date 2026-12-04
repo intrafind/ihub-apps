@@ -12,7 +12,7 @@ import { getIFinderConfig, hasConfigOverride } from './ifinderConfig.js';
 import authDebugService from '../../utils/authDebugService.js';
 import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
-import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
+import { ifinderDocumentIdQuery, isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -33,12 +33,12 @@ function quoteForError(value) {
 }
 
 /**
- * Whether a value can be a document id at all. Ids are single opaque tokens
- * (`onedrive-d4HF8X5AZOWTbeGW`) that follow the one iFinder id rule
- * (`utils/ifinderDocumentId.js`: ≤ 1024 characters, no whitespace, quotes,
- * backslashes, parentheses, `|` or control characters); a URL scheme means
- * the caller passed a link, and the request would only produce a 404 after a
- * round trip.
+ * Whether a value can be a document id at all. Ids follow the one iFinder id
+ * rule (`utils/ifinderDocumentId.js`: 1 to 1024 characters, no control
+ * characters or lone surrogates, not `.` or `..`); a URL scheme means the
+ * caller passed a link, and the request would only produce a 404 after a
+ * round trip. A title passes (ids may hold spaces): iFinder answers it with a
+ * 404, which carries the same hint.
  *
  * @param {unknown} value
  * @returns {boolean}
@@ -598,6 +598,14 @@ class IFinderService {
 
       const data = await response.json();
       const doc = data.document || {};
+      // The answer must be the document asked for. iFinder's document API up
+      // to release 6.9 puts the id into its `_id` query without escaping it
+      // (`DocumentController.getRetrievalQuery`), so an id with spaces or query
+      // syntax can find another document; its text is never served as this one.
+      if (!hitIsDocument(doc, documentId)) {
+        refusedStatus = 404;
+        throw new Error(`Document not found: ${documentId}. ${DOCUMENT_ID_HINT}`);
+      }
       const apiMetadata = data.metadata || {};
       const content = doc.content || '';
 
@@ -606,8 +614,8 @@ class IFinderService {
         searchProfile: profileId,
         took: apiMetadata.took,
 
-        // Document identification
-        documentId: doc.id || documentId,
+        // Document identification: the id asked for, which the answer names
+        documentId,
 
         // Content information
         content: content,
@@ -688,11 +696,11 @@ class IFinderService {
       throw new Error('Document ID parameter is required');
     }
 
-    // The ID is embedded in a quoted _id:"…" query below. Document IDs can
-    // arrive from model/tool parameters, so the one iFinder id rule refuses
-    // anything that could leave the quoted phrase (`"`, `\`, `(`, `)`, `|`,
-    // whitespace, control characters) before any iFinder call. A title fails
-    // here too; the hint says what to pass instead.
+    // Document IDs can arrive from model/tool parameters. The one iFinder id
+    // rule refuses control characters, lone surrogates, dot segments and
+    // over-long ids before any iFinder call; every other id goes into the
+    // query quoted and escaped as iFinder does (`ifinderDocumentIdQuery`), so
+    // it cannot leave its phrase.
     if (!isIFinderDocumentId(documentId)) {
       throw new Error(
         `Invalid document ID format "${quoteForError(documentId)}". ${DOCUMENT_ID_HINT}`
@@ -706,9 +714,9 @@ class IFinderService {
     const projectedFields =
       fields.includes('id') || fields.includes('*') ? fields : ['id', ...fields];
 
-    // Use the search method with _id:documentId query
+    // Look the document up by id: `_id:"<escaped id>"`.
     const searchResult = await this.search({
-      query: `_id:\"${documentId}\"`,
+      query: ifinderDocumentIdQuery(documentId),
       chatId,
       user,
       maxResults: 1,
@@ -1392,8 +1400,8 @@ class IFinderService {
     const baseUrl = config.baseUrl.replace(/\/+$/, '');
     const authHeader = await iFinderTokenProvider.getAuthorizationHeader(user);
 
-    // The one iFinder id rule keeps the id inside the quoted phrase of the
-    // sSearchTerm below (no `"`, `\`, `(`, `)`, `|`, whitespace, control characters).
+    // The one iFinder id rule refuses an id before any call; the sSearchTerm
+    // below quotes and escapes it as iFinder does (`ifinderDocumentIdQuery`).
     if (!isIFinderDocumentId(documentId)) {
       throw new Error('Invalid document ID format');
     }
@@ -1403,7 +1411,7 @@ class IFinderService {
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({
         action: 'search',
-        sSearchTerm: `_id:"${documentId}"`,
+        sSearchTerm: ifinderDocumentIdQuery(documentId),
         limit: '1',
         ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {})
       });

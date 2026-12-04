@@ -147,7 +147,7 @@ Slice numbers are the README's (§6).
 | C7 | Typed `IFinderError(status)`; map once to `ServiceError` (400 `VALIDATION_FAILED` with `errors[{pointer:'/q', code:'QUERY_SYNTAX'}]`, 403, 404, 429 + `Retry-After`, 504 `TIMEOUT`, 502 `UPSTREAM_ERROR`); `detail` is ours, never the upstream body or the query | `iFinderService.js:1547-1563`, `_apiRequest :739-746`, search `:308-318` | Per upstream status: code, `application/problem+json`, `detail` does not contain a sentinel planted in the upstream body |
 | C8 | Classify by `error.status`, not regex on messages | `ItemTextService.js:326-329` | A title containing "forbidden" is not `SOURCE_FORBIDDEN` |
 | C9 | Abort upstream on client close; no `emitToolProgress` for picker calls (pass no chat id or a flag) | `projectItemRoutes.js:562` pattern of `:642-645` | Abort test; no `tool/progress` event emitted |
-| C10 | One document-id rule: charset allowlist (no whitespace, `"`, `\`, `(`, `)`, `\|`, control chars), ≤ 1024; used by refs, `getMetadata`, existence check | `iFinderService.js:45-53, 620`; `linkKinds.js:118` | Table test of hostile ids; real ids from fixtures pass |
+| C10 | One document-id rule: 1–1024 characters, no control characters (C0, DEL, C1) or lone surrogates, not `.`/`..`; used by refs, `getMetadata`, existence check. **Changed 2026-12-04** (product owner): ids with whitespace, `"`, `\`, `(`, `)`, `\|` are accepted and every `_id` query is built by one function that quotes and escapes the id as iFinder's `ParameterHelper.escapeSpecialChar` does ([09 Wide document id rule](../2026-12-04%2009%20Wide%20document%20id%20rule.md)) | `utils/ifinderDocumentId.js` (`isIFinderDocumentId`, `ifinderDocumentIdQuery`) | Adversarial table (quotes, `\`, trailing `\`, `*`, `?`, `:`, `OR`, `_id:x`, 1024 chars) asserts the exact query and that the fake iFinder, parsing like iFinder, reads one id; newline and lone surrogate refused before any call |
 
 ### Slice 2: Profile config
 
@@ -186,7 +186,7 @@ Slice numbers are the README's (§6).
 | # | Control | Where | Test |
 | --- | --- | --- | --- |
 | C28 **[GA]** | `projectAccessRequired('edit')` (user) / `contentAdminAuth` (admin) **plus** C1 for the caller; ≤ 200 items; one `mutate`; dedupe by `documentId` | `projectRoutes.js:755-789`, `routes/admin/projects.js:708-740` | Viewer → 404/403; 201 items → 400 |
-| C29 **[GA]** | **Server-side names**: the existence check as the adder is mandatory, not optional; item `name` = the title iFinder returned; ids escaped per C10 in `_id:(…)`, ≤ 50 per call | `ProjectService.addItems` (new) | Client-sent name ignored; id `a"\|\|*:*\|\|"b` → rejected before iFinder |
+| C29 **[GA]** | **Server-side names**: the existence check as the adder is mandatory, not optional; item `name` = the title iFinder returned; ids quoted and escaped per C10 (`ifinderDocumentIdQuery`, joined with ` OR `), ≤ 50 per call | `ProjectService.addItems` (new) | Client-sent name ignored; id `a"\|\|*:*\|\|"b` → rejected before iFinder |
 | C30 | Batch `prepare` with bounded concurrency; per-batch time budget; abort on client close | new | 200 ids with slow stub → bounded parallel calls |
 | C31 **[GA]** | **One audit entry without titles or queries**: count, kind, project id, profile id | `projectRoutes.js:780`, `routes/admin/projects.js:732`, new batch path | Audit capture: no title, no query string |
 | C32 | `skipped[].message` is ours (code-based), never the upstream text | new | Sentinel upstream body absent |
