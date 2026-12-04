@@ -707,6 +707,9 @@ question goes. The iAssistant is picked the same way. The list is the user's own
   allow-list, refuses the turn (`403 INTEGRATION_SCOPE_NOT_ALLOWED`).
 - When iFinder cannot be asked for the list (403 for a user without `fi_ifinder_allow`, or iFinder is
   down), the picker offers the configured default and the allow-list with a short hint.
+  A document's preview, download or details then open only in the configured default profile, as
+  iHub cannot confirm any other. The profile an app pins or starts in opens too when the request
+  names an app the user may use (`?appId=`); iHub's own previews and downloads do not send it yet.
 - With **Users may change the search profile** off, or an app's `integrations.ifinder.pinnedScope`,
   the profile is fixed and the picker only shows it.
 
@@ -947,16 +950,29 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
-| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list | Check **Offered search profiles** and the user's profiles in iFinder |
+| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
+| `403 INTEGRATION_NOT_GRANTED` on a project's iFinder picker or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | Search returns nothing for a filter | Filter on a field without `.keyword`, or wrong casing of a value | Use `getFields` and `getFacetValues` |
 | *iFinder requires sign-in via …* and other token-exchange messages | Token exchange mode | See [Token exchange errors](ifinder-oidc-jwt.md#token-exchange-errors) |
 | *Tool 'iassistant__ask' not found* | iAssistant installation missing, disabled or not bound | Check the installation is enabled, the app binds it with `ask`, and the user's group may use it |
 | iAssistant model not found | `iassistant-conversation` missing or disabled | Make sure `contents/models/iassistant-conversation.json` exists with `"enabled": true` |
 
-To follow a request in the server log, look for entries of component `IFinderService` ("Searching
-for query in profile", "Fetching content for document") and `iFinderJwt` ("Generating iFinder JWT
-for user …", which names the subject, scope and issuer). Raise `logging.level` to `debug` to see
-the token payload and sign options.
+To follow a request in the server log, raise `logging.level` to `debug` and look for entries of
+component `IFinderService` ("Searching in profile", with the user id, the profile and the length of
+the search terms; "Fetching content for document", with `operation: content` and the profile) and
+`iFinderJwt` ("Generating iFinder JWT", with the user id, scope and issuer; "iFinder JWT payload and
+sign options"). A failed search is logged as an error ("Error fetching search results") with the
+profile and the HTTP status iFinder answered; a failed document read ("Content fetch error") with
+the status or the network error code.
+
+The log never holds the search terms, the body of an iFinder error answer, the JWT subject (the
+user's e-mail or login name) or a document id: match a log entry to a user by the user id, and to a
+document by its time. Outgoing requests are logged by component `HttpConfig` with the host only,
+never the path or query string, and a request that fails before an answer reads
+`request to <host> failed, reason: <code>`. To see what a user searched for, reproduce the search
+in iFinder with the same profile. The connection diagnostics (**Test**) still print the claims sent,
+`sub` included, because an administrator runs them on purpose. See
+[Logging](logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder) for the full list.
 
 ## Quick reference
 

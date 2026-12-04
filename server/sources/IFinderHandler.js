@@ -148,8 +148,10 @@ class IFinderHandler extends SourceHandler {
     });
 
     const hits = searchResults.results || [];
+    // The messages below reach the logs and the model: they name the search,
+    // never its terms.
     if (hits.length === 0) {
-      throw new Error(`No documents found for query: ${query}`);
+      throw new Error('No documents found for this iFinder search');
     }
 
     const loaded = [];
@@ -181,7 +183,7 @@ class IFinderHandler extends SourceHandler {
 
     if (loaded.length === 0) {
       throw new Error(
-        `Failed to load documents for query "${query}": ${failed.map(f => f.error).join('; ')}`
+        `Failed to load the documents of this iFinder search: ${failed.map(f => f.error).join('; ')}`
       );
     }
 

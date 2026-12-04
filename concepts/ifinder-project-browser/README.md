@@ -19,6 +19,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [05 Administration](2026-12-01%2005%20Administration%20(iHub%20Admin).md) | iHub admin at a 3,000-user customer with a works council: settings, governance, monitoring, rollout |
 | [06 End user](2026-12-01%2006%20End%20user%20(Bid%20Manager).md) | Bid manager who builds tender projects from about 40 iFinder documents |
 | [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) | Added after the merge: backend, frontend, QA, product and security merged into slices, contracts, tests, ship plan and security review |
+| [08 S1a test traceability](2026-12-03%2008%20S1a%20test%20traceability.md) | QA for slice S1a: which test proves which criterion and control, the open defects as `test.failing`, how the tests are built |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
