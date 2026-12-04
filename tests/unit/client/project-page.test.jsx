@@ -10,6 +10,7 @@
  * owner is gone shows the read-only banner; the chat list filters to "mine".
  */
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
@@ -707,8 +708,16 @@ describe('ProjectPage – documents linked from other projects', () => {
     expect(within(dialog).queryByRole('listbox')).toBeNull();
     // The focus follows: the search it was in is gone.
     expect(within(dialog).getByRole('button', { name: 'Change' })).toHaveFocus();
-    // The document linked already cannot be ticked again.
-    expect(await within(dialog).findByRole('checkbox', { name: /Install\.md/ })).toBeDisabled();
+    // The document linked already cannot be ticked again, and says so in its
+    // name (a text badge, not a dimmed row; S6b PR 1).
+    const linked = await within(dialog).findByRole('checkbox', { name: /Install\.md/ });
+    expect(linked).toBeDisabled();
+    expect(linked).toBeChecked();
+    expect(linked).toHaveAccessibleName('Install.md Already linked');
+    expect(within(dialog).getByRole('checkbox', { name: /Operations\.md/ })).toHaveAccessibleName(
+      expect.not.stringMatching(/Already linked/)
+    );
+    expect(dialog.querySelector('.opacity-60')).toBeNull();
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /Operations\.md/ }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link 1 documents' }));
 
@@ -719,6 +728,38 @@ describe('ProjectPage – documents linked from other projects', () => {
         pinned: false
       })
     );
+  });
+});
+
+// S6b PR 1: the add dialog moves focus to the Documents heading once it has
+// closed after an add (frontend concept 1.9); the heading takes focus from
+// script and stays out of the Tab order.
+describe('ProjectPage – the Documents heading as a focus target', () => {
+  test('Given the project page, then #project-items-title can be focused from script and is not in the Tab order', async () => {
+    mockApi.fetchProject.mockResolvedValue(makeProject());
+    const user = userEvent.setup();
+    renderPage();
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Documents' });
+    expect(heading).toHaveAttribute('id', 'project-items-title');
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    // The section is still named by it.
+    expect(document.querySelector('[aria-labelledby="project-items-title"]')).not.toBeNull();
+
+    act(() => heading.focus());
+    expect(heading).toHaveFocus();
+    // A visible ring for keyboard users, in both themes.
+    expect(heading).toHaveClass('focus-visible:ring-2', 'dark:focus-visible:ring-offset-gray-800');
+
+    // Tabbing through the whole page never lands on it.
+    act(() => document.body.focus());
+    const stops = new Set();
+    for (let step = 0; step < 80; step += 1) {
+      await user.tab();
+      stops.add(document.activeElement);
+    }
+    // The walk did reach the page's controls around it.
+    expect(stops.size).toBeGreaterThan(3);
+    expect(stops.has(heading)).toBe(false);
   });
 });
 

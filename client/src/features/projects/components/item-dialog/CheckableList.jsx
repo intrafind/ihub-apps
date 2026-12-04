@@ -2,15 +2,30 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
+ * The status badge of an unavailable row ("Already linked", "Already added").
+ * Dark text on a light grey pill and light text on a dark grey pill: about
+ * 9.4:1 (gray-700 on gray-100) and 8.3:1 (gray-200 on gray-700), well above
+ * the 4.5:1 that WCAG 1.4.3 asks for.
+ */
+const STATUS_BADGE =
+  'shrink-0 inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
+
+/**
  * A scrolling list of rows with a checkbox each, as the "Add item" dialog
  * shows documents to link and pages of a website to add. A row the project
- * has already is shown ticked, disabled and muted.
+ * has already is shown ticked and disabled, and says so in words: its
+ * `status` text appears as a badge. Rows are never only greyed out (the old
+ * `opacity-60` dimmed the text below the contrast WCAG asks for, and told a
+ * colour-blind or screen-reader user nothing).
  *
  * @param {Object} props
  * @param {Array<{key: string, checked: boolean, disabled?: boolean, muted?: boolean,
- *   onToggle: () => void, content: JSX.Element, badge?: JSX.Element,
+ *   status?: string, onToggle: () => void, content: JSX.Element, badge?: JSX.Element,
  *   action?: JSX.Element}>} props.rows - `content` sits in the checkbox's label;
- *   `action` (a button) beside it.
+ *   `status` is the text badge of an unavailable row ("Already linked"), read as
+ *   part of the label; `badge` holds any other marks (a file type, an item's
+ *   state); `action` (a button) sits beside the label. `muted` marks a row that
+ *   cannot be chosen: it drops the hover highlight, and nothing else.
  * @param {string} [props.emptyText] - Shown when there are no rows.
  * @param {string} [props.testId]
  * @returns {JSX.Element}
@@ -28,7 +43,7 @@ function CheckableList({ rows, emptyText, testId }) {
         <li key={row.key} className="flex items-center">
           <label
             className={`flex items-center gap-3 flex-1 min-w-0 px-3 py-2 text-sm ${
-              row.muted ? 'opacity-60' : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'
+              row.muted ? '' : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'
             }`}
           >
             <input
@@ -39,6 +54,11 @@ function CheckableList({ rows, emptyText, testId }) {
               className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
             />
             <span className="flex-1 min-w-0">{row.content}</span>
+            {row.status && (
+              <span className={STATUS_BADGE} data-testid="checkable-row-status">
+                {row.status}
+              </span>
+            )}
             {row.badge}
           </label>
           {row.action && <span className="pr-2">{row.action}</span>}
