@@ -62,7 +62,7 @@ import { resolveRefs } from './helpers/i18nMock';
 import baselineOnDisk from './retired-words-baseline.json';
 
 /** The number of places the baseline lists. It only goes down, together with the file. */
-const BASELINE_SIZE = 49;
+const BASELINE_SIZE = 30;
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const docsDir = path.join(repoRoot, 'docs');

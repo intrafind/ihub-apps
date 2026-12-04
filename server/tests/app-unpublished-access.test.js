@@ -165,7 +165,6 @@ const FEATURES = {
   projects: true,
   userProjects: true,
   scheduledTasks: true,
-  agentFactory: true,
   integrations: true,
   // `workflows` stays off: the gated app requires it.
   workflows: false
