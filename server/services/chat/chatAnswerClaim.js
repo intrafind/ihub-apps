@@ -16,7 +16,9 @@
  *    markers, the sources and the structured output; {@link answerRecordOf}),
  *    beside its basis and provenance (`ChatHost`).
  * 2. It passes `assertHolder` (`materializeAssistantTurn`). A holder that was
- *    taken over stops here and writes nothing.
+ *    taken over stops here and writes nothing. A check that cannot be read
+ *    (`HolderUnknownError`) goes on to the claim, which alone decides; when
+ *    the claim cannot be made either, nothing is written.
  * 3. It creates the answer claim `<runId>__answer` create-only, naming the
  *    ledger record that is the answer (`JobStore.claimAnswer`, no text).
  *    Losing the create means the answer is decided; the loser reads the claim.
@@ -44,7 +46,7 @@ import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { insertSupportMarkers } from '../../../shared/sources/index.js';
 import { boundStoredSources } from './chatSources.js';
-import { currentHold, isLeaseLost } from '../run/jobs/fencing.js';
+import { HOLDER_UNKNOWN, currentHold, isLeaseLost } from '../run/jobs/fencing.js';
 import { answerOfRecord, finalAnswerRecord } from '../run/jobs/resume.js';
 import defaultRunLog from '../loop/RunLog.js';
 
@@ -134,10 +136,12 @@ export function summaryOfAnswer(record, summary) {
  * @param {string} params.runId
  * @param {Object} params.summary - What the caller would store
  * @param {Object} [params.runLog] - The run ledger (`flushRun`, `readEvents`); default the shared one
- * @returns {Promise<{write: boolean, summary?: Object, claimed?: boolean, leaseLost?: boolean}>}
+ * @returns {Promise<{write: boolean, summary?: Object, claimed?: boolean, leaseLost?: boolean,
+ *   holderUnknown?: boolean}>}
  *   `write: false` stores nothing (`leaseLost`: this process no longer holds
- *   the run); `claimed`: the answer is the claimed one, stored under its id
- *   and only when the run has none yet
+ *   the run; `holderUnknown`: neither the hold nor the claim could be read);
+ *   `claimed`: the answer is the claimed one, stored under its id and only
+ *   when the run has none yet
  */
 export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
   const hold = currentHold();
@@ -159,11 +163,16 @@ export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
       });
     }
   }
+  // Whether this process still holds the run could not be read: its own
+  // answer goes on to the create-only claim, which alone decides which answer
+  // the chat keeps (the case of a holder that stalled after its check).
+  let holderUnknown = false;
   try {
     await hold.check('materializeAssistantTurn');
   } catch (error) {
     if (isLeaseLost(error)) return { write: false, leaseLost: true };
-    throw error;
+    if (error?.code !== HOLDER_UNKNOWN || !own) throw error;
+    holderUnknown = true;
   }
   if (!own) return { write: true, summary };
   await hold.stall('answer.beforeClaim');
@@ -176,6 +185,19 @@ export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
       ownerId: hold.ownerId ?? null
     });
   } catch (error) {
+    // On an unknown hold nothing is written unclaimed: the holder that
+    // continues the run (or its resume) stores the journaled answer.
+    if (holderUnknown) {
+      logger.warn(
+        'The answer of a run was not stored: neither its hold nor its claim could be read',
+        {
+          component: COMPONENT,
+          runId,
+          error: error.code || error.message
+        }
+      );
+      return { write: false, holderUnknown: true };
+    }
     logger.warn('The answer of a run could not be claimed; it is stored as before', {
       component: COMPONENT,
       runId,
@@ -185,8 +207,13 @@ export async function fenceAnswer({ runId, summary, runLog: givenRunLog }) {
   }
   await hold.stall('answer.beforeWrite', { won: result.won });
   const claim = result.claim;
-  // This holder's own answer, claimed by this holder.
+  // This holder's own answer, claimed by this holder. When the journal holds
+  // its completed answer and the caller would store something else (a crash
+  // after the answer was journaled), the journaled answer is stored.
   if (result.won && (!record || record.epoch === hold.epoch)) {
+    if (record && summary?.status !== 'completed') {
+      return { write: true, summary: summaryOfAnswer(record, summary), claimed: true };
+    }
     return { write: true, summary, claimed: true };
   }
   // A record the claim names: the old holder's, or one this holder found in

@@ -10,7 +10,8 @@
  * validated, a second pause keeps its start); while paused a scheduled run
  * stays queued and keeps its place, an interactive run (a chat answer) is
  * claimed as before; the pause survives a restart (a new executor over the same
- * storage claims nothing unattended); resume claims what waited; the drain: a
+ * storage claims nothing unattended); resume claims what waited, also when a
+ * pump in flight read the pause before the resume; the drain: a
  * run that runs when the pause begins goes on until the drain time ends, then
  * a run that can be continued is put back in the queue (`parked`, counted as
  * a run job event) and continues after the resume, also after a pause longer
@@ -416,6 +417,54 @@ describe('paused: no unattended run starts', () => {
     await until(
       async () => (await stateOf(next, scheduled.runId)) === 'done',
       'the run after the resume'
+    );
+    assert.deepEqual(hosts.executed, [scheduled.runId]);
+  });
+  it('a resume while a pump reads the pause is not swallowed by that pump', async () => {
+    const hosts = probe();
+    // A pump reads the pause before the resume and returns that view only
+    // after the resume was stored: it claims nothing unattended itself.
+    let holdNext = false;
+    let reached;
+    const atRead = new Promise(resolve => {
+      reached = resolve;
+    });
+    let letGo;
+    const goOn = new Promise(resolve => {
+      letGo = resolve;
+    });
+    let executor = null;
+    const unattendedPause = async () => {
+      const view = await readUnattendedPause({ admission: executor.admission });
+      if (holdNext) {
+        holdNext = false;
+        reached();
+        await goOn;
+      }
+      return view;
+    };
+    executor = executorOf(A, { hosts, unattendedPause });
+    await pauseUnattended({ drainMinutes: 0 }, { admission: executor.admission, bus: {} });
+    const scheduled = specOf();
+    await executor.submit(scheduled, { poke: false });
+    executor.start();
+    await sweepsSettled(executor);
+    await executor.idle();
+    assert.equal(await stateOf(executor, scheduled.runId), 'queued');
+
+    // A pump in flight (as one a run's end or another process starts).
+    holdNext = true;
+    const pumping = executor._pumpSoon();
+    await atRead;
+    await resumeUnattended({ admission: executor.admission, bus: {} });
+    letGo();
+    await pumping;
+    // No sweep: the periodic one comes only every 30 s.
+    await executor.idle();
+    assert.equal(
+      await stateOf(executor, scheduled.runId),
+      'done',
+      'claimed by a pump after the one that read the pause before the resume'
     );
     assert.deepEqual(hosts.executed, [scheduled.runId]);
   });

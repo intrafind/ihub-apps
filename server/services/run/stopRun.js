@@ -214,8 +214,15 @@ export async function cancelRunTree(
         });
       }
     }
-    // A job that waited to start ran nothing that could be aborted.
-    const started = !(job?.settled === true);
+    // A job that waited to start ran nothing that could be aborted. A chat
+    // job that had ended before this stop has nothing left to abort either:
+    // a chat's abort is keyed by the chat, not the run, so it would reach
+    // whatever the chat runs now (a job that ended without a record of its
+    // run is not told apart from that by `stopRun`). A workflow or agent run
+    // is stopped by its execution, which `stopRun` reads itself.
+    const ended =
+      job?.settled === true || (record?.kind === 'chat' && isFinalState(job?.state ?? null));
+    const started = !ended;
     const effect = started ? await stopRun(id, record, cause, { reason, engine }) : null;
     return { runId: id, effect, job };
   };

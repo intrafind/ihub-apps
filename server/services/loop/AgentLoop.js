@@ -103,7 +103,7 @@ import {
 import { readResume } from './loopResume.js';
 import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
-import { checkHold } from '../run/jobs/fencing.js';
+import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
@@ -1146,7 +1146,12 @@ export class AgentLoop {
             });
             if (nudge) nudges.push(nudge);
           }
-          const abortedOutcome = settled.find(o => o.error && isAbortError(o.error));
+          // An abort, or a hold that could not be read at a tool check: no
+          // further batch runs, and the error ends the loop after the synthetic
+          // results (an unknown hold fails the run, as at the model check).
+          const abortedOutcome = settled.find(
+            o => o.error && (isAbortError(o.error) || o.error.code === HOLDER_UNKNOWN)
+          );
           if (abortedOutcome) aborted = abortedOutcome.error;
           const terminating = settled.find(o => o.terminate);
           if (terminating) terminal = terminating.terminate;
@@ -1355,6 +1360,35 @@ export class AgentLoop {
       return buildResult('error', { error: err, finishReason: 'error' });
     } finally {
       if (deadlineTimer) clearTimeout(deadlineTimer);
+    }
+  }
+
+  /**
+   * Store the tool message's content as the model got it (the bounded wrapper
+   * of a spilled result, the full text otherwise) when the ledger's preview
+   * would cut it. Null when the preview holds it, the ledger does not
+   * persist, or the write failed: a resume then treats the call as having no
+   * result it can hand back.
+   * @private
+   * @returns {Promise<Object|null>}
+   */
+  async _spillToolContent(ctx, content, { call, iteration }) {
+    if (typeof content !== 'string' || content.length <= PREVIEW_CHARS) return null;
+    if (!ctx.ledgerId || typeof ctx.runLog?.spill !== 'function') return null;
+    try {
+      return await ctx.runLog.spill(
+        ctx.ledgerId,
+        `tool-content-${iteration}-${call.id || call.index || 0}`,
+        content,
+        looksLikeJson(content) ? 'application/json' : 'text/plain'
+      );
+    } catch (err) {
+      this.logger.warn('Tool message spill failed; a resume cannot hand this result back', {
+        component: COMPONENT,
+        runId: ctx.runId,
+        error: err.code || err.message
+      });
+      return null;
     }
   }
 
@@ -1575,7 +1609,27 @@ export class AgentLoop {
       // holder is checked, then the tool runs. A holder that was taken over
       // runs nothing; the new one finds the call without a result and does
       // not repeat it (`run/jobs/fencing.js`).
-      await checkHold('tool');
+      try {
+        await checkHold('tool');
+      } catch (error) {
+        if (error?.code === HOLDER_UNKNOWN) {
+          // Whether this process still holds the run could not be read: the
+          // tool does not run, and the run fails (as at the model check). The
+          // call gets its result, which says so: no call is left on disk
+          // without one. Had this process lost the run, the record is late
+          // and a resume leaves it out.
+          this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+            step: iteration,
+            callId,
+            toolId,
+            name,
+            resultPreview: { error: true, reason: 'not_run' },
+            error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
+            durationMs: 0
+          });
+        }
+        throw error;
+      }
     }
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
@@ -1749,6 +1803,12 @@ export class AgentLoop {
         toolCallOutcomeOf(outcome, { failed: callFailed })
       );
     }
+    // What the model got, when the preview cannot hold it: a run continued
+    // after a restart hands the model exactly this (`run/jobs/resume.js`).
+    const contentSpill = await this._spillToolContent(ctx, outcome.message.content, {
+      call,
+      iteration
+    });
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
       step: iteration,
       callId,
@@ -1757,6 +1817,7 @@ export class AgentLoop {
       resultPreview: previewValue(outcome.message.content),
       resultBytes: bound.bytes,
       ...(bound.spillRef ? { spillRef: bound.spillRef } : {}),
+      ...(contentSpill ? { contentSpill } : {}),
       error: verdict.failed
         ? { message: verdict.message, rateLimited: verdict.rateLimited }
         : undefined,

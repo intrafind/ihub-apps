@@ -51,9 +51,8 @@ what you can do.
   answer links it to the action whose outcome was unknown.
 - Writing a message instead repeats nothing either: the model is told that the action's outcome is
   unknown, and the card no longer offers **Run again…**.
-- Only the person the run belongs to can choose; an admin sees the card without the buttons, with a
-  line that says so, and the action's details only with secrets such as passwords and tokens in
-  links removed.
+- Only the person the run belongs to sees the card and can choose; anyone else, an admin
+  included, is refused.
 - See [Background Runs](../../background-runs.md).
 
 ## Admin: One Page for All Running Work, with Pause Before an Upgrade

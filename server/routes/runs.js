@@ -395,7 +395,9 @@ export default function registerRunRoutes(app, deps = {}) {
     await requireRunAccess(runId, req.user, 'read');
     const after = offsetFromCursor(req.query.cursor);
     const limit = limitFrom(req.query.limit, { fallback: 1000, max: 5000 });
-    const events = await runLog.readEvents(runId, { afterSeq: after, limit });
+    // Without the late records of a holder that was taken over (`fencing.js`):
+    // the run as it went on, in both views. The evidence lists them apart.
+    const events = await runLog.readEvents(runId, { afterSeq: after, limit, dropLate: true });
     // A finished chat or inference run keeps its journal for 15 minutes only;
     // what it did is in its evidence record (`/evidence`) from then on.
     if (events.length === 0 && (await runLog.isJournalDeleted(runId))) throw journalNotKept();

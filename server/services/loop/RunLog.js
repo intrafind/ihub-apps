@@ -512,7 +512,9 @@ export class RunLog {
     return this._store.withRunLock(runId, async () => {
       await this.flush();
       const all = await this._store.readEvents(runId);
-      const events = dropLateRecords(all).events;
+      // The abort of a holder this one took over is late even when it landed
+      // before this holder's marker (`fencing.dropLateRecords`).
+      const events = dropLateRecords(all, { epoch: currentEpoch() }).events;
       const start = events[0]?.type === RUN_LOG_EVENTS.RUN_START ? events[0] : null;
       if (!start) return null;
       // Ended before the process stopped (its end was not recorded by the
@@ -838,7 +840,11 @@ export class RunLog {
     // journal as a late record, which resume and the evidence leave out, but
     // it does not touch the run's summary or tell the run-end hooks. The run
     // is the new holder's; its end (an answer, `needs attention`) stands.
-    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && Boolean(currentHold()?.lost);
+    // Only the end of the held run itself: a child run (a utility call, a
+    // workflow) that ends in the same async context is nobody else's, and its
+    // end sets its summary.
+    const hold = currentHold();
+    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && hold?.runId === runId && Boolean(hold.lost);
 
     for (const fn of entry.listeners) {
       try {
@@ -1132,13 +1138,26 @@ export class RunLog {
   /**
    * Read a run's persisted events. Returns [] when persistence is off or the
    * run has none.
+   *
+   * `dropLate` leaves out the late records of a holder that was taken over
+   * (`fencing.dropLateRecords`): what the run did, for a replay to a client
+   * (chat resume, `GET /api/runs/{runId}/events`, the rebuilt activity). The
+   * markers that make a record late can lie before `afterSeq`, so the whole
+   * journal is read and filtered before the page is cut; the filesystem
+   * provider parses the whole stream for every page anyway. A late record can
+   * share its `seq` with a kept one; dropping it first keeps every page free
+   * of such repeats. The raw journal (without `dropLate`) is the evidence's.
+   *
    * @param {string} runId
-   * @param {{afterSeq?:number, limit?:number}} [opts]
+   * @param {{afterSeq?:number, limit?:number, dropLate?:boolean}} [opts]
    */
-  async readEvents(runId, { afterSeq = 0, limit = Infinity } = {}) {
+  async readEvents(runId, { afterSeq = 0, limit = Infinity, dropLate = false } = {}) {
     if (!this.isEnabled()) return [];
     assertRunId(runId);
-    return this._store.readEvents(runId, { afterSeq, limit });
+    if (!dropLate) return this._store.readEvents(runId, { afterSeq, limit });
+    const { events } = dropLateRecords(await this._store.readEvents(runId));
+    const page = events.filter(event => (event.seq || 0) > afterSeq);
+    return Number.isFinite(limit) ? page.slice(0, Math.max(0, limit)) : page;
   }
 
   /**

@@ -38,6 +38,27 @@ export function journalNotKept() {
 }
 
 /**
+ * Refuse a message while the run waits for an approval. A message is never the
+ * answer to an approval: nothing is queued and nothing is written, the approval
+ * stays pending and is answered where it is shown. A caller that counts the
+ * message (the messages route) asks this first, so a refused message is not
+ * counted.
+ *
+ * @param {string} runId
+ * @param {Object} [deps] - Test seams
+ * @returns {Promise<void>}
+ * @throws {ServiceError} `RUN_NOT_ACTIVE` while the run waits for an approval
+ */
+export async function assertNoPendingApproval(runId, { interactions = interactionService } = {}) {
+  if ((await interactions.listPending({ runId, kind: 'approval' })).length > 0) {
+    throw new ServiceError(
+      'RUN_NOT_ACTIVE',
+      'This run waits for an approval; answer the approval before sending a message'
+    );
+  }
+}
+
+/**
  * Send a message into a running answer.
  *
  * The caller has checked that `user` may steer the run (`authorizeRun` with
@@ -66,15 +87,7 @@ export async function sendSteer(
   { auth, user, message, messageId, mode = 'steer', recordUnrouted = true },
   { log = runLog, interactions = interactionService, route = steerRun } = {}
 ) {
-  // A message is never the answer to an approval. While the run waits for
-  // one, nothing is queued and nothing is written: the approval stays pending
-  // and is answered where it is shown.
-  if ((await interactions.listPending({ runId, kind: 'approval' })).length > 0) {
-    throw new ServiceError(
-      'RUN_NOT_ACTIVE',
-      'This run waits for an approval; answer the approval before sending a message'
-    );
-  }
+  await assertNoPendingApproval(runId, { interactions });
   const chatId = auth.meta?.refs?.chatId || log.getRunMeta(runId)?.refs?.chatId || null;
   // Only a chat turn has a next turn to send a message with afterwards; a
   // workflow, an agent or an API run would hold it until it expired unseen.

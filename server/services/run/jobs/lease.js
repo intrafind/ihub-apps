@@ -323,13 +323,18 @@ export function decideClaim(situation, reason, ground) {
  * its own epoch), as opposed to the sweep's fence over a claim that never
  * created its epoch, which is `released` as well but with the reason
  * `recovered`: the job behind a fence is started again (`start`), not
- * picked up.
+ * picked up. A fence laid over a holder's release (the pickup claim that
+ * followed it never created its epoch) covers that release
+ * (`coversRelease`) and counts as it: the job is still picked up, with its
+ * attempt kept.
  *
  * @param {Object|null} epoch - An epoch (data)
  * @returns {boolean}
  */
 export function releasedByHolder(epoch) {
-  return epoch?.state === 'released' && epoch.reason !== 'recovered';
+  if (epoch?.state !== 'released') return false;
+  // A fence over a holder's release keeps what it covers (`coversRelease`).
+  return epoch.reason !== 'recovered' || epoch.coversRelease === true;
 }
 
 /**
@@ -372,7 +377,14 @@ export function planClaim({ latest, latestEpoch, reason, workerId, ground }) {
   if (!decision.ok) return { ...decision, situation };
   const epoch = (Number.isInteger(latestEpoch) ? latestEpoch : 0) + 1;
   if (epoch > MAX_EPOCH) throw new RangeError('A job has no epoch left');
-  return { ok: true, epoch, attempt: nextAttempt(reason, latest), situation };
+  return {
+    ok: true,
+    epoch,
+    attempt: nextAttempt(reason, latest),
+    situation,
+    // A fence over a holder's release keeps that it covers one.
+    ...(reason === 'recovered' && releasedByHolder(latest) ? { coversRelease: true } : {})
+  };
 }
 
 /**
