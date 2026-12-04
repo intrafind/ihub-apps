@@ -381,6 +381,9 @@ const CLEAN_PAGES = [
   '/admin/usage',
   '/admin/chat-history',
   '/admin/scheduled-tasks',
+  // Admin → Runs, with the pause card; its rows and drawer are scanned in
+  // tests/e2e-agents/admin-runs.spec.js, which has runs to show.
+  '/admin/runs',
   '/admin/voice-input',
   '/admin/audit-log',
   '/admin/changelog',

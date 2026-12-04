@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { XMarkIcon } from '@heroicons/react/24/outline';
@@ -34,6 +34,42 @@ function useBodyScrollLock(isActive) {
 }
 
 /**
+ * Whether the scrolling body must take focus itself: when its content is taller than the body
+ * and holds nothing focusable, a keyboard user can scroll it only once it has focus
+ * (WCAG 2.1.1; axe `scrollable-region-focusable`). Worked out again when the body changes size
+ * or its content changes.
+ *
+ * @param {React.RefObject<HTMLElement>} bodyRef - The scrolling body.
+ * @param {boolean} isActive - Whether the drawer is open.
+ * @returns {boolean}
+ */
+function useScrollableBodyFocus(bodyRef, isActive) {
+  const [focusable, setFocusable] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!isActive || !body) {
+      setFocusable(false);
+      return undefined;
+    }
+    const update = () =>
+      setFocusable(
+        body.scrollHeight > body.clientHeight &&
+          getFocusableElements(body).every(element => element === body)
+      );
+    update();
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null;
+    resize?.observe(body);
+    const mutation = new MutationObserver(update);
+    mutation.observe(body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      resize?.disconnect();
+      mutation.disconnect();
+    };
+  }, [bodyRef, isActive]);
+  return focusable;
+}
+
+/**
  * Drawer — a modal panel that slides in from the right edge: details of a
  * catalog entry, the change history of a resource, an action's settings.
  *
@@ -48,7 +84,9 @@ function useBodyScrollLock(isActive) {
  *   - Escape and a click on the backdrop call `onClose` (each can be turned
  *     off). A dialog stacked on top of the drawer, such as a confirmation
  *     with its own `aria-modal`, keeps Escape and Tab to itself;
- *   - the page behind does not scroll while the drawer is open;
+ *   - the page behind does not scroll while the drawer is open; a body that
+ *     scrolls with nothing focusable in it takes focus itself, so the keyboard
+ *     can scroll it;
  *   - full width on phones, `size` from the `sm` breakpoint up.
  *
  * The drawer is rendered into `document.body` and stays mounted while closed
@@ -105,6 +143,7 @@ function Drawer({
 }) {
   const { t } = useTranslation();
   const panelRef = useRef(null);
+  const bodyRef = useRef(null);
   const baseId = useId();
   const titleId = `drawer-${baseId}-title`;
   const descriptionId = `drawer-${baseId}-description`;
@@ -116,6 +155,7 @@ function Drawer({
     returnFocusOnDeactivate: true
   });
   useBodyScrollLock(open);
+  const bodyFocusable = useScrollableBodyFocus(bodyRef, open);
   // Joins the shared overlay stack without an Escape handler: the drawer
   // handles Escape itself (below) and only while it is the topmost overlay.
   const { isTop, owner: overlayOwner } = useOverlayStack(open);
@@ -229,7 +269,14 @@ function Drawer({
 
           {subheader && <div className="shrink-0">{subheader}</div>}
 
-          <div className={`flex-1 overflow-y-auto ${bodyClassName}`}>{children}</div>
+          <div
+            ref={bodyRef}
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
+            tabIndex={bodyFocusable ? 0 : undefined}
+            className={`flex-1 overflow-y-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${bodyClassName}`}
+          >
+            {children}
+          </div>
 
           {footer && (
             <div className="shrink-0 border-t border-gray-200 px-5 py-3 dark:border-gray-700">

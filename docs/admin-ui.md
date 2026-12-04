@@ -30,7 +30,7 @@ The admin UI uses a **collapsible left-rail sidebar** with these sections. Click
 | **Access & Identity** | Users, Groups, Authentication, OAuth |
 | **Integrations** | Integrations (tabs **Installed**, **Catalog**, **Requests** and **Inbound**, plus **Add manually** for the integration builder: iFinder, iAssistant, web search, people directories, storage providers, MCP servers, remote A2A agents, catalog integrations; Outlook add-in, browser extension, Microsoft 365 Copilot, Nextcloud embed, MCP gateway), MCP gateway, Credentials |
 | **Customization** | UI Customization, Disclaimer, Localization, Pages, Document templates, Short Links |
-| **Observability** | Usage Reports, Feedback, Logging, Telemetry, System Resources, Chat History, Scheduled Tasks, Audit Log |
+| **Observability** | Usage Reports, Feedback, Logging, Telemetry, System Resources, Chat History, Runs, Scheduled Tasks, Audit Log |
 | **Platform** | Features, Voice Input, Security, EU AI Act, Backup & Restore, Updates, Advanced |
 
 Pages for features that are switched off (for example Marketplace, Workflows, Agents or Scheduled Tasks, see [Features](#features)) are not listed.
@@ -495,11 +495,21 @@ requests per hour, apart from the 30 drafts.
 
 ## Scheduled Tasks
 
-**Observability → Scheduled Tasks** shows whether the feature is running (feature flag, chat history, platform switch), sets the limits — tasks per user, shortest interval, concurrent runs, catch-up window, approval timeout, retention — and lists every user's tasks with owner, schedule, status, last run and failures. Admins can pause, disable or delete a task and read its run history; a run always acts as its owner. Who may create tasks is the **Scheduled tasks** permission of a group.
+**Observability → Scheduled Tasks** shows whether the feature is running (feature flag, chat history, platform switch), sets the limits — tasks per user, shortest interval, concurrent runs, catch-up window, approval timeout, retention — and lists every user's tasks with owner, schedule, status, last run and failures. Admins can pause, disable or delete a task; its **Runs** link opens [Runs](#runs) filtered to the runs of all scheduled tasks of the task's owner (the page has no filter for one task; skipped and missed runs are not listed). A run always acts as its owner. Who may create tasks is the **Scheduled tasks** permission of a group.
 
 ![Admin scheduled tasks: status, limits and all tasks](assets/screenshots/admin-scheduled-tasks.png)
 
 See [Scheduled Tasks](scheduled-tasks.md).
+
+## Runs
+
+**Observability → Runs** (`/admin/runs`) lists every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and the answers of stored chats when `platform.runs.chatJobs` is on. Each row shows whom the run runs as, its chat or task, its kind, its state, when it started, how long it took or runs so far, and its last sign of life; never what was written. Each page of the list is sorted newest first, but the pages are not in time order: filter (kind, state, user ID, only runs that need attention) and go through every page to find a run. The filters are kept in the address.
+
+**Show details** opens a panel that says, in plain words, which server process picked the run up, until when it is reserved for it, how often it was started, whom it runs as and its model. **Stop run…** stops a run after a confirmation. The **Unattended runs** card pauses the runs of scheduled tasks before an upgrade or during an incident, with a drain time for the runs that are running, and resumes them; both ask first, and the pause stays on after a restart. Every stop, pause and resume is in the audit log.
+
+Workflow runs of the legacy engine have their own page, **Workflow executions (legacy)**, linked from the top of the Runs page.
+
+See [Background Runs](background-runs.md#stopping-a-run-and-pausing-before-an-upgrade).
 
 ---
 
