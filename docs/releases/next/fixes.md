@@ -17,3 +17,12 @@ iFinder wrote lookups into its query log that no person or AI searched for: the 
 documents in a project, the checks that a document exists and that you may read it, reading a
 document by its id, and the connection test. These lookups now stay out of the log. Searches that
 people and the AI run are still logged.
+
+## Apps: The canvas hides the microphone when the app turns it off
+
+**For:** admins
+
+With **Enable Microphone** turned off for an app (**Admin → Apps → _app_ → Input and voice**), its
+canvas still showed two microphone buttons. The canvas now follows the setting, like the chat.
+While the microphone is on, text you dictate in the canvas chat panel now appears in the message
+field instead of being lost.
