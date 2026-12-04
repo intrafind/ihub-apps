@@ -598,7 +598,11 @@ export default function registerAdminRunRoutes(app) {
     });
     let outcome = null;
     try {
-      outcome = await cancelRunTree(runId, meta, cause, { by: 'admin', reason: 'admin_stop' });
+      outcome = await cancelRunTree(runId, meta, cause, {
+        by: 'admin',
+        reason: 'admin_stop',
+        ledger: target.ledger
+      });
     } finally {
       // Every admin stop is on record, whatever became of it.
       logAudit({
