@@ -71,7 +71,7 @@ import {
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
 import { answerRecordOf, summaryOfAnswer } from '../../chat/chatAnswerClaim.js';
-import { currentHold } from '../jobs/fencing.js';
+import { HOLDER_UNKNOWN, currentHold } from '../jobs/fencing.js';
 import {
   chatTurnSeam,
   chatToolSeam,
@@ -2047,8 +2047,13 @@ export class ChatHost {
     const internal = { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' };
     // `_finishTurn` never ran, so nothing else releases the chat: without
     // this it stays `running` with a live `activeRunId` forever.
+    // Whether this process still holds the run could not be read
+    // (`HolderUnknownError`): nothing is stored on an unknown hold. The chat
+    // stays the run's; the holder that continues it, or its resume, stores
+    // the answer the journal holds (`_resumeAnswered`) or ends it.
+    const holderUnknown = error?.code === HOLDER_UNKNOWN;
     try {
-      if (persist) {
+      if (persist && !holderUnknown) {
         await materializeAssistantTurn({
           repository: persist.repository,
           chatId,

@@ -49,7 +49,9 @@ responding". The chat keeps one answer, the one of the process that continued.
 
 When a process cannot read whether the run is still its own (the storage fails), it does not go on
 either: the run fails at that step, and nothing further is started on an unknown hold. An action
-it was about to run is not run, and the run records it as not run.
+it was about to run is not run, and the run records it as not run. An answer the run had already
+finished is still stored when the answer claim can be made (it decides which answer the chat
+keeps); otherwise nothing is stored, and the process that continues the run stores it.
 
 What this cannot exclude: a process that stopped responding in the very moment between its last
 check and an action finishes that action when it comes back. The action then runs once, late; the
