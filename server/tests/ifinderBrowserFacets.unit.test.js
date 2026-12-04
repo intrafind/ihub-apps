@@ -95,6 +95,34 @@ describe('matchesPrefix: letters the collation expands, and combining marks', ()
   });
 
   test.each([
+    ['Weiß, Anna', 'Weis'],
+    ['Weiß, Anna', 'weis'],
+    ['Straßenbau', 'stras'],
+    ['STRASSE', 'stras']
+  ])(
+    'Given %p and prefix %p, which ends inside a letter the collation expands (ß = ss), then they match',
+    (text, prefix) => {
+      expect(matchesPrefix(text, prefix)).toBe(true);
+    }
+  );
+
+  test.each([
+    ['æ', 'ae', 'Æsop', 'a'],
+    ['œ', 'oe', 'Œuvre', 'o'],
+    ['ﬁ', 'fi', 'ﬁle', 'f']
+  ])(
+    'Given the collator compares %p and %p as it does, then %p and prefix %p, which ends inside that letter, match exactly when it says they are equal',
+    (left, right, text, prefix) => {
+      expect(matchesPrefix(text, prefix)).toBe(COLLATOR.compare(left, right) === 0);
+    }
+  );
+
+  test('Given a user typing "Weiss" letter by letter, then "Weiß, Anna" matches at every step', () => {
+    const steps = ['W', 'We', 'Wei', 'Weis', 'Weiss'];
+    expect(steps.filter(prefix => !matchesPrefix('Weiß, Anna', prefix))).toEqual([]);
+  });
+
+  test.each([
     ['æ', 'ae', 'Æsop', 'ae'],
     ['æ', 'ae', 'Aesop', 'æs'],
     ['ﬁ', 'fi', 'ﬁnance', 'fin'],
@@ -127,6 +155,8 @@ describe('matchesPrefix: letters the collation expands, and combining marks', ()
     ['Straßburg', 'strasse'],
     ['Stra', 'strasse'],
     ['Weißer', 'weisse '],
+    ['Weiß', 'weisx'],
+    ['Wein', 'weis'],
     ['Adams', 'Ada ']
   ])('Given %p and prefix %p, then they do not match', (text, prefix) => {
     expect(matchesPrefix(text, prefix)).toBe(false);

@@ -217,11 +217,14 @@ const HIGHEST_PRIMARY = '\uFFFF';
  * and "fi", "q̇" (2) and "q" (1). So the cuts tried run from one code point
  * to twice the prefix's length plus {@link PREFIX_CUT_SLACK}, and
  * "Straßenbau" matches "strasse", "Strassenbau" matches "straß", "Weiß, Anna"
- * matches "weiss" and "quark" matches "q̇".
+ * matches "weiss" and "quark" matches "q̇". A cut that sorts after the prefix
+ * but before the prefix with {@link HIGHEST_PRIMARY} appended also matches:
+ * the prefix then ends inside a letter the collation expands, so "Weiß, Anna"
+ * matches "weis" and "Æsop" matches "a".
  *
  * The cut is found by bisection, since a longer start of a label never
- * sorts before a shorter one: a cut that sorts after the prefix sends the
- * search to shorter cuts; one that sorts before it to longer cuts, unless it
+ * sorts before a shorter one: any other cut that sorts after the prefix sends
+ * the search to shorter cuts; one that sorts before it to longer cuts, unless it
  * still sorts before it with {@link HIGHEST_PRIMARY} appended, which means it
  * differs from the prefix and no cut can match.
  *
@@ -256,6 +259,7 @@ export function prefixMatcher(prefix) {
       const order = PREFIX_COLLATOR.compare(start, wanted);
       if (order === 0) return true;
       if (order > 0) {
+        if (PREFIX_COLLATOR.compare(start, wanted + HIGHEST_PRIMARY) < 0) return true;
         longer = cut - 1;
       } else if (PREFIX_COLLATOR.compare(start + HIGHEST_PRIMARY, wanted) < 0) {
         return false;

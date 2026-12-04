@@ -299,7 +299,9 @@ wins; the traceability note `2026-12-04 12 S4a test traceability.md` maps every 
   ("ß" = "ss", "æ" = "ae", "ﬁ" = "fi", "q̇" = "q" in ICU 78), so a label matches when **any start of it, cut by
   code points from 1 to `2 × prefix length + 4`** and normalised to NFC, compares equal with the prefix:
   "Straßenbau" matches "strasse" and "strass", "Strassenbau" matches "straß", "Weiß, Anna" matches "weiss",
-  "quark" matches "q̇". The cut is found by bisection (a cut that sorts before the prefix even with U+FFFF,
+  "quark" matches "q̇". A cut that sorts after the prefix but before the prefix with U+FFFF appended also
+  matches: the prefix then ends inside a letter the collation expands, so "Weiß, Anna" matches "weis" and
+  "Æsop" matches "a". The cut is found by bisection (a cut that sorts before the prefix even with U+FFFF,
   the highest primary weight, appended differs from it, so no longer cut can match), so a value costs about
   `2 × log2(2n + 4)` comparisons.
 - **Prefix cost is bounded** (security L1): the prefix is trimmed and normalised once per request; only the
