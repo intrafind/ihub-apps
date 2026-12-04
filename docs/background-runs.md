@@ -87,8 +87,9 @@ that it is deleted like the journal of every finished answer.
 | `POST /api/runs/{runId}/_leave-as-is` | owner | records the choice: `204` |
 
 Both choices answer `409 RUN_AGAIN_NOT_AVAILABLE` when nothing waits for them (the choice was made,
-a message was written instead, or the call id is not the one the run stopped at), or when what the
-run did can no longer be read back unchanged (a file it used was deleted). The new answer checks
+or a message was written instead). Run again also answers it when the call id is not the one the
+run stopped at, or when what the run did can no longer be read back unchanged (a file it used was
+deleted). The new answer checks
 once more when it starts, and also needs the app to still offer the action's tool: when it does
 not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
 offered again.
