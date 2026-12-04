@@ -129,13 +129,22 @@ export const MAX_TREE_LEVEL_LENGTH = IFINDER_MAX_FILTER_VALUE_LENGTH;
 
 /**
  * The largest request target (path and query, UTF-8, percent-encoded) of the
- * folder call, in bytes. The folder, the query and the filters travel in the
- * URL; iFinder's Tomcat refuses a request whose request line and headers
- * together pass its `maxHttpHeaderSize` (8 KB by default), and the user's
- * JWT in `Authorization` takes a good part of that. A larger request is
- * refused by iHub (`too_big` at `/node`) before iFinder is asked.
+ * folder call, in bytes: 6.5 KiB. A larger request is refused by iHub
+ * (`too_big` at `/node`) before iFinder is asked.
+ *
+ * - The folder, the query and the filters travel in the URL. iFinder's Tomcat
+ *   refuses a request whose request line and headers together pass
+ *   `server.max-http-request-header-size` (8 KB by default), and the user's
+ *   JWT in `Authorization` counts against the same 8 KB. The budget leaves
+ *   about 1.5 KB for the headers; a larger token needs a larger header size
+ *   on iFinder's side (iFinder's JWT documentation says so), and until then
+ *   Tomcat's 400 answers as `UPSTREAM_ERROR` for that request.
+ * - It is not smaller, because the plan lets one level hold 500 characters
+ *   (plan 4.2): 500 characters of four UTF-8 bytes are 6,000 bytes
+ *   percent-encoded, and the rest of a call takes about 200 bytes. The
+ *   review's 4,096 bytes would refuse such a level on its own.
  */
-export const MAX_REQUEST_TARGET_BYTES = 4096;
+export const MAX_REQUEST_TARGET_BYTES = 6656;
 
 /** The message of a folder call too large to send; it names no level or value. */
 export const REQUEST_TOO_LARGE_MESSAGE =

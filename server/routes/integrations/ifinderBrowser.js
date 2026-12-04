@@ -805,7 +805,7 @@ function facetQueryPointerOf(body) {
  *       folder filter, the value `*`) is left out and `filtered` is false. A
  *       level of `node` longer than 500 characters is refused (`too_big`), and
  *       so is a request whose folder path, query and filters would make
- *       iFinder's request longer than 4,096 bytes (`too_big` at `/node`). When
+ *       iFinder's request longer than 6,656 bytes (`too_big` at `/node`). When
  *       iFinder does not offer the folder call, refuses it or answers
  *       something iHub cannot read, the answer is 502
  *       `IFINDER_FACET_UNAVAILABLE` (`details.reason` `unsupported`,
