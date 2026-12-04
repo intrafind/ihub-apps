@@ -30,6 +30,7 @@ without reverse-engineering the codebase.
 | Feedback (rating + 300-char snippet + comment) | Only when a user rates | `contents/data/feedback.jsonl`; **indefinite** default | `features.feedbackTracking: false`, **`usageTracking.feedbackRetentionDays`** (new) |
 | Structured log lines | Yes (stdout). At the default level `info`, also each chat question and the user's name (see [§2](#2-chat-content)) | Console always; optional file `logs/app.log` | `logging.level` (`warn` stops these lines), `logging.file.enabled` |
 | Logger IP context | Yes (merged into every line) | Same as above | **`logging.anonymizeIp`** (new) |
+| Logger user context | Pseudonymised by default (`user.hash` merged into every line of a request) | Same as above | `telemetry.spans.userIdMode` (`off` drops it, `clear` writes the login as `userId`) |
 | OpenTelemetry signals | **No** | Disabled by default; OTLP/Prometheus when enabled | `telemetry.enabled: false` |
 | Prompts/completions in telemetry | **No** | Spans only when explicitly opted in | `telemetry.events.includePrompts/includeCompletions` |
 | Files uploaded to a chat or scheduled task | **Yes** (default `uploads.storageMode: "original_and_text"`) | `chat-files` storage: the extracted text stays with its chat; the original is kept **14 d** (`uploads.originalRetentionDays`; `0` = as long as the chat), a task's files as long as the task. Quotas: 1 GB per user, 50 GB per server | **Admin → Chat History → Uploaded files**: `uploads.enabled: false`; `uploads.storageMode: "server_text_only"` (original discarded after text extraction) or `"client_text_only"` (the original never leaves the browser), also per app (`app.uploads.storageMode`). See [Chat and Task Files](chat-files.md) |
@@ -269,6 +270,21 @@ structured log line from the per-request context.
 | `true` or `"mask"` | IP masked (see above) |
 | `"drop"` | `ip` field omitted entirely |
 
+### The user on log lines (`telemetry.spans.userIdMode`)
+
+The user merged into every structured log line from the per-request context
+follows the setting that names the user on spans (**Admin → Telemetry → User
+on spans**), whether telemetry is enabled or not:
+
+| Value | Behaviour |
+| --- | --- |
+| `"pseudonymised"` (default) | `user.hash`: the keyed hash spans carry, so a log line can be correlated with a trace; no login |
+| `"off"` | No user field |
+| `"clear"` | `userId` with the login in clear text |
+
+Log calls that pass a user id themselves (for example the account an admin
+changed) write it as they pass it. See [Logging](logging.md#automatic-request-context-user-oauthclientid-ip).
+
 ### `usageTracking.feedbackRetentionDays` (new)
 
 Drop entries from `feedback.jsonl` older than this many days. Default is `-1`
@@ -361,7 +377,8 @@ If you cannot accept any durable identity-linked record:
 
 1. Set `features.usageTracking: false`, `features.feedbackTracking: false`,
    `telemetry.enabled: false`, and `logging.file.enabled: false`.
-2. Set `logging.anonymizeIp: "drop"` and `audit.anonymizeIp: "drop"`.
+2. Set `logging.anonymizeIp: "drop"` and `audit.anonymizeIp: "drop"`, and
+   `telemetry.spans.userIdMode: "off"` to keep the user off log lines.
 3. Use `auth.mode: "anonymous"` for fully-anonymous deployments, or short
    `sessionTimeoutMinutes` for authenticated ones.
 4. Point iHub at a **local LLM provider** (LM Studio, vLLM, Jan.ai) so no
