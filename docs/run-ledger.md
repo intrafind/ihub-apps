@@ -188,10 +188,11 @@ process that continues it is `run/resumed` with `reason: "takeover"` and its own
 process may come back and write on before it stops at its next step; its records carry the lower
 epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
 found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
-the same way. The abort the old process writes when it learns that it was taken over (`run/end`,
-`aborted`, cause `lease_lost`) is late as well when it landed before that `run/resumed`: it never
-ends the run the new process continues. Any other end of the old process written before the
-takeover stands (a completed answer is stored, not asked for again). The late end of the old process
+the same way. An end the old process writes after it learned that it was taken over (`run/end`
+marked `holdLost: true`, whatever its status: the `lease_lost` abort, or the error of a model call
+that failed while it stalled) is late as well when it landed before that `run/resumed`: it never
+ends the run the new process continues. An end the old process wrote before it knew of the takeover
+stands (a completed answer is stored, not asked for again). The late end of the old process
 stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
 the end of the process that continued. What is replayed to a client leaves late records out as well:
 `GET /api/runs/{runId}/events` (both views; the cursor pages the kept records), the ledger frames

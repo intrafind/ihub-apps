@@ -51,3 +51,10 @@ test('each API document built from the server globs has paths', () => {
     assert.ok(Object.keys(spec.paths).length > 0, `${name} API document is empty`);
   }
 });
+
+test('the app chat POST documents the 404 and 409 of a stream request whose turn never ran', () => {
+  const spec = buildSpec([`${routesDir.split(path.sep).join('/')}/chat/sessionRoutes.js`]);
+  const { responses } = spec.paths['/apps/{appId}/chat/{chatId}'].post;
+  assert.match(responses[404].description, /text\/event-stream.*`NOT_FOUND`/s);
+  assert.match(responses[409].description, /text\/event-stream.*`ABORTED`/s);
+});

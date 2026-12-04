@@ -320,13 +320,15 @@ export function currentEpoch() {
  * `run/start` with its epoch marks the position the same way. A record
  * without an epoch (written outside a job) is kept.
  *
- * The abort a holder writes when it learns at a check that it was taken over
- * (`run/end`, `aborted`, cause `lease_lost`) belongs to that takeover, not to
- * the run: it is late as well when it landed before the new holder's marker,
- * as soon as a higher epoch is known (a marker of a higher epoch, or the
- * `epoch` of the holder that reads the journal to continue it). Any other end
- * of a lower epoch before the marker stands: a holder that completed and
- * wrote its answer, then stalled before storing it, ended the run.
+ * An end a holder writes after it learned that it was taken over (`run/end`
+ * with `holdLost`, whatever its status: the `lease_lost` abort, or an error of
+ * a model stream that failed during the stall) belongs to that takeover, not
+ * to the run: it is late as well when it landed before the new holder's
+ * marker, as soon as a higher epoch is known (a marker of a higher epoch, or
+ * the `epoch` of the holder that reads the journal to continue it). An end of
+ * a lower epoch written before its holder knew of the loss stands: a holder
+ * that completed and wrote its answer, then stalled before storing it, ended
+ * the run.
  *
  * @param {Object[]} events - The journal, by ascending `seq`
  * @param {Object} [options]
@@ -354,17 +356,18 @@ export function dropLateRecords(events, { epoch = null } = {}) {
     const isLate =
       Number.isInteger(event?.epoch) &&
       (markers.some(marker => event.epoch < marker.epoch && event.seq >= marker.seq) ||
-        (event.epoch < highest && isLeaseLostEnd(event)));
+        (event.epoch < highest && isHoldLostEnd(event)));
     (isLate ? late : kept).push(event);
   }
   return { events: kept, late };
 }
 
-/** Whether a record is the abort of a holder that was taken over (`lease_lost`). */
-function isLeaseLostEnd(event) {
-  return (
-    event?.type === RUN_LOG_EVENTS.RUN_END &&
-    event.data?.status === 'aborted' &&
-    event.data?.cause?.kind === 'lease_lost'
-  );
+/**
+ * Whether a record is an end its holder wrote knowing that it was taken over:
+ * marked `holdLost` by `RunLog.append`, or the `lease_lost` abort itself.
+ */
+function isHoldLostEnd(event) {
+  if (event?.type !== RUN_LOG_EVENTS.RUN_END) return false;
+  if (event.holdLost === true) return true;
+  return event.data?.status === 'aborted' && event.data?.cause?.kind === 'lease_lost';
 }

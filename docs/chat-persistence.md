@@ -1264,8 +1264,10 @@ Temporary chats keep expiring either way.
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
   `activeRunId` no process holds. Listing or opening such a
-  chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
-  the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
+  chat settles it (`services/chat/chatRecovery.js`): when the run's journal
+  ended with a completed answer (the process recorded it, then could not store
+  it), that answer is stored; otherwise it stores an answer with
+  the error `RUN_INTERRUPTED`, in both cases with whatever the run's ledger still knows of what
   it did — the tool calls and what they found; the live-only frames such as
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
