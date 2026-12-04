@@ -8,6 +8,7 @@ import RunAnnouncer from './RunAnnouncer';
 import { AnnounceLabelContext } from '../announceLabel';
 import Icon from '../../../shared/components/Icon';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
+import { useAnswerLinkPolicy } from '../hooks/useAnswerLinkPolicy';
 
 /**
  * Whether a user message carries an upload: its attachment views (derived from the
@@ -79,6 +80,10 @@ function MessageLog({
   const { t } = useTranslation();
   const chatContainerRef = useRef(null);
   const { uiConfig } = useUIConfig();
+  // Links in answers: which addresses the chat's sources vouch for, and what to
+  // do with the rest (`answers.unverifiedLinks`). One policy for every answer,
+  // so a source found in an earlier answer counts in later ones.
+  const linkPolicy = useAnswerLinkPolicy(messages);
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
   const shouldAutoScrollRef = useRef(shouldAutoScroll);
   shouldAutoScrollRef.current = shouldAutoScroll;
@@ -273,6 +278,7 @@ function MessageLog({
                 scheduleIntegrationScopes={scheduleIntegrationScopes}
                 onSaveAsPrompt={onSaveAsPrompt}
                 onSaveAsSkill={onSaveAsSkill}
+                linkPolicy={linkPolicy}
               />
             </div>
           </div>

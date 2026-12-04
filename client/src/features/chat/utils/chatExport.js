@@ -8,6 +8,8 @@ import { saveBlobAs } from '../../../utils/externalNavigation';
 import { htmlToMarkdown } from '../../../utils/markdownUtils';
 import { exportableMessage } from '../messageAttachments/exportMessage';
 import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
+import { applyAnswerLinkPolicy } from '../../../utils/answerLinks';
+import { verifiedLinkMap } from '../../../../../shared/sources/answerLinks.js';
 
 // Chat export (PDF, HTML, JSON, JSONL, Markdown). Lives with the chat feature,
 // next to its only consumer (ExportDialog); `api/endpoints/apps.js` stays a
@@ -26,12 +28,19 @@ const exportMarked = new Marked({
 // Convert message markdown to sanitized HTML for export documents. The messages
 // are model output, so they get the profile for untrusted content: an image on
 // another host would be fetched (carrying whatever its URL holds) when the file
-// is opened, and becomes a link instead.
-const renderMarkdownForExport = content => {
+// is opened, and becomes a link instead. In an answer, a link that no source of
+// the chat backs becomes its text and its address: a file cannot ask before a
+// link opens (`utils/answerLinks`), whatever `answers.unverifiedLinks` says.
+const renderMarkdownForExport = (content, verified = null) => {
   if (!content) return '';
-  const html = exportMarked.parse(String(content));
-  return sanitizeUntrustedHtml(html);
+  const html = sanitizeUntrustedHtml(exportMarked.parse(String(content)));
+  return verified ? applyAnswerLinkPolicy(html, { mode: 'text', verified }) : html;
 };
+
+// The addresses the chat's sources vouch for: the caller's (a single message
+// exported from a longer chat), else those of the exported messages.
+const verifiedLinksOf = (messages, verifiedLinks) =>
+  verifiedLinks instanceof Map ? verifiedLinks : verifiedLinkMap(messages);
 
 // HTML-escape arbitrary text for safe interpolation into the export
 // document. Everything but the rendered message bodies (those go through
@@ -99,7 +108,8 @@ export const exportChatToPDF = async (
   appId = null,
   _chatId = null,
   isSingleMessage = false,
-  language = undefined
+  language = undefined,
+  verifiedLinks = null
 ) => {
   if (!messages) {
     throw new Error('Missing required parameters');
@@ -132,6 +142,8 @@ export const exportChatToPDF = async (
     settings,
     language,
     timeZone,
+    // Links in answers to anything else print as text (`shared/sources/answerLinks.js`).
+    verifiedLinks: [...verifiedLinksOf(messages, verifiedLinks).values()],
     messages: messages
       .filter(msg => !msg.isGreeting)
       .map(msg => ({
@@ -479,7 +491,7 @@ const formatTimestamp = timestamp => {
   }
 };
 
-const renderMessageHTML = message => {
+const renderMessageHTML = (message, verified) => {
   const roleClass = message.role === 'user' ? 'user-message' : 'assistant-message';
   const roleLabel = message.role === 'user' ? 'User' : 'Assistant';
 
@@ -490,7 +502,7 @@ const renderMessageHTML = message => {
             <span class="timestamp">${formatTimestamp(message.timestamp || Date.now())}</span>
           </div>
           <div class="message-content">
-            ${renderMarkdownForExport(message.content)}
+            ${renderMarkdownForExport(message.content, message.role === 'user' ? null : verified)}
           </div>
         </div>
       `;
@@ -530,15 +542,17 @@ const generateExportHTML = (
   template,
   watermark,
   appName,
-  isSingleMessage = false
+  isSingleMessage = false,
+  verifiedLinks = null
 ) => {
   const docTitle = buildChatExportTitle({ appName, messages, isSingleMessage });
   const styles = getTemplateStyles(template);
   const watermarkStyle = getWatermarkStyle(watermark);
+  const verified = verifiedLinksOf(messages, verifiedLinks);
 
   const messagesHTML = messages
     .filter(msg => !msg.isGreeting) // Exclude greeting messages
-    .map(renderMessageHTML)
+    .map(message => renderMessageHTML(message, verified))
     .join('');
 
   const metadataHTML = renderSettingsHTML(settings);
@@ -654,7 +668,13 @@ const generateMarkdown = messages => {
     .join('\n\n');
 };
 
-const generateHTML = (messages, settings, appName, isSingleMessage = false) => {
+const generateHTML = (
+  messages,
+  settings,
+  appName,
+  isSingleMessage = false,
+  verifiedLinks = null
+) => {
   // Use the same high-quality HTML generation as PDF export
   // This ensures consistent styling and proper markdown rendering
   const htmlContent = generateExportHTML(
@@ -663,7 +683,8 @@ const generateHTML = (messages, settings, appName, isSingleMessage = false) => {
     'default',
     {},
     appName || 'iHub Apps',
-    isSingleMessage
+    isSingleMessage,
+    verifiedLinks
   );
 
   // Return the full HTML document
@@ -742,9 +763,10 @@ export const exportChatToHTML = (
   appId = null,
   _chatId = null,
   appName = 'iHub Apps',
-  isSingleMessage = false
+  isSingleMessage = false,
+  verifiedLinks = null
 ) => {
-  const content = generateHTML(messages, settings, appName, isSingleMessage);
+  const content = generateHTML(messages, settings, appName, isSingleMessage, verifiedLinks);
   const filename = buildChatExportFilename({
     format: 'html',
     appName,
@@ -774,7 +796,10 @@ export const exportChatToFormat = async (messages, settings, format, options = {
     template = 'default',
     watermark = {},
     isSingleMessage = false,
-    language
+    language,
+    // `Map` of the chat's source addresses (`verifiedLinkMap`); defaults to the exported
+    // messages' own, which is too few for one message exported from a longer chat.
+    verifiedLinks = null
   } = options;
 
   if (format === 'pdf') {
@@ -787,7 +812,8 @@ export const exportChatToFormat = async (messages, settings, format, options = {
       appId,
       chatId,
       isSingleMessage,
-      language
+      language,
+      verifiedLinks
     );
   }
 
@@ -795,5 +821,5 @@ export const exportChatToFormat = async (messages, settings, format, options = {
   if (!exportChat) {
     throw new Error(`Unsupported export format: ${format}`);
   }
-  return exportChat(messages, settings, appId, chatId, appName, isSingleMessage);
+  return exportChat(messages, settings, appId, chatId, appName, isSingleMessage, verifiedLinks);
 };

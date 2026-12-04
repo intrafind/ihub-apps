@@ -763,12 +763,20 @@ export function sanitizeNode(source, ctx, depth = 0) {
   ) {
     const mdOptions = depth === 0 ? { body: true, title: ctx.stripOpeningTitle } : {};
     if (depth === 0) ctx.stripOpeningTitle = undefined;
-    return applyCommon(
-      source,
-      { stack: markdownToContent(source.markdown, ctx, mdOptions) },
-      ctx,
-      'markdown'
-    );
+    // A model's answer in a chat export (`answerLinks: true`) gets the document's link
+    // policy: links no source of the chat backs print as text.
+    const previousPolicy = ctx.activeLinkPolicy;
+    if (source.answerLinks === true && ctx.answerLinks) ctx.activeLinkPolicy = ctx.answerLinks;
+    try {
+      return applyCommon(
+        source,
+        { stack: markdownToContent(source.markdown, ctx, mdOptions) },
+        ctx,
+        'markdown'
+      );
+    } finally {
+      ctx.activeLinkPolicy = previousPolicy;
+    }
   }
   if (depth === 0) ctx.stripOpeningTitle = undefined;
   if (source.callout !== undefined) return sanitizeCallout(source, ctx, depth);

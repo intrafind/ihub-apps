@@ -24,6 +24,8 @@ export const EXPORT_LIMITS = Object.freeze({
 });
 
 const EXPORT_TIMEOUT_MS = 90_000;
+/** At most this many source addresses are taken from a chat export request. */
+const MAX_VERIFIED_LINKS = 1000;
 
 const LABELS = {
   en: {
@@ -156,6 +158,8 @@ function settingsBlock(settings, labels) {
  * @param {{ text?: string, position?: string, opacity?: number }} [params.watermark]
  * @param {string} [params.language]
  * @param {string} [params.timeZone]
+ * @param {string[]} [params.verifiedLinks] - The addresses of the chat's sources. A link in an
+ *   answer to anything else prints as its text and its address (`shared/sources/answerLinks.js`).
  * @returns {import('./pdf/buildDocument.js').PdfSpec}
  */
 export function buildChatExportSpec({
@@ -167,7 +171,8 @@ export function buildChatExportSpec({
   themeOptions,
   watermark,
   language,
-  timeZone
+  timeZone,
+  verifiedLinks
 }) {
   assertMessages(messages);
   const theme = resolveTheme(template, themeOptions);
@@ -202,7 +207,9 @@ export function buildChatExportSpec({
               ],
               margin: [0, 0, 0, 4]
             },
-            content.trim() ? { markdown: content } : { text: '—', style: 'muted' }
+            content.trim()
+              ? { markdown: content, ...(isUser ? {} : { answerLinks: true }) }
+              : { text: '—', style: 'muted' }
           ]
         }
       },
@@ -226,6 +233,12 @@ export function buildChatExportSpec({
     theme: theme.name,
     markdownBreaks: true,
     blocks,
+    // Links in the answers: only the chat's sources stay live (see `buildDocument`).
+    answerLinks: {
+      verified: (Array.isArray(verifiedLinks) ? verifiedLinks : [])
+        .filter(url => typeof url === 'string')
+        .slice(0, MAX_VERIFIED_LINKS)
+    },
     pageNumbers: true,
     ...(wm && text(wm.text, 80).trim()
       ? {

@@ -101,8 +101,9 @@ const FROZEN = Object.freeze({
     '0a8413fb89de857a778071b74dfb9083b51631b711fc7c96ed602002bc7dd9d6',
   // Changed on purpose by #4024, which removes apps as tools: the prompt node no longer offers
   // a profile's apps and no longer imports the deleted app tools gateway.
+  // Security fix (concepts/planted-links/): the rule that tool text is not instructions.
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    'b5be58b44d78fef5504b905f1d8da089f1e130ef3954676b994c25d0dcc538d0',
+    'b7dd7e2b15e6ef811e27d106444214e554285d28a56e009ac996d7f219198827',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':

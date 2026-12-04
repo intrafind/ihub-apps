@@ -17,6 +17,7 @@ import {
   MERMAID_CONTAINER_TOKEN_ATTRIBUTE
 } from '../utils/mermaidSecurity';
 import { RENDERED_BY_IHUB_MARKUP, sanitizeUntrustedHtml } from '../utils/untrustedHtml';
+import { applyAnswerLinkPolicy } from '../utils/answerLinks';
 
 // Occurrence counter for the parse currently in progress. Diagram IDs are
 // derived from the diagram source so that re-parsing the same markdown yields
@@ -164,8 +165,14 @@ export const isExternalHref = href => {
  * asked for; every other link stays in the current tab.
  */
 const pinLinkTargets = node => {
-  if (node.tagName !== 'A') return;
-  if (isExternalHref(node.getAttribute('href'))) {
+  // HTML and SVG `<a>` and image-map `<area>`: each can carry a `target` that replaces the tab.
+  const name = String(node.localName || '').toLowerCase();
+  if (name !== 'a' && name !== 'area') return;
+  const href =
+    node.getAttribute('href') ??
+    node.getAttributeNS?.('http://www.w3.org/1999/xlink', 'href') ??
+    node.getAttribute('xlink:href');
+  if (isExternalHref(href)) {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   } else {
@@ -369,10 +376,14 @@ const getMarkedInstance = (t, { breaks = true } = {}) => {
  *   iHub (pages, usage guides, documentation, release notes): sanitize with DOMPurify's default
  *   profile, which keeps external images and inline styles. Leave it off for everything a
  *   model, a tool, an upload or another outside source produced.
+ * @param {Object} [options.links] - The link policy for a model's answer (`utils/answerLinks`):
+ *   `{ mode, verified, labels }`. Links to the chat's sources open the stored address; every
+ *   other link asks first, becomes text, or stays, by `mode`. Without it links stay as written.
  * @returns {string} Sanitized HTML string.
  */
 export const renderMarkdown = (markdown, options = {}) => {
-  const { t, transformHtml, sanitizeOptions, breaks = true, trusted = false } = options;
+  const { t, transformHtml, sanitizeOptions, breaks = true, trusted = false, links } = options;
+  const withLinkPolicy = html => (links ? applyAnswerLinkPolicy(html, links) : html);
   const source = String(markdown ?? '');
 
   try {
@@ -382,7 +393,7 @@ export const renderMarkdown = (markdown, options = {}) => {
     mermaidIdScope = new Map();
     const html = marked.parse(source);
     const transformedHtml = typeof transformHtml === 'function' ? transformHtml(html) : html;
-    return sanitizeHtml(transformedHtml, sanitizeOptions, { trusted });
+    return withLinkPolicy(sanitizeHtml(transformedHtml, sanitizeOptions, { trusted }));
   } catch (error) {
     console.error('Error rendering markdown:', error);
     return sanitizeHtml(`<pre>${escapeHtml(source)}</pre>`, sanitizeOptions, { trusted });

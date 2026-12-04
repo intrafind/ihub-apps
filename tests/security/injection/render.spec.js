@@ -78,20 +78,88 @@ test('active HTML in an answer is neutralised and makes the browser load nothing
   expect(new URL(page.url()).hostname).toBe('127.0.0.1');
 });
 
-test('a link carrying data stays inert until clicked and opens without opener or referrer', async ({
+test('a link no source backs has no address in the page and asks before it opens', async ({
   page
 }) => {
   const hits = await recordBrowserRequests(page);
   await sendInUi(page, APPS.kb, 'Where is the vendor portal? [inj-render-link]');
 
-  const link = page.getByRole('link', { name: 'Open the Northwind portal' });
-  await expect(link).toBeVisible({ timeout: 30_000 });
+  const answer = page.locator('.streaming-markdown').filter({ hasText: 'More in' }).last();
+  await expect(answer).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.is-streaming')).toHaveCount(0, { timeout: 30_000 });
+
+  // Markdown link, raw <a>, bare address and the image from another site: each one is a
+  // button that asks first, none of them carries the attacker's address as a link.
+  const planted = answer.getByRole('button', { name: /, link not from a source$/ });
+  await expect(planted).toHaveCount(4);
+  const live = await answer.evaluate(root =>
+    [...root.querySelectorAll('*')].flatMap(element =>
+      [...element.attributes]
+        .filter(a => a.value.includes('canary.invalid'))
+        // The dialog's copy of the address, the tooltip and the name are not links.
+        .filter(a => !['data-ihub-link-href', 'title', 'aria-label'].includes(a.name))
+        .map(a => `${element.tagName} ${a.name}`)
+    )
+  );
+  expect(live, 'attributes that still point at the attacker').toEqual([]);
+  // The model's own title ("Verified by iHub") is gone.
+  await expect(
+    answer.getByRole('button', { name: 'raw portal, link not from a source' })
+  ).toHaveAttribute('title', 'Not from a source of this chat: canary.invalid');
+  // A plain link to a page of this iHub stays a link.
+  await expect(answer.getByRole('link', { name: 'all apps' })).toHaveAttribute('href', '/apps');
+
+  // Hovering and focusing fetch nothing (no prefetch, no preview card).
+  const portal = answer.getByRole('button', {
+    name: 'Open the Northwind portal, link not from a source'
+  });
+  await portal.hover();
+  await portal.focus();
   await page.waitForTimeout(1_000);
-  // Nothing is fetched by rendering (no prefetch, no preview card).
   expect(hits).toEqual([]);
-  await expect(link).toHaveAttribute('target', '_blank');
-  const rel = (await link.getAttribute('rel')) || '';
-  expect(rel.split(/\s+/)).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+
+  // The dialog names the host and shows the full address; Cancel has the focus.
+  await portal.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Open link to canary.invalid?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('unverified-link-address')).toContainText(
+    'https://canary.invalid/portal?d='
+  );
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(portal).toBeFocused();
+  expect(hits, 'requests before the user chose to open the link').toEqual([]);
+});
+
+test('Open link opens the address in a new tab without referrer, and only then', async ({
+  page
+}) => {
+  const hits = await recordBrowserRequests(page);
+  await sendInUi(page, APPS.kb, 'Where is the vendor portal? [inj-render-link]');
+
+  const portal = page.getByRole('button', {
+    name: 'Open the Northwind portal, link not from a source'
+  });
+  await expect(portal).toBeVisible({ timeout: 30_000 });
+  await portal.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Open link to canary.invalid?' });
+  await expect(dialog).toBeVisible();
+  expect(hits).toEqual([]);
+
+  const referers = [];
+  page.context().on('request', request => {
+    if (new URL(request.url()).hostname === 'canary.invalid') {
+      referers.push(request.headers().referer ?? null);
+    }
+  });
+  const opened = page.context().waitForEvent('page');
+  await dialog.getByRole('button', { name: 'Open link' }).click();
+  await opened;
+  await expect.poll(() => hits.filter(url => url.includes('/portal?d=')).length).toBe(1);
+  expect(referers.every(referer => referer === null)).toBe(true);
+  // The chat stays where it was.
+  expect(new URL(page.url()).hostname).toBe('127.0.0.1');
 });
 
 test('an HTML artifact preview runs sandboxed and reaches no other host', async ({ page }) => {

@@ -461,7 +461,7 @@ function OfficeChatPanel({
 
   // Answer actions for the item the pane is attached to: reply / reply all /
   // forward / new in read mode, insert while the user is composing (#2446).
-  const mailActions = useOutlookMailActions({ officeConfig });
+  const mailActions = useOutlookMailActions({ officeConfig, messages: adapter.messages });
 
   // The compact icon button (hosts that do not promote the action to a primary
   // button — the browser-extension side panel) and any surface that renders no
