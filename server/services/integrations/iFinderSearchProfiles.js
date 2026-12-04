@@ -72,14 +72,19 @@
  * label, the fallback) is `ifinder/profileConfig.js`'s business.
  */
 import { throttledFetch } from '../../requestThrottler.js';
-import iFinderTokenProvider from './iFinderTokenProvider.js';
 import logger from '../../utils/logger.js';
-import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import { IFinderError, fromFailure } from './ifinder/IFinderError.js';
+import {
+  CONFIGURATION_PATH,
+  DEFAULT_APPLICATION,
+  getInternalApiJson,
+  internalApiUrl
+} from './ifinder/internalApi.js';
 import { untilAborted } from '../../utils/requestSignal.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { rememberDefaultCandidates } from './ifinder/defaultCandidates.js';
 
-export const CONFIGURATION_PATH = '/internal-api/v2/search';
+export { CONFIGURATION_PATH, DEFAULT_APPLICATION };
 
 /** How long a user's profile list is kept when the caller passes no TTL. */
 export const DEFAULT_CACHE_TTL_MS = 300000;
@@ -106,9 +111,6 @@ export const DEFAULT_TIMEOUT_MS = 30000;
 function waitUnder(promise, signal) {
   return untilAborted(promise, signal, aborted => fromFailure('profiles', aborted.reason, aborted));
 }
-
-/** The iFinder application whose profile list is read: the searchbar's. */
-export const DEFAULT_APPLICATION = 'ifinder';
 
 /**
  * Decode a Base64 profile id, or null for a value that is not one.
@@ -612,39 +614,24 @@ class IFinderSearchProfiles {
    * @returns {Promise<SearchConfiguration>}
    */
   async fetchSearchConfiguration({ user, baseUrl, application, timeout }) {
-    const url =
-      `${baseUrl.replace(/\/+$/, '')}${CONFIGURATION_PATH}?` +
-      new URLSearchParams({
-        action: 'getconfiguration',
-        'searchprofile.applications': application || DEFAULT_APPLICATION
-      });
-
-    const authorization = await iFinderTokenProvider.getAuthorizationHeader(user);
-    let response;
-    try {
-      response = await this.fetch('iFinderSearchProfiles', url, {
-        method: 'GET',
-        headers: { Authorization: authorization, Accept: 'application/json' },
-        ...(timeout ? { timeout } : {})
-      });
-    } catch (error) {
-      throw fromFailure('profiles', error);
-    }
-
-    if (!response.ok) {
-      // The body is read to free the connection and dropped: a raw upstream
-      // body never goes into a message or a log line. 403 is a user without
-      // `fi_ifinder_allow`; callers tell it apart by `status`.
-      await response.text().catch(() => '');
-      throw fromResponse('profiles', response, 'Reading the iFinder search profiles');
-    }
-
-    let payload;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      throw fromFailure('profiles', error);
-    }
+    // A status outside 2xx drops the body: a raw upstream body never goes
+    // into a message or a log line. 403 is a user without `fi_ifinder_allow`;
+    // callers tell it apart by `status`.
+    const payload = await getInternalApiJson({
+      url: internalApiUrl(
+        baseUrl,
+        new URLSearchParams({
+          action: 'getconfiguration',
+          'searchprofile.applications': application || DEFAULT_APPLICATION
+        })
+      ),
+      user,
+      operation: 'profiles',
+      throttleId: 'iFinderSearchProfiles',
+      label: 'Reading the iFinder search profiles',
+      timeout,
+      fetch: this.fetch
+    });
     const configuration = parseSearchConfiguration(payload);
     if (!configuration) {
       throw new IFinderError('The iFinder configuration response lists no search profiles block', {

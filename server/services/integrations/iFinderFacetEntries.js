@@ -79,10 +79,16 @@
  *
  * @module services/integrations/iFinderFacetEntries
  */
-import { throttledFetch } from '../../requestThrottler.js';
-import iFinderTokenProvider from './iFinderTokenProvider.js';
-import iFinderSearchProfiles, { CONFIGURATION_PATH } from './iFinderSearchProfiles.js';
-import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import iFinderSearchProfiles from './iFinderSearchProfiles.js';
+import { IFinderError, fromResponse } from './ifinder/IFinderError.js';
+import {
+  DEFAULT_APPLICATION,
+  discardBody,
+  fetchInternalApi,
+  internalApiUrl,
+  readErrorText,
+  readJsonBody
+} from './ifinder/internalApi.js';
 import { FOLDER_LEVEL_SEPARATOR, toSFilters } from './ifinder/filterCompiler.js';
 import { MAX_HIT_LABEL_LENGTH, displayTextOf } from './ifinder/hitView.js';
 import { isIFinderFilterValue } from '../../validators/ifinderBrowserSchema.js';
@@ -90,9 +96,6 @@ import { ServiceError } from '../../utils/ServiceError.js';
 
 /** The action of iFinder's internal searchbar API that lists the children of a folder. */
 export const FACET_ENTRIES_ACTION = 'getfacetentries';
-
-/** The application a profile list is read for when the installation names none. */
-const DEFAULT_APPLICATION = 'ifinder';
 
 /** The operation an `IFinderError` of this call names. */
 const OPERATION = 'facet_entries';
@@ -117,9 +120,6 @@ export const FOLDER_UNAVAILABLE_MESSAGE = 'The folder view of iFinder is not ava
 
 /** iFinder's message for an action it does not know (`SearchbarRequestType.java:21-29`). */
 const UNKNOWN_ACTION_MESSAGE = /^Invalid action \[/;
-
-/** How much of an error body is read to find {@link UNKNOWN_ACTION_MESSAGE}. */
-const MAX_ERROR_BODY_CHARS = 2000;
 
 /** A count as iFinder writes it: a string of digits (`Facet.toMap`). */
 const COUNT = /^\d+$/;
@@ -389,14 +389,8 @@ export function facetEntriesFailure(reason, cause) {
  * @returns {Promise<boolean>}
  */
 async function saysUnknownAction(response) {
-  let text = '';
   try {
-    text = await response.text();
-  } catch {
-    return false;
-  }
-  try {
-    const body = JSON.parse(text.slice(0, MAX_ERROR_BODY_CHARS));
+    const body = JSON.parse(await readErrorText(response));
     return (
       isRecord(body) &&
       typeof body.message === 'string' &&
@@ -422,7 +416,7 @@ async function failureOfResponse(response) {
       : failure;
   }
   // The body is read to free the connection and dropped.
-  await response.text().catch(() => '');
+  await discardBody(response);
   if (response.status === 403) return facetEntriesFailure('forbidden', failure);
   if (response.status === 404) return facetEntriesFailure('unsupported', failure);
   return failure;
@@ -473,8 +467,8 @@ export async function getFacetEntries({
   signal
 }) {
   const { parameters: sFilters, filtered } = toSFilters(filters);
-  const url =
-    `${installationKey(config.baseUrl)}${CONFIGURATION_PATH}?` +
+  const url = internalApiUrl(
+    config.baseUrl,
     facetEntriesParameters({
       application: config.searchProfileApplication,
       profileId,
@@ -484,29 +478,20 @@ export async function getFacetEntries({
       query,
       language,
       filters: sFilters
-    });
-  const authorization = await iFinderTokenProvider.getAuthorizationHeader(user);
-
-  let response;
-  try {
-    response = await throttledFetch(THROTTLE_ID, url, {
-      method: 'GET',
-      headers: { Authorization: authorization, Accept: 'application/json' },
-      ...(config.timeout ? { timeout: config.timeout } : {}),
-      signal
-    });
-  } catch (error) {
-    throw fromFailure(OPERATION, error, signal);
-  }
+    })
+  );
+  const response = await fetchInternalApi({
+    url,
+    user,
+    operation: OPERATION,
+    throttleId: THROTTLE_ID,
+    timeout: config.timeout,
+    signal
+  });
 
   try {
     if (!response.ok) throw await failureOfResponse(response);
-    let payload;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      throw fromFailure(OPERATION, error, signal);
-    }
+    const payload = await readJsonBody(response, { operation: OPERATION, url, signal });
     const level = parseFacetEntries(payload, { facet, node });
     recordTreeOutcome(config.baseUrl, true);
     return { ...level, filtered };
