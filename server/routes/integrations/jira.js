@@ -34,12 +34,15 @@ registerIntegrationCallbackAlias(router, {
 
 /**
  * Whether the proxy asks to show an attachment inline: an image, unless a
- * download was asked for. Everything else is a download, as it always was.
+ * download was asked for. Every other type is a download, as it always was.
  *
  * The type is read as a browser reads it ({@link extractMimeEssence}), so
  * `image/png, text/html` is HTML, not an image. Asking is not deciding:
- * `sendProviderContent` still sends an image a browser would run (SVG) as a
- * sandboxed attachment.
+ * `sendProviderContent` keeps only the images of its inline allow-list
+ * (`isInlineContentType`) inline, which are PNG, JPEG, GIF and WebP. Any other
+ * image (SVG, AVIF, BMP, ICO, ...) is sent as a sandboxed attachment, so it
+ * downloads. The allow-list is shared with the iFinder content route; widen it
+ * there, not here.
  *
  * @param {string|undefined} mimeType - The attachment's type as Jira reports it.
  * @param {boolean} downloadRequested - Whether `?download=true` was given.
@@ -56,8 +59,9 @@ function wantsInline(mimeType, downloadRequested) {
  *
  * The file and its type come from whoever attached it in Jira and are served
  * from iHub's own origin, so they go through `sendProviderContent`: `nosniff`
- * always, inline only for a passive image, and every type a browser would run
- * (SVG, HTML, XML, script) as an `attachment` under a sandboxing CSP. The file
+ * always, inline only for a PNG, JPEG, GIF or WebP image ({@link wantsInline}),
+ * and every other type as an `attachment` under a sandboxing CSP; a type a
+ * browser would run (SVG, HTML, XML, script) can never be inline. The file
  * name goes into `Content-Disposition` through `buildContentDisposition`.
  */
 router.get('/attachment/:attachmentId', authRequired, async (req, res) => {

@@ -72,10 +72,23 @@ afterEach(() => {
   JiraService.getAttachmentProxy = originalGetAttachmentProxy;
 });
 
-/** Fetch attachment `10001` with the given metadata and body, as Jira would hand them over. */
+/** Collect a response body as bytes, whatever its type (no multipart or JSON parsing). */
+function rawBody(res, callback) {
+  const chunks = [];
+  res.on('data', chunk => chunks.push(Buffer.from(chunk)));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+}
+
+/**
+ * Fetch attachment `10001` with the given metadata and body, as Jira would hand them over.
+ * The body arrives as bytes in `res.body`.
+ */
 async function fetchAttachment(meta, { query = '' } = {}) {
   attachment = { body: 'x', ...meta };
-  return request(appFor()).get(`/api/integrations/jira/attachment/10001${query}`);
+  return request(appFor())
+    .get(`/api/integrations/jira/attachment/10001${query}`)
+    .buffer(true)
+    .parse(rawBody);
 }
 
 /** Assert the response cannot run in iHub's origin: a sandboxed, unsniffed download. */
@@ -137,6 +150,13 @@ describe('Given a Jira attachment of a type a browser would run', () => {
     assert.match(res.headers['content-type'], /^text\/html/);
   });
 
+  it('When an XSLT or multipart/x-mixed-replace attachment is opened, then it is a sandboxed download', async () => {
+    for (const mimeType of ['text/xsl', 'multipart/x-mixed-replace; boundary=b']) {
+      const res = await fetchAttachment({ filename: 'x.bin', mimeType });
+      assertSandboxedDownload(res);
+    }
+  });
+
   it('When a JavaScript attachment is opened, then it is sent as an opaque download', async () => {
     const res = await fetchAttachment({ filename: 'run.js', mimeType: 'text/javascript' });
 
@@ -156,6 +176,22 @@ describe('Given a Jira attachment of a passive type', () => {
     assert.match(res.headers['content-disposition'], /^inline;/);
     assert.equal(res.headers['content-security-policy'], undefined);
     assert.equal(res.headers['content-length'], String(Buffer.byteLength(png)));
+  });
+
+  it('When a JPEG, GIF or WebP attachment is opened, then it stays inline', async () => {
+    for (const mimeType of ['image/jpeg', 'image/gif', 'image/webp']) {
+      const res = await fetchAttachment({ filename: 'photo', mimeType });
+      assert.equal(res.headers['x-content-type-options'], 'nosniff');
+      assert.match(res.headers['content-disposition'], /^inline;/, mimeType);
+    }
+  });
+
+  it('When an image of another type (AVIF, BMP, ICO) is opened, then it is a download', async () => {
+    for (const mimeType of ['image/avif', 'image/bmp', 'image/x-icon']) {
+      const res = await fetchAttachment({ filename: 'picture', mimeType });
+      assert.equal(res.headers['x-content-type-options'], 'nosniff');
+      assert.match(res.headers['content-disposition'], /^attachment;/, mimeType);
+    }
   });
 
   it('When a PNG attachment is opened with download=true, then it is a download', async () => {
@@ -194,7 +230,7 @@ describe('Given a Jira attachment of a passive type', () => {
       body: 'hello jira'
     });
 
-    assert.equal(res.text, 'hello jira');
+    assert.equal(res.body.toString(), 'hello jira');
     assert.deepEqual(calls, [{ attachmentId: '10001', userId: 'user-ada' }]);
   });
 });
@@ -235,7 +271,7 @@ describe('Given a Jira attachment whose file name holds header syntax or non-ASC
     });
 
     assert.equal(res.status, 200);
-    assert.equal(Buffer.from(res.body).toString(), 'png-bytes');
+    assert.equal(res.body.toString(), 'png-bytes');
     assert.equal(
       res.headers['content-disposition'],
       `inline; filename="broken_.png"; filename*=UTF-8''broken%EF%BF%BD.png`
@@ -265,5 +301,53 @@ describe('Given a Jira attachment whose file name holds header syntax or non-ASC
       res.headers['content-disposition'],
       `attachment; filename="download"; filename*=UTF-8''download`
     );
+  });
+});
+
+describe('Given a request to the attachment proxy that may not or cannot be answered', () => {
+  for (const [label, user] of [
+    ['an anonymous user', { id: 'anonymous', groups: ['anonymous'] }],
+    ['no user at all', null]
+  ]) {
+    it(`When ${label} asks, then it is refused with 401 and Jira is not asked`, async () => {
+      attachment = { filename: 'a.png', mimeType: 'image/png', body: 'x' };
+
+      const res = await request(appFor(user)).get('/api/integrations/jira/attachment/10001');
+
+      assert.equal(res.status, 401);
+      assert.equal(res.body.code, 'AUTH_REQUIRED');
+      assert.deepEqual(calls, []);
+    });
+  }
+
+  it('When the stream from Jira fails mid-response, then the response is cut off and the server keeps serving', async () => {
+    const upstream = new Readable({ read() {} });
+    JiraService.getAttachmentProxy = async () => ({
+      filename: 'big.txt',
+      mimeType: 'text/plain',
+      stream: upstream
+    });
+    upstream.push('first part');
+    const app = appFor();
+
+    const pending = request(app)
+      .get('/api/integrations/jira/attachment/10001')
+      .then(
+        res => res,
+        error => error
+      );
+    setTimeout(() => upstream.destroy(new Error('upstream reset')), 50);
+    const outcome = await pending;
+
+    assert.ok(outcome instanceof Error, 'the client sees an incomplete response');
+    assert.equal(upstream.destroyed, true);
+    attachment = { filename: 'next.txt', mimeType: 'text/plain', body: 'still here' };
+    JiraService.getAttachmentProxy = async () => ({
+      filename: 'next.txt',
+      mimeType: 'text/plain',
+      stream: Readable.from([Buffer.from('still here')])
+    });
+    const next = await request(app).get('/api/integrations/jira/attachment/10001');
+    assert.equal(next.text, 'still here');
   });
 });
