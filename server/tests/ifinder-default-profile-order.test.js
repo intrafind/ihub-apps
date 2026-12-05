@@ -17,8 +17,11 @@
  * Covered here for the decision itself, the chat scope picker
  * (`iFinderScopes.listScopes`), the chat tools that name no profile
  * (`resolveToolSearchProfile`, `tools/iFinder.js`), and the service calls that
- * fall back without a profile (`iFinderService.defaultSearchProfileFor`), which
- * read the user's list from the cache only and never ask iFinder for it.
+ * fall back without a profile (`iFinderService.defaultSearchProfileFor`). Those
+ * read the user's list through the picker's cached loader
+ * (`iFinderSearchProfiles.getUserSearchProfiles`): a cold cache costs one read,
+ * shared by concurrent callers; a warm one none; a failed read falls back to the
+ * installation's default and the search still runs.
  */
 import { jest } from '@jest/globals';
 
@@ -110,6 +113,36 @@ function searchedProfiles() {
     .map(url => decodeURIComponent(url.match(/\/profiles\/([^/]+)\/_search/)[1]));
 }
 
+/**
+ * What the stand-in iFinder answers to `getconfiguration`: a payload, an HTTP
+ * status, or a promise the test settles itself.
+ */
+let configurationAnswer;
+
+/** A `getconfiguration` payload around these sources. */
+function configurationPayload(sources, defaultSource) {
+  return { results: [{ sources }, { defaultSource }], systemData: { version: '6.9.0' } };
+}
+
+/** A JSON response of the stand-in. */
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => ''
+  };
+}
+
+/** The stand-in iFinder behind `throttledFetch`: the configuration action and the search. */
+async function standInFetch(_label, url) {
+  if (String(url).includes('action=getconfiguration')) {
+    const answer = await configurationAnswer;
+    return typeof answer === 'number' ? jsonResponse(answer, {}) : jsonResponse(200, answer);
+  }
+  return jsonResponse(200, { results: [], metadata: { totalHits: 0 } });
+}
+
 /** How many requests asked iFinder for the user's configuration. */
 function configurationReads() {
   return throttledFetchMock.mock.calls.filter(([, url]) =>
@@ -119,12 +152,9 @@ function configurationReads() {
 
 beforeEach(() => {
   throttledFetchMock.mockReset();
-  throttledFetchMock.mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: async () => ({ results: [], metadata: { totalHits: 0 } }),
-    text: async () => ''
-  });
+  throttledFetchMock.mockImplementation(standInFetch);
+  // The user chose `offers` in iFinder.
+  configurationAnswer = configurationPayload(SOURCES(), b64('offers'));
   iFinderSearchProfiles.reset();
   configure();
   iFinderService.getConfig = () => cfg;
@@ -295,10 +325,17 @@ describe('the chat tools when no profile is named', () => {
     expect(configurationReads()).toBe(0);
   });
 
-  test('Given the user list is not cached, when a tool call names no profile, then it searches the installation default and makes no extra iFinder request for the list', async () => {
+  test('Given the user list is not cached, when a tool call names no profile, then it reads the list once and searches the user choice', async () => {
+    const resolved = await resolveToolSearchProfile({ user: ADA, appConfig: null });
+    expect(resolved).toEqual({ searchProfile: 'offers', fixed: false });
+    expect(configurationReads()).toBe(1);
+  });
+
+  test('Given the user list cannot be read (iFinder answers 403), when a tool call names no profile, then it falls back to the installation default without throwing', async () => {
+    configurationAnswer = 403;
     const resolved = await resolveToolSearchProfile({ user: ADA, appConfig: null });
     expect(resolved).toEqual({ searchProfile: 'intranet', fixed: false });
-    expect(configurationReads()).toBe(0);
+    expect(configurationReads()).toBe(1);
   });
 
   test('Given an app default and a cached user choice, when a tool call names no profile, then the user choice is searched', async () => {
@@ -310,19 +347,20 @@ describe('the chat tools when no profile is named', () => {
     expect(resolved.searchProfile).toBe('offers');
   });
 
-  test('Given an app default and no cached list, when a tool call names no profile, then the app default is searched when the allow-list offers it', async () => {
+  test('Given an app default and a list that cannot be read, when a tool call names no profile, then the app default is searched when the allow-list offers it', async () => {
     configure({ allowedSearchProfiles: ['archive'] });
+    configurationAnswer = 500;
     const resolved = await resolveToolSearchProfile({
       user: ADA,
       appConfig: appWith({ defaultScope: 'archive' })
     });
     expect(resolved.searchProfile).toBe('archive');
-    expect(configurationReads()).toBe(0);
   });
 
-  test('Given an anonymous caller, when the cached default is asked for, then it is the installation default', () => {
-    expect(cachedDefaultSearchProfile({ user: { id: 'anonymous' } })).toBe('intranet');
-    expect(cachedDefaultSearchProfile({})).toBe('intranet');
+  test('Given an anonymous caller, when the default is asked for, then it is the installation default and iFinder is not asked', async () => {
+    expect(await cachedDefaultSearchProfile({ user: { id: 'anonymous' } })).toBe('intranet');
+    expect(await cachedDefaultSearchProfile({})).toBe('intranet');
+    expect(configurationReads()).toBe(0);
   });
 
   test('Given a cached user choice, when the iFinder_search tool runs without a profile, then iFinder is searched in the user choice', async () => {
@@ -341,20 +379,67 @@ describe('the service calls that fall back without a profile (iFinderService)', 
     expect(configurationReads()).toBe(0);
   });
 
-  test('Given no cached list, when a search names no profile, then it searches the installation default without reading the list', async () => {
+  test('Given a cold cache, when a search names no profile, then the list is read once and the search runs in the user choice', async () => {
     await iFinderService.search({ query: 'report', user: ADA, chatId: 'project-1' });
-    expect(searchedProfiles()).toEqual(['intranet']);
-    expect(configurationReads()).toBe(0);
+    expect(searchedProfiles()).toEqual(['offers']);
+    expect(configurationReads()).toBe(1);
   });
 
-  test('Given an expired cached list, when the default is asked for, then the installation default is used', () => {
-    cacheProfiles(ADA, profilesOf(SOURCES(), b64('offers')));
+  test('Given a cold cache, when a second search follows, then it reuses the cached list and makes no second read', async () => {
+    await iFinderService.search({ query: 'report', user: ADA, chatId: 'project-1' });
+    await iFinderService.search({ query: 'offer', user: ADA, chatId: 'project-1' });
+    expect(searchedProfiles()).toEqual(['offers', 'offers']);
+    expect(configurationReads()).toBe(1);
+  });
+
+  test('Given a cold cache, when several searches without a profile start at once, then they share one list read', async () => {
+    let release;
+    configurationAnswer = new Promise(resolve => {
+      release = resolve;
+    });
+    const searches = [1, 2, 3].map(n =>
+      iFinderService.search({ query: `q${n}`, user: ADA, chatId: 'workflow-1' })
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    release(configurationPayload(SOURCES(), b64('offers')));
+    await Promise.all(searches);
+    expect(configurationReads()).toBe(1);
+    expect(searchedProfiles()).toEqual(['offers', 'offers', 'offers']);
+  });
+
+  test('Given an expired cached list, when the default is asked for, then the list is read again', async () => {
+    cacheProfiles(ADA, profilesOf(SOURCES(), b64('archive')));
     const key = `${cfg.baseUrl}::${cfg.searchProfileApplication}::${ADA.id}`;
     iFinderSearchProfiles.cache.get(key).expiresAt = Date.now() - 1;
-    expect(iFinderSearchProfiles.peekUserSearchProfiles({ user: ADA, baseUrl: BASE_URL })).toBe(
-      null
-    );
-    expect(iFinderService.defaultSearchProfileFor(ADA)).toBe('intranet');
+    expect(await iFinderService.defaultSearchProfileFor(ADA)).toBe('offers');
+    expect(configurationReads()).toBe(1);
+  });
+
+  test.each([
+    ['iFinder is down (500)', 500],
+    ['the user lacks fi_ifinder_allow (403)', 403]
+  ])(
+    'Given %s, when a search names no profile, then it falls back to the installation default and the search still runs',
+    async (_case, status) => {
+      configurationAnswer = status;
+      await iFinderService.search({ query: 'report', user: ADA, chatId: 'project-1' });
+      expect(configurationReads()).toBe(1);
+      expect(searchedProfiles()).toEqual(['intranet']);
+    }
+  );
+
+  test('Given no iFinder token can be had for the list read, when the default is asked for, then it is the installation default and nothing is thrown', async () => {
+    iFinderTokenProvider.getAuthorizationHeader = async () => {
+      throw new Error('no iFinder JWT for this user');
+    };
+    await expect(iFinderService.defaultSearchProfileFor(ADA)).resolves.toBe('intranet');
+    await expect(cachedDefaultSearchProfile({ user: ADA })).resolves.toBe('intranet');
+  });
+
+  test('Given an anonymous or missing user, when the service default is asked for, then it is the installation default without a read', async () => {
+    expect(await iFinderService.defaultSearchProfileFor({ id: 'anonymous' })).toBe('intranet');
+    expect(await iFinderService.defaultSearchProfileFor(undefined)).toBe('intranet');
+    expect(configurationReads()).toBe(0);
   });
 
   test('Given users may not change the profile, when a search names no profile, then the installation default is searched whatever the user chose', async () => {

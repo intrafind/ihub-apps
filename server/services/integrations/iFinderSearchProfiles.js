@@ -295,56 +295,74 @@ function readTranslations(raw) {
  * @throws {TypeError} naming the path of the first difference
  */
 function assertKnownShape(payload) {
-  const fail = (path, what) => {
-    throw new TypeError(`getconfiguration: ${what} at ${path}`);
-  };
-  const unknownKeys = (value, allowed, path) => {
-    for (const key of Object.keys(value))
-      if (!allowed.has(key)) fail(`${path}.${key}`, 'unknown key');
-  };
-  if (!isObject(payload)) fail('$', 'not an object');
-  unknownKeys(payload, TOP_LEVEL_KEYS, '$');
-  if (!Array.isArray(payload.results)) fail('$.results', 'not a list');
-  payload.results.forEach((block, index) => {
-    const path = `$.results[${index}]`;
-    if (!isObject(block)) fail(path, 'not an object');
-    if ('sources' in block) {
-      if (!Array.isArray(block.sources)) fail(`${path}.sources`, 'not a list');
-      block.sources.forEach((source, n) => {
-        const at = `${path}.sources[${n}]`;
-        if (!isObject(source)) fail(at, 'not an object');
-        unknownKeys(source, SOURCE_KEYS, at);
-        if (typeof source.value !== 'string') fail(`${at}.value`, 'not a string');
-        if (!isObject(source.facetConfig)) fail(`${at}.facetConfig`, 'missing');
-        const facets = source.facetConfig;
-        unknownKeys(facets, FACET_CONFIG_KEYS, `${at}.facetConfig`);
-        for (const role of FACET_ROLES) {
-          if (!Array.isArray(facets[role])) fail(`${at}.facetConfig.${role}`, 'missing list');
-        }
-        for (const [role, list] of Object.entries(facets)) {
-          if (!Array.isArray(list)) fail(`${at}.facetConfig.${role}`, 'not a list');
-          const allowed = new Set(
-            role === 'languageFilter' ? ['name', 'hasMonolingual'] : ['name']
-          );
-          list.forEach((entry, i) => {
-            const entryPath = `${at}.facetConfig.${role}[${i}]`;
-            if (!isObject(entry) || typeof entry.name !== 'string') fail(entryPath, 'not { name }');
-            unknownKeys(entry, allowed, entryPath);
-          });
-        }
-      });
+  if (!isObject(payload)) failShape('$', 'not an object');
+  assertKnownKeys(payload, TOP_LEVEL_KEYS, '$');
+  if (!Array.isArray(payload.results)) failShape('$.results', 'not a list');
+  payload.results.forEach((block, index) => assertKnownBlock(block, `$.results[${index}]`));
+}
+
+/**
+ * Throw the strict check's error for one path.
+ * @param {string} path
+ * @param {string} what
+ * @throws {TypeError}
+ */
+function failShape(path, what) {
+  throw new TypeError(`getconfiguration: ${what} at ${path}`);
+}
+
+/** Throw on the first key of `value` that `allowed` does not hold. */
+function assertKnownKeys(value, allowed, path) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) failShape(`${path}.${key}`, 'unknown key');
+  }
+}
+
+/** One block of the response, strictly ({@link assertKnownShape}). */
+function assertKnownBlock(block, path) {
+  if (!isObject(block)) failShape(path, 'not an object');
+  if ('sources' in block) {
+    if (!Array.isArray(block.sources)) failShape(`${path}.sources`, 'not a list');
+    block.sources.forEach((source, n) => assertKnownSource(source, `${path}.sources[${n}]`));
+  }
+  if ('translations' in block) assertKnownTranslations(block.translations, `${path}.translations`);
+}
+
+/** One source of a `sources` block, strictly. */
+function assertKnownSource(source, at) {
+  if (!isObject(source)) failShape(at, 'not an object');
+  assertKnownKeys(source, SOURCE_KEYS, at);
+  if (typeof source.value !== 'string') failShape(`${at}.value`, 'not a string');
+  if (!isObject(source.facetConfig)) failShape(`${at}.facetConfig`, 'missing');
+  assertKnownFacetConfig(source.facetConfig, `${at}.facetConfig`);
+}
+
+/** A source's `facetConfig`, strictly: every role iHub reads, each a list of `{ name }`. */
+function assertKnownFacetConfig(facets, path) {
+  assertKnownKeys(facets, FACET_CONFIG_KEYS, path);
+  for (const role of FACET_ROLES) {
+    if (!Array.isArray(facets[role])) failShape(`${path}.${role}`, 'missing list');
+  }
+  for (const [role, list] of Object.entries(facets)) {
+    if (!Array.isArray(list)) failShape(`${path}.${role}`, 'not a list');
+    const allowed = new Set(role === 'languageFilter' ? ['name', 'hasMonolingual'] : ['name']);
+    list.forEach((entry, i) => {
+      const entryPath = `${path}.${role}[${i}]`;
+      if (!isObject(entry) || typeof entry.name !== 'string') failShape(entryPath, 'not { name }');
+      assertKnownKeys(entry, allowed, entryPath);
+    });
+  }
+}
+
+/** A `translations` block, strictly: key → (label key → text). */
+function assertKnownTranslations(translations, path) {
+  if (!isObject(translations)) failShape(path, 'not an object');
+  for (const [key, labels] of Object.entries(translations)) {
+    if (!isObject(labels)) failShape(`${path}.${key}`, 'not an object');
+    for (const [labelKey, text] of Object.entries(labels)) {
+      if (typeof text !== 'string') failShape(`${path}.${key}.${labelKey}`, 'not a string');
     }
-    if ('translations' in block) {
-      if (!isObject(block.translations)) fail(`${path}.translations`, 'not an object');
-      for (const [key, labels] of Object.entries(block.translations)) {
-        if (!isObject(labels)) fail(`${path}.translations.${key}`, 'not an object');
-        for (const [labelKey, text] of Object.entries(labels)) {
-          if (typeof text !== 'string')
-            fail(`${path}.translations.${key}.${labelKey}`, 'not a string');
-        }
-      }
-    }
-  });
+  }
 }
 
 /**
@@ -508,28 +526,6 @@ class IFinderSearchProfiles {
    */
   getUserSearchProfiles(params) {
     return this.getUserSearchConfiguration(params).then(configuration => configuration.profiles);
-  }
-
-  /**
-   * The user's search profiles if they are cached now, without asking iFinder:
-   * for a caller that must not add a request (a search that names no
-   * profile picks the user's default from it, `ifinder/defaultCandidates.js`).
-   * An expired entry, a remembered refusal or a read still in flight is
-   * "not cached".
-   *
-   * @param {Object} params
-   * @param {Object} params.user - the user whose list is looked up
-   * @param {string} params.baseUrl - iFinder base URL
-   * @param {string} [params.application] - iFinder application whose assignments were read
-   * @returns {Array<{id: string, name: string, isDefault: boolean}>|null} the
-   *   list as {@link IFinderSearchProfiles#getUserSearchProfiles} returned it
-   *   (the same array), or null
-   */
-  peekUserSearchProfiles({ user, baseUrl, application = DEFAULT_APPLICATION }) {
-    if (!user?.id || user.id === 'anonymous' || !baseUrl) return null;
-    // Keyed as getUserSearchConfiguration keys it.
-    const cached = this.cache.get(`${baseUrl}::${application}::${user.id}`);
-    return cached && cached.expiresAt > Date.now() ? cached.value.profiles : null;
   }
 
   /**

@@ -14,7 +14,7 @@ import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
 import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
-import { defaultProfileFor, isAllowed } from './ifinder/defaultCandidates.js';
+import { defaultProfileFor, enforcedProfile, isAllowed } from './ifinder/defaultCandidates.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -211,27 +211,53 @@ class IFinderService {
 
   /**
    * The search profile a call that names none searches: the user's default in
-   * iHub's order (`ifinder/defaultCandidates.js`), without an app, from the
-   * user's profile list only when it is cached now. No iFinder request is made
-   * for it: a call that reaches here without a profile (a project's title
-   * lookup, a workflow node without one, a download without a scope) would
-   * otherwise pay one more request each. Without a signed-in user or a cached
-   * list, the installation's `defaultSearchProfile`.
+   * iHub's order (`ifinder/defaultCandidates.js`).
+   *
+   * The user's profile list is read through the same cached loader the picker
+   * uses (`iFinderSearchProfiles.getUserSearchProfiles`): a cold cache costs one
+   * read, which concurrent callers share and which stays cached for its TTL; a
+   * warm cache costs none. So a call without a profile (a project's title
+   * lookup, a workflow node or scheduled task without one, a download without a
+   * scope) picks the same profile on every run, whether or not the user opened
+   * the picker before.
+   *
+   * When the list cannot be read (iFinder down, no `fi_ifinder_allow`, no
+   * iFinder token), and for an anonymous caller, the order runs without it
+   * (the installation's `defaultSearchProfile`, or the app's default when
+   * offered). It never throws, and waits at most the list read's own deadline
+   * (`timeout`). An enforced profile (the app's pin, or users may not change
+   * the profile) needs no list and reads none.
    *
    * @param {Object} [user]
-   * @returns {string}
+   * @param {Object} [options]
+   * @param {Object|null} [options.app] - the app whose pin and default apply
+   * @param {AbortSignal} [options.signal] - the caller's signal; when it fires
+   *   the wait ends and the order runs without the list
+   * @returns {Promise<string>}
    */
-  defaultSearchProfileFor(user) {
+  async defaultSearchProfileFor(user, { app = null, signal } = {}) {
     const cfg = this.getConfig();
-    const profiles =
-      user && user.id !== 'anonymous'
-        ? iFinderSearchProfiles.peekUserSearchProfiles({
-            user,
-            baseUrl: cfg.baseUrl,
-            application: cfg.searchProfileApplication
-          })
-        : null;
-    return defaultProfileFor({ cfg, app: null, profiles });
+    if (!user?.id || user.id === 'anonymous' || !cfg.baseUrl || enforcedProfile(cfg, app)) {
+      return defaultProfileFor({ cfg, app, profiles: null });
+    }
+    let profiles = null;
+    try {
+      profiles = await iFinderSearchProfiles.getUserSearchProfiles({
+        user,
+        baseUrl: cfg.baseUrl,
+        application: cfg.searchProfileApplication,
+        timeout: cfg.timeout,
+        signal
+      });
+    } catch (error) {
+      // No profile id and no user on the line (plan 4.8, C21).
+      logger.debug('Could not read the search profiles of the user; using the configured default', {
+        component: 'IFinderService',
+        status: error?.status,
+        kind: error?.kind
+      });
+    }
+    return defaultProfileFor({ cfg, app, profiles });
   }
 
   /**
@@ -336,7 +362,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || this.defaultSearchProfileFor(user);
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // The search terms are content: neither the log nor the progress event
     // carries them, only their length. Nor does the line name the user (an
@@ -624,7 +650,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || this.defaultSearchProfileFor(user);
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // Track the action. Not the document id: a progress event goes to every
     // listener of the run's bus, and the id names a document of this user's.
@@ -1078,7 +1104,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const cfg = this.getConfig();
-    const profileId = searchProfile || this.defaultSearchProfileFor(user);
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     emitToolProgress(chatId, {
       phase: 'ifinder_facet_values',
@@ -1529,7 +1555,7 @@ class IFinderService {
       throw new Error('Invalid document ID format');
     }
 
-    const profile = searchProfile || this.defaultSearchProfileFor(user);
+    const profile = searchProfile || (await this.defaultSearchProfileFor(user));
     const searchUrl =
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({

@@ -171,15 +171,23 @@ administrator defaults beside the list (`rememberDefaultCandidates`, a `WeakMap`
 | Where iHub decides | How |
 | --- | --- |
 | E1 and E2 (`ifinderBrowser.js`) and the chat scope picker | `iFinderScopes.listScopes` → `defaultProfileFor({ cfg, app, profiles })` |
-| A tool call that names no profile and has no chat scope | `resolveToolSearchProfile` → `cachedDefaultSearchProfile` (cached list only) |
+| A tool call that names no profile and has no chat scope | `resolveToolSearchProfile` → `cachedDefaultSearchProfile` → `iFinderService.defaultSearchProfileFor` |
 | `iFinder_listProfiles` (`defaultSearchProfile`, `isDefault`) | `iFinderService.listProfiles({ appConfig })` → `defaultProfileFor` |
-| Service calls without a profile (`search`, `getContent`, `getFacetValues`, `resolveDocumentLink`: project title lookups, workflow nodes, downloads without a scope) | `iFinderService.defaultSearchProfileFor(user)` (cached list only, no app) |
+| Service calls without a profile (`search`, `getContent`, `getFacetValues`, `resolveDocumentLink`: project title lookups, workflow nodes, downloads without a scope) | `iFinderService.defaultSearchProfileFor(user, { signal })` (no app) |
 
-A call without a profile never asks iFinder for the list: it reads
-`iFinderSearchProfiles.peekUserSearchProfiles`, which answers only from the cache (five minutes, filled
-by the picker, the browser or `searchProfileNames` beside every tool search). While nothing is cached
-it takes the installation's default, as before; so such a call can search the installation's default
-on one run and the user's choice on the next, once the list is cached.
+A call without a profile reads the user's list through the picker's loader,
+`iFinderSearchProfiles.getUserSearchProfiles` (coordinator's decision of 2026-12-05, follow-up to
+511aef7c3): a cold cache costs one read, which concurrent callers share (single flight) and which stays
+cached for the normal TTL (five minutes); a warm cache costs none. So a scheduled task or workflow
+picks the same profile on every run. (511aef7c3 read the cache only and took the installation's
+default on a miss, which made the profile depend on whether the user had opened the picker.)
+
+Only when the read fails (iFinder down, a 403 for a user without `fi_ifinder_allow`, no iFinder
+token) or there is no signed-in user does the order run without the list: the installation's
+default, or the app's default when offered. `defaultSearchProfileFor` never throws; it waits at most
+the read's own deadline (`cfg.timeout`) or until the caller's signal fires. An enforced profile (app
+pin, or users may not change the profile) reads no list. The read is the loader's own retrieval span
+(`ihub.retrieval.operation=profile_config`); a failure is logged at debug with status and kind only.
 
 Left on `defaultSearchProfile` on purpose: the connection test (`connectors/ifinder/index.js`, no
 user), the admin search profile page (`routes/admin/iFinderAssistants.js`), the acceptance rule "the
@@ -195,9 +203,17 @@ scope.
 | Unlisted, empty, undecodable, missing `defaultSource` skipped | `ifinder-default-profile-order` → `test.each` "Given a defaultSource that %s"; `ifinderBrowserRoutes.profiles` → "an undecodable defaultSource" |
 | User choice before the installation default on E1 | `ifinderBrowserRoutes.profiles` → describe "the user choice before the installation default (2026-12-05)"; `s2-qa-profile-routes` → "the user defaultSource wins over it" (expectation changed) |
 | User choice before the app default; app default before the installation default; app pin | `ifinder-default-profile-order` → "then the user choice wins: only a pin enforces", "the app default wins over the installation default", describe "the chat scope picker" |
-| Chat tool fallback, no extra iFinder request | `ifinder-default-profile-order` → describe "the chat tools when no profile is named" |
-| Service fallback, cached and not cached | `ifinder-default-profile-order` → describe "the service calls that fall back without a profile" |
+| Chat tool fallback: warm cache no read, cold cache one read, failed read → installation default | `ifinder-default-profile-order` → describe "the chat tools when no profile is named"; `integrationScopes` → "Given nothing is named … reads the user list once" (expectation changed) |
+| Service fallback: cold cache one read, warm no second read, concurrent cold calls one read, expired read again, 500/403/no token → installation default and the search runs | `ifinder-default-profile-order` → describe "the service calls that fall back without a profile" |
+| Calls that now read the list first (expectations changed, intent kept) | `ifinder-content-type` "an HTML document with a script …" (configuration read before the link search); `ifinder-document-id` "a 1000-character id …" (one search after one list read); `s1b-qa-picker-abort` "a metadata read waiting for iFinder" (answers the list read, then holds the search) |
 | `iFinder_listProfiles` names the decided default | `iFinderService.discovery` → "a configured default the user does not have … (2026-12-05 order)" (expectation changed) |
+
+### Sonar cognitive complexity (S3776)
+
+`iFinderScopes.listScopes` is split into `readUserProfiles`, `offeredScopes` and `pinScopes`;
+`assertKnownShape` (`iFinderSearchProfiles.js`) into `assertKnownBlock`, `assertKnownSource`,
+`assertKnownFacetConfig`, `assertKnownTranslations`. Behaviour unchanged, tests unchanged.
+`iFinderService._searchTraced` is still above 15 (19 on main already); not touched.
 
 ## How to continue
 

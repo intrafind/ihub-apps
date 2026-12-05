@@ -732,10 +732,13 @@ The chat picker, the project browser and every tool call that names no profile t
 6. the first profile offered.
 
 A profile that is not offered to the user is skipped. The project browser lists without an app, so
-step 1 there is the installation's setting only and step 3 does not apply. A tool call or a project lookup that names
-no profile reads the user's choice from the profile list iHub cached for the user (five minutes, read
-by the picker or the browser) and never asks iFinder for it; while nothing is cached, it searches the
-installation's default.
+step 1 there is the installation's setting only and step 3 does not apply. A tool call, a project lookup, a scheduled
+task or a workflow step that names no profile takes the user's choice from the same profile list the
+picker reads: when iHub has not cached it for the user (five minutes), it reads it once, and calls
+that start at the same time share that one read. So the profile does not depend on whether the user
+opened the picker before. Only when the list cannot be read (iFinder down, a user without
+`fi_ifinder_allow`, no iFinder token) does the call search the installation's default (or the app's
+default, when offered); the search still runs, after at most the list read's **Request timeout**.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.

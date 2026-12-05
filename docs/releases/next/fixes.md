@@ -10,8 +10,8 @@ when an app or the iFinder installation in iHub names another default search pro
 profile comes first: one an app is fixed to, or the installation's default when **Users may change
 the search profile** is off. Your choice counts only when iHub offers that profile (**Offered search
 profiles**); otherwise the app's default applies, then the installation's, then iFinder's own
-default. A search that names no profile follows the same order, from the profile list iHub read
-for the user in the last five minutes.
+default. A search that names no profile (in a chat, a scheduled task or a workflow) follows the
+same order; iHub reads the user's profile list for it once and keeps it for five minutes.
 
 ## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
 
