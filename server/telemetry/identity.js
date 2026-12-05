@@ -21,10 +21,11 @@
  * Conversation and run ids are hashed with the same key in every mode but
  * `clear`, so the turns of one chat still line up.
  *
- * The logger follows the same mode for the user it adds to every request log
- * line (`utils/logger.js`): the same `user.hash`, nothing, or the clear
- * `userId`. A log line and a span of one user therefore carry the same
- * pseudonym.
+ * Log lines follow the same mode through {@link userLogFields}: the logger
+ * uses it for the user it adds to every request log line (`utils/logger.js`),
+ * and a call site that names a user itself spreads it into its fields. The
+ * same `user.hash`, nothing, or the clear `userId`; a log line and a span of
+ * one user therefore carry the same pseudonym.
  *
  * The key is derived (HKDF-SHA256) from the installation's encryption key
  * (`contents/.encryption-key` or `TOKEN_ENCRYPTION_KEY`), the key that already
@@ -138,6 +139,57 @@ export function userSpanAttributes(userId) {
   if (currentMode === 'clear') return { 'user.id': String(userId) };
   const hash = pseudonymise(userId, 'user');
   return hash ? { 'user.hash': hash } : {};
+}
+
+/**
+ * The fields that name a user on a log line, by `telemetry.spans.userIdMode`,
+ * so a log line and a span of one user carry the same pseudonym and can be
+ * correlated without the login:
+ *
+ * - `pseudonymised` (default, also when the setting is absent or unknown):
+ *   `user.hash`, the span's pseudonym; nothing while the installation key is
+ *   not loaded yet, never the clear id;
+ * - `off`: no field;
+ * - `clear`: `userId` in clear text, the field log lines always carried, so
+ *   log queries on `userId` keep working for installations that choose it.
+ *
+ * The logger adds these fields for the request's user by itself
+ * (`utils/logger.js`). A call site that names a user itself spreads them
+ * instead of writing `userId: user.id`: the logger writes a caller's field as
+ * it is ("caller fields win"), so a raw `userId`, `username` or `email` would
+ * put the login on the line in clear text whatever the mode.
+ *
+ * ```js
+ * logger.info('Token refreshed', { component: 'OAuth', ...userLogFields(tokenData.userId) });
+ * // An admin acting on another account: the admin comes from the request
+ * // context, the account they changed is named by its role.
+ * logger.info('Deleted user', { component: 'AdminAuth', ...userLogFields(userId, 'target') });
+ * ```
+ *
+ * A role names a second person on the same line, so the request's user (the
+ * admin who acted) is still added from the context: `user.hash` becomes
+ * `<role>.user.hash` and the clear `userId` becomes `<role>UserId`
+ * (`target.user.hash` / `targetUserId`). The pseudonym is the same value the
+ * person gets as the request's user.
+ *
+ * Pass the id the auth layer sets as `req.user.id` where there is one, so the
+ * pseudonym matches the user's spans. Where only a login name or an email
+ * address is known (a failed sign-in), pass that: it follows the same rule.
+ * `anonymous` is an id like any other here, as it is on spans.
+ *
+ * @param {string|undefined|null} userId - The user's id, login or email address
+ * @param {string} [role] - A camelCase word for a second person on the line,
+ *   such as `target` or `owner`; omit it for the user the line is about
+ * @returns {Object} `{}`, `{ 'user.hash' }` / `{ userId }`, or with a role
+ *   `{ '<role>.user.hash' }` / `{ <role>UserId }`
+ */
+export function userLogFields(userId, role) {
+  if (userId === undefined || userId === null || userId === '') return {};
+  const fields = currentMode === 'clear' ? { userId } : userSpanAttributes(userId);
+  if (!role) return fields;
+  if (fields.userId !== undefined) return { [`${role}UserId`]: fields.userId };
+  if (fields['user.hash'] !== undefined) return { [`${role}.user.hash`]: fields['user.hash'] };
+  return {};
 }
 
 /**
