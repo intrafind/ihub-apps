@@ -226,7 +226,7 @@ describe('iFinderService discovery surface', () => {
       ]);
     });
 
-    test('flags a configured default the user does not have', async () => {
+    test('Given a configured default the user does not have, when the profiles are listed, then it is flagged unavailable and the default is a profile the user has (2026-12-05 order)', async () => {
       stubProfiles(() => [{ id: 'searchprofile-legal', name: 'Legal', isDefault: true }]);
 
       const result = await iFinderService.listProfiles({ user: USER, chatId: CHAT });
@@ -234,11 +234,17 @@ describe('iFinderService discovery surface', () => {
       expect(result.profiles[0]).toEqual({
         id: 'searchprofile-standard',
         name: 'searchprofile-standard',
-        isDefault: true,
+        isDefault: false,
         isUserDefault: false,
         available: false
       });
-      expect(result.profiles[1].isUserDefault).toBe(true);
+      expect(result.profiles[1]).toEqual({
+        id: 'searchprofile-legal',
+        name: 'Legal',
+        isDefault: true,
+        isUserDefault: true
+      });
+      expect(result.defaultSearchProfile).toBe('searchprofile-legal');
     });
 
     test('degrades to the configured default when iFinder cannot be asked', async () => {

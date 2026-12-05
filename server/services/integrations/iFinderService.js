@@ -13,7 +13,13 @@ import authDebugService from '../../utils/authDebugService.js';
 import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
-import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import {
+  IFinderError,
+  fromFailure,
+  fromResponse,
+  isTransientFailure
+} from './ifinder/IFinderError.js';
+import { defaultProfileFor, fixedDefaultProfile, isAllowed } from './ifinder/defaultCandidates.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -209,6 +215,68 @@ class IFinderService {
   }
 
   /**
+   * The search profile a call that names none searches: the user's default in
+   * iHub's order (`ifinder/defaultCandidates.js`).
+   *
+   * The user's profile list is read through the same cached loader the picker
+   * uses (`iFinderSearchProfiles.getUserSearchProfiles`): a cold cache costs one
+   * read, which concurrent callers share and which stays cached for its TTL; a
+   * warm cache costs none. So a call without a profile (a project's title
+   * lookup, a workflow node or scheduled task without one, a download without a
+   * scope) picks the same profile on every run, whether or not the user opened
+   * the picker before.
+   *
+   * When the list cannot be read (iFinder down, no `fi_ifinder_allow`, no
+   * iFinder token), and for an anonymous caller, the order runs without it
+   * (the installation's `defaultSearchProfile`, or the app's default when
+   * offered). A 5xx, timeout or network failure is remembered for
+   * `TRANSIENT_FAILURE_TTL_MS` (30 s; a 403 for the loader's own 60 s), during
+   * which no read is made. It waits at most the list read's own deadline
+   * (`timeout`) and throws only when the caller's signal fired (the caller
+   * left; no search should follow). A fixed default (the app's pin, users may
+   * not change the profile, or a hidden picker) needs no list and reads none.
+   *
+   * @param {Object} [user]
+   * @param {Object} [options]
+   * @param {Object|null} [options.app] - the app whose pin and default apply
+   * @param {AbortSignal} [options.signal] - the caller's signal; when it fires
+   *   the wait ends and the order runs without the list
+   * @returns {Promise<string>}
+   */
+  async defaultSearchProfileFor(user, { app = null, signal } = {}) {
+    const cfg = this.getConfig();
+    const withoutList = () => defaultProfileFor({ cfg, app, profiles: null });
+    if (!user?.id || user.id === 'anonymous' || !cfg.baseUrl || fixedDefaultProfile(cfg, app)) {
+      return withoutList();
+    }
+    const listOf = {
+      user,
+      baseUrl: cfg.baseUrl,
+      application: cfg.searchProfileApplication || undefined
+    };
+    if (iFinderSearchProfiles.hasTransientFailure(listOf)) return withoutList();
+    try {
+      const profiles = await iFinderSearchProfiles.getUserSearchProfiles({
+        ...listOf,
+        timeout: cfg.timeout,
+        signal
+      });
+      return defaultProfileFor({ cfg, app, profiles });
+    } catch (error) {
+      // The caller went away: nobody waits for a search any more.
+      if (signal?.aborted) throw error;
+      if (isTransientFailure(error)) iFinderSearchProfiles.rememberTransientFailure(listOf);
+      // No profile id and no user on the line (plan 4.8, C21).
+      logger.debug('Could not read the search profiles of the user; using the configured default', {
+        component: 'IFinderService',
+        status: error?.status,
+        kind: error?.kind
+      });
+      return withoutList();
+    }
+  }
+
+  /**
    * Validate common parameters
    * @param {Object} user - User object
    * @param {string} chatId - Chat ID for tracking
@@ -314,7 +382,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || config.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // The search terms are content: neither the log nor the progress event
     // carries them, only their length. Nor does the line name the user (an
@@ -604,7 +672,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || config.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // Track the action. Not the document id: a progress event goes to every
     // listener of the run's bus, and the id names a document of this user's.
@@ -1059,7 +1127,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const cfg = this.getConfig();
-    const profileId = searchProfile || cfg.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     emitToolProgress(chatId, {
       phase: 'ifinder_facet_values',
@@ -1127,17 +1195,24 @@ class IFinderService {
    * When iFinder cannot be asked (an older or restricted installation, a user
    * without `fi_ifinder_allow`), only the configured default is reported.
    *
+   * `defaultSearchProfile` is the profile a call that names none searches, in
+   * iHub's order (`ifinder/defaultCandidates.js`): the app's pin, the user's
+   * own iFinder choice, the app's default, the installation's default,
+   * iFinder's administrator default, the first offered. `isUserDefault` keeps
+   * iFinder's own mark.
+   *
    * @param {Object} params
    * @param {Object} params.user
    * @param {string} params.chatId
+   * @param {Object} [params.appConfig] - the chat's app: its pin comes first, its default after the user's choice
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<Object>} { defaultSearchProfile, profiles, source }
    */
-  async listProfiles({ user, chatId, signal }) {
+  async listProfiles({ user, chatId, appConfig = null, signal }) {
     this.validateCommon(user, chatId);
 
     const cfg = this.getConfig();
-    const defaultProfile = cfg.defaultSearchProfile;
+    const configuredDefault = cfg.defaultSearchProfile;
 
     emitToolProgress(chatId, { phase: 'ifinder_profiles', data: {} });
 
@@ -1160,22 +1235,25 @@ class IFinderService {
       );
     }
 
-    // The admin allow-list narrows what is offered; the default always stays.
-    const allowed = profile =>
-      cfg.allowedSearchProfiles.length === 0 ||
-      cfg.allowedSearchProfiles.includes(profile.id) ||
-      profile.id === defaultProfile;
-    const profiles = (userProfiles || []).filter(allowed).map(profile => ({
-      id: profile.id,
-      name: profile.name,
-      isDefault: profile.id === defaultProfile,
-      isUserDefault: profile.isDefault
-    }));
-    if (!profiles.some(profile => profile.id === defaultProfile)) {
+    const defaultProfile = defaultProfileFor({ cfg, app: appConfig, profiles: userProfiles });
+    // The admin allow-list narrows what is offered; the configured default always stays.
+    const profiles = (userProfiles || [])
+      .filter(profile => isAllowed(cfg, profile.id))
+      .map(profile => ({
+        id: profile.id,
+        name: profile.name,
+        isDefault: profile.id === defaultProfile,
+        isUserDefault: profile.isDefault
+      }));
+    // Unshifted in turn, so the default ends up first.
+    for (const id of new Set([configuredDefault, defaultProfile])) {
+      if (profiles.some(profile => profile.id === id)) continue;
+      // Not in the user's list (or the list is unknown): flagged, so a model
+      // that searched it in vain can tell why.
       profiles.unshift({
-        id: defaultProfile,
-        name: defaultProfile,
-        isDefault: true,
+        id,
+        name: id,
+        isDefault: id === defaultProfile,
         isUserDefault: false,
         ...(userProfiles ? { available: false } : {})
       });
@@ -1481,11 +1559,13 @@ class IFinderService {
    * @param {Object} params.user - User object for authentication
    * @param {string} [params.searchProfile] - The search profile, already checked
    *   for this user (`connectors/ifinder/files.js` `checkedRef`)
+   * @param {AbortSignal} [params.signal] - The caller's signal: it ends the
+   *   read of the user's profile list (for the default) and the link search
    * @returns {Promise<string>} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
    * @throws {Error} with `noOriginal: true` when the document is found but iFinder offers no
    *   download link for it (a document of which iFinder keeps only the text)
    */
-  async resolveDocumentLink({ documentId, user, searchProfile }) {
+  async resolveDocumentLink({ documentId, user, searchProfile, signal }) {
     if (!documentId) {
       throw new Error('Document ID is required');
     }
@@ -1500,7 +1580,7 @@ class IFinderService {
       throw new Error('Invalid document ID format');
     }
 
-    const profile = searchProfile || config.defaultSearchProfile;
+    const profile = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
     const searchUrl =
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({
@@ -1518,7 +1598,8 @@ class IFinderService {
     const response = await fetchIFinder('document_link', 'iFinderDocLink', searchUrl, {
       method: 'GET',
       headers: { Authorization: authHeader, Accept: 'application/json' },
-      timeout: config.timeout
+      timeout: config.timeout,
+      ...(signal ? { signal } : {})
     });
 
     if (!response.ok) {
@@ -1526,7 +1607,7 @@ class IFinderService {
       throw fromResponse('document_link', response, 'iFinder document link search');
     }
 
-    const data = await readJson('document_link', response);
+    const data = await readJson('document_link', response, signal);
 
     // The internal search API may return results under various keys — log for debugging
     logger.debug('Document link search response keys', {
