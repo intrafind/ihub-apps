@@ -800,7 +800,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         codeChallenge: code_challenge || '',
         codeChallengeMethod: code_challenge_method || '',
         nonce: nonce || '',
-        ...userLogFields(currentUser.sub)
+        userId: currentUser.sub
       });
 
       const baseUrl = getBaseUrl(req);

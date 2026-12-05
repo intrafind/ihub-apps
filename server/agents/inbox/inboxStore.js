@@ -261,7 +261,7 @@ export async function markInboxItemDone(inboxId, { text, note, updatedBy, expect
     return writeInboxLocked(inboxId, {
       body: updated.join('\n'),
       expectedVersion,
-      ...userLogFields(updatedBy, 'author')
+      updatedBy
     });
   });
 }

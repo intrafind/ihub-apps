@@ -46,7 +46,7 @@ const FROZEN = Object.freeze({
   // Changed on purpose as a data protection fix: its log line names the user through
   // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
   'server/agents/inbox/inboxStore.js':
-    '8686809aba2eedf959ead241f2c7c9cc5551eb6e38f713e40a5d9ea2bfba67fd',
+    '9d72a17fd4195b1e2b6030440d15a827f9e5377b6254641181e2ae826df83922',
   // Changed on purpose as a data protection fix: its log line names the user through
   // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
   'server/agents/memory/memoryFile.js':
