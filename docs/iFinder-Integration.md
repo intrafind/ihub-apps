@@ -105,7 +105,7 @@ Advanced fields are folded away in the wizard.
 | User identity sent to iFinder | `jwtSubjectField` | `email` | Which user attribute becomes the token's `sub`: `email`, `username`, `id`, `name` or `domain\username`, or a template with `${user.field}` placeholders such as `CONTOSO\${user.username}` (see [`jwtSubjectField` supported values](platform.md#jwtsubjectfield-supported-values)) |
 | Signing algorithm, JWT issuer, JWT audience, Token lifetime (seconds), Token scope | `algorithm`, `issuer`, `audience`, `tokenExpirationSeconds`, `defaultScope` | `RS256`, `ihub-apps`, `ifinder-api`, `3600`, `fa_index_read` | Advanced token settings for `ihubSigned`. The lifetime accepts 60 to 86400 seconds |
 | OIDC provider for token exchange, grant, audience, scopes | `tokenExchangeProvider`, `tokenExchangeGrant`, `tokenExchangeAudience`, `tokenExchangeScopeIndexRead`, `tokenExchangeScopeAssistant`, `tokenExchangeScopeSmartCollections`, `tokenExchangeExtraScopes` | - | The `oidcTokenExchange` settings, see [Configure iHub](ifinder-oidc-jwt.md#configure-ihub) |
-| Default search profile | `defaultSearchProfile` | `searchprofile-standard` | Searched when neither the chat nor the model names a profile. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
+| Default search profile | `defaultSearchProfile` | `searchprofile-standard` | The default when the app sets none and the user chose none in iFinder (or one iHub does not offer); see [Which profile is the default](#which-profile-is-the-default). With **Users may change the search profile** off, it is enforced. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
@@ -276,7 +276,9 @@ without the `iFinder_` prefix), or none for all of them:
 - **Admin → Apps → Edit → Installed integrations** writes the object.
 - Which groups may use iFinder is the grant of the `ifinder` installation
   (`permissions.integrations` in `groups.json`).
-- `pinnedScope` fixes the app to one search profile.
+- `pinnedScope` fixes the app to one search profile; `defaultScope` is the profile its chats start
+  in for a user who chose no default of their own in iFinder (see
+  [Which profile is the default](#which-profile-is-the-default)).
 
 See [Apps → Integrations](apps.md#integrations-binding-an-installed-integration) and
 [Apps → Integration scopes](apps.md#integration-scopes-where-to-search-and-whom-to-ask).
@@ -618,9 +620,11 @@ from iFinder's internal search API (`GET /internal-api/v2/search?action=getconfi
 iFinder searchbar gets its profiles. iFinder assigns profiles per application; the list is read for
 the installation's `searchProfileApplication`. It is cached per user for five minutes.
 
-- `isDefault` marks the installation's `defaultSearchProfile`. It is always listed;
-  `available: false` means the user does not have it.
-- `isUserDefault` marks the user's own default profile in iFinder.
+- `isDefault` and `defaultSearchProfile` name the profile a call without a profile searches, in the
+  order of [Which profile is the default](#which-profile-is-the-default). The installation's
+  `defaultSearchProfile` is always listed; `available: false` means the user does not have it.
+- `isUserDefault` marks iFinder's own default for the user: their choice in iFinder, else iFinder's
+  administrator default.
 - When iFinder cannot be asked (`source: 'configured-default'`), only the configured default is
   reported. iFinder 6.9 answers 403 to a user without the feature `fi_ifinder_allow`.
 - `allowedSearchProfiles` narrows the list; the default stays.
@@ -712,6 +716,35 @@ question goes. The iAssistant is picked the same way. The list is the user's own
   names an app the user may use (`?appId=`); iHub's own previews and downloads do not send it yet.
 - With **Users may change the search profile** off, or an app's `integrations.ifinder.pinnedScope`,
   the profile is fixed and the picker only shows it.
+
+#### Which profile is the default
+
+The chat picker, the project browser and every tool call that names no profile take the first of:
+
+1. the profile the app pins (`integrations.ifinder.pinnedScope`), or the installation's **Default
+   search profile** when **Users may change the search profile** is off. Enforced: the user cannot
+   change it. An app whose picker is hidden (`scopePicker: "hidden"`, "No, always use the start
+   profile") without a pin starts in its start profile, else the installation's default, never in the
+   user's own choice; the model may still name another profile the user may use;
+2. the profile the user chose as their default in iFinder, when iFinder lists it and **Offered search
+   profiles** offers it. The user's own choice beats every default an admin set; only a pin enforces;
+3. the app's own default (`integrations.ifinder.defaultScope`);
+4. the installation's **Default search profile**, when the user is offered it;
+5. iFinder's administrator default (the first profile marked default in iFinder);
+6. the first profile offered.
+
+A profile that is not offered to the user is skipped. The project browser lists without an app, so
+step 1 there is the installation's setting only and step 3 does not apply. A tool call, a project lookup, a scheduled
+task or a workflow step that names no profile takes the user's choice from the same profile list the
+picker reads: when iHub has not cached it for the user (five minutes), it reads it once, and calls
+that start at the same time share that one read. So the profile does not depend on whether the user
+opened the picker before. Only when the list cannot be read (iFinder down, a user without
+`fi_ifinder_allow`, no iFinder token) does the call search the installation's default (or the app's
+default, when offered); the search still runs, after at most the list read's **Request timeout**.
+A failed read is remembered per user: a 403 for 60 seconds, a 5xx, timeout or network failure for
+30 seconds. Meanwhile calls that name no profile search that default without asking again; the
+picker and the project browser still ask. A caller that goes away during the read (a closed
+download, a stopped run) ends the call without a search.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.

@@ -835,12 +835,12 @@ describe('which profile E1 names as the default', () => {
     });
   });
 
-  test('Given an installation default iFinder lists, then it wins over the user defaultSource', async () => {
+  test('Given an installation default iFinder lists, then the user defaultSource wins over it (2026-12-05 order)', async () => {
     configure({ defaultSearchProfile: 'intranet' });
     standIn.state.configuration = configurationOf(PROFILES(), { defaultSource: b64('offers') });
     const res = await get(app.url, '/profiles', freshUser());
-    expect(res.body.defaultProfile).toBe('intranet');
-    expect(defaults(res.body)).toEqual(['intranet']);
+    expect(res.body.defaultProfile).toBe('offers');
+    expect(defaults(res.body)).toEqual(['offers']);
   });
 
   test('Given a defaultSource that is no Base64 id, then it is ignored and the source marked isDefault is the default', async () => {

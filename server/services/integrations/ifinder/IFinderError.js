@@ -498,3 +498,20 @@ const UNREADABLE_REASON_BY_CODE = Object.freeze({
 export function unreadableReasonOf(code) {
   return UNREADABLE_REASON_BY_CODE[code] || 'failed';
 }
+
+/**
+ * Whether a failed iFinder call may pass in a while: iFinder answered 5xx,
+ * the call ran past its deadline, or iFinder could not be reached. A caller
+ * that left (`aborted`), a refusal (4xx) or an unreadable answer is not.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ *
+ * @example
+ * isTransientFailure(new IFinderError('x', { kind: 'http', status: 503 })); // true
+ */
+export function isTransientFailure(error) {
+  if (!(error instanceof IFinderError)) return false;
+  if (error.kind === 'timeout' || error.kind === 'network') return true;
+  return error.kind === 'http' && error.status >= 500;
+}

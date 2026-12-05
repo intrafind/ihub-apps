@@ -23,8 +23,9 @@
  * (`GetConfigurationAction.java:27`): the `value` of the source the user
  * stored, or `""` when the user stored none (`DefaultSourceProcessor.java:41-48`).
  *
- * Which profile is the default, in the searchbar's order
- * (`SearchProfiles.ts:218-244`, `searchProfilesData.ts:33-39, 85-90`):
+ * Which profile `isDefault` marks is iFinder's own decision, in the
+ * searchbar's order (`SearchProfiles.ts:218-244`,
+ * `searchProfilesData.ts:33-39, 85-90`):
  *
  *   1. the user's `defaultSource`, when it names a listed source; an empty,
  *      undecodable or unlisted one is ignored;
@@ -35,6 +36,12 @@
  * Exactly one profile is the default, so an answer that marks the first
  * `default` and the second `isDefault` makes the second the default, not the
  * first.
+ *
+ * That is not the default iHub searches: iHub also knows the app's pin and
+ * default and the installation's `defaultSearchProfile`, and puts the user's
+ * own choice before the installation's default, the administrator's after it
+ * (`ifinder/defaultCandidates.js`, the order of 2026-12-05). The parser
+ * remembers the user's choice and the administrator's defaults there for it.
  *
  * iHub reads the same list, as the user (the iFinder JWT), so what it calls
  * "available" is exactly what the searchbar offers that user. iFinder still
@@ -95,6 +102,15 @@ export const DEFAULT_CACHE_TTL_MS = 300000;
  * one refused request after another. Other failures are not remembered.
  */
 export const NEGATIVE_CACHE_TTL_MS = 60000;
+
+/**
+ * How long a read that failed for a while (5xx, timeout, network) is
+ * remembered for the calls that only want the user's default
+ * (`iFinderService.defaultSearchProfileFor`): they fall back to the configured
+ * default without a read, so sequential calls (a project's title batches) do
+ * not each wait for a deadline. The picker and the browser still ask.
+ */
+export const TRANSIENT_FAILURE_TTL_MS = 30000;
 
 /** The deadline of the shared read when the caller passes no `timeout`. */
 export const DEFAULT_TIMEOUT_MS = 30000;
@@ -290,56 +306,74 @@ function readTranslations(raw) {
  * @throws {TypeError} naming the path of the first difference
  */
 function assertKnownShape(payload) {
-  const fail = (path, what) => {
-    throw new TypeError(`getconfiguration: ${what} at ${path}`);
-  };
-  const unknownKeys = (value, allowed, path) => {
-    for (const key of Object.keys(value))
-      if (!allowed.has(key)) fail(`${path}.${key}`, 'unknown key');
-  };
-  if (!isObject(payload)) fail('$', 'not an object');
-  unknownKeys(payload, TOP_LEVEL_KEYS, '$');
-  if (!Array.isArray(payload.results)) fail('$.results', 'not a list');
-  payload.results.forEach((block, index) => {
-    const path = `$.results[${index}]`;
-    if (!isObject(block)) fail(path, 'not an object');
-    if ('sources' in block) {
-      if (!Array.isArray(block.sources)) fail(`${path}.sources`, 'not a list');
-      block.sources.forEach((source, n) => {
-        const at = `${path}.sources[${n}]`;
-        if (!isObject(source)) fail(at, 'not an object');
-        unknownKeys(source, SOURCE_KEYS, at);
-        if (typeof source.value !== 'string') fail(`${at}.value`, 'not a string');
-        if (!isObject(source.facetConfig)) fail(`${at}.facetConfig`, 'missing');
-        const facets = source.facetConfig;
-        unknownKeys(facets, FACET_CONFIG_KEYS, `${at}.facetConfig`);
-        for (const role of FACET_ROLES) {
-          if (!Array.isArray(facets[role])) fail(`${at}.facetConfig.${role}`, 'missing list');
-        }
-        for (const [role, list] of Object.entries(facets)) {
-          if (!Array.isArray(list)) fail(`${at}.facetConfig.${role}`, 'not a list');
-          const allowed = new Set(
-            role === 'languageFilter' ? ['name', 'hasMonolingual'] : ['name']
-          );
-          list.forEach((entry, i) => {
-            const entryPath = `${at}.facetConfig.${role}[${i}]`;
-            if (!isObject(entry) || typeof entry.name !== 'string') fail(entryPath, 'not { name }');
-            unknownKeys(entry, allowed, entryPath);
-          });
-        }
-      });
+  if (!isObject(payload)) failShape('$', 'not an object');
+  assertKnownKeys(payload, TOP_LEVEL_KEYS, '$');
+  if (!Array.isArray(payload.results)) failShape('$.results', 'not a list');
+  payload.results.forEach((block, index) => assertKnownBlock(block, `$.results[${index}]`));
+}
+
+/**
+ * Throw the strict check's error for one path.
+ * @param {string} path
+ * @param {string} what
+ * @throws {TypeError}
+ */
+function failShape(path, what) {
+  throw new TypeError(`getconfiguration: ${what} at ${path}`);
+}
+
+/** Throw on the first key of `value` that `allowed` does not hold. */
+function assertKnownKeys(value, allowed, path) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) failShape(`${path}.${key}`, 'unknown key');
+  }
+}
+
+/** One block of the response, strictly ({@link assertKnownShape}). */
+function assertKnownBlock(block, path) {
+  if (!isObject(block)) failShape(path, 'not an object');
+  if ('sources' in block) {
+    if (!Array.isArray(block.sources)) failShape(`${path}.sources`, 'not a list');
+    block.sources.forEach((source, n) => assertKnownSource(source, `${path}.sources[${n}]`));
+  }
+  if ('translations' in block) assertKnownTranslations(block.translations, `${path}.translations`);
+}
+
+/** One source of a `sources` block, strictly. */
+function assertKnownSource(source, at) {
+  if (!isObject(source)) failShape(at, 'not an object');
+  assertKnownKeys(source, SOURCE_KEYS, at);
+  if (typeof source.value !== 'string') failShape(`${at}.value`, 'not a string');
+  if (!isObject(source.facetConfig)) failShape(`${at}.facetConfig`, 'missing');
+  assertKnownFacetConfig(source.facetConfig, `${at}.facetConfig`);
+}
+
+/** A source's `facetConfig`, strictly: every role iHub reads, each a list of `{ name }`. */
+function assertKnownFacetConfig(facets, path) {
+  assertKnownKeys(facets, FACET_CONFIG_KEYS, path);
+  for (const role of FACET_ROLES) {
+    if (!Array.isArray(facets[role])) failShape(`${path}.${role}`, 'missing list');
+  }
+  for (const [role, list] of Object.entries(facets)) {
+    if (!Array.isArray(list)) failShape(`${path}.${role}`, 'not a list');
+    const allowed = new Set(role === 'languageFilter' ? ['name', 'hasMonolingual'] : ['name']);
+    list.forEach((entry, i) => {
+      const entryPath = `${path}.${role}[${i}]`;
+      if (!isObject(entry) || typeof entry.name !== 'string') failShape(entryPath, 'not { name }');
+      assertKnownKeys(entry, allowed, entryPath);
+    });
+  }
+}
+
+/** A `translations` block, strictly: key → (label key → text). */
+function assertKnownTranslations(translations, path) {
+  if (!isObject(translations)) failShape(path, 'not an object');
+  for (const [key, labels] of Object.entries(translations)) {
+    if (!isObject(labels)) failShape(`${path}.${key}`, 'not an object');
+    for (const [labelKey, text] of Object.entries(labels)) {
+      if (typeof text !== 'string') failShape(`${path}.${key}.${labelKey}`, 'not a string');
     }
-    if ('translations' in block) {
-      if (!isObject(block.translations)) fail(`${path}.translations`, 'not an object');
-      for (const [key, labels] of Object.entries(block.translations)) {
-        if (!isObject(labels)) fail(`${path}.translations.${key}`, 'not an object');
-        for (const [labelKey, text] of Object.entries(labels)) {
-          if (typeof text !== 'string')
-            fail(`${path}.translations.${key}.${labelKey}`, 'not a string');
-        }
-      }
-    }
-  });
+  }
 }
 
 /**
@@ -384,22 +418,23 @@ export function parseSearchConfiguration(payload, { strict = false } = {}) {
       legacy: source.default === true
     });
   }
-  // The precedence of the module comment: the user's `defaultSource`, then
-  // `isDefault`, then `default`, then the first.
+  // iFinder's precedence of the module comment: the user's `defaultSource`
+  // (only when listed), then `isDefault`, then `default`, then the first.
   const userDefault = readUserDefault(blocks);
-  const candidates = [
+  const userChoice = profiles.some(profile => profile.id === userDefault) ? userDefault : null;
+  const adminDefaults = [
     ...new Set([
-      ...profiles.filter(profile => profile.id === userDefault),
       ...profiles.filter(profile => profile.explicit),
       ...profiles.filter(profile => profile.legacy)
     ])
   ].map(profile => profile.id);
-  const chosen = candidates[0] ?? profiles[0]?.id;
+  const chosen = userChoice ?? adminDefaults[0] ?? profiles[0]?.id;
 
   const translationBlock = blocks.find(entry => isObject(entry?.translations));
   const listed = profiles.map(({ id, name }) => ({ id, name, isDefault: chosen === id }));
-  // For a caller that offers only part of the list (the allow-list).
-  rememberDefaultCandidates(listed, candidates);
+  // For iHub's own order (`ifinder/defaultCandidates.js`), which tells the
+  // user's choice from the administrator's and decides over what it offers.
+  rememberDefaultCandidates(listed, { userChoice, adminDefaults });
   return {
     profiles: listed,
     facetConfigs,
@@ -424,6 +459,11 @@ function isRefusal(error) {
   return error instanceof IFinderError && error.kind === 'http' && error.status === 403;
 }
 
+/** The key of one user's list, for every per-user map. */
+function userKey({ baseUrl, application = DEFAULT_APPLICATION, user }) {
+  return `${baseUrl}::${application}::${user.id}`;
+}
+
 class IFinderSearchProfiles {
   constructor() {
     /**
@@ -441,6 +481,13 @@ class IFinderSearchProfiles {
      * @type {Map<string, { error: Error, expiresAt: number }>}
      */
     this.failures = new Map();
+    /**
+     * Reads that failed for a while ({@link TRANSIENT_FAILURE_TTL_MS}), keyed
+     * as the cache; only {@link IFinderSearchProfiles#hasTransientFailure}
+     * reads it.
+     * @type {Map<string, { expiresAt: number }>}
+     */
+    this.transientFailures = new Map();
     /**
      * Counts the resets. A read writes its answer, its refusal and its end
      * only while the count is the one it started under: a read that was in
@@ -462,6 +509,7 @@ class IFinderSearchProfiles {
     this.cache.clear();
     this.inFlight.clear();
     this.failures.clear();
+    this.transientFailures.clear();
     for (const listener of this.resetListeners) listener();
   }
 
@@ -473,7 +521,7 @@ class IFinderSearchProfiles {
    * @param {number} [now]
    */
   sweepExpired(now = Date.now()) {
-    for (const map of [this.cache, this.failures]) {
+    for (const map of [this.cache, this.failures, this.transientFailures]) {
       for (const [key, entry] of map) {
         if (entry.expiresAt <= now) map.delete(key);
       }
@@ -502,6 +550,31 @@ class IFinderSearchProfiles {
    */
   getUserSearchProfiles(params) {
     return this.getUserSearchConfiguration(params).then(configuration => configuration.profiles);
+  }
+
+  /**
+   * Remember that a read of the user's list failed for a while
+   * (`isTransientFailure` in `ifinder/IFinderError.js`), for {@link TRANSIENT_FAILURE_TTL_MS}.
+   *
+   * @param {{ user: Object, baseUrl: string, application?: string }} params
+   */
+  rememberTransientFailure(params) {
+    this.sweepExpired();
+    this.transientFailures.set(userKey(params), {
+      expiresAt: Date.now() + TRANSIENT_FAILURE_TTL_MS
+    });
+  }
+
+  /**
+   * Whether a read of the user's list failed for a while within the last
+   * {@link TRANSIENT_FAILURE_TTL_MS}.
+   *
+   * @param {{ user: Object, baseUrl: string, application?: string }} params
+   * @returns {boolean}
+   */
+  hasTransientFailure(params) {
+    const entry = this.transientFailures.get(userKey(params));
+    return Boolean(entry) && entry.expiresAt > Date.now();
   }
 
   /**
