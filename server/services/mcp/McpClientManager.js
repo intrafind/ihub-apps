@@ -33,6 +33,7 @@ import {
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { isAdmin } from '../../utils/authorization.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { stepUpScopes } from '../integrations/auth/OAuthUserClient.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
 
@@ -549,7 +550,7 @@ class McpClientManager {
       logger.info('MCP user token rejected after a refresh; sign-in required', {
         component: 'McpClientManager',
         serverId,
-        userId
+        ...userLogFields(userId)
       });
       throw new McpAuthRequiredError(serverId);
     }
@@ -642,7 +643,7 @@ class McpClientManager {
         logger.warn('MCP token refresh failed; keeping the tokens', {
           component: 'McpClientManager',
           serverId,
-          userId,
+          ...userLogFields(userId),
           error: error.message
         });
         throw error;
@@ -668,7 +669,7 @@ class McpClientManager {
       logger.info('MCP token refresh refused; sign-in required', {
         component: 'McpClientManager',
         serverId,
-        userId,
+        ...userLogFields(userId),
         reason: error.rejection
       });
       throw error;
@@ -695,7 +696,7 @@ class McpClientManager {
     logger.info('MCP user tokens invalidated', {
       component: 'McpClientManager',
       serverId: serverConfig.id,
-      userId
+      ...userLogFields(userId)
     });
     return true;
   }
