@@ -385,6 +385,8 @@ export const PROJECT_ERROR_CODES = Object.freeze({
   ITEMS_NOT_EDITABLE: 400,
   SHARE_TARGET_INVALID: 400,
   IFINDER_UNAVAILABLE: 503,
+  /** The folder (tree) facet of the iFinder browser cannot be listed (`details.reason`). */
+  IFINDER_FACET_UNAVAILABLE: 502,
   IFINDER_WRITES_DISABLED: 403,
   UPLOAD_TOO_LARGE: 413,
   COPILOT_AGENT_DISABLED: 409,

@@ -33,6 +33,7 @@
  */
 import { stripHiddenCharacters } from '../../../../shared/visibleText.js';
 import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
+import { isIFinderFilterValue } from '../../../validators/ifinderBrowserSchema.js';
 
 /**
  * One piece of a snippet: plain text, `match` for the words the search found
@@ -632,6 +633,53 @@ export function displayTextOf(value, maxLength) {
   if (!clean) return null;
   if (clean.length <= maxLength) return clean;
   return Array.from(clean).slice(0, maxLength).join('').trimEnd();
+}
+
+/** A facet value as text, or `null` for one that is none. */
+function facetValueText(value) {
+  if (typeof value === 'string') return value.trim() ? value : null;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+/** A facet count: a whole number of at least 0 (iFinder may send it as a string), else 0. */
+function facetCount(count) {
+  const number = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
+  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+}
+
+/**
+ * One facet value of iFinder as the browser offers it: E3's facet blocks and
+ * E4's value list both build their values here, from iFinder's entries as
+ * iFinder sent them (E3 from the search's `facets`, E4 through
+ * `iFinderService.getFacetValues({ strict: true })`, which drops an entry
+ * without a string or numeric `value` and never reads another facet's
+ * block). So E4 never offers a value E3 would not, and neither offers one a
+ * filter would refuse.
+ *
+ * - `value` stays as iFinder sent it (a number becomes its text), for the
+ *   round trip into a filter; a value a filter would refuse
+ *   (`isIFinderFilterValue`: a control, format, bidi or zero-width
+ *   character, more than 500 characters) cannot be picked, so it is not
+ *   offered: `null`;
+ * - `label` is its display text ({@link displayTextOf});
+ * - `count` is a whole number of at least 0.
+ *
+ * @param {unknown} entry - One `{ value, count }` of iFinder's `FacetsResult`.
+ * @returns {{value: string, label: string, count: number}|null}
+ *
+ * @example
+ * toFacetValueView({ value: 'PDF', count: '64' }); // { value: 'PDF', label: 'PDF', count: 64 }
+ * toFacetValueView({ value: 'Ada​Lovelace', count: 2 }); // null
+ */
+export function toFacetValueView(entry) {
+  const value = facetValueText(entry?.value);
+  if (value === null || !isIFinderFilterValue(value)) return null;
+  return {
+    value,
+    label: displayTextOf(value, MAX_HIT_LABEL_LENGTH) ?? value,
+    count: facetCount(entry?.count)
+  };
 }
 
 /**

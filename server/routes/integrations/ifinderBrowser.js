@@ -3,8 +3,9 @@
 
 /**
  * The iFinder project browser (plan 4.2): the search profiles a user may
- * browse (E1) and the facets and sort orders of one (E2, slice S2), and the
- * document search (E3, slice S3b). All run as the user against iFinder and do
+ * browse (E1) and the facets and sort orders of one (E2, slice S2), the
+ * document search (E3, slice S3b) and the values of one facet (E4, slice
+ * S4a). All run as the user against iFinder and do
  * not need the projects feature: the browser reads iFinder, it does not write
  * to a project (E3 only reads one, for its `inProject` marks).
  *
@@ -38,11 +39,16 @@ import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
 import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
 import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
+import { listFacetValues } from '../../services/integrations/ifinder/browserFacets.js';
 import { recordIFinderBrowserRequest, recordSecurityEvent } from '../../telemetry/metrics.js';
 import { isSameOriginRequest } from '../../utils/embedAuth.js';
 import { isListedCorsOrigin } from '../../utils/corsOrigins.js';
 import { responseEtag, shortHash } from '../../utils/etag.js';
-import { isRestoreBody, parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
+import {
+  facetIdOfParams,
+  isRestoreBody,
+  parseProfileIdParam
+} from '../../validators/ifinderBrowserSchema.js';
 import { runIFinderRequest } from './ifinderRequest.js';
 
 const router = express.Router();
@@ -76,7 +82,8 @@ function sendProfiles(res, body) {
 const OPERATION_BY_ROUTE = Object.freeze({
   '/profiles': 'profiles',
   '/profiles/:profileId': 'profile_config',
-  '/documents/_search': 'search'
+  '/documents/_search': 'search',
+  '/facets/:facetId/_search': 'facet_values'
 });
 
 /**
@@ -175,7 +182,7 @@ export function ifinderGate(req, _res, next) {
  * `invalid_request`. An HTML form can only send `application/x-www-form-urlencoded`,
  * `multipart/form-data` or `text/plain` without a CORS preflight, and the
  * server's body parsers read the first one too. Mounted after the gate and
- * the limiter on E3, and meant for every later POST of the browser (E5, E6).
+ * the limiter on E3 and E4, and meant for every later POST of the browser (E5, E6).
  *
  * @type {import('express').RequestHandler}
  *
@@ -736,6 +743,182 @@ router.post(
         component: BROWSER_COMPONENT,
         searchKind: isRestoreBody(req.body) ? 'restore' : 'search'
       }
+    );
+  }
+);
+
+/**
+ * Where a query iFinder cannot read is pointed at for E4: `/q`, or
+ * `/filters` when the request lists values without a query (iFinder then read
+ * only the filters, which iHub compiled).
+ *
+ * @param {unknown} body - The request body.
+ * @returns {'/q'|'/filters'}
+ */
+function facetQueryPointerOf(body) {
+  const q = body && typeof body === 'object' ? body.q : undefined;
+  return typeof q === 'string' && q.trim() ? '/q' : '/filters';
+}
+
+/**
+ * @swagger
+ * /integrations/ifinder/facets/{facetId}/_search:
+ *   post:
+ *     summary: List the values of one facet of an iFinder search profile
+ *     description: |
+ *       The values of one terms facet for the project browser's current
+ *       search, run as the signed-in user in one of their search profiles
+ *       (`profileId`, the default profile when it is left out), with their
+ *       counts, most frequent first. `facetId` must be one of the profile's
+ *       facets as `GET /integrations/ifinder/profiles/{profileId}` lists them;
+ *       any other id is 404 `NOT_FOUND`, whether or not iFinder knows the field.
+ *
+ *       The counts follow `q` and `filters` as E3 runs them, except the
+ *       facet's own filters, which are left out: a facet shows what else there
+ *       is. `prefix` keeps the values that start with it, ignoring case and
+ *       accents ("hu" finds "Hubert" and "Hünig", "strasse" finds
+ *       "Straßenbau"); it is applied by iHub and never sent to iFinder. Leading
+ *       blanks of `prefix` are ignored, and a blank prefix is no prefix. At
+ *       most `limit` values are answered (default 100; more than 1,000 is cut
+ *       to 1,000). Without a prefix iFinder is asked for `limit` values; with
+ *       one, for its 1,000 most frequent values, of which the matching ones
+ *       are answered, at most `limit`: a rarer value is not found by a prefix.
+ *       `complete` is true when every value (with a prefix: every matching
+ *       value) is in the answer: iFinder had no more, and no match was cut by
+ *       `limit`. A value that could not be sent back as a filter (a control,
+ *       format or bidirectional character, more than 500 characters) is not
+ *       listed.
+ *
+ *       A folder facet (kind `tree`) answers 502 `IFINDER_FACET_UNAVAILABLE`
+ *       (`details.reason` `unsupported`) until the folder view is available,
+ *       and the browser hides it. A date facet has no values to list (400,
+ *       `FACET_KIND_MISMATCH` at `/facetId`). The request waits at most 10
+ *       seconds for iFinder. Rate limited to 120 requests a minute per user,
+ *       shared with the other browser routes.
+ *     tags:
+ *       - Integrations
+ *     security:
+ *       - bearerAuth: []
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: facetId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           pattern: '^[A-Za-z_][A-Za-z0-9_.]{0,99}$'
+ *         description: A facet id of the profile, e.g. `creators.keyword`
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: false
+ *             properties:
+ *               profileId:
+ *                 type: string
+ *                 minLength: 1
+ *                 maxLength: 200
+ *               q:
+ *                 type: string
+ *                 maxLength: 1000
+ *                 description: The search query; empty counts over the whole profile
+ *               filters:
+ *                 type: array
+ *                 maxItems: 20
+ *                 description: As E3's `filters`; the filters on this facet itself are left out of the counts
+ *                 items:
+ *                   type: object
+ *               prefix:
+ *                 type: string
+ *                 maxLength: 100
+ *                 description: Keeps the values that start with it, ignoring case and accents (leading blanks ignored; blank is no prefix); iFinder is then asked for 1000 values; not with `node`
+ *               node:
+ *                 type: array
+ *                 maxItems: 32
+ *                 items: { type: string, minLength: 1, maxLength: 500 }
+ *                 description: A folder path for a folder facet; refused on a terms facet (`FACET_NOT_TREE` at `/node`)
+ *               limit:
+ *                 type: integer
+ *                 minimum: 1
+ *                 default: 100
+ *                 description: More than 1000 is cut to 1000
+ *               lang:
+ *                 type: string
+ *                 description: The language of the labels
+ *     responses:
+ *       200:
+ *         description: The values of the facet
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [items, nextCursor, complete, filtered]
+ *               properties:
+ *                 items:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     required: [value, label, count]
+ *                     properties:
+ *                       value:
+ *                         type: string
+ *                         description: The value as a filter sends it back
+ *                       label:
+ *                         type: string
+ *                         description: Plain text without invisible characters
+ *                       count: { type: integer }
+ *                 nextCursor:
+ *                   type: string
+ *                   nullable: true
+ *                   description: Always null; the values come in one answer
+ *                 complete:
+ *                   type: boolean
+ *                   description: True when every value (with a prefix, every matching value) is in the answer; false when iFinder has more values than it answered or `limit` cut the matches
+ *                 filtered:
+ *                   type: boolean
+ *                   description: False when a filter could not be applied to the counts
+ *       400:
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/0/facet`, `FACET_NOT_TREE` at `/node`, `FACET_KIND_MISMATCH` at `/facetId` for a date facet, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query)
+ *       401:
+ *         description: Authentication required (`AUTH_REQUIRED`)
+ *       403:
+ *         description: The user may not use this profile (`INTEGRATION_SCOPE_NOT_ALLOWED`, `details.available`), iFinder refused the user (`FORBIDDEN`, `details.reason` `upstream`), the groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or the origin is not allowed (`FORBIDDEN`)
+ *       404:
+ *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`), or the profile has no such facet (`NOT_FOUND`)
+ *       409:
+ *         description: iHub holds no iFinder sign-in for the user (`INTEGRATION_AUTH_REQUIRED`)
+ *       415:
+ *         description: The body is not `application/json`, e.g. a form post (`JSON_REQUIRED`); iFinder is not asked
+ *       429:
+ *         description: Too many requests, here or at iFinder (`RATE_LIMITED`, with `Retry-After`)
+ *       502:
+ *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`), or the facet is a folder facet the browser cannot list yet (`IFINDER_FACET_UNAVAILABLE`, `details.reason` `unsupported`)
+ *       503:
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
+ *       504:
+ *         description: iFinder did not answer in time (`TIMEOUT`)
+ */
+router.post(
+  '/facets/:facetId/_search',
+  authenticatedOnly,
+  ifinderGate,
+  ifinderBrowserLimiter,
+  ifinderJsonBody,
+  async (req, res) => {
+    await runIFinderRequest(
+      res,
+      'facet_values',
+      { queryPointer: facetQueryPointerOf(req.body), target: 'profile' },
+      signal =>
+        listFacetValues({
+          user: req.user,
+          facetId: facetIdOfParams(req.params),
+          body: req.body,
+          signal
+        }),
+      { component: BROWSER_COMPONENT }
     );
   }
 );

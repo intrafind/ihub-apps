@@ -101,8 +101,9 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
 11. **Problems** (backend.md 1.5). `errors[]` entries are `{ pointer, code, message }`; `detail` and
     `message` are iHub's text and never echo `q`, `prefix` or filter values. The client reads a body as a
     problem only when its `type` starts with `urn:ihub:problem:`.
-12. **`IFINDER_FACET_UNAVAILABLE`** fixture title "The folder view of iFinder is not available." is a
-    proposal; S4b registers the code and the text in `shared/i18n`.
+12. **`IFINDER_FACET_UNAVAILABLE`** fixture title "The folder view of iFinder is not available." is
+    registered with the code in `shared/i18n` by S4a, which answers it for every folder facet
+    (`details.reason: "unsupported"`) until S4b lists folders.
 13. **`INTEGRATION_SCOPE_NOT_ALLOWED` `details.available`** lists profile ids. E2 and E3 answer it the same
     way, also when iFinder itself refuses the profile (its 403 or 404 on a search or a restore).
 14. **No client cache** in the API module: the hooks cache per dialog (frontend.md 1.6).
@@ -138,9 +139,9 @@ send `Retry-After: 30` with the 429.
 | `timeout.json`                           | 504    | `TIMEOUT`                       | Interactive timeout                                                                                                                                               |
 | `quota-files.json`                       | 413    | `QUOTA_FILES`                   | Batch add with no room at all (`details: { limit, used }`), nothing written                                                                                       |
 
-`IFINDER_FACET_UNAVAILABLE` is the one new registry code (plan 2.4, decision 6). It is not in
-`shared/apiErrors.js` yet; slice S4b adds it, with `apiErrors.IFINDER_FACET_UNAVAILABLE` in
-`shared/i18n/en.json` and `de.json`. The title in the fixture is the proposed English text.
+`IFINDER_FACET_UNAVAILABLE` is the one new registry code (plan 2.4, decision 6). Slice S4a added it
+to `shared/apiErrors.js`, with `apiErrors.IFINDER_FACET_UNAVAILABLE` in `shared/i18n/en.json` and
+`de.json`; the title in the fixture is the registered English text.
 
 A client that went away gets no response, so there is no fixture for it.
 

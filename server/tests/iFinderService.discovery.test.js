@@ -196,6 +196,136 @@ describe('iFinderService discovery surface', () => {
         /facet parameter is required/
       );
     });
+
+    /** A `FacetsResult` whose only block is `block`. */
+    const answerWith = block => ({ metadata: { took: '1ms' }, results: [block] });
+    const LOOSE_VALUES = [
+      { count: 3 },
+      { key: 'by key', count: 2 },
+      { label: 'by label', count: 2 },
+      'bare string',
+      { value: Number.NaN, count: 1 },
+      { value: { nested: true }, count: 1 },
+      { value: 'Grace Hopper', count: '1' },
+      { value: 2025, count: 1 }
+    ];
+
+    // The AI tool and the native connector: the lenient reading stays as it was.
+    describe('by default (the AI tool and the native connector)', () => {
+      test('Given entries without a value, then they come as "(unknown)", from key or label, or as the bare string, as before', async () => {
+        stubApi(() =>
+          answerWith({ id: 'creators.keyword', has_more: false, values: LOOSE_VALUES })
+        );
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT
+        });
+        expect(result.values.map(entry => entry.value)).toEqual([
+          '(unknown)',
+          'by key',
+          'by label',
+          'bare string',
+          Number.NaN,
+          { nested: true },
+          'Grace Hopper',
+          2025
+        ]);
+      });
+
+      test('Given only the block of another facet, then its values are answered in its place, and a has_more that is no boolean counts as true', async () => {
+        stubApi(() =>
+          answerWith({
+            id: 'application.keyword',
+            has_more: 'yes',
+            values: [{ value: 'PDF', count: 3 }]
+          })
+        );
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT
+        });
+        expect(result.values).toEqual([{ value: 'PDF', count: 3 }]);
+        expect(result.hasMore).toBe(true);
+      });
+    });
+
+    // The project browser's E4 (security L3): what E3 would not offer is not answered.
+    describe('with strict: true (the project browser)', () => {
+      test('Given entries without a string or finite numeric value, then only those with one are answered, as iFinder sent them', async () => {
+        stubApi(() =>
+          answerWith({ id: 'creators.keyword', has_more: false, values: LOOSE_VALUES })
+        );
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT,
+          strict: true
+        });
+        expect(result.values).toEqual([
+          { value: 'Grace Hopper', count: '1' },
+          { value: 2025, count: 1 }
+        ]);
+        expect(result.totalValues).toBe(2);
+      });
+
+      test('Given only the block of another facet, then no values', async () => {
+        stubApi(() =>
+          answerWith({
+            id: 'application.keyword',
+            has_more: true,
+            values: [{ value: 'PDF', count: 3 }]
+          })
+        );
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT,
+          strict: true
+        });
+        expect(result.values).toEqual([]);
+        expect(result.hasMore).toBe(false);
+      });
+
+      test.each([
+        [true, true],
+        ['yes', false],
+        [1, false],
+        [undefined, false]
+      ])('Given has_more %p, then hasMore is %p', async (hasMore, expected) => {
+        stubApi(() =>
+          answerWith({
+            id: 'creators.keyword',
+            has_more: hasMore,
+            values: [{ value: 'A', count: 1 }]
+          })
+        );
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT,
+          strict: true
+        });
+        expect(result.hasMore).toBe(expected);
+      });
+
+      test.each([
+        ['no results', { metadata: {} }],
+        ['a bare array', [{ id: 'creators.keyword', values: [{ value: 'A', count: 1 }] }]],
+        ['a plain map', { 'creators.keyword': [{ value: 'A', count: 1 }] }],
+        ['nothing', null]
+      ])('Given %s instead of a FacetsResult, then no values', async (_label, answer) => {
+        stubApi(() => answer);
+        const result = await iFinderService.getFacetValues({
+          facet: 'creators.keyword',
+          user: USER,
+          chatId: CHAT,
+          strict: true
+        });
+        expect(result.values).toEqual([]);
+      });
+    });
   });
 
   describe('listProfiles', () => {

@@ -138,6 +138,18 @@ function logFailure(message, operation, error) {
 }
 
 /**
+ * Whether a facet entry's `value` is one a strict reading keeps: a string or a
+ * finite number, as the project browser's E3 accepts in a search's facet
+ * block (`hitView.js` `toFacetValueView`, which then judges the text).
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isFacetValue(value) {
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+}
+
+/**
  * Fields `getMetadata` asks for when the caller does not project its own.
  * Enough to answer "who wrote it, when, where is it, how do I open it"
  * without a content fetch; `id` is what follow-up calls pass.
@@ -1108,7 +1120,22 @@ class IFinderService {
    * @param {string} [params.sort]         `count:desc` (default), `value:asc` or `value:desc`.
    * @param {string} [params.searchProfile]
    * @param {AbortSignal} [params.signal]
-   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }
+   * @param {boolean} [params.progress=true] - Emit the `ifinder_facet_values` progress event. An
+   *   interactive call (the project browser's E4) has no run to report to: `false` emits nothing.
+   * @param {boolean} [params.logFailures=true] - Log a failure here; false when the
+   *   caller logs it itself, once (the project browser's E4, through its error middleware).
+   * @param {boolean} [params.strict=false] - Read iFinder's answer strictly, as the project
+   *   browser's E3 reads the facet block of a search ({@link IFinderService#_strictFacetBlock}):
+   *   only the block whose `id` is `facet` (no other block in its place), only entries whose
+   *   `value` is a string or a finite number (no `key`, `label`, `'(unknown)'` or bare string in
+   *   its place), and `hasMore` only when `has_more` is `true`. The project browser's E4 passes
+   *   it, so it never offers a value the user could not pick; the AI tool and the native
+   *   connector keep the lenient reading ({@link IFinderService#_normaliseFacets}).
+   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }.
+   *   `hasMore` is iFinder's `has_more`: the endpoint asks the engine for `size + 1`
+   *   values and says whether more than `size` came back (iFinder
+   *   `publicapi/FacetsController.java:68, 105`), so it is true exactly when the facet has
+   *   values beyond those answered.
    */
   async getFacetValues({
     facet,
@@ -1119,7 +1146,10 @@ class IFinderService {
     maxValues = 50,
     sort = 'count:desc',
     searchProfile,
-    signal
+    signal,
+    progress = true,
+    logFailures = true,
+    strict = false
   }) {
     if (!facet || typeof facet !== 'string') {
       throw new Error('facet parameter is required');
@@ -1129,11 +1159,13 @@ class IFinderService {
     const cfg = this.getConfig();
     const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
-    emitToolProgress(chatId, {
-      phase: 'ifinder_facet_values',
-      message: facet,
-      data: { facet, searchProfile: profileId }
-    });
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_facet_values',
+        message: facet,
+        data: { facet, searchProfile: profileId }
+      });
+    }
 
     try {
       const endpoint = cfg.endpoints.facets
@@ -1155,16 +1187,18 @@ class IFinderService {
         label: 'iFinderFacetValues',
         method: 'POST',
         body,
-        signal
+        signal,
+        logFailures
       });
 
-      const blocks = this._normaliseFacets(data);
-      const block = blocks.find(b => b.field === facet) ||
-        blocks[0] || { values: [], hasMore: false };
+      const block = strict
+        ? this._strictFacetBlock(data, facet)
+        : this._lenientFacetBlock(data, facet);
 
+      // Neither the facet nor the profile: the browser's facet id comes from its request path.
       logger.info('Fetched iFinder facet values', {
         component: 'IFinderService',
-        facet,
+        operation: 'facet_values',
         valueCount: block.values.length
       });
 
@@ -1177,7 +1211,8 @@ class IFinderService {
         values: block.values
       };
     } catch (error) {
-      logger.error('Facet values error', { component: 'IFinderService', facet, error });
+      // By its facts only, and a caller that went away is not an error (plan 4.4).
+      if (logFailures) logFailure('Facet values error', 'facet_values', error);
       this._handleError(error);
     }
   }
@@ -1444,6 +1479,54 @@ class IFinderService {
       .filter(f => typeof f === 'string' && f.trim())
       .map(f => ({ query: f.trim(), query_type: 'QueryStringQuery' }));
     return queries.length > 0 ? queries : null;
+  }
+
+  /**
+   * The block of `facet` in a facet payload, read leniently: the block of that
+   * field, else the first block, else none; values as
+   * {@link IFinderService#_normaliseFacets} reads them (`'(unknown)'` for an
+   * entry without a value). What the AI tool and the native connector get.
+   *
+   * @param {unknown} data - The answer of the facet endpoint.
+   * @param {string} facet - The facet asked for.
+   * @returns {{values: Array<{value: unknown, count: unknown}>, hasMore: boolean}}
+   */
+  _lenientFacetBlock(data, facet) {
+    const blocks = this._normaliseFacets(data);
+    return blocks.find(b => b.field === facet) || blocks[0] || { values: [], hasMore: false };
+  }
+
+  /**
+   * The block of `facet` in the public API's `FacetsResult`
+   * (`{ results: [{ id, type, has_more, values: [{ value, count }] }] }`),
+   * read as the project browser's E3 reads the facet block of a search
+   * (`browserSearch.js` `facetBlocks`):
+   *
+   * - only the block whose `id` is `facet`; none is no values, never another
+   *   facet's block in its place;
+   * - only entries whose `value` is a string or a finite number, kept with
+   *   their `count` as iFinder sent it; an entry without one is left out,
+   *   never read from `key` or `label` or offered as `'(unknown)'`;
+   * - `hasMore` only when `has_more` is `true`.
+   *
+   * @param {unknown} data - The answer of the facet endpoint.
+   * @param {string} facet - The facet asked for.
+   * @returns {{values: Array<{value: string|number, count: unknown}>, hasMore: boolean}}
+   *
+   * @example
+   * iFinderService._strictFacetBlock(
+   *   { results: [{ id: 'a', has_more: 'yes', values: [{ count: 3 }, { value: 'x', count: 1 }] }] },
+   *   'a'
+   * ); // { values: [{ value: 'x', count: 1 }], hasMore: false }
+   */
+  _strictFacetBlock(data, facet) {
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const found = results.find(result => result?.id === facet);
+    if (!found) return { values: [], hasMore: false };
+    const values = (Array.isArray(found.values) ? found.values : [])
+      .filter(entry => isFacetValue(entry?.value))
+      .map(entry => ({ value: entry.value, count: entry.count }));
+    return { values, hasMore: found.has_more === true };
   }
 
   /**
