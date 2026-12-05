@@ -41,7 +41,7 @@ const LEVELS = 'error|warn|info|http|verbose|debug|silly';
 
 /** The start of a log call, up to and including its opening parenthesis. */
 const LOG_CALL = new RegExp(
-  `(?<![\\w$])((?:[\\w$]+\\.)*(?:[\\w$]*[lL]ogger|log))\\s*\\.\\s*(?:${LEVELS})\\s*\\(`,
+  String.raw`(?<![\w$])((?:[\w$]+\.)*(?:[\w$]*[lL]ogger|log))\s*\.\s*(?:${LEVELS})\s*\(`,
   'g'
 );
 
@@ -298,9 +298,11 @@ function tokenizeTemplate(code, start, offset, tokens) {
       i += 2;
     } else if (code[i] === '$' && code[i + 1] === '{') {
       const end = callEnd(code, i + 1);
-      tokens.push({ type: 'punct', value: '${', index: offset + i });
-      tokens.push(...tokenize(code.slice(i + 2, end - 1), offset + i + 2));
-      tokens.push({ type: 'punct', value: '}$', index: offset + end - 1 });
+      tokens.push(
+        { type: 'punct', value: '${', index: offset + i },
+        ...tokenize(code.slice(i + 2, end - 1), offset + i + 2),
+        { type: 'punct', value: '}$', index: offset + end - 1 }
+      );
       i = end;
     } else {
       i++;
@@ -413,7 +415,7 @@ function maskNonCode(source) {
 /** 1-based line number of a character offset. */
 function lineOf(source, offset) {
   let line = 1;
-  for (let i = 0; i < offset; i++) if (source.charCodeAt(i) === 10) line++;
+  for (let i = 0; i < offset; i++) if (source.codePointAt(i) === 10) line++;
   return line;
 }
 
