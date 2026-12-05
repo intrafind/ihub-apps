@@ -166,7 +166,8 @@ Profiles  { items:[{id,name,isDefault,description?}], defaultProfile, fixed, hin
             capabilities?: { tree: boolean } }
 ProfileConfig { id, name, facets:[{id,label,kind:'terms'|'tree'|'date',multi:boolean,expanded:boolean}],
             sortOptions:[{id,label}], defaultSort, browseSort, source:'ifinder'|'fallback', lang? }
-SearchReq { profileId?, q, filters:Filter[], sort, limit, cursor?, facets?: boolean, projectId?, lang? }   // plan 4.2
+SearchReq { profileId?, q, filters:Filter[], sort, limit, cursor?, facets?: boolean, projectId?, lang?,
+            documentIds?: string[] }   // plan 4.2; documentIds: 1–200, never with cursor (backend.md E3)
 Filter    { facet, values?: string[], node?: string[], range?: {from,to} }   // never a raw string
 SearchRes { items: Hit[], nextCursor: string|null, total: number, totalIsExact?: boolean, truncated?: boolean,
             facets?: [{id, items:[{value,label,count}], complete}], didYouMean?: string }
@@ -214,6 +215,11 @@ backend's route tests read the same files (backend adds them to `tests/contract/
   lazy (`load()` on "Show more" or tree expand), abort + sequence guard like search, cache key =
   JSON of the args **excluding the facet's own filter** (OR semantics within a facet). Prefix input debounced 200 ms.
   Folder call failure → `treeUnavailable = true`, the Folder group is hidden (README §3.8).
+- **Tree depth** (decided in S6a, 2026-12-03; backend.md E4): a folder path has at most 32 levels
+  (`MAX_TREE_DEPTH`). A folder at depth 32 is a leaf in the tree: the server sends `hasChildren: false` for it, and
+  `normalizeFacetValuesPage(answer, { node })` forces `false` there too (fail closed), so the tree shows no expand
+  control. `childNodeOf(node, value)` throws a `RangeError` rather than build a 33-level path. Folders at depth 31 or
+  less expand as the server says.
 
 ### 1.7 Destination abstraction
 
@@ -299,7 +305,7 @@ NVDA; if it is not read, `AnnouncerProvider` gets a portal target inside the top
 | `VALIDATION_FAILED` + `errors[pointer=/q, code=QUERY_SYNTAX]` (400) | search | inline under query, `aria-invalid` on query |
 | `INVALID_CURSOR` (400) | load more | silent restart page 1 |
 | `RATE_LIMITED` (429, `Retry-After`) | search, facets | inline "Try again in N s", Retry enabled after N |
-| `IFINDER_UNAVAILABLE` (503), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
+| `SERVICE_UNAVAILABLE` (503; was `IFINDER_UNAVAILABLE`, corrected in S6a, 2026-12-03), `UPSTREAM_ERROR` (502), network | any | 7a: "iFinder can't be reached…", Retry, "Upload files instead"; code + time in small mono text |
 | `TIMEOUT` (504) or client 30 s (`api/client.js:11`) | search | "iFinder did not answer in time." Retry |
 | `AUTH_REQUIRED` (401) | any | global handling; selection survives in sessionStorage |
 | Batch `skipped[].code` | add | per-row reason, map `REASON_KEYS` in `review/reasons.js`: `QUOTA_FILES`, `QUOTA_COLLECTION_DOCUMENTS`, `NOT_FOUND`, `DOCUMENT_NOT_READABLE`, `IFINDER_FORBIDDEN`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `UPSTREAM_ERROR`, `TIMEOUT`, `COLLECTION_BUSY`, `IFINDER_WRITE_FAILED`, default |
@@ -676,7 +682,8 @@ Every frontend slice builds against the fixtures of §1.4, so F1–F5 can start 
 
 ### F4 — Folder tree facet (S/M) — README slice 8
 
-- **Scope**: `IFinderTree.jsx` (ARIA tree, lazy children via `useIFinderFacetValues({node})`), facet kind
+- **Scope**: `IFinderTree.jsx` (ARIA tree, lazy children via `useIFinderFacetValues({node})`, at most 32 levels:
+  a folder at depth 32 is a leaf, §1.6 "Tree depth"), facet kind
   `tree` in `IFinderFacetPanel` (first group, expanded), chip "In: A › … › C" (middle-truncated, full path in
   `title` and accessible name), header "37 documents in Hosting", browse sort `browseSort` from profile config;
   phone: tree inside the filter sheet.

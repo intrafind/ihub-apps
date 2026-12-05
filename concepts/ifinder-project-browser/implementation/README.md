@@ -18,4 +18,5 @@ Handover notes of built slices:
 
 | Note | Slice | Main content |
 | --- | --- | --- |
+| [2026-12-03 S6a client contract (handover)](2026-12-03%20S6a%20client%20contract%20(handover).md) | S6a | What the API client, contract module, fixtures and mocks offer, how S6b uses them, and the choices S6a made where the plan was open |
 | [2026-12-03 S3a filter compiler (handover)](2026-12-03%20S3a%20filter%20compiler%20(handover).md) | S3a | API of the filter compiler and the snippet builder, the iFinder query rules they rely on (with source anchors), the choices S3a made, and the AC → test map |
