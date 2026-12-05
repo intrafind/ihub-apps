@@ -161,3 +161,41 @@ line before) is exempt. Known limits: a value under a neutral key whose expressi
   error. They are messages for the admin, not log fields, and were left.
 - Some log lines carry content (search queries in `iFinderService.js`, chat queries in
   `utils.js`); that is a separate privacy topic, not an identity.
+
+## Follow-up: review fixes (2026-12-05)
+
+A review of the migrated call sites found four kinds of mistakes. What was changed, so the next
+person can apply the same rules:
+
+1. **The actor replaced by the subject.** A role-less `userLogFields(x)` writes `user.hash`, and
+   "caller fields win" drops the request's own user. Shared functions an admin, a user deletion or a
+   job can call for someone else now name that account with the role `account`:
+   `ConnectionService` (revoke one / all connections), `consentStore` (revoke), `refreshTokenStore`
+   (revoke), `TokenStorageService` (store / delete), `IntegrationConnectionService` (invalidate on
+   repoint, disconnect), `AiAcknowledgementRepository` (legacy import), `mcpUserTokens` (unreadable
+   file). `TokenStorageService.storeUserTokens` / `deleteUserTokens` take
+   `{ accountId }` as their last argument: the first argument is the storage id, `u_<sha>` for ids
+   that are not file-name safe, whose pseudonym would not match the user's spans. Every caller
+   (`connectionProviders.js`, `iFinderTokenProvider.js`, `mcpUserTokens.js`) passes the real id.
+   Functions that only ever act for the caller (chat, tool calls, sign-in, the user's own token
+   refresh) keep the role-less form.
+2. **System actors hashed.** `actorLogFields(actor, role)` and `systemActorFields(actor)` in
+   `telemetry/identity.js` write `dcr`, `user-deletion`, `system`, `admin`, `agent:…`, `run:…`,
+   `compose:…` in clear as `actorKind`; `memory-finalize:<userId>` gives `actorKind` plus the user
+   by role. Used by `memoryFile.js`, `inboxStore.js` (both frozen; hashes updated with a note),
+   `ExecutionRegistry` (the owner may be `agent:<id>`) and `oauthClientManager.js`. A real user whose
+   id is literally `admin` or starts with `agent:` would be shown as a kind: accepted.
+3. **The request's user named twice.** `oauthClientManager.js` logged `actor.user.hash` for the
+   admin who is already the line's `user.hash`; it now logs only `systemActorFields(...)`. The same
+   change fixed `rotatedBy` and `savedBy`, which were written in clear (the guard did not know those
+   keys; it does now).
+4. **Clear identities in untouched code.** `EntraService` logged the people-search term and Graph
+   endpoints with the UPN and the `$filter`; it now logs `graphEndpointForLog(endpoint)`
+   (`/users/{user}/manager`, no query string) and no search term.
+
+Tests: `server/tests/log-actor-account-fields.test.js` (real logger, admin request context),
+`server/tests/integrations/entraService.logging.test.js`, and the scanner tests.
+
+Not done: a guard that flags every role-less `userLogFields(` under `server/services/` and
+`server/utils/`. About 70 such calls are correct (they act for the request's user), so the guard
+would need an allow-list longer than the rule; review new ones by the rule in `docs/logging.md`.

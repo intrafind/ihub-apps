@@ -495,7 +495,7 @@ export async function revokeRefreshTokensFor(clientId, userId) {
   logger.info('Refresh tokens revoked for connection', {
     component: 'RefreshTokenStore',
     clientId,
-    ...userLogFields(userId),
+    ...userLogFields(userId, 'account'),
     count: doomed.length
   });
   return doomed.length;
@@ -536,7 +536,7 @@ export async function revokeRefreshTokensForUser(userId) {
   if (doomed.length > 0) {
     logger.info('Refresh tokens revoked for user', {
       component: 'RefreshTokenStore',
-      ...userLogFields(userId),
+      ...userLogFields(userId, 'account'),
       count: doomed.length
     });
   }

@@ -192,6 +192,74 @@ export function userLogFields(userId, role) {
   return {};
 }
 
+/** Actors that are the server itself, not a person (`createdBy: 'dcr'`, …). */
+const SYSTEM_ACTORS = new Set(['system', 'admin', 'dcr', 'user-deletion']);
+
+/**
+ * Prefixes of actors that are a run or an agent rather than a person:
+ * `agent:<profileId>`, `run:<runId>`, `compose:<runId>`, and
+ * `memory-finalize:<userId>`, which carries the user it ran for.
+ */
+const SYSTEM_ACTOR_PREFIXES = new Set(['agent', 'run', 'compose', 'memory-finalize']);
+
+/**
+ * The kind of a system actor, or null for a person.
+ *
+ * @param {unknown} actor
+ * @returns {string|null}
+ */
+function systemActorKind(actor) {
+  if (typeof actor !== 'string' || !actor) return null;
+  if (SYSTEM_ACTORS.has(actor)) return actor;
+  const colon = actor.indexOf(':');
+  if (colon <= 0) return null;
+  const prefix = actor.slice(0, colon);
+  return SYSTEM_ACTOR_PREFIXES.has(prefix) ? prefix : null;
+}
+
+/**
+ * `{ actorKind }` when the actor is the server itself (a label such as `dcr`
+ * or `user-deletion`, an `agent:` or `run:` principal), `{}` for a person.
+ *
+ * For a call site whose person actor is always the request's user: the
+ * logger names that user from the request context, so only a system actor
+ * needs a field. Hashing a label like `dcr` would only make it unreadable.
+ *
+ * @param {string|undefined|null} actor - Who did it, as the data model stores it
+ * @returns {Object} `{ actorKind: 'dcr' }` or `{}`
+ */
+export function systemActorFields(actor) {
+  const kind = systemActorKind(actor);
+  return kind ? { actorKind: kind } : {};
+}
+
+/**
+ * The fields that name who did something when that may be a person or the
+ * server itself (an `updatedBy` / `createdBy` value):
+ *
+ * - a system actor is written in clear as `actorKind` (`dcr`, `agent`, `run`,
+ *   …): a label is nobody's identity, and its pseudonym would mean nothing;
+ * - `memory-finalize:<userId>` gives `actorKind: 'memory-finalize'` and the
+ *   user it ran for through {@link userLogFields} with `role`;
+ * - a person goes through {@link userLogFields} with `role`.
+ *
+ * ```js
+ * logger.info('Memory written', { component: 'MemoryFile', ...actorLogFields(updatedBy, 'author') });
+ * ```
+ *
+ * @param {string|undefined|null} actor - Who did it, as the data model stores it
+ * @param {string} role - The role a person is named by, such as `author`
+ * @returns {Object} `{ actorKind }`, `{ '<role>.user.hash' }` / `{ <role>UserId }`, both, or `{}`
+ */
+export function actorLogFields(actor, role) {
+  const kind = systemActorKind(actor);
+  if (!kind) return userLogFields(actor, role);
+  const onBehalfOf = kind === 'memory-finalize' ? actor.slice(kind.length + 1) : '';
+  // `memory-finalize:agent`: the node ran without a user.
+  if (!onBehalfOf || onBehalfOf === 'agent') return { actorKind: kind };
+  return { actorKind: kind, ...userLogFields(onBehalfOf, role) };
+}
+
 /**
  * The span attribute for a conversation (chat) id: hashed unless the mode is
  * `clear`.

@@ -95,6 +95,24 @@ describe('the log identity scanner', () => {
     expect(scan(source)).toEqual([]);
   });
 
+  test('Given actors passed through actorLogFields or systemActorFields, When scanned, Then nothing is reported', () => {
+    const source = [
+      "logger.info('Memory written', {",
+      "  component: 'MemoryFile',",
+      "  ...actorLogFields(updatedBy, 'author'),",
+      '  ...systemActorFields(deletedBy)',
+      '});'
+    ].join('\n');
+
+    expect(scan(source)).toEqual([]);
+  });
+
+  test('Given who rotated or saved something logged in clear, When scanned, Then the key is reported', () => {
+    const source = "logger.info('OAuth secret rotated', { clientId, rotatedBy, savedBy: id });";
+
+    expect(scan(source)).toEqual(['1:key:rotatedBy', '1:key:savedBy']);
+  });
+
   test('Given a boolean test or the property names of a user, When scanned, Then nothing is reported', () => {
     const source =
       "logger.debug('x', { hasEmail: !!user.email, kind: typeof user.email, keys: Object.keys(user) });";

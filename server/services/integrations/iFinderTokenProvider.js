@@ -312,7 +312,8 @@ export async function storeLoginTokens(
       // moves with every write.
       authorizedAt: new Date().toISOString()
     },
-    providerName
+    providerName,
+    { accountId: String(userId) }
   );
   clearExchangedTokenCache(userId);
 }
@@ -328,7 +329,9 @@ export async function deleteLoginTokens(userId, providerName) {
   clearExchangedTokenCache(userId);
   const storageId = storageIdOf(userId);
   if (providerName) {
-    return tokenStorageService.deleteUserTokens(storageId, OIDC_LOGIN_TOKEN_SERVICE, providerName);
+    return tokenStorageService.deleteUserTokens(storageId, OIDC_LOGIN_TOKEN_SERVICE, providerName, {
+      accountId: String(userId)
+    });
   }
   const removed = await tokenStorageService.deleteAllTokensForStorageIds([storageId], {
     serviceName: OIDC_LOGIN_TOKEN_SERVICE
@@ -528,7 +531,8 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
               expiresIn: lifetimeSeconds(refreshed.expiresIn, refreshed.accessToken),
               authorizedAt: current.authorizedAt
             },
-            settings.providerName
+            settings.providerName,
+            { accountId: String(user.id) }
           );
           logger.info('Refreshed the OIDC sign-in tokens for iFinder', {
             component: COMPONENT,

@@ -212,7 +212,7 @@ export class AiAcknowledgementRepository {
       } catch (error) {
         this.logger.warn('Could not import AI acknowledgements left in users.json; retried later', {
           component: 'AiAcknowledgement',
-          ...userLogFields(id),
+          ...userLogFields(id, 'account'),
           error
         });
       }

@@ -609,10 +609,13 @@ export class IntegrationConnectionService {
       status: 'needs-reconnect',
       error: 'endpoint_changed'
     });
+    // Runs for whoever reads the connection, often an admin repointing the
+    // installation: the account is named by its role, the actor comes from
+    // the request context.
     logger.info('Integration connection invalidated: the installation was repointed', {
       component: COMPONENT,
       integration: record.integration,
-      ...userLogFields(userId)
+      ...userLogFields(userId, 'account')
     });
     return true;
   }
@@ -1412,10 +1415,12 @@ export class IntegrationConnectionService {
         summary: `Disconnected ${descriptor.displayName} (${installationId})${revoked ? ', revoked upstream' : ''}`
       });
     }
+    // The caller's own connection or one an admin picked: the account by its
+    // role, so an admin stays the line's user.
     logger.info('Integration disconnected', {
       component: COMPONENT,
       integration: installationId,
-      ...userLogFields(userId),
+      ...userLogFields(userId, 'account'),
       revoked
     });
     return { removed, revoked };

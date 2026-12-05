@@ -214,7 +214,7 @@ export async function revokeConnection(clientId, userId) {
   logger.info('[OAuth] Connection revoked', {
     component: 'ConnectionService',
     clientId,
-    ...userLogFields(userId),
+    ...userLogFields(userId, 'account'),
     consentRevoked,
     refreshTokensRevoked
   });
@@ -282,7 +282,7 @@ export async function revokeConnectionsForUser(userId) {
 
   logger.info('[OAuth] All connections revoked for user', {
     component: 'ConnectionService',
-    ...userLogFields(userId),
+    ...userLogFields(userId, 'account'),
     consentsRevoked,
     refreshTokensRevoked
   });

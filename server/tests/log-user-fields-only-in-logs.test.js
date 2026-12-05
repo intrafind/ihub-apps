@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Guard: `userLogFields()` feeds log lines and nothing else.
+ * Guard: `userLogFields()` (and `actorLogFields()` / `systemActorFields()`,
+ * built on the same rule) feeds log lines and nothing else.
  *
  * It returns `{ 'user.hash': … }` or nothing unless the mode is `clear`, so
  * spread into an object that is not a log entry it silently drops the user id
@@ -25,6 +26,8 @@ const SKIPPED_DIRS = new Set(['node_modules', 'tests', '__tests__', 'coverage'])
 /** The logger itself merges the fields into the entry it is writing. */
 const EXEMPT_FILES = new Set([path.join(SERVER_DIR, 'utils', 'logger.js')]);
 const LEVELS = new Set(['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly']);
+/** The helpers of `telemetry/identity.js` that build log fields only. */
+const LOG_FIELD_HELPERS = new Set(['userLogFields', 'actorLogFields', 'systemActorFields']);
 const FUNCTION_TYPES = new Set([
   'FunctionDeclaration',
   'FunctionExpression',
@@ -58,7 +61,7 @@ function isLogCall(call) {
   );
 }
 
-/** Lines of `userLogFields()` calls whose nearest enclosing call is not a log call. */
+/** Lines of log-field helper calls whose nearest enclosing call is not a log call. */
 export function findMisusedUserLogFields(source) {
   const ast = acorn.parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
   const hits = [];
@@ -67,7 +70,7 @@ export function findMisusedUserLogFields(source) {
     if (
       node.type === 'CallExpression' &&
       node.callee.type === 'Identifier' &&
-      node.callee.name === 'userLogFields'
+      LOG_FIELD_HELPERS.has(node.callee.name)
     ) {
       let enclosing = null;
       for (let i = parents.length - 1; i >= 0; i--) {
@@ -116,6 +119,11 @@ describe('the userLogFields placement scanner', () => {
       '});'
     ].join('\n');
     expect(findMisusedUserLogFields(source)).toEqual([3]);
+  });
+
+  test('Given actorLogFields spread into the arguments of a data call, When scanned, Then its line is reported', () => {
+    const source = "await writeInbox(id, { body, ...actorLogFields(updatedBy, 'author') });";
+    expect(findMisusedUserLogFields(source)).toEqual([1]);
   });
 });
 

@@ -140,6 +140,8 @@ These hold for every signal: span attributes, span events, metric labels, resour
   logger adds the request's user from the context: pass nothing. A call site that names a user itself spreads
   `...userLogFields(id)` from `server/telemetry/identity.js`, or `userLogFields(id, 'target')` for a second person; never
   `userId`, `username`, `email` or a login in the fields or the message, since a caller's field is written as it is.
+  Service code that admins or jobs call for another account names it with a role (`account`); a system actor (`dcr`,
+  `agent:<id>`, …) goes in clear as `actorKind` (`actorLogFields()`), never hashed.
   `server/tests/log-user-fields-guard.test.js` enforces it ([Logging](logging.md#logging-a-user-yourself-userlogfields)).
 - The privacy rules of [§5](#5-privacy-and-security) apply to log lines as well.
 

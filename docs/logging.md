@@ -291,10 +291,23 @@ logger.info('Deleted user', { component: 'AdminAuth', ...userLogFields(userId, '
 
 The pseudonym is the same value the person gets as the request's user, so a lookup by `user.hash`
 also finds their lines as `target.user.hash`. Roles in use: `target` (the account an admin changed,
-the person a directory lookup was about), `owner` (the owner of a workflow execution or of personal
-OAuth clients), `actor` (who created, changed or deleted an OAuth client), `author` (who wrote an
-agent's memory or inbox), `session` / `token` (the two users of an MCP session check) and `subject`
-(the iFinder JWT subject).
+the person a directory lookup was about), `account` (the account whose tokens, consents or
+connections a shared service function reads or deletes), `owner` (the owner of a workflow execution
+or of personal OAuth clients), `author` (who wrote an agent's memory or inbox), `session` / `token`
+(the two users of an MCP session check) and `subject` (the iFinder JWT subject).
+
+A service or util function that an admin, a user deletion or a background job can call for someone
+else's account names that account with a role (`account`), never without one: a field without a
+role would replace the request's `user.hash`, and the admin who acted would vanish from the line.
+Do not name the request's own user a second time under a role either; the context already adds it.
+
+Who did something is not always a person. A system actor (`dcr`, `user-deletion`, `system`, an
+`agent:<id>`, `run:<id>` or `compose:<id>` principal) is written in clear as `actorKind`, never
+hashed. `actorLogFields(updatedBy, 'author')` does that split for an `updatedBy` / `createdBy`
+value: a system actor becomes `actorKind`, a person `author.user.hash`, and
+`memory-finalize:<userId>` both (`actorKind: 'memory-finalize'` plus the user it ran for).
+`systemActorFields(createdBy)` writes only the `actorKind`, for a call site whose person actor is
+always the request's user (OAuth client changes).
 
 Pass the id the auth layer sets as `req.user.id` where there is one, so the pseudonym matches the
 user's spans. Where only a login name or an email address is known (a failed sign-in, the iFinder JWT
@@ -302,7 +315,7 @@ subject), pass that: it follows the same rule. To read such a value in clear whi
 set the mode to `clear` for that time, where your works agreement allows it.
 
 `server/tests/log-user-fields-guard.test.js` fails on a log call that writes a raw identity key
-(`userId:`, `username:`, `email:`, `createdBy:`, …) or reads one (`req.user.id`, `claims.sub`) into
+(`userId:`, `username:`, `email:`, `createdBy:`, `rotatedBy:`, …) or reads one (`req.user.id`, `claims.sub`) into
 a field or the message, and names the file and line. A value whose name only looks like an identity
 (a mail subject, a GitHub organisation) carries `// log-identity-ignore: <reason>` on its line or the
 line before.

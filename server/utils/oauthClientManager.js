@@ -12,7 +12,7 @@ import configStore from '../services/config/ConfigStore.js';
 import configCache from '../configCache.js';
 import { announceConfigChange } from '../configSync.js';
 import logger from './logger.js';
-import { userLogFields } from '../telemetry/identity.js';
+import { systemActorFields, userLogFields } from '../telemetry/identity.js';
 import { locateConfigFile } from './configFileLocation.js';
 import { clientIdHost, isClientIdUrl } from './clientIdMetadata.js';
 
@@ -426,7 +426,10 @@ export async function createOAuthClient(clientData, clientsFilePath, createdBy) 
     component: 'OAuthClientManager',
     clientId,
     name: clientData.name,
-    ...userLogFields(createdBy, 'actor')
+    // A person creating, changing or deleting a client is the request's user,
+    // whom the logger names from the request context; only a system actor
+    // (`dcr`, `user-deletion`) needs a field of its own.
+    ...systemActorFields(createdBy)
   });
 
   // Return client with plain text secret (only time it's shown)
@@ -494,7 +497,7 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
     component: 'OAuthClientManager',
     clientId,
     changes: Object.keys(updates).join(','),
-    ...userLogFields(updatedBy, 'actor')
+    ...systemActorFields(updatedBy)
   });
 
   // Return without secret
@@ -538,7 +541,7 @@ export async function rotateClientSecret(clientId, clientsFilePath, rotatedBy) {
   logger.info('OAuth secret rotated', {
     component: 'OAuthClientManager',
     clientId,
-    rotatedBy
+    ...systemActorFields(rotatedBy)
   });
 
   return {
@@ -571,7 +574,7 @@ export async function deleteOAuthClient(clientId, clientsFilePath, deletedBy) {
     component: 'OAuthClientManager',
     clientId,
     name: clientName,
-    ...userLogFields(deletedBy, 'actor')
+    ...systemActorFields(deletedBy)
   });
 }
 
@@ -643,7 +646,7 @@ export async function deletePersonalClientsByOwner(clientsFilePath, ownerUserId,
       component: 'OAuthClientManager',
       ...userLogFields(ownerUserId, 'owner'),
       clientIds: removed,
-      ...userLogFields(deletedBy, 'actor')
+      ...systemActorFields(deletedBy)
     });
   }
   return removed;
@@ -945,7 +948,7 @@ export async function deleteUnusedDynamicClients(unusedForDays, clientsFilePath,
       component: 'OAuthClientManager',
       count: clientIds.length,
       unusedForDays,
-      ...userLogFields(deletedBy, 'actor')
+      ...systemActorFields(deletedBy)
     });
   }
 
@@ -1087,7 +1090,7 @@ export async function upsertCimdClientPolicy(
   logger.info('[OAuth CIMD] Client policy saved', {
     component: 'OAuthClientManager',
     clientId,
-    savedBy: savedBy || 'system',
+    ...systemActorFields(savedBy || 'system'),
     fields: Object.keys(patch).join(',')
   });
 

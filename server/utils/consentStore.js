@@ -235,7 +235,7 @@ export async function revokeConsent(clientId, userId) {
     logger.info('Consent revoked', {
       component: 'ConsentStore',
       clientId,
-      ...userLogFields(userId)
+      ...userLogFields(userId, 'account')
     });
   return removed;
 }
@@ -263,7 +263,7 @@ export async function revokeConsentsForUser(userId) {
   if (!count) return 0;
   logger.info('Consents revoked for user', {
     component: 'ConsentStore',
-    ...userLogFields(userId),
+    ...userLogFields(userId, 'account'),
     count
   });
   return count;

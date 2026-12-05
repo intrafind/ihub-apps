@@ -26,8 +26,9 @@
  *   `user.email`, `claims.sub`, a bare `userId` / `username`), in a property
  *   value, an argument, or interpolated into the message text.
  *
- * Arguments of `userLogFields(...)` are not reported: that is the way to log
- * a user. A line, or the line before it, that carries
+ * Arguments of `userLogFields(...)`, `actorLogFields(...)` and
+ * `systemActorFields(...)` are not reported: that is the way to log a user or
+ * an actor. A line, or the line before it, that carries
  * `log-identity-ignore: <reason>` is not reported either, for the rare value
  * whose name looks like an identity but is not one (a mail subject, a GitHub
  * organisation).
@@ -72,7 +73,7 @@ const IDENTITY_KEYS = new Set([
  * `userEmail`, and who did something: `createdBy`, `deletedBy`, …
  */
 const IDENTITY_KEY_SUFFIX =
-  /(?:UserId|Username|UserName|Email|^(?:created|updated|deleted|requested|changed|modified|revoked|granted|approved)By)$/;
+  /(?:UserId|Username|UserName|Email|^(?:created|updated|deleted|requested|changed|modified|revoked|granted|approved|rotated|saved|decided|published|installed|transferred|reported|uploaded|shared|promoted)By)$/;
 
 /** The last segment of an expression that reads an identity (`x.userId`, `claims.sub`). */
 const IDENTITY_LEAVES = new Set([
@@ -90,8 +91,11 @@ const IDENTITY_LEAVES = new Set([
 /** The marker that exempts one line (or the line after it). */
 export const IGNORE_MARKER = 'log-identity-ignore';
 
-/** The function whose arguments are the sanctioned way to log a user. */
-const HELPER = 'userLogFields';
+/**
+ * The functions whose arguments are the sanctioned way to log a user or an
+ * actor (`telemetry/identity.js`).
+ */
+const HELPERS = new Set(['userLogFields', 'actorLogFields', 'systemActorFields']);
 
 /**
  * Whether a property name names a person.
@@ -316,7 +320,7 @@ function tokenizeTemplate(code, start, offset, tokens) {
 function identitiesInCall(callText, offset) {
   const tokens = tokenize(callText, offset);
   const found = [];
-  /** Bracket stack; `helper` marks the parenthesis of a userLogFields( call. */
+  /** Bracket stack; `helper` marks the parenthesis of a call of one of HELPERS. */
   const stack = [];
   for (let t = 0; t < tokens.length; t++) {
     const token = tokens[t];
@@ -327,7 +331,7 @@ function identitiesInCall(callText, offset) {
         const helper =
           token.value === '(' &&
           prev?.type === 'chain' &&
-          prev.value.split(/\??\./).at(-1) === HELPER;
+          HELPERS.has(prev.value.split(/\??\./).at(-1));
         stack.push(helper ? 'helper' : token.value);
       } else if (token.value === ')' || token.value === '}' || token.value === ']') {
         stack.pop();

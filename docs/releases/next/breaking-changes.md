@@ -19,8 +19,10 @@ now follows **Admin → Telemetry → User on spans**, also when telemetry is of
 This covers the user of a request and the lines that name a user themselves: sign-ins (NTLM,
 LDAP, OIDC, proxy), OAuth tokens and consents, integrations, MCP, workflows, voice and admin
 actions. A line that names a second person, such as the account an admin changed, names them by
-role: `target.user.hash` (or `targetUserId` in clear text mode) next to the admin's `user.hash`.
-The iFinder JWT subject is no longer in the message text; it is `subject.user.hash`. The audit log
+role: `target.user.hash` (or `targetUserId` in clear text mode) next to the admin's `user.hash`;
+the account whose tokens, consents or connections were revoked is `account.user.hash`. An actor
+that is not a person (dynamic client registration, user deletion, an agent or a run) is written in
+clear as `actorKind`. The iFinder JWT subject is no longer in the message text; it is `subject.user.hash`. The audit log
 is not changed.
 
 **What to do:**

@@ -44,13 +44,15 @@ const FROZEN_DIRECTORIES = Object.freeze([
 /** The frozen files with the sha256 of their content. */
 const FROZEN = Object.freeze({
   // Changed on purpose as a data protection fix: its log line names the user through
-  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
+  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text, and
+  // names a system author (agent:, run:) by kind through actorLogFields().
   'server/agents/inbox/inboxStore.js':
-    '9d72a17fd4195b1e2b6030440d15a827f9e5377b6254641181e2ae826df83922',
+    '9b6977dc7fd7fceae56b6527ddd9aedd08e68674eccd548486fb976a8604f359',
   // Changed on purpose as a data protection fix: its log line names the user through
-  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
+  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text, and
+  // names a system author (agent:, run:, memory-finalize:) by kind through actorLogFields().
   'server/agents/memory/memoryFile.js':
-    'c7d295d7b60005a23922caed52397bfe60deb77cafacb4bf9e000667667e1637',
+    '6af60fefc5358d6f6a25afad38efaf18a47902aaf826cc33d8c22436ac2dec2c',
   'server/agents/runtime/agentToolRegistrar.js':
     '41dcc7d1d9b7dee2d296a51644f93f18dda9a6b6956bf6e6daee6a5183bb8b77',
   'server/agents/runtime/artifactStore.js':
