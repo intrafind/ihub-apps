@@ -209,14 +209,25 @@ describe('matchesProxyPattern', () => {
   });
 });
 
+describe('a pattern anchored at the host', () => {
+  test('Given a URL without a path, then a pattern anchored at the host still matches it', () => {
+    expect(matchesProxyPattern('https://api.openai.com', ['openai\\.com$'])).toBe(true);
+  });
+
+  test('Given the same URL with a query, then the pattern matches as it does without one', () => {
+    expect(matchesProxyPattern('https://api.openai.com?x=1', ['openai\\.com$'])).toBe(true);
+  });
+});
+
 describe('proxyPatternTarget', () => {
   test.each([
     [
       'https://ifinder.example.com/internal-api/v2/search?sPath=a#b',
       'https://ifinder.example.com/internal-api/v2/search'
     ],
-    ['https://api.openai.com', 'https://api.openai.com/'],
-    ['http://user:pw@host.example.com:8080/x?y', 'http://host.example.com:8080/x'],
+    ['https://api.openai.com', 'https://api.openai.com'],
+    ['https://api.openai.com/?q=1', 'https://api.openai.com/'],
+    ['http://user:pw@host.example.com:8080/x?y', 'http://user:pw@host.example.com:8080/x'],
     ['not a url?with=query', 'not a url'],
     ['mailto:someone@example.com?subject=x', 'mailto:someone@example.com']
   ])('Given %s, then the patterns see %s', (url, expected) => {
@@ -339,7 +350,7 @@ describe('describeProxyRouting', () => {
 });
 
 describe('createAgent with urlPatterns and the SSL whitelist', () => {
-  // The query names the proxied host; only the origin and path decide.
+  // The query names the proxied host; only the URL before the query decides.
   const QUERY = '?sSearchTerm=api.openai.com';
 
   beforeEach(() => {

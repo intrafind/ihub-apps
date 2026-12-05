@@ -138,9 +138,9 @@ catch-all `*`. To disable proxying entirely, set `proxy.enabled` to `false`.
 
 - **Type**: Array of strings (regex patterns)
 - **Description**: Optional allowlist of regular expressions tested against the
-  address of the request: its scheme, host, port and path
-  (`https://api.openai.com/v1/chat/completions`), without the query string and
-  the fragment. A query string can hold what a user typed, such as a search, so
+  address of the request as iHub writes it, cut at the first `?` or `#`
+  (`https://api.openai.com/v1/chat/completions`), so without the query string
+  and the fragment. A query string can hold what a user typed, such as a search, so
   it never decides the route. When the list is **empty, every URL is proxied**. When it has
   entries, **only** URLs matching at least one pattern are proxied and everything
   else goes direct.
