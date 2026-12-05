@@ -48,12 +48,19 @@ export const IFINDER_ABORT_GRACE_MS = 250;
  *   and the outcome is `other`. It is not answered as iFinder's failure.
  * - `ihub.ifinder.browser.requests` / `.duration` record the operation and the
  *   outcome only: no query, profile, document id or user.
+ * - `work` may name a more exact operation once it knows it
+ *   (`setOperation`): E4 starts as `facet_values` and becomes
+ *   `folder_children` once the facet is known to be a folder facet. Every
+ *   outcome recorded after that, and the operation of an `IFinderError`
+ *   made for a fired signal, carry the new name.
  *
  * @param {import('express').Response} res
  * @param {string} operation - The `ihub.ifinder.operation`: `profiles`, `profile_config`,
  *   `search`, `metadata`, …
  * @param {{queryPointer?: string, target?: 'profile'|'document'}} mapping - see `toServiceError`.
- * @param {(signal: AbortSignal) => Promise<{body: Object, outcome?: string}>} work
+ * @param {(signal: AbortSignal, context: {setOperation: (name: string) => void}) =>
+ *   Promise<{body: Object, outcome?: string}>} work - `setOperation` takes one of
+ *   `IFINDER_BROWSER_OPERATIONS`.
  * @param {Object} [options]
  * @param {string} [options.component='ProjectPickers'] - The log component of the caller.
  * @param {(res: import('express').Response, body: Object) => void} [options.send] - Sends the
@@ -69,11 +76,15 @@ export const IFINDER_ABORT_GRACE_MS = 250;
  */
 export async function runIFinderRequest(
   res,
-  operation,
+  initialOperation,
   mapping,
   work,
   { component = 'ProjectPickers', send = (response, body) => response.json(body), searchKind } = {}
 ) {
+  let operation = initialOperation;
+  const setOperation = name => {
+    operation = name;
+  };
   const startedAt = performance.now();
   const seconds = () => (performance.now() - startedAt) / 1000;
   const signal = interactiveSignal(res, interactiveTimeoutMs());
@@ -81,7 +92,7 @@ export async function runIFinderRequest(
   let result;
   try {
     result = await untilAborted(
-      work(signal),
+      work(signal, { setOperation }),
       signal,
       fired => fromFailure(operation, fired.reason, fired),
       { graceMs: IFINDER_ABORT_GRACE_MS }

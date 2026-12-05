@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "facetname": "navigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "40",
+          "term": "Wiki"
+        },
+        {
+          "count": "25",
+          "term": "Fileshare"
+        },
+        {
+          "count": "3",
+          "term": "Exchange"
+        }
+      ]
+    },
+    {
+      "facetname": "modificationDate",
+      "datepicker": true,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": false,
+      "termSort": "",
+      "facets": []
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

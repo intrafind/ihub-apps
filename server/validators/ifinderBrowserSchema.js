@@ -62,8 +62,8 @@ const IFINDER_MAX_FILTERS = 20;
 /** Most values in one value filter. */
 const IFINDER_MAX_FILTER_VALUES = 50;
 
-/** Longest filter value or folder level, in characters. */
-const IFINDER_MAX_FILTER_VALUE_LENGTH = 500;
+/** Longest filter value or folder level, in characters (code points, as Zod counts them). */
+export const IFINDER_MAX_FILTER_VALUE_LENGTH = 500;
 
 /** Most levels of a folder filter (`node`). */
 const IFINDER_MAX_FOLDER_DEPTH = 32;
@@ -197,6 +197,69 @@ const levelSchema = z
     error: 'A folder level may not hold characters that cannot be searched for',
     params: { code: IFINDER_FILTER_ISSUE_CODES.UNSUPPORTED_CHARACTERS }
   });
+
+/**
+ * The characters besides those up to U+0020 that Java's
+ * `Character.isWhitespace` counts: the space separators that are no
+ * non-breaking space (U+1680, U+2000–U+2006, U+2008–U+200A, U+205F, U+3000),
+ * the line separator U+2028 and the paragraph separator U+2029.
+ */
+const JAVA_WHITESPACE = /^[\u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]$/u;
+
+/**
+ * The folder iFinder's search service reads as the top level
+ * (`Search.ROOT`, `RequestBuilder.isRootLevelNode`, `RequestBuilder.java:1003-1005`).
+ */
+export const IFINDER_ROOT_LEVEL = '__ROOT__';
+
+/** Whether a character is one iFinder trims or reads as blank: up to U+0020, or Java whitespace. */
+function isTrimmedByIFinder(character) {
+  return character.codePointAt(0) <= 0x20 || JAVA_WHITESPACE.test(character);
+}
+
+/**
+ * Whether a folder level reaches iFinder's folder call (`getfacetentries`,
+ * `sPath`) as exactly this level. iFinder reads `sPath` with
+ * `ParameterHelper.getStringParameter` (`ParameterHelper.java:123-128`): a
+ * blank value (`StringUtils.isBlank`, Java whitespace) is no folder, any other
+ * is trimmed (`String.trim`: every character up to U+0020 at both ends). And
+ * its search service reads {@link IFINDER_ROOT_LEVEL} as the top level. So a
+ * level is refused when it starts or ends with a character up to U+0020 or a
+ * Java whitespace character (which covers a blank level), or is
+ * {@link IFINDER_ROOT_LEVEL}: iFinder would list another folder than the one
+ * the user opened.
+ *
+ * @param {string} level
+ * @returns {boolean}
+ *
+ * @example
+ * isFolderViewLevel('Verträge');  // true
+ * isFolderViewLevel('PSO ');      // false (iFinder reads "PSO")
+ * isFolderViewLevel('\u3000');    // false (blank to Java)
+ * isFolderViewLevel('__ROOT__');  // false (the top level)
+ */
+export function isFolderViewLevel(level) {
+  if (typeof level !== 'string' || level === '' || level === IFINDER_ROOT_LEVEL) return false;
+  const characters = Array.from(level);
+  return !isTrimmedByIFinder(characters[0]) && !isTrimmedByIFinder(characters.at(-1));
+}
+
+/** The message of a level iFinder's folder call would read as another folder; it names no level. */
+export const FOLDER_VIEW_LEVEL_MESSAGE =
+  'A folder level may not start or end with a blank, or be the name iFinder gives the top level';
+
+/**
+ * One level of the `node` of the folder view (E4): a folder filter's level
+ * that iFinder's folder call also reads as exactly this level
+ * ({@link isFolderViewLevel}), refused with `UNSUPPORTED_CHARACTERS` at its
+ * pointer. Checked only when the level passed the filter level's own checks,
+ * so a level gets one issue.
+ */
+const folderViewLevelSchema = levelSchema.refine(level => isFolderViewLevel(level), {
+  error: FOLDER_VIEW_LEVEL_MESSAGE,
+  params: { code: IFINDER_FILTER_ISSUE_CODES.UNSUPPORTED_CHARACTERS },
+  when: payload => payload.issues.length === 0
+});
 
 const facetSchema = z.string().regex(IFINDER_FIELD_PATTERN, 'Not a field name');
 
@@ -513,7 +576,8 @@ export const PREFIX_WITH_NODE_MESSAGE = 'A prefix cannot be combined with a fold
  *   values are filtered by it in iHub, it is never sent to iFinder;
  * - `node`: a folder path, outermost level first (`[]` is the root), for a
  *   folder (tree) facet only; never together with `prefix`
- *   ({@link facetValuesConflicts});
+ *   ({@link facetValuesConflicts}); each level as a folder filter's, and one
+ *   iFinder's folder call reads as itself ({@link isFolderViewLevel});
  * - `limit`: a positive integer, {@link IFINDER_DEFAULT_FACET_VALUES} when
  *   absent; more than {@link IFINDER_MAX_FACET_VALUES} is cut to it, not refused;
  * - `lang`: the language of the labels.
@@ -523,7 +587,7 @@ export const ifinderFacetValuesBodySchema = strictObject({
   q: z.string().trim().max(IFINDER_MAX_QUERY_LENGTH).optional(),
   filters: z.unknown().optional(),
   prefix: z.string().max(IFINDER_MAX_FACET_PREFIX_LENGTH).optional(),
-  node: z.array(levelSchema).max(IFINDER_MAX_FOLDER_DEPTH).optional(),
+  node: z.array(folderViewLevelSchema).max(IFINDER_MAX_FOLDER_DEPTH).optional(),
   limit: z.number().int().min(1).optional(),
   lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional()
 });

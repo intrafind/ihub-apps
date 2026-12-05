@@ -1,0 +1,22 @@
+{
+  "results": [
+    {
+      "facetname": "navigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": true,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "",
+          "term": "Wiki\u001fPSO"
+        }
+      ]
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

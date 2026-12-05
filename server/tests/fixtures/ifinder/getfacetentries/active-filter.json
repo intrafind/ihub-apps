@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "facetname": "navigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": true,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "30",
+          "term": "PSO"
+        },
+        {
+          "count": "10",
+          "term": "HR"
+        }
+      ]
+    },
+    {
+      "facetname": "modificationDate",
+      "datepicker": true,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": false,
+      "termSort": "",
+      "facets": []
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

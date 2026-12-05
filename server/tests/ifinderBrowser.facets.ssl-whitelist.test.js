@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The values of one facet of the browser (E4, slice S4a) and
- * `ssl.domainWhitelist`: a real TLS handshake against the golden iFinder
- * stand-in served over https with a self-signed certificate. The facet call
- * goes through `iFinderService.getFacetValues` and `httpFetch`, so iFinder's
- * certificate is skipped only for a whitelisted host while
- * `ssl.ignoreInvalidCertificates` is on (CLAUDE.md "Outbound Connections").
+ * The values of one facet of the browser (E4, slice S4a), the children of a
+ * folder (E4 for the folder facet, slice S4b) and `ssl.domainWhitelist`: a
+ * real TLS handshake against the golden iFinder stand-in served over https
+ * with a self-signed certificate. The facet call goes through
+ * `iFinderService.getFacetValues` and `httpFetch`, the folder call
+ * (`getfacetentries`) through `iFinderFacetEntries.js`, `throttledFetch` and
+ * `httpFetch`, so iFinder's certificate is skipped only for a whitelisted
+ * host while `ssl.ignoreInvalidCertificates` is on (CLAUDE.md "Outbound
+ * Connections").
  */
 import crypto from 'node:crypto';
 import { createSelfSignedCertificate, opensslAvailable } from './helpers/selfSignedCertificate.js';
@@ -26,9 +29,12 @@ const { default: iFinderSearchProfiles } =
   await import('../services/integrations/iFinderSearchProfiles.js');
 const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
 const { resetFieldCatalog } = await import('../services/integrations/ifinder/profileConfig.js');
+const { folderCorpus, facetEntriesFixture } = await import('./helpers/ifinderFolderCorpus.js');
+const { isTreeAvailable } = await import('../services/integrations/iFinderFacetEntries.js');
 
 const AS_ADA = { 'x-test-user': 'ada' };
 const FACET_VALUES = '/facets/application.keyword/_search';
+const FOLDER_CHILDREN = '/facets/navigationTree/_search';
 
 (opensslAvailable ? describe : describe.skip)(
   'E4 and ssl.domainWhitelist: real TLS handshake',
@@ -72,7 +78,44 @@ const FACET_VALUES = '/facets/application.keyword/_search';
       certificate.remove();
     });
 
-    beforeEach(() => standIn.reset());
+    beforeEach(() => {
+      standIn.reset();
+      standIn.useResultSet(contractCorpus());
+    });
+
+    const folderCalls = () =>
+      standIn.requests.filter(request => request.query.action === 'getfacetentries');
+
+    test('Given a whitelisted host with a self-signed certificate, when the user lists the top folders, then they are answered', async () => {
+      standIn.useResultSet(folderCorpus());
+      configure({ ignoreInvalidCertificates: true, domainWhitelist: ['127.0.0.1'] });
+      const res = await post(app.url, FOLDER_CHILDREN, { node: [] }, AS_ADA);
+      expect(res.status).toBe(200);
+      expect(res.body.items.map(child => [child.value, child.count])).toEqual(
+        facetEntriesFixture('root.json').results[0].facets.map(({ term, count }) => [
+          term,
+          Number(count)
+        ])
+      );
+      expect(folderCalls()).toHaveLength(1);
+    });
+
+    test('Given the profiles already read, when the host stops being whitelisted, then the folder call itself fails the handshake with 502 reason tls, and the folder view stays offered', async () => {
+      standIn.useResultSet(folderCorpus());
+      configure({ ignoreInvalidCertificates: true, domainWhitelist: ['127.0.0.1'] });
+      expect((await post(app.url, FOLDER_CHILDREN, { node: [] }, AS_ADA)).status).toBe(200);
+      standIn.reset();
+      setSsl({ ignoreInvalidCertificates: true, domainWhitelist: ['ifinder.internal'] });
+
+      const res = await post(app.url, FOLDER_CHILDREN, { node: ['Wiki'] }, AS_ADA);
+      expect(res.status).toBe(502);
+      expect(res.headers.get('content-type')).toContain('application/problem+json');
+      expect(res.body).toMatchObject({ code: 'UPSTREAM_ERROR', details: { reason: 'tls' } });
+      // The handshake failed: no request reached the handler.
+      expect(standIn.requests).toEqual([]);
+      // A TLS failure says nothing about whether iFinder offers the folder call.
+      expect(isTreeAvailable(standIn.baseUrl)).toBe(true);
+    });
 
     test('Given a whitelisted host with a self-signed certificate, when the user lists a facet, then the values are answered', async () => {
       configure({ ignoreInvalidCertificates: true, domainWhitelist: ['127.0.0.1'] });

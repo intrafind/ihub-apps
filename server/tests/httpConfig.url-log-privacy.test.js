@@ -52,7 +52,8 @@ jest.unstable_mockModule('node-fetch', () => ({
   }
 }));
 
-const { createAgent, hostForLog, httpFetch } = await import('../utils/httpConfig.js');
+const { createAgent, httpFetch } = await import('../utils/httpConfig.js');
+const { hostForLog } = await import('../utils/urlForLog.js');
 
 /** Everything a log record holds, as one string (errors with message and stack). */
 function serialized(entry) {

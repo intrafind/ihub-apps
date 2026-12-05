@@ -58,6 +58,7 @@ const { default: iFinderSearchProfiles } =
 const { default: iFinderScopes } = await import('../services/integrations/scopes/iFinderScopes.js');
 const { resetFieldCatalog } = await import('../services/integrations/ifinder/profileConfig.js');
 const { IFinderError } = await import('../services/integrations/ifinder/IFinderError.js');
+const { recordTreeOutcome } = await import('../services/integrations/iFinderFacetEntries.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 const { isListedCorsOrigin } = await import('../utils/corsOrigins.js');
 
@@ -152,13 +153,20 @@ beforeEach(() => {
 });
 
 describe('E1 GET /api/integrations/ifinder/profiles', () => {
-  test('Given iFinder lists three profiles, when the user lists them, then the answer is profiles-no-tree.json', async () => {
+  test('Given iFinder lists three profiles and no folder call failed, when the user lists them, then the answer is profiles.json (capabilities.tree true)', async () => {
     const res = await get(app.url, '/profiles?lang=de', AS_ADA);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(fixture('profiles-no-tree.json'));
+    expect(res.body).toEqual(fixture('profiles.json'));
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'ok' }
     ]);
+  });
+
+  test('Given the folder view of this installation failed (S4b), when the user lists the profiles, then the answer is profiles-no-tree.json', async () => {
+    recordTreeOutcome(standIn.url, false);
+    const res = await get(app.url, '/profiles?lang=de', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(fixture('profiles-no-tree.json'));
   });
 
   test.each([
@@ -171,13 +179,13 @@ describe('E1 GET /api/integrations/ifinder/profiles', () => {
     ],
     ['profiles-hint-forbidden.json', { allowedSearchProfiles: ['offers', 'intranet'] }, 403]
   ])(
-    'Given the case of %s, when the user lists the profiles, then the answer is the fixture with capabilities.tree false (S4b adds the tree)',
+    'Given the case of %s, when the user lists the profiles, then the answer is the fixture',
     async (name, settings, configuration) => {
       configure(settings);
       if (configuration !== null) standIn.state.configuration = configuration;
       const res = await get(app.url, '/profiles', AS_ADA);
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ ...fixture(name), capabilities: { tree: false } });
+      expect(res.body).toEqual(fixture(name));
     }
   );
 

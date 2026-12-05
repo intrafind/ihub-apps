@@ -52,6 +52,10 @@
  *   the query-string keyword `_exists_` (which reads the value as a field
  *   name) are no facets.
  *
+ * The internal API of the folder view (`getfacetentries`, slice S4b) takes
+ * the filters in another form, the searchbar's `sFilter<N>` parameters:
+ * {@link toSFilters}.
+ *
  * @module services/integrations/ifinder/filterCompiler
  */
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -63,7 +67,8 @@ import {
   filtersFitInBytes,
   ifinderFilterListSchema,
   ifinderFilterSchema,
-  ifinderSortSchema
+  ifinderSortSchema,
+  isIFinderFilterValue
 } from '../../../validators/ifinderBrowserSchema.js';
 
 /**
@@ -434,4 +439,112 @@ export function compileSort(sort, { path = ['sort'] } = {}) {
   }
   if (parsed.data === 'relevance') return [];
   return parsed.data.startsWith('-') ? [`${parsed.data.slice(1)}:desc`] : [`${parsed.data}:asc`];
+}
+
+/** The name of every filter parameter of iFinder's internal API: `sFilter0`, `sFilter1`, … */
+export const SFILTER_PARAMETER_PREFIX = 'sFilter';
+
+/**
+ * The field iFinder's internal API reads as a geo filter and passes on raw
+ * (`DataHandlerGeo.isGeoFilter`, `DataHandlerGeo.java:18-19, 49-51`),
+ * compared without case as iFinder does. The installation's own geo field
+ * cannot be known here.
+ */
+const GEO_FILTER_FIELD = 'georange';
+
+/**
+ * Whether iFinder's internal API reads a filter value as exactly that value
+ * (`ParameterHelper.processDataValue` and `escapeSpecialChar`,
+ * `ParameterHelper.java:1091-1137`): every value a value filter takes
+ * ({@link isIFinderFilterValue}: no control or format character, so no
+ * U+001F, which would split it), except `*`, which iFinder passes on raw as
+ * "match all", and a value in two pairs of quotes (`""x""`), which loses the
+ * outer pair. Everything else, `|`, `[`, `]`, `*` and `?` inside a longer
+ * value and a value starting with `--` included, iFinder quotes and escapes.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isLiteralSFilterValue(value) {
+  if (!isIFinderFilterValue(value) || value === '*') return false;
+  const doubleQuoted = value.length >= 4 && value.startsWith('""') && value.endsWith('""');
+  return !doubleQuoted;
+}
+
+/**
+ * One resolved filter as the value of an `sFilter<N>` parameter, or `null`
+ * when iFinder's internal API cannot carry it as the same filter.
+ *
+ * @param {ResolvedFilter} resolved
+ * @returns {string|null}
+ */
+function sFilterValueOf({ field, shape, filter }) {
+  if (shape !== 'values' || !isCompilableField(field)) return null;
+  if (field.toLowerCase() === GEO_FILTER_FIELD) return null;
+  const values = Array.isArray(filter?.values) ? filter.values : [];
+  if (values.length === 0 || !values.every(isLiteralSFilterValue)) return null;
+  const operator = filter.exclude === true ? '--' : '++';
+  const list = values.map(value => `[${value}]`).join(FOLDER_LEVEL_SEPARATOR);
+  return `${operator}${field}|${list}`;
+}
+
+/**
+ * The filters of a request as the `sFilter<N>` parameters of iFinder's
+ * internal API (`getfacetentries`, slice S4b; plan 4.7), in the searchbar's
+ * form (`store/FiltersState.ts:244-262`): `++field|[a]\u001F[b]` for "any of
+ * these values", `--field|[a]\u001F[b]` for "none of them". iFinder reads
+ * every parameter whose name starts with `sFilter`, takes the operator from
+ * the first two characters and the field up to the first `|`, splits the
+ * values on U+001F and strips one pair of brackets from each
+ * (`ParameterHelper.java:137-176, 241-272, 286-294`), then quotes and
+ * escapes every value (`ParameterHelper.java:1109-1137`).
+ *
+ * Pure: the caller passes the resolved filters ({@link resolveSearchFilters})
+ * without the facet's own, and adds the parameters to its `URLSearchParams`.
+ *
+ * - `--` comes only from the filter's own `exclude: true`, as the schema
+ *   parsed it; a value starting with `--` is a value like any other, inside
+ *   its brackets.
+ * - `N` counts the parameters sent, from 0: never more parameters than
+ *   filters, and never one named `sFilter` alone (iFinder puts that one raw
+ *   into the engine query, `FacetsConfiguration.java:292-301`).
+ * - A filter the internal API cannot carry as the same filter is left out,
+ *   and `filtered` is `false`: the counts then ignore it. These are a date
+ *   range (plan 4.7), a folder filter (a level ending in `]` followed by one
+ *   starting with `[` would be split in two, `ParameterHelper.java:262-272`,
+ *   threat P4), a value iFinder would not read literally
+ *   ({@link isLiteralSFilterValue}) and a field iFinder reads as a geo filter.
+ *
+ * @param {ResolvedFilter[]|undefined} resolved - The filters to send.
+ * @returns {{parameters: Array<[string, string]>, filtered: boolean}}
+ *   `parameters` as `[name, value]` pairs in the order of the filters;
+ *   `filtered` is `false` when a filter was left out.
+ *
+ * @example
+ * toSFilters([
+ *   { index: 0, field: 'application.keyword', kind: 'terms', shape: 'values',
+ *     filter: { facet: 'application.keyword', values: ['PDF', 'Word'] } },
+ *   { index: 1, field: 'creators.keyword', kind: 'terms', shape: 'values',
+ *     filter: { facet: 'creators.keyword', values: ['--Entwurf'], exclude: true } },
+ *   { index: 2, field: 'modificationDate', kind: 'date', shape: 'range',
+ *     filter: { facet: 'modificationDate', range: { from: '2025-01-01' } } }
+ * ]);
+ * // → { parameters: [
+ * //       ['sFilter0', '++application.keyword|[PDF]\u001F[Word]'],
+ * //       ['sFilter1', '--creators.keyword|[--Entwurf]']
+ * //     ],
+ * //     filtered: false }
+ */
+export function toSFilters(resolved) {
+  const parameters = [];
+  let filtered = true;
+  for (const entry of Array.isArray(resolved) ? resolved : []) {
+    const value = sFilterValueOf(entry);
+    if (value === null) {
+      filtered = false;
+    } else {
+      parameters.push([`${SFILTER_PARAMETER_PREFIX}${parameters.length}`, value]);
+    }
+  }
+  return { parameters, filtered };
 }
