@@ -68,13 +68,23 @@ jest.mock('../../../server/services/loop/RunStream.js', () => ({
 
 const user = { id: 'user-1', name: 'Test User', groups: ['users'] };
 
-/** Drive search() against a canned iFinder API response. */
+/**
+ * Drive search() against a canned iFinder API response. The profile is named,
+ * so the only request is the search: a search without one first reads the
+ * user's profile list to find their default (covered in
+ * server/tests/ifinder-default-profile-order.test.js).
+ */
 function searchReturning(apiResponse) {
   mockFetch.mockResolvedValueOnce({
     ok: true,
     json: async () => apiResponse
   });
-  return iFinderService.search({ query: 'cloud offering', user, chatId: 'chat-1' });
+  return iFinderService.search({
+    query: 'cloud offering',
+    searchProfile: 'searchprofile-standard',
+    user,
+    chatId: 'chat-1'
+  });
 }
 
 describe('iFinder search response shape', () => {

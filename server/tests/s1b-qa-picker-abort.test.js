@@ -209,9 +209,14 @@ const errorsLogged = () => records.filter(entry => entry.level === 'error');
 describe('Given the client leaves the metadata picker, then the outbound call stops too', () => {
   test('Given a metadata read waiting for iFinder, when the client closes the socket, then iFinder sees the hang-up, the outcome is `aborted` and no error is logged', async () => {
     const before = held.search.length;
+    const configurationsBefore = held.configuration.length;
     const { client, answered } = openRequest(
       '/api/projects/pickers/ifinder/metadata?documentId=doc-1'
     );
+    // The read names no profile: the user's profile list is read first for the
+    // default (2026-12-05 order). Answer it, then the search is the held call.
+    await until(() => held.configuration.length > configurationsBefore);
+    answerConfiguration(held.configuration[held.configuration.length - 1], ['standard']);
     await until(() => held.search.length > before);
     client.destroy();
 

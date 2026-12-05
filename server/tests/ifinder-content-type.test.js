@@ -192,10 +192,16 @@ describe('Given iFinder returns `text/html` with a script for a document, when i
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     assert.match(res.headers['content-security-policy'], /sandbox/);
     assert.match(res.headers['content-security-policy'], /default-src 'none'/);
-    // The document was fetched through its access link, as before.
+    // The request names no profile, so the user's profile list is read once
+    // for the default (2026-12-05 order); then the document is fetched through
+    // its access link, as before.
     assert.deepEqual(
-      requests.map(entry => entry.path),
-      ['/internal-api/v2/search', '/internal-api/v2/docs']
+      requests.map(entry => [entry.path, entry.query.action ?? null]),
+      [
+        ['/internal-api/v2/search', 'getconfiguration'],
+        ['/internal-api/v2/search', 'search'],
+        ['/internal-api/v2/docs', null]
+      ]
     );
   });
 

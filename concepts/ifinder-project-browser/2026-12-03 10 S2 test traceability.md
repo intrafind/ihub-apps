@@ -80,8 +80,8 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
   S1a read `isDefault` as the user's choice. The S2 follow-up applies the searchbar's order
   (`SearchProfiles.ts:218-244`): `defaultSource` when it names a listed source, then `isDefault` (or the
   legacy `default`), then the first source. Tests: the `E1 default profile` block of
-  `ifinderBrowserRoutes.profiles.test.js`. Note that a listed installation `defaultSearchProfile` still
-  comes first in `iFinderScopes.listScopes`, before the user's choice.
+  `ifinderBrowserRoutes.profiles.test.js`. iFinder's order only marks `isDefault` in the parsed list;
+  which profile iHub takes as the default follows the order of 2026-12-05 (next section).
 - `$$LANG$$` in a facet name is resolved with the UI language (`FacetsConfiguration.java:43, 328-357`).
   iHub sends no `appLanguage`, so iFinder uses the installation's default UI language
   (`SourcesHandler.java:77-78`, `Locales.java:17-28`); the resulting name, such as
@@ -144,6 +144,104 @@ Left open, waiting for the coordinator:
   fails (500) … and the next read asks again" asserts the opposite.
 - **8, a 200-character cap on labels.** Not added: `s2-qa-profile-routes` "a very long label from
   iFinder … unchanged" expects a 5000-character label back whole. Profile names are cut.
+
+## The default profile order of 2026-12-05
+
+The product owner decided which profile is a user's default in iHub, first match wins. The order lives
+in one place, `server/services/integrations/ifinder/defaultCandidates.js` (`chooseDefaultProfile`,
+`defaultProfileFor`); every caller goes through it.
+
+1. App pin (`appScopeSettings(app, 'ifinder').pinnedScope`), or the installation's
+   `defaultSearchProfile` when `allowUserSearchProfileChange` is `false`. Enforced.
+2. The user's own iFinder choice (`defaultSource`), when iFinder lists it and `isAllowed` offers it.
+   The product owner's decision (manzke, 2026-12-05): the user's own choice beats every default an
+   admin set; only a pin enforces. (A first draft had the app default here; it was corrected the same
+   day, before it was committed.)
+3. App default (`defaultScope`, not pinned).
+4. The installation's `defaultSearchProfile`, when offered (it always has a value, so 5 applies only
+   when it is not offered to the user).
+5. iFinder's administrator default (`isDefault`, then the legacy `default`).
+6. The first offered profile.
+
+The parser keeps marking `isDefault` in iFinder's own order and remembers the user's choice and the
+administrator defaults beside the list (`rememberDefaultCandidates`, a `WeakMap`), so a profile stays
+`{ id, name, isDefault }`. A list the parser did not return (a test stub) has no user choice and its
+`isDefault` profiles as the administrator defaults.
+
+| Where iHub decides | How |
+| --- | --- |
+| E1 and E2 (`ifinderBrowser.js`) and the chat scope picker | `iFinderScopes.listScopes` → `defaultProfileFor({ cfg, app, profiles })` |
+| A tool call that names no profile and has no chat scope | `resolveToolSearchProfile` → `cachedDefaultSearchProfile` → `iFinderService.defaultSearchProfileFor` |
+| `iFinder_listProfiles` (`defaultSearchProfile`, `isDefault`) | `iFinderService.listProfiles({ appConfig })` → `defaultProfileFor` |
+| Service calls without a profile (`search`, `getContent`, `getFacetValues`, `resolveDocumentLink`: project title lookups, workflow nodes, downloads without a scope) | `iFinderService.defaultSearchProfileFor(user, { signal })` (no app) |
+
+A call without a profile reads the user's list through the picker's loader,
+`iFinderSearchProfiles.getUserSearchProfiles` (coordinator's decision of 2026-12-05, follow-up to
+511aef7c3): a cold cache costs one read, which concurrent callers share (single flight) and which stays
+cached for the normal TTL (five minutes); a warm cache costs none. So a scheduled task or workflow
+picks the same profile on every run. (511aef7c3 read the cache only and took the installation's
+default on a miss, which made the profile depend on whether the user had opened the picker.)
+
+Only when the read fails (iFinder down, a 403 for a user without `fi_ifinder_allow`, no iFinder
+token) or there is no signed-in user does the order run without the list: the installation's
+default, or the app's default when offered. `defaultSearchProfileFor` never throws; it waits at most
+the read's own deadline (`cfg.timeout`) or until the caller's signal fires. An enforced profile (app
+pin, or users may not change the profile) reads no list. The read is the loader's own retrieval span
+(`ihub.retrieval.operation=profile_config`); a failure is logged at debug with status and kind only.
+
+Left on `defaultSearchProfile` on purpose: the connection test (`connectors/ifinder/index.js`, no
+user), the admin search profile page (`routes/admin/iFinderAssistants.js`), the acceptance rule "the
+installation's default is always allowed" (`isAllowed`, `validateScope`, `files.js` `listingConfirms`
+and `askableProfiles`), and the "list unknown" fallback list of `listScopes`. iAssistant is out of
+scope.
+
+| Acceptance line | Test |
+| --- | --- |
+| Each step of the order, ids and parsed lists | `ifinder-default-profile-order` → describe "the default profile order of 2026-12-05" |
+| Enforced (`allowUserSearchProfileChange: false`) beats the user's choice | same, "users may not change the profile"; `ifinderBrowserRoutes.profiles` → "users may not change the profile … fixed" |
+| A user choice the allow-list refuses is skipped | `ifinder-default-profile-order` → "allow-list refuses"; `ifinderBrowserRoutes.profiles` → "a user choice iHub's allow-list does not offer" |
+| Unlisted, empty, undecodable, missing `defaultSource` skipped | `ifinder-default-profile-order` → `test.each` "Given a defaultSource that %s"; `ifinderBrowserRoutes.profiles` → "an undecodable defaultSource" |
+| User choice before the installation default on E1 | `ifinderBrowserRoutes.profiles` → describe "the user choice before the installation default (2026-12-05)"; `s2-qa-profile-routes` → "the user defaultSource wins over it" (expectation changed) |
+| User choice before the app default; app default before the installation default; app pin | `ifinder-default-profile-order` → "then the user choice wins: only a pin enforces", "the app default wins over the installation default", describe "the chat scope picker" |
+| Chat tool fallback: warm cache no read, cold cache one read, failed read → installation default | `ifinder-default-profile-order` → describe "the chat tools when no profile is named"; `integrationScopes` → "Given nothing is named … reads the user list once" (expectation changed) |
+| Service fallback: cold cache one read, warm no second read, concurrent cold calls one read, expired read again, 500/403/no token → installation default and the search runs | `ifinder-default-profile-order` → describe "the service calls that fall back without a profile" |
+| Calls that now read the list first (expectations changed, intent kept) | `ifinder-content-type` "an HTML document with a script …" (configuration read before the link search); `ifinder-document-id` "a 1000-character id …" (one search after one list read); `s1b-qa-picker-abort` "a metadata read waiting for iFinder" (answers the list read, then holds the search) |
+| `iFinder_listProfiles` names the decided default | `iFinderService.discovery` → "a configured default the user does not have … (2026-12-05 order)" (expectation changed) |
+
+### Review fixes (after 3d4b8c10e)
+
+- **Hidden picker without a pin** (P2): the app editor saves `scopePicker: 'hidden'` without
+  `pinnedScope` when "No, always use the start profile" is chosen before the installation's default was
+  loaded (`client/.../iFinderBinding.js` `withPinned`). `fixedDefaultProfile`
+  (`defaultCandidates.js`) fixes the default of such an app to its `defaultScope`, else
+  `defaultSearchProfile`; `defaultSearchProfileFor` then reads no list. Only the default is fixed, not
+  the scope (`listScopes` stays `fixed: false`): `apps.md` documents `hidden` as "the model chooses",
+  and making it a pin would refuse model picks in hand-written apps. The client is unchanged; refusing
+  to save "fixed" before the profiles are loaded would change the editor's flow.
+- **Transient failures** (P3): `iFinderSearchProfiles.rememberTransientFailure` /
+  `hasTransientFailure` keep a 5xx, timeout or network failure (`isTransientFailure`) for
+  `TRANSIENT_FAILURE_TTL_MS` (30 s), keyed as the cache, cleared by `reset()`. Only
+  `defaultSearchProfileFor` reads it; the picker and the browser still ask (C12 unchanged). A 403
+  stays the loader's own 60 s refusal.
+- **Abort** (P3): `defaultSearchProfileFor` rethrows when the caller's signal fired, so no search
+  follows; `resolveDocumentLink` and the ifinder `files.js` `content` take a `signal` and pass it on.
+  The source-provider contract (`services/sources/providers.js`) passes no signal yet, so the
+  download routes do not send one.
+
+| Acceptance line | Test |
+| --- | --- |
+| Hidden picker without a pin: installation default (or start profile), no list read, model may still pick | `ifinder-default-profile-order` → describe "an app whose picker is hidden without a pin" |
+| 5xx / timeout / network: no read within 30 s, a read after | `ifinder-default-profile-order` → describe "a list read that fails for a while" |
+| The picker still asks within the 30 s | same, "only profile-less calls skip the read" |
+| Slow read: the search waits at most the read timeout | same, "Given a slow list read" |
+| Abort during the read: no search, no link search | `ifinder-default-profile-order` → describe "a caller that leaves while the list is read" |
+
+### Sonar cognitive complexity (S3776)
+
+`iFinderScopes.listScopes` is split into `readUserProfiles`, `offeredScopes` and `pinScopes`;
+`assertKnownShape` (`iFinderSearchProfiles.js`) into `assertKnownBlock`, `assertKnownSource`,
+`assertKnownFacetConfig`, `assertKnownTranslations`. Behaviour unchanged, tests unchanged.
+`iFinderService._searchTraced` is still above 15 (19 on main already); not touched.
 
 ## How to continue
 
