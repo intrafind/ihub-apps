@@ -723,7 +723,9 @@ The chat picker, the project browser and every tool call that names no profile t
 
 1. the profile the app pins (`integrations.ifinder.pinnedScope`), or the installation's **Default
    search profile** when **Users may change the search profile** is off. Enforced: the user cannot
-   change it;
+   change it. An app whose picker is hidden (`scopePicker: "hidden"`, "No, always use the start
+   profile") without a pin starts in its start profile, else the installation's default, never in the
+   user's own choice; the model may still name another profile the user may use;
 2. the profile the user chose as their default in iFinder, when iFinder lists it and **Offered search
    profiles** offers it. The user's own choice beats every default an admin set; only a pin enforces;
 3. the app's own default (`integrations.ifinder.defaultScope`);
@@ -739,6 +741,10 @@ that start at the same time share that one read. So the profile does not depend 
 opened the picker before. Only when the list cannot be read (iFinder down, a user without
 `fi_ifinder_allow`, no iFinder token) does the call search the installation's default (or the app's
 default, when offered); the search still runs, after at most the list read's **Request timeout**.
+A failed read is remembered per user: a 403 for 60 seconds, a 5xx, timeout or network failure for
+30 seconds. Meanwhile calls that name no profile search that default without asking again; the
+picker and the project browser still ask. A caller that goes away during the read (a closed
+download, a stopped run) ends the call without a search.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.

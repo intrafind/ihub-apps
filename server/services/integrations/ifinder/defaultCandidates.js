@@ -8,7 +8,11 @@
  *
  *   1. the app's pin (`integrations.ifinder.pinnedScope`), or the
  *      installation's default when users may not change the profile
- *      (`allowUserSearchProfileChange: false`): enforced, it always wins;
+ *      (`allowUserSearchProfileChange: false`): enforced, it always wins.
+ *      An app whose picker is hidden (`scopePicker: 'hidden'`) without a pin
+ *      starts in its start profile, else the installation's default, too: a
+ *      fixed app never follows the user (the app editor saves a hidden picker
+ *      without a pin when the installation's default was not loaded yet);
  *   2. the profile the user chose in iFinder (the `defaultSource` block of
  *      `getconfiguration`), when it names a profile the user may use in iHub:
  *      listed by iFinder and offered by the allow-list. The user's own choice
@@ -135,6 +139,24 @@ export function enforcedProfile(cfg, app) {
 }
 
 /**
+ * The profile the default is fixed to, or null: the enforced profile
+ * ({@link enforcedProfile}), else, for an app whose picker is hidden without a
+ * pin, its start profile or the installation's default. Unlike a pin, the
+ * hidden picker fixes only the default: the model may still name another
+ * profile the user may use (`apps.md`, `scopePicker: hidden`).
+ *
+ * @param {Object} cfg - `getIFinderConfig()`
+ * @param {Object|null} app
+ * @returns {string|null}
+ */
+export function fixedDefaultProfile(cfg, app) {
+  const enforced = enforcedProfile(cfg, app);
+  if (enforced) return enforced;
+  const { scopePicker, defaultScope } = appScopeSettings(app, INTEGRATION_ID);
+  return scopePicker === 'hidden' ? defaultScope || cfg.defaultSearchProfile : null;
+}
+
+/**
  * The profiles a user is offered: the user's own list narrowed to the
  * allow-list; when the list is unknown (`null`: not read, refused, not
  * cached), the installation's default and the allow-list; when nothing of the
@@ -204,7 +226,7 @@ export function chooseDefaultProfile({
 export function defaultProfileFor({ cfg, app = null, profiles = null }) {
   return chooseDefaultProfile({
     offered: offeredProfileIds(cfg, profiles),
-    enforced: enforcedProfile(cfg, app),
+    enforced: fixedDefaultProfile(cfg, app),
     userChoice: profiles ? userChoiceOf(profiles) : null,
     appDefault: appScopeSettings(app, INTEGRATION_ID).defaultScope,
     configuredDefault: cfg.defaultSearchProfile,

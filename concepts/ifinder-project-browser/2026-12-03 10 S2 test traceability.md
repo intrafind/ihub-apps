@@ -208,6 +208,34 @@ scope.
 | Calls that now read the list first (expectations changed, intent kept) | `ifinder-content-type` "an HTML document with a script …" (configuration read before the link search); `ifinder-document-id` "a 1000-character id …" (one search after one list read); `s1b-qa-picker-abort` "a metadata read waiting for iFinder" (answers the list read, then holds the search) |
 | `iFinder_listProfiles` names the decided default | `iFinderService.discovery` → "a configured default the user does not have … (2026-12-05 order)" (expectation changed) |
 
+### Review fixes (after 3d4b8c10e)
+
+- **Hidden picker without a pin** (P2): the app editor saves `scopePicker: 'hidden'` without
+  `pinnedScope` when "No, always use the start profile" is chosen before the installation's default was
+  loaded (`client/.../iFinderBinding.js` `withPinned`). `fixedDefaultProfile`
+  (`defaultCandidates.js`) fixes the default of such an app to its `defaultScope`, else
+  `defaultSearchProfile`; `defaultSearchProfileFor` then reads no list. Only the default is fixed, not
+  the scope (`listScopes` stays `fixed: false`): `apps.md` documents `hidden` as "the model chooses",
+  and making it a pin would refuse model picks in hand-written apps. The client is unchanged; refusing
+  to save "fixed" before the profiles are loaded would change the editor's flow.
+- **Transient failures** (P3): `iFinderSearchProfiles.rememberTransientFailure` /
+  `hasTransientFailure` keep a 5xx, timeout or network failure (`isTransientFailure`) for
+  `TRANSIENT_FAILURE_TTL_MS` (30 s), keyed as the cache, cleared by `reset()`. Only
+  `defaultSearchProfileFor` reads it; the picker and the browser still ask (C12 unchanged). A 403
+  stays the loader's own 60 s refusal.
+- **Abort** (P3): `defaultSearchProfileFor` rethrows when the caller's signal fired, so no search
+  follows; `resolveDocumentLink` and the ifinder `files.js` `content` take a `signal` and pass it on.
+  The source-provider contract (`services/sources/providers.js`) passes no signal yet, so the
+  download routes do not send one.
+
+| Acceptance line | Test |
+| --- | --- |
+| Hidden picker without a pin: installation default (or start profile), no list read, model may still pick | `ifinder-default-profile-order` → describe "an app whose picker is hidden without a pin" |
+| 5xx / timeout / network: no read within 30 s, a read after | `ifinder-default-profile-order` → describe "a list read that fails for a while" |
+| The picker still asks within the 30 s | same, "only profile-less calls skip the read" |
+| Slow read: the search waits at most the read timeout | same, "Given a slow list read" |
+| Abort during the read: no search, no link search | `ifinder-default-profile-order` → describe "a caller that leaves while the list is read" |
+
 ### Sonar cognitive complexity (S3776)
 
 `iFinderScopes.listScopes` is split into `readUserProfiles`, `offeredScopes` and `pinScopes`;

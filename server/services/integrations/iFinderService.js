@@ -13,8 +13,13 @@ import authDebugService from '../../utils/authDebugService.js';
 import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
-import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
-import { defaultProfileFor, enforcedProfile, isAllowed } from './ifinder/defaultCandidates.js';
+import {
+  IFinderError,
+  fromFailure,
+  fromResponse,
+  isTransientFailure
+} from './ifinder/IFinderError.js';
+import { defaultProfileFor, fixedDefaultProfile, isAllowed } from './ifinder/defaultCandidates.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -224,9 +229,12 @@ class IFinderService {
    * When the list cannot be read (iFinder down, no `fi_ifinder_allow`, no
    * iFinder token), and for an anonymous caller, the order runs without it
    * (the installation's `defaultSearchProfile`, or the app's default when
-   * offered). It never throws, and waits at most the list read's own deadline
-   * (`timeout`). An enforced profile (the app's pin, or users may not change
-   * the profile) needs no list and reads none.
+   * offered). A 5xx, timeout or network failure is remembered for
+   * `TRANSIENT_FAILURE_TTL_MS` (30 s; a 403 for the loader's own 60 s), during
+   * which no read is made. It waits at most the list read's own deadline
+   * (`timeout`) and throws only when the caller's signal fired (the caller
+   * left; no search should follow). A fixed default (the app's pin, users may
+   * not change the profile, or a hidden picker) needs no list and reads none.
    *
    * @param {Object} [user]
    * @param {Object} [options]
@@ -237,27 +245,35 @@ class IFinderService {
    */
   async defaultSearchProfileFor(user, { app = null, signal } = {}) {
     const cfg = this.getConfig();
-    if (!user?.id || user.id === 'anonymous' || !cfg.baseUrl || enforcedProfile(cfg, app)) {
-      return defaultProfileFor({ cfg, app, profiles: null });
+    const withoutList = () => defaultProfileFor({ cfg, app, profiles: null });
+    if (!user?.id || user.id === 'anonymous' || !cfg.baseUrl || fixedDefaultProfile(cfg, app)) {
+      return withoutList();
     }
-    let profiles = null;
+    const listOf = {
+      user,
+      baseUrl: cfg.baseUrl,
+      application: cfg.searchProfileApplication || undefined
+    };
+    if (iFinderSearchProfiles.hasTransientFailure(listOf)) return withoutList();
     try {
-      profiles = await iFinderSearchProfiles.getUserSearchProfiles({
-        user,
-        baseUrl: cfg.baseUrl,
-        application: cfg.searchProfileApplication,
+      const profiles = await iFinderSearchProfiles.getUserSearchProfiles({
+        ...listOf,
         timeout: cfg.timeout,
         signal
       });
+      return defaultProfileFor({ cfg, app, profiles });
     } catch (error) {
+      // The caller went away: nobody waits for a search any more.
+      if (signal?.aborted) throw error;
+      if (isTransientFailure(error)) iFinderSearchProfiles.rememberTransientFailure(listOf);
       // No profile id and no user on the line (plan 4.8, C21).
       logger.debug('Could not read the search profiles of the user; using the configured default', {
         component: 'IFinderService',
         status: error?.status,
         kind: error?.kind
       });
+      return withoutList();
     }
-    return defaultProfileFor({ cfg, app, profiles });
   }
 
   /**
@@ -1536,11 +1552,13 @@ class IFinderService {
    * @param {Object} params.user - User object for authentication
    * @param {string} [params.searchProfile] - The search profile, already checked
    *   for this user (`connectors/ifinder/files.js` `checkedRef`)
+   * @param {AbortSignal} [params.signal] - The caller's signal: it ends the
+   *   read of the user's profile list (for the default) and the link search
    * @returns {Promise<string>} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
    * @throws {Error} with `noOriginal: true` when the document is found but iFinder offers no
    *   download link for it (a document of which iFinder keeps only the text)
    */
-  async resolveDocumentLink({ documentId, user, searchProfile }) {
+  async resolveDocumentLink({ documentId, user, searchProfile, signal }) {
     if (!documentId) {
       throw new Error('Document ID is required');
     }
@@ -1555,7 +1573,7 @@ class IFinderService {
       throw new Error('Invalid document ID format');
     }
 
-    const profile = searchProfile || (await this.defaultSearchProfileFor(user));
+    const profile = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
     const searchUrl =
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({
@@ -1573,7 +1591,8 @@ class IFinderService {
     const response = await fetchIFinder('document_link', 'iFinderDocLink', searchUrl, {
       method: 'GET',
       headers: { Authorization: authHeader, Accept: 'application/json' },
-      timeout: config.timeout
+      timeout: config.timeout,
+      ...(signal ? { signal } : {})
     });
 
     if (!response.ok) {
@@ -1581,7 +1600,7 @@ class IFinderService {
       throw fromResponse('document_link', response, 'iFinder document link search');
     }
 
-    const data = await readJson('document_link', response);
+    const data = await readJson('document_link', response, signal);
 
     // The internal search API may return results under various keys — log for debugging
     logger.debug('Document link search response keys', {

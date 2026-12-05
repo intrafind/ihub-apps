@@ -98,6 +98,15 @@ export const DEFAULT_CACHE_TTL_MS = 300000;
  */
 export const NEGATIVE_CACHE_TTL_MS = 60000;
 
+/**
+ * How long a read that failed for a while (5xx, timeout, network) is
+ * remembered for the calls that only want the user's default
+ * (`iFinderService.defaultSearchProfileFor`): they fall back to the configured
+ * default without a read, so sequential calls (a project's title batches) do
+ * not each wait for a deadline. The picker and the browser still ask.
+ */
+export const TRANSIENT_FAILURE_TTL_MS = 30000;
+
 /** The deadline of the shared read when the caller passes no `timeout`. */
 export const DEFAULT_TIMEOUT_MS = 30000;
 
@@ -448,6 +457,11 @@ function isRefusal(error) {
   return error instanceof IFinderError && error.kind === 'http' && error.status === 403;
 }
 
+/** The key of one user's list, for every per-user map. */
+function userKey({ baseUrl, application = DEFAULT_APPLICATION, user }) {
+  return `${baseUrl}::${application}::${user.id}`;
+}
+
 class IFinderSearchProfiles {
   constructor() {
     /**
@@ -465,6 +479,13 @@ class IFinderSearchProfiles {
      * @type {Map<string, { error: Error, expiresAt: number }>}
      */
     this.failures = new Map();
+    /**
+     * Reads that failed for a while ({@link TRANSIENT_FAILURE_TTL_MS}), keyed
+     * as the cache; only {@link IFinderSearchProfiles#hasTransientFailure}
+     * reads it.
+     * @type {Map<string, { expiresAt: number }>}
+     */
+    this.transientFailures = new Map();
     /**
      * Counts the resets. A read writes its answer, its refusal and its end
      * only while the count is the one it started under: a read that was in
@@ -486,6 +507,7 @@ class IFinderSearchProfiles {
     this.cache.clear();
     this.inFlight.clear();
     this.failures.clear();
+    this.transientFailures.clear();
     for (const listener of this.resetListeners) listener();
   }
 
@@ -497,7 +519,7 @@ class IFinderSearchProfiles {
    * @param {number} [now]
    */
   sweepExpired(now = Date.now()) {
-    for (const map of [this.cache, this.failures]) {
+    for (const map of [this.cache, this.failures, this.transientFailures]) {
       for (const [key, entry] of map) {
         if (entry.expiresAt <= now) map.delete(key);
       }
@@ -526,6 +548,31 @@ class IFinderSearchProfiles {
    */
   getUserSearchProfiles(params) {
     return this.getUserSearchConfiguration(params).then(configuration => configuration.profiles);
+  }
+
+  /**
+   * Remember that a read of the user's list failed for a while
+   * (`isTransientFailure` in `ifinder/IFinderError.js`), for {@link TRANSIENT_FAILURE_TTL_MS}.
+   *
+   * @param {{ user: Object, baseUrl: string, application?: string }} params
+   */
+  rememberTransientFailure(params) {
+    this.sweepExpired();
+    this.transientFailures.set(userKey(params), {
+      expiresAt: Date.now() + TRANSIENT_FAILURE_TTL_MS
+    });
+  }
+
+  /**
+   * Whether a read of the user's list failed for a while within the last
+   * {@link TRANSIENT_FAILURE_TTL_MS}.
+   *
+   * @param {{ user: Object, baseUrl: string, application?: string }} params
+   * @returns {boolean}
+   */
+  hasTransientFailure(params) {
+    const entry = this.transientFailures.get(userKey(params));
+    return Boolean(entry) && entry.expiresAt > Date.now();
   }
 
   /**

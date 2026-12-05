@@ -43,6 +43,8 @@ const {
 } = await import('../services/integrations/scopes/iFinderScopes.js');
 const { chooseDefaultProfile, defaultProfileFor } =
   await import('../services/integrations/ifinder/defaultCandidates.js');
+const { TRANSIENT_FAILURE_TTL_MS } =
+  await import('../services/integrations/iFinderSearchProfiles.js');
 const { search: searchTool } = await import('../tools/iFinder.js');
 
 const BASE_URL = 'https://ifinder.example';
@@ -115,7 +117,8 @@ function searchedProfiles() {
 
 /**
  * What the stand-in iFinder answers to `getconfiguration`: a payload, an HTTP
- * status, or a promise the test settles itself.
+ * status, a promise the test settles itself, or a function of the request
+ * options (a read that honours its `timeout`, a network failure).
  */
 let configurationAnswer;
 
@@ -135,9 +138,12 @@ function jsonResponse(status, body) {
 }
 
 /** The stand-in iFinder behind `throttledFetch`: the configuration action and the search. */
-async function standInFetch(_label, url) {
+async function standInFetch(_label, url, options) {
   if (String(url).includes('action=getconfiguration')) {
-    const answer = await configurationAnswer;
+    const answer =
+      typeof configurationAnswer === 'function'
+        ? await configurationAnswer(options)
+        : await configurationAnswer;
     return typeof answer === 'number' ? jsonResponse(answer, {}) : jsonResponse(200, answer);
   }
   return jsonResponse(200, { results: [], metadata: { totalHits: 0 } });
@@ -474,5 +480,161 @@ describe('the service calls that fall back without a profile (iFinderService)', 
     expect(forApp.profiles.filter(profile => profile.isDefault).map(p => p.id)).toEqual([
       'archive'
     ]);
+  });
+});
+
+describe('an app whose picker is hidden without a pin (fixed in the app editor before the profiles were loaded)', () => {
+  const HIDDEN = appWith({ scopePicker: 'hidden' });
+
+  test('Given a hidden picker and no pin, when the default is decided, then it is the installation default, not the user choice', () => {
+    const profiles = profilesOf(SOURCES(), b64('offers'));
+    expect(defaultProfileFor({ cfg, app: HIDDEN, profiles })).toBe('intranet');
+  });
+
+  test('Given a hidden picker with a start profile but no pin, when the default is decided, then it is the start profile', () => {
+    const profiles = profilesOf(SOURCES(), b64('offers'));
+    const app = appWith({ scopePicker: 'hidden', defaultScope: 'archive' });
+    expect(defaultProfileFor({ cfg, app, profiles })).toBe('archive');
+  });
+
+  test('Given a hidden picker and no pin, when a tool call names no profile, then the installation default is searched without reading the list', async () => {
+    const resolved = await resolveToolSearchProfile({ user: ADA, appConfig: HIDDEN });
+    expect(resolved).toEqual({ searchProfile: 'intranet', fixed: false });
+    expect(configurationReads()).toBe(0);
+  });
+
+  test('Given a hidden picker and no pin, when the scopes are listed, then the default is the installation default and the model may still name another profile (not fixed)', async () => {
+    cacheProfiles(ADA, profilesOf(SOURCES(), b64('offers')));
+    const listing = await iFinderScopes.listScopes({ user: ADA, app: HIDDEN });
+    expect(listing).toMatchObject({ defaultScope: 'intranet', fixed: false });
+    const picked = await resolveToolSearchProfile({
+      searchProfile: 'archive',
+      user: ADA,
+      appConfig: HIDDEN
+    });
+    expect(picked).toEqual({ searchProfile: 'archive', fixed: false });
+  });
+});
+
+describe('a list read that fails for a while (5xx, timeout, network)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  /** A clock the test moves on. */
+  function fakeClock() {
+    let now = Date.now();
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    return ms => {
+      now += ms;
+    };
+  }
+
+  test.each([
+    ['iFinder answers 503', () => 503],
+    [
+      'the read runs past its deadline',
+      () => Promise.reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' }))
+    ],
+    [
+      'iFinder cannot be reached',
+      () =>
+        Promise.reject(Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }))
+    ]
+  ])(
+    'Given %s, when a second profile-less call follows within 30 seconds, then it makes no read and searches the installation default',
+    async (_case, failure) => {
+      configurationAnswer = failure;
+      await iFinderService.search({ query: 'a', user: ADA, chatId: 'project-1' });
+      await iFinderService.search({ query: 'b', user: ADA, chatId: 'project-1' });
+      expect(configurationReads()).toBe(1);
+      expect(searchedProfiles()).toEqual(['intranet', 'intranet']);
+    }
+  );
+
+  test('Given a failed read, when 30 seconds have passed, then the next profile-less call reads again and picks the user choice', async () => {
+    const advance = fakeClock();
+    configurationAnswer = 500;
+    expect(await iFinderService.defaultSearchProfileFor(ADA)).toBe('intranet');
+    advance(TRANSIENT_FAILURE_TTL_MS - 1);
+    expect(await iFinderService.defaultSearchProfileFor(ADA)).toBe('intranet');
+    expect(configurationReads()).toBe(1);
+    advance(2);
+    configurationAnswer = configurationPayload(SOURCES(), b64('offers'));
+    expect(await iFinderService.defaultSearchProfileFor(ADA)).toBe('offers');
+    expect(configurationReads()).toBe(2);
+  });
+
+  test('Given a failed read, when the picker lists the profiles within 30 seconds, then it still asks iFinder: only profile-less calls skip the read', async () => {
+    configurationAnswer = 500;
+    await iFinderService.defaultSearchProfileFor(ADA);
+    configurationAnswer = configurationPayload(SOURCES(), b64('offers'));
+    const listing = await iFinderScopes.listScopes({ user: ADA, app: null });
+    expect(listing.defaultScope).toBe('offers');
+    expect(configurationReads()).toBe(2);
+  });
+
+  test('Given a slow list read, when a search names no profile, then it waits at most the read timeout and searches the installation default', async () => {
+    configure({ timeout: 100 });
+    configurationAnswer = options =>
+      new Promise((_resolve, reject) => {
+        // A stand-in for the throttled fetch's own deadline.
+        setTimeout(
+          () => reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' })),
+          options.timeout
+        );
+      });
+    const started = Date.now();
+    await iFinderService.search({ query: 'a', user: ADA, chatId: 'project-1' });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(throttledFetchMock.mock.calls[0][2].timeout).toBe(100);
+    expect(searchedProfiles()).toEqual(['intranet']);
+  });
+});
+
+describe('a caller that leaves while the list is read', () => {
+  /** A list read that never answers until the test is done. */
+  const hangingRead = () => new Promise(() => {});
+
+  test('Given the list read in flight, when the caller aborts, then the search ends promptly and no search request is sent', async () => {
+    configurationAnswer = hangingRead;
+    const controller = new AbortController();
+    const search = iFinderService.search({
+      query: 'a',
+      user: ADA,
+      chatId: 'project-1',
+      signal: controller.signal
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await expect(search).rejects.toMatchObject({ kind: 'aborted' });
+    expect(searchedProfiles()).toEqual([]);
+  });
+
+  test('Given the list read in flight, when the caller of a document link aborts, then the lookup ends and no link search is sent', async () => {
+    configurationAnswer = hangingRead;
+    const controller = new AbortController();
+    const lookup = iFinderService.resolveDocumentLink({
+      documentId: 'doc-1',
+      user: ADA,
+      signal: controller.signal
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await expect(lookup).rejects.toMatchObject({ kind: 'aborted' });
+    const linkSearches = throttledFetchMock.mock.calls.filter(([, url]) =>
+      String(url).includes('action=search')
+    );
+    expect(linkSearches).toEqual([]);
+  });
+
+  test('Given a caller that aborted, when the list read fails, then the failure is not remembered for other calls', async () => {
+    configurationAnswer = hangingRead;
+    const controller = new AbortController();
+    const pending = iFinderService.defaultSearchProfileFor(ADA, { signal: controller.signal });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ kind: 'aborted' });
+    iFinderSearchProfiles.reset();
+    configurationAnswer = configurationPayload(SOURCES(), b64('offers'));
+    expect(await iFinderService.defaultSearchProfileFor(ADA)).toBe('offers');
   });
 });
