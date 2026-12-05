@@ -29,7 +29,7 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
 | The interactive request runner (abort, deadline, mapping, metrics), shared with the old pickers | `server/routes/integrations/ifinderRequest.js` `runIFinderRequest` |
 | Facets, labels, sort orders, fallback, field catalog cache | `server/services/integrations/ifinder/profileConfig.js` |
 | `facetConfig` and `translations` parsing, one cache with the profile list | `server/services/integrations/iFinderSearchProfiles.js` `parseSearchConfiguration`, `getUserSearchConfiguration` |
-| The `profileId` rule | `server/validators/ifinderProfileSchema.js` |
+| The `profileId` rule | `server/validators/ifinderBrowserSchema.js` `parseProfileIdParam` (was `ifinderProfileSchema.js`, folded in by S3b) |
 | The limiter (120/min per user, shared across workers) | `server/middleware/rateLimiting.js` `createIFinderBrowserLimiter` |
 | CORS allow-list helpers (moved out of `setup.js`) | `server/utils/corsOrigins.js` `isListedCorsOrigin` |
 | Fallback counter, `cross_origin_refused` | `server/telemetry/metrics.js` `recordIFinderProfileConfigFallback` |

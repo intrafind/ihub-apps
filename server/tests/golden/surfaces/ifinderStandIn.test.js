@@ -14,6 +14,7 @@ import { byCodeUnit } from '../byCodeUnit.js';
 import {
   answer,
   contentOf,
+  idsOfLookup,
   readResultSet,
   recordedNames,
   startIFinderStandIn
@@ -238,4 +239,220 @@ test('over HTTP the stand-in writes down each request, the claims of its token a
       answered: { status: 200, contentLength: 406 }
     }
   ]);
+});
+
+/** A small result set that evaluates searches (the project browser, slice S3b). */
+function evaluating() {
+  const document = (id, fields, extra = {}) => ({
+    id,
+    title: `Titel ${id}`,
+    sourceName: fields.sourceName,
+    sourceType: 'fileshare',
+    mediaType: 'application/pdf',
+    language: 'de',
+    modificationDate: fields.date,
+    file: { name: `${id}.pdf`, size: 1 },
+    url: `https://files.example.com/${id}`,
+    score: 1,
+    content: fields.content ?? '',
+    fields: { creators: fields.creators ?? [], navigationTree: fields.tree ?? [] },
+    ...extra
+  });
+  return {
+    documents: [
+      document('a', {
+        sourceName: 'Recht',
+        date: '2025-01-02',
+        creators: ['Doe, Jane'],
+        tree: ['Recht', 'Recht\u001FVerträge'],
+        content: 'Ein Rahmenvertrag'
+      }),
+      document('b', {
+        sourceName: 'Recht',
+        date: '2025-03-01',
+        creators: ['Doe, John'],
+        tree: ['Recht']
+      }),
+      document(
+        'c',
+        { sourceName: 'Einkauf', date: '2024-06-01', content: 'rahmenvertrag' },
+        {
+          readers: ['ada@example.invalid'],
+          teasers: [{ 'hit.teaser.content': ['<em>x</em>'] }]
+        }
+      ),
+      document('d', { sourceName: 'Archiv', date: '2023-01-01' })
+    ],
+    profileDocuments: { main: ['a', 'b', 'c'], archive: ['d'] },
+    queries: {},
+    facetSize: 1
+  };
+}
+
+const PROFILE_SEARCH = name => `/public-api/retrieval/api/v1/search-profiles/${name}/_search`;
+
+function evaluate(
+  resultSet,
+  { profile = 'main', query = '*', filters, params = {}, subject } = {}
+) {
+  return answer(
+    resultSet,
+    {
+      method: 'POST',
+      pathname: PROFILE_SEARCH(profile),
+      searchParams: new URLSearchParams(params),
+      body: {
+        query: { query },
+        ...(filters ? { filters: filters.map(filter => ({ query: filter })) } : {})
+      }
+    },
+    { subject }
+  );
+}
+
+const idsOf = found => found.body.results.map(hit => hit.document.id[0]);
+const ADA = 'ada@example.invalid';
+
+test('an evaluating result set searches each profile on its own and only what the token subject may read', () => {
+  const resultSet = evaluating();
+  assert.deepEqual(idsOf(evaluate(resultSet)), ['a', 'b']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { subject: ADA })), ['a', 'b', 'c']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { profile: 'archive' })), ['d']);
+  assert.equal(evaluate(resultSet, { profile: 'nope' }).status, 404);
+  // Words are looked for in title, content and teasers, in any case.
+  const found = evaluate(resultSet, { query: 'RAHMENVERTRAG', subject: ADA });
+  assert.deepEqual(idsOf(found), ['a', 'c']);
+  // The teasers and the raw fields go into the hit.
+  const hitC = found.body.results[1];
+  assert.deepEqual(hitC.metadata.teasers, [{ 'hit.teaser.content': ['<em>x</em>'] }]);
+  assert.deepEqual(found.body.results[0].document.creators, ['Doe, Jane']);
+});
+
+test('an evaluating result set applies compiled filters, the date sort and paging', () => {
+  const resultSet = evaluating();
+  const filtered = evaluate(resultSet, {
+    filters: [
+      '(creators.keyword:"Doe, Jane" OR creators.keyword:"Doe, John")',
+      '(-sourceName.keyword:"Einkauf")'
+    ],
+    subject: ADA
+  });
+  assert.deepEqual(idsOf(filtered), ['a', 'b']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { filters: ['(navigationTree:"Recht")'] })), [
+    'a',
+    'b'
+  ]);
+  const folder = evaluate(resultSet, { filters: ['(navigationTree:"Recht\u001FVerträge")'] });
+  assert.deepEqual(idsOf(folder), ['a']);
+  const range = evaluate(resultSet, { filters: ['(modificationDate:[2025-02-01 TO *])'] });
+  assert.deepEqual(idsOf(range), ['b']);
+  const newest = evaluate(resultSet, {
+    params: { sort: 'modificationDate:desc', size: '1', from: '1' }
+  });
+  assert.deepEqual([idsOf(newest), newest.body.metadata.total_hits], [['a'], 2]);
+});
+
+test('an evaluating result set counts TERMS facets over every hit, at most facetSize values, has_more beyond', () => {
+  const found = evaluate(evaluating(), {
+    params: [
+      ['return_facets', 'sourceName.keyword'],
+      ['size', '1']
+    ]
+  });
+  assert.deepEqual(found.body.facets.results, [
+    {
+      id: 'sourceName.keyword',
+      type: 'TERMS',
+      has_more: false,
+      values: [{ value: 'Recht', count: 2 }]
+    }
+  ]);
+  const both = evaluate(evaluating(), {
+    subject: ADA,
+    params: [['return_facets', 'sourceName.keyword']]
+  });
+  assert.equal(both.body.facets.results[0].has_more, true);
+  assert.equal(evaluate(evaluating()).body.facets, null);
+});
+
+test('an evaluating result set refuses an unbalanced query with 400 and a message that repeats it', () => {
+  for (const query of ['Vertrag (2024', 'say "hello', 'a)']) {
+    const refused = evaluate(evaluating(), { query });
+    assert.equal(refused.status, 400, query);
+    assert.ok(refused.body.message.includes(query));
+  }
+  assert.equal(evaluate(evaluating(), { query: '"a (b"' }).status, 200);
+});
+
+test('an _id:(…) or _id:"a" OR _id:"b" lookup names exactly its quoted ids, unescaped; any other query names none', () => {
+  assert.deepEqual(
+    [...idsOfLookup(String.raw`_id:("a" OR "b:c/d" OR "e\"f")`)],
+    ['a', 'b:c/d', 'e"f']
+  );
+  assert.deepEqual([...idsOfLookup('_id:("only")')], ['only']);
+  // The form of the project tier's title and existence checks, and of getMetadata.
+  assert.deepEqual([...idsOfLookup('_id:"a" OR _id:"b:c/d"')], ['a', 'b:c/d']);
+  assert.deepEqual([...idsOfLookup('_id:"a"')], ['a']);
+  for (const query of [
+    '_id:("a" OR b)',
+    '_id:("a") OR *',
+    '_id:"a" OR *',
+    '_id:"a" OR b',
+    '_id:"a" AND _id:"b"',
+    '*',
+    'rahmenvertrag'
+  ]) {
+    assert.equal(idsOfLookup(query), null, query);
+  }
+});
+
+test('an evaluating result set answers an _id:(…) lookup with those ids in its own order, within the profile and only what the token subject may read', () => {
+  const resultSet = evaluating();
+  const lookup = '_id:("c" OR "d" OR "a" OR "zz")';
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup })), ['a']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup, subject: ADA })), ['a', 'c']);
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: lookup, profile: 'archive' })), ['d']);
+  assert.equal(evaluate(resultSet, { query: lookup }).body.metadata.total_hits, 1);
+});
+
+test('an evaluating result set answers the configuration and the field catalog it holds verbatim', () => {
+  const resultSet = {
+    ...evaluating(),
+    configuration: { results: [{ sources: [] }] },
+    fieldCatalog: { title: { type: 'text' } }
+  };
+  const configuration = ask(resultSet, 'GET', '/internal-api/v2/search', {
+    query: { action: 'getconfiguration' }
+  });
+  assert.deepEqual(configuration.body, resultSet.configuration);
+  const fields = ask(resultSet, 'GET', '/public-api/retrieval/api/v1/schema-types/document/fields');
+  assert.deepEqual(fields.body, resultSet.fieldCatalog);
+});
+
+test('over HTTP a fault replaces the next answer of its kind: a status, a hold the caller hangs up, a dropped connection', async t => {
+  const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const standIn = await startIFinderStandIn({ resultSet: evaluating(), publicKey: keys.publicKey });
+  t.after(() => standIn.close());
+  const path = PROFILE_SEARCH('main');
+  const body = { query: { query: '*' } };
+
+  standIn.inject({ status: 503, body: { error: 'busy' }, headers: { 'retry-after': '5' } });
+  const refused = await send(standIn.baseUrl, { method: 'POST', path, body });
+  assert.deepEqual(refused, { status: 503, body: { error: 'busy' } });
+  // Used up: the next search is answered.
+  assert.equal((await send(standIn.baseUrl, { method: 'POST', path, body })).status, 200);
+
+  standIn.inject({ hold: true });
+  const held = http.request(new URL(path, standIn.baseUrl), { method: 'POST' });
+  held.on('error', () => {});
+  held.end(JSON.stringify(body));
+  // The third search is the held one.
+  await standIn.arrived('search', 3);
+  held.destroy();
+  assert.equal(await standIn.hangUp('search'), 'search');
+  assert.deepEqual(standIn.hungUp, ['search']);
+
+  standIn.inject({ destroy: true });
+  await assert.rejects(send(standIn.baseUrl, { method: 'POST', path, body }));
+  assert.equal(standIn.count('search'), 4);
 });

@@ -82,12 +82,18 @@ export async function withCollection(user, stub, { signal, titles = true } = {})
 /**
  * @param {Object} user - The requesting user (their rights decide what an iFinder collection answers).
  * @param {string} projectId
- * @param {{repository?: {get: (id: string) => Promise<Object|null>}, signal?: AbortSignal}} [options]
+ * @param {Object} [options]
+ * @param {{get: (id: string) => Promise<Object|null>}} [options.repository]
+ * @param {AbortSignal} [options.signal]
+ * @param {boolean} [options.titles=true] - Whether a smart collection's items are
+ *   named with their documents' titles (one `_id:` search per batch of ids).
+ *   `false` for a caller that only needs the document ids, such as an access
+ *   check (`mayUseProject`): the items keep their ids as names.
  * @returns {Promise<LoadedProject>}
  */
-export async function loadProjectFor(user, projectId, { repository, signal } = {}) {
+export async function loadProjectFor(user, projectId, { repository, signal, titles = true } = {}) {
   if (isIFinderProjectId(projectId)) {
-    const loaded = await loadCollectionProject(user, projectId, { signal });
+    const loaded = await loadCollectionProject(user, projectId, { signal, titles });
     if (loaded.status === 'ok') return loaded;
     if (loaded.status === 'unavailable') return { status: 'unavailable', name: loaded.name || '' };
     return { status: 'not-found' };
@@ -95,7 +101,7 @@ export async function loadProjectFor(user, projectId, { repository, signal } = {
   const project = await (repository || getProjectRepository()).get(projectId);
   if (!project) return { status: 'not-found' };
   if (isCollectionStub(project)) {
-    return { status: 'ok', project: await withCollection(user, project, { signal }) };
+    return { status: 'ok', project: await withCollection(user, project, { signal, titles }) };
   }
   return { status: 'ok', project };
 }
