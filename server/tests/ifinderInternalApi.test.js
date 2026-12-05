@@ -31,6 +31,7 @@ const {
   fetchInternalApi,
   getInternalApiJson,
   internalApiUrl,
+  withoutTrailingSlashes,
   readErrorText,
   readJsonBody
 } = await import('../services/integrations/ifinder/internalApi.js');
@@ -110,6 +111,16 @@ describe('internalApiUrl', () => {
     expect(url).toBe(
       `https://ifinder.example.com/base${CONFIGURATION_PATH}?action=getconfiguration`
     );
+  });
+
+  test('Given 200,000 slashes followed by one other character, then the slashes are kept, and fast', () => {
+    // `/\/+$/` backtracks quadratically on this input.
+    const value = `${'/'.repeat(200_000)}x`;
+    const started = performance.now();
+    expect(withoutTrailingSlashes(value)).toBe(value);
+    expect(withoutTrailingSlashes(`${value}///`)).toBe(value);
+    expect(withoutTrailingSlashes('///')).toBe('');
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
 

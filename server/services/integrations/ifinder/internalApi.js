@@ -56,7 +56,23 @@ export const MAX_ERROR_BODY_CHARS = 2000;
  * // 'https://ifinder.example.com/internal-api/v2/search?action=getconfiguration'
  */
 export function internalApiUrl(baseUrl, parameters) {
-  return `${String(baseUrl).replace(/\/+$/, '')}${CONFIGURATION_PATH}?${parameters}`;
+  return `${withoutTrailingSlashes(String(baseUrl))}${CONFIGURATION_PATH}?${parameters}`;
+}
+
+/**
+ * `value` without trailing slashes. A loop rather than `/\/+$/`, whose
+ * backtracking is quadratic on input made of many slashes.
+ *
+ * @param {string} value
+ * @returns {string}
+ *
+ * @example
+ * withoutTrailingSlashes('https://ifinder.example.com//'); // 'https://ifinder.example.com'
+ */
+export function withoutTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end--;
+  return value.slice(0, end);
 }
 
 /**

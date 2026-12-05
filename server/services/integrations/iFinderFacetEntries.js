@@ -95,6 +95,7 @@ import {
   discardBody,
   fetchInternalApi,
   internalApiUrl,
+  withoutTrailingSlashes,
   readErrorText,
   readJsonBody,
   requestTargetBytes
@@ -403,7 +404,7 @@ const unavailableUntil = new Map();
 
 /** The key of an installation: its base URL without trailing slashes. */
 function installationKey(baseUrl) {
-  return typeof baseUrl === 'string' ? baseUrl.replace(/\/+$/, '') : '';
+  return typeof baseUrl === 'string' ? withoutTrailingSlashes(baseUrl) : '';
 }
 
 /**
