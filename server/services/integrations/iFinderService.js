@@ -13,6 +13,7 @@ import authDebugService from '../../utils/authDebugService.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 
 /**
@@ -214,7 +215,7 @@ class IFinderService {
 
     logger.info('Searching for query in profile', {
       component: 'IFinderService',
-      userId: user?.id,
+      ...userLogFields(user?.id),
       query,
       profileId
     });
@@ -504,7 +505,7 @@ class IFinderService {
         component: 'IFinderService',
         documentId,
         profileId,
-        userId: user.email || user.id
+        ...userLogFields(user.id)
       });
 
       // Make API request
@@ -1295,7 +1296,7 @@ class IFinderService {
         logger.info('Fetching document content info', {
           component: 'IFinderService',
           documentId,
-          userId: user.email || user.id
+          ...userLogFields(user.id)
         });
 
         return {
@@ -1315,7 +1316,7 @@ class IFinderService {
       logger.info('Saving document content', {
         component: 'IFinderService',
         documentId,
-        userId: user.email || user.id
+        ...userLogFields(user.id)
       });
 
       // Make API request to get document content

@@ -8,6 +8,7 @@ import configCache from '../configCache.js';
 import tokenStorageService from '../services/TokenStorageService.js';
 import credentialService from '../services/CredentialService.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getIFinderConfig as getInstalledIFinderConfig } from '../services/integrations/ifinderConfig.js';
 
 /**
@@ -270,9 +271,17 @@ export function generateIFinderJWT(user, options = {}) {
   const algorithm = iFinderConfig.useOidcKeyPair ? 'RS256' : iFinderConfig.algorithm || 'RS256';
   const issuer = getEffectiveIssuer(iFinderConfig);
 
+  // The subject is what iFinder matches its users against. It is named as
+  // telemetry.spans.userIdMode allows; to read it in clear while diagnosing a
+  // wrong jwtSubjectField, switch the mode to `clear` for the investigation.
   logger.info(
-    `Generating iFinder JWT for user ${payload.sub} with scope '${scope}', issuer '${issuer}', expiresIn ${expiresIn}s`,
-    { component: 'iFinderJwt', useOidcKeyPair: iFinderConfig.useOidcKeyPair }
+    `Generating iFinder JWT with scope '${scope}', issuer '${issuer}', expiresIn ${expiresIn}s`,
+    {
+      component: 'iFinderJwt',
+      useOidcKeyPair: iFinderConfig.useOidcKeyPair,
+      jwtSubjectField: iFinderConfig.jwtSubjectField || 'email',
+      ...userLogFields(payload.sub, 'subject')
+    }
   );
 
   const signOptions = {
@@ -290,7 +299,9 @@ export function generateIFinderJWT(user, options = {}) {
 
   logger.debug('iFinder JWT payload and sign options', {
     component: 'iFinderJwt',
-    payload,
+    // The payload without the claims that name the user (sub, name).
+    payload: { iat: payload.iat, scope: payload.scope },
+    ...userLogFields(payload.sub, 'subject'),
     signOptions: {
       algorithm: signOptions.algorithm,
       expiresIn: signOptions.expiresIn,

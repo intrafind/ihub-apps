@@ -46,6 +46,7 @@
  * @module services/workflow/ExecutionRegistry
  */
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { WorkflowStatus } from './StateManager.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 import runLog from '../loop/RunLog.js';
@@ -684,7 +685,7 @@ export class ExecutionRegistry {
     this.logger.info('Registered execution', {
       component: COMPONENT,
       executionId,
-      userId,
+      ...userLogFields(userId),
       workflowId
     });
 
@@ -942,7 +943,7 @@ export class ExecutionRegistry {
       } catch (error) {
         this.logger.warn('Could not list executions for user; reporting local runs only', {
           component: COMPONENT,
-          userId,
+          ...userLogFields(userId),
           error: error.message
         });
       }

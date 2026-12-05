@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { getEntraConfig, isEntraConfigured } from './entraConfig.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 /**
  * What a cached token was acquired with. The secret goes in as a hash so a
@@ -164,17 +165,26 @@ class EntraService {
   }
 
   async getAllUserDetails(userId) {
-    logger.info('Getting all details for user', { component: 'EntraService', userId });
+    logger.info('Getting all details for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     return this._makeGraphRequest(`/users/${userId}`);
   }
 
   async getUserManager(userId) {
-    logger.info('Getting manager for user', { component: 'EntraService', userId });
+    logger.info('Getting manager for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     return this._makeGraphRequest(`/users/${userId}/manager`);
   }
 
   async getUserPhotoBase64(userId) {
-    logger.info('Getting photo for user', { component: 'EntraService', userId });
+    logger.info('Getting photo for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     const photoBuffer = await this._makeGraphRequest(`/users/${userId}/photo/$value`, {
       responseType: 'arraybuffer'
     });
@@ -182,7 +192,10 @@ class EntraService {
   }
 
   async getUserGroups(userId) {
-    logger.info('Getting groups for user', { component: 'EntraService', userId });
+    logger.info('Getting groups for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     const endpoint = `/users/${userId}/memberOf?$select=id,displayName,description,resourceProvisioningOptions`;
     const result = await this._makeGraphRequest(endpoint);
     const teams = result?.value.filter(group =>

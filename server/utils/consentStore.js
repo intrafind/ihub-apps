@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { atomicWriteJSON } from './atomicWrite.js';
 import { withFileLock } from './fileLock.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getContentsPath } from './contentsPath.js';
 
 const STORE_PATH = getContentsPath('data', 'oauth-consent.json');
@@ -204,7 +205,7 @@ export async function grantConsent(clientId, userId, scopes, ttlDays = 90, snaps
   logger.info('Consent granted', {
     component: 'ConsentStore',
     clientId,
-    userId,
+    ...userLogFields(userId),
     scopes: scopes.join(',')
   });
 }
@@ -230,7 +231,12 @@ export async function revokeConsent(clientId, userId) {
     delete store.consents[key];
     return true;
   });
-  if (removed) logger.info('Consent revoked', { component: 'ConsentStore', clientId, userId });
+  if (removed)
+    logger.info('Consent revoked', {
+      component: 'ConsentStore',
+      clientId,
+      ...userLogFields(userId)
+    });
   return removed;
 }
 
@@ -255,7 +261,11 @@ export async function revokeConsentsForUser(userId) {
     return keys.length;
   });
   if (!count) return 0;
-  logger.info('Consents revoked for user', { component: 'ConsentStore', userId, count });
+  logger.info('Consents revoked for user', {
+    component: 'ConsentStore',
+    ...userLogFields(userId),
+    count
+  });
   return count;
 }
 

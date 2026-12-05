@@ -8,6 +8,7 @@ import bcrypt from 'bcryptjs';
 import { atomicWriteJSON } from './atomicWrite.js';
 import { withFileLock } from './fileLock.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getContentsPath } from './contentsPath.js';
 
 /**
@@ -223,7 +224,7 @@ export async function storeRefreshToken(token, data, ttlDays = TOKEN_TTL_DAYS) {
   logger.info('Refresh token stored', {
     component: 'RefreshTokenStore',
     clientId: data.clientId,
-    userId: data.userId
+    ...userLogFields(data.userId)
   });
 }
 
@@ -390,13 +391,13 @@ export async function completeRefreshRotation(
     logger.info('Refresh token stored', {
       component: 'RefreshTokenStore',
       clientId: data.clientId,
-      userId: data.userId
+      ...userLogFields(data.userId)
     });
   } else {
     logger.info('Refresh token rotation dropped: the grant was revoked meanwhile', {
       component: 'RefreshTokenStore',
       clientId: data.clientId,
-      userId: data.userId
+      ...userLogFields(data.userId)
     });
   }
   return stored;
@@ -494,7 +495,7 @@ export async function revokeRefreshTokensFor(clientId, userId) {
   logger.info('Refresh tokens revoked for connection', {
     component: 'RefreshTokenStore',
     clientId,
-    userId,
+    ...userLogFields(userId),
     count: doomed.length
   });
   return doomed.length;
@@ -535,7 +536,7 @@ export async function revokeRefreshTokensForUser(userId) {
   if (doomed.length > 0) {
     logger.info('Refresh tokens revoked for user', {
       component: 'RefreshTokenStore',
-      userId,
+      ...userLogFields(userId),
       count: doomed.length
     });
   }

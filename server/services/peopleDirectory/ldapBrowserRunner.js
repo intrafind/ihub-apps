@@ -3,6 +3,7 @@
 
 import { NoSuchObjectError } from 'ldapts';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { logAudit } from '../AuditLogService.js';
 import { DiagnosticsReport, STATUS } from '../integrations/integrationDiagnostics.js';
 import { DirectoryConnectionError, openDirectoryConnection } from './connection.js';
@@ -104,7 +105,7 @@ export async function runLdapBrowserTool(tool, params = {}, deps = {}) {
       component: COMPONENT,
       browserId,
       action,
-      userId: params.user?.id || null
+      ...userLogFields(params.user?.id)
     });
     auditBrowse(params.user, browserId, raw?.directory || null, action, params, {
       error: 'access_denied'
@@ -133,7 +134,7 @@ export async function runLdapBrowserTool(tool, params = {}, deps = {}) {
       browserId,
       directoryId: browser.directoryId,
       action,
-      userId: params.user?.id || null,
+      ...userLogFields(params.user?.id),
       resultCount: resultCount(result),
       durationMs: Date.now() - startedAt
     });
@@ -158,7 +159,7 @@ export async function runLdapBrowserTool(tool, params = {}, deps = {}) {
       browserId,
       directoryId: browser.directoryId,
       action,
-      userId: params.user?.id || null,
+      ...userLogFields(params.user?.id),
       code: error?.code,
       step: error?.step,
       error: error?.message,

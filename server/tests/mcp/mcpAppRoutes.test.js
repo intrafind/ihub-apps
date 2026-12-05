@@ -492,9 +492,11 @@ describe('POST /api/mcp-apps/handshake', () => {
       appId: 'whiteboard',
       viaToolId: 'excalidraw__create_view',
       serverId: 'excalidraw',
-      tool: 'create_view',
-      userId: 'u1'
+      tool: 'create_view'
     });
+    // The user follows telemetry.spans.userIdMode (pseudonymised by default),
+    // never the clear id.
+    expect(entry[1]).not.toHaveProperty('userId');
   });
 
   it('refuses a caller without access to the app', async () => {

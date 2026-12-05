@@ -37,6 +37,7 @@ import { loadOAuthClients } from '../../utils/oauthClientManager.js';
 import { oauthClientsFile } from '../../utils/contentsPath.js';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 /**
  * A lookup of a stored client's display name, for consent entries written
@@ -213,7 +214,7 @@ export async function revokeConnection(clientId, userId) {
   logger.info('[OAuth] Connection revoked', {
     component: 'ConnectionService',
     clientId,
-    userId,
+    ...userLogFields(userId),
     consentRevoked,
     refreshTokensRevoked
   });
@@ -281,7 +282,7 @@ export async function revokeConnectionsForUser(userId) {
 
   logger.info('[OAuth] All connections revoked for user', {
     component: 'ConnectionService',
-    userId,
+    ...userLogFields(userId),
     consentsRevoked,
     refreshTokensRevoked
   });

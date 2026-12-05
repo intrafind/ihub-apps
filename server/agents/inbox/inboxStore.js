@@ -27,6 +27,7 @@ import { atomicWriteFile } from '../../utils/atomicWrite.js';
 import { withFileLock } from '../../utils/fileLock.js';
 import { resolveAndValidatePath } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { INBOX_ID_PATTERN } from '../../validators/agentInboxSchema.js';
 
 const INBOX_DIR = 'data/agent-inboxes';
@@ -210,7 +211,7 @@ async function writeInboxLocked(inboxId, { body, expectedVersion, updatedBy }) {
     component: 'InboxStore',
     inboxId,
     version: nextVersion,
-    updatedBy
+    ...userLogFields(updatedBy, 'author')
   });
   return { version: nextVersion };
 }
@@ -260,7 +261,7 @@ export async function markInboxItemDone(inboxId, { text, note, updatedBy, expect
     return writeInboxLocked(inboxId, {
       body: updated.join('\n'),
       expectedVersion,
-      updatedBy
+      ...userLogFields(updatedBy, 'author')
     });
   });
 }

@@ -43,10 +43,14 @@ const FROZEN_DIRECTORIES = Object.freeze([
 
 /** The frozen files with the sha256 of their content. */
 const FROZEN = Object.freeze({
+  // Changed on purpose as a data protection fix: its log line names the user through
+  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
   'server/agents/inbox/inboxStore.js':
-    '280add701e37c36ac82e55c5c981a7ce85d725dc30dddc31cb6099ef6198e060',
+    '8686809aba2eedf959ead241f2c7c9cc5551eb6e38f713e40a5d9ea2bfba67fd',
+  // Changed on purpose as a data protection fix: its log line names the user through
+  // userLogFields(), as telemetry.spans.userIdMode allows, instead of in clear text.
   'server/agents/memory/memoryFile.js':
-    '7d9b87e32eafa8fd9ea3335d95d99775c5b674954559dac87e79473c6d161666',
+    'c7d295d7b60005a23922caed52397bfe60deb77cafacb4bf9e000667667e1637',
   'server/agents/runtime/agentToolRegistrar.js':
     '41dcc7d1d9b7dee2d296a51644f93f18dda9a6b6956bf6e6daee6a5183bb8b77',
   'server/agents/runtime/artifactStore.js':
@@ -100,9 +104,10 @@ const FROZEN = Object.freeze({
   'server/services/workflow/executors/ProjectWriteNodeExecutor.js':
     '0a8413fb89de857a778071b74dfb9083b51631b711fc7c96ed602002bc7dd9d6',
   // Changed on purpose by #4024, which removes apps as tools: the prompt node no longer offers
-  // a profile's apps and no longer imports the deleted app tools gateway.
+  // a profile's apps and no longer imports the deleted app tools gateway. Changed again as a data
+  // protection fix: its log line names the user through userLogFields() (telemetry.spans.userIdMode).
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    'b5be58b44d78fef5504b905f1d8da089f1e130ef3954676b994c25d0dcc538d0',
+    '0002c3e19dfa9f81190574c951cf427a1e72d3259f3f21fbbecba6630febe58c',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':

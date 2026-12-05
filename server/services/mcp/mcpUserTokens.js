@@ -32,6 +32,7 @@ import tokenStorageService from '../TokenStorageService.js';
 import { registrationFingerprint } from './mcpOAuthClientStore.js';
 import { SAFE_STORAGE_ID, tokenStorageIdFor } from '../integrations/auth/tokenSecrets.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 const COMPONENT = 'McpUserTokens';
 
@@ -59,7 +60,7 @@ export async function readUserTokens(userId, serverId) {
       logger.warn('MCP user token file could not be read; treating as not connected', {
         component: COMPONENT,
         serverId,
-        userId,
+        ...userLogFields(userId),
         error: error.message
       });
     }

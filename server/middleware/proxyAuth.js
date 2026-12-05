@@ -10,6 +10,7 @@ import { enhanceUserGroups } from '../utils/authorization.js';
 import { validateAndPersistExternalUser } from '../utils/userManager.js';
 import { getLdapProviderByName, lookupLdapGroupsForUser } from './ldapAuth.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { checkProxyTrust, reportIgnoredProxyHeaders } from '../utils/proxyAuthTrust.js';
 
 import { ServiceError } from '../utils/ServiceError.js';
@@ -155,7 +156,7 @@ async function getLdapGroupsForProxyUser(providerName, userId, ttlMs) {
           'Proxy Auth: LDAP group lookup failed, continuing with header/JWT groups only',
           {
             component: 'ProxyAuth',
-            username: userId,
+            ...userLogFields(userId),
             ldapGroupLookupProvider: providerName,
             error
           }

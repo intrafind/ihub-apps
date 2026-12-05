@@ -17,6 +17,7 @@ export { parsePrincipalName, resolveLdapDomain } from '../utils/ldapProviderConf
 import { generateJwt } from '../utils/tokenService.js';
 import { validateAndPersistExternalUser } from '../utils/userManager.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 
 /**
  * LDAP authentication configuration and utilities.
@@ -50,7 +51,7 @@ async function authenticateLdapUser(username, password, ldapConfig) {
 
     logger.info('LDAP Auth: attempting authentication for user', {
       component: 'LdapAuth',
-      username
+      ...userLogFields(username)
     });
     logger.info('LDAP Auth: LDAP server', { component: 'LdapAuth', url: resolved.url });
     if (resolved.groupSearchBase) {
@@ -69,13 +70,16 @@ async function authenticateLdapUser(username, password, ldapConfig) {
     const user = await authenticate(options);
 
     if (!user) {
-      logger.warn('LDAP Auth: authentication failed for user', { component: 'LdapAuth', username });
+      logger.warn('LDAP Auth: authentication failed for user', {
+        component: 'LdapAuth',
+        ...userLogFields(username)
+      });
       return null;
     }
 
     logger.info('LDAP Auth: authentication successful for user', {
       component: 'LdapAuth',
-      username
+      ...userLogFields(username)
     });
 
     // Log raw user object for debugging (before group extraction)
@@ -96,14 +100,14 @@ async function authenticateLdapUser(username, password, ldapConfig) {
     if (groups.length > 0) {
       logger.info('LDAP Auth: extracted LDAP groups for user', {
         component: 'LdapAuth',
-        username,
+        ...userLogFields(username),
         groupCount: groups.length,
         groups: groups.join(', ')
       });
     } else {
       logger.warn('LDAP Auth: no groups found in LDAP response for user', {
         component: 'LdapAuth',
-        username
+        ...userLogFields(username)
       });
     }
 
@@ -111,7 +115,7 @@ async function authenticateLdapUser(username, password, ldapConfig) {
     const mappedGroups = mapExternalGroups(groups);
     logger.info('LDAP Auth: mapped LDAP groups to internal groups', {
       component: 'LdapAuth',
-      username,
+      ...userLogFields(username),
       ldapGroupCount: groups.length,
       internalGroupCount: mappedGroups.length,
       internalGroups: mappedGroups.join(', ')
@@ -127,7 +131,7 @@ async function authenticateLdapUser(username, password, ldapConfig) {
     const mapped = mapLdapUserAttributes(user, resolved, username);
     logger.debug('LDAP Auth: mapped LDAP attributes to user fields', {
       component: 'LdapAuth',
-      username,
+      ...userLogFields(username),
       usedAttributes: mapped.usedAttributes
     });
 
@@ -153,7 +157,7 @@ async function authenticateLdapUser(username, password, ldapConfig) {
   } catch (error) {
     logger.error('LDAP Auth: authentication error for user', {
       component: 'LdapAuth',
-      username,
+      ...userLogFields(username),
       error
     });
     return null;
@@ -218,7 +222,7 @@ export async function loginLdapUser(username, password, ldapConfig) {
 
   logger.info('LDAP Auth: user persisted in users.json', {
     component: 'LdapAuth',
-    userId: persistedUser.id
+    ...userLogFields(persistedUser.id)
   });
 
   // Generate JWT token using centralized token service
@@ -339,7 +343,7 @@ export async function lookupLdapGroupsForUser(username, ldapProviderConfig) {
 
   logger.info('LDAP Group Lookup: searching groups for user', {
     component: 'LdapGroupLookup',
-    username,
+    ...userLogFields(username),
     url: resolved.url,
     groupSearchBase: resolved.groupSearchBase || 'NOT CONFIGURED'
   });
@@ -349,7 +353,7 @@ export async function lookupLdapGroupsForUser(username, ldapProviderConfig) {
   if (!user) {
     logger.warn('LDAP Group Lookup: user not found in LDAP', {
       component: 'LdapGroupLookup',
-      username
+      ...userLogFields(username)
     });
     return [];
   }
@@ -358,7 +362,7 @@ export async function lookupLdapGroupsForUser(username, ldapProviderConfig) {
 
   logger.info('LDAP Group Lookup: found groups for user', {
     component: 'LdapGroupLookup',
-    username,
+    ...userLogFields(username),
     groupCount: groups.length,
     groups: groups.join(', ')
   });

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { atomicWriteFile } from '../utils/atomicWrite.js';
 import { getContentsPath } from '../utils/contentsPath.js';
 
@@ -616,7 +617,7 @@ class TokenStorageService {
       logger.info('Tokens stored for user', {
         component: 'TokenStorage',
         serviceName,
-        userId,
+        ...userLogFields(userId),
         providerId: tokenData.providerId
       });
       return true;
@@ -694,7 +695,7 @@ class TokenStorageService {
       logger.info('Tokens deleted for user', {
         component: 'TokenStorage',
         serviceName,
-        userId,
+        ...userLogFields(userId),
         providerId
       });
       return true;

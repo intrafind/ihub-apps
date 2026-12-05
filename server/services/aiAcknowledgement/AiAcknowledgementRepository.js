@@ -29,6 +29,7 @@
  */
 import { createHash } from 'node:crypto';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { StorageError } from '../../storage/errors.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
@@ -211,7 +212,7 @@ export class AiAcknowledgementRepository {
       } catch (error) {
         this.logger.warn('Could not import AI acknowledgements left in users.json; retried later', {
           component: 'AiAcknowledgement',
-          userId: id,
+          ...userLogFields(id),
           error
         });
       }

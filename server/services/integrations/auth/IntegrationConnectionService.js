@@ -50,6 +50,7 @@ import { requireStorage } from '../../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
 import { logAudit } from '../../AuditLogService.js';
 import logger from '../../../utils/logger.js';
+import { userLogFields } from '../../../telemetry/identity.js';
 import { isValidReturnUrl } from '../../../utils/oauthReturnUrl.js';
 import { buildServerPath } from '../../../utils/basePath.js';
 import { validateIntegrationConnection } from '../../../validators/integrationConnectionSchema.js';
@@ -611,7 +612,7 @@ export class IntegrationConnectionService {
     logger.info('Integration connection invalidated: the installation was repointed', {
       component: COMPONENT,
       integration: record.integration,
-      userId
+      ...userLogFields(userId)
     });
     return true;
   }
@@ -724,7 +725,7 @@ export class IntegrationConnectionService {
     logger.info('Integration sign-in started', {
       component: COMPONENT,
       integration: installationId,
-      userId
+      ...userLogFields(userId)
     });
     return { authorizationUrl, returnUrl: validatedReturnUrl, descriptor };
   }
@@ -865,7 +866,7 @@ export class IntegrationConnectionService {
       logger.info('Integration sign-in declined or failed at the authorization server', {
         component: COMPONENT,
         integration: flow.installationId,
-        userId: flow.userId
+        ...userLogFields(flow.userId)
       });
       return failWith(
         query.error === 'access_denied'
@@ -918,7 +919,7 @@ export class IntegrationConnectionService {
       logger.warn('Integration OAuth code exchange failed', {
         component: COMPONENT,
         integration: flow.installationId,
-        userId: flow.userId,
+        ...userLogFields(flow.userId),
         code: failure,
         error: error.message
       });
@@ -927,7 +928,7 @@ export class IntegrationConnectionService {
     logger.info('Integration connected', {
       component: COMPONENT,
       integration: flow.installationId,
-      userId: flow.userId
+      ...userLogFields(flow.userId)
     });
     return {
       ok: true,
@@ -1197,7 +1198,7 @@ export class IntegrationConnectionService {
       logger.warn('Integration token refresh failed; keeping the tokens', {
         component: COMPONENT,
         integration: descriptor.installationId,
-        userId,
+        ...userLogFields(userId),
         error: error.message
       });
       throw createUnavailableError(descriptor.displayName, error);
@@ -1246,7 +1247,7 @@ export class IntegrationConnectionService {
     logger.info('Integration tokens refreshed', {
       component: COMPONENT,
       integration: descriptor.installationId,
-      userId
+      ...userLogFields(userId)
     });
     return written;
   }
@@ -1310,7 +1311,7 @@ export class IntegrationConnectionService {
     logger.info('Integration refresh refused; the user must reconnect', {
       component: COMPONENT,
       integration: descriptor.installationId,
-      userId,
+      ...userLogFields(userId),
       reason
     });
   }
@@ -1414,7 +1415,7 @@ export class IntegrationConnectionService {
     logger.info('Integration disconnected', {
       component: COMPONENT,
       integration: installationId,
-      userId,
+      ...userLogFields(userId),
       revoked
     });
     return { removed, revoked };

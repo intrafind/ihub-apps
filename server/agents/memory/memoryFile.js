@@ -20,6 +20,7 @@ import { withFileLock } from '../../utils/fileLock.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { resolveAndValidatePath } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { AGENT_PROFILE_ID_PATTERN } from '../../validators/agentProfileSchema.js';
 
 const MEMORY_DIR = 'agents/memory';
@@ -154,7 +155,7 @@ async function writeMemoryLocked(
     profileId,
     version: nextVersion,
     mode,
-    updatedBy
+    ...userLogFields(updatedBy, 'author')
   });
   return { version: nextVersion, body: nextBody };
 }

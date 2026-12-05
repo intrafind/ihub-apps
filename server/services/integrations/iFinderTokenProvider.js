@@ -37,6 +37,7 @@ import { withFileLock } from '../../utils/fileLock.js';
 import { LockTimeoutError } from '../../storage/errors.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import {
   OAuthRefreshError,
   REFRESH_ERROR_CODES,
@@ -297,7 +298,7 @@ export async function storeLoginTokens(
   if (!keptRefreshToken) {
     logger.warn(
       'OIDC sign-in returned no refresh token; iFinder access will end when the access token expires. Add "offline_access" to the provider scopes.',
-      { component: COMPONENT, providerName, userId }
+      { component: COMPONENT, providerName, ...userLogFields(userId) }
     );
   }
   await tokenStorageService.storeUserTokens(
@@ -531,7 +532,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
           );
           logger.info('Refreshed the OIDC sign-in tokens for iFinder', {
             component: COMPONENT,
-            userId: user.id,
+            ...userLogFields(user.id),
             providerName: settings.providerName
           });
           return refreshed.accessToken;
@@ -539,7 +540,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
           if (isTerminalRefreshError(error)) {
             logger.warn('OIDC sign-in can no longer be refreshed; stored tokens deleted', {
               component: COMPONENT,
-              userId: user.id,
+              ...userLogFields(user.id),
               providerName: settings.providerName,
               code: error.code
             });
@@ -548,7 +549,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
           }
           logger.error('Refreshing the OIDC sign-in for iFinder failed', {
             component: COMPONENT,
-            userId: user.id,
+            ...userLogFields(user.id),
             providerName: settings.providerName,
             error
           });
@@ -566,7 +567,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
     if (error instanceof LockTimeoutError) {
       logger.warn('Timed out waiting for the OIDC sign-in refresh lock', {
         component: COMPONENT,
-        userId: user.id,
+        ...userLogFields(user.id),
         providerName: settings.providerName
       });
       throw createUnavailableError(`The sign-in provider ${settings.displayName}`, error);
@@ -684,7 +685,7 @@ async function exchangeForUser(user, settings, scope) {
     if (!SUBJECT_TOKEN_REJECTED.has(error.providerCode)) throw error;
     logger.info('Subject token rejected by the exchange; refreshing the sign-in once', {
       component: COMPONENT,
-      userId: user.id,
+      ...userLogFields(user.id),
       providerCode: error.providerCode
     });
     const refreshed = await getLoginAccessToken(user, settings, {
