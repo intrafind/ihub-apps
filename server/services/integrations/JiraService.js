@@ -6,6 +6,9 @@ import { httpFetch } from '../../utils/httpConfig.js';
 import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import { logAudit } from '../AuditLogService.js';
+import { recordSecurityEvent } from '../../telemetry/metrics.js';
 import { isUnavailableError } from './oauthRefreshError.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
 import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
@@ -20,6 +23,78 @@ const JIRA_SCOPES = Object.freeze([
   'write:jira-work',
   'offline_access'
 ]);
+
+/**
+ * The security event of an attachment address outside the user's Jira
+ * (`ihub.security.events`); who it was is in the audit log, never on the metric.
+ */
+export const ADDRESS_REFUSED_EVENT = 'jira_attachment_address_refused';
+
+/** A Jira attachment id: the number Jira gives it, in decimal digits. */
+const ATTACHMENT_ID = /^\d+$/;
+
+/**
+ * Whether a value is a Jira attachment id. Anything else (`../myself`, `12a`,
+ * an empty string) would change which Jira API path the user's token is sent
+ * to, so it is refused before anything is asked.
+ *
+ * @param {unknown} attachmentId - From a URL path or a tool call; a model may send a number.
+ * @returns {boolean}
+ *
+ * @example
+ * isJiraAttachmentId('10001');        // true
+ * isJiraAttachmentId('../../myself'); // false
+ */
+export function isJiraAttachmentId(attachmentId) {
+  if (typeof attachmentId === 'number') {
+    return Number.isSafeInteger(attachmentId) && attachmentId >= 0;
+  }
+  return typeof attachmentId === 'string' && ATTACHMENT_ID.test(attachmentId);
+}
+
+/**
+ * Throw `BAD_REQUEST` unless the value is a Jira attachment id ({@link isJiraAttachmentId}).
+ * @param {unknown} attachmentId
+ * @throws {ServiceError}
+ */
+function requireAttachmentId(attachmentId) {
+  if (!isJiraAttachmentId(attachmentId)) {
+    throw new ServiceError('BAD_REQUEST', 'Invalid attachment ID');
+  }
+}
+
+/**
+ * The origin of a URL, or null when the value is no URL.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function originOf(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    return new URL(value.trim()).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The length of the body a `fetch` response hands over, from its own
+ * `Content-Length`, or undefined when it names none that holds. A compressed
+ * body is handed over decompressed, so its `Content-Length` (of the compressed
+ * bytes) does not hold; the size in Jira's metadata is no length of these bytes
+ * either.
+ *
+ * @param {Headers} headers - The headers of the content response.
+ * @returns {number|undefined} the length in bytes, or undefined to send the body chunked
+ */
+function bodyLength(headers) {
+  const encoding = headers.get('content-encoding');
+  if (encoding && encoding.trim().toLowerCase() !== 'identity') return undefined;
+  const length = headers.get('content-length');
+  if (!/^\d+$/.test(length ?? '')) return undefined;
+  const bytes = Number(length);
+  return Number.isSafeInteger(bytes) ? bytes : undefined;
+}
 
 /**
  * JIRA Service for comprehensive ticket management integration: the Jira
@@ -115,9 +190,12 @@ class JiraService {
   }
 
   /**
-   * Get the JIRA cloud ID for API calls
+   * The Jira site the user's token is for, as Atlassian lists it among the
+   * accessible resources: `{ id, name, url, scopes }`, `id` being the cloud id.
+   * @param {string} accessToken
+   * @returns {Promise<{ id: string, url?: string }>}
    */
-  async getJiraCloudId(accessToken) {
+  async getJiraResource(accessToken) {
     const resources = await this.getAccessibleResources(accessToken);
 
     // Find JIRA resource
@@ -131,15 +209,86 @@ class JiraService {
       throw new Error('No JIRA resource found in accessible resources');
     }
 
-    return jiraResource.id;
+    return jiraResource;
+  }
+
+  /**
+   * Get the JIRA cloud ID for API calls
+   */
+  async getJiraCloudId(accessToken) {
+    return (await this.getJiraResource(accessToken)).id;
+  }
+
+  /**
+   * The Jira Cloud API URL of an endpoint of one cloud id.
+   * @param {string} cloudId
+   * @param {string} endpoint - Starting with `/`, e.g. `/attachment/10001`.
+   * @returns {string}
+   */
+  apiUrlFor(cloudId, endpoint) {
+    return `${this.apiUrlBase}/${cloudId}/rest/api/3${endpoint}`;
   }
 
   /**
    * Build API URL for JIRA Cloud calls
    */
   async buildApiUrl(accessToken, endpoint) {
-    const cloudId = await this.getJiraCloudId(accessToken);
-    return `${this.apiUrlBase}/${cloudId}/rest/api/3${endpoint}`;
+    return this.apiUrlFor(await this.getJiraCloudId(accessToken), endpoint);
+  }
+
+  /**
+   * The address of an attachment's bytes, as Jira's attachment metadata names
+   * it (`content`), once it is known to belong to the user's Jira: the user's
+   * token is sent there. Trusted are the Jira site configured for the
+   * installation (`siteUrl`), the site Atlassian reports for the user's cloud
+   * id, and the API gateway below that cloud id. A redirect from there to
+   * another host does not carry the token (node-fetch drops it).
+   *
+   * Any other address is a security event: it is counted
+   * ({@link ADDRESS_REFUSED_EVENT}), audited with the user and the integration
+   * only, and logged with its host only. The file name, the path and the query
+   * stay out of all three.
+   *
+   * @param {unknown} contentUrl - `content` of the attachment metadata.
+   * @param {{ id: string, url?: string }} resource - The user's Jira site ({@link getJiraResource}).
+   * @param {Object} [context]
+   * @param {string} [context.userId] - Whose token it is, for the audit entry.
+   * @returns {string} the URL to fetch
+   * @throws {ServiceError} `UPSTREAM_ERROR` (502) for any other address
+   */
+  attachmentContentUrl(contentUrl, resource, { userId } = {}) {
+    let url = null;
+    try {
+      url = typeof contentUrl === 'string' ? new URL(contentUrl) : null;
+    } catch {
+      url = null;
+    }
+    if (url && /^https?:$/.test(url.protocol) && !url.username && !url.password) {
+      const gateway = new URL(`${this.apiUrlFor(resource.id, '')}/`);
+      if (url.origin === gateway.origin && url.pathname.startsWith(gateway.pathname)) {
+        return url.href;
+      }
+      const sites = [originOf(this.getConfig().baseUrl), originOf(resource.url)];
+      if (sites.includes(url.origin)) return url.href;
+    }
+    logger.warn('Refused a Jira attachment address outside the Jira site', {
+      component: 'JiraService',
+      host: url?.host ?? null
+    });
+    recordSecurityEvent(ADDRESS_REFUSED_EVENT);
+    logAudit({
+      actor: { id: userId },
+      action: 'read',
+      resource: 'integration',
+      resourceId: JIRA_INSTANCE_ID,
+      result: 'failure',
+      summary: 'Refused a Jira attachment address outside the Jira site'
+    });
+    throw new ServiceError(
+      'UPSTREAM_ERROR',
+      'Jira named an attachment address outside the Jira site',
+      { status: 502 }
+    );
   }
 
   /**
@@ -475,11 +624,13 @@ class JiraService {
    * Get attachment content for proxy streaming
    */
   async getAttachmentProxy({ attachmentId, userId }) {
+    requireAttachmentId(attachmentId);
     try {
       const tokens = await this.getUserTokens(userId);
 
       // Get attachment metadata using the cloud API
-      const apiUrl = await this.buildApiUrl(tokens.accessToken, `/attachment/${attachmentId}`);
+      const resource = await this.getJiraResource(tokens.accessToken);
+      const apiUrl = this.apiUrlFor(resource.id, `/attachment/${attachmentId}`);
       const metaResponse = await httpFetch(apiUrl, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
@@ -492,11 +643,12 @@ class JiraService {
       }
 
       const attachmentInfo = await metaResponse.json();
+      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource, { userId });
 
       // Get attachment content as stream
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 60000);
-      const contentResponse = await httpFetch(attachmentInfo.content, {
+      const contentResponse = await httpFetch(contentUrl, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
           Accept: '*/*'
@@ -513,6 +665,7 @@ class JiraService {
         filename: attachmentInfo.filename,
         mimeType: attachmentInfo.mimeType,
         size: attachmentInfo.size,
+        contentLength: bodyLength(contentResponse.headers),
         stream: contentResponse.body
       };
     } catch (error) {
@@ -525,11 +678,13 @@ class JiraService {
    * Get attachment content
    */
   async getAttachment({ attachmentId, returnBase64 = false, userId }) {
+    requireAttachmentId(attachmentId);
     try {
       const tokens = await this.getUserTokens(userId);
 
       // Get attachment metadata using the cloud API
-      const apiUrl = await this.buildApiUrl(tokens.accessToken, `/attachment/${attachmentId}`);
+      const resource = await this.getJiraResource(tokens.accessToken);
+      const apiUrl = this.apiUrlFor(resource.id, `/attachment/${attachmentId}`);
       const metaResponse = await httpFetch(apiUrl, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
@@ -543,27 +698,18 @@ class JiraService {
 
       const attachmentInfo = await metaResponse.json();
 
+      // Neither the file name nor the address of the bytes is logged.
       logger.info('Attachment metadata retrieved', {
         component: 'JiraService',
         attachmentId,
-        filename: attachmentInfo.filename,
         mimeType: attachmentInfo.mimeType,
         size: attachmentInfo.size
       });
 
-      // JIRA Cloud API returns attachment content URLs that need special handling
-      let contentUrl = attachmentInfo.content;
+      // The user's token goes only to an address of the user's Jira
+      const contentUrl = this.attachmentContentUrl(attachmentInfo.content, resource, { userId });
 
-      // Validate and potentially fix the content URL
-      if (!contentUrl || !contentUrl.startsWith('http')) {
-        throw new Error(`Invalid attachment content URL: ${contentUrl}`);
-      }
-
-      logger.info('Downloading attachment', {
-        component: 'JiraService',
-        filename: attachmentInfo.filename,
-        contentUrl
-      });
+      logger.info('Downloading attachment', { component: 'JiraService', attachmentId });
 
       // Get attachment content with proper authorization
       const controller = new AbortController();

@@ -1242,7 +1242,10 @@ export const SECURITY_EVENTS = Object.freeze([
   // A user whose groups do not grant an integration asked for it anyway (the
   // iFinder project pickers, adding or changing an iFinder project item,
   // writing to a smart collection). Reads are not counted.
-  'integration_not_granted'
+  'integration_not_granted',
+  // Jira's metadata named an address for an attachment's bytes outside the
+  // user's Jira site, and the user's token was not sent there.
+  'jira_attachment_address_refused'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 
