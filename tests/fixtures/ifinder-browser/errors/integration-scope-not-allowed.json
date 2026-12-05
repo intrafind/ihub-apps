@@ -1,0 +1,10 @@
+{
+  "type": "urn:ihub:problem:INTEGRATION_SCOPE_NOT_ALLOWED",
+  "title": "You may not use this search profile.",
+  "status": 403,
+  "detail": "You may not use this search profile.",
+  "code": "INTEGRATION_SCOPE_NOT_ALLOWED",
+  "details": {
+    "available": ["contracts", "offers", "intranet"]
+  }
+}

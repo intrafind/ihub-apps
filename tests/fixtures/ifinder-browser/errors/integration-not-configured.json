@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:INTEGRATION_NOT_CONFIGURED",
+  "title": "The integration is not configured.",
+  "status": 404,
+  "detail": "iFinder is not configured.",
+  "code": "INTEGRATION_NOT_CONFIGURED"
+}

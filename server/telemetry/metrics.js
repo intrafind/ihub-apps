@@ -98,6 +98,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
+  'ihub.ifinder.fallback_reason',
   'ihub.item.kind',
   'ihub.item.origin',
   'ihub.item.outcome',
@@ -208,6 +209,7 @@ let pendingFilesystemProvider = null;
 // iFinder browser and project items (#4098, plan 4.8)
 let ifinderBrowserRequestsCounter = null;
 let ifinderBrowserDurationHistogram = null;
+let ifinderProfileConfigFallbacksCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 
@@ -1256,7 +1258,10 @@ export const SECURITY_EVENTS = Object.freeze([
   // A user whose groups do not grant an integration asked for it anyway (the
   // iFinder project pickers, adding or changing an iFinder project item,
   // writing to a smart collection). Reads are not counted.
-  'integration_not_granted'
+  'integration_not_granted',
+  // A request to the iFinder browser routes from an origin that is neither
+  // iHub's own nor one the CORS allow-list names (plan 8.1, CSRF row).
+  'cross_origin_refused'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 
@@ -1373,6 +1378,14 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  ifinderProfileConfigFallbacksCounter = meter.createCounter(
+    'ihub.ifinder.profile_config.fallbacks',
+    {
+      description:
+        'iFinder profile configurations answered with the fallback facets, by reason (per process: sum across workers)',
+      unit: '{request}'
+    }
+  );
   projectItemsLinkedCounter = meter.createCounter('ihub.projects.items.linked', {
     description:
       'Items added to projects by kind, origin and outcome (per process: sum across workers)',
@@ -1729,6 +1742,42 @@ export function recordIFinderBrowserRequest({ operation, outcome, seconds }) {
       ...(failed ? { 'error.type': result } : {})
     });
   });
+}
+
+/**
+ * Why an iFinder profile configuration was answered with the fallback facets
+ * (`ihub.ifinder.fallback_reason`, plan 4.8):
+ *
+ * - `forbidden`: iFinder refused the configuration (403, a user without `fi_ifinder_allow`);
+ * - `unavailable`: iFinder could not be asked, or did not describe the profile's facets;
+ * - `unreadable`: iFinder described them in a form iHub cannot read;
+ * - `legacy_facets`: the profile names `_facet.*` fields, which the public API cannot filter on.
+ */
+export const IFINDER_FALLBACK_REASONS = Object.freeze([
+  'forbidden',
+  'unavailable',
+  'unreadable',
+  'legacy_facets'
+]);
+const IFINDER_FALLBACK_REASON_SET = new Set(IFINDER_FALLBACK_REASONS);
+
+/**
+ * Count one profile configuration answered with the fallback facets
+ * (`ihub.ifinder.profile_config.fallbacks`). Never the profile, the user or
+ * the language: the reason is the only label.
+ *
+ * @param {string} reason - One of {@link IFINDER_FALLBACK_REASONS}; else `other`
+ *
+ * @example
+ * recordIFinderProfileConfigFallback('legacy_facets');
+ */
+export function recordIFinderProfileConfigFallback(reason) {
+  if (!ifinderProfileConfigFallbacksCounter) return;
+  safely('iFinder profile config fallback', () =>
+    ifinderProfileConfigFallbacksCounter.add(1, {
+      'ihub.ifinder.fallback_reason': inSet(reason, IFINDER_FALLBACK_REASON_SET)
+    })
+  );
 }
 
 /** The `ihub.item.kind` of an item kind id. */

@@ -233,14 +233,15 @@ function askableProfiles(listing, defaultProfile) {
  * progress event under it would reach every listener of that name, other
  * users included. So none is emitted (`progress: false`).
  */
-async function textContent({ ref, user }) {
+async function textContent({ ref, user, signal }) {
   try {
     const result = await iFinderService.getContent({
       documentId: ref.id,
       chatId: 'ui-download',
       user,
       searchProfile: ref.scope || undefined,
-      progress: false
+      progress: false,
+      ...(signal ? { signal } : {})
     });
     const title = result.metadata?.title || ref.id;
     return {
@@ -255,19 +256,21 @@ async function textContent({ ref, user }) {
 
 /**
  * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text',
- *   appId?: string}} request - `appId`: the app the request is made for (see {@link checkedRef}).
+ *   appId?: string, signal?: AbortSignal}} request - `appId`: the app the request is made for
+ *   (see {@link checkedRef}); `signal`: the caller's, which ends the reads it starts.
  * @returns {Promise<Object>} see `services/sources/providers.js`
  */
-async function content({ ref: requested, user, format = 'original', appId }) {
+async function content({ ref: requested, user, format = 'original', appId, signal }) {
   const ref = await checkedRef(requested, user, { appId });
-  if (format === 'text') return textContent({ ref, user });
+  if (format === 'text') return textContent({ ref, user, signal });
   let documentUrl;
   try {
     // The real download link carries an opaque access token.
     documentUrl = await iFinderService.resolveDocumentLink({
       documentId: ref.id,
       user,
-      searchProfile: ref.scope || undefined
+      searchProfile: ref.scope || undefined,
+      ...(signal ? { signal } : {})
     });
   } catch (error) {
     return rethrow(error);
