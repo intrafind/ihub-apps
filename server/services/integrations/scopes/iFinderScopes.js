@@ -15,15 +15,18 @@
  * or the installation does not let users change the profile ("Users may
  * change the search profile" off, which pins the default).
  *
+ * The default scope follows iHub's order (`ifinder/defaultCandidates.js`):
+ * the pin, the user's own iFinder choice, the app's default, the
+ * installation's default, iFinder's administrator default, the first offered.
+ *
  * {@link resolveToolSearchProfile} is what binds the `iFinder_*` tools: the
  * chat's scope wins over whatever `searchProfile` the model passes.
  * {@link searchProfileNames} names the profiles the sources were found in.
  */
 import iFinderService from '../iFinderService.js';
 import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
-import { defaultCandidatesOf } from '../ifinder/defaultCandidates.js';
+import { defaultProfileFor, enforcedProfile, isAllowed } from '../ifinder/defaultCandidates.js';
 import logger from '../../../utils/logger.js';
-import { appScopeSettings, pickDefaultScope } from './common.js';
 import { isCoveredByAllIntegrations } from '../../../../shared/appWildcards.js';
 import { mayUseIntegration } from '../integrationAccess.js';
 
@@ -64,20 +67,35 @@ function isSignedIn(user) {
   return Boolean(user?.id) && user.id !== 'anonymous';
 }
 
-/** Whether the admin allow-list lets a profile be offered. */
-export function isAllowed(cfg, profileId) {
-  return (
-    cfg.allowedSearchProfiles.length === 0 ||
-    cfg.allowedSearchProfiles.includes(profileId) ||
-    profileId === cfg.defaultSearchProfile
-  );
-}
+/** Whether the admin allow-list lets a profile be offered (`defaultCandidates.js`). */
+export { isAllowed };
 
 /** The scope pinned for every chat of the app, or null. */
-function pinnedScope(cfg, app) {
-  const { pinnedScope: appPinned } = appScopeSettings(app, INTEGRATION_ID);
-  if (appPinned) return appPinned;
-  return cfg.allowUserSearchProfileChange ? null : cfg.defaultSearchProfile;
+const pinnedScope = enforcedProfile;
+
+/**
+ * The user's default search profile for an app, without asking iFinder: the
+ * order of `ifinder/defaultCandidates.js` over the user's profile list when it
+ * is cached now, else over the configured profiles only (no user choice, no
+ * administrator default). For a search that names no profile, which must not
+ * cost an iFinder request of its own; the chat's scope picker has read the
+ * list moments before.
+ *
+ * @param {Object} params
+ * @param {Object|null} [params.user] - without a signed-in user, the installation's order only
+ * @param {Object|null} [params.app]
+ * @returns {string}
+ */
+export function cachedDefaultSearchProfile({ user, app = null } = {}) {
+  const cfg = iFinderService.getConfig();
+  const profiles = isSignedIn(user)
+    ? iFinderSearchProfiles.peekUserSearchProfiles({
+        user,
+        baseUrl: cfg.baseUrl,
+        application: cfg.searchProfileApplication
+      })
+    : null;
+  return defaultProfileFor({ cfg, app, profiles });
 }
 
 const iFinderScopes = {
@@ -159,16 +177,9 @@ const iFinderScopes = {
       hint = 'unavailable';
     }
 
-    // The default is decided after the allow-list: the best candidate iFinder
-    // named (the user's choice, then the administrator's) that is offered.
-    let scopes = (profiles || []).filter(profile => isAllowed(cfg, profile.id));
-    const offered = new Set(scopes.map(profile => profile.id));
-    const ownDefault = profiles && defaultCandidatesOf(profiles).find(id => offered.has(id));
-    scopes = scopes.map(profile => ({
-      id: profile.id,
-      name: profile.name,
-      userDefault: profile.id === ownDefault
-    }));
+    let scopes = (profiles || [])
+      .filter(profile => isAllowed(cfg, profile.id))
+      .map(profile => ({ id: profile.id, name: profile.name }));
     let source = 'ifinder';
     if (!profiles) {
       source = 'configured-default';
@@ -196,8 +207,10 @@ const iFinderScopes = {
       scopes = [{ id: pinned, name: known?.name || pinned }];
     }
 
-    const { defaultScope: appDefault } = appScopeSettings(app, INTEGRATION_ID);
-    const defaultScope = pickDefaultScope(scopes, pinned || appDefault || cfg.defaultSearchProfile);
+    // Decided after the allow-list, in iHub's order (`defaultCandidates.js`):
+    // the pin, the user's own choice, the app's default, the installation's
+    // default, iFinder's administrator default, the first offered.
+    const defaultScope = defaultProfileFor({ cfg, app, profiles });
     return {
       scopes: scopes.map(({ id, name }) => ({ id, name, isDefault: id === defaultScope })),
       defaultScope,
@@ -316,9 +329,10 @@ export async function resolveToolSearchProfile({
       : null;
   const requested = chosen || (typeof searchProfile === 'string' ? searchProfile : null);
 
-  // Nothing asked for and nothing pinned: the default, without a lookup.
+  // Nothing asked for and nothing pinned: the user's default, without a
+  // lookup (from the cached list only).
   if (!requested && !pinnedScope(cfg, appConfig)) {
-    return { searchProfile: cfg.defaultSearchProfile, fixed: false };
+    return { searchProfile: cachedDefaultSearchProfile({ user, app: appConfig }), fixed: false };
   }
 
   const result = await iFinderScopes.validateScope({
@@ -335,7 +349,7 @@ export async function resolveToolSearchProfile({
     });
   }
   return {
-    searchProfile: result.scopeId || cfg.defaultSearchProfile,
+    searchProfile: result.scopeId || cachedDefaultSearchProfile({ user, app: appConfig }),
     fixed: Boolean(chosen) || result.fixed
   };
 }

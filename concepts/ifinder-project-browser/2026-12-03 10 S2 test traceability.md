@@ -80,8 +80,8 @@ env -u STAAN_API_KEY JWT_SECRET=ci-response-shapes-secret CI=true node scripts/c
   S1a read `isDefault` as the user's choice. The S2 follow-up applies the searchbar's order
   (`SearchProfiles.ts:218-244`): `defaultSource` when it names a listed source, then `isDefault` (or the
   legacy `default`), then the first source. Tests: the `E1 default profile` block of
-  `ifinderBrowserRoutes.profiles.test.js`. Note that a listed installation `defaultSearchProfile` still
-  comes first in `iFinderScopes.listScopes`, before the user's choice.
+  `ifinderBrowserRoutes.profiles.test.js`. iFinder's order only marks `isDefault` in the parsed list;
+  which profile iHub takes as the default follows the order of 2026-12-05 (next section).
 - `$$LANG$$` in a facet name is resolved with the UI language (`FacetsConfiguration.java:43, 328-357`).
   iHub sends no `appLanguage`, so iFinder uses the installation's default UI language
   (`SourcesHandler.java:77-78`, `Locales.java:17-28`); the resulting name, such as
@@ -144,6 +144,60 @@ Left open, waiting for the coordinator:
   fails (500) … and the next read asks again" asserts the opposite.
 - **8, a 200-character cap on labels.** Not added: `s2-qa-profile-routes` "a very long label from
   iFinder … unchanged" expects a 5000-character label back whole. Profile names are cut.
+
+## The default profile order of 2026-12-05
+
+The product owner decided which profile is a user's default in iHub, first match wins. The order lives
+in one place, `server/services/integrations/ifinder/defaultCandidates.js` (`chooseDefaultProfile`,
+`defaultProfileFor`); every caller goes through it.
+
+1. App pin (`appScopeSettings(app, 'ifinder').pinnedScope`), or the installation's
+   `defaultSearchProfile` when `allowUserSearchProfileChange` is `false`. Enforced.
+2. The user's own iFinder choice (`defaultSource`), when iFinder lists it and `isAllowed` offers it.
+   The product owner's decision (manzke, 2026-12-05): the user's own choice beats every default an
+   admin set; only a pin enforces. (A first draft had the app default here; it was corrected the same
+   day, before it was committed.)
+3. App default (`defaultScope`, not pinned).
+4. The installation's `defaultSearchProfile`, when offered (it always has a value, so 5 applies only
+   when it is not offered to the user).
+5. iFinder's administrator default (`isDefault`, then the legacy `default`).
+6. The first offered profile.
+
+The parser keeps marking `isDefault` in iFinder's own order and remembers the user's choice and the
+administrator defaults beside the list (`rememberDefaultCandidates`, a `WeakMap`), so a profile stays
+`{ id, name, isDefault }`. A list the parser did not return (a test stub) has no user choice and its
+`isDefault` profiles as the administrator defaults.
+
+| Where iHub decides | How |
+| --- | --- |
+| E1 and E2 (`ifinderBrowser.js`) and the chat scope picker | `iFinderScopes.listScopes` → `defaultProfileFor({ cfg, app, profiles })` |
+| A tool call that names no profile and has no chat scope | `resolveToolSearchProfile` → `cachedDefaultSearchProfile` (cached list only) |
+| `iFinder_listProfiles` (`defaultSearchProfile`, `isDefault`) | `iFinderService.listProfiles({ appConfig })` → `defaultProfileFor` |
+| Service calls without a profile (`search`, `getContent`, `getFacetValues`, `resolveDocumentLink`: project title lookups, workflow nodes, downloads without a scope) | `iFinderService.defaultSearchProfileFor(user)` (cached list only, no app) |
+
+A call without a profile never asks iFinder for the list: it reads
+`iFinderSearchProfiles.peekUserSearchProfiles`, which answers only from the cache (five minutes, filled
+by the picker, the browser or `searchProfileNames` beside every tool search). While nothing is cached
+it takes the installation's default, as before; so such a call can search the installation's default
+on one run and the user's choice on the next, once the list is cached.
+
+Left on `defaultSearchProfile` on purpose: the connection test (`connectors/ifinder/index.js`, no
+user), the admin search profile page (`routes/admin/iFinderAssistants.js`), the acceptance rule "the
+installation's default is always allowed" (`isAllowed`, `validateScope`, `files.js` `listingConfirms`
+and `askableProfiles`), and the "list unknown" fallback list of `listScopes`. iAssistant is out of
+scope.
+
+| Acceptance line | Test |
+| --- | --- |
+| Each step of the order, ids and parsed lists | `ifinder-default-profile-order` → describe "the default profile order of 2026-12-05" |
+| Enforced (`allowUserSearchProfileChange: false`) beats the user's choice | same, "users may not change the profile"; `ifinderBrowserRoutes.profiles` → "users may not change the profile … fixed" |
+| A user choice the allow-list refuses is skipped | `ifinder-default-profile-order` → "allow-list refuses"; `ifinderBrowserRoutes.profiles` → "a user choice iHub's allow-list does not offer" |
+| Unlisted, empty, undecodable, missing `defaultSource` skipped | `ifinder-default-profile-order` → `test.each` "Given a defaultSource that %s"; `ifinderBrowserRoutes.profiles` → "an undecodable defaultSource" |
+| User choice before the installation default on E1 | `ifinderBrowserRoutes.profiles` → describe "the user choice before the installation default (2026-12-05)"; `s2-qa-profile-routes` → "the user defaultSource wins over it" (expectation changed) |
+| User choice before the app default; app default before the installation default; app pin | `ifinder-default-profile-order` → "then the user choice wins: only a pin enforces", "the app default wins over the installation default", describe "the chat scope picker" |
+| Chat tool fallback, no extra iFinder request | `ifinder-default-profile-order` → describe "the chat tools when no profile is named" |
+| Service fallback, cached and not cached | `ifinder-default-profile-order` → describe "the service calls that fall back without a profile" |
+| `iFinder_listProfiles` names the decided default | `iFinderService.discovery` → "a configured default the user does not have … (2026-12-05 order)" (expectation changed) |
 
 ## How to continue
 

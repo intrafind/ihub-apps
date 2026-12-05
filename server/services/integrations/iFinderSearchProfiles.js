@@ -23,8 +23,9 @@
  * (`GetConfigurationAction.java:27`): the `value` of the source the user
  * stored, or `""` when the user stored none (`DefaultSourceProcessor.java:41-48`).
  *
- * Which profile is the default, in the searchbar's order
- * (`SearchProfiles.ts:218-244`, `searchProfilesData.ts:33-39, 85-90`):
+ * Which profile `isDefault` marks is iFinder's own decision, in the
+ * searchbar's order (`SearchProfiles.ts:218-244`,
+ * `searchProfilesData.ts:33-39, 85-90`):
  *
  *   1. the user's `defaultSource`, when it names a listed source; an empty,
  *      undecodable or unlisted one is ignored;
@@ -35,6 +36,12 @@
  * Exactly one profile is the default, so an answer that marks the first
  * `default` and the second `isDefault` makes the second the default, not the
  * first.
+ *
+ * That is not the default iHub searches: iHub also knows the app's pin and
+ * default and the installation's `defaultSearchProfile`, and puts the user's
+ * own choice before the installation's default, the administrator's after it
+ * (`ifinder/defaultCandidates.js`, the order of 2026-12-05). The parser
+ * remembers the user's choice and the administrator's defaults there for it.
  *
  * iHub reads the same list, as the user (the iFinder JWT), so what it calls
  * "available" is exactly what the searchbar offers that user. iFinder still
@@ -382,22 +389,23 @@ export function parseSearchConfiguration(payload, { strict = false } = {}) {
       legacy: source.default === true
     });
   }
-  // The precedence of the module comment: the user's `defaultSource`, then
-  // `isDefault`, then `default`, then the first.
+  // iFinder's precedence of the module comment: the user's `defaultSource`
+  // (only when listed), then `isDefault`, then `default`, then the first.
   const userDefault = readUserDefault(blocks);
-  const candidates = [
+  const userChoice = profiles.some(profile => profile.id === userDefault) ? userDefault : null;
+  const adminDefaults = [
     ...new Set([
-      ...profiles.filter(profile => profile.id === userDefault),
       ...profiles.filter(profile => profile.explicit),
       ...profiles.filter(profile => profile.legacy)
     ])
   ].map(profile => profile.id);
-  const chosen = candidates[0] ?? profiles[0]?.id;
+  const chosen = userChoice ?? adminDefaults[0] ?? profiles[0]?.id;
 
   const translationBlock = blocks.find(entry => isObject(entry?.translations));
   const listed = profiles.map(({ id, name }) => ({ id, name, isDefault: chosen === id }));
-  // For a caller that offers only part of the list (the allow-list).
-  rememberDefaultCandidates(listed, candidates);
+  // For iHub's own order (`ifinder/defaultCandidates.js`), which tells the
+  // user's choice from the administrator's and decides over what it offers.
+  rememberDefaultCandidates(listed, { userChoice, adminDefaults });
   return {
     profiles: listed,
     facetConfigs,
@@ -500,6 +508,28 @@ class IFinderSearchProfiles {
    */
   getUserSearchProfiles(params) {
     return this.getUserSearchConfiguration(params).then(configuration => configuration.profiles);
+  }
+
+  /**
+   * The user's search profiles if they are cached now, without asking iFinder:
+   * for a caller that must not add a request (a search that names no
+   * profile picks the user's default from it, `ifinder/defaultCandidates.js`).
+   * An expired entry, a remembered refusal or a read still in flight is
+   * "not cached".
+   *
+   * @param {Object} params
+   * @param {Object} params.user - the user whose list is looked up
+   * @param {string} params.baseUrl - iFinder base URL
+   * @param {string} [params.application] - iFinder application whose assignments were read
+   * @returns {Array<{id: string, name: string, isDefault: boolean}>|null} the
+   *   list as {@link IFinderSearchProfiles#getUserSearchProfiles} returned it
+   *   (the same array), or null
+   */
+  peekUserSearchProfiles({ user, baseUrl, application = DEFAULT_APPLICATION }) {
+    if (!user?.id || user.id === 'anonymous' || !baseUrl) return null;
+    // Keyed as getUserSearchConfiguration keys it.
+    const cached = this.cache.get(`${baseUrl}::${application}::${user.id}`);
+    return cached && cached.expiresAt > Date.now() ? cached.value.profiles : null;
   }
 
   /**
