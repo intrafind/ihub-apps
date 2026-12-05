@@ -136,9 +136,11 @@ These hold for every signal: span attributes, span events, metric labels, resour
   `console.*`.
 - A log line is for detail you need for one case. A rate or a count is a metric; do not count log lines.
 - Log lines inside a request carry the trace id so logs and traces can be joined.
-- Log lines inside a request carry the user as `telemetry.spans.userIdMode` allows (`user.hash` by default), added
-  by the logger from the request context. Do not pass `userId: req.user.id` yourself: a caller's field is written as
-  it is, in clear text.
+- Every log line names a user as `telemetry.spans.userIdMode` allows (`user.hash` by default). Inside a request the
+  logger adds the request's user from the context: pass nothing. A call site that names a user itself spreads
+  `...userLogFields(id)` from `server/telemetry/identity.js`, or `userLogFields(id, 'target')` for a second person; never
+  `userId`, `username`, `email` or a login in the fields or the message, since a caller's field is written as it is.
+  `server/tests/log-user-fields-guard.test.js` enforces it ([Logging](logging.md#logging-a-user-yourself-userlogfields)).
 - The privacy rules of [§5](#5-privacy-and-security) apply to log lines as well.
 
 ## 7. Context propagation

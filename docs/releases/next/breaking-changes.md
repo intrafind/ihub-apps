@@ -6,23 +6,32 @@
 user
 
 **Affects you if:** your saved log queries or alerts (console, `logs/app.log`, Loki or another log
-store) filter on the `userId` field.
+store) filter on the `userId`, `username` or `email` field, or on a login in the message text.
 
-Every log line written during a request carried the user's login in clear text. Log lines now
-follow **Admin → Telemetry → User on spans**, also when telemetry is off:
+Log lines carried the user's login, email address or Windows name in clear text. Every log line
+now follows **Admin → Telemetry → User on spans**, also when telemetry is off:
 
-- **Pseudonymised** (default): `user.hash`, the same value as on the user's spans. No `userId`.
+- **Pseudonymised** (default): `user.hash`, the same value as on the user's spans. No `userId`,
+  `username` or `email`.
 - **Not recorded**: no user.
 - **Clear text user id**: `userId`, as before.
 
-Log calls that name a user themselves, such as the account an admin changed, are not changed.
+This covers the user of a request and the lines that name a user themselves: sign-ins (NTLM,
+LDAP, OIDC, proxy), OAuth tokens and consents, integrations, MCP, workflows, voice and admin
+actions. A line that names a second person, such as the account an admin changed, names them by
+role: `target.user.hash` (or `targetUserId` in clear text mode) next to the admin's `user.hash`.
+The iFinder JWT subject is no longer in the message text; it is `subject.user.hash`. The audit log
+is not changed.
 
 **What to do:**
 
-1. Switch log queries on `userId` to `user.hash`. A user's spans show their `user.hash`.
-2. Or choose **Clear text user id**, where your works agreement allows it.
+1. Switch log queries on `userId`, `username` or `email` to `user.hash` (and `target.user.hash`
+   for admin actions on an account). A user's spans show their `user.hash`.
+2. Or choose **Clear text user id**, where your works agreement allows it. Lines that used to
+   carry `username` or `email` then carry the `userId`.
 
-**If you do nothing:** queries on `userId` find only the lines that name a user themselves.
+**If you do nothing:** queries on `userId`, `username` or `email` find nothing.
 **Configure:** `telemetry.spans.userIdMode`: `pseudonymised` (default), `off` or `clear`; no
 restart needed.
-**Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip)
+**Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip),
+[Logging → Logging a user yourself](../../logging.md#logging-a-user-yourself-userlogfields)

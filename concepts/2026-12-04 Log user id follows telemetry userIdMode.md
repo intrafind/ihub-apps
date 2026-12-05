@@ -1,6 +1,8 @@
 # Log user id follows telemetry's userIdMode
 
-Status: implemented on branch `fix/log-user-id-mode`. Follow-up open (see the end).
+Status: implemented on branch `fix/log-user-id-mode` (request context) and
+`fix/log-user-fields-call-sites` (call sites that name a user themselves, see "Follow-up: migrated
+call sites" at the end).
 
 ## The problem
 
@@ -55,24 +57,107 @@ the OTLP export of the pseudonym.
 
 ## Deliberately left as they are
 
-These are **not** request-context fields; the caller passes the identity itself, and "caller fields
-win" is the logger's contract. They are written as passed, in every mode:
-
-- About 160 `logger.*` calls pass `userId`, `username`, `userName` or `email` themselves (most in
-  `server/websocket/realtimeTranscription.js`, `server/services/integrations/auth/IntegrationConnectionService.js`,
-  `server/middleware/ntlmAuth.js`, `server/utils/adminRescue.js`, `server/utils/authorization.js`,
-  `server/routes/oauth*.js`). Find them with a search for `userId:` inside `logger.` calls.
-- `server/utils/iFinderJwt.js` (the `Generating iFinder JWT for user …` line) puts the JWT subject
-  into the message text. The subject is what iFinder matches against; support needs it to diagnose
-  a wrong `jwtSubjectField`.
 - The audit log (`server/services/AuditLogService.js`) records the actor by design; it has its own
-  controls (`audit.includeEmail`, `audit.anonymizeIp`).
+  controls (`audit.includeEmail`, `audit.anonymizeIp`). Its optional mirror into the application
+  log (`audit.winstonMirror`) keeps the actor too; the line carries a `log-identity-ignore` marker.
+- Span attributes, stored data (users.json, token files, frontmatter such as `updatedBy`) and API
+  responses are not log lines and were not touched.
 
-## Follow-up (not done here, needs a decision)
+## Follow-up: migrated call sites (done)
 
-Make explicit identities follow the mode too. Two options:
+**Decision (product owner, 2026-12-05):** option 1 of the earlier follow-up. Migrate the call sites
+so every log line follows the setting, and keep the logger's "caller fields win" contract
+(`mergeRequestContext` is unchanged).
 
-1. Migrate the call sites: drop `userId: req.user.id` where it is the requester (the context adds
-   it), and keep a field only where it names someone else (the account an admin changed).
-2. In `mergeRequestContext`, apply the mode to a caller's `userId` when it equals the request's own
-   user. Cheaper, but it changes the "caller fields win" contract documented in `docs/logging.md`.
+### The helper
+
+`userLogFields(userId, role?)` in `server/telemetry/identity.js`. The mode switch that used to be
+`requestUserFields()` in `logger.js` moved into it, and `mergeRequestContext` now calls
+`userLogFields(ctx.userId)`, so the switch exists once:
+
+| Mode | `userLogFields(id)` | `userLogFields(id, 'target')` |
+| --- | --- | --- |
+| `pseudonymised` | `{ 'user.hash': … }` | `{ 'target.user.hash': … }` |
+| `off` | `{}` | `{}` |
+| `clear` | `{ userId }` | `{ targetUserId }` |
+
+**Why `identity.js` and not `logger.js`:** about 100 server tests mock `utils/logger.js` with a
+factory that lists only the default export. A named export from `logger.js` would make every module
+under test that imports it fail to link ("does not provide an export named"). `identity.js` is
+never mocked, it already owns the mode and the pseudonym, and the logger imports it anyway.
+
+### How the call sites were changed
+
+Rule of thumb a junior can apply to a new log line:
+
+1. **The request's own user** (a route handler or middleware after the auth chain, `req.user`):
+   pass nothing. The request context adds it. Example: `logger.info('User logged out', { component:
+   'Auth' })`.
+2. **A user the context does not know** (WebSocket handlers, the OAuth token endpoint, background
+   jobs, services that may run outside a request, sign-in code before `req.user` exists):
+   `...userLogFields(user.id)`. When the same person is also the request's user this is harmless:
+   the caller's field wins and has the same value.
+3. **A second person** next to the request's user: `...userLogFields(id, '<role>')`. Roles in use:
+   `target` (admin changed an account, directory lookup, Entra lookup), `owner` (workflow execution
+   owner, owner of personal OAuth clients), `actor` (who created/changed/deleted an OAuth client),
+   `author` (`updatedBy` of agent memory/inbox), `session` / `token` (MCP session check), `subject`
+   (iFinder JWT subject).
+4. **Several fields for one person** (`username` and `userId`, `userId` and `userName`): one
+   `userLogFields(user.id)`; the extra fields are dropped. In `clear` mode the line therefore shows
+   the `userId`, not the username.
+5. **Identities in the message text** move into the fields (iFinder JWT subject, the pipe-separated
+   OAuth client lines `created_by=…`).
+6. **Raw objects that contain identities** are reduced: NTLM's `request.ntlm` becomes
+   `ntlmLogFields()` in `ntlmAuth.js` (domain, authenticated, field names, user via the helper);
+   the iFinder JWT debug line logs the payload without `sub` and `name`.
+
+Prefer `user.id` (what spans pseudonymise) over the email or login when both are at hand, so the
+pseudonym matches the spans. Where only a login name is known (LDAP/NTLM sign-in before the user is
+resolved) the login is passed.
+
+### Migrated call sites (per file)
+
+About 200 log calls in 61 files: about 180 now spread `userLogFields()`, about 25 dropped a
+duplicate of the request's user (rule 1). The largest: realtimeTranscription.js 19, ldapAuth.js 12,
+ntlmAuth.js 10 (plus the raw `ntlm` objects), IntegrationConnectionService.js 9, adminRescue.js 7,
+oauthAuthorize.js 6, McpServerService.js 6, iFinderTokenProvider.js 6, oauthClientManager.js 6,
+workflowRoutes.js 2 + 4 dropped, refreshTokenStore.js 5, oauth.js 5, mcpServer.js 5 + 1 dropped,
+and one to four calls in the other files (auth middlewares, admin routes, agents, integrations,
+MCP, people directory, consent store, workflow executors). `git diff origin/main...` of the branch
+has the full list.
+
+### Guard
+
+`server/tests/log-user-fields-guard.test.js` runs the scanner in
+`server/tests/helpers/logIdentityScanner.js` over `server/**/*.js` (tests excluded). It finds
+`<receiver>.<level>(` calls (`logger`, `this.logger`, `appLogger`, `log`, …), skips comments,
+strings and regular expressions, and reports:
+
+- an identity key: `userId`, `username`, `userName`, `user`, `email`, `mail`, `upn`, `login`, `sub`,
+  `subject`, `ownerId`, `actor`, `account`, `principal`, `personId`, `displayName`, and names ending
+  in `UserId`, `Username`, `Email` or of the form `createdBy` / `deletedBy` / …;
+- an expression that reads one: `req.user.id`, `user.name`, `claims.sub`, a bare `username`, in a
+  field value, an argument or a template interpolation.
+
+Arguments of `userLogFields()` are exempt; a line with `log-identity-ignore: <reason>` (on it or the
+line before) is exempt. Known limits: a value under a neutral key whose expression gives no hint
+(`{ who: x }`) is not found, and neither is an identity hidden inside a logged object
+(`{ details: someUser }`). Review still matters.
+
+### Tests
+
+- `server/tests/log-user-fields.test.js`: the helper in all three modes, without a key, with a
+  role, two people on one line, and two call sites (iFinder JWT, NTLM) asserting the clear identity
+  is absent in `pseudonymised` mode.
+- `server/tests/log-user-fields-guard.test.js`: the scanner on planted snippets and the repository
+  scan.
+
+### Still open
+
+- express-ntlm's own debug output (`createNtlmDebugFn`, only with NTLM debug switched on) is passed
+  through as express-ntlm writes it and may contain the Windows name.
+- Error messages built elsewhere that contain an identity (for example
+  `subjectFieldMissingError` in `iFinderJwt.js`) are logged as `error` text when a caller logs the
+  error. They are messages for the admin, not log fields, and were left.
+- Some log lines carry content (search queries in `iFinderService.js`, chat queries in
+  `utils.js`); that is a separate privacy topic, not an identity.

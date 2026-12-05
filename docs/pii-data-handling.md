@@ -282,8 +282,12 @@ on spans**), whether telemetry is enabled or not:
 | `"off"` | No user field |
 | `"clear"` | `userId` with the login in clear text |
 
-Log calls that pass a user id themselves (for example the account an admin
-changed) write it as they pass it. See [Logging](logging.md#automatic-request-context-user-oauthclientid-ip).
+Log lines that name a user themselves (a background job, a sign-in, the
+account an admin changed) follow the same setting: `user.hash` (or
+`target.user.hash` and the like for a second person), nothing, or the clear
+`userId` / `targetUserId`. Email addresses and login names are treated the same
+way. The audit log keeps naming the actor as configured under `audit.*`. See
+[Logging](logging.md#logging-a-user-yourself-userlogfields).
 
 ### `usageTracking.feedbackRetentionDays` (new)
 

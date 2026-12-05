@@ -143,8 +143,8 @@ logger.info({
   id: 'msg-123',
   appId: 'platform',
   modelId: 'gpt-4',
-  sessionId: 'session-456',
-  user: 'john.doe'
+  sessionId: 'session-456'
+  // No user field: the request context adds the user (see below)
 });
 
 // Error level with component
@@ -223,7 +223,7 @@ Every log entry emitted while handling an HTTP request automatically carries add
 
 A change of the setting applies to the next log line, without a restart. The pseudonym is an HMAC under a key derived from the installation's encryption key (see [Telemetry → User identity on spans](telemetry.md#user-identity-on-spans)); rotating that key changes every pseudonym.
 
-**How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in; the user goes through `server/telemetry/identity.js`, the module that names the user on spans. Caller-supplied fields always win — e.g. if you explicitly log `{ userId: 'audited-subject' }` for an admin action, that value is written as it is, whatever the mode.
+**How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in; the user goes through `server/telemetry/identity.js`, the module that names the user on spans. Caller-supplied fields always win: a field you pass yourself is written as it is, whatever the mode. That is why a call site names a user only through `userLogFields()` (next section).
 
 **Example output for an authenticated request (default `pseudonymised`):**
 
@@ -245,6 +245,9 @@ To find the pseudonym of a known user, look up a span of that user in the trace 
 # All actions by a specific user (pseudonymised, the default)
 cat logs/app.log | jq 'select(.["user.hash"] == "3f0c9a1e5b7d24c68e1f0a9b2c4d6e8f")'
 
+# Lines about a specific user, as the request's user or as the account an admin changed
+cat logs/app.log | jq 'select(.["user.hash"] == "3f0c…" or .["target.user.hash"] == "3f0c…")'
+
 # All actions by a specific user (userIdMode: clear)
 cat logs/app.log | jq 'select(.userId == "alice@example.com")'
 
@@ -256,6 +259,58 @@ cat logs/app.log | jq 'select(.ip == "203.0.113.7")'
 ```
 
 Logs emitted outside a request (server startup, scheduled background jobs, cluster master) do not have these fields — the context store is unset in those code paths.
+
+#### Logging a user yourself: `userLogFields()`
+
+Every log line follows `telemetry.spans.userIdMode`, also a line whose call site names a user itself:
+a background job, a WebSocket handler, a sign-in before the user is known, or an admin acting on
+another account. Never write `userId`, `username`, `email` or a login into the fields or the message
+text yourself. Spread `userLogFields()` from `server/telemetry/identity.js` instead, the function the
+logger itself uses for the request's user:
+
+```javascript
+import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
+
+// The request's own user: nothing to do, the request context adds it.
+logger.info('App started', { component: 'AppsRoutes', appId });
+
+// A user the request context does not know (token endpoint, WebSocket, background job):
+logger.info('Refresh token rotated', { component: 'OAuth', clientId, ...userLogFields(tokenData.userId) });
+
+// A second person on the line: name them by their role. The admin who acted
+// is still added from the request context.
+logger.info('Deleted user', { component: 'AdminAuth', ...userLogFields(userId, 'target') });
+```
+
+| Mode | `userLogFields(id)` | `userLogFields(id, 'target')` |
+|------|---------------------|-------------------------------|
+| `pseudonymised` (default) | `user.hash` | `target.user.hash` |
+| `off` | nothing | nothing |
+| `clear` | `userId` | `targetUserId` |
+
+The pseudonym is the same value the person gets as the request's user, so a lookup by `user.hash`
+also finds their lines as `target.user.hash`. Roles in use: `target` (the account an admin changed,
+the person a directory lookup was about), `owner` (the owner of a workflow execution or of personal
+OAuth clients), `actor` (who created, changed or deleted an OAuth client), `author` (who wrote an
+agent's memory or inbox), `session` / `token` (the two users of an MCP session check) and `subject`
+(the iFinder JWT subject).
+
+Pass the id the auth layer sets as `req.user.id` where there is one, so the pseudonym matches the
+user's spans. Where only a login name or an email address is known (a failed sign-in, the iFinder JWT
+subject), pass that: it follows the same rule. To read such a value in clear while you investigate,
+set the mode to `clear` for that time, where your works agreement allows it.
+
+`server/tests/log-user-fields-guard.test.js` fails on a log call that writes a raw identity key
+(`userId:`, `username:`, `email:`, `createdBy:`, …) or reads one (`req.user.id`, `claims.sub`) into
+a field or the message, and names the file and line. A value whose name only looks like an identity
+(a mail subject, a GitHub organisation) carries `// log-identity-ignore: <reason>` on its line or the
+line before.
+
+The audit log (`server/services/AuditLogService.js`) is not a log line in this sense: it records
+the actor by design and has its own settings (`audit.includeEmail`, `audit.anonymizeIp`). Its
+optional mirror into the application log (`audit.winstonMirror`) keeps the actor as the audit entry
+has it.
 
 ### Log Format
 
