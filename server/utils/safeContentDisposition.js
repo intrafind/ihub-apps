@@ -12,7 +12,7 @@ const RFC5987_UNSAFE = /['()*]/g;
 
 /** `%XX` of one ASCII character. */
 function percentEncode(char) {
-  return `%${char.charCodeAt(0).toString(16).toUpperCase()}`;
+  return `%${char.codePointAt(0).toString(16).toUpperCase()}`;
 }
 
 /**
