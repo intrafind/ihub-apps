@@ -10,7 +10,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeComparison, median, parseCount, spreadPct } from './compare.mjs';
+import { children, judgeComparison, median, parseCount, run, spreadPct } from './compare.mjs';
 
 test('median and spread', () => {
   assert.equal(median([3, 1, 2]), 2);
@@ -41,4 +41,11 @@ test('count options accept positive integers only', () => {
   for (const raw of ['0.5', '1.5', '0', '-1', 'abc', '']) {
     assert.equal(parseCount(raw), null, raw);
   }
+});
+
+test('a script run to its end is tracked, so a signal stops it too', async () => {
+  const done = run(['-e', 'setTimeout(() => {}, 200)'], { cwd: process.cwd(), env: {} });
+  assert.equal(children.size, 1);
+  assert.equal(await done, 0);
+  assert.equal(children.size, 0);
 });

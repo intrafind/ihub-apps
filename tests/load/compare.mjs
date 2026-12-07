@@ -146,7 +146,7 @@ function git(args, cwd = root) {
 }
 
 /** The children this script started, stopped again when it ends. */
-const children = new Set();
+export const children = new Set();
 /** The worktrees this script added, removed again when it ends. */
 const worktrees = [];
 let stopping = false;
@@ -169,7 +169,7 @@ function start(name, args, { cwd, env = {} }) {
 }
 
 /** Run a script to its end; resolves with its exit code. */
-function run(args, { cwd, env }) {
+export function run(args, { cwd, env }) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd,
