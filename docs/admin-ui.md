@@ -407,7 +407,11 @@ The drafts of **New app** always follow iHub's own instructions; no prompt in th
 
 Go to **Access & Identity → Users** to view, edit, and manage user accounts.
 
-**Filtering:** Use the search box and filter dropdowns (auth method, group, status, last active) to find users. Filters are saved in the URL and persist across navigation.
+**Filtering:** Use the search box and filter dropdowns (auth method, group, status, last active) to find users. Filters are saved in the URL and persist across navigation. **Group → No groups** shows the users who have no assigned group yet, for example new users who signed in with single sign-on and still need a group.
+
+**Coming back to the list:** When you view or edit a user and then save, go back or use the breadcrumb, the list opens with the filters, sort and page you left it with.
+
+**Rows per page:** The admin lists (users, apps, models, prompts, groups and others) remember the number of rows per page you choose. It is saved in your browser, so it stays after a reload and applies again the next time you sign in on the same browser.
 
 **Editing a user:** Click the user's name to open their profile. You can change their groups, disable their account, and view their authentication methods and last active date.
 
