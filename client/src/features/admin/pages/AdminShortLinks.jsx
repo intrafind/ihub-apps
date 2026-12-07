@@ -241,6 +241,7 @@ function AdminShortLinks() {
               columns={columns}
               data={links}
               getRowId={l => l.code}
+              persistKey="admin.shortLinks"
               actions={actions}
               loading={loading}
               sort={sort}
