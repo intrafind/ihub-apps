@@ -1,24 +1,5 @@
 # Breaking Changes — Unreleased
 
-## Upgrade checklist
-
-**For:** admins · operators
-
-Go through the lists, skip the lines that do not apply to you, and open the linked entry for the
-details.
-
-### Before you upgrade
-
-| Check                                                                                   | Affects you if                                                |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [Grant iFinder in projects](#projects-ifinder-items-in-projects-need-the-ifinder-grant) | a group narrows its integrations and uses iFinder in projects |
-
-### Recommended
-
-| Check                                                                                                      | Affects you if                                           |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| [Let iHub read users' iFinder profiles](#ifinder-documents-open-only-in-a-search-profile-the-user-may-use) | users open iFinder documents outside the default profile |
-
 ## Projects: iFinder items in projects need the iFinder grant
 
 **For:** admins · **Action:** required before upgrading, only if a group narrows its integrations
@@ -39,7 +20,8 @@ tools in a chat already did. The **Integrations** permission must hold `*`, `ifi
 - A document linked from another project is named after its original. Such a member does not see
   that name in a chat or in the link's details when the original is an iFinder item, or when iHub
   cannot check it for them because its project was deleted or is not theirs.
-- Refused requests count as the security event `integration_not_granted`.
+- A refused picker request or change counts as the security event `integration_not_granted`;
+  reading a shared project's iFinder items without the grant is not refused and is not counted.
 
 **What to do:** in **Admin → Groups**, add `ifinder` to the **Integrations** permission of each
 such group.
@@ -51,8 +33,10 @@ such group.
 
 **For:** admins · **Action:** recommended, only if iHub cannot read your users' search profiles
 
-**Affects you if:** users open iFinder documents found outside the default search profile, and the
-server log (debug) shows `Could not read the search profiles of the user`.
+**Affects you if:** users open iFinder documents found outside the default search profile, and
+some of these documents are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`. The server log
+line `Could not read the search profiles of the user` helps to confirm the cause; at the default log
+level it may not be written.
 
 A document's preview, download and details could open in a search profile the user was not offered.
 They now open only in a profile iHub knows the user may use. This closes a gap, but some requests
@@ -70,8 +54,9 @@ that worked before are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`.
 - When iHub cannot read the user's profiles from iFinder, only the default profile opens, and an
   app's profile under the same condition. Before, any profile was passed on.
 
-**What to do:** in iFinder, give users the feature `fi_ifinder_allow`, so iHub can read their
-profiles.
+**What to do:** find out why iHub cannot read the users' profiles. If iFinder refuses the request,
+give users the feature `fi_ifinder_allow` in iFinder. If iFinder cannot be reached or answers with
+an error, the feature does not help: repair the connection or the iFinder service.
 
 **If you do nothing:** for those users, documents from other profiles do not open. Search still
 works.
