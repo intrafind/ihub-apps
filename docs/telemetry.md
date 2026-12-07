@@ -366,8 +366,10 @@ call of a run on the run service. The span names are unchanged. The server's own
 written for a run carry the same ids as fields (`runId`, `parentRunId`, `kind`, `principalId`,
 `agentId`, `chatId`, `modelId`), so the lines and the spans of one run can be found together.
 `principalId` on a log line follows `spans.userIdMode` like `ihub.principal.id`: pseudonymised
-(the same value as on the spans) by default, in clear text only with `clear`, left out with `off`,
-and left out while no key is loaded.
+(the same value as on the spans) by default, in clear text only with `clear`, and left out with
+`off`. Pseudonymising needs the installation key: until it is loaded, the default mode leaves
+`principalId` out, while `clear` writes it without a key. The same rule applies to a `principalId`
+that the code writing the line sets itself.
 
 ## Metrics
 
