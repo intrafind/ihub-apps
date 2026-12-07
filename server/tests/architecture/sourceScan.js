@@ -17,6 +17,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as acorn from 'acorn';
 import { byCodeUnit } from '../golden/byCodeUnit.js';
 
 /** The server directory. */
@@ -60,136 +61,82 @@ export async function sourceFiles(root, { under = ['.'], skip = [] } = {}) {
   return files.sort(byCodeUnit);
 }
 
-/** The characters after which a `/` starts a regular expression, not a division. */
-const BEFORE_REGEX = new Set('(,=:[!&|?{};+-*%<>~^'.split(''));
-
-/** The keywords after which a `/` starts a regular expression. */
-const KEYWORDS_BEFORE_REGEX =
-  /(?:^|[^\w$])(?:return|typeof|case|do|else|in|of|new|delete|void|throw|yield|await)$/;
+/**
+ * How acorn reads a file: the module or script grammar by its extension, with
+ * a leading `#!` line allowed.
+ *
+ * @param {string} [sourceType='module'] - `module` or `script`
+ * @returns {Object} acorn options
+ */
+export function acornOptions(sourceType = 'module') {
+  return { ecmaVersion: 'latest', sourceType, allowHashBang: true };
+}
 
 /**
- * The source without its comments, so a doc comment never counts. Strings,
- * template literals and regular expressions are copied through unchanged (a
- * `//` inside them is not a comment); a block comment becomes one space plus
- * the line breaks it held, so tokens stay apart and lines keep their numbers.
+ * The grammar a file is read with: `script` for `.cjs`, `module` otherwise.
+ *
+ * @param {string} rel
+ * @returns {'module'|'script'}
+ */
+export function sourceTypeOf(rel) {
+  return rel.endsWith('.cjs') ? 'script' : 'module';
+}
+
+/**
+ * The source without its comments, so a doc comment never counts. acorn's
+ * tokenizer finds the comments, so a `//` or `/*` inside a string, a template
+ * literal or a regular expression is not one, and a `/` after `)` is told
+ * apart as a division or a regular expression the way the language does.
+ * Everything else is copied through unchanged; a line comment is dropped (its
+ * line break stays), a block comment becomes one space plus the line breaks it
+ * held, so tokens stay apart and lines keep their numbers.
+ *
+ * Source acorn cannot tokenize throws: a file the guards cannot read fails
+ * them instead of being scanned wrongly.
  *
  * @param {string} source
+ * @param {Object} [options]
+ * @param {'module'|'script'} [options.sourceType='module']
  * @returns {string}
  */
-export function codeOf(source) {
+export function codeOf(source, { sourceType = 'module' } = {}) {
+  const comments = [];
+  // Reading every token is what reports the comments (and throws on bad source).
+  Array.from(
+    acorn.tokenizer(source, {
+      ...acornOptions(sourceType),
+      onComment: (block, _text, start, end) => comments.push({ block, start, end })
+    })
+  );
   let out = '';
-  // One entry per open `${` of a template literal: the brace depth inside it.
-  const substitutions = [];
-  let i = 0;
-  const n = source.length;
-
-  /** The last character of the output that is not white space, or ''. */
-  const previousSignificant = () => {
-    let j = out.length - 1;
-    while (j >= 0 && /\s/.test(out[j])) j--;
-    return { char: out[j] ?? '', text: out.slice(Math.max(0, j - 7), j + 1) };
-  };
-
-  /** Copy a quoted string that opens at `i`. */
-  const copyString = quote => {
-    const start = i++;
-    while (i < n && source[i] !== quote && source[i] !== '\n') i += source[i] === '\\' ? 2 : 1;
-    i++;
-    out += source.slice(start, i);
-  };
-
-  /** Copy template text from `i` (just past a backtick or a closing `}`) to its end or a `${`. */
-  const copyTemplate = () => {
-    const start = i;
-    while (i < n) {
-      if (source[i] === '\\') i += 2;
-      else if (source[i] === '`') {
-        i++;
-        break;
-      } else if (source[i] === '$' && source[i + 1] === '{') {
-        i += 2;
-        substitutions.push(0);
-        break;
-      } else i++;
-    }
-    out += source.slice(start, i);
-  };
-
-  /** Copy a regular expression literal that opens at `i`. */
-  const copyRegex = () => {
-    const start = i++;
-    let inClass = false;
-    while (i < n && source[i] !== '\n') {
-      const char = source[i];
-      if (char === '\\') i++;
-      else if (char === '[') inClass = true;
-      else if (char === ']') inClass = false;
-      else if (char === '/' && !inClass) break;
-      i++;
-    }
-    i++;
-    while (i < n && /[a-z]/i.test(source[i])) i++;
-    out += source.slice(start, i);
-  };
-
-  while (i < n) {
-    const char = source[i];
-    const next = source[i + 1];
-    if (char === '/' && next === '/') {
-      while (i < n && source[i] !== '\n') i++;
-    } else if (char === '/' && next === '*') {
-      const end = source.indexOf('*/', i + 2);
-      const stop = end === -1 ? n : end + 2;
-      out += ' ' + source.slice(i, stop).replace(/[^\n]/g, '');
-      i = stop;
-    } else if (char === "'" || char === '"') {
-      copyString(char);
-    } else if (char === '`') {
-      out += char;
-      i++;
-      copyTemplate();
-    } else if (char === '/') {
-      const { char: before, text } = previousSignificant();
-      if (before === '' || BEFORE_REGEX.has(before) || KEYWORDS_BEFORE_REGEX.test(text)) {
-        copyRegex();
-      } else {
-        out += char;
-        i++;
-      }
-    } else if (substitutions.length > 0 && (char === '{' || char === '}')) {
-      out += char;
-      i++;
-      if (char === '{') substitutions[substitutions.length - 1]++;
-      else if (substitutions[substitutions.length - 1] > 0)
-        substitutions[substitutions.length - 1]--;
-      else {
-        substitutions.pop();
-        copyTemplate();
-      }
-    } else {
-      out += char;
-      i++;
-    }
+  let from = 0;
+  for (const { block, start, end } of comments) {
+    out += source.slice(from, start);
+    if (block) out += ' ' + source.slice(start, end).replace(/[^\n]/g, '');
+    from = end;
   }
-  return out;
+  return out + source.slice(from);
 }
 
 /**
  * The rules a piece of code breaks.
  *
  * @param {string} code - without comments ({@link codeOf})
- * @param {Object<string, (code: string) => boolean>} rules - name → whether the code breaks it
+ * @param {Object<string, (code: string, context: Object) => boolean>} rules - name → whether
+ *   the code breaks it
+ * @param {Object} [context] - what a rule may need besides the code: `sourceType`
  * @returns {string[]} the names, sorted
  */
-export function brokenRules(code, rules) {
+export function brokenRules(code, rules, context = {}) {
   return Object.entries(rules)
-    .filter(([, breaks]) => breaks(code))
+    .filter(([, breaks]) => breaks(code, context))
     .map(([name]) => name)
     .sort(byCodeUnit);
 }
 
 /**
- * Every file under the root that breaks a rule, with the rules it breaks.
+ * Every file under the root that breaks a rule, with the rules it breaks. A
+ * file that cannot be read as JavaScript fails the scan with its path.
  *
  * @param {string} root
  * @param {Object<string, Function>} rules
@@ -200,7 +147,14 @@ export async function scan(root, rules, { exclude = () => false, ...options } = 
   const found = new Map();
   for (const rel of await sourceFiles(root, options)) {
     if (exclude(rel)) continue;
-    const broken = brokenRules(codeOf(await fs.readFile(path.join(root, rel), 'utf8')), rules);
+    const source = await fs.readFile(path.join(root, rel), 'utf8');
+    const context = { sourceType: sourceTypeOf(rel) };
+    let broken;
+    try {
+      broken = brokenRules(codeOf(source, context), rules, context);
+    } catch (error) {
+      throw new Error(`${rel} cannot be scanned: ${error.message}`, { cause: error });
+    }
     if (broken.length > 0) found.set(rel, broken);
   }
   return found;

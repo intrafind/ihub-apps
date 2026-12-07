@@ -76,6 +76,29 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('eval', 'const pattern = /\\/\\//; eval(source);'), true);
   assert.equal(breaks('eval', 'const t = `${a} // b`; eval(source);'), true);
   assert.equal(breaks('new Function', 'new/**/Function(source)'), true);
+  // A `/` is a regular expression or a division as the language reads it, not by
+  // the character before it.
+  assert.equal(breaks('eval', 'if (ok) /[/*]/.test(value); eval(source);'), true);
+  assert.equal(breaks('eval', 'if (ok) /[/*]/.test(value); eval(source); /* x */'), true);
+  assert.equal(breaks('eval', 'of / 2; // eval(source)'), false);
+  assert.equal(breaks('eval', 'const half = total / 2; // eval(source) / 3'), false);
+});
+
+test('a file is read as a module, a .cjs file as a script, and one that cannot be read fails the scan', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-arch-grammar-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const write = async (rel, source) => {
+    await fs.mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+    await fs.writeFile(path.join(root, rel), source);
+  };
+  // A legacy octal literal is a syntax error in a module, not in a script.
+  await write('tools/legacy.cjs', '#!/usr/bin/env node\nvar mode = 0755;\neval(source);\n');
+  assert.deepEqual([...(await scan(root, RULES)).entries()], [['tools/legacy.cjs', ['eval']]]);
+  await write('tools/legacy.js', 'var mode = 0755;\n');
+  await assert.rejects(scan(root, RULES), /^Error: tools\/legacy\.js cannot be scanned: /);
+  await fs.rm(path.join(root, 'tools/legacy.js'));
+  await write('tools/broken.mjs', "const s = 'never closed;\n");
+  await assert.rejects(scan(root, RULES), /tools\/broken\.mjs cannot be scanned/);
 });
 
 test('dynamic code in a scratch file fails the guard (negative fixture)', async t => {
