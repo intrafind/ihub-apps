@@ -102,8 +102,8 @@ dark-mode toggle (`ih-dark-mode`).
 The [AI-use acknowledgement](ai-act.md#ai-use-acknowledgement) dialog appears in embed mode as everywhere
 else (not while the [EU AI Act features are switched off](ai-act.md#switching-the-features-off)). Signed-in users confirm once for the account, in any client. Two limits to know:
 
-- **Anonymous guests in a frame of another site.** A guest's confirmation and chats are kept in
-  cookies. Behind HTTPS they also work in a frame of another site: each cookie has a partitioned
+- **Anonymous guests in a frame of another site.** A guest's confirmation and guest identity are
+  kept in cookies; the guest's chats are stored on the server, under that identity. Behind HTTPS they also work in a frame of another site: each cookie has a partitioned
   twin (see [Guests in a frame of another site](#guests-in-a-frame-of-another-site)). Behind plain
   HTTP, or in a browser that drops partitioned cookies, the confirmation does not stick. After
   **Confirm** the dialog then says so and offers **Open iHub in the browser**, where the
@@ -124,8 +124,10 @@ ihubAiAckEmbed=…; Path=/; HttpOnly; Secure; SameSite=None; Partitioned
 ```
 
 - **Partitioned:** the browser keeps the twin per site that frames iHub, and sends it only while
-  that same site frames iHub. A guest in a frame of `portal.example.com` is a different guest from
-  one in a frame of `intranet.example.com`, or on iHub opened directly, and is asked once per site.
+  that same site frames iHub. A site is the scheme plus the registrable domain, so
+  `portal.example.com` and `intranet.example.com` are one site. A guest in a frame of
+  `portal.example.com` is a different guest from one in a frame of `intranet.example.org`, or on
+  iHub opened directly, and is asked once per site.
 - **Only for the iHub page:** iHub reads and sets a twin only for requests its own page made
   (`Sec-Fetch-Site: same-origin`, or a matching `Origin`), as for the framed session cookie below.
   Another site cannot make the browser send a twin, or replace it.

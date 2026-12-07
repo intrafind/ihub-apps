@@ -576,7 +576,8 @@ for requests the iHub page itself made; see
 [Embed Mode](embed-mode.md#guests-in-a-frame-of-another-site)). The browser
 keeps it per site that frames iHub, so the guest keeps its chats in that frame.
 The realtime transcription WebSocket reads the twin too, for a handshake with
-`Sec-Fetch-Site: same-origin`.
+`Sec-Fetch-Site: same-origin`, or without that header (Chromium sends none on a
+WebSocket) an `Origin` that is iHub's own.
 
 One limitation: an anonymous chat inside a cross-site iframe that gets no
 guest cookie back (plain HTTP, or a browser that drops partitioned cookies)
