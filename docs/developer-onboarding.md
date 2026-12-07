@@ -1028,7 +1028,7 @@ Two rules are checked by `server/tests/e2e-agents-suite.test.js`: every test has
 ### Load Testing
 
 A change to the chat path compares the time to first token of the base and the head commit back
-to back against the fake LLM (`tests/load/compare.mjs --base <ref>`, five repetitions each,
+to back against the fake LLM (`node tests/load/compare.mjs --base <ref>`, five repetitions each,
 medians; the head may be at most 10 % slower). See [tests/load/README.md](../tests/load/README.md).
 
 ```bash

@@ -71,6 +71,11 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('eval', '// no eval( here'), false);
   assert.equal(breaks('new Function', "const f = new Function('a', 'return a');"), true);
   assert.equal(breaks('new Function', '/** No `new Function()` */'), false);
+  // A `//` inside a string is not a comment, and a block comment still parts tokens.
+  assert.equal(breaks('eval', 'const marker = " //"; eval(source);'), true);
+  assert.equal(breaks('eval', 'const pattern = /\\/\\//; eval(source);'), true);
+  assert.equal(breaks('eval', 'const t = `${a} // b`; eval(source);'), true);
+  assert.equal(breaks('new Function', 'new/**/Function(source)'), true);
 });
 
 test('dynamic code in a scratch file fails the guard (negative fixture)', async t => {
