@@ -9,6 +9,19 @@ directly in the same tab showed the login screen for five minutes. It now sends 
 at once. When your browser blocked the window in the frame, it now opens after you allow pop-ups
 and reload the page.
 
+## Embed mode: guests in a frame of another site can confirm AI use
+
+**For:** users, admins
+
+Without signing in, iHub shown inside another site could not keep the AI-use confirmation. After
+**Confirm** the dialog said:
+
+> Your browser blocks cookies in this frame, so the confirmation cannot be kept here.
+
+The confirmation and the guest's chats now stay in the frame. This needs iHub on HTTPS.
+
+**Learn more:** [Embed Mode](../../embed-mode.md#ai-use-acknowledgement)
+
 ## Apps: The canvas hides the microphone when the app turns it off
 
 **For:** admins
