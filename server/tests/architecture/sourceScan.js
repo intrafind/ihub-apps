@@ -151,8 +151,8 @@ export function someNode(node, matches) {
   return matches(node) || childrenOf(node).some(child => someNode(child, matches));
 }
 
-/** The tree of the last code a rule asked for: the rules of one file share it. */
-let parsed = { code: null, sourceType: null, ast: null };
+/** The tree of the last code a rule asked for (null before the first): the rules of one file share it. */
+let parsed = null;
 
 /**
  * The tree of the code. Code acorn cannot parse throws, so the file fails the
@@ -163,7 +163,7 @@ let parsed = { code: null, sourceType: null, ast: null };
  * @returns {Object} acorn Program
  */
 export function treeOf(code, sourceType = 'module') {
-  if (parsed.code !== code || parsed.sourceType !== sourceType) {
+  if (!parsed || parsed.code !== code || parsed.sourceType !== sourceType) {
     const ast = acorn.parse(code, {
       ...acornOptions(sourceType),
       // A fragment of a function (a fixture's `return fetch(…)`) still parses.
