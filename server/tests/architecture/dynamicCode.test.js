@@ -21,7 +21,9 @@ import {
   allowListProblems,
   codeOf,
   compareWithAllowList,
-  scan
+  scan,
+  someNode,
+  treeOf
 } from './sourceScan.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,14 +31,61 @@ const allowList = JSON.parse(
   await fs.readFile(path.join(here, 'dynamicCodeAllowList.json'), 'utf8')
 );
 
+/** The module names that load `node:vm`. */
+const VM_MODULES = new Set(['vm', 'node:vm']);
+
+/** Whether a node is a string literal naming `vm` or `node:vm`. */
+const isVmSource = node => node?.type === 'Literal' && VM_MODULES.has(node.value);
+
+/**
+ * Whether the code, read as a syntax tree, has a node that matches: a call is
+ * a call node, so a mention of one in a string or a template's text is not.
+ *
+ * @param {string} code - without comments ({@link codeOf})
+ * @param {Object} [context] - `sourceType`
+ * @param {(node: Object) => boolean} matches
+ * @returns {boolean}
+ */
+const hasNode = (code, context, matches) =>
+  someNode(treeOf(code, context?.sourceType ?? 'module'), matches);
+
 /** The rules of this guard. */
 export const RULES = Object.freeze({
-  vm: code =>
-    /\bfrom\s+['"](?:node:)?vm['"]|\brequire\s*\(\s*['"](?:node:)?vm['"]\s*\)|\bimport\s*\(\s*['"](?:node:)?vm['"]\s*\)/.test(
-      code
+  // `import … from 'vm'`, `export … from 'vm'`, `import('vm')`, `require('vm')`.
+  vm: (code, context) =>
+    hasNode(
+      code,
+      context,
+      node =>
+        ((node.type === 'ImportDeclaration' ||
+          node.type === 'ExportNamedDeclaration' ||
+          node.type === 'ExportAllDeclaration' ||
+          node.type === 'ImportExpression') &&
+          isVmSource(node.source)) ||
+        (node.type === 'CallExpression' &&
+          node.callee.type === 'Identifier' &&
+          node.callee.name === 'require' &&
+          isVmSource(node.arguments[0]))
     ),
-  eval: code => /(?<![\w$.])eval\s*\(/.test(code),
-  'new Function': code => /\bnew\s+Function\s*\(/.test(code)
+  // `eval(…)` itself; not a method `.eval(` or `evaluate(`.
+  eval: (code, context) =>
+    hasNode(
+      code,
+      context,
+      node =>
+        node.type === 'CallExpression' &&
+        node.callee.type === 'Identifier' &&
+        node.callee.name === 'eval'
+    ),
+  'new Function': (code, context) =>
+    hasNode(
+      code,
+      context,
+      node =>
+        node.type === 'NewExpression' &&
+        node.callee.type === 'Identifier' &&
+        node.callee.name === 'Function'
+    )
 });
 
 /** The directories of the server this guard leaves out, besides tests and dependencies. */
@@ -84,6 +133,19 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('eval', 'const half = total / 2; // eval(source) / 3'), false);
   // The tokenizer alone reads `++/` here as the start of a regular expression.
   assert.equal(breaks('eval', 'x = a\n++/[/*]/.lastIndex; eval(s); /* */'), true);
+  // A call is a call in the syntax tree: a mention in a string or a template's text is not one.
+  assert.equal(
+    breaks('eval', 'const hint = "Use eval(value) only in the migration guide";'),
+    false
+  );
+  assert.equal(breaks('eval', 'const hint = `see eval(x) ${y}`;'), false);
+  assert.equal(breaks('eval', 'const shown = `value: ${eval(x)}`;'), true);
+  assert.equal(breaks('new Function', "const hint = 'never new Function(x)';"), false);
+  assert.equal(breaks('new Function', 'const hint = `never new Function(x) ${y}`;'), false);
+  assert.equal(breaks('new Function', 'const f = `${new Function(source)}`;'), true);
+  assert.equal(breaks('vm', 'const hint = "never require(\'vm\') here";'), false);
+  assert.equal(breaks('vm', "const hint = `import vm from 'node:vm'`;"), false);
+  assert.equal(breaks('vm', "export { Script } from 'node:vm';"), true);
 });
 
 test('a file is read as a module, a .cjs file as a script, and one that cannot be read fails the scan', async t => {
