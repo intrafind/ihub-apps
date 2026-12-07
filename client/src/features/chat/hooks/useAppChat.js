@@ -286,6 +286,9 @@ function useAppChat({
   const nextTurnRef = useRef(null);
   // The next turn whose stream was just opened: asked about once it is connected.
   const followCheckRef = useRef(null);
+  // The run of the last frame a re-attached turn's stream could not place
+  // (`isStrayRunFrame`): the chat is asked about it once.
+  const strayCheckRef = useRef(null);
   // The re-attach to the next turn should its start not come on the held stream.
   const followTimerRef = useRef(null);
   // `rereadStoredChat`, declared below the event handler that needs it.
@@ -295,9 +298,19 @@ function useAppChat({
   // turn (its re-attach, the read that checks it) that started before one is
   // no longer this surface's and changes nothing.
   const takeoverCountRef = useRef(0);
-  /** A new turn or a Stop takes the stream: no earlier turn is followed any more. */
+  // The run this surface re-attached to after reopening the chat, and what to
+  // do when it settles. Set by `reattachToRun`, consumed once by `handleEvent`.
+  const reattachedRunRef = useRef(null);
+  /**
+   * A new turn or a Stop takes the stream: no earlier turn is followed any
+   * more. The turn re-attached to on reopening is not either: its stream is
+   * closed, its end never comes, and a frame of the page's own turn must not
+   * count as one of a run it cannot place (`isStrayRunFrame`).
+   */
   const takeOverStream = useCallback(() => {
     takeoverCountRef.current += 1;
+    reattachedRunRef.current = null;
+    strayCheckRef.current = null;
     nextTurnRef.current = null;
     followCheckRef.current = null;
     clearTimeout(followTimerRef.current);
@@ -333,9 +346,6 @@ function useAppChat({
   // The continuation after a connect that is in flight (#3752): its integration
   // and the assistant placeholder it draws into.
   const connectResumeRef = useRef(null);
-  // The run this surface re-attached to after reopening the chat, and what to
-  // do when it settles. Set by `reattachToRun`, consumed once by `handleEvent`.
-  const reattachedRunRef = useRef(null);
 
   // Never persist the iAssistant conversationId for ephemeral chats.
   const shouldPersistConversationId = persistConversationId && !ephemeral;
@@ -403,6 +413,7 @@ function useAppChat({
     markRunningRun(null);
     nextTurnRef.current = null;
     followCheckRef.current = null;
+    strayCheckRef.current = null;
     clearTimeout(followTimerRef.current);
     followTimerRef.current = null;
     lastMessageIdRef.current = null;
@@ -732,13 +743,55 @@ function useAppChat({
   }, [toolApprovals, handleSendError, findLostTurn]);
 
   /**
+   * Whether a frame belongs to a run this page cannot place while it follows a
+   * turn it re-attached to: a run of its own (not a child of a run it knows)
+   * that is neither the re-attached one nor bound to a message here. Its
+   * stream can connect after the re-attached turn ended and the server started
+   * the next one (a message that waited for the answer), so the frames that
+   * ended the one and announced the other never came. Drawing such a run into
+   * the re-attached turn's answer would overwrite that answer.
+   *
+   * @param {Object} envelope - SSE v2 envelope, already folded
+   * @returns {boolean}
+   */
+  const isStrayRunFrame = useCallback(
+    envelope => {
+      const attached = reattachedRunRef.current?.runId;
+      const { runId, type, data } = envelope;
+      if (!attached || !runId || runId === attached) return false;
+      if (runMessageMapRef.current.has(runId)) return false;
+      const run = getRun(streamStateRef.current, runId);
+      // A stream-level frame names the chat, not a run.
+      if (!run) return false;
+      const parentRunId = data?.parentRunId || run.parentRunId;
+      // A child of the followed run is its own, bound or not yet.
+      if (parentRunId)
+        return parentRunId !== attached && !runMessageMapRef.current.has(parentRunId);
+      // A turn's first frame names the message it answers: one shown here is
+      // this page's (its own turn, which may wait for a place first).
+      if (type === RUN_EVENTS.RUN_STARTED || type === RUN_EVENTS.RUN_QUEUED) {
+        const refMessageId = data?.refs?.messageId;
+        if (
+          typeof refMessageId === 'string' &&
+          messagesRef.current.some(m => m.id === refMessageId)
+        )
+          return false;
+      }
+      return true;
+    },
+    [messagesRef]
+  );
+
+  /**
    * Resolve the assistant message a run belongs to. `run/started` binds the
    * run via `refs.messageId` (the exchange id we handed the server); anything
-   * else falls back to the current placeholder.
+   * else falls back to the current placeholder — except a run this page cannot
+   * place (`isStrayRunFrame`), which is bound to nothing.
    */
   const bindRunToMessage = useCallback(
     envelope => {
       const runId = envelope.runId;
+      if (isStrayRunFrame(envelope)) return null;
       if (envelope.type === RUN_EVENTS.RUN_STARTED) {
         const refMessageId = envelope.data?.refs?.messageId;
         const known =
@@ -755,7 +808,7 @@ function useAppChat({
       }
       return runMessageMapRef.current.get(runId) || lastMessageIdRef.current;
     },
-    [messagesRef]
+    [messagesRef, isStrayRunFrame]
   );
 
   /**
@@ -978,7 +1031,33 @@ function useAppChat({
       markRunningRun(null);
       const pending = reattachedRunRef.current;
       reattachedRunRef.current = null;
-      pending?.onSettled?.();
+      // The transcript is read first: the answer of the next run goes after it.
+      await pending?.onSettled?.();
+      // The chat runs another turn now (the next one a message that waited
+      // made): it is followed like a turn re-attached to on reopening.
+      const nextRunId = body?.chat?.status === 'running' ? body.chat.activeRunId : null;
+      if (!nextRunId || nextRunId === runId) return;
+      const answered = (Array.isArray(body?.messages) ? body.messages : []).some(
+        message => message.role === 'assistant' && message.runId === nextRunId
+      );
+      if (
+        answered ||
+        currentChatIdRef.current !== chatId ||
+        takeoverCountRef.current !== takeovers ||
+        reattachedRunRef.current
+      ) {
+        return;
+      }
+      // What of it came on the stream it was never bound on is drawn again from its ledger.
+      const runs = { ...streamStateRef.current.runs };
+      for (const [id, run] of Object.entries(runs)) {
+        if (id === nextRunId || run.parentRunId === nextRunId) delete runs[id];
+      }
+      streamStateRef.current = { ...streamStateRef.current, runs };
+      followCheckRef.current = nextRunId;
+      void reattachToRunRef.current?.(nextRunId, {
+        onSettled: () => rereadStoredChatRef.current?.()
+      });
     },
     [chatId, markRunningRun]
   );
@@ -1089,6 +1168,12 @@ function useAppChat({
 
       const messageId = bindRunToMessage(envelope);
       const run = getRun(streamState, runId);
+      // A run this page cannot place while it follows a re-attached one: the
+      // chat is asked whether that one is still running (once per such run).
+      if (!messageId && isStrayRunFrame(envelope) && strayCheckRef.current !== runId) {
+        strayCheckRef.current = runId;
+        void verifyFollowedTurn(reattachedRunRef.current.runId);
+      }
 
       // A turn's own run (not a workflow a tool started inside it) is under way,
       // and its question is stored.
@@ -1242,6 +1327,7 @@ function useAppChat({
       appId,
       chatId,
       bindRunToMessage,
+      isStrayRunFrame,
       sendPendingMessage,
       prepareNextTurn,
       dropFromNextTurn,
@@ -1304,29 +1390,66 @@ function useAppChat({
     [updateAssistantMessage, t]
   );
 
+  // Counts the re-reads of the stored transcript: only the one started last may
+  // replace what is on screen.
+  const storedReadRef = useRef(0);
+  // The re-read started last: what an overtaken one hands its caller.
+  const latestStoredReadRef = useRef(null);
+
   /**
    * Re-read the stored transcript of this chat once a re-attached turn has
    * settled: the store is the authority on what the answer finally was, and
    * fills what a re-attach could not (a resume that timed out, a gap).
+   *
+   * Every caller that re-reads after a turn (a surface's re-attach on reopen
+   * too) goes through here, so the reads take turns. A read is not applied when
+   * a later one was started while it was out: an answer that ends hands over to
+   * the next turn the server started at once, and the read for the answer can
+   * have been served while that turn's question was stored and its answer not
+   * yet. Replacing the transcript with it would take the next turn's answer off
+   * the screen, and the next turn's own read would then find a changed
+   * transcript and keep off it.
+   *
+   * An overtaken read hands its caller what the read that overtook it gives,
+   * never its own chat: the caller takes more of the chat than the messages (a
+   * call waiting for a connection), and the newer read is what the chat is now.
+   *
+   * @returns {Promise<Object|null>} The chat as read and applied (for what the
+   *   caller takes of it besides the messages), or null when it could not be
+   *   read, the chat is no longer the one on screen, or the transcript changed
+   *   while it was out (a turn sent, a message deleted)
    */
-  const rereadStoredChat = useCallback(async () => {
+  const rereadStoredChat = useCallback(() => {
     const stillCurrent = () => currentChatIdRef.current === chatId;
-    if (!chatId || !stillCurrent()) return;
+    if (!chatId || !stillCurrent()) return Promise.resolve(null);
+    const read = ++storedReadRef.current;
+    // A later read is out: its chat is the newer one.
+    const overtaken = () => storedReadRef.current !== read;
     const before = new Set(messagesRef.current.map(message => message.id));
-    try {
-      const settled = await fetchChat(chatId);
-      if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
-      // A turn sent while the read was out may not be in it: replacing would
-      // take it off the screen while its stream goes on. A message deleted
-      // meanwhile is still stored: replacing would bring it back. What is drawn stays.
-      const now = messagesRef.current;
-      if (now.length !== before.size || now.some(message => !before.has(message.id))) return;
-      loadServerMessages(settled.messages);
-      invalidateChatsCache();
-    } catch (err) {
-      // The live projection stays on screen; it is very probably right.
-      console.warn('Could not re-read the settled chat:', err.message);
-    }
+    const reading = (async () => {
+      try {
+        const settled = await fetchChat(chatId);
+        if (!stillCurrent()) return null;
+        invalidateChatsCache();
+        if (overtaken()) return latestStoredReadRef.current;
+        if (!Array.isArray(settled?.messages)) return settled;
+        // A turn sent while the read was out may not be in it: replacing would
+        // take it off the screen while its stream goes on. A message deleted
+        // meanwhile is still stored: replacing would bring it back. What is drawn stays.
+        const now = messagesRef.current;
+        if (now.length !== before.size || now.some(message => !before.has(message.id))) {
+          return null;
+        }
+        loadServerMessages(settled.messages);
+        return settled;
+      } catch (err) {
+        // The live projection stays on screen; it is very probably right.
+        console.warn('Could not re-read the settled chat:', err.message);
+        return overtaken() ? latestStoredReadRef.current : null;
+      }
+    })();
+    latestStoredReadRef.current = reading;
+    return reading;
   }, [chatId, loadServerMessages, messagesRef]);
   rereadStoredChatRef.current = rereadStoredChat;
 
@@ -2242,6 +2365,8 @@ function useAppChat({
     loadServerMessages,
     reattachToRun,
     restorePendingApproval,
+    // The read of the stored transcript a re-attach's `onSettled` makes.
+    rereadStoredChat,
     resetConversationState,
     // Local turns built outside the chat pipeline: a transcription model's
     // turn (the audio's name, then the transcript as the answer), whose audio
