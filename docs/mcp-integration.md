@@ -38,7 +38,8 @@ Two kinds of definition install an MCP server:
   Excalidraw and a few more ship with iHub, GitHub, Linear, Stripe, Zapier and
   25 others come from the marketplace; all are definitions `mcp/<id>` (`mcp/github`, `mcp/drawio`, …) with a fixed
   endpoint, so the wizard asks only for the credential and, where the vendor
-  needs them, extra headers.
+  needs them, extra headers. GitHub (1.1.0 and later) is the exception: its
+  endpoint is a field, for GitHub Enterprise, and it offers per-user sign-in.
 - **Any other server**, including a local process, is installed from the
   generic definition **MCP server** (`com.intrafind/mcp-server`). Its install
   fields:
@@ -948,7 +949,7 @@ installations the catalog shows them as installed — enable them in the
 | Context7                      | Documentation            | `https://mcp.context7.com/mcp`                    | none                                      | iHub |
 | DeepWiki                      | Documentation            | `https://mcp.deepwiki.com/mcp`                    | none                                      | iHub |
 | Astro Docs                    | Documentation            | `https://mcp.docs.astro.build/mcp`                | none                                      | Marketplace |
-| GitHub                        | Development & operations | `https://api.githubcopilot.com/mcp/`              | Bearer token                              | Marketplace |
+| GitHub                        | Development & operations | `https://api.githubcopilot.com/mcp/` (default)    | Per-user OAuth (GitHub OAuth app) or bearer token | Marketplace |
 | Sentry                        | Development & operations | `https://mcp.sentry.dev/mcp`                      | `Authorization: Sentry-Bearer <key>`      | iHub |
 | Postman                       | Development & operations | `https://mcp.postman.com/minimal`                 | Bearer token                              | Marketplace |
 | Cloudflare                    | Development & operations | `https://mcp.cloudflare.com/mcp`                  | Bearer token                              | Marketplace |
