@@ -1,7 +1,7 @@
 {
   "name": "ihub-apps-client",
   "private": true,
-  "version": "5.7.8",
+  "version": "5.7.9",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
