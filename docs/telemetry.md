@@ -357,6 +357,9 @@ The `ihub.run.*`, `ihub.principal.id` and `ihub.agent.id` attributes are set for
 call of a run on the run service. The span names are unchanged. The server's own log lines
 written for a run carry the same ids as fields (`runId`, `parentRunId`, `kind`, `principalId`,
 `agentId`, `chatId`, `modelId`), so the lines and the spans of one run can be found together.
+`principalId` on a log line follows `spans.userIdMode` like `ihub.principal.id`: pseudonymised
+(the same value as on the spans) by default, in clear text only with `clear`, left out with `off`,
+and left out while no key is loaded.
 
 ## Metrics
 

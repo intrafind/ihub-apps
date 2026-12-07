@@ -15,6 +15,7 @@ import logger from '../utils/logger.js';
 import { runSpanAttributes } from '../telemetry/attributes.js';
 import {
   configureIdentity,
+  principalSpanAttributes,
   pseudonymise,
   resetIdentityForTests,
   setPseudonymKeySource
@@ -92,13 +93,14 @@ test('a run started inside another has a scope of its own', () => {
 });
 
 test('a log line inside a run carries its ids; one the caller set wins; none outside', async () => {
+  configureIdentity({ spans: { userIdMode: 'clear' } });
   const lines = await linesOf(async () => {
     await withRunScope(IDS, async () => {
       logger.info('inside', { component: 'run-scope-test' });
       logger.info('own id', { component: 'run-scope-test', runId: 'mine' });
     });
     logger.info('outside', { component: 'run-scope-test' });
-  });
+  }).finally(resetIdentityForTests);
   const [inside, own, outside] = lines;
   assert.equal(inside.message, 'inside');
   assert.deepEqual(
@@ -148,4 +150,38 @@ test('whom the run acts as follows the user id mode of the spans', () => {
   } finally {
     resetIdentityForTests();
   }
+});
+
+/** The `principalId` of a line written inside a run as `u1`, or `absent`. */
+async function principalOnLine(extra = {}) {
+  const [line] = await linesOf(() =>
+    withRunScope(IDS, () => logger.info('who', { component: 'run-scope-test', ...extra }))
+  );
+  return 'principalId' in line ? line.principalId : 'absent';
+}
+
+test('whom a run acts as is on a log line only as the user id mode of the spans allows', async () => {
+  setPseudonymKeySource(() => 'b'.repeat(64));
+  try {
+    const hashed = await principalOnLine();
+    assert.match(hashed, /^[0-9a-f]{32}$/);
+    assert.notEqual(hashed, 'u1');
+    assert.equal(hashed, principalSpanAttributes('u1')['ihub.principal.id']);
+
+    configureIdentity({ spans: { userIdMode: 'off' } });
+    assert.equal(await principalOnLine(), 'absent');
+
+    configureIdentity({ spans: { userIdMode: 'clear' } });
+    assert.equal(await principalOnLine(), 'u1');
+
+    configureIdentity({ spans: { userIdMode: 'off' } });
+    assert.equal(await principalOnLine({ principalId: 'set-by-caller' }), 'set-by-caller');
+  } finally {
+    resetIdentityForTests();
+  }
+});
+
+test('without a key yet, whom a run acts as is left out of a log line, never in clear text', async () => {
+  resetIdentityForTests();
+  assert.equal(await principalOnLine(), 'absent');
 });
