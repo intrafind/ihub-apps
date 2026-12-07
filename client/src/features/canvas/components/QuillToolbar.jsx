@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import CanvasVoiceInput from './CanvasVoiceInput';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { htmlToPlainText } from '../../../utils/htmlText';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import './QuillToolbar.css';
 
 const QuillToolbar = ({
@@ -331,18 +332,19 @@ const QuillToolbar = ({
               </button>
             </div>
 
-            <div className="border-l border-gray-300 h-6 mx-2"></div>
-
-            {/* Voice Input */}
-            {app && (
-              <div className="flex items-center">
-                <CanvasVoiceInput
-                  app={app}
-                  quillRef={quillRef}
-                  onSpeechResult={onVoiceInput}
-                  disabled={false}
-                />
-              </div>
+            {/* Dictation into the document, only while the app offers voice input */}
+            {app && isMicrophoneEnabled(app) && (
+              <>
+                <div className="border-l border-gray-300 h-6 mx-2"></div>
+                <div className="flex items-center">
+                  <CanvasVoiceInput
+                    app={app}
+                    quillRef={quillRef}
+                    onSpeechResult={onVoiceInput}
+                    disabled={false}
+                  />
+                </div>
+              </>
             )}
           </div>
 
