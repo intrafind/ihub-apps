@@ -109,9 +109,38 @@ function helperBoundNames(code, helpers) {
 }
 
 /**
- * Whether an argument of the call carries a helper: a helper call in it, the
- * argument a name bound to a helper call, or an options object whose `agent`
- * (`agent`, `agent: <name>`) or spread (`...<name>`) is such a name.
+ * Whether the expression is, as a whole, a call of a helper
+ * (`createAgent(url)`, `await getTlsBypassOptions(url)`), not one that only
+ * contains it.
+ *
+ * @param {string} expression
+ * @param {RegExp} helperCall - anchored at the start; matches up to and including the `(`
+ * @returns {boolean}
+ */
+function isHelperCall(expression, helperCall) {
+  const match = helperCall.exec(expression);
+  if (!match) return false;
+  const open = match[0].length - 1;
+  return open + argumentsAt(expression, open).length + 2 === expression.length;
+}
+
+/**
+ * Whether an argument is a function (`function`, `async`, an arrow): a helper
+ * called in its body does not reach the options of the call.
+ *
+ * @param {string} arg
+ * @returns {boolean}
+ */
+function isFunction(arg) {
+  return /^(?:async\b|function\b)/.test(arg) || /^(?:[\w$]+|\([^()]*\))\s*=>/.test(arg);
+}
+
+/**
+ * Whether an argument of the call is options that carry a helper: the
+ * argument itself a helper call or a name bound to one, or an options object
+ * whose `agent` (`agent`, `agent: <x>`) or a top-level spread (`...<x>`) is
+ * such a call or name. A helper anywhere else (a callback body, a nested
+ * function, another property) does not count.
  *
  * @param {string} arg
  * @param {RegExp} helperCall
@@ -119,12 +148,14 @@ function helperBoundNames(code, helpers) {
  * @returns {boolean}
  */
 function carriesHelper(arg, helperCall, bound) {
-  if (helperCall.test(arg)) return true;
-  if (bound.has(arg)) return true;
+  if (isFunction(arg)) return false;
+  const helperValue = value => bound.has(value) || isHelperCall(value, helperCall);
+  if (helperValue(arg)) return true;
   if (!arg.startsWith('{') || !arg.endsWith('}')) return false;
   return topLevelParts(arg.slice(1, -1)).some(property => {
-    const name = /^(?:agent\s*:|\.\.\.)\s*([\w$]+)$/.exec(property)?.[1];
-    return bound.has(property === 'agent' ? 'agent' : name);
+    if (property === 'agent') return bound.has('agent');
+    const value = /^(?:agent\s*:|\.\.\.)\s*([\s\S]+)$/.exec(property)?.[1];
+    return value !== undefined && helperValue(value.trim());
   });
 }
 
@@ -139,7 +170,7 @@ function carriesHelper(arg, helperCall, bound) {
  * @returns {boolean}
  */
 function bareCall(code, pattern, helpers) {
-  const helperCall = helpers && new RegExp(`\\b(?:${helpers.join('|')})\\s*\\(`);
+  const helperCall = helpers && new RegExp(`^(?:await\\s+)?(?:${helpers.join('|')})\\s*\\(`);
   const bound = helpers ? helperBoundNames(code, helpers) : new Set();
   for (const match of code.matchAll(pattern)) {
     const args = topLevelParts(argumentsAt(code, match.index + match[0].length - 1));
@@ -233,6 +264,23 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     ),
     true
   );
+  assert.equal(
+    breaks('http.request', 'https.request(url, res => { const agent = createAgent(url); });'),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'https.request(url, function (res) { createAgent(url); });'),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'https.request({ headers: { x: createAgent(url) } }, cb);'),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'https.request(url, { ...getTlsBypassOptions(url) }, cb);'),
+    false
+  );
+  assert.equal(breaks('http.request', 'https.get(url, getTlsBypassOptions(url), cb);'), false);
   assert.equal(breaks('new WebSocket', 'const ws = new WebSocket(url);'), true);
   assert.equal(
     breaks('new WebSocket', 'const tls = getWebSocketTlsOptions(url);\nnew WebSocket(url, tls);'),
@@ -249,6 +297,10 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
   assert.equal(
     breaks('new WebSocket', 'const ws = new WebSocket(url, { ...getWebSocketTlsOptions(url) });'),
     false
+  );
+  assert.equal(
+    breaks('new WebSocket', 'new WebSocket(url, opts, () => getTlsBypassOptions(u));'),
+    true
   );
   assert.equal(breaks('new WebSocket', 'import WebSocket from "ws";'), false);
 });
