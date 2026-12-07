@@ -73,6 +73,21 @@ function positive(name, fallback) {
   return value;
 }
 
+/** A count option's value: a positive integer, else null. */
+export function parseCount(raw) {
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function count(name, fallback) {
+  const value = parseCount(option(name, String(fallback)));
+  if (value === null) {
+    console.error(`[compare] --${name} must be a positive integer`);
+    process.exit(2);
+  }
+  return value;
+}
+
 const log = message => console.log(`[compare] ${message}`);
 // The fake LLM and the servers listen on this machine only: no TLS.
 const loopback = port => `http://127.0.0.1:${port}`; // NOSONAR
@@ -131,7 +146,7 @@ function git(args, cwd = root) {
 }
 
 /** The children this script started, stopped again when it ends. */
-const children = new Set();
+export const children = new Set();
 /** The worktrees this script added, removed again when it ends. */
 const worktrees = [];
 let stopping = false;
@@ -154,14 +169,19 @@ function start(name, args, { cwd, env = {} }) {
 }
 
 /** Run a script to its end; resolves with its exit code. */
-function run(args, { cwd, env }) {
+export function run(args, { cwd, env }) {
   return new Promise(resolve => {
     const child = spawn(process.execPath, args, {
       cwd,
       env: { ...process.env, ...env },
       stdio: ['ignore', 'ignore', 'inherit']
     });
-    child.on('exit', code => resolve(code ?? 1));
+    // Tracked like the servers, so a signal that ends this script stops it too.
+    children.add(child);
+    child.on('exit', code => {
+      children.delete(child);
+      resolve(code ?? 1);
+    });
   });
 }
 
@@ -326,8 +346,8 @@ async function main() {
     process.exit(2);
   }
   const headRef = option('head', null);
-  const repetitions = positive('repetitions', 5);
-  const turns = positive('turns', 12);
+  const repetitions = count('repetitions', 5);
+  const turns = count('turns', 12);
   const gatePct = positive('gate-pct', 10);
   const maxSpreadPct = positive('spread-pct', 10);
   const stubTtftMs = positive('stub-ttft-ms', 100);
