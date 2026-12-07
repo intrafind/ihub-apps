@@ -229,6 +229,8 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
   assert.equal(breaks('fetch', 'await cache.fetch(key);'), false);
   assert.equal(breaks('fetch', 'await myglobal.fetch(key);'), false);
   assert.equal(breaks('fetch', '// fetch(url) skips the whitelist'), false);
+  assert.equal(breaks('fetch', "const u = 'https://x'; fetch(u);"), true);
+  assert.equal(breaks('fetch', 'const s = " //"; fetch(u);'), true);
   assert.equal(breaks('http.request', 'const req = https.request(options, onResponse);'), true);
   assert.equal(breaks('http.request', 'http.get(url, cb);'), true);
   assert.equal(breaks('http.request', 'const agent = createAgent(url);'), false);
