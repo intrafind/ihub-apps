@@ -575,9 +575,19 @@ Guests own temporary chats only: they can read, stop and delete their own, and
 never list. The realtime transcription WebSocket reads the same cookie off its
 upgrade request.
 
-One limitation: an anonymous chat inside a cross-site iframe whose browser
-blocks third-party cookies gets no guest cookie back, so its second turn is
-somebody else's chat. The turn answers `404` with
+In a frame of another site the browser never sends a `SameSite=Lax` cookie.
+Behind HTTPS a new guest therefore also gets a twin, `ihubGuestEmbed`, with the
+same secret (`HttpOnly; Secure; SameSite=None; Partitioned`, read and set only
+for requests the iHub page itself made; see
+[Embed Mode](embed-mode.md#guests-in-a-frame-of-another-site)). The browser
+keeps it per site that frames iHub, so the guest keeps its chats in that frame.
+The realtime transcription WebSocket reads the twin too, for a handshake with
+`Sec-Fetch-Site: same-origin`, or without that header (Chromium sends none on a
+WebSocket) an `Origin` that is iHub's own.
+
+One limitation: an anonymous chat inside a cross-site iframe that gets no
+guest cookie back (plain HTTP, or a browser that drops partitioned cookies)
+has a second turn that is somebody else's chat. The turn answers `404` with
 `code: "GUEST_COOKIE_MISSING"` — the request came without a guest
 cookie and the chat exists — and the chat UI says why. Signed-in embeds
 (Outlook, Nextcloud, Teams, the browser extension) authenticate with tokens and

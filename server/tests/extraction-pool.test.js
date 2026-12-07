@@ -34,6 +34,7 @@ import { renderPptx } from '../services/documents/pptx/renderPptx.js';
 import { projectSettings } from '../services/projects/projectSettings.js';
 import { platformConfigSchema } from '../validators/platformConfigSchema.js';
 import { initializeMetrics } from '../telemetry/metrics.js';
+import { releaseThreadHeapFlags } from '../utils/workerSizing.js';
 
 const XLSX = (await import('xlsx')).default || (await import('xlsx'));
 const { default: JSZip } = await import('jszip');
@@ -124,7 +125,13 @@ async function fixtures() {
 
 const copyOf = file => ({ ...file, bytes: Buffer.from(file.bytes) });
 
-before(() => configureExtractionPool(SETTINGS));
+before(() => {
+  // As the server does at startup (server.js): a heap flag of this process, such
+  // as `--max-old-space-size` in NODE_OPTIONS, would otherwise override every
+  // thread's `memoryMb`, and the thread meant to run out of memory would not.
+  releaseThreadHeapFlags();
+  configureExtractionPool(SETTINGS);
+});
 afterEach(() => configureExtractionPool(SETTINGS));
 after(async () => {
   await shutdownExtractionPool();
