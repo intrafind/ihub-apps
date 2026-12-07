@@ -16,6 +16,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   normalizeOrigin,
   isAllowedOrigin,
+  isSameOriginHandshake,
   extractToken,
   authenticateUpgrade,
   ConnectionLimiter,
@@ -116,6 +117,20 @@ describe('isAllowedOrigin (CSWSH guard)', () => {
   });
 });
 
+describe('isSameOriginHandshake', () => {
+  const host = 'ihub.example.com';
+  test.each([
+    [{ 'sec-fetch-site': 'same-origin' }, true],
+    [{ 'sec-fetch-site': 'cross-site', origin: `https://${host}` }, false],
+    [{ 'sec-fetch-site': 'same-site' }, false],
+    [{ origin: `https://${host}` }, true],
+    [{ origin: 'https://portal.example.org' }, false],
+    [{}, false]
+  ])('%o -> %s', (headers, expected) => {
+    expect(isSameOriginHandshake({ headers: { host, ...headers } })).toBe(expected);
+  });
+});
+
 describe('extractToken', () => {
   test('reads a Bearer token from the Authorization header', () => {
     expect(extractToken({ headers: { authorization: 'Bearer abc.def.ghi' } })).toBe('abc.def.ghi');
@@ -143,6 +158,25 @@ describe('extractToken', () => {
         headers: { cookie: 'authTokenEmbed=framed.token.y', 'sec-fetch-site': 'same-origin' }
       };
       expect(extractToken(req)).toBe('framed.token.y');
+    });
+
+    test('counts without Sec-Fetch-Site when Origin is iHub itself (Chromium on a WebSocket)', () => {
+      const own = { cookie, host: 'ihub.example.com', origin: 'https://ihub.example.com' };
+      expect(extractToken({ headers: own })).toBe('framed.token.y');
+      const proxied = {
+        cookie,
+        host: 'ihub:3000',
+        'x-forwarded-host': 'ihub.example.com',
+        origin: 'https://ihub.example.com'
+      };
+      expect(extractToken({ headers: proxied })).toBe('framed.token.y');
+      // Another site, even one on the cors.origin allowlist, is not iHub.
+      const other = { cookie, host: 'ihub.example.com', origin: 'https://portal.example.org' };
+      expect(extractToken({ headers: other })).toBe('own.token.x');
+      // Sec-Fetch-Site, when sent, decides over Origin.
+      expect(extractToken({ headers: { ...own, 'sec-fetch-site': 'cross-site' } })).toBe(
+        'own.token.x'
+      );
     });
 
     test.each(['cross-site', 'same-site', 'none', undefined])(

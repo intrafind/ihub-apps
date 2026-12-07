@@ -10,6 +10,7 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Switch from '../../../shared/components/Switch';
 import { useFilterState } from '../hooks/useFilterState';
+import { useListState } from '../hooks/useListReturn';
 import {
   acknowledgementStatus,
   latestAcknowledgement,
@@ -164,9 +165,14 @@ function LastActiveCell({ user }) {
   );
 }
 
+/** Group filter value for users without an assigned group; `~` is not allowed in a group id. */
+export const NO_GROUP_FILTER = '~none';
+
 function AdminUsersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // Opening a user keeps the list's filters and sort, so "back" returns to the same list.
+  const listState = useListState();
   const [loading, setLoading] = useState(true);
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [users, setUsers] = useState([]);
@@ -293,7 +299,10 @@ function AdminUsersPage() {
       const userAuthMethods = user.authMethods || ['local'];
       if (!userAuthMethods.includes(authMethodFilter)) return false;
     }
-    if (groupFilter !== 'all') {
+    if (groupFilter === NO_GROUP_FILTER) {
+      // The assigned groups only, as the Groups column shows them.
+      if ((user.internalGroups || []).length > 0) return false;
+    } else if (groupFilter !== 'all') {
       const userGroups = user.internalGroups || [];
       if (!userGroups.includes(groupFilter)) return false;
     }
@@ -386,14 +395,14 @@ function AdminUsersPage() {
       id: 'view',
       label: t('admin.users.list.viewUser', 'View user'),
       icon: 'eye',
-      onClick: u => navigate(`/admin/users/${u.id}/view`)
+      onClick: u => navigate(`/admin/users/${u.id}/view`, { state: listState })
     },
     {
       id: 'edit',
       label: t('admin.users.list.editUser', 'Edit user'),
       icon: 'edit',
       priority: 'primary',
-      onClick: u => navigate(`/admin/users/${u.id}`)
+      onClick: u => navigate(`/admin/users/${u.id}`, { state: listState })
     },
     {
       id: 'delete',
@@ -447,7 +456,7 @@ function AdminUsersPage() {
                 showRequestAgain={false}
               />
               <button
-                onClick={() => navigate('/admin/users/new')}
+                onClick={() => navigate('/admin/users/new', { state: listState })}
                 className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
               >
                 <Icon name="plus" size="md" className="mr-2" />
@@ -532,6 +541,7 @@ function AdminUsersPage() {
               onChange={setGroupFilter}
               options={[
                 { value: 'all', label: t('admin.users.list.allGroups', 'All Groups') },
+                { value: NO_GROUP_FILTER, label: t('admin.users.list.noGroups', 'No groups') },
                 ...allGroups.map(g => ({ value: g, label: g }))
               ]}
             />
@@ -594,6 +604,7 @@ function AdminUsersPage() {
           columns={columns}
           data={filteredUsers}
           getRowId={u => u.id}
+          persistKey="admin.users"
           actions={actions}
           loading={loading}
           sort={sort}

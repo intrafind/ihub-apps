@@ -77,7 +77,8 @@ browser keeps no copy (see [Chat Persistence](chat-persistence.md)):
 - the transcript in `contents/data/chat-messages/<chatId>.json` and its metadata
   in `contents/data/chats/<chatId>.json`, owned by the user (in the
   `runLog.identityMode` the chat was created under) or, for an anonymous
-  visitor, by a hash of its `ihubGuest` cookie;
+  visitor, by a hash of its `ihubGuest` cookie (or of its twin `ihubGuestEmbed`
+  in a frame of another site, which carries the same secret);
 - each turn's run in the ledger, `contents/data/run-log/`, including the
   model-visible message array;
 - pictures and files a turn produced in the artifact store.
