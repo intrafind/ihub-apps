@@ -32,6 +32,23 @@ import { SERVER_ROOT, codeOf, compareWithAllowList, scan } from './sourceScan.js
 export const GUARDED_DIRS = Object.freeze(['tools', 'services/run']);
 
 /**
+ * The index just past the string literal that opens at `start` (a quote or a
+ * backtick), or the end of the code when it does not close.
+ *
+ * @param {string} code
+ * @param {number} start
+ * @returns {number}
+ */
+function pastString(code, start) {
+  const quote = code[start];
+  for (let i = start + 1; i < code.length; i++) {
+    if (code[i] === '\\') i++;
+    else if (code[i] === quote) return i + 1;
+  }
+  return code.length;
+}
+
+/**
  * The text between the parentheses of the call whose `(` is at `open`, or the
  * rest of the code when they do not close.
  *
@@ -42,25 +59,91 @@ export const GUARDED_DIRS = Object.freeze(['tools', 'services/run']);
 function argumentsAt(code, open) {
   let depth = 0;
   for (let i = open; i < code.length; i++) {
-    if (code[i] === '(') depth++;
-    else if (code[i] === ')' && --depth === 0) return code.slice(open + 1, i);
+    const char = code[i];
+    if (char === "'" || char === '"' || char === '`') i = pastString(code, i) - 1;
+    else if (char === '(') depth++;
+    else if (char === ')' && --depth === 0) return code.slice(open + 1, i);
   }
   return code.slice(open + 1);
 }
 
 /**
+ * The text split at its top-level commas (not those inside brackets or
+ * strings), each part trimmed; empty parts left out.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function topLevelParts(text) {
+  const parts = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === "'" || char === '"' || char === '`') i = pastString(text, i) - 1;
+    else if ('([{'.includes(char)) depth++;
+    else if (')]}'.includes(char)) depth--;
+    else if (char === ',' && depth === 0) {
+      parts.push(text.slice(from, i));
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts.map(part => part.trim()).filter(Boolean);
+}
+
+/**
+ * The names the code declares as the result of a helper call:
+ * `const agent = createAgent(url)`.
+ *
+ * @param {string} code
+ * @param {string[]} helpers - function names
+ * @returns {Set<string>}
+ */
+function helperBoundNames(code, helpers) {
+  const declaration = new RegExp(
+    `\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*(?:await\\s+)?(?:${helpers.join('|')})\\s*\\(`,
+    'g'
+  );
+  return new Set([...code.matchAll(declaration)].map(match => match[1]));
+}
+
+/**
+ * Whether an argument of the call carries a helper: a helper call in it, the
+ * argument a name bound to a helper call, or an options object whose `agent`
+ * (`agent`, `agent: <name>`) or spread (`...<name>`) is such a name.
+ *
+ * @param {string} arg
+ * @param {RegExp} helperCall
+ * @param {Set<string>} bound
+ * @returns {boolean}
+ */
+function carriesHelper(arg, helperCall, bound) {
+  if (helperCall.test(arg)) return true;
+  if (bound.has(arg)) return true;
+  if (!arg.startsWith('{') || !arg.endsWith('}')) return false;
+  return topLevelParts(arg.slice(1, -1)).some(property => {
+    const name = /^(?:agent\s*:|\.\.\.)\s*([\w$]+)$/.exec(property)?.[1];
+    return bound.has(property === 'agent' ? 'agent' : name);
+  });
+}
+
+/**
  * Whether the code makes a call of `pattern` whose arguments do not carry one
- * of the helpers that apply the SSL whitelist.
+ * of the helpers that apply the SSL whitelist, inline or through a name the
+ * file binds to a helper call.
  *
  * @param {string} code
  * @param {RegExp} pattern - global; matches up to and including the `(`
- * @param {RegExp|null} helpers - what in the arguments makes the call honour the whitelist
+ * @param {string[]|null} helpers - the function names that make the call honour the whitelist
  * @returns {boolean}
  */
 function bareCall(code, pattern, helpers) {
+  const helperCall = helpers && new RegExp(`\\b(?:${helpers.join('|')})\\s*\\(`);
+  const bound = helpers ? helperBoundNames(code, helpers) : new Set();
   for (const match of code.matchAll(pattern)) {
-    const args = argumentsAt(code, match.index + match[0].length - 1);
-    if (!helpers || !helpers.test(args)) return true;
+    const args = topLevelParts(argumentsAt(code, match.index + match[0].length - 1));
+    if (!helpers || !args.some(arg => carriesHelper(arg, helperCall, bound))) return true;
   }
   return false;
 }
@@ -75,18 +158,13 @@ export const RULES = Object.freeze({
     bareCall(code, /(?<![\w$.])(?:globalThis|global|window)\s*\.\s*fetch\s*\(/g, null),
   // Allowed with an agent of `createAgent()` or the options of `getTlsBypassOptions()`.
   'http.request': code =>
-    bareCall(
-      code,
-      /(?<![\w$])https?\s*\.\s*(?:request|get)\s*\(/g,
-      /\b(?:createAgent|getTlsBypassOptions)\s*\(/
-    ),
+    bareCall(code, /(?<![\w$])https?\s*\.\s*(?:request|get)\s*\(/g, [
+      'createAgent',
+      'getTlsBypassOptions'
+    ]),
   // Allowed with `getWebSocketTlsOptions(url)` (or `getTlsBypassOptions`) merged into its options.
   'new WebSocket': code =>
-    bareCall(
-      code,
-      /\bnew\s+WebSocket\s*\(/g,
-      /\b(?:getWebSocketTlsOptions|getTlsBypassOptions)\s*\(/
-    )
+    bareCall(code, /\bnew\s+WebSocket\s*\(/g, ['getWebSocketTlsOptions', 'getTlsBypassOptions'])
 });
 
 test('no bare fetch(, http(s).request(, http(s).get( or new WebSocket( in the tools and the run service', async () => {
@@ -127,7 +205,46 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     breaks('http.request', 'https.request({ ...options, agent: createAgent(url) }, cb);'),
     false
   );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = createAgent(url);\nhttps.request({ ...options, agent }, cb);'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const a = createAgent(url);\nhttps.request({ ...options, agent: a }, cb);'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = makeAgent(url);\nhttps.request({ ...options, agent }, cb);'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const a = createAgent(url);\nhttps.request({ ...options, other: a }, cb);'
+    ),
+    true
+  );
   assert.equal(breaks('new WebSocket', 'const ws = new WebSocket(url);'), true);
+  assert.equal(
+    breaks('new WebSocket', 'const tls = getWebSocketTlsOptions(url);\nnew WebSocket(url, tls);'),
+    false
+  );
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'const tls = getWebSocketTlsOptions(url);\nnew WebSocket(url, { ...tls });'
+    ),
+    false
+  );
   assert.equal(breaks('new WebSocket', 'new WebSocket(url, { headers: h(x) });'), true);
   assert.equal(
     breaks('new WebSocket', 'const ws = new WebSocket(url, { ...getWebSocketTlsOptions(url) });'),
