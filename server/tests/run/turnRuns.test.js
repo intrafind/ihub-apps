@@ -23,7 +23,7 @@ import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 // The environment first: it isolates the contents directory before the server loads.
-import { startAppRunEnv, toolRuns, USAGE } from '../helpers/appRunEnv.js';
+import { MODEL, startAppRunEnv, toolRuns, USAGE } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
 import { RUN_REFUSAL_CODES, activeRunCounts, turnRunSpec } from '../../services/run/RunService.js';
 import { assembleTurn } from '../../services/run/assemble/fromApp.js';
@@ -517,7 +517,10 @@ describe('the ids of a run in its logs and spans, and the active-runs gauge', ()
         modelId: prep.model.id
       }
     );
-    assert.deepEqual(active, [{ kind: 'chat', model: prep.model.id, count: 1 }]);
+    // The gauge names the model sent to the provider, as the gen_ai.client.*
+    // metrics do, not the config id (`golden-model`).
+    assert.notEqual(MODEL.modelId, MODEL.id);
+    assert.deepEqual(active, [{ kind: 'chat', model: MODEL.modelId, count: 1 }]);
     assert.deepEqual(activeRunCounts(), [], 'nothing counted once the run ended');
     assert.equal(currentRunScope(), null, 'no scope outside the run');
     // The span of the call carries them as attributes.
