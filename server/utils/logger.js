@@ -444,23 +444,32 @@ function mergeRequestContext(logData) {
 /**
  * Merge the ids of the run the line was written for (`utils/runScope.js`):
  * `runId`, `parentRunId`, `kind`, `principalId`, `agentId`, `chatId`,
- * `modelId`. A field the caller set wins. Unchanged outside a run.
+ * `modelId`. A field the caller set wins. Outside a run only a `principalId`
+ * the caller set is changed.
  *
  * `principalId` names a user, so it follows `telemetry.spans.userIdMode` like
  * the span attribute `ihub.principal.id` (`telemetry/identity.js`): left out
  * with `off`, pseudonymised (the same value as on the spans) by default, and in
- * clear text only with `clear`. Without a key yet it is left out, never
- * written in clear text.
+ * clear text only with `clear`. Without a key the default mode leaves it out;
+ * `clear` writes it without one. The rule holds for a `principalId` the caller set as
+ * well, inside a run or outside one.
  *
  * @param {Object} logData - Structured log data.
  * @returns {Object}
  */
 function mergeRunScope(logData) {
-  const scope = currentRunScope();
-  if (!scope) return logData;
   let merged = logData;
+  if (logData.principalId !== undefined) {
+    merged = { ...logData };
+    const value = principalLogValue(logData.principalId);
+    if (value === undefined) delete merged.principalId;
+    else merged.principalId = value;
+  }
+  const scope = currentRunScope();
+  if (!scope) return merged;
   for (const [key, scopeValue] of Object.entries(scope)) {
-    if (merged[key] !== undefined) continue;
+    // The caller's field wins, even where its value was left out above.
+    if (logData[key] !== undefined) continue;
     const value = key === 'principalId' ? principalLogValue(scopeValue) : scopeValue;
     if (value === undefined) continue;
     if (merged === logData) merged = { ...logData };
@@ -472,13 +481,14 @@ function mergeRunScope(logData) {
 /**
  * The `principalId` a log line carries, by the user id mode in effect.
  *
- * @param {string} principalId
+ * @param {unknown} principalId
  * @returns {string|undefined}
  */
 function principalLogValue(principalId) {
+  if (principalId === null || principalId === '') return undefined;
   const mode = getUserIdMode();
   if (mode === 'off') return undefined;
-  if (mode === 'clear') return principalId;
+  if (mode === 'clear') return String(principalId);
   return pseudonymise(principalId, 'user');
 }
 
