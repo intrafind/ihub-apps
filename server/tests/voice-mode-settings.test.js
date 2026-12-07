@@ -13,6 +13,7 @@ import {
   VOICE_MODE_DEFAULTS,
   VOICE_LISTENING_STYLES,
   VOICE_THINKING_LEVELS,
+  isMicrophoneEnabled,
   resolveVoiceModeSettings
 } from '../../shared/voiceMode.js';
 import { platformConfigSchema } from '../validators/platformConfigSchema.js';
@@ -22,6 +23,36 @@ import { featureRegistry, isFeatureEnabled } from '../featureRegistry.js';
 
 const platformWith = (voiceMode, extra = {}) => ({
   speech: { voiceMode: { enabled: true, ...voiceMode }, ...extra }
+});
+
+describe('isMicrophoneEnabled', () => {
+  test('on unless the app turns it off', () => {
+    expect(isMicrophoneEnabled({})).toBe(true);
+    expect(isMicrophoneEnabled(null)).toBe(true);
+    expect(isMicrophoneEnabled({ inputMode: { microphone: { mode: 'manual' } } })).toBe(true);
+    expect(isMicrophoneEnabled({ inputMode: { microphone: { enabled: true } } })).toBe(true);
+    expect(isMicrophoneEnabled({ inputMode: { microphone: { enabled: false } } })).toBe(false);
+  });
+
+  test('the older top-level microphone counts while inputMode says nothing', () => {
+    expect(isMicrophoneEnabled({ microphone: { enabled: false } })).toBe(false);
+    expect(
+      isMicrophoneEnabled({
+        microphone: { enabled: false },
+        inputMode: { microphone: { enabled: true } }
+      })
+    ).toBe(true);
+    expect(
+      isMicrophoneEnabled({
+        microphone: { enabled: true },
+        inputMode: { microphone: { enabled: false } }
+      })
+    ).toBe(false);
+  });
+
+  test('malformed values read as on', () => {
+    expect(isMicrophoneEnabled({ inputMode: 'multiline', microphone: 'off' })).toBe(true);
+  });
 });
 
 describe('resolveVoiceModeSettings', () => {

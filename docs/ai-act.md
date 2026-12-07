@@ -117,8 +117,10 @@ that people were told, not a legal opinion: the wording is yours.
   web app and Teams). Anonymous guests exist only in `?embed=true` frames; see
   [Embed Mode](embed-mode.md#ai-use-acknowledgement).
 - **Anonymous visitors.** A guest has no `users.json` record. The confirmation is a signed, HttpOnly cookie
-  (`ihubAiAck`, bound to the guest cookie, 30 days) plus an audit entry. **Remove all** invalidates
-  those cookies too. Clearing cookies means being asked again.
+  (`ihubAiAck`, bound to the guest cookie, 30 days) plus an audit entry. Behind HTTPS it has a
+  partitioned twin, `ihubAiAckEmbed`, so the confirmation also sticks in a frame of another site,
+  once per site that frames iHub ([Embed Mode](embed-mode.md#guests-in-a-frame-of-another-site)).
+  **Remove all** invalidates those cookies too. Clearing cookies means being asked again.
 - **Audit retention.** For known users the durable evidence is `users.json`. For guests it is only the audit
   log, which expires after `audit.retentionDays` (365 by default; forever when `audit.cleanupEnabled` is `false`).
 - **Admin actions** (Admin → Users, **AI acknowledgements** menu and the **AI acknowledgement** column and
