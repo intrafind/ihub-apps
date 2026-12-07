@@ -12,6 +12,7 @@
 
 import { newAppDefaults } from '../../../../../../shared/appDefaults.js';
 import { ALL_INTEGRATIONS_KEY } from '../../../../../../shared/appWildcards.js';
+import { isMicrophoneEnabled } from '../../../../../../shared/voiceMode.js';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 
 const ALL_TYPES = Object.freeze(['chat', 'iframe', 'redirect']);
@@ -100,9 +101,6 @@ const USER_SETTINGS = ['model', 'outputFormat', 'chatHistory', 'style'];
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
-const isMicrophoneOn = app =>
-  (app.inputMode?.microphone?.enabled ?? app.microphone?.enabled) !== false;
-
 /** The number of bound connected systems, or `'all'` for the binding of everything. */
 function connectedSystems(app) {
   const bound = isPlainObject(app.integrations) ? Object.keys(app.integrations) : [];
@@ -148,7 +146,7 @@ const SUMMARIES = {
       app.inputMode?.type === 'multiline'
         ? t('admin.apps.edit.summary.multiLine')
         : t('admin.apps.edit.summary.singleLine'),
-      isMicrophoneOn(app)
+      isMicrophoneEnabled(app)
         ? t('admin.apps.edit.summary.microphoneOn')
         : t('admin.apps.edit.summary.microphoneOff')
     ];
@@ -258,7 +256,7 @@ const GROUP_STATES = {
   },
   input(app) {
     const mode = app.inputMode || {};
-    const microphone = isMicrophoneOn(app) ? mode.microphone || {} : null;
+    const microphone = isMicrophoneEnabled(app) ? mode.microphone || {} : null;
     const speech = app.settings?.speechRecognition;
     return {
       multiline: mode.type === 'multiline' && (mode.rows || 5),
