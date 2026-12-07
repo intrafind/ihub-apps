@@ -20,182 +20,326 @@
  * and `httpConfig.websocket-tls.test.js` test with a whitelisted and a
  * non-whitelisted host; this guard keeps the tools and the run service on them.
  * There is no allow-list.
+ *
+ * The guard reads each file's syntax tree (acorn): a call's arguments are its
+ * argument nodes, and a name counts as a helper's result only where it is
+ * bound to one in the call's scope and never assigned anything else.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { SERVER_ROOT, codeOf, compareWithAllowList, scan } from './sourceScan.js';
+import * as acorn from 'acorn';
+import { SERVER_ROOT, acornOptions, codeOf, compareWithAllowList, scan } from './sourceScan.js';
 
 /** The directories this guard scans, relative to the server directory. */
 export const GUARDED_DIRS = Object.freeze(['tools', 'services/run']);
 
-/**
- * The index just past the string literal that opens at `start` (a quote or a
- * backtick), or the end of the code when it does not close.
- *
- * @param {string} code
- * @param {number} start
- * @returns {number}
- */
-function pastString(code, start) {
-  const quote = code[start];
-  for (let i = start + 1; i < code.length; i++) {
-    if (code[i] === '\\') i++;
-    else if (code[i] === quote) return i + 1;
-  }
-  return code.length;
-}
+/** The parts of a node that are not child nodes. */
+const NOT_CHILDREN = new Set(['type', 'start', 'end', 'loc', 'range']);
 
 /**
- * The text between the parentheses of the call whose `(` is at `open`, or the
- * rest of the code when they do not close.
+ * The child nodes of an AST node, in source order. A generic walk: no
+ * dependency beyond acorn, and nothing of the tree is skipped.
  *
- * @param {string} code
- * @param {number} open
- * @returns {string}
+ * @param {Object} node
+ * @returns {Object[]}
  */
-function argumentsAt(code, open) {
-  let depth = 0;
-  for (let i = open; i < code.length; i++) {
-    const char = code[i];
-    if (char === "'" || char === '"' || char === '`') i = pastString(code, i) - 1;
-    else if (char === '(') depth++;
-    else if (char === ')' && --depth === 0) return code.slice(open + 1, i);
-  }
-  return code.slice(open + 1);
-}
-
-/**
- * The text split at its top-level commas (not those inside brackets or
- * strings), each part trimmed; empty parts left out.
- *
- * @param {string} text
- * @returns {string[]}
- */
-function topLevelParts(text) {
-  const parts = [];
-  let depth = 0;
-  let from = 0;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === "'" || char === '"' || char === '`') i = pastString(text, i) - 1;
-    else if ('([{'.includes(char)) depth++;
-    else if (')]}'.includes(char)) depth--;
-    else if (char === ',' && depth === 0) {
-      parts.push(text.slice(from, i));
-      from = i + 1;
+function childrenOf(node) {
+  const children = [];
+  for (const [key, value] of Object.entries(node)) {
+    if (NOT_CHILDREN.has(key) || !value || typeof value !== 'object') continue;
+    for (const child of Array.isArray(value) ? value : [value]) {
+      if (child && typeof child.type === 'string') children.push(child);
     }
   }
-  parts.push(text.slice(from));
-  return parts.map(part => part.trim()).filter(Boolean);
+  return children;
 }
 
 /**
- * The names the code declares as the result of a helper call:
- * `const agent = createAgent(url)`.
+ * The names a binding pattern declares or assigns: `a`, `{ a, b: c }`,
+ * `[a, ...b]`, `a = 1`. A member target (`o.a = …`) names none.
  *
- * @param {string} code
- * @param {string[]} helpers - function names
- * @returns {Set<string>}
+ * @param {Object|null} pattern
+ * @returns {string[]}
  */
-function helperBoundNames(code, helpers) {
-  const declaration = new RegExp(
-    `\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*(?:await\\s+)?(?:${helpers.join('|')})\\s*\\(`,
-    'g'
+function patternNames(pattern) {
+  if (!pattern) return [];
+  switch (pattern.type) {
+    case 'Identifier':
+      return [pattern.name];
+    case 'ObjectPattern':
+      return pattern.properties.flatMap(p =>
+        patternNames(p.type === 'RestElement' ? p.argument : p.value)
+      );
+    case 'ArrayPattern':
+      return pattern.elements.flatMap(patternNames);
+    case 'RestElement':
+      return patternNames(pattern.argument);
+    case 'AssignmentPattern':
+      return patternNames(pattern.left);
+    default:
+      return [];
+  }
+}
+
+/** A scope: its bindings (name → `{ helper }`) and whether it is a function's (or the file's). */
+class Scope {
+  constructor(parent, isFunction) {
+    this.parent = parent;
+    this.isFunction = isFunction;
+    this.bindings = new Map();
+  }
+
+  /** Declare a name here; a second declaration of it keeps `helper` only if both are. */
+  declare(name, helper = false) {
+    const known = this.bindings.get(name);
+    if (known) known.helper &&= helper;
+    else this.bindings.set(name, { helper });
+  }
+
+  /** The binding a name refers to here, or undefined for a global. */
+  resolve(name) {
+    for (let scope = this; scope; scope = scope.parent) {
+      const binding = scope.bindings.get(name);
+      if (binding) return binding;
+    }
+    return undefined;
+  }
+
+  /** The nearest function (or file) scope: where a `var` goes. */
+  get functionScope() {
+    let scope = this;
+    while (!scope.isFunction) scope = scope.parent;
+    return scope;
+  }
+}
+
+/** The nodes that open a block scope. */
+const BLOCK_SCOPES = new Set([
+  'BlockStatement',
+  'ForStatement',
+  'ForInStatement',
+  'ForOfStatement',
+  'CatchClause',
+  'SwitchStatement',
+  'StaticBlock'
+]);
+
+/** Whether a node is a function (declaration, expression or arrow). */
+const isFunctionNode = node =>
+  node.type === 'FunctionDeclaration' ||
+  node.type === 'FunctionExpression' ||
+  node.type === 'ArrowFunctionExpression';
+
+/**
+ * Whether a node is, as a whole, a call of one of the helpers
+ * (`createAgent(url)`, `await getTlsBypassOptions(url)`).
+ *
+ * @param {Object|null} node
+ * @param {string[]} helpers
+ * @returns {boolean}
+ */
+function isHelperCall(node, helpers) {
+  const call = node?.type === 'AwaitExpression' ? node.argument : node;
+  return (
+    call?.type === 'CallExpression' &&
+    call.callee.type === 'Identifier' &&
+    helpers.includes(call.callee.name)
   );
-  return new Set([...code.matchAll(declaration)].map(match => match[1]));
 }
 
 /**
- * Whether the expression is, as a whole, a call of a helper
- * (`createAgent(url)`, `await getTlsBypassOptions(url)`), not one that only
- * contains it.
+ * The calls in a file, each with the scope it is made in. The scopes hold the
+ * file's bindings, with the names bound to a helper call (`const agent =
+ * createAgent(url)`) marked. A name assigned anywhere else (`agent = other`,
+ * `agent++`, a destructuring assignment, a `for (agent of …)` target) loses
+ * its mark, so only a name that holds the helper's result for its whole life
+ * counts; a declaration in one function never marks a name in another.
  *
- * @param {string} expression
- * @param {RegExp} helperCall - anchored at the start; matches up to and including the `(`
- * @returns {boolean}
+ * @param {Object} ast - acorn Program
+ * @param {string[]} helpers
+ * @returns {Array<{node: Object, scope: Scope}>} the CallExpression and NewExpression nodes
  */
-function isHelperCall(expression, helperCall) {
-  const match = helperCall.exec(expression);
-  if (!match) return false;
-  const open = match[0].length - 1;
-  return open + argumentsAt(expression, open).length + 2 === expression.length;
+function callsWithScopes(ast, helpers) {
+  const calls = [];
+  const assigned = [];
+  const visit = (node, scope) => {
+    let inner = scope;
+    if (node.type === 'Program') {
+      inner = new Scope(null, true);
+    } else if (isFunctionNode(node)) {
+      if (node.type === 'FunctionDeclaration' && node.id) scope.declare(node.id.name);
+      inner = new Scope(scope, true);
+      if (node.type === 'FunctionExpression' && node.id) inner.declare(node.id.name);
+      for (const param of node.params) for (const name of patternNames(param)) inner.declare(name);
+    } else if (BLOCK_SCOPES.has(node.type)) {
+      inner = new Scope(scope, false);
+      for (const name of node.type === 'CatchClause' ? patternNames(node.param) : []) {
+        inner.declare(name);
+      }
+    }
+    switch (node.type) {
+      case 'VariableDeclaration': {
+        const target = node.kind === 'var' ? scope.functionScope : scope;
+        for (const declarator of node.declarations) {
+          const helper =
+            declarator.id.type === 'Identifier' && isHelperCall(declarator.init, helpers);
+          for (const name of patternNames(declarator.id)) target.declare(name, helper);
+        }
+        break;
+      }
+      case 'ClassDeclaration':
+        if (node.id) scope.declare(node.id.name);
+        break;
+      case 'ImportSpecifier':
+      case 'ImportDefaultSpecifier':
+      case 'ImportNamespaceSpecifier':
+        scope.functionScope.declare(node.local.name);
+        break;
+      case 'AssignmentExpression':
+        for (const name of patternNames(node.left)) assigned.push({ name, scope });
+        break;
+      case 'UpdateExpression':
+        for (const name of patternNames(node.argument)) assigned.push({ name, scope });
+        break;
+      case 'ForInStatement':
+      case 'ForOfStatement':
+        if (node.left.type !== 'VariableDeclaration') {
+          for (const name of patternNames(node.left)) assigned.push({ name, scope: inner });
+        }
+        break;
+      case 'CallExpression':
+      case 'NewExpression':
+        calls.push({ node, scope });
+        break;
+      default:
+    }
+    for (const child of childrenOf(node)) visit(child, inner);
+  };
+  visit(ast, null);
+  // Declarations are hoisted: an assignment is resolved once every scope is complete.
+  for (const { name, scope } of assigned) {
+    const binding = scope.resolve(name);
+    if (binding) binding.helper = false;
+  }
+  return calls;
 }
 
 /**
- * Whether an argument is a function (`function`, `async`, an arrow): a helper
- * called in its body does not reach the options of the call.
+ * Whether an argument of a call carries one of the helpers: the argument
+ * itself a helper call or a name bound to one, or an options object whose
+ * `agent` (`agent`, `'agent': …`, `"agent": …`) or a top-level spread
+ * (`...<x>`) is such a call or name. A helper anywhere else (a callback body,
+ * a nested function, another property, a computed key) does not count.
  *
- * @param {string} arg
+ * @param {Object} arg
+ * @param {Scope} scope - where the call is made
+ * @param {string[]} helpers
  * @returns {boolean}
  */
-function isFunction(arg) {
-  return /^(?:async\b|function\b)/.test(arg) || /^(?:[\w$]+|\([^()]*\))\s*=>/.test(arg);
-}
-
-/**
- * Whether an argument of the call is options that carry a helper: the
- * argument itself a helper call or a name bound to one, or an options object
- * whose `agent` (`agent`, `agent: <x>`) or a top-level spread (`...<x>`) is
- * such a call or name. A helper anywhere else (a callback body, a nested
- * function, another property) does not count.
- *
- * @param {string} arg
- * @param {RegExp} helperCall
- * @param {Set<string>} bound
- * @returns {boolean}
- */
-function carriesHelper(arg, helperCall, bound) {
-  if (isFunction(arg)) return false;
-  const helperValue = value => bound.has(value) || isHelperCall(value, helperCall);
+function carriesHelper(arg, scope, helpers) {
+  const helperValue = node =>
+    isHelperCall(node, helpers) ||
+    (node.type === 'Identifier' && scope.resolve(node.name)?.helper === true);
   if (helperValue(arg)) return true;
-  if (!arg.startsWith('{') || !arg.endsWith('}')) return false;
-  return topLevelParts(arg.slice(1, -1)).some(property => {
-    if (property === 'agent') return bound.has('agent');
-    const value = /^(?:agent\s*:|\.\.\.)\s*([\s\S]+)$/.exec(property)?.[1];
-    return value !== undefined && helperValue(value.trim());
+  if (arg.type !== 'ObjectExpression') return false;
+  return arg.properties.some(property => {
+    if (property.type === 'SpreadElement') return helperValue(property.argument);
+    if (property.computed || property.kind !== 'init') return false;
+    return (property.key.name ?? property.key.value) === 'agent' && helperValue(property.value);
   });
 }
 
+/** The tree of the last code a rule asked for: the rules of one file share it. */
+let parsed = { code: null, sourceType: null, ast: null };
+
 /**
- * Whether the code makes a call of `pattern` whose arguments do not carry one
- * of the helpers that apply the SSL whitelist, inline or through a name the
- * file binds to a helper call.
+ * The tree of the code. Code acorn cannot parse throws, so the file fails the
+ * guard with its path ({@link scan}) instead of passing unread.
  *
  * @param {string} code
- * @param {RegExp} pattern - global; matches up to and including the `(`
+ * @param {'module'|'script'} sourceType
+ * @returns {Object}
+ */
+function treeOf(code, sourceType) {
+  if (parsed.code !== code || parsed.sourceType !== sourceType) {
+    const ast = acorn.parse(code, {
+      ...acornOptions(sourceType),
+      // A fragment of a function (a fixture's `return fetch(…)`) still parses.
+      allowReturnOutsideFunction: true,
+      allowAwaitOutsideFunction: true
+    });
+    parsed = { code, sourceType, ast };
+  }
+  return parsed.ast;
+}
+
+/**
+ * Whether the code makes a guarded call whose arguments do not carry one of
+ * the helpers that apply the SSL whitelist, inline or through a name bound to
+ * a helper call in the call's scope.
+ *
+ * @param {string} code - without comments ({@link codeOf})
+ * @param {Object} [context] - `sourceType`
+ * @param {(node: Object) => boolean} isGuarded - whether a CallExpression or NewExpression is checked
  * @param {string[]|null} helpers - the function names that make the call honour the whitelist
  * @returns {boolean}
  */
-function bareCall(code, pattern, helpers) {
-  const helperCall = helpers && new RegExp(`^(?:await\\s+)?(?:${helpers.join('|')})\\s*\\(`);
-  const bound = helpers ? helperBoundNames(code, helpers) : new Set();
-  for (const match of code.matchAll(pattern)) {
-    const args = topLevelParts(argumentsAt(code, match.index + match[0].length - 1));
-    if (!helpers || !args.some(arg => carriesHelper(arg, helperCall, bound))) return true;
-  }
-  return false;
+function bareCall(code, context, isGuarded, helpers) {
+  const calls = callsWithScopes(treeOf(code, context?.sourceType ?? 'module'), helpers ?? []);
+  return calls.some(
+    ({ node, scope }) =>
+      isGuarded(node) &&
+      (!helpers || !node.arguments.some(arg => carriesHelper(arg, scope, helpers)))
+  );
 }
+
+/** The name of a non-computed member's property (`a.b` → `b`), or undefined. */
+const memberName = node =>
+  node.type === 'MemberExpression' && !node.computed ? node.property.name : undefined;
 
 /** The rules of this guard. */
 export const RULES = Object.freeze({
   // `fetch(` itself, and the same global reached through `globalThis.`,
   // `global.` or `window.`; not `httpFetch(`, `safeFetch(` or another object's
   // method `.fetch(`.
-  fetch: code =>
-    bareCall(code, /(?<![\w$.])fetch\s*\(/g, null) ||
-    bareCall(code, /(?<![\w$.])(?:globalThis|global|window)\s*\.\s*fetch\s*\(/g, null),
-  // Allowed with an agent of `createAgent()` or the options of `getTlsBypassOptions()`.
-  'http.request': code =>
-    bareCall(code, /(?<![\w$])https?\s*\.\s*(?:request|get)\s*\(/g, [
-      'createAgent',
-      'getTlsBypassOptions'
-    ]),
+  fetch: (code, context) =>
+    bareCall(
+      code,
+      context,
+      ({ type, callee }) =>
+        type === 'CallExpression' &&
+        ((callee.type === 'Identifier' && callee.name === 'fetch') ||
+          (memberName(callee) === 'fetch' &&
+            callee.object.type === 'Identifier' &&
+            ['globalThis', 'global', 'window'].includes(callee.object.name))),
+      null
+    ),
+  // `http.request(`, `https.get(` (also as a member: `this.https.get(`). Allowed
+  // with an agent of `createAgent()` or the options of `getTlsBypassOptions()`.
+  'http.request': (code, context) =>
+    bareCall(
+      code,
+      context,
+      ({ type, callee }) =>
+        type === 'CallExpression' &&
+        ['request', 'get'].includes(memberName(callee)) &&
+        ['http', 'https'].includes(
+          callee.object.type === 'Identifier' ? callee.object.name : memberName(callee.object)
+        ),
+      ['createAgent', 'getTlsBypassOptions']
+    ),
   // Allowed with `getWebSocketTlsOptions(url)` (or `getTlsBypassOptions`) merged into its options.
-  'new WebSocket': code =>
-    bareCall(code, /\bnew\s+WebSocket\s*\(/g, ['getWebSocketTlsOptions', 'getTlsBypassOptions'])
+  'new WebSocket': (code, context) =>
+    bareCall(
+      code,
+      context,
+      ({ type, callee }) =>
+        type === 'NewExpression' && callee.type === 'Identifier' && callee.name === 'WebSocket',
+      ['getWebSocketTlsOptions', 'getTlsBypassOptions']
+    )
 });
 
 test('no bare fetch(, http(s).request(, http(s).get( or new WebSocket( in the tools and the run service', async () => {
@@ -231,6 +375,11 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
   assert.equal(breaks('fetch', '// fetch(url) skips the whitelist'), false);
   assert.equal(breaks('fetch', "const u = 'https://x'; fetch(u);"), true);
   assert.equal(breaks('fetch', 'const s = " //"; fetch(u);'), true);
+  assert.equal(breaks('fetch', 'const hint = "use fetch(url) here";'), false);
+  assert.equal(
+    breaks('fetch', 'class Source { async fetch(url) { return httpFetch(url); } }'),
+    false
+  );
   assert.equal(breaks('http.request', 'const req = https.request(options, onResponse);'), true);
   assert.equal(breaks('http.request', 'http.get(url, cb);'), true);
   assert.equal(breaks('http.request', 'const agent = createAgent(url);'), false);
@@ -283,6 +432,78 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     false
   );
   assert.equal(breaks('http.request', 'https.get(url, getTlsBypassOptions(url), cb);'), false);
+  // Call boundaries come from the syntax tree: a regular expression holding `)` does not end the call.
+  assert.equal(
+    breaks(
+      'http.request',
+      "https.request(url, {\n  ...getTlsBypassOptions(url),\n  headers: { 'X-Match': /[)]/.source }\n}, cb);"
+    ),
+    false
+  );
+  assert.equal(
+    breaks('http.request', "https.request(url, { headers: { 'X-Match': /[)(,]/.source } }, cb);"),
+    true
+  );
+  // `agent` quoted or not; any other key, or a computed one, does not count.
+  assert.equal(
+    breaks('http.request', 'https.request(url, { "agent": createAgent(url) }, cb);'),
+    false
+  );
+  assert.equal(
+    breaks('http.request', "https.request(url, { 'agent': createAgent(url) }, cb);"),
+    false
+  );
+  assert.equal(
+    breaks('http.request', 'https.request(url, { other: createAgent(url) }, cb);'),
+    true
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      "const k = 'agent';\nhttps.request(url, { [k]: createAgent(url) }, cb);"
+    ),
+    true
+  );
+  // A name counts only where it is bound to the helper's result, and only while it keeps it.
+  assert.equal(
+    breaks(
+      'http.request',
+      'function a(u) { const agent = createAgent(u); }\nfunction b(u) { const agent = customAgent; https.request(u, { agent }, cb); }'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'let agent = createAgent(u);\nagent = customAgent;\nhttps.request(u, { agent }, cb);'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = createAgent(u);\nfunction b(agent) { https.request(u, { agent }, cb); }'
+    ),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'const agent = createAgent(u);\nhttps.request(u, { agent }, cb);'),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = createAgent(u);\nfunction b() { https.request(u, { agent }, cb); }'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'function b() { var agent = createAgent(u); { https.get(u, { agent }); } }'
+    ),
+    false
+  );
   assert.equal(breaks('new WebSocket', 'const ws = new WebSocket(url);'), true);
   assert.equal(
     breaks('new WebSocket', 'const tls = getWebSocketTlsOptions(url);\nnew WebSocket(url, tls);'),
@@ -338,4 +559,10 @@ test('a bare call in a scratch file under the guarded directories fails the guar
     'tools/scratchGlobal.js: fetch',
     'tools/scratchSearch.js: fetch'
   ]);
+  // A file the guard cannot parse fails it with its path, never passes unread.
+  await write('tools/broken.js', 'https.request(url, { agent: createAgent(url) };\n');
+  await assert.rejects(
+    scan(root, RULES, { under: GUARDED_DIRS }),
+    /tools\/broken\.js cannot be scanned/
+  );
 });
