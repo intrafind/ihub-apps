@@ -30,32 +30,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import * as acorn from 'acorn';
-import { SERVER_ROOT, acornOptions, codeOf, compareWithAllowList, scan } from './sourceScan.js';
+import {
+  SERVER_ROOT,
+  childrenOf,
+  codeOf,
+  compareWithAllowList,
+  scan,
+  treeOf
+} from './sourceScan.js';
 
 /** The directories this guard scans, relative to the server directory. */
 export const GUARDED_DIRS = Object.freeze(['tools', 'services/run']);
-
-/** The parts of a node that are not child nodes. */
-const NOT_CHILDREN = new Set(['type', 'start', 'end', 'loc', 'range']);
-
-/**
- * The child nodes of an AST node, in source order. A generic walk: no
- * dependency beyond acorn, and nothing of the tree is skipped.
- *
- * @param {Object} node
- * @returns {Object[]}
- */
-function childrenOf(node) {
-  const children = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (NOT_CHILDREN.has(key) || !value || typeof value !== 'object') continue;
-    for (const child of Array.isArray(value) ? value : [value]) {
-      if (child && typeof child.type === 'string') children.push(child);
-    }
-  }
-  return children;
-}
 
 /**
  * The names a binding pattern declares or assigns: `a`, `{ a, b: c }`,
@@ -84,7 +69,14 @@ function patternNames(pattern) {
   }
 }
 
-/** A scope: its bindings (name → `{ helper }`) and whether it is a function's (or the file's). */
+/**
+ * A scope: its bindings and whether it is a function's (or the file's). A
+ * binding is `{ kind }`: what the name holds for its whole life, or null.
+ * `helper` is a helper call's result (`const agent = createAgent(url)`),
+ * `httpModule` the `http` or `https` module under another name (`import
+ * transport from 'node:https'`), `httpMethod` its `request` or `get` (`import {
+ * get } from 'https'`).
+ */
 class Scope {
   constructor(parent, isFunction) {
     this.parent = parent;
@@ -92,11 +84,16 @@ class Scope {
     this.bindings = new Map();
   }
 
-  /** Declare a name here; a second declaration of it keeps `helper` only if both are. */
-  declare(name, helper = false) {
+  /** Declare a name here; a second declaration of it keeps the kind only if both have it. */
+  declare(name, kind = null) {
     const known = this.bindings.get(name);
-    if (known) known.helper &&= helper;
-    else this.bindings.set(name, { helper });
+    if (!known) this.bindings.set(name, { kind });
+    else if (known.kind !== kind) known.kind = null;
+  }
+
+  /** The kind of the binding a name refers to here, or null (also for a global). */
+  kindOf(name) {
+    return this.resolve(name)?.kind ?? null;
   }
 
   /** The binding a name refers to here, or undefined for a global. */
@@ -150,13 +147,74 @@ function isHelperCall(node, helpers) {
   );
 }
 
+/** The module names of the node `http` and `https` modules. */
+const HTTP_MODULES = new Set(['http', 'https', 'node:http', 'node:https']);
+
+/** The methods of those modules this guard checks. */
+const HTTP_METHODS = ['request', 'get'];
+
+/** Whether a node is `require('<http module>')`. */
+const isHttpRequire = node =>
+  node?.type === 'CallExpression' &&
+  node.callee.type === 'Identifier' &&
+  node.callee.name === 'require' &&
+  node.arguments[0]?.type === 'Literal' &&
+  HTTP_MODULES.has(node.arguments[0].value);
+
+/** The name of a property key or an import's imported name (`a`, `'a'`). */
+const keyName = node => node.name ?? node.value;
+
+/**
+ * The names a declarator declares, each with its kind (see {@link Scope}):
+ * `const agent = createAgent(url)` a helper, `const t = require('https')` the
+ * module, `const { get } = require('https')` its method.
+ *
+ * @param {Object} declarator - acorn VariableDeclarator
+ * @param {string[]} helpers
+ * @returns {Array<[string, string|null]>}
+ */
+function declaredKinds({ id, init }, helpers) {
+  if (id.type === 'Identifier') {
+    if (isHelperCall(init, helpers)) return [[id.name, 'helper']];
+    return [[id.name, isHttpRequire(init) ? 'httpModule' : null]];
+  }
+  if (id.type !== 'ObjectPattern' || !isHttpRequire(init)) {
+    return patternNames(id).map(name => [name, null]);
+  }
+  return id.properties.flatMap(property => {
+    if (property.type !== 'Property') return patternNames(property).map(name => [name, null]);
+    const method =
+      !property.computed &&
+      property.value.type === 'Identifier' &&
+      HTTP_METHODS.includes(keyName(property.key));
+    return patternNames(property.value).map(name => [name, method ? 'httpMethod' : null]);
+  });
+}
+
+/**
+ * The kind (see {@link Scope}) of a name an import declares: the module for a
+ * default or namespace import of `http` or `https`, the method for its
+ * `request` or `get` imported by name, null otherwise.
+ *
+ * @param {Object} specifier - an acorn ImportSpecifier, ImportDefaultSpecifier or ImportNamespaceSpecifier
+ * @param {Object} source - the declaration's module name (Literal)
+ * @returns {string|null}
+ */
+function importedKind(specifier, source) {
+  if (!HTTP_MODULES.has(source.value)) return null;
+  if (specifier.type !== 'ImportSpecifier') return 'httpModule';
+  return HTTP_METHODS.includes(keyName(specifier.imported)) ? 'httpMethod' : null;
+}
+
 /**
  * The calls in a file, each with the scope it is made in. The scopes hold the
  * file's bindings, with the names bound to a helper call (`const agent =
  * createAgent(url)`) marked. A name assigned anywhere else (`agent = other`,
  * `agent++`, a destructuring assignment, a `for (agent of …)` target) loses
  * its mark, so only a name that holds the helper's result for its whole life
- * counts; a declaration in one function never marks a name in another.
+ * counts; a declaration in one function never marks a name in another. The
+ * `http` and `https` modules imported or required under another name, and
+ * their `request` and `get` imported by name, are marked the same way.
  *
  * @param {Object} ast - acorn Program
  * @param {string[]} helpers
@@ -184,19 +242,17 @@ function callsWithScopes(ast, helpers) {
       case 'VariableDeclaration': {
         const target = node.kind === 'var' ? scope.functionScope : scope;
         for (const declarator of node.declarations) {
-          const helper =
-            declarator.id.type === 'Identifier' && isHelperCall(declarator.init, helpers);
-          for (const name of patternNames(declarator.id)) target.declare(name, helper);
+          for (const [name, kind] of declaredKinds(declarator, helpers)) target.declare(name, kind);
         }
         break;
       }
       case 'ClassDeclaration':
         if (node.id) scope.declare(node.id.name);
         break;
-      case 'ImportSpecifier':
-      case 'ImportDefaultSpecifier':
-      case 'ImportNamespaceSpecifier':
-        scope.functionScope.declare(node.local.name);
+      case 'ImportDeclaration':
+        for (const specifier of node.specifiers) {
+          scope.functionScope.declare(specifier.local.name, importedKind(specifier, node.source));
+        }
         break;
       case 'AssignmentExpression':
         for (const name of patternNames(node.left)) assigned.push({ name, scope });
@@ -222,17 +278,25 @@ function callsWithScopes(ast, helpers) {
   // Declarations are hoisted: an assignment is resolved once every scope is complete.
   for (const { name, scope } of assigned) {
     const binding = scope.resolve(name);
-    if (binding) binding.helper = false;
+    if (binding) binding.kind = null;
   }
   return calls;
 }
 
+/** The options that decide the TLS check of a request: one written after a helper overrides it. */
+const TLS_OPTIONS = new Set(['agent', 'rejectUnauthorized', 'checkServerIdentity']);
+
 /**
  * Whether an argument of a call carries one of the helpers: the argument
- * itself a helper call or a name bound to one, or an options object whose
- * `agent` (`agent`, `'agent': …`, `"agent": …`) or a top-level spread
- * (`...<x>`) is such a call or name. A helper anywhere else (a callback body,
- * a nested function, another property, a computed key) does not count.
+ * itself a helper call or a name bound to one, or an options object that ends
+ * up with the helper's TLS options. The object's properties are read in order
+ * and the last write wins, as at run time: a top-level spread (`...<x>`) of a
+ * helper call or name, or an `agent` (`agent`, `'agent': …`, `"agent": …`) that
+ * is one, gives them; a later spread of anything else, a later `agent`,
+ * `rejectUnauthorized` or `checkServerIdentity`, or a later computed key may
+ * replace them, so it takes them away. Other keys (`headers`, `timeout`) leave
+ * them as they are. A helper anywhere else (a callback body, a nested
+ * function, another property) does not count.
  *
  * @param {Object} arg
  * @param {Scope} scope - where the call is made
@@ -242,38 +306,23 @@ function callsWithScopes(ast, helpers) {
 function carriesHelper(arg, scope, helpers) {
   const helperValue = node =>
     isHelperCall(node, helpers) ||
-    (node.type === 'Identifier' && scope.resolve(node.name)?.helper === true);
+    (node.type === 'Identifier' && scope.kindOf(node.name) === 'helper');
   if (helperValue(arg)) return true;
   if (arg.type !== 'ObjectExpression') return false;
-  return arg.properties.some(property => {
-    if (property.type === 'SpreadElement') return helperValue(property.argument);
-    if (property.computed || property.kind !== 'init') return false;
-    return (property.key.name ?? property.key.value) === 'agent' && helperValue(property.value);
-  });
-}
-
-/** The tree of the last code a rule asked for: the rules of one file share it. */
-let parsed = { code: null, sourceType: null, ast: null };
-
-/**
- * The tree of the code. Code acorn cannot parse throws, so the file fails the
- * guard with its path ({@link scan}) instead of passing unread.
- *
- * @param {string} code
- * @param {'module'|'script'} sourceType
- * @returns {Object}
- */
-function treeOf(code, sourceType) {
-  if (parsed.code !== code || parsed.sourceType !== sourceType) {
-    const ast = acorn.parse(code, {
-      ...acornOptions(sourceType),
-      // A fragment of a function (a fixture's `return fetch(…)`) still parses.
-      allowReturnOutsideFunction: true,
-      allowAwaitOutsideFunction: true
-    });
-    parsed = { code, sourceType, ast };
+  let carries = false;
+  for (const property of arg.properties) {
+    if (property.type === 'SpreadElement') {
+      carries = helperValue(property.argument);
+    } else if (property.computed) {
+      carries = false;
+    } else if (TLS_OPTIONS.has(keyName(property.key))) {
+      carries =
+        keyName(property.key) === 'agent' &&
+        property.kind === 'init' &&
+        helperValue(property.value);
+    }
   }
-  return parsed.ast;
+  return carries;
 }
 
 /**
@@ -283,7 +332,8 @@ function treeOf(code, sourceType) {
  *
  * @param {string} code - without comments ({@link codeOf})
  * @param {Object} [context] - `sourceType`
- * @param {(node: Object) => boolean} isGuarded - whether a CallExpression or NewExpression is checked
+ * @param {(node: Object, scope: Scope) => boolean} isGuarded - whether a CallExpression or
+ *   NewExpression, made in the scope, is checked
  * @param {string[]|null} helpers - the function names that make the call honour the whitelist
  * @returns {boolean}
  */
@@ -291,7 +341,7 @@ function bareCall(code, context, isGuarded, helpers) {
   const calls = callsWithScopes(treeOf(code, context?.sourceType ?? 'module'), helpers ?? []);
   return calls.some(
     ({ node, scope }) =>
-      isGuarded(node) &&
+      isGuarded(node, scope) &&
       (!helpers || !node.arguments.some(arg => carriesHelper(arg, scope, helpers)))
   );
 }
@@ -317,18 +367,25 @@ export const RULES = Object.freeze({
             ['globalThis', 'global', 'window'].includes(callee.object.name))),
       null
     ),
-  // `http.request(`, `https.get(` (also as a member: `this.https.get(`). Allowed
-  // with an agent of `createAgent()` or the options of `getTlsBypassOptions()`.
+  // `http.request(`, `https.get(` (also as a member: `this.https.get(`), the
+  // same through the module under another name (`import transport from
+  // 'node:https'`, `const t = require('https')`), and `request(` / `get(`
+  // imported from it by name. Allowed with an agent of `createAgent()` or the
+  // options of `getTlsBypassOptions()`.
   'http.request': (code, context) =>
     bareCall(
       code,
       context,
-      ({ type, callee }) =>
-        type === 'CallExpression' &&
-        ['request', 'get'].includes(memberName(callee)) &&
-        ['http', 'https'].includes(
-          callee.object.type === 'Identifier' ? callee.object.name : memberName(callee.object)
-        ),
+      ({ type, callee }, scope) => {
+        if (type !== 'CallExpression') return false;
+        if (callee.type === 'Identifier') return scope.kindOf(callee.name) === 'httpMethod';
+        if (!HTTP_METHODS.includes(memberName(callee))) return false;
+        const { object } = callee;
+        if (object.type !== 'Identifier') return ['http', 'https'].includes(memberName(object));
+        return (
+          ['http', 'https'].includes(object.name) || scope.kindOf(object.name) === 'httpModule'
+        );
+      },
       ['createAgent', 'getTlsBypassOptions']
     ),
   // Allowed with `getWebSocketTlsOptions(url)` (or `getTlsBypassOptions`) merged into its options.
@@ -512,7 +569,113 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     ),
     false
   );
+  // An options object is read in order, the last write winning: a later spread, `agent` or TLS
+  // key replaces the helper's options; a later key of anything else leaves them.
+  assert.equal(
+    breaks('http.request', 'https.request(url, { "agent": createAgent(url), ...defaults }, cb);'),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'https.request(url, { ...defaults, agent: createAgent(url) }, cb);'),
+    false
+  );
+  assert.equal(
+    breaks('http.request', 'https.request(url, { ...getTlsBypassOptions(url), headers }, cb);'),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'https.request(url, { ...getTlsBypassOptions(url), agent: other }, cb);'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'https.request(url, { agent: createAgent(url), rejectUnauthorized: false }, cb);'
+    ),
+    true
+  );
+  // The http and https modules under another name, and their methods imported by name.
+  assert.equal(
+    breaks('http.request', "import * as transport from 'node:https';\ntransport.get(url);"),
+    true
+  );
+  assert.equal(
+    breaks('http.request', "import transport from 'node:https';\ntransport.request(url, cb);"),
+    true
+  );
+  assert.equal(
+    breaks('http.request', "const transport = require('http');\ntransport.get(url, cb);"),
+    true
+  );
+  assert.equal(breaks('http.request', "import { get } from 'node:https';\nget(url);"), true);
+  assert.equal(
+    breaks('http.request', "import { request as send } from 'https';\nsend(url, cb);"),
+    true
+  );
+  assert.equal(breaks('http.request', "const { get } = require('https');\nget(url);"), true);
+  assert.equal(
+    breaks(
+      'http.request',
+      "import { get } from 'node:https';\nget(url, { agent: createAgent(url) }, cb);"
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      "import transport from 'node:https';\ntransport.get(url, getTlsBypassOptions(url), cb);"
+    ),
+    false
+  );
+  assert.equal(breaks('http.request', "import { get } from 'lodash';\nget(url);"), false);
+  assert.equal(breaks('http.request', "import cache from './cache.js';\ncache.get(url);"), false);
+  assert.equal(breaks('http.request', 'cache.get(url);'), false);
+  assert.equal(
+    breaks(
+      'http.request',
+      "import transport from 'node:https';\nfunction f(transport) { transport.get(u); }"
+    ),
+    false
+  );
   assert.equal(breaks('new WebSocket', 'const ws = new WebSocket(url);'), true);
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'new WebSocket(url, { ...getWebSocketTlsOptions(url), rejectUnauthorized: true });'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'new WebSocket(url, { ...getWebSocketTlsOptions(url), checkServerIdentity: () => undefined });'
+    ),
+    true
+  );
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'new WebSocket(url, { ...getWebSocketTlsOptions(url), handshakeTimeout: 5000 });'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'new WebSocket(url, { rejectUnauthorized: true, ...getWebSocketTlsOptions(url) });'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'new WebSocket',
+      'new WebSocket(url, { ...getWebSocketTlsOptions(url), ...overrides });'
+    ),
+    true
+  );
   assert.equal(
     breaks('new WebSocket', 'const tls = getWebSocketTlsOptions(url);\nnew WebSocket(url, tls);'),
     false
