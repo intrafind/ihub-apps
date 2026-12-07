@@ -119,10 +119,9 @@ export default function useStoredChatHydration({ chat, chatId, isFreshChat = fal
         if (activeRunId && !answered) {
           reattachToRun(activeRunId, {
             // The chat hook's read, which yields to a later one: the server may
-            // already run the next turn of a message that waited.
-            onSettled: () => {
-              if (owns()) void rereadStoredChat();
-            }
+            // already run the next turn of a message that waited. Returned, so
+            // a turn followed after this one draws below what it read.
+            onSettled: () => (owns() ? rereadStoredChat() : undefined)
           });
         }
       } catch (err) {
