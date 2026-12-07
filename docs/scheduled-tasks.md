@@ -22,8 +22,9 @@ works, so the owner's admin flag does not count: a scheduled task of an admin is
 workflows and reaches only the projects its owner's groups grant, like a task of any other user.
 The task form's **Tools** list shows the same tools a run gets, so an admin is not offered a
 workflow the run could not start. Every tool call is checked again when it is made; a call to an
-integration that was disabled or withdrawn from the owner's groups since the run started is
-refused and written to the audit log (source **Scheduled task**).
+integration whose installation was disabled or removed since the run started is refused and
+written to the audit log (source **Scheduled task**). A grant withdrawn from a group applies from
+the next run on, not to one that is already running.
 
 The feature is on by default; an admin can switch it off under Admin → Platform → Features.
 

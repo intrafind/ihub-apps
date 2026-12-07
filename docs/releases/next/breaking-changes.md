@@ -63,9 +63,10 @@ What a scheduled run of an admin no longer gets:
   **Scheduled tasks** permission of a group.
 
 Every tool call of a scheduled run, a chat and an app turn of the OpenAI-compatible API is now
-also checked against what the run may use when it is made: a call to an integration that was
-disabled or withdrawn from the owner's groups since the run started is refused, and the refusal
-is written to the audit log (**Admin → Audit Log**, resource `tool`, with the run's id; source
+also checked against what the run may use when it is made: a call to an integration whose
+installation was disabled or removed since the run started is refused. A grant
+withdrawn from a group applies from the next run on, not to one that is already running. The
+refusal is written to the audit log (**Admin → Audit Log**, resource `tool`, with the run's id; source
 **Scheduled task** for a scheduled run, **API** for the OpenAI-compatible API, **Web** for a
 chat).
 
