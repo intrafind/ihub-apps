@@ -18,6 +18,7 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import AdminLoadError from '../components/AdminLoadError';
 import { DANGER_BUTTON_CLASS } from '../components/formStyles';
 import { useConfirmAction } from '../hooks/useConfirmAction';
+import { useListReturn } from '../hooks/useListReturn';
 
 /**
  * Whether a personal app is shared with anyone.
@@ -32,6 +33,7 @@ function AdminUserViewPage() {
   const { t } = useTranslation();
   const { userId } = useParams();
   const navigate = useNavigate();
+  const { returnTo, listState } = useListReturn('/admin/users');
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -182,14 +184,14 @@ function AdminUserViewPage() {
               {t('common.download', 'Download')}
             </button>
             <button
-              onClick={() => navigate(`/admin/users/${userId}`)}
+              onClick={() => navigate(`/admin/users/${userId}`, { state: listState })}
               className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             >
               <Icon name="edit" className="h-4 w-4 mr-2" />
               {t('admin.users.view.edit', 'Edit User')}
             </button>
             <button
-              onClick={() => navigate('/admin/users')}
+              onClick={() => navigate(returnTo)}
               className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             >
               <Icon name="arrow-left" className="h-4 w-4 mr-2" />
