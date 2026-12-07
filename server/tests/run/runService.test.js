@@ -12,8 +12,10 @@
  * - nobody can answer a headless run: a call that needs approval is denied, never pending;
  * - a tool the run may no longer use is refused by the tool runner and audited;
  * - the tools tool search loads and the web search fallback are in the grant;
+ * - the web search fallback is resolved once, for the grant and the loop alike;
  * - a headless run of an app cannot write memory;
- * - a run of an app MCP or A2A starts works without a scope binding.
+ * - a run of an app MCP or A2A starts works without a scope binding;
+ * - the active-runs gauge names the model sent to the provider.
  *
  * Run: node --test server/tests/run/runService.test.js
  */
@@ -22,7 +24,12 @@ import assert from 'node:assert/strict';
 // The environment first: it isolates the contents directory before the server loads.
 import { MODEL, startAppRunEnv, toolRuns, USAGE } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
-import { RUN_REFUSAL_CODES, RunService, appRunSpec } from '../../services/run/RunService.js';
+import {
+  RUN_REFUSAL_CODES,
+  RunService,
+  activeRunCounts,
+  appRunSpec
+} from '../../services/run/RunService.js';
 import { HeadlessHost } from '../../services/run/hosts/HeadlessHost.js';
 import { build as buildSeams, INTERACTIONS } from '../../services/run/seamProfiles.js';
 import { createRunContext, isRunContext } from '../../services/run/RunContext.js';
@@ -415,6 +422,95 @@ describe('the grant of a run', () => {
     assert.doesNotMatch(toolMessages(model, 1)[0].content, /not permitted/);
   });
 
+  /**
+   * A fallback resolver that answers `first` once and `later` after that: the
+   * engine `auto` picks switching between two resolutions (an admin disabled
+   * one, changed its groups) while a model call was in flight.
+   */
+  const switchingFallback = (t, first, later) => {
+    const calls = [];
+    mock.method(env.chatService.agentLoop, 'resolveNativeWebSearchFallbackTools', async () => {
+      calls.push(calls.length);
+      return calls.length === 1 ? [first()] : [later()];
+    });
+    return calls;
+  };
+
+  /** A provider 400 that turns native web search down. */
+  const webSearchRejected = () =>
+    turn.error(400, {
+      error: { message: 'Web search is not enabled for this organization', code: 'bad_request' }
+    });
+
+  it('the fallback is resolved once: the loop offers the search tool the grant holds', async t => {
+    clearNativeWebSearchFallbackMemo();
+    t.after(() => clearNativeWebSearchFallbackMemo());
+    let granted = null;
+    withLookupOutOfTheRequest(t, (data, lookupTool) => {
+      granted = lookupTool;
+      data.llmOptions = {
+        ...data.llmOptions,
+        nativeWebSearch: { provider: 'openai', fallback: 'auto' }
+      };
+    });
+    // Resolved again, `auto` would now pick another engine, one the grant lacks.
+    const calls = switchingFallback(
+      t,
+      () => granted,
+      () => ({
+        ...granted,
+        id: 'other_engine',
+        name: 'other_engine',
+        description: 'Another engine'
+      })
+    );
+    const model = env.script(t, [
+      webSearchRejected(),
+      turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE }),
+      turn.text('Record A-1 is open.', { usage: USAGE })
+    ]);
+    const result = await run();
+    assert.equal(result.status, 'ok');
+    assert.equal(calls.length, 1, 'resolved once, for the grant and the loop');
+    const offered = (model.requests[1].body.tools || []).map(tool => tool.function.name);
+    assert.equal(offered.includes('lookup'), true, 'the loop offers the granted engine');
+    assert.equal(offered.includes('other_engine'), false, 'and not one resolved later');
+    assert.equal(toolRuns.lookup.length, 1, 'the fallback tool ran');
+    assert.doesNotMatch(toolMessages(model, 2)[0].content, /not permitted/);
+  });
+
+  it('a fallback tool disabled after it was granted is refused by the per-call check', async t => {
+    clearNativeWebSearchFallbackMemo();
+    t.after(() => clearNativeWebSearchFallbackMemo());
+    let granted = null;
+    withLookupOutOfTheRequest(t, (data, lookupTool) => {
+      granted = lookupTool;
+      data.llmOptions = {
+        ...data.llmOptions,
+        nativeWebSearch: { provider: 'openai', fallback: 'auto' }
+      };
+    });
+    switchingFallback(
+      t,
+      () => granted,
+      () => granted
+    );
+    const model = env.script(t, [
+      webSearchRejected(),
+      (request, ctx) => {
+        env.disableInstallation('lookup');
+        return turn
+          .toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE })
+          .respond(request, ctx);
+      },
+      turn.text('The search is not available.', { usage: USAGE })
+    ]);
+    const result = await run();
+    assert.equal(result.status, 'ok');
+    assert.equal(toolRuns.lookup.length, 0, 'the tool did not run');
+    assert.match(toolMessages(model, 2)[0].content, /not permitted for this caller/);
+  });
+
   it('a headless run of an app cannot write memory: the tool is not offered and does not run', async t => {
     const model = env.script(t, [
       turn.toolCalls([{ name: 'write_memory', args: { content: 'remember this' } }], {
@@ -454,6 +550,22 @@ describe('integration scopes', () => {
     ]);
     await run();
     assert.equal(toolRuns.lookup[0].scope, null);
+  });
+});
+
+describe('the active-runs gauge', () => {
+  it('counts a run of an app under the model id sent to the provider, not the config id', async t => {
+    const seen = [];
+    env.script(t, [
+      (request, ctx) => {
+        seen.push(activeRunCounts());
+        return turn.text('ok', { usage: USAGE }).respond(request, ctx);
+      }
+    ]);
+    await run();
+    assert.notEqual(MODEL.modelId, MODEL.id);
+    assert.deepEqual(seen, [[{ kind: 'subagent', model: MODEL.modelId, count: 1 }]]);
+    assert.deepEqual(activeRunCounts(), [], 'nothing counted once the run ended');
   });
 });
 
