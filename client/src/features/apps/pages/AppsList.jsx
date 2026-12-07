@@ -9,6 +9,7 @@ import { invalidateUserAppsConfig, useUserAppsConfig } from '../../../shared/hoo
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
 import useFavorites from '../../../shared/hooks/useFavorites';
 import { getRecentAppIds } from '../../../utils/recentApps';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
@@ -704,7 +705,7 @@ function AppsList() {
           )}
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-1">
             {uiConfig?.appsList?.title
-              ? getLocalizedContent(uiConfig.appsList.title, currentLanguage)
+              ? localizeUiText(uiConfig.appsList.title, currentLanguage, t)
               : t('pages.appsList.title')}
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400">

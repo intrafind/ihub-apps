@@ -140,7 +140,7 @@ function WebSearchEngineEditor({ instance, definition, onSaved, onCancel }) {
             <p className={CALLOUT_CLASS.info} data-testid="web-search-engine-searxng-hint">
               {t(
                 `${K}.searxngHint`,
-                'SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in iHub. Run Test connection to check the URL and the JSON output.'
+                'SearXNG has no API key. The instance must list json under search.formats in its settings.yml, or it answers HTTP 403. SearXNG forwards each query to the search engines enabled in it; which ones is decided there, not in $t(product.nameShort). Run Test connection to check the URL and the JSON output.'
               )}
             </p>
           )}

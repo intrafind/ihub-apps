@@ -331,7 +331,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
@@ -348,7 +348,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
@@ -416,7 +416,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
           >
             {t(
               'admin.marketplace.incompatible',
-              'Needs iHub {{requires}}; this server runs {{version}}.',
+              'Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.',
               { requires: item.requires, version: item.serverVersion || '?' }
             )}
           </p>
@@ -446,9 +446,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
             </p>
             {item?.requires && (
               <p className="text-xs text-orange-800 dark:text-orange-200 mb-2">
-                {t('admin.marketplace.compatibilityLine', 'Compatibility: iHub {{requires}}', {
-                  requires: item.requires
-                })}
+                {t(
+                  'admin.marketplace.compatibilityLine',
+                  'Compatibility: $t(product.nameShort) {{requires}}',
+                  {
+                    requires: item.requires
+                  }
+                )}
               </p>
             )}
             <p className="text-sm text-orange-800 dark:text-orange-200 mb-3">
@@ -717,9 +721,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                           : 'text-gray-900 dark:text-white'
                       }
                     >
-                      {t('admin.marketplace.detail.compatibilityValue', 'iHub {{requires}}', {
-                        requires: item.requires
-                      })}
+                      {t(
+                        'admin.marketplace.detail.compatibilityValue',
+                        '$t(product.nameShort) {{requires}}',
+                        {
+                          requires: item.requires
+                        }
+                      )}
                     </span>
                   </div>
                 )}

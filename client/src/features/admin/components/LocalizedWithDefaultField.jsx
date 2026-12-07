@@ -5,24 +5,47 @@ import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
-import { PRODUCT_NAME_REF, isTranslationRefTo } from '../../../../../shared/translationRefs.js';
+import {
+  PRODUCT_NAME_REF,
+  TRANSLATION_REF_PATTERN,
+  isTranslationRefTo
+} from '../../../../../shared/translationRefs.js';
 import { resolveTranslationRefs } from '../../../utils/translationRefs';
 import { CALLOUT_CLASS, HELP_CLASS, INPUT_CLASS, LABEL_CLASS, RADIO_CLASS } from './formStyles';
 
-/** Whether a stored value follows the product name: nothing, or only references to it. */
-export function followsProductName(value) {
-  if (value === undefined || value === null || value === '') return true;
-  if (typeof value === 'string') return isTranslationRefTo(value, 'product.name');
+/** The translation key a reference such as ` $t(product.nameAdditive)` names. */
+function keyOf(reference) {
+  return [...reference.matchAll(TRANSLATION_REF_PATTERN)][0]?.[1] || 'product.name';
+}
+
+/** Whether a stored text is empty. */
+function isEmptyValue(value) {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return !value.trim();
   if (typeof value !== 'object' || Array.isArray(value)) return false;
-  const texts = Object.values(value);
-  return (
-    texts.length === 0 || texts.every(text => !text || isTranslationRefTo(text, 'product.name'))
-  );
+  return Object.values(value).every(text => !String(text || '').trim());
 }
 
 /**
- * A ui.json text that follows the product name (`$t(product.name)`) unless the
- * admin writes their own. Two modes, one choice:
+ * Whether a stored value follows the reference (by default the product name):
+ * only references to its key, or, when `emptyFollows`, nothing at all.
+ *
+ * @param {*} value
+ * @param {string} [reference] - e.g. `$t(product.nameShort)`
+ * @param {boolean} [emptyFollows]
+ */
+export function followsProductName(value, reference = PRODUCT_NAME_REF, emptyFollows = true) {
+  if (isEmptyValue(value)) return emptyFollows;
+  const key = keyOf(reference);
+  if (typeof value === 'string') return isTranslationRefTo(value, key);
+  if (typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value).every(text => !text || isTranslationRefTo(text, key));
+}
+
+/**
+ * A ui.json text that follows the product name (`$t(product.name)`, or another
+ * reference such as `$t(product.nameShort)`) unless the admin writes their own.
+ * Two modes, one choice:
  * - "Use the product name": the text is a reference; the field shows what it
  *   resolves to and where to change the product name.
  * - "Custom text": the admin writes the text (per language, or one string).
@@ -39,6 +62,10 @@ export function followsProductName(value) {
  * @param {boolean} [props.localized=true]
  * @param {number} [props.maxLength]
  * @param {string} [props.placeholder] - Placeholder of the single text of a non-localized field
+ * @param {string} [props.reference] - The stored reference, `$t(product.name)` by default
+ * @param {string} [props.followLabel] - Label of the "follow" choice
+ * @param {boolean} [props.emptyFollows=true] - Whether an empty value counts as following
+ * @param {string} [props.emptyHint] - What an empty custom text does
  */
 export default function LocalizedWithDefaultField({
   label,
@@ -47,21 +74,24 @@ export default function LocalizedWithDefaultField({
   onChange,
   localized = true,
   maxLength,
-  placeholder
+  placeholder,
+  reference = PRODUCT_NAME_REF,
+  followLabel,
+  emptyFollows = true,
+  emptyHint
 }) {
   const { t } = useTranslation();
   const baseId = useId();
-  const following = followsProductName(value);
+  const following = followsProductName(value, reference, emptyFollows);
   const customDraftRef = useRef(null);
   const [announce, setAnnounce] = useState('');
-  const productName = resolveTranslationRefs(PRODUCT_NAME_REF, t);
+  const referenceKey = keyOf(reference);
+  const productName = resolveTranslationRefs(reference, t).trim();
 
   const referenceValue = () => {
-    if (!localized) return PRODUCT_NAME_REF;
+    if (!localized) return reference;
     const languages = value && typeof value === 'object' ? Object.keys(value) : [];
-    return Object.fromEntries(
-      (languages.length ? languages : ['en']).map(l => [l, PRODUCT_NAME_REF])
-    );
+    return Object.fromEntries((languages.length ? languages : ['en']).map(l => [l, reference]));
   };
 
   const chooseFollow = () => {
@@ -100,7 +130,7 @@ export default function LocalizedWithDefaultField({
           className={`${RADIO_CLASS} mt-0.5`}
         />
         <span className="text-sm text-gray-900 dark:text-gray-100">
-          {t('admin.ui.nameField.follow', 'Use the product name (default)')}
+          {followLabel || t('admin.ui.nameField.follow', 'Use the product name (default)')}
         </span>
       </label>
       <label className="flex items-start gap-3 cursor-pointer">
@@ -137,7 +167,7 @@ export default function LocalizedWithDefaultField({
             >
               {t('admin.nav.localization', 'Localization')}
             </Link>{' '}
-            (<code>product.name</code>).
+            (<code>{referenceKey}</code>).
           </p>
         </div>
       ) : (
@@ -164,10 +194,11 @@ export default function LocalizedWithDefaultField({
           )}
           {customIsEmpty && (
             <p className={CALLOUT_CLASS.warning}>
-              {t(
-                'admin.ui.nameField.emptyFallback',
-                'Empty text falls back to the product name when you save.'
-              )}
+              {emptyHint ||
+                t(
+                  'admin.ui.nameField.emptyFallback',
+                  'Empty text falls back to the product name when you save.'
+                )}
             </p>
           )}
         </div>
