@@ -544,6 +544,7 @@ function AdminProjectsPage() {
             columns={columns}
             data={filteredProjects}
             getRowId={project => project.id}
+            persistKey="admin.projects"
             actions={actions}
             loading={loading}
             empty={{
