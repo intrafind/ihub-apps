@@ -73,6 +73,21 @@ function positive(name, fallback) {
   return value;
 }
 
+/** A count option's value: a positive integer, else null. */
+export function parseCount(raw) {
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function count(name, fallback) {
+  const value = parseCount(option(name, String(fallback)));
+  if (value === null) {
+    console.error(`[compare] --${name} must be a positive integer`);
+    process.exit(2);
+  }
+  return value;
+}
+
 const log = message => console.log(`[compare] ${message}`);
 // The fake LLM and the servers listen on this machine only: no TLS.
 const loopback = port => `http://127.0.0.1:${port}`; // NOSONAR
@@ -331,8 +346,8 @@ async function main() {
     process.exit(2);
   }
   const headRef = option('head', null);
-  const repetitions = positive('repetitions', 5);
-  const turns = positive('turns', 12);
+  const repetitions = count('repetitions', 5);
+  const turns = count('turns', 12);
   const gatePct = positive('gate-pct', 10);
   const maxSpreadPct = positive('spread-pct', 10);
   const stubTtftMs = positive('stub-ttft-ms', 100);

@@ -10,7 +10,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeComparison, median, spreadPct } from './compare.mjs';
+import { judgeComparison, median, parseCount, spreadPct } from './compare.mjs';
 
 test('median and spread', () => {
   assert.equal(median([3, 1, 2]), 2);
@@ -34,4 +34,11 @@ test('a noisy base makes it a release gate, whatever the head did', () => {
   });
   assert.equal(judged.verdict, 'release-gate');
   assert.ok(judged.baseSpreadPct > 10);
+});
+
+test('count options accept positive integers only', () => {
+  assert.equal(parseCount('5'), 5);
+  for (const raw of ['0.5', '1.5', '0', '-1', 'abc', '']) {
+    assert.equal(parseCount(raw), null, raw);
+  }
 });
