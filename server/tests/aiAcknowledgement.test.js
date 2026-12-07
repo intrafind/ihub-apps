@@ -537,6 +537,17 @@ describe('428 guard', () => {
     const other = guest.signAcknowledgement(`guest:${'c'.repeat(64)}`, 1);
     expect((await post(app, 'guest', `${guest.ACK_COOKIE}=${other}`)).status).toBe(428);
   });
+
+  test('guests in a frame of another site: the twin cookie counts only for the iHub page', async () => {
+    const app = buildApp();
+    const good = guest.signAcknowledgement(`guest:${GUEST_ID}`, 1);
+    const twin = `${guest.ACK_COOKIE_EMBED}=${good}`;
+    // The iHub page in the frame made the request.
+    expect((await post(app, 'guest', twin).set('Sec-Fetch-Site', 'same-origin')).status).toBe(200);
+    // Another site made the browser send it, or a forged POST without any proof.
+    expect((await post(app, 'guest', twin).set('Sec-Fetch-Site', 'cross-site')).status).toBe(428);
+    expect((await post(app, 'guest', twin)).status).toBe(428);
+  });
 });
 
 describe('per-worker acknowledgement cache', () => {
@@ -786,6 +797,33 @@ describe('user routes', () => {
     expect(off.body.code).toBe('FEATURE_DISABLED');
   });
 
+  test('behind HTTPS a guest also gets the partitioned twin, which carries it in a frame', async () => {
+    const app = buildApp();
+    const hash = service.textHash('Use AI responsibly.');
+    const res = await request(app)
+      .post('/api/eu-ai-act/acknowledgements/me')
+      .set('x-user', 'guest')
+      .set('X-Forwarded-Proto', 'https')
+      .set('Sec-Fetch-Site', 'same-origin')
+      .send({ version: 1, textHash: hash, language: 'en' });
+    expect(res.status).toBe(201);
+    const cookies = res.headers['set-cookie'];
+    const lax = cookies.find(c => c.startsWith(`${guest.ACK_COOKIE}=`));
+    const twin = cookies.find(c => c.startsWith(`${guest.ACK_COOKIE_EMBED}=`));
+    expect(lax).toMatch(/SameSite=Lax/i);
+    expect(twin).toMatch(/; HttpOnly; Secure; SameSite=None; Partitioned$/);
+    // Same value: opened directly, both arrive and agree.
+    expect(twin.split(';')[0].split('=')[1]).toBe(lax.split(';')[0].split('=')[1]);
+    // In the frame only the twin arrives.
+    const passed = await request(app)
+      .post('/api/apps/x/chat/y')
+      .set('x-user', 'guest')
+      .set('Sec-Fetch-Site', 'same-origin')
+      .set('Cookie', twin.split(';')[0])
+      .send({});
+    expect(passed.status).toBe(200);
+  });
+
   test('a guest confirms with a cookie and an audit entry keyed by the owner hash', async () => {
     const app = buildApp();
     const hash = service.textHash('Use AI responsibly.');
@@ -797,6 +835,8 @@ describe('user routes', () => {
     const setCookie = res.headers['set-cookie'].join(';');
     expect(setCookie).toContain(`${guest.ACK_COOKIE}=`);
     expect(setCookie).toMatch(/HttpOnly/i);
+    // Plain HTTP: no twin for a frame, a browser refuses SameSite=None without Secure.
+    expect(setCookie).not.toContain(`${guest.ACK_COOKIE_EMBED}=`);
     const [audit] = store.audits;
     expect(audit.resourceId).toBe(guestOwnerId(GUEST_ID));
     expect(JSON.stringify({ ...audit, req: undefined })).not.toContain(GUEST_ID);
