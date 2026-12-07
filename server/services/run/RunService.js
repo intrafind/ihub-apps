@@ -346,20 +346,30 @@ export function appRunSpec({
  * can load into it, and the search tool the loop falls back to when the
  * provider turns native web search down.
  *
+ * The fallback is resolved here once, and the loop is handed the same tools
+ * (`nativeWebSearchFallbackTools`): resolved again later, an `auto` engine
+ * could pick another engine after an admin change, and the loop would offer
+ * a tool the grant does not hold. `fallbackTools` is `undefined` when the run
+ * asks for no native web search.
+ *
  * @private
+ * @returns {Promise<{ ids: string[], fallbackTools: Array|undefined }>}
  */
 async function grantedToolIds({ tools, toolSearch, llmOptions, agentLoop, language, principal }) {
   const ids = new Set(tools.map(tool => tool?.id).filter(Boolean));
   for (const tool of toolSearch?.deferred || []) if (tool?.id) ids.add(tool.id);
   const directive = llmOptions?.nativeWebSearch;
+  let fallbackTools;
   if (directive && typeof agentLoop?.resolveNativeWebSearchFallbackTools === 'function') {
+    fallbackTools = [];
     try {
       const fallback = await agentLoop.resolveNativeWebSearchFallbackTools(directive, {
         app: llmOptions.appConfig,
         language,
         user: principal
       });
-      for (const tool of fallback || []) if (tool?.id) ids.add(tool.id);
+      fallbackTools = Array.isArray(fallback) ? fallback.filter(tool => tool?.id) : [];
+      for (const tool of fallbackTools) ids.add(tool.id);
     } catch (error) {
       logger.warn('Could not resolve the web search fallback for the tool grant', {
         component: COMPONENT,
@@ -367,7 +377,7 @@ async function grantedToolIds({ tools, toolSearch, llmOptions, agentLoop, langua
       });
     }
   }
-  return [...ids];
+  return { ids: [...ids], fallbackTools };
 }
 
 /** The run service. One per process; collaborators are injectable for tests. */
@@ -566,18 +576,15 @@ export class RunService {
     } = assembled.data;
 
     // The run may call what it offers its model, and nothing else.
-    const run = withToolGrant(
-      context,
-      await grantedToolIds({
-        tools,
-        toolSearch,
-        llmOptions,
-        agentLoop: svc.agentLoop,
-        language,
-        principal
-      }),
-      { runId }
-    );
+    const grant = await grantedToolIds({
+      tools,
+      toolSearch,
+      llmOptions,
+      agentLoop: svc.agentLoop,
+      language,
+      principal
+    });
+    const run = withToolGrant(context, grant.ids, { runId });
 
     await svc._startLedgerRun({
       runId,
@@ -607,7 +614,9 @@ export class RunService {
     const pageReads = createPageReadGate(resolveMaxPageReads(app));
     const turnSkills = createTurnSkillLog();
     const budget = context.budget || {};
-    const release = trackActiveRun('subagent', model?.id);
+    // The gauge names the model as the inference metrics do: the id sent to
+    // the provider, or the config id for a model without one.
+    const release = trackActiveRun('subagent', model?.modelId || model?.id);
     const result = await withRunScopes(
       runScopeOf({ runId, kind: 'subagent', context, chatId, model }),
       run,
@@ -619,6 +628,8 @@ export class RunService {
           messages: llmMessages,
           tools: markInteractiveTools(tools),
           toolSearch,
+          // The fallback the grant holds, not one resolved again later.
+          ...(grant.fallbackTools ? { nativeWebSearchFallbackTools: grant.fallbackTools } : {}),
           toolExecution: 'server',
           policies: {
             budgets: {
@@ -750,18 +761,15 @@ export class RunService {
     const principal = host.principal ?? context.principal;
 
     // The run may call what it offers its model, and nothing else.
-    const run = withToolGrant(
-      context,
-      await grantedToolIds({
-        tools: turn.tools,
-        toolSearch,
-        llmOptions,
-        agentLoop: svc.agentLoop,
-        language: turn.language,
-        principal
-      }),
-      { runId }
-    );
+    const grant = await grantedToolIds({
+      tools: turn.tools,
+      toolSearch,
+      llmOptions,
+      agentLoop: svc.agentLoop,
+      language: turn.language,
+      principal
+    });
+    const run = withToolGrant(context, grant.ids, { runId });
     const seams = buildSeams({
       interactions: host.interactions,
       structuredOutput: host.structuredOutput || null,
@@ -783,7 +791,7 @@ export class RunService {
         ...host.interactionBindings
       }
     });
-    const release = trackActiveRun('chat', model.id);
+    const release = trackActiveRun('chat', model.modelId || model.id);
     try {
       const result = await withRunScopes(
         runScopeOf({ runId, kind: 'chat', context, chatId: turn.chatId, model }),
@@ -797,6 +805,8 @@ export class RunService {
             ...(turn.resume ? { resume: turn.resume } : {}),
             tools: turn.tools,
             toolSearch,
+            // The fallback the grant holds, not one resolved again later.
+            ...(grant.fallbackTools ? { nativeWebSearchFallbackTools: grant.fallbackTools } : {}),
             toolExecution: 'server',
             policies: {
               budgets: turn.budgets,
