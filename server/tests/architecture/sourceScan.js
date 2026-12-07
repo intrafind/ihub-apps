@@ -119,6 +119,62 @@ export function codeOf(source, { sourceType = 'module' } = {}) {
   return out + source.slice(from);
 }
 
+/** The parts of a node that are not child nodes. */
+const NOT_CHILDREN = new Set(['type', 'start', 'end', 'loc', 'range']);
+
+/**
+ * The child nodes of an AST node, in source order. A generic walk: no
+ * dependency beyond acorn, and nothing of the tree is skipped.
+ *
+ * @param {Object} node
+ * @returns {Object[]}
+ */
+export function childrenOf(node) {
+  const children = [];
+  for (const [key, value] of Object.entries(node)) {
+    if (NOT_CHILDREN.has(key) || !value || typeof value !== 'object') continue;
+    for (const child of Array.isArray(value) ? value : [value]) {
+      if (child && typeof child.type === 'string') children.push(child);
+    }
+  }
+  return children;
+}
+
+/**
+ * Whether any node of the tree (the root included) matches.
+ *
+ * @param {Object} node
+ * @param {(node: Object) => boolean} matches
+ * @returns {boolean}
+ */
+export function someNode(node, matches) {
+  return matches(node) || childrenOf(node).some(child => someNode(child, matches));
+}
+
+/** The tree of the last code a rule asked for: the rules of one file share it. */
+let parsed = { code: null, sourceType: null, ast: null };
+
+/**
+ * The tree of the code. Code acorn cannot parse throws, so the file fails the
+ * guard with its path ({@link scan}) instead of passing unread.
+ *
+ * @param {string} code - without comments ({@link codeOf})
+ * @param {'module'|'script'} [sourceType='module']
+ * @returns {Object} acorn Program
+ */
+export function treeOf(code, sourceType = 'module') {
+  if (parsed.code !== code || parsed.sourceType !== sourceType) {
+    const ast = acorn.parse(code, {
+      ...acornOptions(sourceType),
+      // A fragment of a function (a fixture's `return fetch(…)`) still parses.
+      allowReturnOutsideFunction: true,
+      allowAwaitOutsideFunction: true
+    });
+    parsed = { code, sourceType, ast };
+  }
+  return parsed.ast;
+}
+
 /**
  * The rules a piece of code breaks.
  *
