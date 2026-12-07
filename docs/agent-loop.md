@@ -558,7 +558,8 @@ stores.
 
 **Logs, spans, gauge.** Every run runs in the scope of its ids (`server/utils/runScope.js`):
 each log line written for it carries `runId`, `parentRunId`, `kind`, `principalId`,
-`agentId`, `chatId` and `modelId` (a field the line sets itself wins), each model-call span
+`agentId`, `chatId` and `modelId` (a field the line sets itself wins; `principalId` follows
+`telemetry.spans.userIdMode` like the spans), each model-call span
 carries them as attributes, and the gauge `ihub.runs.active` counts the runs in progress by
 kind and model. See [Telemetry](telemetry.md).
 
