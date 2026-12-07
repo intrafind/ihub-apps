@@ -57,7 +57,10 @@ function SourceSection({ form, update, ldapProviders, provider, presets, errors 
     <EditorSection
       id="pd-source"
       title={t(`${K}.title`, 'Source')}
-      description={t(`${K}.description`, 'Where the directory lives and how iHub reaches it.')}
+      description={t(
+        `${K}.description`,
+        'Where the directory lives and how $t(product.nameShort) reaches it.'
+      )}
     >
       <fieldset>
         <legend className="sr-only">{t(`${K}.title`, 'Source')}</legend>

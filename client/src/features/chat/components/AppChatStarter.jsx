@@ -19,6 +19,7 @@ import { ATTACH_PROJECT_QUERY_PARAM } from '../../projects/utils/projectView';
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { setPendingChatStart } from '../startChatHandoff';
 import ChatInput from './ChatInput';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 
 /**
  * Longest link (path and query) a chat may be started with. The first message
@@ -246,8 +247,7 @@ export default function AppChatStarter({
     appDetails?.settings?.model?.enabled !== false &&
     modelsLoaded;
 
-  const micEnabled =
-    (appDetails?.inputMode?.microphone?.enabled ?? appDetails?.microphone?.enabled) !== false;
+  const micEnabled = isMicrophoneEnabled(appDetails);
 
   // The model object (not just its id) drives the image-generation controls and
   // the upload config's vision/audio gating, same as in the app chat.

@@ -97,7 +97,7 @@ function StorageSection({ storage }) {
       title={t('admin.systemResources.storage.title', 'Disk space')}
       description={t(
         'admin.systemResources.storage.description',
-        'Filesystems holding the directories iHub writes to. Running low at {{warning}}% used, critical at {{critical}}%.',
+        'Filesystems holding the directories $t(product.nameShort) writes to. Running low at {{warning}}% used, critical at {{critical}}%.',
         {
           warning: storage.thresholds?.warningPercent ?? 80,
           critical: storage.thresholds?.criticalPercent ?? 90

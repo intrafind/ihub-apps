@@ -9,6 +9,7 @@ import logger from '../utils/logger.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import crypto from 'node:crypto';
 import * as jose from 'jose';
+import { productName } from '../utils/uiTextRefs.js';
 
 /**
  * Well-known endpoints for JWT/OIDC discovery
@@ -159,7 +160,7 @@ function buildProtectedResourceMetadata(req) {
       'mcp:workflows:run',
       'mcp:resources:read'
     ],
-    resource_name: 'iHub Apps MCP gateway',
+    resource_name: `${productName('en')} MCP gateway`,
     resource_documentation: `${publicBase}/mcp/.well-known`
   };
 }
