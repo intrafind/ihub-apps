@@ -161,7 +161,12 @@ function run(args, { cwd, env }) {
       env: { ...process.env, ...env },
       stdio: ['ignore', 'ignore', 'inherit']
     });
-    child.on('exit', code => resolve(code ?? 1));
+    // Tracked like the servers, so a signal that ends this script stops it too.
+    children.add(child);
+    child.on('exit', code => {
+      children.delete(child);
+      resolve(code ?? 1);
+    });
   });
 }
 
