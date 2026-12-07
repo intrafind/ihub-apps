@@ -92,7 +92,7 @@ function IntegrationConnectionsDialog({ instance, onClose }) {
       }),
       message: t(
         'admin.integrationCatalog.connections.resetConsequence',
-        'The next sign-in registers iHub afresh; connected users may have to connect again.'
+        'The next sign-in registers $t(product.nameShort) afresh; connected users may have to connect again.'
       ),
       confirmLabel: t('admin.integrationCatalog.connections.resetAction', 'Reset registration'),
       danger: true,

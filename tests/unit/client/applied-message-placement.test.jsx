@@ -20,20 +20,23 @@ import { buildToolActivity } from '../../../shared/run/toolActivity.js';
 import ToolActivity from '../../../client/src/features/chat/components/ToolActivity';
 import { placeAppliedMessages } from '../../../client/src/features/chat/components/AppliedMessages';
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, defaultOrOptions, maybeOptions) => {
-      const options = typeof defaultOrOptions === 'object' ? defaultOrOptions : maybeOptions || {};
-      if (typeof defaultOrOptions !== 'string') {
-        return options.count !== undefined ? `${key}:${options.count}` : key;
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, defaultOrOptions, maybeOptions) => {
+        const options =
+          typeof defaultOrOptions === 'object' ? defaultOrOptions : maybeOptions || {};
+        if (typeof defaultOrOptions !== 'string') {
+          return options.count !== undefined ? `${key}:${options.count}` : key;
+        }
+        return Object.entries(options).reduce(
+          (text, [name, value]) => text.replace(`{{${name}}}`, value),
+          defaultOrOptions
+        );
       }
-      return Object.entries(options).reduce(
-        (text, [name, value]) => text.replace(`{{${name}}}`, value),
-        defaultOrOptions
-      );
-    }
+    })
   })
-}));
+);
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: ({ name }) => <span data-testid="icon" data-name={name} />

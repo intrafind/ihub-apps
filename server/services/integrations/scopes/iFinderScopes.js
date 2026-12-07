@@ -15,15 +15,18 @@
  * or the installation does not let users change the profile ("Users may
  * change the search profile" off, which pins the default).
  *
+ * The default scope follows iHub's order (`ifinder/defaultCandidates.js`):
+ * the pin, the user's own iFinder choice, the app's default, the
+ * installation's default, iFinder's administrator default, the first offered.
+ *
  * {@link resolveToolSearchProfile} is what binds the `iFinder_*` tools: the
  * chat's scope wins over whatever `searchProfile` the model passes.
  * {@link searchProfileNames} names the profiles the sources were found in.
  */
 import iFinderService from '../iFinderService.js';
 import iFinderSearchProfiles from '../iFinderSearchProfiles.js';
-import { defaultCandidatesOf } from '../ifinder/defaultCandidates.js';
+import { defaultProfileFor, enforcedProfile, isAllowed } from '../ifinder/defaultCandidates.js';
 import logger from '../../../utils/logger.js';
-import { appScopeSettings, pickDefaultScope } from './common.js';
 import { isCoveredByAllIntegrations } from '../../../../shared/appWildcards.js';
 import { mayUseIntegration } from '../integrationAccess.js';
 
@@ -64,20 +67,111 @@ function isSignedIn(user) {
   return Boolean(user?.id) && user.id !== 'anonymous';
 }
 
-/** Whether the admin allow-list lets a profile be offered. */
-export function isAllowed(cfg, profileId) {
-  return (
-    cfg.allowedSearchProfiles.length === 0 ||
-    cfg.allowedSearchProfiles.includes(profileId) ||
-    profileId === cfg.defaultSearchProfile
-  );
-}
+/** Whether the admin allow-list lets a profile be offered (`defaultCandidates.js`). */
+export { isAllowed };
 
 /** The scope pinned for every chat of the app, or null. */
-function pinnedScope(cfg, app) {
-  const { pinnedScope: appPinned } = appScopeSettings(app, INTEGRATION_ID);
-  if (appPinned) return appPinned;
-  return cfg.allowUserSearchProfileChange ? null : cfg.defaultSearchProfile;
+const pinnedScope = enforcedProfile;
+
+/**
+ * The user's default search profile for an app, for a search that names no
+ * profile: the order of `ifinder/defaultCandidates.js` over the user's profile
+ * list, read through the picker's cached loader (one read on a cold cache,
+ * shared by concurrent callers; none on a warm one). When the list cannot be
+ * read, the order runs without it; never throws
+ * (`iFinderService.defaultSearchProfileFor`).
+ *
+ * @param {Object} params
+ * @param {Object|null} [params.user] - without a signed-in user, the installation's order only
+ * @param {Object|null} [params.app]
+ * @param {AbortSignal} [params.signal]
+ * @returns {Promise<string>}
+ */
+export function cachedDefaultSearchProfile({ user, app = null, signal } = {}) {
+  return iFinderService.defaultSearchProfileFor(user, { app, signal });
+}
+
+/**
+ * The user's own profile list for {@link iFinderScopes.listScopes}, or why
+ * there is none.
+ *
+ * @param {Object} params
+ * @param {Object} params.cfg - `iFinderService.getConfig()`
+ * @param {Object} params.user
+ * @param {AbortSignal} [params.signal] - When it fires during the read, the
+ *   read's error is thrown instead of falling back.
+ * @returns {Promise<{ profiles: Array|null, hint?: 'forbidden'|'unavailable' }>}
+ */
+async function readUserProfiles({ cfg, user, signal }) {
+  if (!isSignedIn(user) || !cfg.baseUrl) return { profiles: null, hint: 'unavailable' };
+  try {
+    const profiles = await iFinderSearchProfiles.getUserSearchProfiles({
+      user,
+      baseUrl: cfg.baseUrl,
+      application: cfg.searchProfileApplication,
+      timeout: cfg.timeout,
+      signal
+    });
+    return { profiles };
+  } catch (error) {
+    // The caller went away or its own deadline ran out: there is nobody
+    // to offer a default to, and a caller that goes on (a picker search)
+    // must not take the default for the user's list and search on.
+    // Only iFinder's own failures fall back.
+    if (signal?.aborted) throw error;
+    logger.debug('Could not read the search profiles of the user; offering the defaults', {
+      component: 'IFinderScopes',
+      status: error?.status,
+      error: error?.message
+    });
+    return { profiles: null, hint: error?.status === 403 ? 'forbidden' : 'unavailable' };
+  }
+}
+
+/**
+ * The scopes offered before a pin applies: the user's list narrowed to the
+ * allow-list; when the list is unknown, the configured default and the
+ * allow-list; when nothing of the list is offered, the configured default.
+ *
+ * @param {Object} cfg
+ * @param {Array<{id: string, name: string}>|null} profiles
+ * @returns {{ scopes: Array<{id: string, name: string}>, source: string, hint?: string }}
+ */
+function offeredScopes(cfg, profiles) {
+  if (!profiles) {
+    const ids = [...new Set([cfg.defaultSearchProfile, ...cfg.allowedSearchProfiles])];
+    return { scopes: ids.map(id => ({ id, name: id })), source: 'configured-default' };
+  }
+  const scopes = profiles
+    .filter(profile => isAllowed(cfg, profile.id))
+    .map(profile => ({ id: profile.id, name: profile.name }));
+  if (scopes.length > 0) return { scopes, source: 'ifinder' };
+  // A user with none of the allowed profiles still gets the default; the
+  // search itself then reports what iFinder thinks of it.
+  return {
+    scopes: [{ id: cfg.defaultSearchProfile, name: cfg.defaultSearchProfile }],
+    source: 'configured-default',
+    hint: 'no-profiles'
+  };
+}
+
+/**
+ * The offered scopes narrowed to the pinned one.
+ *
+ * @param {{ scopes: Array, source: string, hint?: string }} offered - {@link offeredScopes}
+ * @param {Array<{id: string}>|null} profiles - the user's list
+ * @param {string} pinned
+ * @returns {{ scopes: Array, source: string, hint?: string }}
+ */
+function pinScopes(offered, profiles, pinned) {
+  const known = offered.scopes.find(scope => scope.id === pinned);
+  const scopes = [{ id: pinned, name: known?.name || pinned }];
+  // Still offered, but iFinder does not list it for the user: the list is
+  // then the configured one, not the user's own.
+  if (offered.source === 'ifinder' && !profiles.some(profile => profile.id === pinned)) {
+    return { scopes, source: 'configured-default', hint: 'no-profiles' };
+  }
+  return { ...offered, scopes };
 }
 
 const iFinderScopes = {
@@ -130,74 +224,19 @@ const iFinderScopes = {
    */
   async listScopes({ user, app, signal }) {
     const cfg = iFinderService.getConfig();
-
-    let profiles = null;
-    let hint;
-    if (isSignedIn(user) && cfg.baseUrl) {
-      try {
-        profiles = await iFinderSearchProfiles.getUserSearchProfiles({
-          user,
-          baseUrl: cfg.baseUrl,
-          application: cfg.searchProfileApplication,
-          timeout: cfg.timeout,
-          signal
-        });
-      } catch (error) {
-        // The caller went away or its own deadline ran out: there is nobody
-        // to offer a default to, and a caller that goes on (a picker search)
-        // must not take the default for the user's list and search on.
-        // Only iFinder's own failures fall back.
-        if (signal?.aborted) throw error;
-        hint = error?.status === 403 ? 'forbidden' : 'unavailable';
-        logger.debug('Could not read the search profiles of the user; offering the defaults', {
-          component: 'IFinderScopes',
-          status: error?.status,
-          error: error?.message
-        });
-      }
-    } else {
-      hint = 'unavailable';
-    }
-
-    // The default is decided after the allow-list: the best candidate iFinder
-    // named (the user's choice, then the administrator's) that is offered.
-    let scopes = (profiles || []).filter(profile => isAllowed(cfg, profile.id));
-    const offered = new Set(scopes.map(profile => profile.id));
-    const ownDefault = profiles && defaultCandidatesOf(profiles).find(id => offered.has(id));
-    scopes = scopes.map(profile => ({
-      id: profile.id,
-      name: profile.name,
-      userDefault: profile.id === ownDefault
-    }));
-    let source = 'ifinder';
-    if (!profiles) {
-      source = 'configured-default';
-      scopes = [...new Set([cfg.defaultSearchProfile, ...cfg.allowedSearchProfiles])].map(id => ({
-        id,
-        name: id
-      }));
-    } else if (scopes.length === 0) {
-      // A user with none of the allowed profiles still gets the default; the
-      // search itself then reports what iFinder thinks of it.
-      source = 'configured-default';
-      hint = 'no-profiles';
-      scopes = [{ id: cfg.defaultSearchProfile, name: cfg.defaultSearchProfile }];
-    }
-
+    const { profiles, hint: readHint } = await readUserProfiles({ cfg, user, signal });
+    const offered = offeredScopes(cfg, profiles);
     const pinned = pinnedScope(cfg, app);
-    if (pinned) {
-      const known = scopes.find(scope => scope.id === pinned);
-      // Still offered, but iFinder does not list it for the user: the list is
-      // then the configured one, not the user's own.
-      if (source === 'ifinder' && !profiles.some(profile => profile.id === pinned)) {
-        source = 'configured-default';
-        hint = 'no-profiles';
-      }
-      scopes = [{ id: pinned, name: known?.name || pinned }];
-    }
+    const {
+      scopes,
+      source,
+      hint = readHint
+    } = pinned ? pinScopes(offered, profiles, pinned) : offered;
 
-    const { defaultScope: appDefault } = appScopeSettings(app, INTEGRATION_ID);
-    const defaultScope = pickDefaultScope(scopes, pinned || appDefault || cfg.defaultSearchProfile);
+    // Decided after the allow-list, in iHub's order (`defaultCandidates.js`):
+    // the pin, the user's own choice, the app's default, the installation's
+    // default, iFinder's administrator default, the first offered.
+    const defaultScope = defaultProfileFor({ cfg, app, profiles });
     return {
       scopes: scopes.map(({ id, name }) => ({ id, name, isDefault: id === defaultScope })),
       defaultScope,
@@ -316,9 +355,13 @@ export async function resolveToolSearchProfile({
       : null;
   const requested = chosen || (typeof searchProfile === 'string' ? searchProfile : null);
 
-  // Nothing asked for and nothing pinned: the default, without a lookup.
+  // Nothing asked for and nothing pinned: the user's default, from the
+  // user's list (cached; read once when it is not).
   if (!requested && !pinnedScope(cfg, appConfig)) {
-    return { searchProfile: cfg.defaultSearchProfile, fixed: false };
+    return {
+      searchProfile: await cachedDefaultSearchProfile({ user, app: appConfig, signal }),
+      fixed: false
+    };
   }
 
   const result = await iFinderScopes.validateScope({
@@ -335,7 +378,8 @@ export async function resolveToolSearchProfile({
     });
   }
   return {
-    searchProfile: result.scopeId || cfg.defaultSearchProfile,
+    searchProfile:
+      result.scopeId || (await cachedDefaultSearchProfile({ user, app: appConfig, signal })),
     fixed: Boolean(chosen) || result.fixed
   };
 }

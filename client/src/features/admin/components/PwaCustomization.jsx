@@ -89,29 +89,21 @@ function PwaCustomization({ config, onUpdate, t }) {
             onChange={name => handleChange('name', name)}
           />
 
-          <div>
-            <label
-              htmlFor="pwa-short-name"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-            >
-              {t('admin.ui.pwa.shortName', 'Short Name')}
-              <span className="ml-1 text-xs font-normal text-gray-600 dark:text-gray-400">
-                {t('admin.ui.pwa.shortNameMax', '(max 15 chars)')}
-              </span>
-            </label>
-            <input
-              id="pwa-short-name"
-              type="text"
-              maxLength={15}
-              value={pwa.shortName || ''}
-              onChange={e => handleChange('shortName', e.target.value)}
-              placeholder="iHub"
-              className="w-full border border-admin-control-border dark:border-admin-control-border-dark rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            />
-            <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.ui.pwa.shortNameHint', 'Shown under the home screen icon')}
-            </p>
-          </div>
+          <LocalizedWithDefaultField
+            localized={false}
+            label={`${t('admin.ui.pwa.shortName', 'Short Name')} ${t('admin.ui.pwa.shortNameMax', '(max 15 chars)')}`}
+            value={pwa.shortName}
+            maxLength={15}
+            onChange={shortName => handleChange('shortName', shortName)}
+            hint={t('admin.ui.pwa.shortNameHint', 'Shown under the home screen icon')}
+            reference="$t(product.nameShort)"
+            followLabel={t(
+              'admin.ui.nameField.followShort',
+              'Use the short product name (default)'
+            )}
+            emptyFollows={false}
+            emptyHint={t('admin.ui.pwa.shortNameEmpty', 'Empty text uses the app name.')}
+          />
         </div>
 
         <div>

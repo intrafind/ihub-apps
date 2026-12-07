@@ -24,7 +24,11 @@
  *   - kind: `tree` for a field in `hierarchical`, `date` for one in
  *     `dateFilter`, `terms` otherwise; `expanded` when it is in `expanded`;
  *   - a name that is not a plain field id is dropped: a `#` or anything else
- *     the browser could not send back as a facet. That includes a language
+ *     the browser could not send back as a facet, and a field no filter can
+ *     name (`filterCompiler.js` `isCompilableField`: a meta field starting
+ *     with `_` such as `_index` or `_id`, or an operator word such as `OR`),
+ *     so E2 never offers and E4 never lists a facet E3 could not filter on.
+ *     That includes a language
  *     field: iFinder resolves its `$$LANG$$` marker before it answers, with
  *     the installation's default UI language since iHub sends no
  *     `appLanguage` (`SourcesHandler.java:77-78`, `Locales.java:17-28`), and
@@ -54,7 +58,7 @@ import logger from '../../../utils/logger.js';
 import { recordIFinderProfileConfigFallback } from '../../../telemetry/metrics.js';
 import { withRetrievalSpan } from '../../../telemetry/traces.js';
 import { sanitizeLanguageCode } from '../../../utils/pathSecurity.js';
-import { IFINDER_FIELD_PATTERN } from '../../../validators/ifinderBrowserSchema.js';
+import { isCompilableField } from './filterCompiler.js';
 import en from '../../../../shared/i18n/en.json' with { type: 'json' };
 import de from '../../../../shared/i18n/de.json' with { type: 'json' };
 
@@ -88,13 +92,6 @@ export const FIELD_CATALOG_TTL_MS = 600000;
 
 /** The date field the date sort orders use. */
 const DATE_SORT_FIELD = 'modificationDate';
-
-/**
- * What a facet id must look like to be sent back as a facet: the one rule of
- * `ifinderBrowserSchema`, so the ids E2 offers and the ids E3 accepts in
- * `filters[].facet` can never differ.
- */
-const FIELD_ID = IFINDER_FIELD_PATTERN;
 
 /** The prefix of the pre-6 facet names (`_facet.application`). */
 const LEGACY_FACET_PREFIX = '_facet.';
@@ -187,7 +184,10 @@ export function facetsFromConfig(facetConfig, labels) {
   const tree = new Set(facetConfig.hierarchical);
   const date = new Set(facetConfig.dateFilter);
   const expanded = new Set(facetConfig.expanded);
-  const ids = [...new Set(listed)].filter(name => FIELD_ID.test(name));
+  // Only a field a filter can name (`IFINDER_FIELD_PATTERN`, no meta field,
+  // no operator word): the ids E2 offers and the ids E3 compiles in
+  // `filters[].facet` can never differ.
+  const ids = [...new Set(listed)].filter(isCompilableField);
   // Every facet iFinder listed was one the browser cannot use: not "no facets".
   if (ids.length === 0 && facetConfig.entryCount > 0) return { reason: 'unreadable' };
 
@@ -319,6 +319,15 @@ function startCatalogRead({ user, baseUrl }) {
     { operation: 'fields' }
   )
     .then(fields => {
+      // An answer that names no field (an empty body, no descriptors) tells
+      // nothing: kept, it would cut every fallback facet and date sort for
+      // every user of the installation until it expired.
+      if (!fields?.totalFields) {
+        logger.warn('iFinder field catalog named no fields; the fallback facets are not cut', {
+          component: 'IFinderBrowser'
+        });
+        return null;
+      }
       const value = {
         aggregatable: new Set(fields?.aggregatable || []),
         sortable: new Set(fields?.sortable || [])
@@ -350,7 +359,7 @@ function startCatalogRead({ user, baseUrl }) {
 /**
  * iFinder's field catalog of the installation: which fields the index
  * aggregates and sorts on. Cached per base URL for {@link FIELD_CATALOG_TTL_MS};
- * only answers are cached.
+ * only answers that name at least one field are cached.
  *
  * Concurrent callers of one base URL share one read (single flight). Each
  * waits for it under its own `signal`, so a caller that goes away stops
@@ -364,7 +373,7 @@ function startCatalogRead({ user, baseUrl }) {
  * @param {string} params.baseUrl
  * @param {AbortSignal} [params.signal] - this caller's signal; it ends this caller's wait
  * @returns {Promise<{aggregatable: Set<string>, sortable: Set<string>}|null>} null when
- *   iFinder could not tell (the caller then assumes nothing is missing)
+ *   iFinder could not tell, or named no field (the caller then assumes nothing is missing)
  * @throws {IFinderError} only when `signal` fired: a caller that went away gets no answer
  */
 export async function getFieldCatalog({ user, baseUrl, signal }) {

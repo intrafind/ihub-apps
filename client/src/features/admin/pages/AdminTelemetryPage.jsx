@@ -672,7 +672,7 @@ function AdminTelemetryPage() {
                 <li>
                   {t(
                     'admin.telemetry.refMetricsHint',
-                    'Custom iHub metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.'
+                    'Custom $t(product.nameShort) metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.'
                   )}
                 </li>
               </ul>
