@@ -69,7 +69,7 @@
     }
   },
   "devDependencies": {
-    "@microsoft/office-js": "^1.1.110",
+    "@microsoft/office-js": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "postcss": "^8.5.33",
     "vite": "^8.3.8"
