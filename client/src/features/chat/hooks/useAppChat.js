@@ -1387,6 +1387,8 @@ function useAppChat({
   // Counts the re-reads of the stored transcript: only the one started last may
   // replace what is on screen.
   const storedReadRef = useRef(0);
+  // The re-read started last: what an overtaken one hands its caller.
+  const latestStoredReadRef = useRef(null);
 
   /**
    * Re-read the stored transcript of this chat once a re-attached turn has
@@ -1402,37 +1404,46 @@ function useAppChat({
    * the screen, and the next turn's own read would then find a changed
    * transcript and keep off it.
    *
+   * An overtaken read hands its caller what the read that overtook it gives,
+   * never its own chat: the caller takes more of the chat than the messages (a
+   * call waiting for a connection), and the newer read is what the chat is now.
+   *
    * @returns {Promise<Object|null>} The chat as read and applied (for what the
    *   caller takes of it besides the messages), or null when it could not be
-   *   read, the chat is no longer the one on screen, or the read was not
-   *   applied (a later one overtook it, or the transcript changed meanwhile)
+   *   read, the chat is no longer the one on screen, or the transcript changed
+   *   while it was out (a turn sent, a message deleted)
    */
-  const rereadStoredChat = useCallback(async () => {
+  const rereadStoredChat = useCallback(() => {
     const stillCurrent = () => currentChatIdRef.current === chatId;
-    if (!chatId || !stillCurrent()) return null;
+    if (!chatId || !stillCurrent()) return Promise.resolve(null);
     const read = ++storedReadRef.current;
+    // A later read is out: its chat is the newer one.
+    const overtaken = () => storedReadRef.current !== read;
     const before = new Set(messagesRef.current.map(message => message.id));
-    try {
-      const settled = await fetchChat(chatId);
-      if (!stillCurrent()) return null;
-      invalidateChatsCache();
-      if (!Array.isArray(settled?.messages)) return settled;
-      // A later read is out: its transcript is the newer one.
-      if (storedReadRef.current !== read) return null;
-      // A turn sent while the read was out may not be in it: replacing would
-      // take it off the screen while its stream goes on. A message deleted
-      // meanwhile is still stored: replacing would bring it back. What is drawn stays.
-      const now = messagesRef.current;
-      if (now.length !== before.size || now.some(message => !before.has(message.id))) {
-        return null;
+    const reading = (async () => {
+      try {
+        const settled = await fetchChat(chatId);
+        if (!stillCurrent()) return null;
+        invalidateChatsCache();
+        if (overtaken()) return latestStoredReadRef.current;
+        if (!Array.isArray(settled?.messages)) return settled;
+        // A turn sent while the read was out may not be in it: replacing would
+        // take it off the screen while its stream goes on. A message deleted
+        // meanwhile is still stored: replacing would bring it back. What is drawn stays.
+        const now = messagesRef.current;
+        if (now.length !== before.size || now.some(message => !before.has(message.id))) {
+          return null;
+        }
+        loadServerMessages(settled.messages);
+        return settled;
+      } catch (err) {
+        // The live projection stays on screen; it is very probably right.
+        console.warn('Could not re-read the settled chat:', err.message);
+        return overtaken() ? latestStoredReadRef.current : null;
       }
-      loadServerMessages(settled.messages);
-      return settled;
-    } catch (err) {
-      // The live projection stays on screen; it is very probably right.
-      console.warn('Could not re-read the settled chat:', err.message);
-      return null;
-    }
+    })();
+    latestStoredReadRef.current = reading;
+    return reading;
   }, [chatId, loadServerMessages, messagesRef]);
   rereadStoredChatRef.current = rereadStoredChat;
 

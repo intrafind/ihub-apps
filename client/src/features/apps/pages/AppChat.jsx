@@ -1405,7 +1405,10 @@ function AppChat({
               // and it is the version that survives a reload. The chat hook's
               // read yields to a later one — the server may already run the
               // next turn of a message that waited, and this read can have
-              // been served before that turn's answer was stored.
+              // been served before that turn's answer was stored. It then
+              // gives the chat as the later read (a next turn's, the scheduled
+              // run's reload) found it, so the call waiting for a connection
+              // is the one that read saw.
               const settled = await rereadStoredChat();
               if (!owns() || !settled) return;
               // The turn that just settled may have left a call waiting for a connection.

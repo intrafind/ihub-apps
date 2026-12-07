@@ -1690,6 +1690,54 @@ describe('a turn this page sends after reopening a running chat', () => {
       }
     }
   );
+
+  test.each([
+    ['after Stop', true],
+    ['while the re-attached answer runs', false]
+  ])(
+    'ends the follow of the re-attached run: its end on the new stream settles nothing (%s)',
+    async (_label, stopFirst) => {
+      const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+      const onSettled = jest.fn();
+      await act(async () => {
+        await result.current.reattachToRun(RUN, { onSettled });
+      });
+      expect(mockOpenCalls.at(-1)).toContain(`resumeRun=${RUN}`);
+      const attached = mockEmitters.at(-1);
+      await act(async () => {
+        attached('stream/connected', frame('chat-1', 'stream/connected', {}));
+        attached('run/started', frame(RUN, 'run/started', { kind: 'chat' }));
+        attached(
+          'step/delta',
+          frame(RUN, 'step/delta', { step: 0, kind: 'text', content: 'The rep' })
+        );
+      });
+      if (stopFirst) {
+        act(() => {
+          result.current.cancelGeneration();
+        });
+      }
+      act(() => {
+        result.current.sendMessage({
+          displayMessage: { content: 'Then a summary' },
+          apiMessage: { content: 'Then a summary' },
+          params: {}
+        });
+      });
+      await flush();
+      const emit = mockEmitters.at(-1);
+      expect(emit).not.toBe(attached);
+      // The chat's stream carries the end of the run re-attached to as well:
+      // it is no longer followed, so it neither settles it (no re-read of the
+      // transcript under the page's own turn) nor counts as the followed run.
+      await act(async () => {
+        emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+        emit('run/ended', frame(RUN, 'run/ended', { status: 'cancelled', finishReason: 'stop' }));
+      });
+      await flush();
+      expect(onSettled).not.toHaveBeenCalled();
+    }
+  );
 });
 
 test('a workflow started inside the re-attached turn is drawn even before that turn’s start is folded', async () => {
@@ -1724,36 +1772,110 @@ test('a workflow started inside the re-attached turn is drawn even before that t
   expect(result.current.processing).toBe(true);
 });
 
-test('a transcript read that a later one overtook reports nothing to its caller', async () => {
-  const deferred = () => {
-    let resolve;
-    const promise = new Promise(r => {
-      resolve = r;
+/** A promise and the function that resolves it. */
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(r => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+describe('a transcript read that a later one overtook', () => {
+  test.each([
+    ['with its messages', true],
+    ['whose body has no messages', false]
+  ])(
+    'hands its caller the chat the later read gave, never its own (%s)',
+    async (_label, withMessages) => {
+      fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
+      const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+      await flush();
+      const first = deferred();
+      const second = deferred();
+      fetchChat.mockImplementationOnce(() => first.promise);
+      fetchChat.mockImplementationOnce(() => second.promise);
+      let firstResult;
+      let secondResult;
+      await act(async () => {
+        // A re-attach's read, then the scheduled run's reload while it is out.
+        const a = result.current.rereadStoredChat().then(r => {
+          firstResult = r;
+        });
+        const b = result.current.rereadStoredChat().then(r => {
+          secondResult = r;
+        });
+        first.resolve({
+          chat: { status: 'running', pendingConnect: { id: 'old' } },
+          ...(withMessages ? { messages: [{ id: 'old-1', role: 'user', content: 'Old' }] } : {})
+        });
+        second.resolve({
+          chat: { status: 'active', pendingConnect: { id: 'new' } },
+          messages: [{ id: 'm1', role: 'user', content: 'Write the report' }]
+        });
+        await Promise.all([a, b]);
+      });
+
+      // The overtaken read is not applied; its caller gets the newer chat,
+      // with the call that waits for a connection as that read found it.
+      expect(secondResult).toMatchObject({ chat: { pendingConnect: { id: 'new' } } });
+      expect(firstResult).toBe(secondResult);
+      expect(result.current.messages.map(m => m.id)).toEqual(['m1']);
+    }
+  );
+
+  test('that comes back after the later read hands its caller that read too', async () => {
+    fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    await flush();
+    const first = deferred();
+    const second = deferred();
+    fetchChat.mockImplementationOnce(() => first.promise);
+    fetchChat.mockImplementationOnce(() => second.promise);
+    let firstResult;
+    await act(async () => {
+      const a = result.current.rereadStoredChat().then(r => {
+        firstResult = r;
+      });
+      const b = result.current.rereadStoredChat();
+      second.resolve({ chat: { status: 'active', pendingConnect: { id: 'new' } }, messages: [] });
+      await b;
+      first.resolve({ chat: { status: 'running', pendingConnect: { id: 'old' } }, messages: [] });
+      await a;
     });
-    return { promise, resolve };
-  };
+    expect(firstResult).toMatchObject({ chat: { pendingConnect: { id: 'new' } } });
+  });
+});
+
+test('a transcript read during which a turn was sent reports nothing to its caller', async () => {
   fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
   const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
   await flush();
-  const first = deferred();
-  const second = deferred();
-  fetchChat.mockImplementationOnce(() => first.promise);
-  fetchChat.mockImplementationOnce(() => second.promise);
-  let firstResult;
-  let secondResult;
+  const read = deferred();
+  fetchChat.mockImplementationOnce(() => read.promise);
+  let readResult;
+  let pending;
+  act(() => {
+    pending = result.current.rereadStoredChat().then(r => {
+      readResult = r;
+    });
+  });
+  act(() => {
+    result.current.sendMessage({
+      displayMessage: { content: 'And a chart' },
+      apiMessage: { content: 'And a chart' },
+      params: {}
+    });
+  });
   await act(async () => {
-    const a = result.current.rereadStoredChat().then(r => {
-      firstResult = r;
+    read.resolve({
+      chat: { status: 'running', pendingConnect: { id: 'stale' } },
+      messages: [{ id: 'm1', role: 'user', content: 'Write the report' }]
     });
-    const b = result.current.rereadStoredChat().then(r => {
-      secondResult = r;
-    });
-    first.resolve({ chat: { status: 'running', pendingConnect: { id: 'old' } }, messages: [] });
-    second.resolve({ chat: { status: 'active' }, messages: [] });
-    await Promise.all([a, b]);
+    await pending;
   });
 
-  // The overtaken read is not applied, and its chat is not handed on either.
-  expect(firstResult).toBeNull();
-  expect(secondResult).toMatchObject({ chat: { status: 'active' } });
+  // Not applied, and its chat (a call waiting from before the send) not handed on.
+  expect(readResult).toBeNull();
+  expect(result.current.messages.some(m => m.content === 'And a chart')).toBe(true);
 });
