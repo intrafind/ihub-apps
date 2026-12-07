@@ -532,7 +532,9 @@ export class RunService {
     const pageReads = createPageReadGate(resolveMaxPageReads(app));
     const turnSkills = createTurnSkillLog();
     const budget = context.budget || {};
-    const release = trackActiveRun('subagent', model?.id);
+    // The gauge names the model as the inference metrics do: the id sent to
+    // the provider, or the config id for a model without one.
+    const release = trackActiveRun('subagent', model?.modelId || model?.id);
     const result = await withRunScope(
       runScopeOf({ runId, kind: 'subagent', context, chatId, model }),
       () =>
@@ -705,7 +707,7 @@ export class RunService {
         ...host.interactionBindings
       }
     });
-    const release = trackActiveRun('chat', model.id);
+    const release = trackActiveRun('chat', model.modelId || model.id);
     try {
       const result = await withRunScope(
         runScopeOf({ runId, kind: 'chat', context, chatId: turn.chatId, model }),

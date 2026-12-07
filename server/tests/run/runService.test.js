@@ -14,7 +14,8 @@
  * - the tools tool search loads and the web search fallback are in the grant;
  * - the web search fallback is resolved once, for the grant and the loop alike;
  * - a headless run of an app cannot write memory;
- * - a run of an app MCP or A2A starts works without a scope binding.
+ * - a run of an app MCP or A2A starts works without a scope binding;
+ * - the active-runs gauge names the model sent to the provider.
  *
  * Run: node --test server/tests/run/runService.test.js
  */
@@ -23,7 +24,12 @@ import assert from 'node:assert/strict';
 // The environment first: it isolates the contents directory before the server loads.
 import { MODEL, startAppRunEnv, toolRuns, USAGE } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
-import { RUN_REFUSAL_CODES, RunService, appRunSpec } from '../../services/run/RunService.js';
+import {
+  RUN_REFUSAL_CODES,
+  RunService,
+  activeRunCounts,
+  appRunSpec
+} from '../../services/run/RunService.js';
 import { HeadlessHost } from '../../services/run/hosts/HeadlessHost.js';
 import { build as buildSeams, INTERACTIONS } from '../../services/run/seamProfiles.js';
 import { createRunContext, isRunContext } from '../../services/run/RunContext.js';
@@ -542,6 +548,22 @@ describe('integration scopes', () => {
     ]);
     await run();
     assert.equal(toolRuns.lookup[0].scope, null);
+  });
+});
+
+describe('the active-runs gauge', () => {
+  it('counts a run of an app under the model id sent to the provider, not the config id', async t => {
+    const seen = [];
+    env.script(t, [
+      (request, ctx) => {
+        seen.push(activeRunCounts());
+        return turn.text('ok', { usage: USAGE }).respond(request, ctx);
+      }
+    ]);
+    await run();
+    assert.notEqual(MODEL.modelId, MODEL.id);
+    assert.deepEqual(seen, [[{ kind: 'subagent', model: MODEL.modelId, count: 1 }]]);
+    assert.deepEqual(activeRunCounts(), [], 'nothing counted once the run ended');
   });
 });
 

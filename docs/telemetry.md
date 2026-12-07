@@ -530,7 +530,8 @@ iHub product counters & gauges:
 - `ihub.runs.active` - **observable gauge**, the runs on the run service in progress in this
   process (chat turns, scheduled runs and app turns of the OpenAI-compatible API as `chat`, apps
   called through MCP or A2A as `subagent`), labelled by `run.kind` and
-  `gen_ai.request.model`. Per process: sum over the workers for the pod
+  `gen_ai.request.model`, the model id sent to the provider as on the `gen_ai.client.*` metrics
+  (the model's config id when it names none). Per process: sum over the workers for the pod
 - `ihub.structured_output.validation` - server-side structured-output checks of
   the inference API, labelled by `structured_output.outcome` (`valid`,
   `valid_after_retry`, `invalid`, `skipped`, `not_reached`) and
