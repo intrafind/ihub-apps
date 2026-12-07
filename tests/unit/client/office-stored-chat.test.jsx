@@ -87,6 +87,7 @@ function makeChat(overrides = {}) {
     finishHydration: jest.fn(),
     loadServerMessages: jest.fn(),
     reattachToRun: jest.fn(),
+    rereadStoredChat: jest.fn().mockResolvedValue(null),
     ...overrides
   };
 }
@@ -241,16 +242,11 @@ describe('useStoredChatHydration', () => {
     await flush();
 
     expect(chat.reattachToRun).toHaveBeenCalledWith('r2', { onSettled: expect.any(Function) });
-    const settled = [
-      { id: 'm1', role: 'user', content: 'Summarize the thread' },
-      { id: 'm2', role: 'assistant', content: 'Summary', runId: 'r2' }
-    ];
-    mockFetchChat.mockResolvedValueOnce({
-      chat: { id: 'c1', status: 'active' },
-      messages: settled
-    });
-    await act(() => chat.reattachToRun.mock.calls[0][1].onSettled());
-    expect(chat.loadServerMessages).toHaveBeenLastCalledWith(settled);
+    // The chat hook's read takes turns with the next turn's own (see
+    // `use-app-chat-steering.test.jsx`); the surface does not replace it itself.
+    await act(async () => chat.reattachToRun.mock.calls[0][1].onSettled());
+    expect(chat.rereadStoredChat).toHaveBeenCalledTimes(1);
+    expect(chat.loadServerMessages).toHaveBeenCalledTimes(1);
   });
 
   test('a running chat whose answer is already stored is not replayed a second time', async () => {
