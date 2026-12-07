@@ -30,32 +30,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import * as acorn from 'acorn';
-import { SERVER_ROOT, acornOptions, codeOf, compareWithAllowList, scan } from './sourceScan.js';
+import {
+  SERVER_ROOT,
+  childrenOf,
+  codeOf,
+  compareWithAllowList,
+  scan,
+  treeOf
+} from './sourceScan.js';
 
 /** The directories this guard scans, relative to the server directory. */
 export const GUARDED_DIRS = Object.freeze(['tools', 'services/run']);
-
-/** The parts of a node that are not child nodes. */
-const NOT_CHILDREN = new Set(['type', 'start', 'end', 'loc', 'range']);
-
-/**
- * The child nodes of an AST node, in source order. A generic walk: no
- * dependency beyond acorn, and nothing of the tree is skipped.
- *
- * @param {Object} node
- * @returns {Object[]}
- */
-function childrenOf(node) {
-  const children = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (NOT_CHILDREN.has(key) || !value || typeof value !== 'object') continue;
-    for (const child of Array.isArray(value) ? value : [value]) {
-      if (child && typeof child.type === 'string') children.push(child);
-    }
-  }
-  return children;
-}
 
 /**
  * The names a binding pattern declares or assigns: `a`, `{ a, b: c }`,
@@ -250,30 +235,6 @@ function carriesHelper(arg, scope, helpers) {
     if (property.computed || property.kind !== 'init') return false;
     return (property.key.name ?? property.key.value) === 'agent' && helperValue(property.value);
   });
-}
-
-/** The tree of the last code a rule asked for: the rules of one file share it. */
-let parsed = { code: null, sourceType: null, ast: null };
-
-/**
- * The tree of the code. Code acorn cannot parse throws, so the file fails the
- * guard with its path ({@link scan}) instead of passing unread.
- *
- * @param {string} code
- * @param {'module'|'script'} sourceType
- * @returns {Object}
- */
-function treeOf(code, sourceType) {
-  if (parsed.code !== code || parsed.sourceType !== sourceType) {
-    const ast = acorn.parse(code, {
-      ...acornOptions(sourceType),
-      // A fragment of a function (a fixture's `return fetch(…)`) still parses.
-      allowReturnOutsideFunction: true,
-      allowAwaitOutsideFunction: true
-    });
-    parsed = { code, sourceType, ast };
-  }
-  return parsed.ast;
 }
 
 /**
