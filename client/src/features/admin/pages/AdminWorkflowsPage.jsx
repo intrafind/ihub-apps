@@ -409,6 +409,7 @@ function AdminWorkflowsPage() {
             columns={columns}
             data={filteredWorkflows}
             getRowId={w => w.id}
+            persistKey="admin.workflows"
             actions={actions}
             loading={loading}
             empty={{
