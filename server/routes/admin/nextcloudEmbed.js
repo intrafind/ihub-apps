@@ -11,6 +11,7 @@ import logger from '../../utils/logger.js';
 import { oauthClientsFile } from '../../utils/contentsPath.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 import { canonicalizeOrigin } from '../../utils/hostOrigins.js';
+import { PRODUCT_NAME_REF } from '../../../shared/translationRefs.js';
 
 /**
  * Merge updates into the platform configuration and publish them.
@@ -53,7 +54,7 @@ export default function registerAdminNextcloudEmbedRoutes(app) {
     res.json({
       enabled: cfg.enabled || false,
       oauthClientId: cfg.oauthClientId || '',
-      displayName: cfg.displayName || { en: 'iHub Apps', de: 'iHub Apps' },
+      displayName: cfg.displayName || { en: PRODUCT_NAME_REF, de: PRODUCT_NAME_REF },
       description: cfg.description || {
         en: 'AI-powered assistant for Nextcloud',
         de: 'KI-gestützter Assistent für Nextcloud'

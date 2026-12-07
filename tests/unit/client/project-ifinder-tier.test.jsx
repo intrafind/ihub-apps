@@ -91,7 +91,9 @@ const mockT = (key, defaultOrOptions, maybeOptions) => {
   );
 };
 const mockI18n = { t: mockT, i18n: { language: 'en' } };
-jest.mock('react-i18next', () => ({ useTranslation: () => mockI18n }));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({ useTranslation: () => mockI18n })
+);
 
 const ProjectPage = require('../../../client/src/features/projects/pages/ProjectPage').default;
 const ProjectsPage = require('../../../client/src/features/projects/pages/ProjectsPage').default;

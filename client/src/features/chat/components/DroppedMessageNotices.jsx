@@ -28,7 +28,7 @@ function excerpt(text) {
 export function droppedReasonText(t, reason) {
   switch (reason) {
     case 'expired':
-      return t('chat.steer.dropped.expired', 'iHub did not read it in time.');
+      return t('chat.steer.dropped.expired', '$t(product.nameShort) did not read it in time.');
     case 'queue_full':
       return t('chat.steer.dropped.queueFull', 'Too many messages were waiting.');
     case 'run_paused':
@@ -42,7 +42,7 @@ export function droppedReasonText(t, reason) {
     case 'temporary_chat':
       return t(
         'chat.steer.dropped.temporaryChat',
-        'In a temporary chat, iHub does not send a next message on its own.'
+        'In a temporary chat, $t(product.nameShort) does not send a next message on its own.'
       );
     case 'not_started':
       return t('chat.steer.dropped.notStarted', 'The next message could not be started.');
@@ -50,7 +50,10 @@ export function droppedReasonText(t, reason) {
       // Not a reason of the server: the send itself was refused (the toast says why).
       return t('chat.steer.dropped.notSent', 'It could not be sent.');
     default:
-      return t('chat.steer.dropped.ended', 'The answer ended before iHub read it.');
+      return t(
+        'chat.steer.dropped.ended',
+        'The answer ended before $t(product.nameShort) read it.'
+      );
   }
 }
 

@@ -128,7 +128,7 @@ function GatewaySyncDialog({ providerId, modelId, onClose, onSynced }) {
     reason === 'unsupported'
       ? t(
           'admin.providers.sync.reasonUnsupported',
-          'The provider now lists this model as something iHub cannot run.'
+          'The provider now lists this model as something $t(product.nameShort) cannot run.'
         )
       : t('admin.providers.sync.reasonMissing', 'The provider no longer lists this model.');
 

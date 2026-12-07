@@ -54,7 +54,7 @@ function AIDisclaimerBanner({ disclaimer: preview } = {}) {
         {disclaimerHint ||
           t(
             'disclaimer.defaultMessage',
-            'iHub uses AI and can make mistakes. Please verify results carefully.'
+            '$t(product.nameShort) uses AI and can make mistakes. Please verify results carefully.'
           )}
       </span>
     </ElementTag>
