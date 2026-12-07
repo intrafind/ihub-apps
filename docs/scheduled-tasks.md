@@ -23,8 +23,15 @@ workflows and reaches only the projects its owner's groups grant, like a task of
 The task form's **Tools** list shows the same tools a run gets, so an admin is not offered a
 workflow the run could not start. Every tool call is checked again when it is made; a call to an
 integration whose installation was disabled or removed since the run started is refused and
-written to the audit log (source **Scheduled task**). A grant withdrawn from a group applies from
-the next run on, not to one that is already running.
+written to the audit log (**Admin → Audit Log**, resource `tool`, with the run's id; source
+**Scheduled task**). A grant withdrawn from a group applies from the next run on, not to one that
+is already running. Chats and app turns of the OpenAI-compatible API are checked the same way
+(source **Web** for a chat, **API** for the OpenAI-compatible API).
+
+A task saved before this rule whose **Tools** setting names a workflow no group of the owner
+grants pauses with `TOOL_NOT_AVAILABLE` ("The app does not offer these tools to a scheduled run:
+…"). The shipped `admins` group lists no workflows, so on a default installation a task of an
+admin is offered no workflow until one of the owner's groups grants it.
 
 The feature is on by default; an admin can switch it off under Admin → Platform → Features.
 
