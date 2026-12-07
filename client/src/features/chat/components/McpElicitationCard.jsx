@@ -298,7 +298,7 @@ function PageQuestion({ page, submitting, onDone, onDecline }) {
     return (
       <div className="mt-3 flex flex-col gap-3">
         <p className="text-xs text-gray-600 dark:text-gray-400">
-          {t('mcpElicitation.pageUnsafe', 'iHub does not open this address.')}
+          {t('mcpElicitation.pageUnsafe', '$t(product.nameShort) does not open this address.')}
         </p>
         <div>
           <button
@@ -332,7 +332,7 @@ function PageQuestion({ page, submitting, onDone, onDecline }) {
             )
           : t(
               'mcpElicitation.pageNotice',
-              'Check the address before you open it. iHub opens nothing by itself and sends nothing to the page.'
+              'Check the address before you open it. $t(product.nameShort) opens nothing by itself and sends nothing to the page.'
             )}
       </p>
       <div className="flex flex-wrap gap-2">

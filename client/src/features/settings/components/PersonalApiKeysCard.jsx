@@ -141,7 +141,7 @@ export default function PersonalApiKeysCard({
               <p className="text-gray-600 dark:text-gray-400 text-sm">
                 {t(
                   'integrations.page.apiKeys.description',
-                  'Generate a key that lets external tools call iHub Apps as you, with exactly your permissions.'
+                  'Generate a key that lets external tools call $t(product.name) as you, with exactly your permissions.'
                 )}
               </p>
             </div>
