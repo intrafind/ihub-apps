@@ -1438,18 +1438,13 @@ function AppChat({
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless
   // the user moved to another chat meanwhile, whose transcript this is not.
+  // It is the chat hook's read, as every read after a turn: it yields to a
+  // later one (a re-attach's or a next turn's), and keeps what was sent or
+  // deleted while it was out.
   const reloadScheduledRunChat = useCallback(async () => {
     if (!chatId) return;
-    const requestedChatId = chatId;
-    try {
-      const result = await fetchChat(requestedChatId);
-      if (currentChatIdRef.current !== requestedChatId) return;
-      loadServerMessages(Array.isArray(result?.messages) ? result.messages : []);
-      invalidateChatsCache();
-    } catch (err) {
-      console.warn('Could not re-read the chat after its scheduled run:', err.message);
-    }
-  }, [chatId, loadServerMessages]);
+    await rereadStoredChat();
+  }, [chatId, rereadStoredChat]);
 
   // A finished turn is what changes the chat list: a brand-new chat appears in
   // it, an existing one moves to the top and may have gained a derived title,

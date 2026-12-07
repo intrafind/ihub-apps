@@ -292,9 +292,19 @@ function useAppChat({
   // turn (its re-attach, the read that checks it) that started before one is
   // no longer this surface's and changes nothing.
   const takeoverCountRef = useRef(0);
-  /** A new turn or a Stop takes the stream: no earlier turn is followed any more. */
+  // The run this surface re-attached to after reopening the chat, and what to
+  // do when it settles. Set by `reattachToRun`, consumed once by `handleEvent`.
+  const reattachedRunRef = useRef(null);
+  /**
+   * A new turn or a Stop takes the stream: no earlier turn is followed any
+   * more. The turn re-attached to on reopening is not either: its stream is
+   * closed, its end never comes, and a frame of the page's own turn must not
+   * count as one of a run it cannot place (`isStrayRunFrame`).
+   */
   const takeOverStream = useCallback(() => {
     takeoverCountRef.current += 1;
+    reattachedRunRef.current = null;
+    strayCheckRef.current = null;
     nextTurnRef.current = null;
     followCheckRef.current = null;
     clearTimeout(followTimerRef.current);
@@ -330,9 +340,6 @@ function useAppChat({
   // The continuation after a connect that is in flight (#3752): its integration
   // and the assistant placeholder it draws into.
   const connectResumeRef = useRef(null);
-  // The run this surface re-attached to after reopening the chat, and what to
-  // do when it settles. Set by `reattachToRun`, consumed once by `handleEvent`.
-  const reattachedRunRef = useRef(null);
 
   // Never persist the iAssistant conversationId for ephemeral chats.
   const shouldPersistConversationId = persistConversationId && !ephemeral;
@@ -751,8 +758,12 @@ function useAppChat({
       // A stream-level frame names the chat, not a run.
       if (!run) return false;
       const parentRunId = data?.parentRunId || run.parentRunId;
-      if (parentRunId) return !runMessageMapRef.current.has(parentRunId);
-      if (type === RUN_EVENTS.RUN_STARTED) {
+      // A child of the followed run is its own, bound or not yet.
+      if (parentRunId)
+        return parentRunId !== attached && !runMessageMapRef.current.has(parentRunId);
+      // A turn's first frame names the message it answers: one shown here is
+      // this page's (its own turn, which may wait for a place first).
+      if (type === RUN_EVENTS.RUN_STARTED || type === RUN_EVENTS.RUN_QUEUED) {
         const refMessageId = data?.refs?.messageId;
         if (
           typeof refMessageId === 'string' &&
@@ -1391,9 +1402,10 @@ function useAppChat({
    * the screen, and the next turn's own read would then find a changed
    * transcript and keep off it.
    *
-   * @returns {Promise<Object|null>} The chat as read (for what the caller takes
-   *   of it besides the messages), or null when it could not be read or the
-   *   chat is no longer the one on screen
+   * @returns {Promise<Object|null>} The chat as read and applied (for what the
+   *   caller takes of it besides the messages), or null when it could not be
+   *   read, the chat is no longer the one on screen, or the read was not
+   *   applied (a later one overtook it, or the transcript changed meanwhile)
    */
   const rereadStoredChat = useCallback(async () => {
     const stillCurrent = () => currentChatIdRef.current === chatId;
@@ -1406,13 +1418,13 @@ function useAppChat({
       invalidateChatsCache();
       if (!Array.isArray(settled?.messages)) return settled;
       // A later read is out: its transcript is the newer one.
-      if (storedReadRef.current !== read) return settled;
+      if (storedReadRef.current !== read) return null;
       // A turn sent while the read was out may not be in it: replacing would
       // take it off the screen while its stream goes on. A message deleted
       // meanwhile is still stored: replacing would bring it back. What is drawn stays.
       const now = messagesRef.current;
       if (now.length !== before.size || now.some(message => !before.has(message.id))) {
-        return settled;
+        return null;
       }
       loadServerMessages(settled.messages);
       return settled;

@@ -1536,9 +1536,18 @@ test('a chat reopened while a message waits follows the next turn when its strea
     expect(result.current.messages.some(m => m.content?.includes('Summ'))).toBe(false);
 
     // The chat read says the re-attached answer is over and the next one runs:
-    // the transcript is read and the next turn is re-attached to.
+    // the transcript is read and the next turn is re-attached to. That read is
+    // slow: the re-attach waits for it, or its placeholder would make the read
+    // keep off the transcript and the next turn's question would be missing.
+    const transcriptRead = deferred();
+    fetchChat.mockImplementationOnce(() => transcriptRead.promise);
     await act(async () => {
       connectRead.resolve(runningNext);
+    });
+    await flush();
+    expect(mockOpenCalls.at(-1)).not.toContain('resumeRun=chat-run-2');
+    await act(async () => {
+      transcriptRead.resolve(runningNext);
     });
     await flush();
     await act(async () => {
@@ -1559,6 +1568,14 @@ test('a chat reopened while a message waits follows the next turn when its strea
       );
     });
     await flush();
+    // While the next turn still streams, its question (from the transcript read
+    // before the re-attach) stands above its answer.
+    expect(result.current.messages.map(({ role, content }) => ({ role, content }))).toEqual([
+      { role: 'user', content: 'Write the report' },
+      { role: 'assistant', content: 'The report.' },
+      { role: 'user', content: 'Then a summary' },
+      { role: 'assistant', content: 'Summary.' }
+    ]);
     fetchChat.mockResolvedValue({
       chat: { status: 'active' },
       maySteer: true,
@@ -1582,4 +1599,161 @@ test('a chat reopened while a message waits follows the next turn when its strea
   } finally {
     jest.useRealTimers();
   }
+});
+
+describe('a turn this page sends after reopening a running chat', () => {
+  /** Reopen the chat while RUN runs and bring the re-attach's stream up. */
+  async function reopenRunning() {
+    const useStoredChatHydration =
+      require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+    const reopened = {
+      chat: { status: 'running', activeRunId: RUN },
+      maySteer: true,
+      pending: [],
+      messages: [{ id: 'm1', role: 'user', content: 'Write the report' }]
+    };
+    fetchChat.mockReset().mockResolvedValue(reopened);
+    const hook = renderHook(() => {
+      const chat = useAppChat({ appId: 'app', chatId: 'chat-1' });
+      useStoredChatHydration({ chat, chatId: 'chat-1' });
+      return chat;
+    });
+    await flush();
+    expect(mockOpenCalls.at(-1)).toContain(`resumeRun=${RUN}`);
+    const emit = mockEmitters.at(-1);
+    await act(async () => {
+      emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+      emit('run/started', frame(RUN, 'run/started', { kind: 'chat' }));
+      emit('step/delta', frame(RUN, 'step/delta', { step: 0, kind: 'text', content: 'The rep' }));
+    });
+    await flush();
+    return hook;
+  }
+
+  test.each([
+    ['after Stop', true],
+    ['while the re-attached answer runs', false]
+  ])(
+    'is not taken for a stray run when its first frame is run/queued (%s)',
+    async (_label, stopFirst) => {
+      const { result } = await reopenRunning();
+      if (stopFirst) {
+        act(() => {
+          result.current.cancelGeneration();
+        });
+      }
+      act(() => {
+        result.current.sendMessage({
+          displayMessage: { content: 'Then a summary' },
+          apiMessage: { content: 'Then a summary' },
+          params: {}
+        });
+      });
+      await flush();
+      const streams = mockOpenCalls.length;
+      const reads = fetchChat.mock.calls.length;
+      const exchangeId = result.current.messages.at(-1).id;
+      const emit = mockEmitters.at(-1);
+      await act(async () => {
+        emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+        // The job could not start at once: the turn waits for a place.
+        emit(
+          'run/queued',
+          frame('chat-run-9', 'run/queued', { kind: 'chat', refs: { messageId: exchangeId } })
+        );
+      });
+      await flush();
+      await act(async () => {
+        emit(
+          'run/started',
+          frame('chat-run-9', 'run/started', { kind: 'chat', refs: { messageId: exchangeId } })
+        );
+        emit(
+          'step/delta',
+          frame('chat-run-9', 'step/delta', { step: 0, kind: 'text', content: 'Summary.' })
+        );
+      });
+      await flush();
+
+      // The page's own turn: no chat read, no re-attach, drawn into its answer.
+      expect(fetchChat.mock.calls.length).toBe(reads);
+      expect(mockOpenCalls.length).toBe(streams);
+      expect(result.current.messages.at(-1)).toMatchObject({
+        id: exchangeId,
+        role: 'assistant',
+        content: 'Summary.'
+      });
+      if (stopFirst) {
+        expect(
+          result.current.messages.some(m => m.content?.includes('[Generation cancelled]'))
+        ).toBe(true);
+      }
+    }
+  );
+});
+
+test('a workflow started inside the re-attached turn is drawn even before that turn’s start is folded', async () => {
+  const useStoredChatHydration =
+    require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+  const reopened = {
+    chat: { status: 'running', activeRunId: RUN },
+    maySteer: true,
+    pending: [],
+    messages: [{ id: 'm1', role: 'user', content: 'Write the report' }]
+  };
+  fetchChat.mockReset().mockResolvedValue(reopened);
+  const { result } = renderHook(() => {
+    const chat = useAppChat({ appId: 'app', chatId: 'chat-1' });
+    useStoredChatHydration({ chat, chatId: 'chat-1' });
+    return chat;
+  });
+  await flush();
+  expect(mockOpenCalls.at(-1)).toContain(`resumeRun=${RUN}`);
+  const reads = fetchChat.mock.calls.length;
+  const streams = mockOpenCalls.length;
+  const emit = mockEmitters.at(-1);
+  // The stream comes in past the re-attached run's own start: a child of it is first.
+  await act(async () => {
+    emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+    emit('run/started', frame('wf-run-1', 'run/started', { kind: 'workflow', parentRunId: RUN }));
+  });
+  await flush();
+
+  expect(fetchChat.mock.calls.length).toBe(reads);
+  expect(mockOpenCalls.length).toBe(streams);
+  expect(result.current.processing).toBe(true);
+});
+
+test('a transcript read that a later one overtook reports nothing to its caller', async () => {
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise(r => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+  fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
+  const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+  await flush();
+  const first = deferred();
+  const second = deferred();
+  fetchChat.mockImplementationOnce(() => first.promise);
+  fetchChat.mockImplementationOnce(() => second.promise);
+  let firstResult;
+  let secondResult;
+  await act(async () => {
+    const a = result.current.rereadStoredChat().then(r => {
+      firstResult = r;
+    });
+    const b = result.current.rereadStoredChat().then(r => {
+      secondResult = r;
+    });
+    first.resolve({ chat: { status: 'running', pendingConnect: { id: 'old' } }, messages: [] });
+    second.resolve({ chat: { status: 'active' }, messages: [] });
+    await Promise.all([a, b]);
+  });
+
+  // The overtaken read is not applied, and its chat is not handed on either.
+  expect(firstResult).toBeNull();
+  expect(secondResult).toMatchObject({ chat: { status: 'active' } });
 });
