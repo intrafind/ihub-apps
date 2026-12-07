@@ -293,6 +293,7 @@ function AdminGroupsPage() {
           columns={columns}
           data={groupsArray}
           getRowId={g => g.id}
+          persistKey="admin.groups"
           actions={actions}
           loading={loading}
           empty={{
