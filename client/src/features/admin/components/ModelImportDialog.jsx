@@ -531,11 +531,11 @@ function ModelImportDialog({ onClose, onImported, existingModelIds, initialProvi
           {isGateway
             ? t(
                 'admin.models.import.gatewayUrlHint',
-                'The gateway root, for example https://gateway:9614. iHub reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.'
+                'The gateway root, for example https://gateway:9614. $t(product.nameShort) reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.'
               )
             : t(
                 'admin.models.import.urlHint',
-                'The API base (…/v1), its /models listing or a chat completions URL. iHub reads the model list from /models.'
+                'The API base (…/v1), its /models listing or a chat completions URL. $t(product.nameShort) reads the model list from /models.'
               )}
         </p>
       </div>

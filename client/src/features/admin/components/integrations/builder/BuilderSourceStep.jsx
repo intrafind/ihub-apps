@@ -41,7 +41,7 @@ export function sourceText(t, source) {
         t('admin.integrationBuilder.source.script', 'Script'),
         t(
           'admin.integrationBuilder.source.scriptHelp',
-          'Actions backed by a JavaScript module that runs in iHub.'
+          'Actions backed by a JavaScript module that runs in $t(product.nameShort).'
         )
       ];
     case 'mcp':
@@ -187,7 +187,7 @@ function BuilderSourceStep({ draft, onChange, onSourceChange, errors }) {
           <div className={CALLOUT_CLASS.warning}>
             {t(
               'admin.integrationBuilder.script.warning',
-              'The module runs inside the iHub server with its permissions. Only use code you trust.'
+              'The module runs inside the $t(product.nameShort) server with its permissions. Only use code you trust.'
             )}
           </div>
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -220,7 +220,7 @@ function BuilderSourceStep({ draft, onChange, onSourceChange, errors }) {
           <p id={`${fieldId}-module-help`} className={HELP_CLASS}>
             {t(
               'admin.integrationBuilder.script.help',
-              'One ES module, no imports from its folder. export default { actions: { <name>: { run: async (args, ctx) => … } } }. ctx.values holds the install values, ctx.user the caller, ctx.runToolScript(script, { method }) runs one of iHub’s tool scripts. Declare the actions (description, parameters) on the next step.'
+              'One ES module, no imports from its folder. export default { actions: { <name>: { run: async (args, ctx) => … } } }. ctx.values holds the install values, ctx.user the caller, ctx.runToolScript(script, { method }) runs one of $t(product.nameShort)’s tool scripts. Declare the actions (description, parameters) on the next step.'
             )}
           </p>
         </div>
@@ -250,7 +250,7 @@ function BuilderSourceStep({ draft, onChange, onSourceChange, errors }) {
               <div className={CALLOUT_CLASS.warning}>
                 {t(
                   'admin.integrationBuilder.mcp.stdioWarning',
-                  'iHub starts this command on its server. A local process cannot be exported to a registry.'
+                  '$t(product.nameShort) starts this command on its server. A local process cannot be exported to a registry.'
                 )}
               </div>
               <div>
