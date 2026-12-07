@@ -25,9 +25,16 @@
 import crypto from 'node:crypto';
 import { isAnonymousUser, normalizeIdentityMode, resolvePrincipal } from '../loop/runIdentity.js';
 import { getCookieSecureFlag } from '../../utils/cookieSettings.js';
+import { cookieValues, framedCookieName, setFramedCookie } from '../../utils/framedCookie.js';
 
 /** Name of the guest identity cookie. */
 export const GUEST_COOKIE = 'ihubGuest';
+
+/**
+ * Name of its twin for iHub in a frame of another site (`SameSite=None;
+ * Partitioned`, see `utils/framedCookie.js`).
+ */
+export const GUEST_COOKIE_EMBED = framedCookieName(GUEST_COOKIE);
 
 /** How long a browser keeps its guest identity. */
 export const GUEST_COOKIE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -58,17 +65,23 @@ export function parseGuestId(value) {
  * The guest secret a raw `Cookie` header carries — for a request that never
  * went through Express's cookie parser (the realtime WebSocket upgrade).
  *
+ * The twin of a framed iHub counts only for a handshake the iHub page itself
+ * made, which the caller tells from `Sec-Fetch-Site`.
+ *
  * @param {unknown} header - The `Cookie` request header.
+ * @param {Object} [options]
+ * @param {boolean} [options.sameOrigin=false] - Whether the iHub page itself made the request.
  * @returns {string|null}
  */
-export function guestIdFromCookieHeader(header) {
+export function guestIdFromCookieHeader(header, { sameOrigin = false } = {}) {
   if (typeof header !== 'string') return null;
-  const prefix = `${GUEST_COOKIE}=`;
-  const entry = header
-    .split(';')
-    .map(part => part.trim())
-    .find(part => part.startsWith(prefix));
-  return entry ? parseGuestId(entry.slice(prefix.length)) : null;
+  const parts = header.split(';').map(part => part.trim());
+  const read = name => {
+    const prefix = `${name}=`;
+    const entry = parts.find(part => part.startsWith(prefix));
+    return entry ? parseGuestId(entry.slice(prefix.length)) : null;
+  };
+  return read(GUEST_COOKIE) ?? (sameOrigin ? read(GUEST_COOKIE_EMBED) : null);
 }
 
 /** @returns {string} A new guest secret. */
@@ -121,7 +134,7 @@ export function guestIdOf(user) {
  */
 export function attachGuestIdentity(req, res) {
   if (!req?.user || !isAnonymousUser(req.user)) return null;
-  const existing = parseGuestId(req.cookies?.[GUEST_COOKIE]);
+  const existing = cookieValues(req, GUEST_COOKIE).map(parseGuestId).find(Boolean);
   if (existing) {
     setGuestId(req.user, existing);
     return existing;
@@ -138,6 +151,8 @@ export function attachGuestIdentity(req, res) {
     maxAge: GUEST_COOKIE_MAX_AGE_MS,
     path: '/'
   });
+  // In a frame of another site the browser drops the cookie above; the twin stays.
+  setFramedCookie(req, res, GUEST_COOKIE, minted, GUEST_COOKIE_MAX_AGE_MS);
   setGuestId(req.user, minted);
   mintedGuests.add(req.user);
   return minted;
