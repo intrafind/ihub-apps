@@ -419,6 +419,14 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     breaks('http.request', 'https.request(url, res => { const agent = createAgent(url); });'),
     true
   );
+  // A helper bound inside the callback does not reach the request's own `agent`.
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = makeAgent(url);\nhttps.request({ agent }, res => {\n  const agent = createAgent(url);\n});'
+    ),
+    true
+  );
   assert.equal(
     breaks('http.request', 'https.request(url, function (res) { createAgent(url); });'),
     true

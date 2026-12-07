@@ -444,13 +444,14 @@ function mergeRequestContext(logData) {
 /**
  * Merge the ids of the run the line was written for (`utils/runScope.js`):
  * `runId`, `parentRunId`, `kind`, `principalId`, `agentId`, `chatId`,
- * `modelId`. A field the caller set wins. Unchanged outside a run.
+ * `modelId`. A field the caller set wins. Outside a run only a `principalId`
+ * the caller set is changed.
  *
  * `principalId` names a user, so it follows `telemetry.spans.userIdMode` like
  * the span attribute `ihub.principal.id` (`telemetry/identity.js`): left out
  * with `off`, pseudonymised (the same value as on the spans) by default, and in
- * clear text only with `clear`. Without a key yet it is left out, never
- * written in clear text. The rule holds for a `principalId` the caller set as
+ * clear text only with `clear`. Without a key the default mode leaves it out;
+ * `clear` writes it without one. The rule holds for a `principalId` the caller set as
  * well, inside a run or outside one.
  *
  * @param {Object} logData - Structured log data.

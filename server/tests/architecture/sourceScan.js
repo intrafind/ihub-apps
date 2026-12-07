@@ -84,14 +84,15 @@ export function sourceTypeOf(rel) {
 
 /**
  * The source without its comments, so a doc comment never counts. acorn's
- * tokenizer finds the comments, so a `//` or `/*` inside a string, a template
- * literal or a regular expression is not one, and a `/` after `)` is told
- * apart as a division or a regular expression the way the language does.
+ * parser finds the comments, so a `//` or `/*` inside a string, a template
+ * literal or a regular expression is not one, and a `/` is told apart as a
+ * division or a regular expression by the grammar, not by a guess from the
+ * token before it (the tokenizer alone guesses, and can guess wrong).
  * Everything else is copied through unchanged; a line comment is dropped (its
  * line break stays), a block comment becomes one space plus the line breaks it
  * held, so tokens stay apart and lines keep their numbers.
  *
- * Source acorn cannot tokenize throws: a file the guards cannot read fails
+ * Source acorn cannot parse throws: a file the guards cannot read fails
  * them instead of being scanned wrongly.
  *
  * @param {string} source
@@ -101,13 +102,13 @@ export function sourceTypeOf(rel) {
  */
 export function codeOf(source, { sourceType = 'module' } = {}) {
   const comments = [];
-  // Reading every token is what reports the comments (and throws on bad source).
-  Array.from(
-    acorn.tokenizer(source, {
-      ...acornOptions(sourceType),
-      onComment: (block, _text, start, end) => comments.push({ block, start, end })
-    })
-  );
+  acorn.parse(source, {
+    ...acornOptions(sourceType),
+    // Fragments such as a module's top-level `return` or `await` still parse.
+    allowReturnOutsideFunction: true,
+    allowAwaitOutsideFunction: true,
+    onComment: (block, _text, start, end) => comments.push({ block, start, end })
+  });
   let out = '';
   let from = 0;
   for (const { block, start, end } of comments) {

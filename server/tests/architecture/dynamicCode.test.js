@@ -82,6 +82,8 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('eval', 'if (ok) /[/*]/.test(value); eval(source); /* x */'), true);
   assert.equal(breaks('eval', 'of / 2; // eval(source)'), false);
   assert.equal(breaks('eval', 'const half = total / 2; // eval(source) / 3'), false);
+  // The tokenizer alone reads `++/` here as the start of a regular expression.
+  assert.equal(breaks('eval', 'x = a\n++/[/*]/.lastIndex; eval(s); /* */'), true);
 });
 
 test('a file is read as a module, a .cjs file as a script, and one that cannot be read fails the scan', async t => {
