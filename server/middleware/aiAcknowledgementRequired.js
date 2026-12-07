@@ -27,9 +27,8 @@ import {
   rememberAcknowledged
 } from '../services/aiAcknowledgement/acknowledgementCache.js';
 import {
-  ACK_COOKIE,
-  hasValidAcknowledgementCookie,
-  verifyAcknowledgement
+  acknowledgementCookieIssuedAt,
+  hasValidAcknowledgementCookie
 } from '../services/aiAcknowledgement/guestAcknowledgement.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import logger from '../utils/logger.js';
@@ -78,7 +77,7 @@ export async function evaluateAcknowledgement(req, settings) {
     });
   }
   if (isAcknowledged(record, settings)) return { acknowledged: true, record };
-  const issuedAt = verifyAcknowledgement(req.cookies?.[ACK_COOKIE], `user:${userId}`, settings);
+  const issuedAt = acknowledgementCookieIssuedAt(req, `user:${userId}`, settings);
   const clearedAt = Date.parse(record?.aiAcknowledgementsClearedAt);
   const cookieCounts = issuedAt !== null && (!Number.isFinite(clearedAt) || issuedAt > clearedAt);
   return { acknowledged: cookieCounts, record, storeUnreadable };

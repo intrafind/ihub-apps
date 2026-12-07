@@ -43,11 +43,3 @@ chat, or at the time limit of an answer) showed its text until the chat was open
 stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
 everything that was shown, followed by the note that it was stopped.
 
-## Sign-in: iHub opened directly signs you in again after iHub in a frame
-
-**For:** users
-
-After iHub in a frame of iFinder or a portal tried to open its sign-in window, iHub opened
-directly in the same tab showed the login screen for five minutes. It now sends you to your sign-in
-at once. When your browser blocked the window in the frame, it now opens after you allow pop-ups
-and reload the page.

@@ -716,6 +716,7 @@ function AdminModelsPage() {
               columns={columns}
               data={filteredModels}
               getRowId={m => m.id}
+              persistKey="admin.models"
               actions={actions}
               loading={loading}
               error={loadError}
