@@ -1845,6 +1845,48 @@ describe('a transcript read that a later one overtook', () => {
     });
     expect(firstResult).toMatchObject({ chat: { pendingConnect: { id: 'new' } } });
   });
+
+  test('that fails hands its caller the chat the later read gave', async () => {
+    fetchChat.mockReset().mockResolvedValue({ chat: { status: 'active' }, messages: [] });
+    const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
+    await flush();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let rejectFirst;
+    const second = deferred();
+    fetchChat.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        })
+    );
+    fetchChat.mockImplementationOnce(() => second.promise);
+    let firstResult;
+    let secondResult;
+    try {
+      await act(async () => {
+        const a = result.current.rereadStoredChat().then(r => {
+          firstResult = r;
+        });
+        const b = result.current.rereadStoredChat().then(r => {
+          secondResult = r;
+        });
+        rejectFirst(new Error('network down'));
+        second.resolve({
+          chat: { status: 'active', pendingConnect: { id: 'new' } },
+          messages: [{ id: 'm1', role: 'user', content: 'Write the report' }]
+        });
+        await Promise.all([a, b]);
+      });
+    } finally {
+      warn.mockRestore();
+    }
+
+    // The failed read was overtaken: its caller gets the newer chat, with the
+    // call that waits for a connection, instead of null.
+    expect(secondResult).toMatchObject({ chat: { pendingConnect: { id: 'new' } } });
+    expect(firstResult).toBe(secondResult);
+    expect(result.current.messages.map(m => m.id)).toEqual(['m1']);
+  });
 });
 
 test('a transcript read during which a turn was sent reports nothing to its caller', async () => {
