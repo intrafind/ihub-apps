@@ -60,18 +60,118 @@ export async function sourceFiles(root, { under = ['.'], skip = [] } = {}) {
   return files.sort(byCodeUnit);
 }
 
+/** The characters after which a `/` starts a regular expression, not a division. */
+const BEFORE_REGEX = new Set('(,=:[!&|?{};+-*%<>~^'.split(''));
+
+/** The keywords after which a `/` starts a regular expression. */
+const KEYWORDS_BEFORE_REGEX =
+  /(?:^|[^\w$])(?:return|typeof|case|do|else|in|of|new|delete|void|throw|yield|await)$/;
+
 /**
- * The source without its comments, line by line, so a doc comment never counts.
+ * The source without its comments, so a doc comment never counts. Strings,
+ * template literals and regular expressions are copied through unchanged (a
+ * `//` inside them is not a comment); a block comment becomes one space plus
+ * the line breaks it held, so tokens stay apart and lines keep their numbers.
  *
  * @param {string} source
  * @returns {string}
  */
 export function codeOf(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .map(line => line.replace(/(^|\s)\/\/.*$/, ''))
-    .join('\n');
+  let out = '';
+  // One entry per open `${` of a template literal: the brace depth inside it.
+  const substitutions = [];
+  let i = 0;
+  const n = source.length;
+
+  /** The last character of the output that is not white space, or ''. */
+  const previousSignificant = () => {
+    let j = out.length - 1;
+    while (j >= 0 && /\s/.test(out[j])) j--;
+    return { char: out[j] ?? '', text: out.slice(Math.max(0, j - 7), j + 1) };
+  };
+
+  /** Copy a quoted string that opens at `i`. */
+  const copyString = quote => {
+    const start = i++;
+    while (i < n && source[i] !== quote && source[i] !== '\n') i += source[i] === '\\' ? 2 : 1;
+    i++;
+    out += source.slice(start, i);
+  };
+
+  /** Copy template text from `i` (just past a backtick or a closing `}`) to its end or a `${`. */
+  const copyTemplate = () => {
+    const start = i;
+    while (i < n) {
+      if (source[i] === '\\') i += 2;
+      else if (source[i] === '`') {
+        i++;
+        break;
+      } else if (source[i] === '$' && source[i + 1] === '{') {
+        i += 2;
+        substitutions.push(0);
+        break;
+      } else i++;
+    }
+    out += source.slice(start, i);
+  };
+
+  /** Copy a regular expression literal that opens at `i`. */
+  const copyRegex = () => {
+    const start = i++;
+    let inClass = false;
+    while (i < n && source[i] !== '\n') {
+      const char = source[i];
+      if (char === '\\') i++;
+      else if (char === '[') inClass = true;
+      else if (char === ']') inClass = false;
+      else if (char === '/' && !inClass) break;
+      i++;
+    }
+    i++;
+    while (i < n && /[a-z]/i.test(source[i])) i++;
+    out += source.slice(start, i);
+  };
+
+  while (i < n) {
+    const char = source[i];
+    const next = source[i + 1];
+    if (char === '/' && next === '/') {
+      while (i < n && source[i] !== '\n') i++;
+    } else if (char === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += ' ' + source.slice(i, stop).replace(/[^\n]/g, '');
+      i = stop;
+    } else if (char === "'" || char === '"') {
+      copyString(char);
+    } else if (char === '`') {
+      out += char;
+      i++;
+      copyTemplate();
+    } else if (char === '/') {
+      const { char: before, text } = previousSignificant();
+      if (before === '' || BEFORE_REGEX.has(before) || KEYWORDS_BEFORE_REGEX.test(text)) {
+        copyRegex();
+      } else {
+        out += char;
+        i++;
+      }
+    } else if (substitutions.length > 0 && (char === '{' || char === '}')) {
+      out += char;
+      i++;
+      if (char === '{') substitutions[substitutions.length - 1]++;
+      else if (substitutions[substitutions.length - 1] > 0)
+        substitutions[substitutions.length - 1]--;
+      else {
+        substitutions.pop();
+        copyTemplate();
+      }
+    } else {
+      out += char;
+      i++;
+    }
+  }
+  return out;
 }
 
 /**
