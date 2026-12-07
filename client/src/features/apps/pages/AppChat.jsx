@@ -944,6 +944,7 @@ function AppChat({
     conversationTitle,
     loadServerMessages,
     reattachToRun,
+    rereadStoredChat,
     resetConversationState,
     addUserMessage,
     addAssistantMessage,
@@ -1399,23 +1400,16 @@ function AppChat({
           reattachToRun(runningRunId, {
             onSettled: async () => {
               if (!owns()) return;
-              try {
-                const settled = await fetchChat(chatId);
-                if (!owns()) return;
-                // Replaces the transcript outright, placeholder included: the
-                // store now holds the assistant message this surface was
-                // rendering live, and it is the version that survives a
-                // reload.
-                loadServerMessages(Array.isArray(settled?.messages) ? settled.messages : []);
-                // The turn that just settled may have left a call waiting for a connection.
-                setPendingConnect(settled?.chat?.pendingConnect || null);
-                invalidateChatsCache();
-              } catch (err) {
-                // The live projection stays on screen. It is very probably
-                // right — this re-read only exists to close the gap between
-                // the replay and the stream.
-                console.warn('Could not re-read the settled chat:', err.message);
-              }
+              // Replaces the transcript, placeholder included: the store now
+              // holds the assistant message this surface was rendering live,
+              // and it is the version that survives a reload. The chat hook's
+              // read yields to a later one — the server may already run the
+              // next turn of a message that waited, and this read can have
+              // been served before that turn's answer was stored.
+              const settled = await rereadStoredChat();
+              if (!owns() || !settled) return;
+              // The turn that just settled may have left a call waiting for a connection.
+              setPendingConnect(settled?.chat?.pendingConnect || null);
             }
           });
         }

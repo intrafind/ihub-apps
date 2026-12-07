@@ -1354,3 +1354,120 @@ test('the transcript read after a next turn keeps a message deleted while the re
     jest.useRealTimers();
   }
 });
+
+test('a chat reopened while a message waits for the next turn keeps that turn’s answer when its re-attach read comes back late', async () => {
+  const useStoredChatHydration =
+    require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise(r => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+  const question = { id: 'm1', role: 'user', content: 'Write the report' };
+  const answer = { id: 'm2', role: 'assistant', content: 'The report.', runId: RUN };
+  const next = { id: 'm3', role: 'user', content: 'Then a summary', runId: 'chat-run-2' };
+  const nextAnswer = { id: 'm4', role: 'assistant', content: 'Summary.', runId: 'chat-run-2' };
+  jest.useFakeTimers();
+  try {
+    // Reopened while the answer runs and a message waits to be sent after it.
+    const reopened = {
+      chat: { status: 'running', activeRunId: RUN },
+      maySteer: true,
+      pending: [{ id: 'later-1', runId: RUN, kind: 'send_after', text: 'Then a summary' }],
+      messages: [question]
+    };
+    fetchChat.mockReset().mockResolvedValue(reopened);
+    const { result } = renderHook(() => {
+      const chat = useAppChat({ appId: 'app', chatId: 'chat-1' });
+      useStoredChatHydration({ chat, chatId: 'chat-1' });
+      return chat;
+    });
+    await flush();
+    // What waits, as the chat page takes it from the same read.
+    act(() => {
+      result.current.steering.adopt(reopened);
+    });
+    expect(mockOpenCalls.at(-1)).toContain(`resumeRun=${RUN}`);
+    const emit = mockEmitters.at(-1);
+    await act(async () => {
+      emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+      emit('run/started', frame(RUN, 'run/started', { kind: 'chat' }));
+      emit(
+        'step/delta',
+        frame(RUN, 'step/delta', { step: 0, kind: 'text', content: 'The report.' })
+      );
+    });
+
+    // The answer ends: the re-attach's read goes out; the server starts the
+    // next turn of the waiting message at once, on the same stream.
+    const settledRead = deferred();
+    fetchChat.mockImplementationOnce(() => settledRead.promise);
+    await act(async () => {
+      emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
+      emit(
+        'steer/applied',
+        frame(RUN, 'steer/applied', {
+          id: 'later-1',
+          kind: 'send_after',
+          text: 'Then a summary',
+          nextRunId: 'chat-run-2'
+        })
+      );
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await flush();
+
+    // The next turn draws and ends; its end reads the transcript as well.
+    const answerRead = deferred();
+    fetchChat.mockImplementationOnce(() => answerRead.promise);
+    await act(async () => {
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+      );
+      emit(
+        'step/delta',
+        frame('chat-run-2', 'step/delta', { step: 0, kind: 'text', content: 'Summary.' })
+      );
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    await flush();
+    expect(result.current.messages.find(m => m.id === 'later-1')).toMatchObject({
+      role: 'assistant',
+      content: 'Summary.'
+    });
+
+    // The re-attach's read was answered while the next turn was stored without
+    // its answer; it comes back only now, after the next turn's read went out.
+    await act(async () => {
+      settledRead.resolve({
+        chat: { status: 'running', activeRunId: 'chat-run-2' },
+        messages: [question, answer, next]
+      });
+    });
+    await flush();
+    await act(async () => {
+      answerRead.resolve({
+        chat: { status: 'active' },
+        messages: [question, answer, next, nextAnswer]
+      });
+    });
+    await flush();
+
+    expect(result.current.messages.map(({ role, content }) => ({ role, content }))).toEqual([
+      { role: 'user', content: 'Write the report' },
+      { role: 'assistant', content: 'The report.' },
+      { role: 'user', content: 'Then a summary' },
+      { role: 'assistant', content: 'Summary.' }
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});

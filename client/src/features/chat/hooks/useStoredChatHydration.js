@@ -39,7 +39,14 @@ import { invalidateChatsCache } from '../../../shared/hooks/chatListStore';
  *   stored chat was set up with; null for a new chat or one that recorded none.
  */
 export default function useStoredChatHydration({ chat, chatId, isFreshChat = false }) {
-  const { messages, processing, finishHydration, loadServerMessages, reattachToRun } = chat;
+  const {
+    messages,
+    processing,
+    finishHydration,
+    loadServerMessages,
+    reattachToRun,
+    rereadStoredChat
+  } = chat;
   const [chatSettings, setChatSettings] = useState(null);
   const [chatVariables, setChatVariables] = useState(null);
 
@@ -111,17 +118,10 @@ export default function useStoredChatHydration({ chat, chatId, isFreshChat = fal
           );
         if (activeRunId && !answered) {
           reattachToRun(activeRunId, {
-            onSettled: async () => {
-              if (!owns()) return;
-              try {
-                const settled = await fetchChat(chatId);
-                if (!owns()) return;
-                loadServerMessages(Array.isArray(settled?.messages) ? settled.messages : []);
-                invalidateChatsCache();
-              } catch (err) {
-                // The live projection stays on screen; it is very probably right.
-                console.warn('Could not re-read the settled chat:', err.message);
-              }
+            // The chat hook's read, which yields to a later one: the server may
+            // already run the next turn of a message that waited.
+            onSettled: () => {
+              if (owns()) void rereadStoredChat();
             }
           });
         }

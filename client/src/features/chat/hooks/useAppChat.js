@@ -1298,28 +1298,53 @@ function useAppChat({
     [updateAssistantMessage, t]
   );
 
+  // Counts the re-reads of the stored transcript: only the one started last may
+  // replace what is on screen.
+  const storedReadRef = useRef(0);
+
   /**
    * Re-read the stored transcript of this chat once a re-attached turn has
    * settled: the store is the authority on what the answer finally was, and
    * fills what a re-attach could not (a resume that timed out, a gap).
+   *
+   * Every caller that re-reads after a turn (a surface's re-attach on reopen
+   * too) goes through here, so the reads take turns. A read is not applied when
+   * a later one was started while it was out: an answer that ends hands over to
+   * the next turn the server started at once, and the read for the answer can
+   * have been served while that turn's question was stored and its answer not
+   * yet. Replacing the transcript with it would take the next turn's answer off
+   * the screen, and the next turn's own read would then find a changed
+   * transcript and keep off it.
+   *
+   * @returns {Promise<Object|null>} The chat as read (for what the caller takes
+   *   of it besides the messages), or null when it could not be read or the
+   *   chat is no longer the one on screen
    */
   const rereadStoredChat = useCallback(async () => {
     const stillCurrent = () => currentChatIdRef.current === chatId;
-    if (!chatId || !stillCurrent()) return;
+    if (!chatId || !stillCurrent()) return null;
+    const read = ++storedReadRef.current;
     const before = new Set(messagesRef.current.map(message => message.id));
     try {
       const settled = await fetchChat(chatId);
-      if (!stillCurrent() || !Array.isArray(settled?.messages)) return;
+      if (!stillCurrent()) return null;
+      invalidateChatsCache();
+      if (!Array.isArray(settled?.messages)) return settled;
+      // A later read is out: its transcript is the newer one.
+      if (storedReadRef.current !== read) return settled;
       // A turn sent while the read was out may not be in it: replacing would
       // take it off the screen while its stream goes on. A message deleted
       // meanwhile is still stored: replacing would bring it back. What is drawn stays.
       const now = messagesRef.current;
-      if (now.length !== before.size || now.some(message => !before.has(message.id))) return;
+      if (now.length !== before.size || now.some(message => !before.has(message.id))) {
+        return settled;
+      }
       loadServerMessages(settled.messages);
-      invalidateChatsCache();
+      return settled;
     } catch (err) {
       // The live projection stays on screen; it is very probably right.
       console.warn('Could not re-read the settled chat:', err.message);
+      return null;
     }
   }, [chatId, loadServerMessages, messagesRef]);
   rereadStoredChatRef.current = rereadStoredChat;
@@ -2185,6 +2210,8 @@ function useAppChat({
     submitConnectResume,
     loadServerMessages,
     reattachToRun,
+    // The read of the stored transcript a re-attach's `onSettled` makes.
+    rereadStoredChat,
     resetConversationState,
     // Local turns built outside the chat pipeline: a transcription model's
     // turn (the audio's name, then the transcript as the answer), whose audio
