@@ -365,6 +365,9 @@ The `ihub.run.*`, `ihub.principal.id` and `ihub.agent.id` attributes are set for
 call of a run on the run service. The span names are unchanged. The server's own log lines
 written for a run carry the same ids as fields (`runId`, `parentRunId`, `kind`, `principalId`,
 `agentId`, `chatId`, `modelId`), so the lines and the spans of one run can be found together.
+`principalId` on a log line follows `spans.userIdMode` like `ihub.principal.id`: pseudonymised
+(the same value as on the spans) by default, in clear text only with `clear`, left out with `off`,
+and left out while no key is loaded.
 
 ## Metrics
 
@@ -559,7 +562,8 @@ iHub product counters & gauges:
 - `ihub.runs.active` - **observable gauge**, the runs on the run service in progress in this
   process (chat turns, scheduled runs and app turns of the OpenAI-compatible API as `chat`, apps
   called through MCP or A2A as `subagent`), labelled by `run.kind` and
-  `gen_ai.request.model`. Per process: sum over the workers for the pod
+  `gen_ai.request.model`, the model id sent to the provider as on the `gen_ai.client.*` metrics
+  (the model's config id when it names none). Per process: sum over the workers for the pod
 - `ihub.structured_output.validation` - server-side structured-output checks of
   the inference API, labelled by `structured_output.outcome` (`valid`,
   `valid_after_retry`, `invalid`, `skipped`, `not_reached`) and
