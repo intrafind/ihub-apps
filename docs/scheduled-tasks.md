@@ -19,7 +19,9 @@ at the start of a run, and tells you only what is new
 
 **A run has the rights of its owner's groups, never admin rights.** Nobody is there while a run
 works, so the owner's admin flag does not count: a scheduled task of an admin is offered only the
-workflows and reaches only the projects its owner's groups grant, like a task of any other user.
+workflows its owner's groups grant, and reaches only the projects its owner owns or is a member of
+(directly or through a group), like a task of any other user; the admin's compliance access to
+every project does not count.
 The task form's **Tools** list shows the same tools a run gets, so an admin is not offered a
 workflow the run could not start. Every tool call is checked again when it is made; a call to an
 integration whose installation was disabled or removed since the run started is refused and
