@@ -136,6 +136,7 @@ import {
 } from '../../projects/hooks/useChatAttachedProjects';
 import { ATTACH_PROJECT_QUERY_PARAM, PROJECT_QUERY_PARAM } from '../../projects/utils/projectView';
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { linkedRunId } from '../../chat/utils/runLink';
 
@@ -3207,16 +3208,9 @@ function AppChat({
       onCancel: effectiveCancel,
       // Dictation into the input field — nothing to type into while a
       // transcription model is selected.
-      onVoiceInput:
-        !transcriptionModel &&
-        (app?.inputMode?.microphone?.enabled ?? app?.microphone?.enabled) !== false
-          ? handleVoiceInput
-          : undefined,
+      onVoiceInput: !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceInput : undefined,
       onVoiceCommand:
-        !transcriptionModel &&
-        (app?.inputMode?.microphone?.enabled ?? app?.microphone?.enabled) !== false
-          ? handleVoiceCommand
-          : undefined,
+        !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceCommand : undefined,
       audioOnly: !compareModeActive && Boolean(transcriptionModel),
       // Voice mode: the waveform button next to Send.
       onVoiceMode: voiceModeAllowed ? voiceMode.toggle : undefined,
