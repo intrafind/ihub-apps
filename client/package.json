@@ -36,7 +36,7 @@
     "jszip": "^3.10.2",
     "mammoth": "^1.12.3",
     "marked": "^18.3.0",
-    "mermaid": "^12.3.0",
+    "mermaid": "^12.4.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "mp4box": "^2.6.0",
     "onnxruntime-web": "1.31.1",
@@ -72,7 +72,7 @@
     "@microsoft/office-js": "^1.1.110",
     "@vitejs/plugin-react": "^6.3.0",
     "postcss": "^8.5.33",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   },
   "allowScripts": {
     "fsevents@2.3.3": true
