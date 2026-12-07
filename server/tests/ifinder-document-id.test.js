@@ -184,8 +184,12 @@ describe('Given a 1000-character id, then it is accepted; given `a"||*:*||"b`, t
       chatId: CHAT
     });
     expect(metadata.documentId).toBe(id);
-    expect(requests).toHaveLength(1);
-    expect(requests[0].body.query.query).toBe(`_id:"${id}"`);
+    // No profile is named, so the user's profile list is read once for the
+    // default (2026-12-05 order), then exactly one search runs.
+    expect(requests.map(request => request.id)).toEqual(['iFinderSearchProfiles', 'iFinderSearch']);
+    const searches = requests.filter(request => request.id === 'iFinderSearch');
+    expect(searches).toHaveLength(1);
+    expect(searches[0].body.query.query).toBe(`_id:"${id}"`);
   });
 });
 

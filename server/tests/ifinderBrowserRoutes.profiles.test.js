@@ -203,9 +203,10 @@ describe('E1 GET /api/integrations/ifinder/profiles', () => {
  * block, when it names a listed profile; otherwise the administrator's default,
  * the source marked `isDefault`; otherwise the first source.
  *
- * The installation's `defaultSearchProfile` still comes before all three when
- * it is listed (`iFinderScopes.listScopes`), so these cases name one that
- * iFinder does not list.
+ * The installation's `defaultSearchProfile` comes between the user's choice and
+ * the administrator's default when it is listed (the order of 2026-12-05,
+ * `ifinder/defaultCandidates.js`), so these cases name one that iFinder does
+ * not list; the next block covers it.
  */
 describe('E1 default profile: the user default, then the administrator default, then the first', () => {
   const PROFILES = [
@@ -285,6 +286,55 @@ describe('E1 default profile: the user default, then the administrator default, 
   });
 });
 
+/**
+ * The order of 2026-12-05 (`ifinder/defaultCandidates.js`): the enforced
+ * profile, the user's own iFinder choice, the installation's
+ * `defaultSearchProfile`, iFinder's administrator default, the first. The
+ * browser lists without an app, so the app's pin and default do not apply here
+ * (`ifinder-default-profile-order.test.js` covers them).
+ */
+describe('E1 default profile: the user choice before the installation default (2026-12-05)', () => {
+  const PROFILES = [
+    source('contracts', 'Verträge', { isDefault: true }),
+    source('offers', 'Angebote'),
+    source('intranet', 'Intranet (English)')
+  ];
+  const defaultsOf = body => body.items.filter(item => item.isDefault).map(item => item.id);
+
+  test('Given the installation default and the user choice are both listed, when the user lists the profiles, then the user choice is the default', async () => {
+    configure({ defaultSearchProfile: 'intranet' });
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('offers') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ defaultProfile: 'offers', fixed: false, source: 'ifinder' });
+    expect(defaultsOf(res.body)).toEqual(['offers']);
+  });
+
+  test('Given users may not change the profile, when the user chose another profile in iFinder, then the installation default is the default and fixed', async () => {
+    configure({ defaultSearchProfile: 'intranet', allowUserSearchProfileChange: false });
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('offers') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body).toMatchObject({ defaultProfile: 'intranet', fixed: true });
+    expect(res.body.items.map(item => item.id)).toEqual(['intranet']);
+  });
+
+  test("Given a user choice iHub's allow-list does not offer, when the user lists the profiles, then the installation default is the default, not iFinder's administrator default", async () => {
+    configure({ defaultSearchProfile: 'intranet', allowedSearchProfiles: ['contracts'] });
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: b64('offers') });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body.items.map(item => item.id)).toEqual(['contracts', 'intranet']);
+    expect(res.body.defaultProfile).toBe('intranet');
+    expect(defaultsOf(res.body)).toEqual(['intranet']);
+  });
+
+  test('Given an undecodable defaultSource, when the user lists the profiles, then it is skipped and the installation default is the default', async () => {
+    configure({ defaultSearchProfile: 'intranet' });
+    standIn.state.configuration = configurationOf(PROFILES, { defaultSource: '%%%' });
+    const res = await get(app.url, '/profiles', AS_ADA);
+    expect(res.body.defaultProfile).toBe('intranet');
+  });
+});
+
 describe('E1 with a pinned profile', () => {
   test('Given the installation pins a profile iFinder does not list for the user, when the user lists the profiles, then it is offered, fixed, as the configured one (configured-default, no-profiles), not as the user own', async () => {
     configure({ allowUserSearchProfileChange: false, defaultSearchProfile: 'archive' });
@@ -319,6 +369,26 @@ describe('E2 GET /api/integrations/ifinder/profiles/{profileId}', () => {
       { 'ihub.ifinder.operation': 'profile_config', 'ihub.ifinder.outcome': 'ok' }
     ]);
     expect(labelsOf('ihub.ifinder.profile_config.fallbacks')).toEqual([]);
+  });
+
+  // Security L4 (S4a review): a field no filter can name is never offered as
+  // a facet (`filterCompiler.js` `isCompilableField`).
+  test('Given a profile whose facetConfig lists _index, _id and OR among its facets, when the user reads it, then they are left out and the others kept, in order, with source ifinder', async () => {
+    standIn.state.configuration = configurationOf([
+      source('contracts', 'Verträge (SharePoint)', {
+        isDefault: true,
+        facets: facetConfig({
+          standard: ['_index', 'application.keyword', 'OR', 'creators.keyword', '_id', 'AND']
+        })
+      })
+    ]);
+    const res = await get(app.url, '/profiles/contracts?lang=en', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe('ifinder');
+    expect(res.body.facets.map(facet => facet.id)).toEqual([
+      'application.keyword',
+      'creators.keyword'
+    ]);
   });
 
   test('Given a profile without a facet block, when the user reads it in English, then the answer is profile-config-fallback.json and the fallback counter rises by 1 (unavailable)', async () => {

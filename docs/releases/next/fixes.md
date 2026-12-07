@@ -13,23 +13,18 @@ In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 - Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
   this now also holds for a source's preview and details opened from the sources sheet.
 
-## Sign-in: iHub opened directly signs you in again after iHub in a frame
-
-**For:** users
-
-After iHub in a frame of iFinder or a portal tried to open its sign-in window, iHub opened
-directly in the same tab showed the login screen for five minutes. It now sends you to your sign-in
-at once. When your browser blocked the window in the frame, it now opens after you allow pop-ups
-and reload the page.
-
 ## iFinder: iHub starts in the default search profile you chose in iFinder
 
-**For:** users
+**For:** users · admins
 
 iHub started every user in the first search profile iFinder assigned to them, even when they had
-chosen another profile as their default in iFinder. iHub now starts in the profile you chose. A
-default search profile your administrator set in iHub, for the installation or for an app, still
-comes first. Without any choice, iFinder's own default stays the default.
+chosen another profile as their default in iFinder. iHub now starts in the profile you chose, also
+when an app or the iFinder installation in iHub names another default search profile. Only a fixed
+profile comes first: one an app is fixed to, or the installation's default when **Users may change
+the search profile** is off. Your choice counts only when iHub offers that profile (**Offered search
+profiles**); otherwise the app's default applies, then the installation's, then iFinder's own
+default. A search that names no profile (in a chat, a scheduled task or a workflow) follows the
+same order; iHub reads the user's profile list for it once and keeps it for five minutes.
 
 ## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
 

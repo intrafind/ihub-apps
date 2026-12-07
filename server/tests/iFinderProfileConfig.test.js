@@ -239,6 +239,17 @@ describe('facets from a facetConfig', () => {
     expect(facets.map(facet => facet.id)).toEqual(['creators.keyword']);
   });
 
+  test('Given meta fields and operator words, which no filter can name, then they are dropped and the others kept (security L4)', () => {
+    const { facets } = facetsFromConfig(
+      readConfig({
+        standard: ['_index', 'creators.keyword', 'OR', '_exists_', 'NOT', 'application.keyword'],
+        hierarchical: ['_id']
+      }),
+      EN
+    );
+    expect(facets.map(facet => facet.id)).toEqual(['creators.keyword', 'application.keyword']);
+  });
+
   test('Given only names that are not field ids, then the reason is unreadable', () => {
     expect(facetsFromConfig(readConfig({ standard: ['a#b', '$$LANG$$'] }), EN)).toEqual({
       reason: 'unreadable'
@@ -532,6 +543,32 @@ describe('getProfileConfig: where the facets come from', () => {
     expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
     expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
     expect(fieldReads).toBe(3);
+  });
+
+  test('Given iFinder answers the field catalog without any field (an empty body), then it is not kept and nothing is assumed missing', async () => {
+    resetFieldCatalog();
+    const before = fieldReads;
+    iFinderService.getFields = async () => {
+      fieldReads += 1;
+      return { totalFields: 0, aggregatable: [], sortable: [] };
+    };
+    expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
+    expect(await getFieldCatalog({ user: USER, baseUrl: 'http://ifinder.test' })).toBeNull();
+    expect(fieldReads - before).toBe(2);
+
+    iFinderSearchProfiles.getUserSearchConfiguration = async () => configurationWith(null);
+    const body = await getProfileConfig({
+      user: USER,
+      profile: PROFILE,
+      listing: LISTED,
+      lang: 'en'
+    });
+    expect(body.facets.map(facet => facet.id)).toEqual([...FALLBACK_FACET_IDS]);
+    expect(body.sortOptions.map(option => option.id)).toEqual([
+      'relevance',
+      '-modificationDate',
+      'modificationDate'
+    ]);
   });
 
   test('Given iFinder refused the user the configuration (listing hint forbidden), when a profile is read, then the field catalog is not asked for at all', async () => {

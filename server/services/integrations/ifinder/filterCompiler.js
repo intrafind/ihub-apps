@@ -128,8 +128,9 @@ const ISSUE_MESSAGES = Object.freeze({
  * Whether an index field can be written as the field of a filter: it matches
  * {@link IFINDER_FIELD_PATTERN}, is not an operator word, and does not start
  * with `_` (a meta field such as `_id`, or `_exists_`, which would read the
- * filter's value as a field name). S2 must leave such a field out of a
- * profile's facet list (E2); the compiler treats a facet that fails it as
+ * filter's value as a field name). E2 leaves such a field out of a
+ * profile's facet list (`profileConfig.js` `facetsFromConfig`), so E4 never
+ * lists it either; the compiler still treats a facet that fails it as
  * absent.
  *
  * @param {unknown} id
