@@ -371,6 +371,10 @@ function processLogArgs(args) {
     }
   }
 
+  // An Error's message, name and stack are not enumerable: the spreads below
+  // would drop them. Turn it into plain fields first.
+  if (logData instanceof Error) logData = errorToLogFields(logData);
+
   // Merge per-request context (userId, oauthClientId, ip) so logs are
   // attributable without each call site having to pass them through.
   // Caller-provided fields always win.
@@ -387,6 +391,22 @@ function processLogArgs(args) {
 
   // Redact sensitive information from the log data
   return redactSensitiveData(logData);
+}
+
+/**
+ * The fields of an Error as a new plain object: `message`, `name`, `stack`,
+ * then its own enumerable keys (`code`, `statusCode`, …) not already set. The
+ * Error itself is left unchanged.
+ *
+ * @param {Error} err
+ * @returns {Object}
+ */
+function errorToLogFields(err) {
+  const fields = { message: err.message, name: err.name, stack: err.stack };
+  for (const key of Object.keys(err)) {
+    if (!(key in fields)) fields[key] = err[key];
+  }
+  return fields;
 }
 
 /**
@@ -512,13 +532,7 @@ function redactSensitiveData(data) {
   // Serialize Error objects to plain objects — Error properties (message, stack, name)
   // are non-enumerable and invisible to Object.keys(), which would produce empty {}
   if (data instanceof Error) {
-    const serialized = { message: data.message, name: data.name, stack: data.stack };
-    for (const key of Object.keys(data)) {
-      if (!(key in serialized)) {
-        serialized[key] = data[key];
-      }
-    }
-    return redactSensitiveData(serialized);
+    return redactSensitiveData(errorToLogFields(data));
   }
 
   // List of sensitive field names (exact match or starts with pattern)

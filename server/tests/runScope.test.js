@@ -12,6 +12,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { currentRunScope, withRunScope, RUN_SCOPE_FIELDS } from '../utils/runScope.js';
 import logger from '../utils/logger.js';
+import { runWithContext } from '../utils/requestContext.js';
 import { runSpanAttributes } from '../telemetry/attributes.js';
 import {
   configureIdentity,
@@ -184,4 +185,45 @@ test('whom a run acts as is on a log line only as the user id mode of the spans 
 test('without a key yet, whom a run acts as is left out of a log line, never in clear text', async () => {
   resetIdentityForTests();
   assert.equal(await principalOnLine(), 'absent');
+});
+
+/** The lines `logger.error(err)` writes for each error, inside a run (and a request). */
+async function errorLines(errors) {
+  // An Error passed alone carries no component: find its lines by the run id.
+  const lines = [];
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    for (const line of String(chunk).split('\n')) {
+      if (line.includes('"error-run"')) lines.push(JSON.parse(line));
+    }
+    return write(chunk, ...rest);
+  };
+  try {
+    await withRunScope({ ...IDS, runId: 'error-run' }, () =>
+      runWithContext({ userId: 'u1' }, () => {
+        for (const err of errors) logger.error(err);
+      })
+    );
+    await new Promise(resolve => setImmediate(resolve));
+  } finally {
+    process.stdout.write = write;
+  }
+  return lines;
+}
+
+test('an Error logged alone inside a run keeps its message, name and stack', async () => {
+  const plain = new Error('offline');
+  const own = Object.assign(new Error('refused'), { code: 'ECONNREFUSED', kind: 'mine' });
+  const [first, second] = await errorLines([plain, own]);
+  assert.equal(first.message, 'offline');
+  assert.equal(first.name, 'Error');
+  assert.match(first.stack, /offline/);
+  assert.equal(first.runId, 'error-run');
+  assert.equal(first.userId, 'u1');
+  assert.equal(second.message, 'refused');
+  assert.equal(second.code, 'ECONNREFUSED');
+  assert.equal(second.kind, 'mine');
+  assert.equal(second.runId, 'error-run');
+  assert.deepEqual(Object.keys(plain), []);
+  assert.deepEqual(Object.keys(own), ['code', 'kind']);
 });
