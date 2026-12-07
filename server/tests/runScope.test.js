@@ -174,9 +174,39 @@ test('whom a run acts as is on a log line only as the user id mode of the spans 
 
     configureIdentity({ spans: { userIdMode: 'clear' } });
     assert.equal(await principalOnLine(), 'u1');
+  } finally {
+    resetIdentityForTests();
+  }
+});
+
+test('a principalId the caller sets follows the same user id mode', async () => {
+  const callerSet = { principalId: 'set-by-caller' };
+  const outside = async () => {
+    const [line] = await linesOf(() =>
+      logger.info('who', { component: 'run-scope-test', ...callerSet })
+    );
+    return 'principalId' in line ? line.principalId : 'absent';
+  };
+  resetIdentityForTests();
+  try {
+    // No key yet: left out, never in clear text.
+    assert.equal(await principalOnLine(callerSet), 'absent');
+    assert.equal(await outside(), 'absent');
+
+    setPseudonymKeySource(() => 'b'.repeat(64));
+    const hashed = pseudonymise('set-by-caller', 'user');
+    assert.equal(await principalOnLine(callerSet), hashed);
+    assert.equal(await outside(), hashed);
+    // A caller's empty value is left out, not replaced by whom the run acts as.
+    assert.equal(await principalOnLine({ principalId: '' }), 'absent');
 
     configureIdentity({ spans: { userIdMode: 'off' } });
-    assert.equal(await principalOnLine({ principalId: 'set-by-caller' }), 'set-by-caller');
+    assert.equal(await principalOnLine(callerSet), 'absent');
+    assert.equal(await outside(), 'absent');
+
+    configureIdentity({ spans: { userIdMode: 'clear' } });
+    assert.equal(await principalOnLine(callerSet), 'set-by-caller');
+    assert.equal(await outside(), 'set-by-caller');
   } finally {
     resetIdentityForTests();
   }
