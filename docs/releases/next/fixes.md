@@ -35,12 +35,3 @@ you press Stop in a chat. Before, it went on running on the server until it fini
   is asked to cancel its task if its task id is already known at that moment. Whether the remote
   work stops is up to that server.
 - Native connectors, script tools and workflows started that way still run to their end.
-
-## Sign-in: iHub opened directly signs you in again after iHub in a frame
-
-**For:** users
-
-After iHub in a frame of iFinder or a portal tried to open its sign-in window, iHub opened
-directly in the same tab showed the login screen for five minutes. It now sends you to your sign-in
-at once. When your browser blocked the window in the frame, it now opens after you allow pop-ups
-and reload the page.
