@@ -2242,7 +2242,12 @@ export function attachRealtimeTranscription(httpServer) {
       user = enhanceUserWithPermissions(user, platform.auth || {}, platform);
       // An anonymous visitor's transcription lands in its chat like any turn:
       // its guest cookie says which chats are its own.
-      if (user?.id === 'anonymous') setGuestId(user, guestIdFromCookieHeader(req.headers.cookie));
+      if (user?.id === 'anonymous') {
+        const guestId = guestIdFromCookieHeader(req.headers.cookie, {
+          sameOrigin: req.headers['sec-fetch-site'] === 'same-origin'
+        });
+        setGuestId(user, guestId);
+      }
     } catch (err) {
       logger.warn('Realtime STT: failed to enhance user permissions', {
         component: 'RealtimeSTT',
