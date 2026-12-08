@@ -611,7 +611,8 @@ export const integrationAuthSchema = z
     oauthClient: z.object({ field: identifierSchema.optional() }).optional(),
     /**
      * Per-user OAuth: `field` names the sensitive install field holding the
-     * secret of a pre-registered confidential client, when there is one.
+     * secret of a pre-registered confidential client, when there is one;
+     * `required: true` when sign-in cannot work without it.
      */
     oauthUser: z.record(z.string(), z.any()).optional()
   })
@@ -1320,7 +1321,9 @@ export function fieldApplies(field, values = {}, authMode) {
 /**
  * The sensitive install field a sign-in mode stores in the credential store:
  * the service account's secret, the OAuth client's secret, or the secret of a
- * pre-registered client for per-user OAuth (optional there).
+ * pre-registered client for per-user OAuth (optional there, unless the
+ * definition sets `auth.oauthUser.required`: GitHub registers no clients itself
+ * and refuses the code exchange without the secret).
  *
  * @param {object} definition
  * @param {string} mode - auth mode
@@ -1339,7 +1342,7 @@ export function secretFieldForMode(definition, mode) {
   }
   if (mode === 'oauth-user') {
     const key = auth.oauthUser?.field;
-    return key ? { key, required: false } : null;
+    return key ? { key, required: auth.oauthUser?.required === true } : null;
   }
   return null;
 }
