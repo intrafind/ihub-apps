@@ -13,6 +13,8 @@ import {
   documentFailureKind,
   documentKindOf,
   documentRefOf,
+  pendingDocumentKey,
+  pendingDocumentsOf,
   serverFileSourceFor
 } from '../utils/pendingDocument';
 import { fetchIntegrationDocumentFile } from '../utils/integrationDocument';
@@ -21,12 +23,6 @@ import { uploadErrorCode, withStoredFile } from '../../chat/utils/chatFileUpload
 
 /** The id under which this hook reports itself as busy to the composer (`setAttachmentProcessing`). */
 const BUSY_ID = 'integration-document';
-
-/** What identifies a pending document: the system it comes from, its id and its scope. */
-const documentKey = pending =>
-  pending
-    ? `${pending.integration}\u0000${pending.documentId}\u0000${pending.searchProfile || ''}`
-    : null;
 
 /** The label under which an integration's document is shown (`iFinder document`), or `{}`. */
 function displayTypeOf(live, info) {
@@ -114,15 +110,16 @@ const UNAVAILABLE_CODES = new Set([
  * Attach by reference: the server fetches the document, stores it and reads it; nothing passes
  * through the browser. The composer gets a stub (see `attachmentContent.js`).
  *
- * @param {Object} ctx - `{ live, doc, uploader, stale, dropPlaceholder, fallbackName }` of the run
+ * @param {Object} ctx - `{ live, doc, stale, fallbackName }` of the document
  * @param {Object} info - the probe's answer
  * @param {{kind: string, ref: Object}} source - what the server fetches
  * @param {{ephemeral?: boolean}} serverFiles
- * @returns {Promise<'attached'|'stale'|'fallback'>} `fallback`: the server cannot or may not store
- *   the file (an image or audio, a quota), so the browser fetches it; a final refusal is thrown
+ * @returns {Promise<Object|'stale'|'fallback'>} the composer's file; `fallback`: the server cannot
+ *   or may not store the file (an image or audio, a quota), so the browser fetches it; a final
+ *   refusal is thrown
  */
 async function attachByReference(ctx, info, source, serverFiles) {
-  const { live, doc, uploader, stale, dropPlaceholder, fallbackName } = ctx;
+  const { live, doc, stale, fallbackName } = ctx;
   let stored;
   try {
     stored = await uploadChatFile(
@@ -146,26 +143,25 @@ async function attachByReference(ctx, info, source, serverFiles) {
   if (stale()) {
     // The chat moved on: do not leave the file the server just stored behind
     deleteChatFile(live.chatId, descriptor.id).catch(() => {});
-    dropPlaceholder();
     return 'stale';
   }
-  uploader.setSelectedFile(
-    withStoredFile(
-      {
-        type: 'document',
-        source: doc.integration,
-        integration: doc.integration,
-        chatId: live.chatId,
-        fileName: descriptor.name || fallbackName,
-        fileSize: descriptor.originalBytes || descriptor.bytes || 0,
-        fileType: descriptor.mimeType || 'application/octet-stream',
-        ...displayTypeOf(live, info)
-      },
-      descriptor
-    )
+  return withStoredFile(
+    {
+      type: 'document',
+      source: doc.integration,
+      integration: doc.integration,
+      chatId: live.chatId,
+      fileName: descriptor.name || fallbackName,
+      fileSize: descriptor.originalBytes || descriptor.bytes || 0,
+      fileType: descriptor.mimeType || 'application/octet-stream',
+      ...displayTypeOf(live, info)
+    },
+    descriptor
   );
-  return 'attached';
 }
+
+/** Thrown for a document the selected model cannot take; reported like a failed attach. */
+class ModelCannotTakeError extends Error {}
 
 /**
  * Attach in the browser: fetch the original through the integration's route, check that the model
@@ -175,44 +171,67 @@ async function attachByReference(ctx, info, source, serverFiles) {
  * @param {Object} ctx - see {@link attachByReference}
  * @param {Object} info - the probe's answer
  * @param {Object} uploadConfig
- * @returns {Promise<void>}
+ * @returns {Promise<Object|'stale'>} the composer's file; a model that cannot take it throws
+ *   {@link ModelCannotTakeError}
  */
 async function attachInBrowser(ctx, info, uploadConfig) {
-  const { live, doc, uploader, stale, dropPlaceholder, fallbackName } = ctx;
+  const { live, doc, stale, fallbackName } = ctx;
   const file = await fetchIntegrationDocumentFile({
     integration: doc.integration,
     ref: documentRefOf(doc),
     fallbackName
   });
-  if (stale()) return dropPlaceholder();
+  if (stale()) return 'stale';
 
   const kind = documentKindOf({ contentType: file.type, filename: file.name });
-  if (!modelTakesFileKind(kind, live.currentModel)) {
-    uploader.clearSelectedFile();
-    live.addSystemMessage?.(
-      live.t(
-        'sources.documentModelCannot',
-        'The document could not be attached: the selected model cannot take this kind of file.'
-      ),
-      true
-    );
-    return undefined;
-  }
+  if (!modelTakesFileKind(kind, live.currentModel)) throw new ModelCannotTakeError();
 
   const processed = await processCloudFile(file, uploadConfig);
-  if (stale()) return dropPlaceholder();
-  uploader.setSelectedFile({
+  if (stale()) return 'stale';
+  return {
     ...processed,
     source: doc.integration,
     integration: doc.integration,
     ...(kind === 'document' ? displayTypeOf(live, info) : {})
-  });
-  return undefined;
+  };
 }
 
 /**
- * Attaches the document a link names (`?documentId=…&integration=…`) to the chat, once the app and
- * its model are known:
+ * Attaches one document: by reference where the server can fetch it, else in the browser.
+ *
+ * @returns {Promise<Object|'stale'>}
+ */
+async function attachOne(ctx, info, uploadConfig) {
+  const { live } = ctx;
+  const serverFiles = live.serverFiles;
+  // Only for a model that takes documents (a transcription model does not): the browser path
+  // checks what the file really is against the model.
+  const serverSource =
+    serverFiles?.enabled && live.chatId && modelTakesFileKind('document', live.currentModel)
+      ? serverFileSourceFor(info, ctx.doc)
+      : null;
+  if (serverSource) {
+    const outcome = await attachByReference(ctx, info, serverSource, serverFiles);
+    if (outcome !== 'fallback') return outcome;
+  }
+  return attachInBrowser(ctx, info, uploadConfig);
+}
+
+/** The chat message for a document that could not be attached. */
+function messageOf(err, t) {
+  if (err instanceof ModelCannotTakeError) {
+    return t(
+      'sources.documentModelCannot',
+      'The document could not be attached: the selected model cannot take this kind of file.'
+    );
+  }
+  return failureMessageOf(failureKindOf(err), t);
+}
+
+/**
+ * Attaches the documents a link names (`?documentId=…&integration=…`; `documentId` may repeat) to
+ * the chat, once the app and its model are known. Each document becomes a file of its own, as with
+ * several files picked from a storage provider:
  *
  * 1. ask the integration whether it hands documents to this user (the gate), and check that the
  *    app binds it (its local upload settings do not matter);
@@ -227,13 +246,14 @@ async function attachInBrowser(ctx, info, uploadConfig) {
  *    check that the model can take it, and `processCloudFile` it the way the Nextcloud embed does
  *    (`useNextcloudEmbedAttachments`).
  *
- * A placeholder shows while it loads. A document that cannot be attached says why in the chat
- * (`addSystemMessage`): no access, not found, the integration not available, the app does not use it, or
- * the model cannot take this kind of file. Whatever happens, `onConsumed` runs at the end so the link's parameters
- * leave the address and a refresh does not attach again.
+ * A placeholder per document shows while they load, one after the other. A document that cannot be
+ * attached is left out and says why in the chat (`addSystemMessage`, once per reason): no access,
+ * not found, the integration not available, the app does not use it, or the model cannot take this
+ * kind of file. Whatever happens, `onConsumed` runs at the end so the link's parameters leave the
+ * address and a refresh does not attach again.
  *
  * @param {Object} options
- * @param {{documentId: string, integration: string, searchProfile?: string, prefill?: string}|null} options.pending
+ * @param {{documentIds: string[], integration: string, searchProfile?: string, prefill?: string}|null} options.pending
  * @param {boolean} options.ready - this chat's app is loaded and its settings picked a model
  * @param {string} [options.appId] - the route's app: a change ends a run that is under way
  * @param {string} [options.chatId] - the chat shown: a new chat ends a run that is under way
@@ -282,7 +302,7 @@ export default function useIntegrationDocumentAttachment({
     };
   });
 
-  const key = documentKey(pending);
+  const key = pendingDocumentKey(pending);
   const attachedKeyRef = useRef(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -298,53 +318,73 @@ export default function useIntegrationDocumentAttachment({
 
     const run = async () => {
       const live = liveRef.current;
-      const { pending: doc, fileUploadHandler: uploader, serverFiles } = live;
+      const { pending, fileUploadHandler: uploader } = live;
+      const docs = pendingDocumentsOf(pending);
       const startedAppId = live.app?.id;
       const startedRouteAppId = live.appId;
       const startedChatId = live.chatId;
       // What this run started for is gone: the chat was left, a new chat started, another app
-      // opened, or another document is pending. It then touches neither the attachment nor the
+      // opened, or other documents are pending. It then touches neither the attachments nor the
       // address.
       const stale = () => {
         const now = liveRef.current;
         return (
           !mountedRef.current ||
-          documentKey(now.pending) !== key ||
+          pendingDocumentKey(now.pending) !== key ||
           now.app?.id !== startedAppId ||
           now.appId !== startedRouteAppId ||
           now.chatId !== startedChatId
         );
       };
-      const say = message => live.addSystemMessage?.(message, true);
-      // The loading placeholder this run put into the composer. A stale run takes it away so it does
-      // not stay as an endless spinner, but only while it is still what the composer shows: a file
-      // the user (or a newer run) selected meanwhile is not this run's to remove.
-      let placeholder = null;
+      // Messages go out once per reason, however many documents share it.
+      const said = new Set();
+      const say = message => {
+        if (!message || said.has(message)) return;
+        said.add(message);
+        live.addSystemMessage?.(message, true);
+      };
+      // What this run put into the composer: a placeholder per document, replaced by its file as
+      // it arrives and dropped when it cannot be attached. A stale run takes it away so it does not
+      // stay as an endless spinner, but only while it is still what the composer shows: a file the
+      // user (or a newer run) selected meanwhile is not this run's to remove.
+      const working = docs.map(doc => ({
+        type: 'document',
+        source: doc.integration,
+        fileName:
+          (docs.length === 1 && doc.prefill) ||
+          live.t('attachedFiles.loading', 'Loading document...'),
+        fileSize: 0,
+        fileType: 'application/octet-stream',
+        loading: true
+      }));
+      let shown = null;
+      const show = () => {
+        const files = working.filter(Boolean);
+        if (files.length === 0) {
+          uploader.clearSelectedFile();
+          shown = null;
+          return;
+        }
+        shown = files.length === 1 ? files[0] : files;
+        uploader.setSelectedFile(shown);
+      };
       const dropPlaceholder = () => {
         const handler = liveRef.current.fileUploadHandler;
-        if (placeholder && handler?.selectedFile === placeholder) handler.clearSelectedFile();
+        if (shown && handler?.selectedFile === shown) handler.clearSelectedFile();
       };
-      const fallbackName = doc.prefill || 'document';
+      // A single document's `prefill` may be its name; for several it is only the message.
+      const fallbackNameOf = doc => (docs.length === 1 && doc.prefill) || 'document';
 
       try {
-        // A message sent while the document loads would go out without it (the composer holds
+        // A message sent while the documents load would go out without them (the composer holds
         // Send while an attachment is processing), whether the user presses it or the link
         // auto-sends.
         uploader.setAttachmentProcessing?.(BUSY_ID, true);
         const uploadConfig = uploader.createUploadConfig(live.app, live.currentModel) || {};
-
-        placeholder = {
-          type: 'document',
-          source: doc.integration,
-          fileName: doc.prefill || live.t('attachedFiles.loading', 'Loading document...'),
-          fileSize: 0,
-          fileType: 'application/octet-stream',
-          loading: true
-        };
-        uploader.setSelectedFile(placeholder);
+        show();
 
         // The probe is the gate: not installed, not configured or not granted ends here.
-        const info = await fetchIntegrationFilesProbe({ integration: doc.integration });
+        const info = await fetchIntegrationFilesProbe({ integration: pending.integration });
         if (stale()) {
           dropPlaceholder();
           return;
@@ -366,20 +406,28 @@ export default function useIntegrationDocumentAttachment({
         // default for the app has them off (or the binding is available only).
         const boundRefs = boundToolRefsFor(live.app, info);
         if (boundRefs.length > 0) liveRef.current.onIntegrationBound?.(boundRefs);
-        // By reference where the server can fetch from the integration; a file it cannot take as a
-        // document (an image, audio) goes the browser's way, where the model gets its bytes.
-        const ctx = { live, doc, uploader, stale, dropPlaceholder, fallbackName };
-        // Only for a model that takes documents (a transcription model does not): the browser path
-        // checks what the file really is against the model.
-        const serverSource =
-          serverFiles?.enabled && live.chatId && modelTakesFileKind('document', live.currentModel)
-            ? serverFileSourceFor(info, doc)
-            : null;
-        if (serverSource) {
-          const outcome = await attachByReference(ctx, info, serverSource, serverFiles);
-          if (outcome !== 'fallback') return;
+
+        for (let i = 0; i < docs.length; i += 1) {
+          const ctx = { live, doc: docs[i], stale, fallbackName: fallbackNameOf(docs[i]) };
+          let outcome;
+          try {
+            outcome = await attachOne(ctx, info, uploadConfig);
+          } catch (err) {
+            if (stale()) {
+              dropPlaceholder();
+              return;
+            }
+            console.error('Failed to fetch and attach the document:', err);
+            say(messageOf(err, live.t));
+            outcome = null;
+          }
+          if (outcome === 'stale' || stale()) {
+            dropPlaceholder();
+            return;
+          }
+          working[i] = outcome;
+          show();
         }
-        await attachInBrowser(ctx, info, uploadConfig);
       } catch (err) {
         console.error('Failed to fetch and attach the document:', err);
         if (stale()) {

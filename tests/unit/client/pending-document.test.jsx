@@ -43,7 +43,9 @@ jest.mock('react-i18next', () => ({
     t: (key, opts) => {
       const options = typeof opts === 'string' ? {} : opts || {};
       const fallback = typeof opts === 'string' ? opts : options.defaultValue;
-      return (fallback || key).replace('{{name}}', options.name ?? '');
+      return (fallback || key)
+        .replace('{{name}}', options.name ?? '')
+        .replace('{{count}}', options.count ?? '');
     },
     i18n: { language: 'en' }
   })
@@ -69,7 +71,8 @@ import {
   documentKindOf,
   pendingDocumentQuery,
   readPendingDocument,
-  withoutPendingDocument
+  withoutPendingDocument,
+  MAX_PENDING_DOCUMENTS
 } from '../../../client/src/features/apps/utils/pendingDocument';
 
 /**
@@ -90,7 +93,7 @@ const notFound = (status, error, code) => ({ response: { status, data: { detail:
 describe('pendingDocument helpers', () => {
   test('reads a valid link and defaults the optional parts', () => {
     expect(readPendingDocument(params('documentId=d1&integration=ifinder'))).toEqual({
-      documentId: 'd1',
+      documentIds: ['d1'],
       integration: 'ifinder',
       searchProfile: '',
       prefill: ''
@@ -132,6 +135,31 @@ describe('pendingDocument helpers', () => {
       params('documentId=d1&integration=ifinder&lang=de&prefill=x')
     );
     expect(rest.toString()).toBe('lang=de');
+  });
+
+  test('reads several documents, once each, and hands every one on', () => {
+    const doc = readPendingDocument(
+      params('documentId=d1&documentId=d2&documentId=d1&integration=ifinder&searchProfile=sp')
+    );
+    expect(doc).toMatchObject({ documentIds: ['d1', 'd2'], searchProfile: 'sp' });
+    expect(params(pendingDocumentQuery(doc)).getAll('documentId')).toEqual(['d1', 'd2']);
+    expect(withoutPendingDocument(params(pendingDocumentQuery(doc))).toString()).toBe('');
+  });
+
+  test('skips unusable ids and keeps at most the limit', () => {
+    const ids = Array.from({ length: MAX_PENDING_DOCUMENTS + 5 }, (_, i) => `documentId=d${i}`);
+    const doc = readPendingDocument(
+      params(`documentId=${'x'.repeat(1025)}&documentId=a%00b&${ids.join('&')}&integration=ifinder`)
+    );
+    expect(doc.documentIds).toHaveLength(MAX_PENDING_DOCUMENTS);
+    expect(doc.documentIds[0]).toBe('d0');
+  });
+
+  test('a search profile with a control character is dropped', () => {
+    expect(
+      readPendingDocument(params('documentId=d1&integration=ifinder&searchProfile=a%00b'))
+        .searchProfile
+    ).toBe('');
   });
 
   test('appBindsIntegration: by installation id, definition id or type — and only those', () => {
@@ -222,7 +250,7 @@ describe('pendingDocument helpers', () => {
 });
 
 describe('usePendingDocumentCheck', () => {
-  const doc = { documentId: 'd1', integration: 'ifinder', searchProfile: 'sp' };
+  const doc = { documentIds: ['d1'], integration: 'ifinder', searchProfile: 'sp' };
   beforeEach(() => {
     fetchIntegrationFilesProbe.mockReset().mockResolvedValue(INFO);
     fetchIntegrationFileMetadata.mockReset();
@@ -287,6 +315,38 @@ describe('usePendingDocumentCheck', () => {
     fetchIntegrationFilesProbe.mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => usePendingDocumentCheck(doc));
     await waitFor(() => expect(result.current.status).toBe('unverified'));
+  });
+
+  describe('several documents', () => {
+    const docs = { documentIds: ['d1', 'd2', 'd3'], integration: 'ifinder', searchProfile: 'sp' };
+
+    test('checks each one, probes once, and leaves out the ones that are ruled out', async () => {
+      fetchIntegrationFileMetadata.mockImplementation(({ ref }) =>
+        ref.id === 'd2' ? Promise.reject(notFound(404, 'gone')) : Promise.resolve({ title: ref.id })
+      );
+      const { result } = renderHook(() => usePendingDocumentCheck(docs));
+      expect(result.current.readableIds).toEqual(['d1', 'd2', 'd3']);
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      expect(fetchIntegrationFilesProbe).toHaveBeenCalledTimes(1);
+      expect(fetchIntegrationFileMetadata).toHaveBeenCalledTimes(3);
+      expect(result.current).toMatchObject({ readableIds: ['d1', 'd3'], leftOut: 1, title: '' });
+    });
+
+    test('when none can be read, says no access if one of them is not readable', async () => {
+      fetchIntegrationFileMetadata.mockImplementation(({ ref }) =>
+        Promise.reject(notFound(ref.id === 'd1' ? 403 : 404, 'x'))
+      );
+      const { result } = renderHook(() => usePendingDocumentCheck(docs));
+      await waitFor(() => expect(result.current.status).toBe('noAccess'));
+      expect(result.current).toMatchObject({ readableIds: [], leftOut: 0 });
+    });
+
+    test('a document that could not be checked is not ruled out', async () => {
+      fetchIntegrationFileMetadata.mockRejectedValue(notFound(500, 'boom'));
+      const { result } = renderHook(() => usePendingDocumentCheck(docs));
+      await waitFor(() => expect(result.current.status).toBe('unverified'));
+      expect(result.current.readableIds).toEqual(['d1', 'd2', 'd3']);
+    });
   });
 });
 
@@ -436,6 +496,38 @@ describe('AppsList with a pending document', () => {
     expect(screen.getByLabelText('Poet')).toBeTruthy();
   });
 
+  test('several documents: the banner counts them and all of them go to the app', async () => {
+    renderAt('/apps?documentId=d1&documentId=d2&integration=ifinder&searchProfile=sp');
+    expect(await screen.findByText('Choose an app to open 2 documents in')).toBeTruthy();
+    await waitFor(() => expect(fetchIntegrationFileMetadata).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/left out/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Summarizer'));
+    const forwarded = new URLSearchParams(location.search);
+    expect(forwarded.getAll('documentId')).toEqual(['d1', 'd2']);
+    expect(forwarded.get('searchProfile')).toBe('sp');
+  });
+
+  test('several documents: one the user cannot read is left out, and the banner says so', async () => {
+    fetchIntegrationFileMetadata.mockImplementation(({ ref }) =>
+      ref.id === 'd2' ? Promise.reject(notFound(403, 'no')) : Promise.resolve({ title: 'x' })
+    );
+    renderAt('/apps?documentId=d1&documentId=d2&documentId=d3&integration=ifinder');
+    expect(await screen.findByText(/1 other documents are left out/)).toBeTruthy();
+    expect(screen.getByText(/open 2 documents in/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Summarizer'));
+    expect(new URLSearchParams(location.search).getAll('documentId')).toEqual(['d1', 'd3']);
+  });
+
+  test('several documents: none readable is reported and the app opens without them', async () => {
+    fetchIntegrationFileMetadata.mockRejectedValue(notFound(404, 'gone'));
+    renderAt('/apps?documentId=d1&documentId=d2&integration=ifinder');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'These documents could not be found.'
+    );
+    fireEvent.click(screen.getByLabelText('Poet'));
+    expect(location.search).toBe('');
+  });
+
   test('a plain /apps visit has no banner and no check', () => {
     renderAt('/apps');
     expect(screen.queryByRole('status')).toBeNull();
@@ -447,7 +539,7 @@ describe('AppsList with a pending document', () => {
 
 describe('useIntegrationDocumentAttachment', () => {
   const pending = {
-    documentId: 'd1',
+    documentIds: ['d1'],
     integration: 'ifinder',
     searchProfile: 'sp',
     prefill: 'Photo'
@@ -642,7 +734,7 @@ describe('useIntegrationDocumentAttachment', () => {
       content: 'text',
       fileName: 'report.pdf'
     });
-    mount({ currentModel: null, pending: { ...pending, documentId: 'd2' } });
+    mount({ currentModel: null, pending: { ...pending, documentIds: ['d2'] } });
     await waitFor(() => expect(processCloudFile).toHaveBeenCalledTimes(1));
   });
 
@@ -692,6 +784,42 @@ describe('useIntegrationDocumentAttachment', () => {
       });
       expect(entry.content).toBeUndefined();
       expect(addSystemMessage).not.toHaveBeenCalled();
+    });
+
+    test('several documents: each is fetched by the server and all end up in the composer', async () => {
+      uploadChatFile.mockImplementation((_chat, { source }) =>
+        Promise.resolve({ file: { ...stored, id: `f-${source.ref.documentId}` } })
+      );
+      mount({ serverFiles, pending: { ...pending, documentIds: ['d1', 'd2'] } });
+      await waitFor(() => expect(onConsumed).toHaveBeenCalledTimes(1));
+
+      expect(fetchIntegrationFilesProbe).toHaveBeenCalledTimes(1);
+      expect(uploadChatFile.mock.calls.map(call => call[1].source.ref.documentId)).toEqual([
+        'd1',
+        'd2'
+      ]);
+      // Two placeholders first, then the files as they arrive
+      expect(uploader.setSelectedFile.mock.calls[0][0]).toHaveLength(2);
+      expect(uploader.setSelectedFile.mock.calls[0][0].every(f => f.loading)).toBe(true);
+      const shown = uploader.selectedFile;
+      expect(shown.map(f => f.fileId)).toEqual(['f-d1', 'f-d2']);
+      // A single document's prefill may be its name; for several it is only the message
+      expect(shown.every(f => f.fileName === 'report.pdf')).toBe(true);
+      expect(addSystemMessage).not.toHaveBeenCalled();
+    });
+
+    test('several documents: one that fails is left out and reported once', async () => {
+      uploadChatFile.mockImplementation((_chat, { source }) =>
+        source.ref.documentId === 'd1'
+          ? Promise.resolve({ file: stored })
+          : Promise.reject({ response: { status: 403, data: { code: 'SOURCE_FORBIDDEN' } } })
+      );
+      mount({ serverFiles, pending: { ...pending, documentIds: ['d1', 'd2', 'd3'] } });
+      await waitFor(() => expect(onConsumed).toHaveBeenCalledTimes(1));
+
+      expect(uploader.selectedFile).toMatchObject({ fileId: 'f1' });
+      expect(addSystemMessage).toHaveBeenCalledTimes(1);
+      expect(addSystemMessage.mock.calls[0][0]).toContain('you do not have access');
     });
 
     test('a temporary chat is created as one', async () => {
@@ -838,7 +966,7 @@ describe('useIntegrationDocumentAttachment', () => {
       jest.clearAllMocks();
       fetchIntegrationFilesProbe.mockResolvedValue(INFO);
       fetchIntegrationFileContent.mockResolvedValue(blobResponse('application/pdf', 'r.pdf'));
-      mount({ currentModel: model, pending: { ...pending, documentId: 'd2', prefill: 'r' } });
+      mount({ currentModel: model, pending: { ...pending, documentIds: ['d2'], prefill: 'r' } });
       await waitFor(() => expect(addSystemMessage).toHaveBeenCalled());
       expect(processCloudFile).not.toHaveBeenCalled();
 
@@ -846,7 +974,7 @@ describe('useIntegrationDocumentAttachment', () => {
       fetchIntegrationFilesProbe.mockResolvedValue(INFO);
       fetchIntegrationFileContent.mockResolvedValue(blobResponse('audio/mpeg', 'talk.mp3'));
       processCloudFile.mockResolvedValue({ type: 'audio', fileName: 'talk.mp3' });
-      mount({ currentModel: model, pending: { ...pending, documentId: 'd3', prefill: 'talk' } });
+      mount({ currentModel: model, pending: { ...pending, documentIds: ['d3'], prefill: 'talk' } });
       await waitFor(() => expect(processCloudFile).toHaveBeenCalledTimes(1));
     });
 
@@ -893,7 +1021,12 @@ describe('useIntegrationDocumentAttachment', () => {
     fetchIntegrationFileContent.mockResolvedValue(blobResponse('text/plain', 'item.txt'));
     processCloudFile.mockResolvedValue({ type: 'document', content: 'item', fileName: 'item.txt' });
     mount({
-      pending: { documentId: 'i1', integration: 'project', searchProfile: 'p1', prefill: 'Item' },
+      pending: {
+        documentIds: ['i1'],
+        integration: 'project',
+        searchProfile: 'p1',
+        prefill: 'Item'
+      },
       app: { id: 'app1' }
     });
     await waitFor(() => expect(onConsumed).toHaveBeenCalled());
