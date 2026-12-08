@@ -18,7 +18,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ChatHost, loopStartOf } from '../../services/run/hosts/ChatHost.js';
 import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../services/loop/nudges.js';
@@ -43,12 +43,15 @@ const HOST = fileURLToPath(new URL('../../services/run/hosts/ChatHost.js', impor
 const SERVICE = fileURLToPath(new URL('../../services/chat/ChatService.js', import.meta.url));
 const RUN_SERVICE = fileURLToPath(new URL('../../services/run/RunService.js', import.meta.url));
 
+/** The file URL of `file`, escaped, so a checkout path with `#` or `?` still imports. */
+const moduleUrl = file => JSON.stringify(pathToFileURL(file).href);
+
 /** Load `first` in a fresh process and report what both modules export. */
 async function loadFirst(first) {
   const script = [
-    `await import(${JSON.stringify(first)});`,
-    `const host = await import(${JSON.stringify(HOST)});`,
-    `const service = await import(${JSON.stringify(SERVICE)});`,
+    `await import(${moduleUrl(first)});`,
+    `const host = await import(${moduleUrl(HOST)});`,
+    `const service = await import(${moduleUrl(SERVICE)});`,
     'console.log(JSON.stringify([typeof host.ChatHost, typeof service.default]));'
   ].join('\n');
   const { stdout } = await run(process.execPath, ['--input-type=module', '-e', script], {
