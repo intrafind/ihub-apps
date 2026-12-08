@@ -76,4 +76,24 @@ describe('iFinderService.search hit shape', () => {
     expect(hit).not.toHaveProperty('breadcrumbs');
     expect(hit).not.toHaveProperty('extension');
   });
+
+  test('formats a size that iFinder sends as a string', async () => {
+    throttledFetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          { document: { id: ['m-1'], contentLength: ['0'] }, metadata: { teasers: [] } },
+          { document: { id: ['m-2'], contentLength: ['72'] }, metadata: { teasers: [] } }
+        ],
+        metadata: {}
+      })
+    });
+    const result = await iFinderService.search({
+      query: 'message',
+      chatId: 'c1',
+      user: { id: 'u1', name: 'Tester' }
+    });
+    expect(result.results.map(hit => hit.sizeFormatted)).toEqual(['0 B', '72 B']);
+  });
 });
