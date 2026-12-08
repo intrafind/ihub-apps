@@ -29,7 +29,7 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
     try {
       await answerScheduledTaskApproval(taskId, run.id, {
         decision,
-        alwaysAllow: decision === 'approve' && alwaysAllow
+        alwaysAllow: decision === 'approve' && alwaysAllow && approval.alwaysAllowOffered !== false
       });
       onAnswered?.(decision);
     } catch (err) {
@@ -64,15 +64,18 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
           })}
         </p>
       )}
-      <label className="inline-flex items-center gap-2 text-amber-900 dark:text-amber-200">
-        <input
-          type="checkbox"
-          checked={alwaysAllow}
-          onChange={e => setAlwaysAllow(e.target.checked)}
-          className="rounded border-amber-400 text-indigo-600"
-        />
-        {t('scheduledTasks.approval.alwaysAllow', 'Always allow for this task')}
-      </label>
+      {/* The admin set this tool to ask for every call: no standing permission. */}
+      {approval.alwaysAllowOffered !== false && (
+        <label className="inline-flex items-center gap-2 text-amber-900 dark:text-amber-200">
+          <input
+            type="checkbox"
+            checked={alwaysAllow}
+            onChange={e => setAlwaysAllow(e.target.checked)}
+            className="rounded border-amber-400 text-indigo-600"
+          />
+          {t('scheduledTasks.approval.alwaysAllow', 'Always allow for this task')}
+        </label>
+      )}
       <div className="flex gap-2">
         <button
           type="button"

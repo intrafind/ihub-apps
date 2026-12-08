@@ -665,7 +665,7 @@ function IntegrationActionDrawer({
                   'admin.integrations.actionDetail.approvalHelp',
                   'Whether a person has to confirm each call to this action in the chat before it runs.'
                 )}
-                modes={['writes', 'always']}
+                modes={['writes', 'always', 'strict']}
                 disabled={busy}
                 onChange={saveActionMode}
               />

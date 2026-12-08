@@ -1268,7 +1268,8 @@ export const platformConfigSchema = z
      * Tool approval defaults (#2945): whether a person approves a model's tool
      * call before it runs. `defaults.internal` / `defaults.external` apply to
      * tools of that data flow, `defaults.default` to the rest. Modes:
-     * `never` (run), `writes` (ask unless the call only reads), `always`.
+     * `never` (run), `writes` (ask unless the call only reads), `always`, `strict`
+     * (every call, no standing grant).
      * Absent means `never`: approval is opt-in. Installations, tools, actions
      * and apps can only tighten this (`utils/toolApproval.js`).
      */

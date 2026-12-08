@@ -68,7 +68,7 @@ import {
 } from './taskModel.js';
 import { resolveOwnerPrincipal } from './ownerPrincipal.js';
 import { checkTaskPrincipal, SCHEDULED_TASK_ORIGIN, SCHEDULED_TASK_SOURCE } from './taskPolicy.js';
-import { scheduledRunSeams } from './runSeams.js';
+import { scheduledRunSeams, standingGrantWithheld, taskApprovalDisplayData } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
@@ -539,6 +539,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     const ledgerRunId = newLedgerRunId('chat');
     const { approvalGate, seams } = scheduledRunSeams({
       allowedTools,
+      approvedToolId: continuation?.approvedToolId || null,
       onIntegrationIssue: issue => integrationIssues.push(issue),
       raiseApproval: async (info, ctx) => {
         const expiresAt = new Date(now() + settings.approvalTimeoutHours * 3_600_000).toISOString();
@@ -555,7 +556,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
             inputType: 'text',
             // The exact arguments, the tool and its installation, side effect
             // and data flow, as on the chat's approval card.
-            displayData: approvalDisplayData(info, resolveToolApproval(info.toolDef, null, null))
+            displayData: taskApprovalDisplayData(
+              approvalDisplayData(info, resolveToolApproval(info.toolDef, null, null)),
+              resolveToolApproval(info.toolDef, null, null)
+            )
           },
           policy: { expiresAt, onTimeout: 'fail', fallback: 'park' },
           source: {
@@ -693,6 +697,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
             args: interaction.prompt?.displayData?.args || {},
             requestedAt: interaction.createdAt,
             expiresAt: interaction.policy?.expiresAt || null,
+            // `strict`: "Always allow for this task" is not offered (and not honoured).
+            ...(standingGrantWithheld(interaction) ? { alwaysAllowOffered: false } : {}),
             status: 'pending'
           }
         }

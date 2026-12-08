@@ -62,7 +62,7 @@ function ToolApprovalOverride({ toolApproval, onChange }) {
         label={t('admin.apps.edit.toolApproval', 'Approval before tool calls')}
         value={toolApproval?.default}
         inheritLabel={t('admin.apps.edit.toolApprovalInherit', 'As the admin settings (default)')}
-        modes={['writes', 'always']}
+        modes={['writes', 'always', 'strict']}
         onChange={setDefault}
         help={t(
           'admin.apps.edit.toolApprovalHelp',

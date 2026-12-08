@@ -417,6 +417,48 @@ describe('a headless run', () => {
     await cleanup(user);
   });
 
+  it('under "Always ask, every call" an approval runs one call and "always allow" is not kept', async () => {
+    const integrations = harnessIntegrations();
+    const dangerous = integrations.installed.find(inst => inst.id === 'dangerous');
+    dangerous.approval = { default: 'strict' };
+    configCache.setCacheEntry('config/integrations.json', integrations);
+    try {
+      const user = ada();
+      const task = await tasks.createTask(user, taskInput());
+      const queued = await tasks.requestRun(user, task.id);
+      const first = scriptedChatService([toolCall('dangerous')]);
+      const paused = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: first.service }
+      );
+      assert.equal(paused.status, 'awaiting_approval');
+      assert.equal(paused.approval.alwaysAllowOffered, false);
+
+      // A client that sends it anyway: the answer counts, the standing permission does not.
+      await tasks.answerApproval(user, task.id, queued.id, {
+        decision: 'approve',
+        alwaysAllow: true
+      });
+      let stored = await getScheduledTaskRepository().getTask(task.id);
+      assert.deepEqual(stored.allowedTools || [], []);
+
+      // The approved call runs; the next call of the same tool asks again.
+      const second = scriptedChatService([
+        toolCall('dangerous'),
+        toolCall('dangerous', {}, 'call_2')
+      ]);
+      const again = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: second.service }
+      );
+      assert.deepEqual(second.ran, ['dangerous']);
+      assert.equal(again.status, 'awaiting_approval');
+      await cleanup(user);
+    } finally {
+      configCache.setCacheEntry('config/integrations.json', harnessIntegrations());
+    }
+  });
+
   it('a rejected approval cancels the run', async () => {
     const user = ada();
     const task = await tasks.createTask(user, taskInput());

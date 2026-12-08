@@ -73,7 +73,7 @@ import { effectiveRetention, parseRetention, selectRunsToPrune } from './runRete
 import { SCHEDULING_TOOLS } from './toolGate.js';
 import { validateTaskScopes } from './taskScopes.js';
 import { copyTaskFiles, deleteTaskFiles, taskFileScope } from '../../chatFiles/taskFiles.js';
-import { requiresApproval } from './runSeams.js';
+import { requiresApproval, standingGrantWithheld } from './runSeams.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 
 const COMPONENT = 'ScheduledTaskService';
@@ -1297,7 +1297,11 @@ export async function applyApprovalAnswer(interaction) {
   const repository = getScheduledTaskRepository();
   const now = Date.now();
   const approved = interaction.answer?.decision === 'approve';
-  const alwaysAllow = approved && interaction.answer?.data?.alwaysAllow === true;
+  // `strict` (the approval withheld standing grants): this approval is for this call only.
+  const alwaysAllow =
+    approved &&
+    interaction.answer?.data?.alwaysAllow === true &&
+    !standingGrantWithheld(interaction);
   const toolId = interaction.source.toolId;
   const run = await repository.mutateRun(taskId, runId, stored => {
     if (

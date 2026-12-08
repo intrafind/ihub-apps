@@ -6271,6 +6271,38 @@
         "binaryFile": "Not a text file.",
         "truncated": "Only the start of the file is shown.",
         "changedSinceListed": "The server changed this skill since the list was loaded. Review it again before you approve it."
+      },
+      "bulk": {
+        "filterLabel": "Show actions",
+        "filter": {
+          "all": "All",
+          "read": "Reads",
+          "write": "Changes",
+          "destructive": "Deletes",
+          "unknown": "Not declared"
+        },
+        "selectShown": "Select all shown",
+        "selectOne": "Select {{action}}",
+        "selected": "{{count}} selected",
+        "treatAsLabel": "Treat as",
+        "treatAs": {
+          "read": "Read: only reads",
+          "write": "Change: writes data",
+          "destructive": "Delete: removes data",
+          "server": "As the system says (remove mine)"
+        },
+        "modeLabel": "Approval",
+        "mode": {
+          "inherit": "As the integration"
+        },
+        "choose": "Choose…",
+        "recommendedSelected": "Apply recommended to selected",
+        "recommendedAll": "Apply recommended to all",
+        "clear": "Clear selection",
+        "help": "Recommended: reads run without asking, changes ask (the user can allow them for the chat), deletes ask every time. A read counts only once you confirm it here or the definition declares it. Save to apply.",
+        "confirmed": "confirmed",
+        "systemSays": "set by you; the system says: {{effect}}",
+        "saved": "Action side effects saved."
       }
     },
     "sidebar": {
@@ -8481,8 +8513,9 @@
     "toolApproval": {
       "mode": {
         "never": "Never ask",
-        "writes": "Ask unless it only reads",
-        "always": "Always ask"
+        "writes": "Don't ask for reads",
+        "always": "Ask (can be allowed for the chat)",
+        "strict": "Always ask, every call"
       },
       "notDeclared": "Not declared",
       "dataFlow": {
@@ -8507,14 +8540,20 @@
       "actionMode": "Approval for {{action}}",
       "inheritInstallation": "Approval: as the integration",
       "installationMode": "Ask before an action runs",
-      "installationModeHelp": "The strictest of the platform default, this setting, the action and the app wins. A side effect the server only claims for itself does not count as a read.",
+      "installationModeHelp": "The strictest of the platform default, this setting, the action and the app wins.",
       "installationSaved": "Approval settings saved.",
       "newOrChangedMode": "New or changed actions",
-      "newOrChangedDefault": "Always ask (default)",
+      "newOrChangedDefault": "Ask (default)",
       "newOrChangedHelp": "An action added since the last review, or whose side effect or input changed, asks at least this way until you mark it reviewed. Applies once approval is set on this integration.",
-      "presetAlwaysHelp": "Preselected: always ask. This integration sends data outside and does not declare reliably which of its actions only read. You can change it now or later on the integration page.",
-      "presetWritesHelp": "Preselected: ask unless an action only reads. You can change it now or later on the integration page.",
-      "resource": "tool approval settings"
+      "presetAlwaysHelp": "Preselected: ask for every call. This integration sends data outside and does not declare reliably which of its actions only read. On the integration page you can confirm its reads so they run without asking.",
+      "presetWritesHelp": "Preselected. You can change it now or later on the integration page.",
+      "resource": "tool approval settings",
+      "modeHelp": {
+        "never": "Every call runs without asking.",
+        "writes": "Reads run without asking; every other call asks. A read counts only when the definition or an admin declares it, not when the server only claims it.",
+        "always": "Every call asks, reads too. The user can allow an action for the rest of the chat.",
+        "strict": "Every call asks, every time. The user cannot allow an action for the chat or for a scheduled task."
+      }
     },
     "integrationBuilder": {
       "a2a": {

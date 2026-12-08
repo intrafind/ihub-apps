@@ -748,11 +748,11 @@ function IntegrationInstallForm({
                   definition.approvalPreset === 'always'
                     ? t(
                         'admin.toolApproval.presetAlwaysHelp',
-                        'Preselected: always ask. This integration sends data outside and does not declare reliably which of its actions only read. You can change it now or later on the integration page.'
+                        'Preselected: ask for every call. This integration sends data outside and does not declare reliably which of its actions only read. On the integration page you can confirm its reads so they run without asking.'
                       )
                     : t(
                         'admin.toolApproval.presetWritesHelp',
-                        'Preselected: ask unless an action only reads. You can change it now or later on the integration page.'
+                        'Preselected. You can change it now or later on the integration page.'
                       )
                 }
               />

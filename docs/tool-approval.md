@@ -19,11 +19,12 @@ change how existing tools behave.
 
 ## Modes
 
-| Mode     | When a person is asked                                                                     |
-| -------- | ------------------------------------------------------------------------------------------ |
-| `never`  | Never (the default).                                                                       |
-| `writes` | Unless the call only reads. `write`, `destructive` and `unknown` are asked for, and so is a `read` that only a remote server's own annotation claims. |
-| `always` | For every call, reads included. Use it for external tools that may leak internal data.    |
+| Mode     | Shown as                          | When a person is asked |
+| -------- | --------------------------------- | ---------------------- |
+| `never`  | **Never ask**                     | Never (the default). |
+| `writes` | **Don't ask for reads**           | Unless the call only reads. `write`, `destructive` and `unknown` are asked for, and so is a `read` that only a remote server's own annotation claims. |
+| `always` | **Ask (can be allowed for the chat)** | For every call, reads included. The user can allow a tool for the rest of the chat, and a scheduled task's owner for every run of the task. Use it for external tools that may leak internal data. |
+| `strict` | **Always ask, every call**        | For every call, every time. Nothing allows it for longer: the card has no **Approve & allow for this chat**, and a scheduled task offers no **Always allow for this task**. Use it for actions that delete data. |
 
 ## Side effect and data flow
 
@@ -95,7 +96,38 @@ search.
 
 Because the strictest mode wins, an action can be made stricter than its installation default but
 not looser. To have one action that never asks on an installation that otherwise asks on writes,
-set the installation default to `never` and the stricter actions to `writes` or `always`.
+set the installation default to `never` and the stricter actions to `writes`, `always` or `strict`.
+To let the reads of an MCP server run without asking, confirm them as reads (see the next section)
+and set the installation to **Don't ask for reads**.
+
+## Set up many actions at once
+
+An MCP server such as GitHub lists dozens of actions. On **Admin → Integrations → an installation →
+Overview**, the actions list lets you set them up together:
+
+1. Filter the list by what an action does: **Reads**, **Changes**, **Deletes** or **Not declared**.
+   An action is counted by your own setting when you made one, else by what the system says.
+2. Select actions one by one, or all shown ones with **Select all shown**.
+3. Set **Treat as** (**Read**, **Change**, **Delete**, or **As the system says** to remove your
+   setting) and **Approval** (a mode, or **As the integration**) for the selection.
+4. Save with the page's save bar.
+
+**Treat as** is your own declaration of the side effect (`actions.overrides[<action>].sideEffect`).
+iHub trusts it, unlike a server's own claim: an action you treat as a read runs without asking
+under **Don't ask for reads**. A row shows **confirmed** when your setting matches what the system
+says, and what the system says when it does not.
+
+**Apply recommended** (to the selection, or to all actions when nothing is selected) sets:
+
+- every action's side effect to what the system says it is (an action the system does not declare
+  stays as it is and keeps asking);
+- every delete to **Always ask, every call**, every other action to **As the integration**;
+- the integration to **Don't ask for reads**.
+
+So reads run without asking, changes ask (the user can allow them for the chat), and deletes ask
+every time. Nothing is saved until you save. If the system later changes what an action does, the
+action asks again until you review it (see [New and changed actions](#new-and-changed-actions)).
+Your **Treat as** setting stays: check it when you review the action.
 
 ### Examples
 
@@ -182,10 +214,11 @@ action already set to `always` stays there, and `newOrChanged: "never"` turns th
 The install form preselects an approval default for a new installation, which you can change
 before saving:
 
-- **Always ask** for an external integration whose actions carry no trusted side effect: an MCP
-  server or A2A agent (their own annotations are never trusted), or a definition with an external
-  action whose side effect is `unknown`.
-- **Ask unless it only reads** for every other integration.
+- **Ask (can be allowed for the chat)** for an external integration whose actions carry no
+  trusted side effect: an MCP server or A2A agent (their own annotations are never trusted), or a
+  definition with an external action whose side effect is `unknown`. Confirm its reads on the
+  installation page afterwards to let them run without asking.
+- **Don't ask for reads** for every other integration.
 
 Choose **Platform default** to install without an approval setting. Installations that exist
 before the upgrade keep no approval setting until you set one.
@@ -203,7 +236,9 @@ When a call needs approval, the chat shows an approval card instead of running i
 On **Approve**, the server runs the stored call itself with the arguments shown on the card. The
 model is not asked to issue it again, so the user approves exactly what is sent. The result takes
 the place of the waiting call and the assistant continues. **Approve & allow for this chat** also
-lets that tool run without asking for the rest of the chat (stored with the chat). On **Reject**,
+lets that tool run without asking for the rest of the chat (stored with the chat). A tool set to
+**Always ask, every call** (`strict`) offers no such button, and a grant stored earlier does not
+count for it. On **Reject**,
 or when nobody answers within 24 hours, the model gets `USER_REJECTED` or `APPROVAL_EXPIRED` as the
 tool result and carries on without the call.
 
@@ -230,7 +265,7 @@ approving. Both may come later.
 | A client that does not draw the card (an integration posting to the chat API without `toolApprovalCapable: true`, or a chat request without an open stream) | Same: `APPROVAL_REQUIRED_NO_USER`. |
 | An MCP App view in a host that cannot show the card (an embed, a shared chat, Office) | 403 `APPROVAL_REQUIRED_NO_USER` for a gated tool. |
 | Workflow and agent nodes                                                 | Refused, unless the node names approver groups (`config.toolApproval.approverGroups`). Then the approval is parked for them in **Admin → Agents → Approvals**, and the node continues with the stored call once a member approves (or with `USER_REJECTED`). The call runs as the execution's own principal, never as the approver; the approver is recorded as the answer's author. A step that is retried after the approved call ran does not run it again (`APPROVAL_ALREADY_USED`). |
-| Scheduled tasks                                                          | Unchanged flow: the run pauses for the task owner, who approves from the run's chat or the task page. **Always allow for this task** still applies. The gate now uses the same resolver, so every mode above applies to scheduled runs too. |
+| Scheduled tasks                                                          | Unchanged flow: the run pauses for the task owner, who approves from the run's chat or the task page. **Always allow for this task** still applies. The gate now uses the same resolver, so every mode above applies to scheduled runs too. Under `strict` the owner's approval runs that one call: **Always allow for this task** is not offered, earlier approvals of the task or the run do not count, and the next call of the tool pauses again. |
 
 The loop policy `interactions.headlessFallback` decides the no-person case for the shared seam:
 `deny` refuses the call, `park` parks it only where something can park it (a node with approver
@@ -306,7 +341,17 @@ be resumed after an answer (`EXECUTION_PRINCIPAL_UNKNOWN`): start it again.
   approval (and takes the fingerprint baseline when there is none yet).
   `POST /api/admin/integrations/installed/:id/actions/review` with `{ actions?: string[] }` marks
   those actions (all when absent) as reviewed. `GET /api/admin/integrations/installed/:id`
-  returns `review: "new" | "changed" | null` per action.
+  returns `review: "new" | "changed" | null` per action, and `sideEffectOverride` (the admin's
+  side effect, else null) next to the `sideEffect` the definition or the server declares.
+  `POST /api/admin/integrations/installed/:id/actions/_set-side-effects` with
+  `{ sideEffects: { <action>: "read" | "write" | "destructive" | null } }` sets the admin's side
+  effect of many actions in one write (null removes it; only actions the installation lists now)
+  and returns `{ changed }`.
+- `strict` and standing grants: `allowsStandingGrant(policy)` in `shared/toolApproval.js` is false
+  for `strict`. The chat's `isGranted` then ignores "allow for this chat" grants (the one approved
+  call still runs once), and the approval event carries `grants: []`. A scheduled run ignores the
+  task's allowed tools and the run's earlier approvals, runs the approved call once, and its
+  approval carries `alwaysAllowOffered: false`.
 - Fingerprints: `server/utils/actionFingerprint.js` (canonical schema, `actionFingerprint`,
   `actionReviewState`); compared where discovery results pass through,
   `server/services/integrations/actionReview.js`. Integration tools carry their fingerprint as

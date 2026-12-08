@@ -13,6 +13,8 @@
  * the run's chat or the task page; an approval queues a continuation of the
  * run, a rejection or a timeout ends it. The gate is the shared
  * `approvalSeam`, so it runs before the chat seams announce the call.
+ * Under `strict` neither standing permission counts: only the one call the
+ * owner just approved runs, and the next call of the same tool asks again.
  *
  * **Integration check.** A tool that reports its integration needs signing
  * in again (the structured `INTEGRATION_AUTH_REQUIRED` result, or a message
@@ -24,6 +26,7 @@
  */
 import { SSE_V2_EVENTS } from '../../../../shared/runEvents.js';
 import { approvalSeam } from '../../loop/seams/approvalSeam.js';
+import { allowsStandingGrant } from '../../../../shared/toolApproval.js';
 import { resolveToolApproval, toolNeedsApproval } from '../../../utils/toolApproval.js';
 
 /** Tool error codes that mean "sign in to the integration again". */
@@ -80,18 +83,50 @@ export function integrationIssueOf(toolId, raw) {
 }
 
 /**
+ * The display data of a scheduled run's approval: under `strict` it carries
+ * `grants: []`, so "Always allow for this task" is neither offered nor honoured.
+ *
+ * @param {Object} displayData - from `approvalDisplayData`
+ * @param {{approval?: string}|null} policy - the tool's resolved approval policy
+ * @returns {Object}
+ */
+export function taskApprovalDisplayData(displayData, policy) {
+  return allowsStandingGrant(policy) ? displayData : { ...displayData, grants: [] };
+}
+
+/**
+ * Whether an approval interaction withholds standing grants (raised under `strict`).
+ *
+ * @param {Object|null|undefined} interaction
+ * @returns {boolean}
+ */
+export function standingGrantWithheld(interaction) {
+  const grants = interaction?.prompt?.displayData?.grants;
+  return Array.isArray(grants) && grants.length === 0;
+}
+
+/**
  * The approval gate of one scheduled run (the shared `approvalSeam`).
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {string|null} [options.approvedToolId] - The tool whose call the owner approved to
+ *   continue this run. Under `strict` it runs once; every later call asks again.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @returns {Object} the seam (register it before every other preTool seam)
  */
-export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
+export function scheduledApprovalSeam({ allowedTools, approvedToolId = null, raiseApproval }) {
+  let approvedOnceUsed = false;
   return approvalSeam({
     resolvePolicy: toolDef => resolveToolApproval(toolDef, null, null),
-    isGranted: info => allowedTools.has(String(info.toolId || info.toolDef?.id)),
+    isGranted: (info, _ctx, policy) => {
+      const toolId = String(info.toolId || info.toolDef?.id);
+      if (allowsStandingGrant(policy)) return allowedTools.has(toolId);
+      if (approvedOnceUsed || !approvedToolId || toolId !== approvedToolId) return false;
+      approvedOnceUsed = true;
+      return true;
+    },
     raise: (info, ctx) => raiseApproval(info, ctx),
     pendingMessage: interaction => ({
       status: 'awaiting_approval',
@@ -118,15 +153,21 @@ export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {string|null} [options.approvedToolId] - The tool the owner approved to continue this run.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @param {(issue: Object) => void} [options.onIntegrationIssue]
  * @returns {{approvalGate: Object, seams: Object[]}} the approval gate (handed to
  *   `ChatService.runTurn` as `approvalGate`, so it runs first) and the other seams
  */
-export function scheduledRunSeams({ allowedTools, raiseApproval, onIntegrationIssue }) {
+export function scheduledRunSeams({
+  allowedTools,
+  approvedToolId = null,
+  raiseApproval,
+  onIntegrationIssue
+}) {
   return {
-    approvalGate: scheduledApprovalSeam({ allowedTools, raiseApproval }),
+    approvalGate: scheduledApprovalSeam({ allowedTools, approvedToolId, raiseApproval }),
     seams: [
       {
         name: 'scheduled-run-integrations',

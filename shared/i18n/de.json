@@ -6778,6 +6778,38 @@
         "binaryFile": "Keine Textdatei.",
         "truncated": "Nur der Anfang der Datei wird angezeigt.",
         "changedSinceListed": "Der Server hat diesen Skill geändert, seit die Liste geladen wurde. Prüfen Sie ihn erneut, bevor Sie ihn freigeben."
+      },
+      "bulk": {
+        "filterLabel": "Aktionen anzeigen",
+        "filter": {
+          "all": "Alle",
+          "read": "Lesen",
+          "write": "Ändern",
+          "destructive": "Löschen",
+          "unknown": "Nicht angegeben"
+        },
+        "selectShown": "Alle angezeigten auswählen",
+        "selectOne": "{{action}} auswählen",
+        "selected": "{{count}} ausgewählt",
+        "treatAsLabel": "Behandeln als",
+        "treatAs": {
+          "read": "Lesen: liest nur",
+          "write": "Ändern: schreibt Daten",
+          "destructive": "Löschen: entfernt Daten",
+          "server": "Wie das System angibt (meine Angabe entfernen)"
+        },
+        "modeLabel": "Freigabe",
+        "mode": {
+          "inherit": "Wie die Integration"
+        },
+        "choose": "Auswählen…",
+        "recommendedSelected": "Empfehlung auf Auswahl anwenden",
+        "recommendedAll": "Empfehlung auf alle anwenden",
+        "clear": "Auswahl aufheben",
+        "help": "Empfohlen: Lesezugriffe laufen ohne Rückfrage, Änderungen fragen (die Person kann sie für den Chat erlauben), Löschungen fragen jedes Mal. Ein Lesezugriff zählt erst, wenn Sie ihn hier bestätigen oder die Definition ihn angibt. Speichern Sie, um es anzuwenden.",
+        "confirmed": "bestätigt",
+        "systemSays": "von Ihnen gesetzt; das System sagt: {{effect}}",
+        "saved": "Wirkungen der Aktionen gespeichert."
       }
     },
     "sidebar": {
@@ -8988,8 +9020,9 @@
     "toolApproval": {
       "mode": {
         "never": "Nie fragen",
-        "writes": "Fragen, außer es wird nur gelesen",
-        "always": "Immer fragen"
+        "writes": "Bei Lesezugriffen nicht fragen",
+        "always": "Fragen (für den Chat erlaubbar)",
+        "strict": "Immer fragen, bei jedem Aufruf"
       },
       "notDeclared": "Nicht angegeben",
       "dataFlow": {
@@ -9014,14 +9047,20 @@
       "actionMode": "Freigabe für {{action}}",
       "inheritInstallation": "Freigabe: wie die Integration",
       "installationMode": "Vor einer Aktion fragen",
-      "installationModeHelp": "Es gilt die strengste Einstellung aus Plattform-Standard, dieser Einstellung, der Aktion und der App. Eine Wirkung, die nur der Server selbst angibt, zählt nicht als Lesen.",
+      "installationModeHelp": "Es gilt die strengste Einstellung aus Plattform-Standard, dieser Einstellung, der Aktion und der App.",
       "installationSaved": "Freigabe-Einstellungen gespeichert.",
       "newOrChangedMode": "Neue oder geänderte Aktionen",
-      "newOrChangedDefault": "Immer fragen (Standard)",
+      "newOrChangedDefault": "Fragen (Standard)",
       "newOrChangedHelp": "Eine Aktion, die seit der letzten Prüfung hinzugekommen ist oder deren Wirkung oder Eingabe sich geändert hat, fragt mindestens so, bis Sie sie als geprüft markieren. Gilt, sobald an dieser Integration eine Freigabe eingestellt ist.",
-      "presetAlwaysHelp": "Vorausgewählt: immer fragen. Diese Integration sendet Daten nach außen und gibt nicht verlässlich an, welche ihrer Aktionen nur lesen. Sie können das jetzt oder später auf der Seite der Integration ändern.",
-      "presetWritesHelp": "Vorausgewählt: fragen, außer eine Aktion liest nur. Sie können das jetzt oder später auf der Seite der Integration ändern.",
-      "resource": "Einstellungen zur Tool-Freigabe"
+      "presetAlwaysHelp": "Vorausgewählt: bei jedem Aufruf fragen. Diese Integration sendet Daten nach außen und gibt nicht verlässlich an, welche ihrer Aktionen nur lesen. Auf der Seite der Integration können Sie ihre Lesezugriffe bestätigen, dann laufen sie ohne Rückfrage.",
+      "presetWritesHelp": "Vorausgewählt. Sie können das jetzt oder später auf der Seite der Integration ändern.",
+      "resource": "Einstellungen zur Tool-Freigabe",
+      "modeHelp": {
+        "never": "Jeder Aufruf läuft ohne Rückfrage.",
+        "writes": "Lesezugriffe laufen ohne Rückfrage, jeder andere Aufruf fragt. Ein Lesezugriff zählt nur, wenn die Definition oder ein Admin ihn angibt, nicht wenn der Server ihn nur behauptet.",
+        "always": "Jeder Aufruf fragt, auch Lesezugriffe. Die Person kann eine Aktion für den Rest des Chats erlauben.",
+        "strict": "Jeder Aufruf fragt, jedes Mal. Die Person kann eine Aktion weder für den Chat noch für eine geplante Aufgabe erlauben."
+      }
     },
     "integrationBuilder": {
       "a2a": {

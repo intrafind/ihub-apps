@@ -917,6 +917,58 @@ export class InstalledIntegrationService {
   }
 
   /**
+   * Set the admin's side effect of several actions at once (the bulk edit of
+   * the installation's actions list): `{ [actionName]: 'read' | 'write' |
+   * 'destructive' | null }`, null removing the admin's value so the
+   * definition's or the server's own counts again. Only `sideEffect` changes;
+   * the rest of each action's override is kept. One write for all of them.
+   *
+   * @param {string} id
+   * @param {Object<string, string|null>} sideEffects
+   * @returns {Promise<{instance: Object, changed: string[]}>}
+   * @throws {IntegrationError} 404 `NOT_FOUND`; 400 `INVALID_OVERRIDE`
+   */
+  setActionSideEffects(id, sideEffects) {
+    return this._serialize(async () => {
+      if (!sideEffects || typeof sideEffects !== 'object' || Array.isArray(sideEffects)) {
+        throw new IntegrationError('sideEffects must be an object', { code: 'INVALID_OVERRIDE' });
+      }
+      for (const [name, value] of Object.entries(sideEffects)) {
+        if (value !== null && !['read', 'write', 'destructive'].includes(value)) {
+          throw new IntegrationError(
+            `The side effect of "${name}" must be read, write, destructive or null`,
+            { code: 'INVALID_OVERRIDE' }
+          );
+        }
+      }
+      const { instance, before, changed } = await this._updateConfig(config => {
+        const instance = config.installed.find(inst => inst.id === id);
+        if (!instance)
+          throw new IntegrationError('Integration not found', { status: 404, code: 'NOT_FOUND' });
+        const before = structuredClone(instance);
+        const overrides = { ...(instance.actions?.overrides || {}) };
+        const changed = [];
+        for (const [name, value] of Object.entries(sideEffects)) {
+          const merged = { ...(overrides[name] || {}) };
+          if ((merged.sideEffect ?? null) === value) continue;
+          if (value === null) delete merged.sideEffect;
+          else merged.sideEffect = value;
+          if (Object.keys(merged).length) overrides[name] = merged;
+          else delete overrides[name];
+          changed.push(name);
+        }
+        if (changed.length) {
+          instance.actions = { ...instance.actions, overrides };
+          instance.updatedAt = nowIso();
+        }
+        return { instance, before, changed };
+      });
+      if (changed.length) await this._afterChange(instance.id, { before, after: instance });
+      return { instance, changed };
+    });
+  }
+
+  /**
    * Approve one skill of an MCP server, or withdraw the approval (`null`).
    * Only this skill's approval changes.
    *

@@ -52,6 +52,8 @@ import { sendCreated, segment } from '../../utils/created.js';
 
 /** An action name in a route: what MCP tools, OpenAPI operations and connectors use. */
 const ACTION_NAME_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** Most actions one bulk edit may change (an MCP server rarely lists more than a few hundred). */
+const MAX_BULK_ACTIONS = 1000;
 
 /**
  * Admin API of the integrations platform (#3061):
@@ -73,6 +75,7 @@ const ACTION_NAME_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
  *   POST /api/admin/integrations/installed/:id/_restore        restore a backup (body `{ backup? }`)
  *   POST /api/admin/integrations/installed/:id/_revert         revert to a backup the admin picked (body `{ backup }`)
  *   POST /api/admin/integrations/installed/:id/_adopt          adopt the loaded definition version (needsReview)
+ *   POST /api/admin/integrations/installed/:id/actions/_set-side-effects  the admin's side effect of many actions
  *   GET  /api/admin/integrations/installed/:id/actions/:action  action detail (#2974)
  *   PUT  /api/admin/integrations/installed/:id/actions/:action  the action's admin override (texts, side effect, data flow)
  *   POST /api/admin/integrations/installed/:id/actions/:action/_test  run the action without a model
@@ -641,7 +644,10 @@ export default function registerAdminIntegrationsRoutes(app) {
         parameters: a.parameters,
         sources: undefined,
         // `new` or `changed` since the last admin review, else null (#2916).
-        review: review[a.name] || null
+        review: review[a.name] || null,
+        // The side effect the admin set (trusted by the approval gate), else null:
+        // `sideEffect` above stays what the definition or the server says.
+        sideEffectOverride: instance.actions?.overrides?.[a.name]?.sideEffect || null
       })),
       definition: resolved.definition
         ? definitionDetailView(
@@ -751,6 +757,61 @@ export default function registerAdminIntegrationsRoutes(app) {
         summary: `Marked ${Array.isArray(names) ? 'actions' : 'all actions'} of integration "${id}" as reviewed: ${reviewed.join(', ') || '(none listed)'}`
       });
       res.json({ instance, reviewed });
+    }
+  );
+
+  /**
+   * Set the admin's side effect of several actions at once (bulk edit on the
+   * Overview): `{ sideEffects: { [action]: 'read'|'write'|'destructive'|null } }`.
+   * The admin's value is trusted by the approval gate: a read set here runs
+   * without asking under "Don't ask for reads", unlike a read an MCP server
+   * only claims. Null removes the admin's value. Only actions the installation
+   * lists now are accepted. Answers `{ changed }`, the actions that changed.
+   */
+  app.post(
+    buildServerPath('/api/admin/integrations/installed/:id/actions/_set-side-effects'),
+    adminAuth,
+    async (req, res) => {
+      const id = req.params.id;
+      assertValidId(id, 'integration');
+      const sideEffects = req.body?.sideEffects;
+      const entries =
+        sideEffects && typeof sideEffects === 'object' && !Array.isArray(sideEffects)
+          ? Object.entries(sideEffects)
+          : null;
+      if (
+        !entries ||
+        entries.length === 0 ||
+        entries.length > MAX_BULK_ACTIONS ||
+        entries.some(([name]) => !ACTION_NAME_PATTERN.test(name))
+      ) {
+        throw new ServiceError(
+          'BAD_REQUEST',
+          `sideEffects must map 1 to ${MAX_BULK_ACTIONS} action names to read, write, destructive or null`
+        );
+      }
+      const language = languageOf(req);
+      const resolved = await installedIntegrationService.resolve(id, language);
+      if (!resolved) throw new ServiceError('NOT_FOUND', 'Integration not found');
+      const { actions } = await currentActionsOf(resolved, language);
+      const listed = new Set(actions.map(action => action.name));
+      const unknown = entries.map(([name]) => name).filter(name => !listed.has(name));
+      if (unknown.length) {
+        throw new ServiceError('NOT_FOUND', `Action not found: ${unknown.join(', ')}`);
+      }
+      const { changed } = await installedIntegrationService.setActionSideEffects(id, sideEffects);
+      if (changed.length) {
+        logAudit({
+          req,
+          action: 'update',
+          resource: 'integration',
+          resourceId: id,
+          summary: `action.policyChange: side effect of ${changed.length} action(s) of integration "${id}" set: ${changed
+            .map(name => `${name}=${sideEffects[name] ?? '(server)'}`)
+            .join(', ')}`
+        });
+      }
+      res.json({ changed });
     }
   );
 

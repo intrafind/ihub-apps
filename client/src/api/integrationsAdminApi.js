@@ -93,6 +93,19 @@ export const markInstalledIntegrationActionsReviewed = async (id, actions = null
 const actionPath = (id, action) => `${instancePath(id)}/actions/${encodeURIComponent(action)}`;
 
 /**
+ * Set the admin's side effect of several actions at once: `{ [action]:
+ * 'read'|'write'|'destructive'|null }`, null removing the admin's value.
+ * Returns the names that changed.
+ */
+export const setIntegrationActionSideEffects = async (id, sideEffects) => {
+  const { data } = await makeAdminApiCall(`${instancePath(id)}/actions/_set-side-effects`, {
+    method: 'POST',
+    ...json({ sideEffects })
+  });
+  return { changed: data.changed || [] };
+};
+
+/**
  * The detail of one action (#2974): what the model sees, side effect, data
  * flow and approval with their sources, guidance, examples, bindings, usage
  * and the connections a test can run with.
