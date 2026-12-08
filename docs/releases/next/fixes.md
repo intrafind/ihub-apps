@@ -9,6 +9,16 @@ tools, never ran. The assistant said the tool needs a person's approval and nobo
 there. The chat now shows the approval card, as in the web app. Choose **Approve** or **Reject**,
 and the assistant continues.
 
+## Sources: the file size of iFinder documents shows correctly
+
+**For:** users
+
+The source details of some iFinder documents, such as Teams messages, showed the file size as:
+
+> NaN undefined
+
+They now show the size, for example `0 B` for a message without text.
+
 ## Integrations: GitHub per-user sign-in asks for the client secret
 
 **For:** admins, operators
