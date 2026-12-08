@@ -192,7 +192,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
           label={t('admin.toolApproval.platformDefault', 'All tools')}
           value={form.default}
           inheritLabel={approvalNever(t)}
-          modes={['writes', 'always']}
+          modes={['writes', 'always', 'strict']}
           onChange={set('default')}
           help={t(
             'admin.toolApproval.platformDefaultHelp',

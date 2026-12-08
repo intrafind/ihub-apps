@@ -18,7 +18,12 @@ import {
   sideEffectFromAnnotations,
   _resetLoggedLoosening
 } from '../../utils/toolApproval.js';
-import { needsApproval, stricterMode } from '../../../shared/toolApproval.js';
+import {
+  allowsStandingGrant,
+  modeRank,
+  needsApproval,
+  stricterMode
+} from '../../../shared/toolApproval.js';
 import { planToolBatches } from '../../services/loop/segmentPlanner.js';
 
 const silent = () => {
@@ -329,4 +334,51 @@ test('exemptInternalReads: stamping gives the knowledge tools never and the web 
       ['jira__comment', 'always']
     ]
   );
+});
+
+test('strict: the strictest mode, asks for every call and allows no standing grant', () => {
+  assert.equal(modeRank('strict'), 3);
+  assert.equal(stricterMode('always', 'strict'), 'strict');
+  assert.equal(stricterMode('strict', 'writes'), 'strict');
+  assert.equal(
+    needsApproval({ approval: 'strict', sideEffect: 'read', sideEffectSource: 'admin' }),
+    true
+  );
+  assert.equal(allowsStandingGrant({ approval: 'strict' }), false);
+  for (const approval of ['never', 'writes', 'always']) {
+    assert.equal(allowsStandingGrant({ approval }), true, approval);
+  }
+  assert.equal(allowsStandingGrant(null), true);
+});
+
+test('strict on one action wins over the integration default and an app cannot loosen it', () => {
+  const { log } = silent();
+  const policy = resolveToolApproval(
+    jiraComment,
+    { id: 'support', toolApproval: { default: 'always' } },
+    null,
+    {
+      installation: { id: 'jira', approval: { default: 'writes', actions: { comment: 'strict' } } },
+      log
+    }
+  );
+  assert.equal(policy.approval, 'strict');
+  assert.equal(policy.approvalSource, 'action');
+});
+
+test('an admin-declared read of an MCP tool runs under writes; the same claim without it asks', () => {
+  const tool = mcpTool({ readOnlyHint: true });
+  const claimed = resolveToolApproval(tool, null, null, {
+    installation: { id: 'srv', approval: { default: 'writes' } }
+  });
+  assert.equal(needsApproval(claimed), true);
+  const confirmed = resolveToolApproval(tool, null, null, {
+    installation: {
+      id: 'srv',
+      approval: { default: 'writes' },
+      actions: { overrides: { [tool._mcp.originalName]: { sideEffect: 'read' } } }
+    }
+  });
+  assert.equal(confirmed.sideEffectSource, 'admin');
+  assert.equal(needsApproval(confirmed), false);
 });

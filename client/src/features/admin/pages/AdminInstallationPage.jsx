@@ -39,6 +39,7 @@ import {
 } from '../components/integrations/editors';
 import {
   CALLOUT_CLASS,
+  CHECKBOX_CLASS,
   DANGER_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
@@ -51,6 +52,7 @@ import {
   saveIntegrationInstructions,
   setInstalledIntegrationApproval,
   setInstalledIntegrationEnabled,
+  setIntegrationActionSideEffects,
   testInstalledIntegration
 } from '../../../api/integrationsAdminApi';
 import { ApprovalModeSelect } from '../components/ToolApprovalFields';
@@ -63,6 +65,17 @@ import {
   withNewOrChangedMode
 } from '../components/integrations/installationApproval';
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
+import ActionBulkToolbar from '../components/integrations/ActionBulkToolbar';
+import {
+  applyRecommended,
+  effectiveSideEffect,
+  filterActions,
+  filterCounts,
+  sideEffectsPayload,
+  storedSideEffects,
+  withActionModes,
+  withSideEffects
+} from '../components/integrations/actionBulkEdit';
 import IntegrationActionDrawer from '../components/integrations/IntegrationActionDrawer';
 import IntegrationInstructionsCard from '../components/integrations/IntegrationInstructionsCard';
 import { instructionsPayload, instructionsStartText } from '../utils/integrationInstructions';
@@ -275,6 +288,20 @@ function InstallationPageContent({ instanceId }) {
     setApprovalDraft(JSON.parse(storedApprovalKey));
     setApprovalError(null);
   }, [storedApprovalKey]);
+  // The admin's side effect per action (bulk edit of the actions list), saved with the
+  // approval by the save bar. Reset when the stored values change.
+  const storedEffects = useMemo(() => storedSideEffects(detail?.actions), [detail]);
+  const storedEffectsKey = JSON.stringify(storedEffects);
+  const [sideEffectDraft, setSideEffectDraft] = useState({});
+  const [sideEffectError, setSideEffectError] = useState(null);
+  useEffect(() => {
+    setSideEffectDraft(JSON.parse(storedEffectsKey));
+    setSideEffectError(null);
+  }, [storedEffectsKey]);
+  const sideEffectsDirty = sideEffectsPayload(storedEffects, sideEffectDraft) !== null;
+  // The list's filter and the selected actions (by name).
+  const [actionFilter, setActionFilter] = useState('all');
+  const [selectedActions, setSelectedActions] = useState(() => new Set());
   // Unsaved edits: the approval draft on the Overview, and whatever the Settings
   // editor reports through DirtyReportContext. Both are lost when the admin
   // leaves the page, so one guard covers them.
@@ -297,7 +324,7 @@ function InstallationPageContent({ instanceId }) {
     (instructionsDraft !== instructionsStart || Boolean(instructionsError));
   const { blocker, markSaved } = useUnsavedChanges(
     false,
-    settingsDirty || approvalDirty || instructionsDirty
+    settingsDirty || approvalDirty || sideEffectsDirty || instructionsDirty
   );
 
   // The Settings editor hands its save over through this ref and its failure through the
@@ -449,6 +476,67 @@ function InstallationPageContent({ instanceId }) {
     },
     error: approvalError
   });
+
+  const saveSideEffects = async () => {
+    const payload = sideEffectsPayload(storedEffects, sideEffectDraft);
+    if (!payload) return true;
+    setBusy(true);
+    setSideEffectError(null);
+    try {
+      await setIntegrationActionSideEffects(instance.id, payload);
+      await load();
+      flash('success', t('admin.integrations.bulk.saved', 'Action side effects saved.'));
+      return true;
+    } catch (err) {
+      setSideEffectError(getAdminApiErrorMessage(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  useSaveSection('sideEffects', {
+    dirty: sideEffectsDirty,
+    saving: busy && sideEffectsDirty,
+    save: saveSideEffects,
+    discard: () => {
+      setSideEffectDraft(storedEffects);
+      setSideEffectError(null);
+    },
+    error: sideEffectError
+  });
+
+  // The actions list: what the filter shows, and the bulk changes to the selection.
+  const allActions = detail?.actions || [];
+  const shownActions = filterActions(allActions, actionFilter, sideEffectDraft);
+  const selectedNames = allActions.map(a => a.name).filter(name => selectedActions.has(name));
+  const toggleSelected = (name, on) =>
+    setSelectedActions(prev => {
+      const next = new Set(prev);
+      if (on) next.add(name);
+      else next.delete(name);
+      return next;
+    });
+  const selectShown = on =>
+    setSelectedActions(prev => {
+      const next = new Set(prev);
+      for (const action of shownActions) {
+        if (on) next.add(action.name);
+        else next.delete(action.name);
+      }
+      return next;
+    });
+  const recommend = () => {
+    const targets = selectedNames.length
+      ? allActions.filter(action => selectedActions.has(action.name))
+      : allActions;
+    const next = applyRecommended({
+      actions: targets,
+      sideEffects: sideEffectDraft,
+      approval: approvalDraft
+    });
+    setSideEffectDraft(next.sideEffects);
+    setApprovalDraft(next.approval);
+  };
 
   const saveInstructions = async () => {
     setBusy(true);
@@ -820,7 +908,7 @@ function InstallationPageContent({ instanceId }) {
                         onChange={mode => setApprovalDraft(draft => withDefaultMode(draft, mode))}
                         help={t(
                           'admin.toolApproval.installationModeHelp',
-                          'The strictest of the platform default, this setting, the action and the app wins. A side effect the server only claims for itself does not count as a read.'
+                          'The strictest of the platform default, this setting, the action and the app wins.'
                         )}
                       />
                     </div>
@@ -828,10 +916,7 @@ function InstallationPageContent({ instanceId }) {
                       <ApprovalModeSelect
                         label={t('admin.toolApproval.newOrChangedMode', 'New or changed actions')}
                         value={approvalDraft.newOrChanged}
-                        inheritLabel={t(
-                          'admin.toolApproval.newOrChangedDefault',
-                          'Always ask (default)'
-                        )}
+                        inheritLabel={t('admin.toolApproval.newOrChangedDefault', 'Ask (default)')}
                         disabled={busy}
                         onChange={mode =>
                           setApprovalDraft(draft => withNewOrChangedMode(draft, mode))
@@ -865,6 +950,28 @@ function InstallationPageContent({ instanceId }) {
                       </button>
                     </div>
                   )}
+                  {(detail.actions || []).length > 0 && (
+                    <ActionBulkToolbar
+                      filter={actionFilter}
+                      onFilter={setActionFilter}
+                      counts={filterCounts(allActions, sideEffectDraft)}
+                      shownCount={shownActions.length}
+                      selectedShownCount={
+                        shownActions.filter(action => selectedActions.has(action.name)).length
+                      }
+                      selectedCount={selectedNames.length}
+                      onSelectShown={selectShown}
+                      onTreatAs={value =>
+                        setSideEffectDraft(draft => withSideEffects(draft, selectedNames, value))
+                      }
+                      onMode={mode =>
+                        setApprovalDraft(draft => withActionModes(draft, selectedNames, mode))
+                      }
+                      onRecommended={recommend}
+                      onClear={() => setSelectedActions(new Set())}
+                      disabled={busy}
+                    />
+                  )}
                   {(detail.actions || []).length === 0 ? (
                     <p className="text-sm text-gray-600 dark:text-gray-400">
                       {noActionsText(t, isMigrationBlocked(instance), definition?.dynamicActions)}
@@ -874,8 +981,23 @@ function InstallationPageContent({ instanceId }) {
                       className="divide-y divide-gray-200 dark:divide-gray-700"
                       data-testid="installation-actions"
                     >
-                      {detail.actions.map(action => (
+                      {shownActions.map(action => (
                         <li key={action.name} className="py-2 flex flex-wrap items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className={`${CHECKBOX_CLASS} mt-1`}
+                            checked={selectedActions.has(action.name)}
+                            disabled={busy}
+                            onChange={e => toggleSelected(action.name, e.target.checked)}
+                            aria-label={t(
+                              'admin.integrations.bulk.selectOne',
+                              'Select {{action}}',
+                              {
+                                action: action.title || action.name
+                              }
+                            )}
+                            data-testid={`action-select-${action.name}`}
+                          />
                           <div className="flex-1 min-w-[200px]">
                             <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
                               {action.title || action.name}
@@ -891,7 +1013,28 @@ function InstallationPageContent({ instanceId }) {
                           </div>
                           <div className="flex flex-wrap items-center gap-1">
                             <ActionReviewBadge review={action.review} />
-                            <SideEffectBadge sideEffect={action.sideEffect} />
+                            <SideEffectBadge
+                              sideEffect={effectiveSideEffect(action, sideEffectDraft)}
+                            />
+                            {sideEffectDraft[action.name] && (
+                              <span
+                                className="text-xs text-gray-600 dark:text-gray-400"
+                                data-testid={`action-confirmed-${action.name}`}
+                              >
+                                {(action.sideEffect || 'unknown') === sideEffectDraft[action.name]
+                                  ? t('admin.integrations.bulk.confirmed', 'confirmed')
+                                  : t(
+                                      'admin.integrations.bulk.systemSays',
+                                      'set by you; the system says: {{effect}}',
+                                      {
+                                        effect: t(
+                                          `admin.integrationCatalog.sideEffect.${action.sideEffect || 'unknown'}`,
+                                          action.sideEffect || 'unknown'
+                                        )
+                                      }
+                                    )}
+                              </span>
+                            )}
                             <ApprovalModeSelect
                               compact
                               label={t('admin.toolApproval.actionMode', 'Approval for {{action}}', {
@@ -902,7 +1045,7 @@ function InstallationPageContent({ instanceId }) {
                                 'admin.toolApproval.inheritInstallation',
                                 'Approval: as the integration'
                               )}
-                              modes={['writes', 'always']}
+                              modes={['writes', 'always', 'strict']}
                               disabled={busy}
                               onChange={mode =>
                                 setApprovalDraft(draft => withActionMode(draft, action.name, mode))

@@ -551,3 +551,76 @@ describe('action test', () => {
     expect(runCalls).toHaveLength(0);
   });
 });
+
+describe('bulk side effects (actions list)', () => {
+  const route = `${base}/actions/_set-side-effects`;
+
+  it('requires admin', async () => {
+    await request(app)
+      .post(route)
+      .send({ sideEffects: { search: 'read' } })
+      .expect(401);
+  });
+
+  it('sets the side effect of several actions in one write, keeps the rest of each override, and audits it', async () => {
+    state.integrations.installed[0].actions.overrides = {
+      create_note: { guidance: 'Ask for a title first.', sideEffect: 'write' }
+    };
+    const res = await admin(request(app).post(route))
+      .send({ sideEffects: { search: 'read', guess: 'destructive', create_note: 'write' } })
+      .expect(200);
+    // create_note already had `write`: not a change.
+    expect(res.body.changed.sort()).toEqual(['guess', 'search']);
+    expect(state.writes.filter(w => w.file === 'config/integrations.json')).toHaveLength(1);
+    const overrides = state.integrations.installed[0].actions.overrides;
+    expect(overrides).toEqual({
+      search: { sideEffect: 'read' },
+      guess: { sideEffect: 'destructive' },
+      create_note: { guidance: 'Ask for a title first.', sideEffect: 'write' }
+    });
+    expect(audits).toHaveLength(1);
+    expect(audits[0].summary).toContain('search=read');
+    expect(audits[0].summary).toContain('guess=destructive');
+  });
+
+  it('null removes only the side effect; an override left empty is dropped', async () => {
+    state.integrations.installed[0].actions.overrides = {
+      search: { sideEffect: 'read' },
+      create_note: { guidance: 'Ask for a title first.', sideEffect: 'write' }
+    };
+    const res = await admin(request(app).post(route))
+      .send({ sideEffects: { search: null, create_note: null } })
+      .expect(200);
+    expect(res.body.changed.sort()).toEqual(['create_note', 'search']);
+    expect(state.integrations.installed[0].actions.overrides).toEqual({
+      create_note: { guidance: 'Ask for a title first.' }
+    });
+  });
+
+  it('the list serves the admin value next to what the definition says', async () => {
+    state.integrations.installed[0].actions.overrides = { guess: { sideEffect: 'read' } };
+    const res = await admin(request(app).get(base)).expect(200);
+    const guess = res.body.actions.find(a => a.name === 'guess');
+    expect(guess.sideEffectOverride).toBe('read');
+    const search = res.body.actions.find(a => a.name === 'search');
+    expect(search.sideEffectOverride).toBeNull();
+  });
+
+  it('refuses an unknown action, a bad value and a bad body without writing', async () => {
+    await admin(request(app).post(route))
+      .send({ sideEffects: { missing: 'read' } })
+      .expect(404);
+    await admin(request(app).post(route))
+      .send({ sideEffects: { search: 'unknown' } })
+      .expect(400);
+    await admin(request(app).post(route)).send({ sideEffects: {} }).expect(400);
+    await admin(request(app).post(route))
+      .send({ sideEffects: ['search'] })
+      .expect(400);
+    await admin(request(app).post(route))
+      .send({ sideEffects: { 'bad name': 'read' } })
+      .expect(400);
+    expect(state.writes).toHaveLength(0);
+    expect(audits).toHaveLength(0);
+  });
+});

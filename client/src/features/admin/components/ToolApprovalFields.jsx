@@ -12,7 +12,7 @@ const SELECT_CLASS =
  * The label of an approval mode, translated.
  *
  * @param {Function} t - translation function
- * @param {string} mode - `never` | `writes` | `always`
+ * @param {string} mode - `never` | `writes` | `always` | `strict`
  * @returns {string}
  */
 export function approvalModeLabel(t, mode) {
@@ -20,11 +20,44 @@ export function approvalModeLabel(t, mode) {
     case 'never':
       return t('admin.toolApproval.mode.never', 'Never ask');
     case 'writes':
-      return t('admin.toolApproval.mode.writes', 'Ask unless it only reads');
+      return t('admin.toolApproval.mode.writes', "Don't ask for reads");
     case 'always':
-      return t('admin.toolApproval.mode.always', 'Always ask');
+      return t('admin.toolApproval.mode.always', 'Ask (can be allowed for the chat)');
+    case 'strict':
+      return t('admin.toolApproval.mode.strict', 'Always ask, every call');
     default:
       return mode;
+  }
+}
+
+/**
+ * What an approval mode does, in one or two sentences, translated.
+ *
+ * @param {Function} t - translation function
+ * @param {string} mode
+ * @returns {string|null}
+ */
+export function approvalModeHelp(t, mode) {
+  switch (mode) {
+    case 'never':
+      return t('admin.toolApproval.modeHelp.never', 'Every call runs without asking.');
+    case 'writes':
+      return t(
+        'admin.toolApproval.modeHelp.writes',
+        'Reads run without asking; every other call asks. A read counts only when the definition or an admin declares it, not when the server only claims it.'
+      );
+    case 'always':
+      return t(
+        'admin.toolApproval.modeHelp.always',
+        'Every call asks, reads too. The user can allow an action for the rest of the chat.'
+      );
+    case 'strict':
+      return t(
+        'admin.toolApproval.modeHelp.strict',
+        'Every call asks, every time. The user cannot allow an action for the chat or for a scheduled task.'
+      );
+    default:
+      return null;
   }
 }
 
@@ -56,6 +89,8 @@ export function ApprovalModeSelect({
   const { t } = useTranslation();
   const id = useId();
   const helpId = useId();
+  // What the chosen mode does, under a full select (not the compact one of a list row).
+  const modeHelp = compact ? null : approvalModeHelp(t, value);
   return (
     <div className={compact ? 'inline-block' : ''}>
       <label
@@ -70,7 +105,7 @@ export function ApprovalModeSelect({
         id={id}
         value={value || ''}
         disabled={disabled}
-        aria-describedby={help ? helpId : undefined}
+        aria-describedby={help || modeHelp ? helpId : undefined}
         onChange={e => onChange(e.target.value || undefined)}
         className={compact ? `${SELECT_CLASS} w-auto py-1 text-xs` : SELECT_CLASS}
       >
@@ -81,9 +116,9 @@ export function ApprovalModeSelect({
           </option>
         ))}
       </select>
-      {help && (
+      {(help || modeHelp) && (
         <p id={helpId} className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          {help}
+          {[modeHelp, help].filter(Boolean).join(' ')}
         </p>
       )}
     </div>

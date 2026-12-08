@@ -27,7 +27,7 @@ import { generatedFilesOf } from '../../../shared/generatedFiles.js';
 import { heldGeneratedFileData } from '../documents/generatedFiles.js';
 import { storeGeneratedFilesNow } from './turnArtifacts.js';
 import crypto from 'node:crypto';
-import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
+import { APPROVAL_ERROR_CODES, allowsStandingGrant } from '../../../shared/toolApproval.js';
 import { redactApprovalArgs, resolveToolApproval } from '../../utils/toolApproval.js';
 import {
   approvalDisplayData,
@@ -847,9 +847,10 @@ export function chatApprovalOptions({
   return {
     headless,
     resolvePolicy: toolDef => resolveToolApproval(toolDef, app, platform),
-    isGranted(info) {
+    isGranted(info, _ctx, policy) {
       const toolId = String(info.toolId || info.toolDef?.id);
-      if (granted.has(toolId)) return true;
+      // `strict`: an "allow for this chat" grant does not count, every call asks.
+      if (allowsStandingGrant(policy) && granted.has(toolId)) return true;
       // The call a person approved runs once, with exactly those arguments.
       return approvedOnce(info);
     },
@@ -863,7 +864,7 @@ export function chatApprovalOptions({
       });
       // The grants the card may offer. Decided here and sent with the event;
       // the client does not infer it from the app.
-      if (!grantsOffered) displayData.grants = [];
+      if (!grantsOffered || !allowsStandingGrant(policy)) displayData.grants = [];
       let interaction;
       try {
         interaction = await interactionService.raise({

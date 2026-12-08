@@ -6,7 +6,7 @@
  * client (approval card, admin selects).
  *
  * A tool call the model decides to make can need a person's approval before
- * it runs (intrafind/ihub-apps#2945). Every tool resolves to one of three
+ * it runs (intrafind/ihub-apps#2945). Every tool resolves to one of four
  * modes:
  *
  * - `never`  — the call runs without asking (the default: nothing changes
@@ -15,7 +15,11 @@
  *              `destructive` or `unknown` is asked for, and so is a `read`
  *              that only a remote server's own annotation claims.
  * - `always` — ask for every call, reads included (an external read can carry
- *              internal information out).
+ *              internal information out). The person can allow the tool for
+ *              the rest of the chat.
+ * - `strict` — ask for every call, and no standing grant counts: no "allow
+ *              for this chat", no "allow for this task". Only the one call a
+ *              person approved runs.
  *
  * Several places can set a mode (platform default, tool or installation,
  * action, app). The strictest one wins, so an app can only tighten what an
@@ -25,7 +29,7 @@
  */
 
 /** Approval modes, loosest first. */
-export const APPROVAL_MODES = Object.freeze(['never', 'writes', 'always']);
+export const APPROVAL_MODES = Object.freeze(['never', 'writes', 'always', 'strict']);
 
 /** What a tool call does to the system it talks to. */
 export const SIDE_EFFECTS = Object.freeze(['read', 'write', 'destructive', 'unknown']);
@@ -88,7 +92,7 @@ export function isApprovalMode(value) {
 }
 
 /**
- * Rank of a mode (`never` 0, `writes` 1, `always` 2); -1 for anything else.
+ * Rank of a mode (`never` 0, `writes` 1, `always` 2, `strict` 3); -1 for anything else.
  *
  * @param {unknown} mode
  * @returns {number}
@@ -125,9 +129,23 @@ export function stricterMode(a, b) {
  */
 export function needsApproval(policy) {
   if (!policy) return false;
-  if (policy.approval === 'always') return true;
+  if (policy.approval === 'always' || policy.approval === 'strict') return true;
   if (policy.approval !== 'writes') return false;
   return policy.sideEffect !== 'read' || policy.sideEffectSource === 'annotation';
+}
+
+/**
+ * Whether a standing grant may let a call with this policy run without asking:
+ * "allow for this chat", or a tool a scheduled task's owner allowed for the
+ * task. Not under `strict`, where every call waits for its own approval.
+ *
+ * @param {{approval?: string}|null|undefined} policy
+ * @returns {boolean}
+ * @example allowsStandingGrant({ approval: 'always' }) // true
+ * @example allowsStandingGrant({ approval: 'strict' }) // false
+ */
+export function allowsStandingGrant(policy) {
+  return policy?.approval !== 'strict';
 }
 
 /**
