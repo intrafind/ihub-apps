@@ -365,8 +365,9 @@ export function draftToPackage(draft, { previous = null, existingInstance = null
   const approval = compact({
     default: draft.approvalDefault,
     actions: nonEmptyRecord(approvalActions),
-    // Set on the installation page (#2916); the builder does not edit it.
-    newOrChanged: existingInstance?.approval?.newOrChanged
+    // Set on the installation page (#2916, #4178); the builder does not edit them.
+    newOrChanged: existingInstance?.approval?.newOrChanged,
+    trustReadOnlyHints: existingInstance?.approval?.trustReadOnlyHints === true ? true : undefined
   });
 
   const values = {};

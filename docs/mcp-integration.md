@@ -552,7 +552,10 @@ platform's external default applies to them.
 The server's tool annotations (`readOnlyHint`, `destructiveHint`) are shown as
 the tool's side effect, but they are the server's own claim: a tool that says
 it only reads is still asked for under **Ask unless it only reads** until an
-admin confirms it as a read (an action override with `sideEffect: "read"`).
+admin confirms it as a read (an action override with `sideEffect: "read"`), or
+turns on **Trust this server's read-only hints** on the Overview
+(`approval.trustReadOnlyHints`, see
+[Tool Approval](tool-approval.md#trust-a-servers-read-only-hints)).
 Through the inbound MCP gateway the approval is asked of the person through
 their MCP client (see [Approval through the client](#approval-through-the-client-elicitation));
 a client that cannot ask gets `APPROVAL_REQUIRED_NO_USER` instead. An MCP App view's own call to

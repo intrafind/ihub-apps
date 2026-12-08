@@ -141,7 +141,16 @@ export const installedApprovalSchema = z.object({
    * The mode an action resolves to at least while it is new or changed since
    * the last admin review (#2916). Absent means `always`.
    */
-  newOrChanged: z.enum(APPROVAL_MODES).optional()
+  newOrChanged: z.enum(APPROVAL_MODES).optional(),
+  /**
+   * Trust the read-only hints of this installation's MCP server for the
+   * approval gate (#4178): an action the server annotates `readOnlyHint: true`
+   * counts as a read under `writes`. It never loosens `always`, an action's
+   * mode, `newOrChanged`, the platform default or the app, never overrides an
+   * admin's side effect, and never makes the action a trusted read for
+   * parallel execution. Absent means off.
+   */
+  trustReadOnlyHints: z.boolean().optional()
 });
 
 const healthSchema = z.object({

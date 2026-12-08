@@ -409,6 +409,35 @@ describe('installed instances', () => {
     expect(state.integrations.installed[0].approval).toBeUndefined();
   });
 
+  it('stores trust in read-only hints only when on, validates it and audits the change (#4178)', async () => {
+    await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
+    const put = approval =>
+      admin(
+        request(app).put('/api/admin/integrations/installed/ckan-demo/approval').send({ approval })
+      );
+    await put({ default: 'writes', trustReadOnlyHints: true }).expect(200);
+    expect(state.integrations.installed[0].approval).toEqual({
+      default: 'writes',
+      trustReadOnlyHints: true
+    });
+    const audit = audits.filter(entry => /tool approval/.test(entry.summary)).at(-1);
+    expect(audit.details).toEqual({
+      before: null,
+      after: { default: 'writes', trustReadOnlyHints: true }
+    });
+
+    // `false` is not stored: absent means off.
+    await put({ default: 'writes', trustReadOnlyHints: false }).expect(200);
+    expect(state.integrations.installed[0].approval).toEqual({ default: 'writes' });
+
+    // On its own it keeps the approval setting.
+    await put({ trustReadOnlyHints: true }).expect(200);
+    expect(state.integrations.installed[0].approval).toEqual({ trustReadOnlyHints: true });
+
+    await put({ trustReadOnlyHints: 'yes' }).expect(400);
+    expect(state.integrations.installed[0].approval).toEqual({ trustReadOnlyHints: true });
+  });
+
   it('rejects duplicates, unknown definitions, bad values and reserved ids', async () => {
     await admin(request(app).post('/api/admin/integrations/installed').send(payload)).expect(201);
     const dup = await admin(

@@ -831,7 +831,16 @@ export class InstalledIntegrationService {
         }
         cleaned = parsed.data;
         if (cleaned.actions && Object.keys(cleaned.actions).length === 0) delete cleaned.actions;
-        if (!cleaned.default && !cleaned.actions && !cleaned.newOrChanged) cleaned = null;
+        // Stored only when on (#4178): absent means off.
+        if (cleaned.trustReadOnlyHints !== true) delete cleaned.trustReadOnlyHints;
+        if (
+          !cleaned.default &&
+          !cleaned.actions &&
+          !cleaned.newOrChanged &&
+          !cleaned.trustReadOnlyHints
+        ) {
+          cleaned = null;
+        }
       }
       const { instance, before } = await this._updateConfig(config => {
         const instance = config.installed.find(inst => inst.id === id);

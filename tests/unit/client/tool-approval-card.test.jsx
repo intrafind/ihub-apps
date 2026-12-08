@@ -16,7 +16,8 @@ import {
   approvalPayload,
   normalizeApproval,
   withActionMode,
-  withDefaultMode
+  withDefaultMode,
+  withTrustReadOnlyHints
 } from '../../../client/src/features/admin/components/integrations/installationApproval';
 import ToolApprovalConfig, {
   toolApprovalFromForm,
@@ -244,6 +245,20 @@ describe('installation approval editing', () => {
     expect(approvalPayload(draft)).toEqual({ default: 'writes' });
     expect(normalizeApproval({ default: 'sometimes', actions: { a: 'bad' } })).toEqual({
       actions: {}
+    });
+  });
+
+  it('trusting read-only hints is saved only when on, and on its own keeps the setting (#4178)', () => {
+    let draft = normalizeApproval({ default: 'writes', trustReadOnlyHints: 'yes' });
+    expect(draft.trustReadOnlyHints).toBeUndefined();
+    draft = withTrustReadOnlyHints(draft, true);
+    expect(approvalPayload(draft)).toEqual({ default: 'writes', trustReadOnlyHints: true });
+    expect(approvalChanged({ default: 'writes' }, draft)).toBe(true);
+    expect(approvalChanged({ default: 'writes', trustReadOnlyHints: true }, draft)).toBe(false);
+    draft = withTrustReadOnlyHints(draft, false);
+    expect(approvalPayload(draft)).toEqual({ default: 'writes' });
+    expect(approvalPayload(withTrustReadOnlyHints(normalizeApproval(null), true))).toEqual({
+      trustReadOnlyHints: true
     });
   });
 

@@ -42,7 +42,7 @@ import {
   compareCodeUnits,
   needsApproval
 } from '../../../../shared/toolApproval.js';
-import { resolveToolApproval } from '../../../utils/toolApproval.js';
+import { logTrustedReadOnlyPass, resolveToolApproval } from '../../../utils/toolApproval.js';
 import { toolDisplayOf } from '../../../utils/toolDisplay.js';
 
 /** Payload of the tool result a refused call (nobody can approve) hands the model. */
@@ -221,7 +221,12 @@ export function approvalSeam({
       // instead of running.
       if (!toolDef || toolDef.interactive === true) return null;
       const policy = resolvePolicy(toolDef, ctx);
-      if (!needsApproval(policy)) return null;
+      if (!needsApproval(policy)) {
+        // A read that passes only because the admin trusts the server's
+        // read-only hints (#4178) leaves a trace.
+        logTrustedReadOnlyPass(policy, { toolId: String(info.toolId || toolDef.id || '') });
+        return null;
+      }
       if (await isGranted(info, ctx, policy)) return null;
 
       const toolMessage = payload => ({

@@ -267,12 +267,17 @@ export function testConnectionsOf(instance) {
 /**
  * Whether a test of an action with this side effect needs the explicit
  * confirmation: everything but a read the server does not merely claim
- * (an untrusted MCP annotation is not a read).
+ * (an MCP annotation is not a read here, also not when the installation
+ * trusts the server's read-only hints for the approval gate, #4178).
  * @param {{sideEffect: string, sideEffectSource: string}} policy
  * @returns {boolean}
  */
 export function testNeedsConfirmation(policy) {
-  return policy?.sideEffect !== 'read' || policy?.sideEffectSource === 'annotation';
+  return (
+    policy?.sideEffect !== 'read' ||
+    policy?.sideEffectSource === 'annotation' ||
+    policy?.sideEffectSource === 'annotation-trusted'
+  );
 }
 
 /**
@@ -397,7 +402,9 @@ export async function describeAction(resolved, actionName, options = {}) {
       source: policy.approvalSource,
       actionMode: instance.approval?.actions?.[actionName] || null,
       installationDefault: instance.approval?.default || null,
-      newOrChanged: instance.approval ? instance.approval.newOrChanged || 'always' : null
+      newOrChanged: instance.approval ? instance.approval.newOrChanged || 'always' : null,
+      /** The admin trusts the server's read-only hints for the gate (#4178). */
+      trustReadOnlyHints: instance.approval?.trustReadOnlyHints === true
     },
     instructions: {
       text: instructions.text,

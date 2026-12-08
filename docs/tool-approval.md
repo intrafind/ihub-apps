@@ -22,7 +22,7 @@ change how existing tools behave.
 | Mode     | When a person is asked                                                                     |
 | -------- | ------------------------------------------------------------------------------------------ |
 | `never`  | Never (the default).                                                                       |
-| `writes` | Unless the call only reads. `write`, `destructive` and `unknown` are asked for, and so is a `read` that only a remote server's own annotation claims. |
+| `writes` | Unless the call only reads. `write`, `destructive` and `unknown` are asked for, and so is a `read` that only a remote server's own annotation claims, unless you [trust that server's read-only hints](#trust-a-servers-read-only-hints). |
 | `always` | For every call, reads included. Use it for external tools that may leak internal data.    |
 
 ## Side effect and data flow
@@ -39,7 +39,8 @@ Every tool has a side effect (`read`, `write`, `destructive`, `unknown`) and a d
 4. MCP tool annotations (`readOnlyHint`, `destructiveHint`). These are **untrusted**: a remote
    server can say anything about its own tools. They are shown, and `destructiveHint` makes a
    tool stricter, but a claimed `readOnlyHint` never relaxes a gate. Under `writes`, such a tool
-   is still asked for until an admin confirms it as a read with an action override.
+   is still asked for until an admin confirms it as a read with an action override, or trusts the
+   server's read-only hints for the whole installation (see below).
 5. Otherwise `unknown`, which `writes` treats as a write.
 
 Every tool iHub ships declares its side effect (step 2 or 3); the list is in
@@ -68,6 +69,35 @@ and decides which platform default applies.
   "actions": { "overrides": { "search": { "sideEffect": "read", "dataFlow": "internal" } } }
 }
 ```
+
+### Trust a server's read-only hints
+
+Under **Ask unless it only reads**, every read of an MCP server asks, because iHub does not trust
+what a server says about its own tools. For a server you trust, you can change this for the whole
+installation instead of confirming each tool:
+
+1. Open **Admin → Integrations → the MCP server → Overview**.
+2. Turn on **Trust this server's read-only hints**, then save.
+
+A tool the server marks as read-only (`readOnlyHint: true`) then runs without asking. This also
+stops the question for the calls an MCP App view makes itself, such as GitHub's `ui_get` each time
+its view loads.
+
+**The risk:** if the server marks a tool that changes data as read-only, that tool also runs
+without asking. Turn it on only for a server whose tool labels you trust.
+
+The setting is off by default and stored as `installed[].approval.trustReadOnlyHints: true`. It
+changes nothing else:
+
+- **Always ask**, a mode set for one action, the new-or-changed mode, a stricter platform default
+  and the app's override still ask.
+- A side effect you set on an action (`actions.overrides`) still wins over the server's hint.
+- Such a tool still runs alone, never side by side with other calls.
+- The action test still asks you to confirm before it runs the tool.
+
+A call that runs without asking because of this setting writes the log line
+`Tool approval skipped: trusted read-only hint` with `sideEffectSource: annotation-trusted`. The
+admin audit entry of the approval save records the setting before and after.
 
 ## Where it is configured and who wins
 

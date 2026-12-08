@@ -910,6 +910,7 @@ export function chatApprovalOptions({
         chatId,
         toolId: displayData.toolId,
         sideEffect: displayData.sideEffect,
+        sideEffectSource: displayData.sideEffectSource,
         dataFlow: displayData.dataFlow,
         approvalSource: displayData.approvalSource
       });

@@ -7,6 +7,8 @@
  * newOrChanged?: mode }`, keyed by the action's own name (an MCP tool's name,
  * never the prefixed tool id). `newOrChanged` is the mode a new or changed
  * action resolves to at least until an admin reviews it (absent: `always`).
+ * `trustReadOnlyHints: true` lets the read-only hints of the installation's
+ * MCP server count as reads under `writes` (#4178; absent: off).
  *
  * @module features/admin/components/integrations/installationApproval
  */
@@ -16,12 +18,14 @@ import { compareCodeUnits, isApprovalMode } from '../../../../../../shared/toolA
  * A clean copy: only known modes, actions sorted by name.
  *
  * @param {Object|null|undefined} approval - `instance.approval`
- * @returns {{default?: string, actions: Object<string,string>, newOrChanged?: string}}
+ * @returns {{default?: string, actions: Object<string,string>, newOrChanged?: string,
+ *   trustReadOnlyHints?: true}}
  */
 export function normalizeApproval(approval) {
   const out = { actions: {} };
   if (isApprovalMode(approval?.default)) out.default = approval.default;
   if (isApprovalMode(approval?.newOrChanged)) out.newOrChanged = approval.newOrChanged;
+  if (approval?.trustReadOnlyHints === true) out.trustReadOnlyHints = true;
   const actions = approval?.actions && typeof approval.actions === 'object' ? approval.actions : {};
   // Code-unit order: only needs to be stable, so a draft compares equal to
   // what is stored whatever order the keys came in.
@@ -71,10 +75,22 @@ export function withNewOrChangedMode(draft, mode) {
 }
 
 /**
+ * The draft with trust in the server's read-only hints turned on or off (#4178).
+ *
+ * @param {{default?: string, actions: Object, trustReadOnlyHints?: true}} draft
+ * @param {boolean} trusted
+ * @returns {{default?: string, actions: Object, trustReadOnlyHints?: true}}
+ */
+export function withTrustReadOnlyHints(draft, trusted) {
+  return normalizeApproval({ ...draft, trustReadOnlyHints: trusted === true });
+}
+
+/**
  * The body for `PUT …/installed/:id/approval`: null when nothing is set.
  *
  * @param {{default?: string, actions: Object}} draft
- * @returns {{default?: string, actions?: Object, newOrChanged?: string}|null}
+ * @returns {{default?: string, actions?: Object, newOrChanged?: string,
+ *   trustReadOnlyHints?: true}|null}
  */
 export function approvalPayload(draft) {
   const clean = normalizeApproval(draft);
@@ -82,6 +98,7 @@ export function approvalPayload(draft) {
   if (clean.default) out.default = clean.default;
   if (Object.keys(clean.actions).length) out.actions = clean.actions;
   if (clean.newOrChanged) out.newOrChanged = clean.newOrChanged;
+  if (clean.trustReadOnlyHints) out.trustReadOnlyHints = true;
   return Object.keys(out).length ? out : null;
 }
 

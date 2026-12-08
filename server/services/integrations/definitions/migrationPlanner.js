@@ -553,7 +553,8 @@ function materialize(instance, state, to) {
     const approval = {
       ...(instance.approval.default ? { default: instance.approval.default } : {}),
       ...(Object.keys(approvalActions).length ? { actions: approvalActions } : {}),
-      ...(instance.approval.newOrChanged ? { newOrChanged: instance.approval.newOrChanged } : {})
+      ...(instance.approval.newOrChanged ? { newOrChanged: instance.approval.newOrChanged } : {}),
+      ...(instance.approval.trustReadOnlyHints === true ? { trustReadOnlyHints: true } : {})
     };
     if (Object.keys(approval).length) out.approval = approval;
     else delete out.approval;

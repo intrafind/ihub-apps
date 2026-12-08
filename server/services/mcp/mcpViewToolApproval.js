@@ -32,6 +32,7 @@ import { approvalDisplayData } from '../loop/seams/approvalSeam.js';
 import { actionFingerprint } from '../../utils/actionFingerprint.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import {
+  logTrustedReadOnlyPass,
   needsApproval,
   resolveToolApproval,
   sideEffectFromAnnotations
@@ -148,7 +149,12 @@ export async function requestViewToolCall({
   const toolDef = viewCallToolDef({ serverId, name, target, viewTool });
   const installation = getInstallation ? getInstallation(serverId) : null;
   const policy = resolveToolApproval(toolDef, app, platform, { installation });
-  if (!needsApproval(policy)) return { status: 'run' };
+  if (!needsApproval(policy)) {
+    // A view's read that passes only because the admin trusts the server's
+    // read-only hints (#4178), e.g. GitHub's `ui_get`, leaves a trace.
+    logTrustedReadOnlyPass(policy, { toolId: toolDef.id, serverId, viewCall: true });
+    return { status: 'run' };
+  }
   if (!chatId || !canApprove) {
     return {
       status: 'refused',

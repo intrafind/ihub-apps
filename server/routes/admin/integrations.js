@@ -672,8 +672,10 @@ export default function registerAdminIntegrationsRoutes(app) {
   });
 
   /**
-   * Tool approval of an installation (#2945): `{ approval: { default?, actions? } | null }`.
-   * Changes only this field (the Overview's approval controls).
+   * Tool approval of an installation (#2945): `{ approval: { default?, actions?,
+   * newOrChanged?, trustReadOnlyHints? } | null }`. Changes only this field (the
+   * Overview's approval controls). The audit entry carries the approval before
+   * and after, so turning on trust in a server's read-only hints (#4178) is on record.
    */
   app.put(
     buildServerPath('/api/admin/integrations/installed/:id/approval'),
@@ -686,9 +688,10 @@ export default function registerAdminIntegrationsRoutes(app) {
       if (!req.body || typeof req.body !== 'object' || !Object.hasOwn(req.body, 'approval')) {
         throw new ServiceError(
           'APPROVAL_REQUIRED_FIELD',
-          'The body needs "approval": { default?, actions?, newOrChanged? } or null'
+          'The body needs "approval": { default?, actions?, newOrChanged?, trustReadOnlyHints? } or null'
         );
       }
+      const previousApproval = installedIntegrationService.get(id)?.approval || null;
       let instance = await installedIntegrationService.setApproval(id, req.body.approval);
       // Turning approval on takes the fingerprint baseline when there is none
       // yet (#2916): the actions the admin sees now count as reviewed.
@@ -706,7 +709,8 @@ export default function registerAdminIntegrationsRoutes(app) {
         action: 'update',
         resource: 'integration',
         resourceId: id,
-        summary: `Updated the tool approval of integration "${id}"`
+        summary: `Updated the tool approval of integration "${id}"`,
+        details: { before: previousApproval, after: instance.approval || null }
       });
       res.json(instance);
     }

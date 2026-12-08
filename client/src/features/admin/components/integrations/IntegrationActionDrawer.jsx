@@ -68,6 +68,11 @@ export function sourceLabel(t, source) {
         'admin.integrations.actionDetail.source.annotation',
         'vendor annotation (not trusted)'
       );
+    case 'annotation-trusted':
+      return t(
+        'admin.integrations.actionDetail.source.annotationTrusted',
+        'vendor annotation (trusted for approval)'
+      );
     case 'protocol':
       return t(
         'admin.integrations.actionDetail.source.protocol',

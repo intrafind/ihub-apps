@@ -39,6 +39,7 @@ import {
 } from '../components/integrations/editors';
 import {
   CALLOUT_CLASS,
+  CHECKBOX_CLASS,
   DANGER_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
@@ -60,7 +61,8 @@ import {
   normalizeApproval,
   withActionMode,
   withDefaultMode,
-  withNewOrChangedMode
+  withNewOrChangedMode,
+  withTrustReadOnlyHints
 } from '../components/integrations/installationApproval';
 import ActionReviewBadge from '../components/integrations/ActionReviewBadge';
 import IntegrationActionDrawer from '../components/integrations/IntegrationActionDrawer';
@@ -820,7 +822,7 @@ function InstallationPageContent({ instanceId }) {
                         onChange={mode => setApprovalDraft(draft => withDefaultMode(draft, mode))}
                         help={t(
                           'admin.toolApproval.installationModeHelp',
-                          'The strictest of the platform default, this setting, the action and the app wins. A side effect the server only claims for itself does not count as a read.'
+                          'The strictest of the platform default, this setting, the action and the app wins. A connected server’s own claim that an action only reads does not count: such an action still asks, unless you trust the server’s read-only hints or set the action’s side effect yourself.'
                         )}
                       />
                     </div>
@@ -843,6 +845,46 @@ function InstallationPageContent({ instanceId }) {
                       />
                     </div>
                   </div>
+                  {/* Trust the MCP server's read-only hints for the gate (#4178). Only an MCP
+                      server labels its actions; A2A skills carry no such hint. */}
+                  {instance.protocol === 'mcp' && (
+                    <div
+                      className="mb-3 flex items-start gap-2"
+                      data-testid="installation-trust-hints"
+                    >
+                      <input
+                        id="installation-trust-hints"
+                        type="checkbox"
+                        className={`${CHECKBOX_CLASS} mt-0.5`}
+                        checked={approvalDraft.trustReadOnlyHints === true}
+                        disabled={busy}
+                        aria-describedby="installation-trust-hints-help"
+                        onChange={e =>
+                          setApprovalDraft(draft => withTrustReadOnlyHints(draft, e.target.checked))
+                        }
+                      />
+                      <div>
+                        <label
+                          htmlFor="installation-trust-hints"
+                          className="text-sm font-medium text-gray-800 dark:text-gray-200"
+                        >
+                          {t(
+                            'admin.toolApproval.trustReadOnlyHints',
+                            'Trust this server’s read-only hints'
+                          )}
+                        </label>
+                        <p
+                          id="installation-trust-hints-help"
+                          className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                        >
+                          {t(
+                            'admin.toolApproval.trustReadOnlyHintsHelp',
+                            'With “Ask unless it only reads”, an action this server marks as read-only runs without asking. Risk: if the server marks an action that changes data as read-only, that action also runs without asking. “Always ask”, a mode set for one action, and new or changed actions still ask.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   {pendingReview.length > 0 && (
                     <div
                       className={`${CALLOUT_CLASS.warning} mb-3 flex flex-wrap items-center justify-between gap-2`}

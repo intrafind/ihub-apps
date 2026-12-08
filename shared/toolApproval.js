@@ -13,7 +13,9 @@
  *              on upgrade until an admin configures a mode).
  * - `writes` — ask unless the call only reads. A side effect of `write`,
  *              `destructive` or `unknown` is asked for, and so is a `read`
- *              that only a remote server's own annotation claims.
+ *              that only a remote server's own annotation claims — unless
+ *              an admin chose to trust that server's read-only hints
+ *              (`approval.trustReadOnlyHints`, #4178).
  * - `always` — ask for every call, reads included (an external read can carry
  *              internal information out).
  *
@@ -53,14 +55,21 @@ export const APPROVAL_ERROR_CODES = Object.freeze({
 });
 
 /**
- * Where a resolved side effect came from. Only `annotation` is untrusted: it
- * is what a remote server says about its own tool, and it can say anything.
+ * Where a resolved side effect came from. `annotation` is untrusted: it is
+ * what a remote server says about its own tool, and it can say anything.
+ *
+ * `annotation-trusted` is the same claim on an installation whose admin chose
+ * to trust the server's read-only hints for the approval gate
+ * (`approval.trustReadOnlyHints`, #4178). It counts as a read for
+ * {@link needsApproval} under `writes`, and for nothing else: it never makes a
+ * tool a trusted read for parallel execution (`isTrustedReadOnly`).
  */
 export const SIDE_EFFECT_SOURCES = Object.freeze([
   'admin',
   'tool',
   'definition',
   'annotation',
+  'annotation-trusted',
   'default'
 ]);
 
@@ -118,10 +127,14 @@ export function stricterMode(a, b) {
  * `writes` asks for everything that is not a trusted `read`: a `read` that
  * only an MCP annotation claims (`sideEffectSource: 'annotation'`) is asked
  * for too, so a server that labels a write as read-only cannot slip past.
+ * A `read` from `annotation-trusted` (the admin trusts this server's
+ * read-only hints, #4178) does not ask. `always` asks whatever the source.
  *
  * @param {{approval?: string, sideEffect?: string, sideEffectSource?: string}|null} policy
  * @returns {boolean}
  * @example needsApproval({ approval: 'writes', sideEffect: 'read', sideEffectSource: 'definition' }) // false
+ * @example needsApproval({ approval: 'writes', sideEffect: 'read', sideEffectSource: 'annotation' }) // true
+ * @example needsApproval({ approval: 'writes', sideEffect: 'read', sideEffectSource: 'annotation-trusted' }) // false
  */
 export function needsApproval(policy) {
   if (!policy) return false;

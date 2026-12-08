@@ -10,7 +10,7 @@
  * - `approval`         `never | writes | always`
  * - `sideEffect`       `read | write | destructive | unknown`
  * - `sideEffectSource` where the side effect came from (`admin`, `tool`,
- *                      `definition`, `annotation`, `default`)
+ *                      `definition`, `annotation`, `annotation-trusted`, `default`)
  * - `dataFlow`         `internal | external`
  * - `approvalSource`   which layer set the effective mode (for audit and the admin UI)
  * - `readOnly`         whether the tool is a **trusted** read ({@link isTrustedReadOnly}):
@@ -37,7 +37,13 @@
  * An app value looser than the admin floor is ignored and logged once.
  * Annotations a remote MCP server puts on its tools feed `sideEffect` only;
  * they never relax a gate (a claimed `read` still counts as a write under
- * `writes`, see `shared/toolApproval.js#needsApproval`).
+ * `writes`, see `shared/toolApproval.js#needsApproval`). The one exception is
+ * an installation whose admin set `approval.trustReadOnlyHints` (#4178): there
+ * a `readOnlyHint: true` resolves with `sideEffectSource: 'annotation-trusted'`
+ * and passes `writes`. It changes the side effect's source only, never a mode,
+ * so `always`, an action's mode, `newOrChanged`, the platform default and the
+ * app still apply as above, and the tool is still no trusted read for the
+ * segment planner ({@link isTrustedReadOnly}).
  *
  * Actions are keyed by their **original name** (`_integration.action`, the
  * MCP tool's own name), never by the prefixed tool id, so a changed tool
@@ -154,7 +160,10 @@ export function actionNameOf(toolDef) {
  *    Steps 2 and 3 never hold for a tool of a remote MCP server or A2A agent
  *    (`_mcp`, `_a2a`): what such a tool carries is what the remote side says
  *    about itself, so only step 1 declares it.
- * 4. MCP annotations — **untrusted**, see the module docs.
+ * 4. MCP annotations — **untrusted**, see the module docs. A `read` claim
+ *    resolves with the source `annotation-trusted` instead of `annotation`
+ *    when the installation trusts the server's read-only hints
+ *    (`approval.trustReadOnlyHints`, #4178); it is still no declaration.
  * 5. `readOnly: true` (iHub's own connectors) or an internal tool → `read`.
  * 6. `unknown`.
  *
@@ -201,13 +210,68 @@ function sideEffectOf(toolDef, installation) {
   if (isMcp) {
     const fromAnnotations = sideEffectFromAnnotations(toolDef._mcp.annotations);
     if (fromAnnotations !== 'unknown') {
-      return { sideEffect: fromAnnotations, sideEffectSource: 'annotation', declared: false };
+      // The admin's choice to trust this server's read-only hints (#4178)
+      // marks the claim, so the approval gate can take it as a read. It stays
+      // undeclared: `isTrustedReadOnly` (parallel execution) never accepts it.
+      const trusted = fromAnnotations === 'read' && trustsReadOnlyHints(installation);
+      return {
+        sideEffect: fromAnnotations,
+        sideEffectSource: trusted ? 'annotation-trusted' : 'annotation',
+        declared: false
+      };
     }
   }
   if (toolDef?.readOnly === true || toolDef?.isInternalTool === true) {
     return { sideEffect: 'read', sideEffectSource: 'tool', declared: false };
   }
   return { sideEffect: 'unknown', sideEffectSource: 'default', declared: false };
+}
+
+/**
+ * Whether an admin chose to trust the read-only hints of this installation's
+ * server for the approval gate (`approval.trustReadOnlyHints`, #4178). Off
+ * unless set to `true`.
+ *
+ * @param {Object|null|undefined} installation
+ * @returns {boolean}
+ */
+export function trustsReadOnlyHints(installation) {
+  return installation?.approval?.trustReadOnlyHints === true;
+}
+
+/**
+ * Whether a call runs without asking only because the admin trusts the
+ * server's read-only hints (#4178): the mode is `writes` and the `read` comes
+ * from a trusted annotation. For the log line that makes such a pass visible.
+ *
+ * @param {{approval?: string, sideEffect?: string, sideEffectSource?: string}|null} policy
+ * @returns {boolean}
+ */
+export function passedOnTrustedReadOnlyHint(policy) {
+  return (
+    policy?.approval === 'writes' &&
+    policy.sideEffect === 'read' &&
+    policy.sideEffectSource === 'annotation-trusted'
+  );
+}
+
+/**
+ * Log that a call ran without asking because its server's read-only hint is
+ * trusted (#4178). Ids only, never the call's arguments.
+ *
+ * @param {Object} policy - the resolved policy
+ * @param {Object} fields - `toolId`, `chatId`, `serverId`, … (ids only)
+ * @param {Object} [log] - logger (tests)
+ */
+export function logTrustedReadOnlyPass(policy, fields = {}, log = logger) {
+  if (!passedOnTrustedReadOnlyHint(policy)) return;
+  log.info('Tool approval skipped: trusted read-only hint', {
+    component: COMPONENT,
+    ...fields,
+    sideEffect: policy.sideEffect,
+    sideEffectSource: policy.sideEffectSource,
+    approvalSource: policy.approvalSource
+  });
 }
 
 /** Sources of a side effect that someone iHub trusts declared. */
@@ -223,7 +287,8 @@ const TRUSTED_SIDE_EFFECT_SOURCES = Object.freeze(['admin', 'definition', 'tool'
  *   integration declares, or that the tool's own shipped definition or code
  *   declares;
  * - never for a `read` that only an MCP server's `readOnlyHint` annotation
- *   claims, never for a tool that declares nothing (the internal-tool and
+ *   claims (also not when the installation trusts those hints for the
+ *   approval gate: `annotation-trusted`), never for a tool that declares nothing (the internal-tool and
  *   `readOnly: true` fallback of {@link resolveSideEffect}), never for a tool
  *   of a remote MCP server or A2A agent without an admin's override, and never
  *   for `unknown`.
