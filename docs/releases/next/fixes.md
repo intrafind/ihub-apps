@@ -1,9 +1,10 @@
 # Fixes — Unreleased
 
-## Integrations: the log names why a GitHub sign-in failed
+## Integrations: GitHub per-user sign-in asks for the client secret
 
 **For:** admins, operators
 
-When a user's sign-in to GitHub failed, the server log only said `Token response without an
-access_token`. GitHub reports such errors as a normal answer. The log now names GitHub's reason, for
-example `incorrect_client_credentials` when the OAuth client secret is missing or wrong.
+You could save the GitHub integration with per-user sign-in but without the **OAuth client
+secret**. Every user's sign-in then failed. The secret is now required for this mode, and the form
+shows the error at the field. The server log also names GitHub's reason for a failed sign-in, for
+example `incorrect_client_credentials`.
