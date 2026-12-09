@@ -413,9 +413,11 @@ export function sanitizeSlides(slides, ctx) {
       else if (index === 0 && !hasBody && !content.source) kind = 'title';
       else kind = 'content';
     }
+    // A source line alone still shows something.
     const empty =
-      (kind === 'content' && !hasBody) ||
-      (kind === 'twoColumn' && !hasContent(left) && !hasContent(right) && !hasBody);
+      !content.source &&
+      ((kind === 'content' && !hasBody) ||
+        (kind === 'twoColumn' && !hasContent(left) && !hasContent(right) && !hasBody));
     if (empty) {
       ctx.warnings.push(
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`

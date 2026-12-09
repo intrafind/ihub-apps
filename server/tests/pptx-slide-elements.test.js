@@ -571,7 +571,7 @@ describe('a source line and a split bar at their limits', () => {
     ]);
     assert.ok(textsOf(slideXml[0]).includes('Survey 2026'));
     assert.ok(textsOf(slideXml[1]).includes('Census 2025'));
-    assert.ok(!warnings.some(w => w.includes('title slide')), warnings.join('\n'));
+    assert.deepEqual(warnings, []);
   });
 
   it('keep the ratio of huge shares and finite widths', async () => {
