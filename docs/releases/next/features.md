@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Apps: open several iFinder documents in one app
+
+**For:** users · **Available:** on by default
+
+You can now hand several documents from iFinder to an iHub app in one step. Select up to 20
+documents in iFinder and choose **Open in iHub**. The app list shows how many documents are
+waiting, and the app you pick receives all of them.
+
+![The app list with a banner: choose an app to open 2 documents in, 1 other document is left out](../../assets/screenshots/releases/apps-open-several-ifinder-documents.png)
+
+- Documents you are not allowed to read are left out, and the app list says how many.
+- If one document cannot be attached, the others still are, and the chat says why.
+
+**Where:** iFinder 6.10 or later → select documents in the result list → **Open in iHub**.
+**Learn more:** [iFinder integration](../../iFinder-Integration.md#open-in-ihub)
+
 ## Presentations: slides keep cards, process steps and key messages
 
 **For:** users · **Available:** on by default
