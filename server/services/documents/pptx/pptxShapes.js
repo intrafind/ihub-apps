@@ -10,7 +10,8 @@ import {
   isColourfulAccent,
   luminance,
   markdownToSlideText,
-  paragraphsXml
+  paragraphsXml,
+  wrappedLines
 } from './pptxXml.js';
 
 /**
@@ -79,7 +80,10 @@ export function toneStyles(colors = {}) {
         : LIGHT_FALLBACK;
   const lightText = readableOn(lightFill, dk2, TEXT_FALLBACK);
   const darkFill = luminance(dk2) < 0.2 ? dk2 : DARK_FALLBACK;
-  const onColour = fill => (contrast('FFFFFF', fill) >= 4.5 ? 'FFFFFF' : TEXT_FALLBACK);
+  // White, else the dark text colour, else black: a mid grey fill (accent 1 at
+  // 777777) has neither white nor the dark text colour at 4.5:1, but black.
+  const onColour = fill =>
+    ['FFFFFF', TEXT_FALLBACK].find(text => contrast(text, fill) >= 4.5) || '000000';
   return {
     light: {
       fill: lightFill,
@@ -121,13 +125,12 @@ function heightOf(parts, width, scale) {
   for (const { key, paragraphs } of parts) {
     const size = (PART_SIZES[key] * scale) / 100;
     for (const paragraph of paragraphs) {
-      const chars = paragraph.runs.reduce((n, r) => n + r.text.length, 0) || 1;
       const indent = paragraph.list ? 0.25 * EMU_PER_INCH : 0;
       // Bold and capital text is wider than average body text.
       const factor = key === 'text' ? 0.5 : 0.56;
       const perLine = Math.max(1, (width - indent) / (size * factor * EMU_PER_POINT));
-      const lines = Math.max(1, Math.ceil(chars / perLine));
-      height += lines * size * 1.2 * EMU_PER_POINT + size * 0.35 * EMU_PER_POINT;
+      height +=
+        wrappedLines(paragraph, perLine) * size * 1.2 * EMU_PER_POINT + size * 0.35 * EMU_PER_POINT;
     }
   }
   return height;
@@ -263,21 +266,35 @@ const CARD_SCALES = [1.3, 1.2, 1.1, 1];
  * two rows of three, one column when the rectangle is too narrow; every card
  * as tall as the one with the most text, at most the room there is.
  *
- * @returns {{ columns: number, rows: number, width: number, height: number, gap: number, scale: number, used: number }}
- *   `scale`: of the text sizes; `used`: the height the cards take (EMU).
+ * @returns {{ columns: number, rows: number, width: number, height: number, gap: number, columnGap: number, scale: number, used: number }}
+ *   `gap`: between rows, `columnGap`: between columns; `scale`: of the text
+ *   sizes; `used`: the height the cards take (EMU).
  */
 export function cardGrid(cards, rect) {
   const count = cards.length;
-  const gap = CARD_GAP;
   let columns = count <= 4 ? count : 3;
-  if (count > 1 && (rect.cx - gap * (columns - 1)) / columns < 1.9 * EMU_PER_INCH) columns = 1;
+  if (count > 1 && (rect.cx - CARD_GAP * (columns - 1)) / columns < 1.9 * EMU_PER_INCH) {
+    columns = 1;
+  }
   const rows = Math.ceil(count / columns);
-  const width = (rect.cx - gap * (columns - 1)) / columns;
-  const room = (rect.cy - gap * (rows - 1)) / rows;
+  // Gaps take at most a fifth of a short area, so stacked cards never get a
+  // height of zero or less; their text then shrinks and is reported.
+  const gap = rows > 1 ? Math.min(CARD_GAP, Math.floor(rect.cy / (5 * (rows - 1)))) : CARD_GAP;
+  const width = (rect.cx - CARD_GAP * (columns - 1)) / columns;
+  const room = Math.max(1, (rect.cy - gap * (rows - 1)) / rows);
   // Larger type for short texts when there is room for it, so a few words do not look lost.
   const scale = CARD_SCALES.find(step => naturalHeight(cards, width, step) <= room) || 1;
   const height = Math.min(room, naturalHeight(cards, width, scale));
-  return { columns, rows, width, height, gap, scale, used: rows * height + gap * (rows - 1) };
+  return {
+    columns,
+    rows,
+    width,
+    height,
+    gap,
+    columnGap: CARD_GAP,
+    scale,
+    used: rows * height + gap * (rows - 1)
+  };
 }
 
 /**
@@ -294,14 +311,14 @@ export function cardGrid(cards, rect) {
  */
 export function cardShapes({ cards, rect, ctx, onOverflow }) {
   if (!cards.length) return [];
-  const { columns, width, height, gap, scale } = cardGrid(cards, rect);
+  const { columns, width, height, gap, columnGap, scale } = cardGrid(cards, rect);
   return cards.map((card, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
     return box(
       card,
       {
-        x: rect.x + column * (width + gap),
+        x: rect.x + column * (width + columnGap),
         y: rect.y + row * (height + gap),
         cx: width,
         cy: height
@@ -356,8 +373,9 @@ export function stepShapes({ steps, rect, ctx, onOverflow }) {
 export function calloutShapes({ callouts, rect, ctx, onOverflow }) {
   const count = callouts.length;
   if (!count) return [];
-  const gap = Math.round(0.2 * EMU_PER_INCH);
-  const available = rect.cy - gap * (count - 1);
+  // As with cards: the gap takes at most a fifth of a short area.
+  const gap = Math.min(Math.round(0.2 * EMU_PER_INCH), Math.floor(rect.cy / 5));
+  const available = Math.max(count, rect.cy - gap * (count - 1));
   const needsAt = scale => callouts.map(callout => naturalHeight([callout], rect.cx, scale));
   const sum = list => list.reduce((a, b) => a + b, 0);
   const scale = CARD_SCALES.find(step => sum(needsAt(step)) <= available) || 1;

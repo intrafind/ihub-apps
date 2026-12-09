@@ -21,8 +21,8 @@ waiting, and the app you pick receives all of them.
 **For:** users · **Available:** on by default
 
 Slides the assistant creates in your company design now show content as cards, process steps,
-callout boxes and split bars, not only as bullet points. Ask for a deck, or upload a PDF of slides
-and ask for it in your company design: three cards stay three cards, and a highlighted step stays
+callout boxes and split bars, not only as bullet points. You can also upload a PDF of slides and
+ask for it in your company design. Three cards stay three cards, and a highlighted step stays
 highlighted, in your template's colours.
 
 - With a model that can read images, the assistant looks at the PDF's pages before it builds the

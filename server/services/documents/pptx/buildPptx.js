@@ -63,7 +63,8 @@ import {
   placeholderShape,
   tableFrame,
   textBoxShape,
-  textLength
+  textLength,
+  wrappedLines
 } from './pptxXml.js';
 
 /**
@@ -477,10 +478,9 @@ function estimateTextHeight(paragraphs, width, size = 1800) {
   const points = size / 100;
   let height = 0.2 * EMU_PER_INCH;
   for (const paragraph of paragraphs) {
-    const chars = paragraph.runs.reduce((n, r) => n + r.text.length, 0) || 1;
     const indent = (paragraph.level || 0) * 0.4 * EMU_PER_INCH + 0.3 * EMU_PER_INCH;
     const perLine = Math.max(1, (width - indent) / (points * 0.5 * 12700));
-    height += Math.ceil(chars / perLine) * points * 1.2 * 12700 + points * 0.5 * 12700;
+    height += wrappedLines(paragraph, perLine) * points * 1.2 * 12700 + points * 0.5 * 12700;
   }
   return height;
 }
@@ -513,10 +513,9 @@ function autofit(
   let height = 0;
   for (const paragraph of paragraphs) {
     const size = (sizes[Math.min(paragraph.level || 0, sizes.length - 1)] || 2000) / 100;
-    const chars = paragraph.runs.reduce((n, r) => n + r.text.length, 0) || 1;
     const indent = compact ? 0 : (paragraph.level || 0) * 0.4 * EMU_PER_INCH + 0.3 * EMU_PER_INCH;
     const charWidth = size * 0.5 * 12700;
-    const lines = Math.max(1, Math.ceil((chars * charWidth) / Math.max(1, width - indent)));
+    const lines = wrappedLines(paragraph, Math.max(1, (width - indent) / charWidth));
     height += lines * size * 1.2 * 12700 + (compact ? 0 : size * 0.5 * 12700);
   }
   const available = rect.cy - pad;

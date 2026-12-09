@@ -217,6 +217,21 @@ export function markdownToSlideText(markdown) {
 }
 
 /**
+ * The lines a paragraph takes when `perLine` characters fit on a line: every
+ * hard line break (`\v`) starts a new line, and each piece wraps on its own.
+ *
+ * @param {{ runs: Array<{ text: string }> }} paragraph
+ * @param {number} perLine - Characters per line, at least 1.
+ * @returns {number} At least 1.
+ */
+export function wrappedLines(paragraph, perLine) {
+  const text = paragraph.runs.map(run => run.text).join('');
+  return text
+    .split('\v')
+    .reduce((lines, piece) => lines + Math.max(1, Math.ceil(piece.length / perLine)), 0);
+}
+
+/**
  * The plain text length of paragraphs, for fitting.
  */
 export function textLength(paragraphs) {

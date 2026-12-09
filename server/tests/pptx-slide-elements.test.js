@@ -29,6 +29,7 @@ const {
   loadPresentationTemplate
 } = await import('../services/documents/pptx/pptxTemplate.js');
 const { toneStyles } = await import('../services/documents/pptx/pptxShapes.js');
+const { contrast } = await import('../services/documents/pptx/pptxXml.js');
 const { INCH, render, shape, templateWith, textsOf } =
   await import('./helpers/pptxTemplateFixtures.js');
 
@@ -289,6 +290,46 @@ describe('cards', () => {
     assert.ok(cards[0].y < cards[1].y && cards[1].y < cards[2].y);
   });
 
+  it('keep a positive height in a column with little room left', async () => {
+    // Metrics, a split bar, steps, text and a source leave less room than the
+    // gaps between six stacked cards would take at full size.
+    const { slideXml } = await render([
+      {
+        layout: 'two-column',
+        title: 'Crowded',
+        left: {
+          metrics: [{ value: '42', label: 'Answer' }],
+          split: [
+            { value: '60 %', share: 60 },
+            { value: '40 %', share: 40 }
+          ],
+          steps: [{ title: 'One' }, { title: 'Two' }],
+          text: '- Body',
+          cards: Array.from({ length: 6 }, (_, i) => ({ title: `Card ${i + 1}` })),
+          source: 'Source'
+        },
+        right: { text: '- x' }
+      }
+    ]);
+    const cards = boxes(slideXml[0], 'Card');
+    assert.equal(cards.length, 6);
+    for (const card of cards) assert.ok(card.cy > 1, `${card.name}: ${card.cy}`);
+    for (let i = 1; i < cards.length; i++) {
+      assert.ok(cards[i].y >= cards[i - 1].y + cards[i - 1].cy, `${cards[i].name} overlaps`);
+    }
+    assert.doesNotMatch(slideXml[0], /cy="-\d/);
+  });
+
+  it('count every line break of their text as a line', async () => {
+    // Forty short lines: few characters, but far more lines than a card holds.
+    const lines = Array.from({ length: 40 }, (_, i) => `Point ${i + 1}`).join('\n');
+    const { warnings } = await render([
+      { title: 'Lines', cards: [{ title: 'A', text: lines }, { title: 'B' }, { title: 'C' }] }
+    ]);
+    assert.equal(warnings.length, 1, warnings.join('\n'));
+    assert.match(warnings[0], /^Slide 1: the text of card 1 does not fit its box/);
+  });
+
   it('report text that does not fit, with about how much does', async () => {
     // Three long cards stacked in a column: each gets a third of its height.
     const long = 'A sentence that goes on. '.repeat(40);
@@ -397,5 +438,14 @@ describe('the tones', () => {
   it('keep text readable on a light accent', () => {
     const styles = toneStyles({ ...COLOURS, accent2: 'FFD54F' });
     assert.equal(styles.accent.text, '262626');
+  });
+
+  it('keep text readable on a mid grey accent, where white and dark grey both fail', () => {
+    const { accent2, ...greys } = COLOURS;
+    assert.ok(accent2);
+    const styles = toneStyles({ ...greys, accent1: '777777' });
+    assert.equal(styles.accent.fill, '777777');
+    assert.ok(contrast(styles.accent.text, '777777') >= 4.5, styles.accent.text);
+    assert.ok(contrast(styles.accent.label, '777777') >= 4.5, styles.accent.label);
   });
 });
