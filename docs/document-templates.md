@@ -110,7 +110,7 @@ Presentations are always built by **filling a template**: your PowerPoint templa
 A user can upload a `.pptx` made elsewhere and ask for it in the company design. The `restyle_pptx` tool of the `pptx` skill moves the deck onto the template's master and layouts (or, without a PowerPoint template, onto iHub's built-in design made from the brand) and keeps its content:
 
 - **Layout.** Each slide gets the template's layout for its kind (title, section, content, two content, title only, blank), judged from the layout it had.
-- **Titles, subtitles, footers and slide numbers** take the template's placeholders, so their positions, fonts and colours are the template's. Slide numbers are added where the slide has none and the template's layout has a slide-number placeholder (not on the title slide).
+- **Titles, subtitles, footers and slide numbers** take the template's placeholders, so their positions, fonts and colours are the template's. A text in a thin subtitle line under the title goes to the template's subtitle line, never into its content area. Slide numbers are added where the slide has none and the template's layout has a slide-number placeholder (not on the title slide).
 - **Text alone on a slide** takes the template's content placeholder.
 - **Everything else** (pictures, charts, tables, text boxes, groups, and text next to them) keeps its arrangement: the shapes are scaled together, by one factor, into the template's content area. Decks of another size (4:3 to 16:9) are fitted the same way. Text shrinks with a shape that shrinks.
 - **Kept:** pictures, charts with their data, tables, speaker notes, links, transitions. **Dropped:** slide backgrounds, review comments and the old master, layouts and theme.
