@@ -124,7 +124,7 @@ Enable it like the `pdf` skill: add `docx` to the app's skills.
 | Field | Use |
 |---|---|
 | `layout` | `title`, `section`, `content` (default), `two-column`, `title-only`, `blank` |
-| `title`, `subtitle` | Slide title; subtitle on title and section slides |
+| `title`, `subtitle` | Slide title; subtitle on title and section slides, and on other slides whose layout has a subtitle line under the title |
 | `text` | Markdown: bullets, sub-bullets, numbered steps, short paragraphs, bold and italic; a single line break is a line break. Also an array of lines, each one a bullet |
 | `cards` | 1–6 boxes side by side (5–6 in two rows): `[{ "number": "01", "label": "MARKET", "title": "…", "text": "…", "tone": "light" \| "dark" \| "accent" }]`, every field optional |
 | `steps` | 2–6 boxes in a row for a process or timeline, the same fields as cards |
@@ -134,7 +134,7 @@ Enable it like the `pdf` skill: add `docx` to the app's skills.
 | `table` | `{ "header": […], "rows": [[…]], "align": ["left", "right"] }` |
 | `chart` | `{ "type": "column" \| "bar" \| "line" \| "area" \| "pie" \| "doughnut", "categories": […], "series": [{ "name", "values" }], "stacked", "showValues", "numberFormat", "title" }` |
 | `image` | `{ "data": "data:image/png;base64,…", "caption" }` |
-| `left`, `right` | Two-column slides: each `{ heading, text, cards, steps, callout, split, source, metrics, table, chart, image }` |
+| `left`, `right` | Two-column slides: each `{ heading, text, cards, steps, callout, split, source, metrics, table, chart, image }`. A `source` of the slide itself runs under both columns |
 | `metrics` | 1–4 KPI cards, `[{ "value": "+18 %", "label": "Revenue YoY", "note": "…" }]`, placed across the top (also inside `left` / `right`) |
 | `notes` | Speaker notes |
 
@@ -142,7 +142,7 @@ Enable it like the `pdf` skill: add `docx` to the app's skills.
 - Text with a table, chart or picture on one slide is placed side by side.
 - **Cards, steps, callouts and split bars** are drawn as shapes in the template's theme colours: `light` boxes in the light neutral (`lt2`, or a tint of `dk2`) with an accent rule, `dark` boxes in `dk2`, `accent` boxes in the first accent colour that is not a grey; text colours keep a contrast of at least 4.5:1. Boxes are as tall as their text. Top to bottom, a slide shows metrics, the split bar and the steps (with one short paragraph of text above them), then the text with callouts beside it, then the cards, a callout banner and the source line. Callouts become a banner when the slide has no text, or a chart, table or picture.
 - **Titles** shrink by at most a quarter, to no less than 75 % of the template's size. A title that still does not fit is reported, with the number of characters that fit.
-- **Warnings** tell the model what it should fix: fields that are not slide fields or could not be read (they are left out), an unknown layout, a content slide that shows only its title, more cards or steps than allowed, text that does not fit its box.
+- **Warnings** tell the model what it should fix: fields that are not slide fields or could not be read (they are left out), an unknown layout, a content slide that shows only its title, more cards or steps than allowed, text that does not fit its box. Fields a slide type has no place for are also reported: a subtitle when the layout has no subtitle line, content on a title or section slide, and content of the slide itself next to `left` and `right`.
 - **Charts are native PowerPoint charts** with their data in an embedded workbook, so users can edit them; they use the theme's accent colours.
 - Text that would overflow is shrunk (as PowerPoint's "shrink text on overflow"), and the tool warns the model when a slide is overloaded, a table was cut or an image was skipped.
 - Limits: 60 slides, 30 table rows and 12 columns per slide, 12 chart series with 60 categories, 15 MB of images.

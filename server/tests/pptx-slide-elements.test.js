@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
 
 const baseDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-slide-elements-'));
 process.env.CONTENTS_DIR = path.join(baseDir, 'contents');
@@ -26,7 +27,8 @@ const {
   chooseLayouts,
   contentPlaceholders,
   layoutKind,
-  loadPresentationTemplate
+  loadPresentationTemplate,
+  subtitleLine
 } = await import('../services/documents/pptx/pptxTemplate.js');
 const { toneStyles } = await import('../services/documents/pptx/pptxShapes.js');
 const { contrast } = await import('../services/documents/pptx/pptxXml.js');
@@ -107,6 +109,78 @@ describe('a layout with a subtitle line under its title', () => {
     const template = await loadPresentationTemplate(buffer);
     const layout = template.layouts.find(l => l.name === 'Overlap');
     assert.equal(contentPlaceholders(layout).length, 2);
+  });
+});
+
+/** The built-in template with a subtitle strip above the content of "Title and Content". */
+async function withSubtitleStrip() {
+  const { buffer } = await templateWith();
+  const template = await loadPresentationTemplate(buffer);
+  const layout = template.layouts.find(l => l.name === 'Title and Content');
+  const content = layout.placeholders.find(p => p.idx === '1').rect;
+  const height = Math.round(0.4 * INCH);
+  const strip = shape(40, 'Subtitle line', 'type="body" sz="quarter" idx="12"', [
+    content.x,
+    Math.round(content.y - height - 0.05 * INCH),
+    content.cx,
+    height
+  ]);
+  const zip = await JSZip.loadAsync(buffer);
+  const xml = await zip.file(layout.path).async('string');
+  zip.file(layout.path, xml.replace('</p:spTree>', `${strip}</p:spTree>`));
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+describe('the subtitle of a content slide', () => {
+  it('goes into the subtitle line under the title', async () => {
+    const { slideXml, warnings } = await render(
+      [{ title: 'Intro' }, { title: 'A', subtitle: 'Why it matters', text: '- a' }],
+      await withSubtitleStrip()
+    );
+    assert.match(slideXml[1], /<p:ph type="body" idx="12"\/>[^]*?Why it matters/);
+    assert.deepEqual(warnings, []);
+  });
+
+  it('has no line in a layout whose strips head its columns', async () => {
+    const { buffer } = await templateWith();
+    const twoContent = (await loadPresentationTemplate(buffer)).layouts.find(
+      l => l.name === 'Two Content'
+    );
+    const height = Math.round(0.4 * INCH);
+    // "Comparison": a heading strip above each column.
+    const headers = twoContent.placeholders
+      .filter(p => p.idx === '1' || p.idx === '2')
+      .map((p, i) =>
+        shape(40 + i, `Heading ${i + 1}`, `type="body" sz="quarter" idx="${13 + i}"`, [
+          p.rect.x,
+          Math.round(p.rect.y - height - 0.05 * INCH),
+          p.rect.cx,
+          height
+        ])
+      )
+      .join('');
+    const template = await loadPresentationTemplate(
+      (await templateWith(['Two Content', 'Comparison', headers])).buffer
+    );
+    const comparison = template.layouts.find(l => l.name === 'Comparison');
+    assert.equal(comparison.placeholders.filter(p => p.strip).length, 2);
+    assert.equal(contentPlaceholders(comparison).length, 2);
+    assert.equal(subtitleLine(comparison), null);
+    const withStrip = (await loadPresentationTemplate(await withSubtitleStrip())).layouts.find(
+      l => l.name === 'Title and Content'
+    );
+    assert.equal(subtitleLine(withStrip)?.idx, '12');
+  });
+
+  it('is reported when the layout has no subtitle line', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { title: 'A', subtitle: 'Why it matters', text: '- a' }
+    ]);
+    assert.ok(!textsOf(slideXml[1]).includes('Why it matters'));
+    assert.deepEqual(warnings, [
+      "Slide 2: its layout has no subtitle line, so the subtitle was left out. Put it into the slide's text."
+    ]);
   });
 });
 
@@ -207,6 +281,61 @@ describe('slide content the tool cannot use', () => {
         [40, 'accent']
       ]
     );
+  });
+});
+
+describe('slide fields the slide kind has no place for', () => {
+  it('are reported on title and section slides', async () => {
+    const { warnings } = await render([
+      { layout: 'title', title: 'Deck', subtitle: 'Sub', cards: [{ title: 'C' }] },
+      { layout: 'section', title: 'Part', text: 'Lead in' },
+      { layout: 'section', title: 'Part 2', subtitle: 'Sub', text: 'Lead in', source: 'S' }
+    ]);
+    assert.deepEqual(warnings, [
+      'Slide 1: a title slide shows only its title and subtitle; its cards was left out. Use a content slide for them.',
+      'Slide 3: a section slide shows only its title and subtitle; its text, source were left out. Use a content slide for them.'
+    ]);
+  });
+
+  it('are reported on a two-column slide with columns, and its source runs under both', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      {
+        title: 'Compare',
+        left: { text: '- a' },
+        right: { text: '- b' },
+        text: 'lost',
+        cards: [{ title: 'C' }],
+        source: 'Source: survey 2026'
+      }
+    ]);
+    assert.deepEqual(warnings, [
+      'Slide 2: with "left" and "right", the slide\'s own text, cards were left out. Put them into a column.'
+    ]);
+    const xml = slideXml[1];
+    assert.ok(!textsOf(xml).includes('lost'));
+    // Each shape's name and position, for the shapes that have one.
+    const rects = xml
+      .split('<p:sp>')
+      .map(part =>
+        /name="([^"]*)"[^]*?<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(part)
+      )
+      .filter(Boolean)
+      .map(([, name, ...numbers]) => [name, ...numbers.map(Number)]);
+    const [, , sourceY, sourceWidth] = rects.find(([name]) => name.startsWith('Source'));
+    assert.ok(sourceWidth > 8 * INCH, 'the source spans both columns');
+    const columns = rects.filter(([name]) => name.startsWith('Content'));
+    assert.equal(columns.length, 2);
+    for (const [, , y, , cy] of columns) assert.ok(y + cy <= sourceY, 'a column ends above it');
+  });
+
+  it('draws the slide source under both columns when there are no columns', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { layout: 'two-column', title: 'Compare', text: '- a', right: { text: '- b' }, source: 'S1' }
+    ]);
+    assert.deepEqual(warnings, []);
+    assert.equal(textsOf(slideXml[1]).filter(t => t === 'S1').length, 1);
   });
 });
 

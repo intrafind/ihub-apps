@@ -34,6 +34,7 @@ import {
   layoutSlotIds,
   loadPresentationTemplate,
   slotPlaceholder,
+  subtitleLine,
   subtitleStrip,
   titlePlaceholder
 } from './pptxTemplate.js';
@@ -366,6 +367,11 @@ const BODY_FIELDS = [
   'callout',
   'split'
 ];
+
+/** The fields of a slide's own content that are set, but for those named. */
+function droppedFields(slide, except = []) {
+  return BLOCK_FIELDS.filter(field => !except.includes(field) && slide[field]);
+}
 
 /** Whether a sanitized block shows anything. */
 function hasContent(block) {
@@ -758,6 +764,19 @@ class SlideBuilder {
       );
   }
 
+  /** A source line across the bottom of a rectangle; returns the room above it. */
+  sourceLine(text, rect) {
+    const height = Math.round(0.3 * EMU_PER_INCH);
+    this.shapes.push(
+      sourceShape({
+        text,
+        rect: { x: rect.x, y: rect.y + rect.cy - height, cx: rect.cx, cy: height },
+        ctx: this.shapeContext()
+      })
+    );
+    return { ...rect, cy: Math.max(1, rect.cy - height - Math.round(0.08 * EMU_PER_INCH)) };
+  }
+
   /**
    * One block of content in a rectangle, top to bottom: KPI metrics, a split
    * bar and a row of steps as bands across the top; then the text (with
@@ -780,18 +799,7 @@ class SlideBuilder {
     const split = block.split || [];
     const gap = Math.round(0.2 * EMU_PER_INCH);
     const shapes = this.shapeContext();
-    let area = rect;
-    if (block.source) {
-      const height = Math.round(0.3 * EMU_PER_INCH);
-      this.shapes.push(
-        sourceShape({
-          text: block.source,
-          rect: { x: rect.x, y: rect.y + rect.cy - height, cx: rect.cx, cy: height },
-          ctx: shapes
-        })
-      );
-      area = { ...rect, cy: Math.max(1, rect.cy - height - Math.round(0.08 * EMU_PER_INCH)) };
-    }
+    let area = block.source ? this.sourceLine(block.source, rect) : rect;
     // One short paragraph with steps or a split bar is their introduction: it goes above them.
     const intro =
       (steps.length > 0 || split.length > 0) &&
@@ -1050,9 +1058,9 @@ function buildSlide(source, number, ctx, spec) {
   // Text only goes into placeholders made for text (not picture or media ones).
   const textPlaceholders = contents.filter(ph => ph.type === 'obj' || ph.type === 'body');
   const headline = slide.kind === 'title' || slide.kind === 'section';
-  const subtitlePh =
-    layout.placeholders.find(ph => ph.type === 'subTitle') ||
-    (headline ? subtitleStrip(layout) || textPlaceholders[0] : null);
+  const subtitlePh = headline
+    ? subtitleLine(layout) || subtitleStrip(layout) || textPlaceholders[0] || null
+    : subtitleLine(layout);
 
   if (slide.title) {
     if (title) {
@@ -1081,18 +1089,53 @@ function buildSlide(source, number, ctx, spec) {
     });
   }
 
-  if (slide.kind === 'title' || slide.kind === 'section') {
-    const subtitle =
-      slide.subtitle || (slide.text && !slide.table && !slide.chart ? slide.text : '');
-    if (subtitle && subtitlePh) {
-      const { paragraphs } = markdownToSlideText(subtitle);
-      builder.placeholder(subtitlePh, paragraphs, {
-        bullets: false,
-        sizes: ctx.bodySizes(subtitlePh)
-      });
+  const subtitle = headline
+    ? slide.subtitle || (slide.text && !slide.table && !slide.chart ? slide.text : '')
+    : slide.subtitle;
+  if (subtitle && subtitlePh) {
+    const { paragraphs } = markdownToSlideText(subtitle);
+    // On a content slide the subtitle is a line, set like a slot's text.
+    builder.placeholder(
+      subtitlePh,
+      paragraphs,
+      headline
+        ? { bullets: false, sizes: ctx.bodySizes(subtitlePh) }
+        : {
+            bullets: false,
+            sizes: [subtitlePh.size || ctx.bodySizes(subtitlePh)[0]],
+            compact: true
+          }
+    );
+  } else if (subtitle) {
+    ctx.warnings.push(
+      `Slide ${number}: its layout has no subtitle line, so the subtitle was left out. Put it into the slide's text.`
+    );
+  }
+
+  if (headline) {
+    // A title or section slide shows its title and subtitle only.
+    const dropped = droppedFields(slide, subtitle === slide.text ? ['text'] : []);
+    if (dropped.length) {
+      ctx.warnings.push(
+        `Slide ${number}: a ${slide.kind} slide shows only its title and subtitle; its ${dropped.join(', ')} ${dropped.length > 1 ? 'were' : 'was'} left out. Use a content slide for them.`
+      );
     }
   } else if (slide.kind === 'twoColumn') {
-    const left = slide.left || Object.fromEntries(BLOCK_FIELDS.map(field => [field, slide[field]]));
+    if (slide.left) {
+      // The columns are `left` and `right`; text, cards etc. of the slide itself have no place.
+      const dropped = droppedFields(slide, ['source']);
+      if (dropped.length) {
+        ctx.warnings.push(
+          `Slide ${number}: with "left" and "right", the slide's own ${dropped.join(', ')} ${dropped.length > 1 ? 'were' : 'was'} left out. Put them into a column.`
+        );
+      }
+    }
+    // A slide-level source runs under both columns.
+    const left =
+      slide.left ||
+      Object.fromEntries(
+        BLOCK_FIELDS.filter(field => field !== 'source').map(field => [field, slide[field]])
+      );
     const right = slide.right;
     let rects;
     let phs = [null, null];
@@ -1114,6 +1157,19 @@ function buildSlide(source, number, ctx, spec) {
         0.5,
         0.4 * EMU_PER_INCH
       );
+    }
+    if (slide.source) {
+      const x = Math.min(rects[0].x, rects[1].x);
+      const y = Math.min(rects[0].y, rects[1].y);
+      const across = {
+        x,
+        y,
+        cx: Math.max(...rects.map(r => r.x + r.cx)) - x,
+        cy: Math.max(...rects.map(r => r.y + r.cy)) - y
+      };
+      const above = builder.sourceLine(slide.source, across);
+      const limit = above.y + above.cy;
+      rects = rects.map(r => ({ ...r, cy: Math.max(1, Math.min(r.cy, limit - r.y)) }));
     }
     builder.block(left, rects[0], { ph: phs[0], column: slide.left ? 'left' : null });
     builder.block(right, rects[1], { ph: phs[1], column: 'right' });

@@ -357,6 +357,17 @@ export function subtitleStrip(layout) {
   return layout.placeholders.find(ph => ph.strip) || null;
 }
 
+/**
+ * Where a content slide's subtitle goes: a subtitle placeholder, else the layout's
+ * only subtitle strip. A layout with several strips has column headings, not a subtitle.
+ */
+export function subtitleLine(layout) {
+  const placeholder = layout.placeholders.find(ph => ph.type === 'subTitle');
+  if (placeholder) return placeholder;
+  const strips = layout.placeholders.filter(ph => ph.strip);
+  return strips.length === 1 ? strips[0] : null;
+}
+
 /** The ids of the text slots a layout has. */
 export function layoutSlotIds(layout) {
   return [...new Set(layout.placeholders.filter(ph => ph.slot && ph.rect).map(ph => ph.slot))];

@@ -130,10 +130,17 @@ function kindLine(kind, analysis, t) {
   if (!layouts.length) return null;
   const base = layouts.find(l => l.name === analysis.mapping?.[kind]) || layouts[0];
   const parts = [];
-  // On a title or section slide the text placeholder under the title is its subtitle.
+  // On a title or section slide the text placeholder under the title is its subtitle. On
+  // other slides a subtitle needs a subtitle placeholder or the one strip under the title
+  // (several strips head columns), as `subtitleLine` in pptxTemplate.js decides.
   const headline = kind === 'title' || kind === 'section';
+  const subtitles = base.elements.filter(e => e.role === 'subtitle');
   if (base.elements.some(e => e.role === 'title')) parts.push(t.title);
-  if (base.elements.some(e => e.role === 'subtitle' || (headline && e.role === 'content'))) {
+  if (
+    headline
+      ? subtitles.length || base.elements.some(e => e.role === 'content')
+      : subtitles.some(e => e.type === 'subTitle') || subtitles.length === 1
+  ) {
     parts.push(t.subtitle);
   }
   const areas = headline ? [] : base.elements.filter(e => e.role === 'content');
