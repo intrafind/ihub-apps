@@ -61,7 +61,10 @@ import { deleteChatFile, uploadChatFile } from '../../../client/src/api';
 import useApps from '../../../client/src/shared/hooks/useApps';
 import AppsList from '../../../client/src/features/apps/pages/AppsList';
 import usePendingDocumentCheck from '../../../client/src/features/apps/hooks/usePendingDocumentCheck';
-import useIntegrationDocumentAttachment from '../../../client/src/features/apps/hooks/useIntegrationDocumentAttachment';
+import useIntegrationDocumentAttachment, {
+  removeEntries,
+  replaceEntry
+} from '../../../client/src/features/apps/hooks/useIntegrationDocumentAttachment';
 import {
   appBindsIntegration,
   boundToolRefsFor,
@@ -579,13 +582,20 @@ describe('useIntegrationDocumentAttachment', () => {
       { initialProps: {} }
     );
 
+  // The files (not placeholders) the composer showed at any point since `history` was reset
+  const attachedFiles = () =>
+    uploader.history.flatMap(selection => [selection].flat()).filter(f => f && !f.loading);
+
   beforeEach(() => {
-    // Keeps what the composer shows, as the real handler does: `selectedFile` is read live
+    // Keeps what the composer shows, as the real handler does: `selectedFile` is read live, and
+    // an update function gets what it holds now. `history` is every selection it showed.
     uploader = {
       selectedFile: null,
+      history: [],
       createUploadConfig: jest.fn(() => cfg()),
-      setSelectedFile: jest.fn(file => {
-        uploader.selectedFile = file;
+      setSelectedFile: jest.fn(next => {
+        uploader.selectedFile = typeof next === 'function' ? next(uploader.selectedFile) : next;
+        uploader.history.push(uploader.selectedFile);
       }),
       clearSelectedFile: jest.fn(() => {
         uploader.selectedFile = null;
@@ -616,11 +626,11 @@ describe('useIntegrationDocumentAttachment', () => {
       format: 'original'
     });
     expect(processCloudFile.mock.calls[0][0].name).toBe('site.png');
-    expect(uploader.setSelectedFile.mock.calls[0][0]).toMatchObject({
+    expect(uploader.history[0]).toMatchObject({
       loading: true,
       fileName: 'Photo'
     });
-    expect(uploader.setSelectedFile.mock.calls.at(-1)[0]).toMatchObject({
+    expect(uploader.history.at(-1)).toMatchObject({
       type: 'image',
       source: 'ifinder',
       integration: 'ifinder'
@@ -697,7 +707,7 @@ describe('useIntegrationDocumentAttachment', () => {
     });
     mount();
     await waitFor(() => expect(onConsumed).toHaveBeenCalled());
-    expect(uploader.setSelectedFile.mock.calls.at(-1)[0]).toMatchObject({
+    expect(uploader.history.at(-1)).toMatchObject({
       type: 'document',
       displayType: 'iFinder document'
     });
@@ -708,7 +718,7 @@ describe('useIntegrationDocumentAttachment', () => {
     mount({ currentModel: { id: 'm', supportsVision: false } });
     await waitFor(() => expect(onConsumed).toHaveBeenCalled());
     expect(processCloudFile).not.toHaveBeenCalled();
-    expect(uploader.clearSelectedFile).toHaveBeenCalled();
+    expect(uploader.selectedFile).toBeNull();
     expect(addSystemMessage).toHaveBeenCalledWith(
       expect.stringContaining('selected model cannot take this kind of file'),
       true
@@ -768,7 +778,7 @@ describe('useIntegrationDocumentAttachment', () => {
       expect(fetchIntegrationFileContent).not.toHaveBeenCalled();
       expect(processCloudFile).not.toHaveBeenCalled();
       // The composer holds a stub: the stored file's id, what the server read, no content
-      const entry = uploader.setSelectedFile.mock.calls.at(-1)[0];
+      const entry = uploader.history.at(-1);
       expect(entry).toMatchObject({
         type: 'document',
         source: 'ifinder',
@@ -799,8 +809,8 @@ describe('useIntegrationDocumentAttachment', () => {
         'd2'
       ]);
       // Two placeholders first, then the files as they arrive
-      expect(uploader.setSelectedFile.mock.calls[0][0]).toHaveLength(2);
-      expect(uploader.setSelectedFile.mock.calls[0][0].every(f => f.loading)).toBe(true);
+      expect(uploader.history[0]).toHaveLength(2);
+      expect(uploader.history[0].every(f => f.loading)).toBe(true);
       const shown = uploader.selectedFile;
       expect(shown.map(f => f.fileId)).toEqual(['f-d1', 'f-d2']);
       // A single document's prefill may be its name; for several it is only the message
@@ -820,6 +830,49 @@ describe('useIntegrationDocumentAttachment', () => {
       expect(uploader.selectedFile).toMatchObject({ fileId: 'f1' });
       expect(addSystemMessage).toHaveBeenCalledTimes(1);
       expect(addSystemMessage.mock.calls[0][0]).toContain('you do not have access');
+    });
+
+    test('several documents: one the user removed while another loads stays removed', async () => {
+      let finishSecond;
+      uploadChatFile.mockImplementation((_chat, { source }) =>
+        source.ref.documentId === 'd1'
+          ? Promise.resolve({ file: { ...stored, id: 'f-d1' } })
+          : new Promise(resolve => {
+              finishSecond = () => resolve({ file: { ...stored, id: 'f-d2' } });
+            })
+      );
+      mount({ serverFiles, pending: { ...pending, documentIds: ['d1', 'd2'] } });
+      await waitFor(() => expect(uploader.selectedFile?.[0]).toMatchObject({ fileId: 'f-d1' }));
+      // The user removes the first document; the second is still loading
+      uploader.selectedFile = uploader.selectedFile.filter(f => f.loading);
+      await act(async () => finishSecond());
+      await waitFor(() => expect(onConsumed).toHaveBeenCalledTimes(1));
+
+      expect(uploader.selectedFile).toMatchObject({ fileId: 'f-d2' });
+    });
+
+    test('several documents: a stale run takes away only its placeholders, by entry', async () => {
+      let finishSecond;
+      uploadChatFile.mockImplementation((_chat, { source }) =>
+        source.ref.documentId === 'd1'
+          ? Promise.resolve({ file: { ...stored, id: 'f-d1' } })
+          : new Promise(resolve => {
+              finishSecond = () => resolve({ file: { ...stored, id: 'f-d2' } });
+            })
+      );
+      const { rerender } = mount({
+        serverFiles,
+        pending: { ...pending, documentIds: ['d1', 'd2'] }
+      });
+      await waitFor(() => expect(uploader.selectedFile?.[0]).toMatchObject({ fileId: 'f-d1' }));
+      // Something else patched the first entry (a new selection array), as the pre-upload does
+      uploader.selectedFile = uploader.selectedFile.map(f => (f.loading ? f : { ...f }));
+      rerender({ chatId: 'chat-2' });
+      await act(async () => finishSecond());
+      await waitFor(() => expect(Array.isArray(uploader.selectedFile)).toBe(false));
+
+      expect(uploader.selectedFile).toMatchObject({ fileId: 'f-d1' });
+      expect(onConsumed).not.toHaveBeenCalled();
     });
 
     test('a temporary chat is created as one', async () => {
@@ -850,7 +903,7 @@ describe('useIntegrationDocumentAttachment', () => {
         mount({ serverFiles });
         await waitFor(() => expect(onConsumed).toHaveBeenCalledTimes(1));
         expect(fetchIntegrationFileContent).toHaveBeenCalledTimes(1);
-        expect(uploader.setSelectedFile.mock.calls.at(-1)[0]).toMatchObject({ type: 'document' });
+        expect(uploader.history.at(-1)).toMatchObject({ type: 'document' });
         expect(addSystemMessage).not.toHaveBeenCalled();
       }
     );
@@ -881,7 +934,7 @@ describe('useIntegrationDocumentAttachment', () => {
       mount({ serverFiles, currentModel: { id: 'm', supportsVision: true } });
       await waitFor(() => expect(onConsumed).toHaveBeenCalledTimes(1));
       expect(fetchIntegrationFileContent).toHaveBeenCalledTimes(1);
-      expect(uploader.setSelectedFile.mock.calls.at(-1)[0]).toMatchObject({ type: 'image' });
+      expect(uploader.history.at(-1)).toMatchObject({ type: 'image' });
       expect(addSystemMessage).not.toHaveBeenCalled();
     });
 
@@ -900,7 +953,7 @@ describe('useIntegrationDocumentAttachment', () => {
         await waitFor(() => expect(addSystemMessage).toHaveBeenCalledTimes(1));
         expect(addSystemMessage.mock.calls[0][0]).toMatch(text);
         expect(fetchIntegrationFileContent).not.toHaveBeenCalled();
-        expect(uploader.clearSelectedFile).toHaveBeenCalled();
+        expect(uploader.selectedFile).toBeNull();
         expect(onConsumed).toHaveBeenCalledTimes(1);
       }
     );
@@ -947,7 +1000,7 @@ describe('useIntegrationDocumentAttachment', () => {
       rerender({ chatId: 'chat-2' });
       await act(async () => finish({ file: stored }));
       await waitFor(() => expect(deleteChatFile).toHaveBeenCalledWith('chat-1', 'f1'));
-      expect(uploader.setSelectedFile.mock.calls.at(-1)[0]).not.toMatchObject({ fileId: 'f1' });
+      expect(uploader.selectedFile?.fileId).not.toBe('f1');
     });
   });
 
@@ -1004,7 +1057,7 @@ describe('useIntegrationDocumentAttachment', () => {
     mount({ app: { id: 'app1', integrations: { jira: {} } } });
     await waitFor(() => expect(onConsumed).toHaveBeenCalled());
     expect(fetchIntegrationFileContent).not.toHaveBeenCalled();
-    expect(uploader.clearSelectedFile).toHaveBeenCalled();
+    expect(uploader.selectedFile).toBeNull();
     expect(addSystemMessage).toHaveBeenCalledWith(
       expect.stringContaining('does not use the system it comes from'),
       true
@@ -1044,7 +1097,7 @@ describe('useIntegrationDocumentAttachment', () => {
     fetchIntegrationFilesProbe.mockRejectedValue({ response });
     mount();
     await waitFor(() => expect(onConsumed).toHaveBeenCalled());
-    expect(uploader.clearSelectedFile).toHaveBeenCalled();
+    expect(uploader.selectedFile).toBeNull();
     expect(addSystemMessage).toHaveBeenCalledWith(expect.stringContaining(text), true);
   });
 
@@ -1115,7 +1168,7 @@ describe('useIntegrationDocumentAttachment', () => {
       rerender({ pending: null });
       await finish();
       expect(processCloudFile).not.toHaveBeenCalled();
-      expect(uploader.setSelectedFile).not.toHaveBeenCalled();
+      expect(uploader.selectedFile).toBeNull();
       expect(onConsumed).not.toHaveBeenCalled();
       expect(addSystemMessage).not.toHaveBeenCalled();
     });
@@ -1126,7 +1179,7 @@ describe('useIntegrationDocumentAttachment', () => {
       uploader.setSelectedFile.mockClear();
       rerender({ app: { id: 'app2', integrations: { ifinder: {} } } });
       await finish();
-      expect(uploader.setSelectedFile).not.toHaveBeenCalled();
+      expect(uploader.selectedFile).toBeNull();
       expect(onConsumed).not.toHaveBeenCalled();
     });
 
@@ -1173,21 +1226,23 @@ describe('useIntegrationDocumentAttachment', () => {
     test('a new chat on the same app and the same link gets nothing from the old run', async () => {
       const { rerender } = mount();
       await waitFor(() => expect(fetchIntegrationFileContent).toHaveBeenCalled());
-      uploader.setSelectedFile.mockClear();
+      uploader.history = [];
       rerender({ chatId: 'chat-2' });
       await finish();
-      expect(uploader.setSelectedFile).not.toHaveBeenCalled();
+      expect(attachedFiles()).toEqual([]);
+      expect(uploader.selectedFile).toBeNull();
       expect(onConsumed).not.toHaveBeenCalled();
     });
 
     test('the route moving to another app ends the run even before the new app has loaded', async () => {
       const { rerender } = mount();
       await waitFor(() => expect(fetchIntegrationFileContent).toHaveBeenCalled());
-      uploader.setSelectedFile.mockClear();
+      uploader.history = [];
       // The route changed, the loaded app is still the old one, the link is the same
       rerender({ appId: 'app2' });
       await finish();
-      expect(uploader.setSelectedFile).not.toHaveBeenCalled();
+      expect(attachedFiles()).toEqual([]);
+      expect(uploader.selectedFile).toBeNull();
       expect(onConsumed).not.toHaveBeenCalled();
     });
 
@@ -1215,5 +1270,35 @@ describe('useIntegrationDocumentAttachment', () => {
     await act(async () => {});
     expect(onConsumed).not.toHaveBeenCalled();
     expect(fetchIntegrationFilesProbe).not.toHaveBeenCalled();
+  });
+});
+
+describe('composer selection updates', () => {
+  const a = { fileName: 'a' };
+  const b = { fileName: 'b' };
+  const c = { fileName: 'c' };
+
+  test('replaceEntry puts the file in place of its placeholder', () => {
+    expect(replaceEntry([a, b], b, c)).toEqual([a, c]);
+    expect(replaceEntry(b, b, c)).toBe(c);
+  });
+
+  test('replaceEntry leaves out a placeholder that gets no file', () => {
+    expect(replaceEntry([a, b], b, null)).toBe(a);
+    expect(replaceEntry(b, b, null)).toBeNull();
+  });
+
+  test('replaceEntry keeps a selection the placeholder is no longer in', () => {
+    const selection = [a, c];
+    expect(replaceEntry(selection, b, { fileName: 'new' })).toBe(selection);
+    expect(replaceEntry(null, b, c)).toBeNull();
+  });
+
+  test('removeEntries removes only the given entries, by identity', () => {
+    expect(removeEntries([a, b, c], new Set([b]))).toEqual([a, c]);
+    expect(removeEntries([a, b], new Set([a, b]))).toBeNull();
+    expect(removeEntries([{ ...a }, b], new Set([a]))).toEqual([{ fileName: 'a' }, b]);
+    const selection = [a, c];
+    expect(removeEntries(selection, new Set([b]))).toBe(selection);
   });
 });

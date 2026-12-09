@@ -268,6 +268,69 @@ function messageOf(err, t) {
  *   user's default for the app says, because the link came from that system
  * @param {() => void} options.onConsumed
  */
+/** The entries of a composer selection, which holds one file, a list of them or none. */
+const entriesOf = selection => [selection].flat().filter(Boolean);
+
+/** The composer selection of `entries`: none, the one, or the list. */
+function selectionOf(entries) {
+  if (entries.length === 0) return null;
+  return entries.length === 1 ? entries[0] : entries;
+}
+
+/**
+ * The selection with `from` replaced by `to` (left out when `to` is null). Unchanged when `from`
+ * is no longer in it: the user removed it meanwhile, and what they removed stays removed.
+ *
+ * @param {Object|Object[]|null} selection - what the composer holds now
+ * @param {Object} from - an entry, compared by identity
+ * @param {Object|null} to
+ * @returns {Object|Object[]|null}
+ */
+export function replaceEntry(selection, from, to) {
+  const entries = entriesOf(selection);
+  if (!entries.includes(from)) return selection;
+  return selectionOf(entries.flatMap(entry => (entry === from ? [to].filter(Boolean) : [entry])));
+}
+
+/**
+ * The selection without the entries in `gone`, compared by identity; everything else stays.
+ *
+ * @param {Object|Object[]|null} selection
+ * @param {Set<Object>} gone
+ * @returns {Object|Object[]|null}
+ */
+export function removeEntries(selection, gone) {
+  const entries = entriesOf(selection);
+  const kept = entries.filter(entry => !gone.has(entry));
+  return kept.length === entries.length ? selection : selectionOf(kept);
+}
+
+/**
+ * Attaches the documents one after the other, each in place of its placeholder; one that fails is
+ * reported and left out, and the others go on.
+ *
+ * @returns {Promise<'done'|'stale'>} `stale` when the run stopped because it is stale
+ */
+async function attachEach({ live, docs, placeholders, info, uploadConfig, stale, say, settle }) {
+  for (let i = 0; i < docs.length; i += 1) {
+    // A single document's `prefill` may be its name; for several it is only the message.
+    const fallbackName = (docs.length === 1 && docs[i].prefill) || 'document';
+    const ctx = { live, doc: docs[i], stale, fallbackName };
+    let outcome;
+    try {
+      outcome = await attachOne(ctx, info, uploadConfig);
+    } catch (err) {
+      if (stale()) return 'stale';
+      console.error('Failed to fetch and attach the document:', err);
+      say(messageOf(err, live.t));
+      outcome = null;
+    }
+    if (outcome === 'stale' || stale()) return 'stale';
+    settle(placeholders[i], outcome);
+  }
+  return 'done';
+}
+
 export default function useIntegrationDocumentAttachment({
   pending,
   ready,
@@ -343,11 +406,12 @@ export default function useIntegrationDocumentAttachment({
         said.add(message);
         live.addSystemMessage?.(message, true);
       };
-      // What this run put into the composer: a placeholder per document, replaced by its file as
-      // it arrives and dropped when it cannot be attached. A stale run takes it away so it does not
-      // stay as an endless spinner, but only while it is still what the composer shows: a file the
-      // user (or a newer run) selected meanwhile is not this run's to remove.
-      const working = docs.map(doc => ({
+      // What this run put into the composer: a placeholder per document, each replaced by its file
+      // as it arrives or dropped when it cannot be attached. Every change applies to what the
+      // composer holds at that moment, by entry, so a file the user removed meanwhile stays
+      // removed and their own files stay. A stale run takes away only the placeholders still
+      // waiting, so none stays as an endless spinner.
+      const placeholders = docs.map(doc => ({
         type: 'document',
         source: doc.integration,
         fileName:
@@ -357,23 +421,16 @@ export default function useIntegrationDocumentAttachment({
         fileType: 'application/octet-stream',
         loading: true
       }));
-      let shown = null;
-      const show = () => {
-        const files = working.filter(Boolean);
-        if (files.length === 0) {
-          uploader.clearSelectedFile();
-          shown = null;
-          return;
-        }
-        shown = files.length === 1 ? files[0] : files;
-        uploader.setSelectedFile(shown);
+      const waiting = new Set(placeholders);
+      const settle = (placeholder, file) => {
+        waiting.delete(placeholder);
+        uploader.setSelectedFile(prev => replaceEntry(prev, placeholder, file));
       };
-      const dropPlaceholder = () => {
-        const handler = liveRef.current.fileUploadHandler;
-        if (shown && handler?.selectedFile === shown) handler.clearSelectedFile();
+      const dropPlaceholders = () => {
+        const gone = new Set(waiting);
+        waiting.clear();
+        liveRef.current.fileUploadHandler?.setSelectedFile?.(prev => removeEntries(prev, gone));
       };
-      // A single document's `prefill` may be its name; for several it is only the message.
-      const fallbackNameOf = doc => (docs.length === 1 && doc.prefill) || 'document';
 
       try {
         // A message sent while the documents load would go out without them (the composer holds
@@ -381,19 +438,19 @@ export default function useIntegrationDocumentAttachment({
         // auto-sends.
         uploader.setAttachmentProcessing?.(BUSY_ID, true);
         const uploadConfig = uploader.createUploadConfig(live.app, live.currentModel) || {};
-        show();
+        uploader.setSelectedFile(selectionOf(placeholders));
 
         // The probe is the gate: not installed, not configured or not granted ends here.
         const info = await fetchIntegrationFilesProbe({ integration: pending.integration });
         if (stale()) {
-          dropPlaceholder();
+          dropPlaceholders();
           return;
         }
         // An installed integration's documents go only to an app that binds it: the binding is
         // what lets the app receive them (as with a storage provider's files), whatever its local
         // upload settings say. A provider that is not an installation (`project`) keeps its own rules.
         if (info?.definition && !appBindsIntegration(live.app, info)) {
-          uploader.clearSelectedFile();
+          dropPlaceholders();
           say(
             live.t(
               'sources.documentAppNotBound',
@@ -407,34 +464,21 @@ export default function useIntegrationDocumentAttachment({
         const boundRefs = boundToolRefsFor(live.app, info);
         if (boundRefs.length > 0) liveRef.current.onIntegrationBound?.(boundRefs);
 
-        for (let i = 0; i < docs.length; i += 1) {
-          const ctx = { live, doc: docs[i], stale, fallbackName: fallbackNameOf(docs[i]) };
-          let outcome;
-          try {
-            outcome = await attachOne(ctx, info, uploadConfig);
-          } catch (err) {
-            if (stale()) {
-              dropPlaceholder();
-              return;
-            }
-            console.error('Failed to fetch and attach the document:', err);
-            say(messageOf(err, live.t));
-            outcome = null;
-          }
-          if (outcome === 'stale' || stale()) {
-            dropPlaceholder();
-            return;
-          }
-          working[i] = outcome;
-          show();
-        }
+        const result = await attachEach({
+          live,
+          docs,
+          placeholders,
+          info,
+          uploadConfig,
+          stale,
+          say,
+          settle
+        });
+        if (result === 'stale') dropPlaceholders();
       } catch (err) {
         console.error('Failed to fetch and attach the document:', err);
-        if (stale()) {
-          dropPlaceholder();
-          return;
-        }
-        uploader.clearSelectedFile();
+        dropPlaceholders();
+        if (stale()) return;
         say(failureMessageOf(failureKindOf(err), live.t));
       } finally {
         // Also when the run is stale: the flag is this run's, and nothing else clears it.
