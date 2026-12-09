@@ -40,7 +40,7 @@ The shipped system skills:
 |---|---|---|
 | `pdf` | `create_pdf`, `preview_pdf` | Create PDF documents on request |
 | `docx` | `create_docx`, `edit_docx` | Create editable Word documents on request, and change them in place |
-| `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
+| `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx`, `view_pdf_pages` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
 | `xlsx` | `create_xlsx`, `edit_xlsx` | Create formatted Excel workbooks with live formulas on request, and change cells, rows and sheets |
 | `web-artifacts` | `create_web_artifact`, `edit_web_artifact` | Build interactive HTML pages (calculators, simulators, prototypes) and SVG graphics that run in the chat's workspace pane, and change them in place |
 | `dashboard` | `create_dashboard`, `edit_dashboard` | Turn figures from tools or from the user into a dashboard page (headline, KPI tiles, bar and line charts, tables, method and sources) in the chat's workspace pane |
@@ -125,21 +125,37 @@ Enable it like the `pdf` skill: add `docx` to the app's skills.
 |---|---|
 | `layout` | `title`, `section`, `content` (default), `two-column`, `title-only`, `blank` |
 | `title`, `subtitle` | Slide title; subtitle on title and section slides |
-| `text` | Markdown: bullets, sub-bullets, numbered steps, short paragraphs, bold and italic |
+| `text` | Markdown: bullets, sub-bullets, numbered steps, short paragraphs, bold and italic; a single line break is a line break. Also an array of lines, each one a bullet |
+| `cards` | 1–6 boxes side by side (5–6 in two rows): `[{ "number": "01", "label": "MARKET", "title": "…", "text": "…", "tone": "light" \| "dark" \| "accent" }]`, every field optional |
+| `steps` | 2–6 boxes in a row for a process or timeline, the same fields as cards |
+| `callout` | 1–2 boxes for a key message or quote, the same fields (default tone `dark`): beside the text, or a banner below the cards when the slide has no text |
+| `split` | A bar divided by shares: `[{ "value": "~60 %", "label": "planned", "share": 60 }, …]` (2–4 parts) |
+| `source` | A small source or footnote line at the bottom of the slide |
 | `table` | `{ "header": […], "rows": [[…]], "align": ["left", "right"] }` |
 | `chart` | `{ "type": "column" \| "bar" \| "line" \| "area" \| "pie" \| "doughnut", "categories": […], "series": [{ "name", "values" }], "stacked", "showValues", "numberFormat", "title" }` |
 | `image` | `{ "data": "data:image/png;base64,…", "caption" }` |
-| `left`, `right` | Two-column slides: each `{ heading, text, table, chart, image }` |
+| `left`, `right` | Two-column slides: each `{ heading, text, cards, steps, callout, split, source, metrics, table, chart, image }` |
 | `metrics` | 1–4 KPI cards, `[{ "value": "+18 %", "label": "Revenue YoY", "note": "…" }]`, placed across the top (also inside `left` / `right`) |
 | `notes` | Speaker notes |
 
 - Slides are placed on the template's **layouts and placeholders** — the company's PowerPoint template, or iHub's built-in master made from the brand (see [Document templates](document-templates.md#powerpoint)).
 - Text with a table, chart or picture on one slide is placed side by side.
+- **Cards, steps, callouts and split bars** are drawn as shapes in the template's theme colours: `light` boxes in the light neutral (`lt2`, or a tint of `dk2`) with an accent rule, `dark` boxes in `dk2`, `accent` boxes in the first accent colour that is not a grey; text colours keep a contrast of at least 4.5:1. Boxes are as tall as their text. Top to bottom, a slide shows metrics, the split bar and the steps (with one short paragraph of text above them), then the text with callouts beside it, then the cards, a callout banner and the source line.
+- **Titles** are shrunk to at most 75 % of the template's size; a title that still does not fit is reported, with the number of characters that fit.
+- **Warnings** tell the model what it should fix: fields that are not slide fields or could not be read (they are left out), an unknown layout, a content slide that shows only its title, more cards or steps than allowed, text that does not fit its box.
 - **Charts are native PowerPoint charts** with their data in an embedded workbook, so users can edit them; they use the theme's accent colours.
 - Text that would overflow is shrunk (as PowerPoint's "shrink text on overflow"), and the tool warns the model when a slide is overloaded, a table was cut or an image was skipped.
 - Limits: 60 slides, 30 table rows and 12 columns per slide, 12 chart series with 60 categories, 15 MB of images.
 
 There is no slide preview for the model: rendering slides would need Office or LibreOffice on the server.
+
+### `view_pdf_pages`: the pages of an uploaded PDF as a picture
+
+To recreate a deck the user uploaded as a PDF, the model first looks at its pages: `view_pdf_pages` (parameters `fileId` and `pages`, such as `"1-4"`) renders up to four pages into one picture, two a row, and hands it to the model. The model calls it again for the next pages. It sees the layout (cards, numbered tiles, highlighted boxes) that the extracted text does not show.
+
+- Offered only to models that read images, and only with the `pptx` skill.
+- Needs the PDF's original file: the upload storage mode `original_and_text` (the default) and a file still within its retention time. Files uploaded as text only cannot be viewed.
+- Pages are rendered off the main thread, in the same worker pool as document extraction.
 
 ### `restyle_pptx`: an uploaded deck in the company design
 

@@ -47,8 +47,8 @@ export const CREATE_PPTX_TOOL = {
   templateGuide: 'pptx',
   name: { en: 'Create presentation', de: 'Präsentation erstellen' },
   description: {
-    en: 'Create a PowerPoint presentation (.pptx) on the server, on the company\'s slide template, and give it to the user as a download. Pass the slides as a JSON array in "slides"; each slide has a layout ("title", "section", "content", "two-column", "title-only", "blank"), a "title" and content: "text" (Markdown bullets), "table", "chart" (native, editable) or "image", plus optional speaker "notes". Example: [{"layout":"title","title":"Q3 Review","subtitle":"Board meeting"},{"title":"Highlights","text":"- Revenue +12 %\\n- 40 new customers"},{"title":"Revenue","chart":{"type":"column","categories":["Q1","Q2"],"series":[{"name":"2026","values":[1.2,1.4]}]}}]. The user sees a download card in the chat, so do not paste a link. Activate the "pptx" skill first for the full slide grammar and design rules.',
-    de: 'Erstellt eine PowerPoint-Präsentation (.pptx) auf dem Server, auf der Folienvorlage des Unternehmens, und stellt sie dem Benutzer als Download bereit. Die Folien als JSON-Array in "slides" übergeben; jede Folie hat ein Layout ("title", "section", "content", "two-column", "title-only", "blank"), einen "title" und Inhalt: "text" (Markdown-Aufzählung), "table", "chart" (nativ, bearbeitbar) oder "image", dazu optional Sprechernotizen "notes". Beispiel: [{"layout":"title","title":"Q3-Bericht","subtitle":"Vorstandssitzung"},{"title":"Highlights","text":"- Umsatz +12 %\\n- 40 Neukunden"}]. Der Benutzer sieht im Chat eine Download-Karte – keinen Link einfügen. Für die vollständige Folien-Grammatik und Gestaltungsregeln zuerst den Skill "pptx" aktivieren.'
+    en: 'Create a PowerPoint presentation (.pptx) on the server, on the company\'s slide template, and give it to the user as a download. Pass the slides as a JSON array in "slides"; each slide has a layout ("title", "section", "content", "two-column", "title-only", "blank"), a "title" and content: "text" (Markdown), "cards", "steps", "callout", "split", "metrics", "table", "chart" (native, editable) or "image", plus optional speaker "notes". Cards, steps and callouts keep the structure of a designed slide; use them instead of turning boxes into bullets. Example: [{"layout":"title","title":"Q3 Review","subtitle":"Board meeting"},{"title":"Highlights","text":"- Revenue +12 %\\n- 40 new customers"},{"title":"Revenue","chart":{"type":"column","categories":["Q1","Q2"],"series":[{"name":"2026","values":[1.2,1.4]}]}}]. The user sees a download card in the chat, so do not paste a link. Activate the "pptx" skill first for the full slide grammar and design rules.',
+    de: 'Erstellt eine PowerPoint-Präsentation (.pptx) auf dem Server, auf der Folienvorlage des Unternehmens, und stellt sie dem Benutzer als Download bereit. Die Folien als JSON-Array in "slides" übergeben; jede Folie hat ein Layout ("title", "section", "content", "two-column", "title-only", "blank"), einen "title" und Inhalt: "text" (Markdown), "cards", "steps", "callout", "split", "metrics", "table", "chart" (nativ, bearbeitbar) oder "image", dazu optional Sprechernotizen "notes". Karten, Schritte und Hervorhebungen erhalten die Struktur einer gestalteten Folie; sie statt Aufzählungen verwenden. Beispiel: [{"layout":"title","title":"Q3-Bericht","subtitle":"Vorstandssitzung"},{"title":"Highlights","text":"- Umsatz +12 %\\n- 40 Neukunden"}]. Der Benutzer sieht im Chat eine Download-Karte – keinen Link einfügen. Für die vollständige Folien-Grammatik und Gestaltungsregeln zuerst den Skill "pptx" aktivieren.'
   },
   usesDocumentTemplate: true,
   brandParameters: ['primaryColor'],
@@ -71,7 +71,7 @@ export const CREATE_PPTX_TOOL = {
       slides: {
         type: 'string',
         description:
-          'JSON array of slides (at most 60). Slide fields: layout, title, subtitle (title and section slides), slots (text by slot id for the text slots the company template has besides title and content, e.g. {"kicker":"VISION 2027","lead":"One sentence of context."}; use only the slot ids listed in the tool description), footer (the strip text of a title slide, e.g. "Strategy 2027 · November 2026"), text (Markdown: bullets "- ", numbered "1. ", **bold**), metrics (1–4 KPI callout cards: [{"value":"+18 %","label":"Revenue YoY","note":"vs. +11 % plan"}]), table {"header":[…],"rows":[[…]],"align":["left","right"]}, chart {"type":"column|bar|line|pie|doughnut|area","categories":[…],"series":[{"name":…,"values":[…]}],"stacked":false,"showValues":true,"numberFormat":"#,##0"}, image {"data":"data:image/png;base64,…","caption":…}, left/right for two-column slides (each {"heading","text","metrics","table","chart","image"}), notes (speaker notes). Text plus a table, chart or image on one slide are placed side by side; metrics plus text/visual place KPI cards across the top.'
+          'JSON array of slides (at most 60). Slide fields: layout, title, subtitle (title and section slides), slots (text by slot id for the text slots the company template has besides title and content, e.g. {"kicker":"VISION 2027","lead":"One sentence of context."}; use only the slot ids listed in the tool description), footer (the strip text of a title slide, e.g. "Strategy 2027 · November 2026"), text (Markdown: bullets "- ", numbered "1. ", **bold**), metrics (1–4 KPI callout cards: [{"value":"+18 %","label":"Revenue YoY","note":"vs. +11 % plan"}]), table {"header":[…],"rows":[[…]],"align":["left","right"]}, chart {"type":"column|bar|line|pie|doughnut|area","categories":[…],"series":[{"name":…,"values":[…]}],"stacked":false,"showValues":true,"numberFormat":"#,##0"}, image {"data":"data:image/png;base64,…","caption":…}, cards (1–6 boxes side by side, 5–6 in two rows: [{"label":"MARKET","title":"Glean moves to the context layer","text":"One or two sentences.","number":"01","tone":"light|dark|accent"}]), steps (2–6 boxes in a row, a process or timeline: [{"label":"2027","title":"Intent detection","text":"…","tone":"dark"}]), callout (1–2 boxes for a key message, quote or result: {"label":"Positioning","title":"You build the agents, we deliver the search.","text":"…","tone":"dark"}), split (a bar of 2–4 parts by share: [{"value":"~60 %","label":"planned","share":60},{"value":"~40 %","label":"open","share":40}]), source (a small source or footnote line), left/right for two-column slides (each {"heading","text","metrics","table","chart","image","cards","steps","callout","split","source"}), notes (speaker notes). tone is "light" (default for cards and steps), "dark" (default for callouts) or "accent" (the highlight; "highlight": true means the same); the template gives the colours. Placement: metrics, split and steps run across the top; then the text, with callouts beside it (or text beside a table, chart or image); then cards; callouts without text form a banner below the cards; one short paragraph with steps or split is their introduction above them. Fields a slide does not have are left out and reported in the warnings.'
       },
       footer: {
         type: 'string',
@@ -131,5 +131,32 @@ export const EDIT_PPTX_TOOL = {
       )
     },
     required: ['filename']
+  }
+};
+
+export const VIEW_PDF_PAGES_TOOL = {
+  id: 'view_pdf_pages',
+  // Renders pages of a file the user uploaded; changes nothing (`utils/toolApproval`).
+  sideEffect: 'read',
+  name: { en: 'View PDF pages', de: 'PDF-Seiten ansehen' },
+  description: {
+    en: 'See pages of a PDF the user uploaded, rendered as one image (up to 4 pages, two a row, left to right and top to bottom). Its extracted text is already in the conversation; this shows its design: cards, highlighted boxes, steps, colours and layout. Use it before you recreate a slide deck or another designed document from a PDF, so the new slides keep its structure. Pass the id of the uploaded PDF (the id attribute of its <content> tag, only when can_use_as_template="true") and the pages, e.g. "1-4"; call it again for the next pages.',
+    de: 'Zeigt Seiten eines vom Benutzer hochgeladenen PDFs als ein Bild (bis zu 4 Seiten, zwei je Reihe, von links nach rechts und von oben nach unten). Sein Text steht bereits im Gespräch; das Bild zeigt die Gestaltung: Karten, hervorgehobene Kästen, Schritte, Farben und Aufteilung. Vor dem Nachbauen einer Präsentation oder eines anderen gestalteten Dokuments aus einem PDF verwenden, damit die neuen Folien seine Struktur behalten. Die ID des hochgeladenen PDFs übergeben (das id-Attribut seines <content>-Tags, nur bei can_use_as_template="true") und die Seiten, z. B. "1-4"; für die nächsten Seiten erneut aufrufen.'
+  },
+  requiresImageInput: true,
+  parameters: {
+    type: 'object',
+    properties: {
+      fileId: {
+        type: 'string',
+        description:
+          'Id of the PDF the user uploaded in this chat (the id attribute of its <content> tag, only when can_use_as_template="true").'
+      },
+      pages: {
+        type: 'string',
+        description: 'The pages, at most 4: "1-4", "5,7" or "3" (default "1-4").'
+      }
+    },
+    required: ['fileId']
   }
 };

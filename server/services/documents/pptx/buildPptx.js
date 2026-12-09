@@ -34,9 +34,22 @@ import {
   layoutSlotIds,
   loadPresentationTemplate,
   slotPlaceholder,
+  subtitleStrip,
   titlePlaceholder
 } from './pptxTemplate.js';
 import { MAX_SLOTS, SLOT_ID_PATTERN } from './slotIds.js';
+import {
+  TONES,
+  calloutShapes,
+  cardGrid,
+  cardShapes,
+  naturalHeight,
+  sourceShape,
+  splitShapes,
+  stepShapes,
+  stepWidth,
+  toneStyles
+} from './pptxShapes.js';
 import {
   EMU_PER_INCH,
   GROUP_PROPS,
@@ -197,16 +210,165 @@ function sanitizeSlots(value) {
   return out;
 }
 
-function sanitizeBlock(block, ctx, slideNumber) {
-  if (!block || typeof block !== 'object') return null;
-  return {
+/** Most items of each structured element a slide shows; more are cut, with a warning. */
+export const ELEMENT_LIMITS = Object.freeze({ cards: 6, steps: 6, callout: 2, split: 4 });
+
+/** The fields of a slide and of a column (`left`, `right`) the tool reads. */
+const BLOCK_FIELDS = [
+  'heading',
+  'text',
+  'markdown',
+  'metrics',
+  'table',
+  'chart',
+  'image',
+  'cards',
+  'steps',
+  'callout',
+  'split',
+  'source'
+];
+const SLIDE_FIELDS = new Set([
+  ...BLOCK_FIELDS,
+  'layout',
+  'title',
+  'slots',
+  'footer',
+  'subtitle',
+  'left',
+  'right',
+  'notes'
+]);
+const COLUMN_FIELDS = new Set(BLOCK_FIELDS);
+
+/**
+ * Markdown from the model: a string, or a list of lines (each one a bullet
+ * unless it is a list item already).
+ */
+function markdownOf(value) {
+  if (typeof value === 'string') return value;
+  if (!Array.isArray(value) || !value.every(line => typeof line === 'string')) return '';
+  return value.map(line => (/^\s*([-*+]|\d+[.)])\s/.test(line) ? line : `- ${line}`)).join('\n');
+}
+
+function toneOf(item, fallback) {
+  if (TONES.includes(item.tone)) return item.tone;
+  if (item.highlight === true) return 'accent';
+  return fallback;
+}
+
+/** Cards, steps or callouts: a list of boxes (a single object is a list of one). */
+function sanitizeBoxes(value, field, { defaultTone, warn }) {
+  const list = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : null;
+  if (!list) return null;
+  const items = list
+    .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+    .map(item => ({
+      number: text(typeof item.number === 'number' ? String(item.number) : item.number, 12),
+      label: text(item.label ?? item.kicker, 80),
+      title: text(item.title ?? item.heading, 160),
+      text: text(markdownOf(item.text ?? item.body ?? item.description), 800),
+      tone: toneOf(item, defaultTone)
+    }))
+    .filter(item => item.number || item.label || item.title || item.text);
+  const max = ELEMENT_LIMITS[field];
+  if (items.length > max) {
+    warn(`only the first ${max} ${field === 'callout' ? 'callouts' : field} were kept`);
+  }
+  return items.length ? items.slice(0, max) : null;
+}
+
+/** The parts of a split bar; a part without a share takes the number in its value, else an equal one. */
+function sanitizeSplit(value, warn) {
+  if (!Array.isArray(value)) return null;
+  const defaults = ['dark', 'accent', 'light', 'light'];
+  const parts = value
+    .filter(part => part && typeof part === 'object')
+    .map((part, index) => {
+      const fromValue = Number.parseFloat(
+        String(part.value ?? '')
+          .replace(/[^\d.,-]/g, '')
+          .replace(',', '.')
+      );
+      const share = Number(part.share);
+      return {
+        value: text(typeof part.value === 'number' ? String(part.value) : part.value, 40),
+        label: text(part.label, 120),
+        share: Number.isFinite(share) && share > 0 ? share : fromValue > 0 ? fromValue : 0,
+        tone: toneOf(part, defaults[index] || 'light')
+      };
+    })
+    .filter(part => part.value || part.label);
+  if (parts.length > ELEMENT_LIMITS.split)
+    warn(`only the first ${ELEMENT_LIMITS.split} parts of "split" were kept`);
+  const kept = parts.slice(0, ELEMENT_LIMITS.split);
+  if (kept.length < 2) return null;
+  if (kept.some(part => !part.share)) for (const part of kept) part.share = 1;
+  return kept;
+}
+
+const where = (slideNumber, column) =>
+  column ? `Slide ${slideNumber}, ${column} column` : `Slide ${slideNumber}`;
+
+/**
+ * The content of a slide or a column, with a warning for every field that
+ * could not be read: a field the slides do not have, or one in a form the
+ * tool cannot use. Nothing the model sent disappears without a word.
+ */
+function sanitizeBlock(block, ctx, slideNumber, column = null) {
+  if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
+  const place = where(slideNumber, column);
+  const known = column ? COLUMN_FIELDS : SLIDE_FIELDS;
+  const unknown = Object.keys(block).filter(key => !known.has(key));
+  if (unknown.length) {
+    ctx.warnings.push(
+      `${place}: ${unknown.map(key => `"${key}"`).join(', ')} ${unknown.length === 1 ? 'is not a field' : 'are not fields'} of ${column ? 'a column' : 'a slide'} and ${unknown.length === 1 ? 'was' : 'were'} left out. ${column ? 'Column' : 'Slide'} fields: ${[...known].join(', ')}.`
+    );
+  }
+  const warn = message => ctx.warnings.push(`${place}: ${message}.`);
+  const rawText = block.text ?? block.markdown;
+  const result = {
     heading: text(block.heading, DECK_LIMITS.maxTitleChars),
-    text: text(block.text ?? block.markdown, DECK_LIMITS.maxTextChars),
+    text: text(markdownOf(rawText), DECK_LIMITS.maxTextChars),
     metrics: sanitizeMetrics(block.metrics),
     table: sanitizeTable(block.table, ctx.warnings, slideNumber),
     chart: sanitizeChart(block.chart, ctx.warnings),
-    image: sanitizeImage(block.image, ctx, slideNumber)
+    image: sanitizeImage(block.image, ctx, slideNumber),
+    cards: sanitizeBoxes(block.cards, 'cards', { defaultTone: 'light', warn }),
+    steps: sanitizeBoxes(block.steps, 'steps', { defaultTone: 'light', warn }),
+    callout: sanitizeBoxes(block.callout, 'callout', { defaultTone: 'dark', warn }),
+    split: sanitizeSplit(block.split, warn),
+    source: text(block.source, 300)
   };
+  // A field that was sent but could not be used (an image is reported where it is checked).
+  const unread = ['metrics', 'table', 'chart', 'cards', 'steps', 'callout', 'split'].filter(
+    key => block[key] !== undefined && block[key] !== null && !result[key]
+  );
+  if (rawText !== undefined && rawText !== null && rawText !== '' && !result.text)
+    unread.unshift('text');
+  if (unread.length) {
+    warn(
+      `${unread.map(key => `"${key}"`).join(', ')} could not be read and ${unread.length === 1 ? 'was' : 'were'} left out (see the slide fields in the tool description)`
+    );
+  }
+  return result;
+}
+
+const BODY_FIELDS = [
+  'text',
+  'metrics',
+  'table',
+  'chart',
+  'image',
+  'cards',
+  'steps',
+  'callout',
+  'split'
+];
+
+/** Whether a sanitized block shows anything. */
+function hasContent(block) {
+  return Boolean(block && BODY_FIELDS.some(key => block[key]));
 }
 
 /**
@@ -229,17 +391,28 @@ export function sanitizeSlides(slides, ctx) {
     const number = index + 1;
     const source = slide && typeof slide === 'object' ? slide : { text: String(slide ?? '') };
     const content = sanitizeBlock(source, ctx, number) || {};
-    const left = sanitizeBlock(source.left, ctx, number);
-    const right = sanitizeBlock(source.right, ctx, number);
+    const left = sanitizeBlock(source.left, ctx, number, 'left');
+    const right = sanitizeBlock(source.right, ctx, number, 'right');
     const requested = LAYOUT_ALIASES[String(source.layout || '').toLowerCase()];
-    const hasBody = Boolean(
-      content.text || content.metrics || content.table || content.chart || content.image
-    );
+    if (source.layout && !requested) {
+      ctx.warnings.push(
+        `Slide ${number}: "${String(source.layout).slice(0, 40)}" is not a layout; the slide was built as ${left || right ? 'two-column' : 'content'}. Layouts: title, section, content, two-column, title-only, blank.`
+      );
+    }
+    const hasBody = hasContent(content);
     let kind = requested;
     if (!kind) {
       if (left || right) kind = 'twoColumn';
       else if (index === 0 && !hasBody) kind = 'title';
       else kind = 'content';
+    }
+    const empty =
+      (kind === 'content' && !hasBody) ||
+      (kind === 'twoColumn' && !hasContent(left) && !hasContent(right) && !hasBody);
+    if (empty) {
+      ctx.warnings.push(
+        `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`
+      );
     }
     return {
       kind,
@@ -299,6 +472,19 @@ function fitImage(pixels, rect) {
   };
 }
 
+/** Estimated height (EMU) of paragraphs of body text in a box of a width. */
+function estimateTextHeight(paragraphs, width, size = 1800) {
+  const points = size / 100;
+  let height = 0.2 * EMU_PER_INCH;
+  for (const paragraph of paragraphs) {
+    const chars = paragraph.runs.reduce((n, r) => n + r.text.length, 0) || 1;
+    const indent = (paragraph.level || 0) * 0.4 * EMU_PER_INCH + 0.3 * EMU_PER_INCH;
+    const perLine = Math.max(1, (width - indent) / (points * 0.5 * 12700));
+    height += Math.ceil(chars / perLine) * points * 1.2 * 12700 + points * 0.5 * 12700;
+  }
+  return height;
+}
+
 /**
  * `a:bodyPr` autofit for text that may not fit its box: an estimate of the
  * lines it needs, and the font scale PowerPoint would apply.
@@ -312,8 +498,16 @@ function fitImage(pixels, rect) {
  * @param {boolean} [options.compact] - A box without insets, list indents and
  *   paragraph spacing (a text slot of a slide), so none is assumed.
  */
-function autofit(paragraphs, rect, sizes, ctx, slideNumber, { compact = false } = {}) {
+function autofit(
+  paragraphs,
+  rect,
+  sizes,
+  ctx,
+  slideNumber,
+  { compact = false, title = false } = {}
+) {
   if (!rect) return '<a:normAutofit/>';
+  if (title) return titleAutofit(paragraphs, rect, sizes[0] || 3200, ctx, slideNumber);
   const pad = compact ? 0 : 0.1 * EMU_PER_INCH;
   const width = rect.cx - 2 * pad;
   let height = 0;
@@ -335,6 +529,42 @@ function autofit(paragraphs, rect, sizes, ctx, slideNumber, { compact = false } 
     );
   }
   return `<a:normAutofit fontScale="${fontScale}" lnSpcReduction="${scale < 0.8 ? 20000 : 10000}"/>`;
+}
+
+/** The smallest share of its size a slide title is shrunk to. */
+export const MIN_TITLE_SCALE = 0.75;
+
+/**
+ * Autofit for a slide title. A title shrinks to {@link MIN_TITLE_SCALE} of the
+ * template's size at most: one that needs more is too long for the template's
+ * title box, and the model is told how much fits, instead of the title turning
+ * into small print.
+ */
+function titleAutofit(paragraphs, rect, size, ctx, slideNumber) {
+  const pad = 0.05 * EMU_PER_INCH;
+  const width = Math.max(1, rect.cx - 2 * pad);
+  const chars =
+    paragraphs.reduce((n, p) => n + p.runs.reduce((m, r) => m + r.text.length, 0), 0) || 1;
+  const heightAt = scale => {
+    const points = (size / 100) * scale;
+    const perLine = Math.max(1, width / (points * 0.52 * 12700));
+    return Math.ceil(chars / perLine) * points * 1.15 * 12700;
+  };
+  const available = rect.cy - pad;
+  if (heightAt(1) <= available) return '<a:normAutofit/>';
+  let scale = 1;
+  while (scale > MIN_TITLE_SCALE && heightAt(scale) > available) scale -= 0.05;
+  scale = Math.max(MIN_TITLE_SCALE, scale);
+  if (heightAt(scale) > available + 1) {
+    const points = (size / 100) * MIN_TITLE_SCALE;
+    const lines = Math.max(1, Math.floor(available / (points * 1.15 * 12700)));
+    const perLine = Math.floor(width / (points * 0.52 * 12700));
+    ctx.warnings.push(
+      `Slide ${slideNumber}: the title is too long for the template's title box; about ${Math.max(10, Math.floor((lines * perLine) / 5) * 5)} characters fit. Shorten it and put the rest into the text.`
+    );
+  }
+  const fontScale = Math.round(scale * 20) * 5000;
+  return fontScale >= 100000 ? '<a:normAutofit/>' : `<a:normAutofit fontScale="${fontScale}"/>`;
 }
 
 function tableLayout(table, rect) {
@@ -401,7 +631,11 @@ class SlideBuilder {
     return paragraphsXml(paragraphs, { lang: this.ctx.lang, linkId: this.linkId, ...options });
   }
 
-  placeholder(ph, paragraphs, { rect, bullets = true, sizes, name, compact = false } = {}) {
+  placeholder(
+    ph,
+    paragraphs,
+    { rect, bullets = true, sizes, name, compact = false, title = false } = {}
+  ) {
     const box = rect || ph.rect;
     const bodyPr = autofit(
       paragraphs,
@@ -409,7 +643,7 @@ class SlideBuilder {
       sizes || (bullets ? this.ctx.bodySizes(ph) : [this.ctx.titleSize(ph)]),
       this.ctx,
       this.number,
-      { compact }
+      { compact, title }
     );
     this.shapes.push(
       placeholderShape({
@@ -507,8 +741,32 @@ class SlideBuilder {
     );
   }
 
-  /** One block of content (text, KPI metrics and/or a visual) in a rectangle. */
-  block(block, rect, { ph } = {}) {
+  /** What the shape writers of `pptxShapes.js` need from the slide. */
+  shapeContext() {
+    return {
+      nextId: () => this.id(),
+      styles: this.ctx.styles,
+      lang: this.ctx.lang,
+      linkId: this.linkId
+    };
+  }
+
+  /** Warn about a box whose text does not fit, with about how much does. */
+  overflow(what, column) {
+    return (index, chars) =>
+      this.ctx.warnings.push(
+        `${where(this.number, column)}: the text of ${what} ${index + 1} does not fit its box${chars ? `; keep it to about ${chars} characters` : ''}, or use fewer ${what === 'callout' ? 'callouts' : `${what}s`}.`
+      );
+  }
+
+  /**
+   * One block of content in a rectangle, top to bottom: KPI metrics, a split
+   * bar and a row of steps as bands across the top; then the text (with
+   * callouts beside it) or text and a visual side by side; then cards; then
+   * callouts as a banner when there is no text for them to stand beside; a
+   * source line at the very bottom.
+   */
+  block(block, rect, { ph, column = null } = {}) {
     if (!block) return;
     const { paragraphs, table: markdownTable } = markdownToSlideText(block.text);
     // A GFM table in the text gets the same limits as a `table` field.
@@ -517,35 +775,161 @@ class SlideBuilder {
     if (block.heading) {
       paragraphs.unshift({ runs: [{ text: block.heading, bold: true }], heading: true });
     }
-    let bodyRect = rect;
+    const cards = block.cards || [];
+    const steps = block.steps || [];
+    const callouts = block.callout || [];
+    const split = block.split || [];
+    const gap = Math.round(0.2 * EMU_PER_INCH);
+    const shapes = this.shapeContext();
+    let area = rect;
+    if (block.source) {
+      const height = Math.round(0.3 * EMU_PER_INCH);
+      this.shapes.push(
+        sourceShape({
+          text: block.source,
+          rect: { x: rect.x, y: rect.y + rect.cy - height, cx: rect.cx, cy: height },
+          ctx: shapes
+        })
+      );
+      area = { ...rect, cy: Math.max(1, rect.cy - height - Math.round(0.08 * EMU_PER_INCH)) };
+    }
+    // One short paragraph with steps or a split bar is their introduction: it goes above them.
+    const intro =
+      (steps.length > 0 || split.length > 0) &&
+      !visual &&
+      paragraphs.length === 1 &&
+      !paragraphs[0].list &&
+      textLength(paragraphs) <= 240;
+    if (intro) {
+      const height = Math.min(
+        area.cy * 0.25,
+        estimateTextHeight(paragraphs, area.cx, this.ctx.bodySizes(ph)[0])
+      );
+      const [first] = paragraphs.splice(0, 1);
+      const rect = { x: area.x, y: area.y, cx: area.cx, cy: Math.round(height) };
+      if (ph) this.placeholder(ph, [first], { rect });
+      else this.textBox(rect, [first]);
+      area = { ...area, y: area.y + rect.cy + gap, cy: Math.max(1, area.cy - rect.cy - gap) };
+    }
+    const hasText = paragraphs.length > 0;
+    const hasBody = hasText || Boolean(visual);
+    const beside = callouts.length > 0 && hasText && !visual;
+    const banner = callouts.length > 0 && !beside;
+    const below = hasBody || cards.length > 0 || banner;
+    const take = height => {
+      const band = { x: area.x, y: area.y, cx: area.cx, cy: Math.max(1, Math.round(height)) };
+      area = {
+        ...area,
+        y: area.y + band.cy + gap,
+        cy: Math.max(1, area.cy - band.cy - gap)
+      };
+      return band;
+    };
+
     if (block.metrics?.length) {
-      if (!paragraphs.length && !visual) {
-        this.metrics(block.metrics, rect);
+      if (!below && !steps.length && !split.length) {
+        this.metrics(block.metrics, area);
         return;
       }
-      const bandHeight = Math.min(Math.round(1.35 * EMU_PER_INCH), Math.round(rect.cy * 0.34));
-      const gap = Math.round(0.2 * EMU_PER_INCH);
-      this.metrics(block.metrics, { x: rect.x, y: rect.y, cx: rect.cx, cy: bandHeight });
-      bodyRect = {
-        x: rect.x,
-        y: rect.y + bandHeight + gap,
-        cx: rect.cx,
-        cy: Math.max(1, rect.cy - bandHeight - gap)
-      };
+      this.metrics(block.metrics, take(Math.min(1.35 * EMU_PER_INCH, area.cy * 0.34)));
     }
-    let visualRect = bodyRect;
+    if (split.length) {
+      this.shapes.push(
+        ...splitShapes({
+          parts: split,
+          rect: take(Math.min(0.55 * EMU_PER_INCH, area.cy * 0.2)),
+          ctx: shapes
+        })
+      );
+    }
+    if (steps.length) {
+      const natural = naturalHeight(steps, stepWidth(steps.length, area.cx));
+      const height = Math.min(natural, below ? area.cy * 0.45 : area.cy);
+      this.shapes.push(
+        ...stepShapes({
+          steps,
+          rect: take(height),
+          ctx: shapes,
+          onOverflow: this.overflow('step', column)
+        })
+      );
+    }
+    if (!below) return;
+
+    // The rest of the area, top to bottom: the text (beside a visual or callouts), cards, a banner.
+    let bannerHeight = 0;
+    if (banner) {
+      const others = hasBody || cards.length > 0;
+      const natural =
+        callouts.reduce((sum, callout) => sum + naturalHeight([callout], area.cx), 0) +
+        gap * (callouts.length - 1);
+      bannerHeight = Math.min(natural, area.cy * (others ? 0.35 : 1));
+      area = { ...area, cy: Math.max(1, area.cy - (others ? bannerHeight + gap : 0)) };
+    }
+    let bottom = area.y;
+    if (hasBody) {
+      let bodyRect = area;
+      if (cards.length) {
+        // The text above the cards takes the room it needs, between a fifth and half.
+        const needed = estimateTextHeight(paragraphs, area.cx, this.ctx.bodySizes(ph)[0]);
+        const height = visual
+          ? area.cy * 0.45
+          : Math.min(area.cy * 0.5, Math.max(area.cy * 0.2, needed));
+        bodyRect = { ...area, cy: Math.max(1, Math.round(height)) };
+      }
+      if (beside) {
+        const [textRect, calloutRect] = splitHorizontally(
+          bodyRect,
+          0.56,
+          Math.round(0.35 * EMU_PER_INCH)
+        );
+        this.shapes.push(
+          ...calloutShapes({
+            callouts,
+            rect: calloutRect,
+            ctx: shapes,
+            onOverflow: this.overflow('callout', column)
+          })
+        );
+        bodyRect = textRect;
+      }
+      this.body(paragraphs, visual, table, block, bodyRect, ph);
+      bottom = area.y + (cards.length ? Math.round(bodyRect.cy) + gap : area.cy + gap);
+    }
+    if (cards.length) {
+      const rect = { ...area, y: bottom, cy: Math.max(1, area.y + area.cy - bottom) };
+      this.shapes.push(
+        ...cardShapes({ cards, rect, ctx: shapes, onOverflow: this.overflow('card', column) })
+      );
+      bottom += cardGrid(cards, rect).used + gap;
+    }
+    if (banner) {
+      const top = hasBody || cards.length ? Math.min(bottom, area.y + area.cy + gap) : area.y;
+      this.shapes.push(
+        ...calloutShapes({
+          callouts,
+          rect: { x: area.x, y: top, cx: area.cx, cy: bannerHeight },
+          ctx: shapes,
+          onOverflow: this.overflow('callout', column)
+        })
+      );
+    }
+  }
+
+  /** Text, a visual, or text beside a visual. */
+  body(paragraphs, visual, table, block, rect, ph) {
+    let visualRect = rect;
     if (paragraphs.length && visual) {
       // Text beside the visual: a third of the width for short text, more
       // for longer text.
       const share = textLength(paragraphs) > 300 ? 0.45 : 0.36;
-      const [textRect, otherRect] = splitHorizontally(bodyRect, share, 0.3 * EMU_PER_INCH);
+      const [textRect, otherRect] = splitHorizontally(rect, share, 0.3 * EMU_PER_INCH);
       if (ph) this.placeholder(ph, paragraphs, { rect: textRect });
       else this.textBox(textRect, paragraphs);
       visualRect = otherRect;
     } else if (paragraphs.length) {
-      if (ph)
-        this.placeholder(ph, paragraphs, { rect: ph.rect === bodyRect ? undefined : bodyRect });
-      else this.textBox(bodyRect, paragraphs);
+      if (ph) this.placeholder(ph, paragraphs, { rect: ph.rect === rect ? undefined : rect });
+      else this.textBox(rect, paragraphs);
       return;
     }
     if (visual === 'chart') this.chart(block.chart, visualRect);
@@ -666,13 +1050,15 @@ function buildSlide(source, number, ctx, spec) {
   const contents = contentPlaceholders(layout).sort((a, b) => a.rect.x - b.rect.x);
   // Text only goes into placeholders made for text (not picture or media ones).
   const textPlaceholders = contents.filter(ph => ph.type === 'obj' || ph.type === 'body');
+  const headline = slide.kind === 'title' || slide.kind === 'section';
   const subtitlePh =
     layout.placeholders.find(ph => ph.type === 'subTitle') ||
-    (slide.kind === 'title' || slide.kind === 'section' ? textPlaceholders[0] : null);
+    (headline ? subtitleStrip(layout) || textPlaceholders[0] : null);
 
   if (slide.title) {
-    if (title) builder.placeholder(title, plainParagraphs(slide.title), { bullets: false });
-    else {
+    if (title) {
+      builder.placeholder(title, plainParagraphs(slide.title), { bullets: false, title: true });
+    } else {
       const area = contentArea(layout, ctx.layouts, ctx.slideSize);
       builder.textBox(
         {
@@ -707,13 +1093,7 @@ function buildSlide(source, number, ctx, spec) {
       });
     }
   } else if (slide.kind === 'twoColumn') {
-    const left = slide.left || {
-      text: slide.text,
-      metrics: slide.metrics,
-      table: slide.table,
-      chart: slide.chart,
-      image: slide.image
-    };
+    const left = slide.left || Object.fromEntries(BLOCK_FIELDS.map(field => [field, slide[field]]));
     const right = slide.right;
     let rects;
     let phs = [null, null];
@@ -736,16 +1116,9 @@ function buildSlide(source, number, ctx, spec) {
         0.4 * EMU_PER_INCH
       );
     }
-    builder.block(left, rects[0], { ph: phs[0] });
-    builder.block(right, rects[1], { ph: phs[1] });
-  } else if (
-    slide.kind !== 'blank' ||
-    slide.text ||
-    slide.metrics ||
-    slide.table ||
-    slide.chart ||
-    slide.image
-  ) {
+    builder.block(left, rects[0], { ph: phs[0], column: slide.left ? 'left' : null });
+    builder.block(right, rects[1], { ph: phs[1], column: 'right' });
+  } else if (slide.kind !== 'blank' || hasContent(slide)) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
     builder.block(slide, area, { ph });
@@ -910,6 +1283,7 @@ export async function buildPptx(
     slideSize: template.slideSize,
     accent: theme.colors.accent1 || '1E3A8A',
     themeColors: theme.colors,
+    styles: toneStyles(theme.colors),
     layouts: chooseLayouts(template.layouts),
     allLayouts: template.layouts,
     ...slotRulesOf(template.layouts),

@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Presentations: slides keep cards, process steps and key messages
+
+**For:** users · **Available:** on by default
+
+Slides the assistant creates in your company design now show content as cards, process steps,
+callout boxes and split bars, not only as bullet points. Ask for a deck, or upload a PDF of slides
+and ask for it in your company design: three cards stay three cards, and a highlighted step stays
+highlighted, in your template's colours.
+
+- With a model that can read images, the assistant looks at the PDF's pages before it builds the
+  deck.
+- A title too long for the template's title box is shrunk only a little; the assistant is told to
+  shorten it.
+
+**Learn more:** [Document generation → The pptx skill](../../pdf-generation.md#the-pptx-skill)
+
 ## Admin: find users without a group and keep your place in the user list
 
 **For:** admins · **Available:** on by default

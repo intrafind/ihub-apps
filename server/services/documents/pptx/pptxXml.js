@@ -138,7 +138,9 @@ export function inlineRuns(tokens, style = {}) {
  */
 export function markdownToSlideText(markdown) {
   const text = String(markdown ?? '').slice(0, MAX_SLIDE_TEXT);
-  const tokens = new Lexer({ gfm: true }).lex(text);
+  // A single line break in a paragraph is a line break on the slide ("**Heading**" over its
+  // text), as a model means it, not a space as in Markdown for the web.
+  const tokens = new Lexer({ gfm: true, breaks: true }).lex(text);
   const paragraphs = [];
   let table = null;
   const walk = (list, level) => {
@@ -247,7 +249,12 @@ export function runXml(run, { lang, linkId, rPr = {} }) {
   return parts
     .map((part, index) => {
       const br = index > 0 ? `<a:br><a:rPr ${attrs.join(' ')}/></a:br>` : '';
-      return `${br}<a:r><a:rPr ${attrs.join(' ')}>${children}</a:rPr><a:t>${xmlEscape(part)}</a:t></a:r>`;
+      // The empty text on either side of a line break needs no run of its own.
+      const textRun =
+        part || parts.length === 1
+          ? `<a:r><a:rPr ${attrs.join(' ')}>${children}</a:rPr><a:t>${xmlEscape(part)}</a:t></a:r>`
+          : '';
+      return `${br}${textRun}`;
     })
     .join('');
 }
@@ -422,7 +429,7 @@ const METRIC_FALLBACK_TEXT = '262626';
 const NEUTRAL_SATURATION = 0.25;
 const ACCENT_ROLES = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
 
-function cleanHex(value) {
+export function cleanHex(value) {
   const hex = String(value || '').replace('#', '');
   return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : null;
 }
@@ -450,7 +457,7 @@ export function isColourfulAccent(value) {
 }
 
 /** WCAG contrast ratio of two hex colours. */
-function contrast(a, b) {
+export function contrast(a, b) {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (light + 0.05) / (dark + 0.05);
 }

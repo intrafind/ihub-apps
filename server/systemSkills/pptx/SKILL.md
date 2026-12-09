@@ -1,10 +1,10 @@
 ---
 name: pptx
-description: Create PowerPoint presentations (.pptx) on demand — pitch decks, status updates, board and project reviews, trainings, workshop agendas, results summaries — on the company's slide template, with bullet slides, KPI metric cards, tables, native editable charts, pictures, two-column comparisons, section slides and speaker notes. Use whenever the user asks for slides, a deck, a presentation or a PowerPoint file. Also use it to change a deck this chat already made. Do not activate only to summarize or answer questions about an uploaded .pptx (its extracted text is already in the conversation).
+description: Create PowerPoint presentations (.pptx) on demand — pitch decks, status updates, board and project reviews, trainings, workshop agendas, results summaries — on the company's slide template, with cards, process steps, callout boxes, split bars, KPI metric cards, bullet text, tables, native editable charts, pictures, two-column comparisons, section slides and speaker notes. Use whenever the user asks for slides, a deck, a presentation or a PowerPoint file, also to recreate a deck from an uploaded PDF or presentation in the company design. Also use it to change a deck this chat already made. Do not activate only to summarize or answer questions about an uploaded .pptx (its extracted text is already in the conversation).
 metadata:
   author: IntraFind
-  version: '1.5'
-allowed-tools: create_pptx restyle_pptx edit_pptx
+  version: '1.6'
+allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages
 ---
 
 # Creating presentations
@@ -37,15 +37,41 @@ When the user uploads a `.pptx` and wants **that deck itself** in the company de
 - Use `restyle_pptx` to **move a deck into the company design**; use `create_pptx` to **write a new deck** or to rewrite a deck's text (pictures of the old deck are not carried over then).
 - The result is the old deck's content on a new master, not a new design of it: formatting a shape carries itself (a fixed colour or font on a run) stays. Say so, and tell the user to look through the slides, especially those with several pictures or tight layouts. Read the tool's `warnings`.
 
+## Recreating a designed deck (from a PDF or a deck)
+
+When the user wants a deck that exists as a **PDF** (or a deck to be rebuilt, not moved) in the company design, the new deck must keep the **structure** of the original. Its extracted text alone does not show it: three cards side by side, four numbered tiles, a highlighted step, a dark quote box.
+
+1. **Look at the pages first.** If `view_pdf_pages` is offered and the PDF's `<content>` tag has `can_use_as_template="true"`, call it with the tag's `id` before you write a slide: `pages: "1-4"`, then `"5-8"` and so on, until you have seen every page. Without the tool (or for a `.pptx`), work from the text and its order.
+2. **One slide per page**, with the original's title. Keep its texts: do not shorten full sentences into keywords.
+3. **Map every element of a page to a slide field; never flatten boxes into bullets:**
+
+   | In the original                                    | On the slide                                                             |
+   | -------------------------------------------------- | ------------------------------------------------------------------------ |
+   | Cards or boxes side by side (2–6)                  | `cards`, each with its small label (`label`), heading (`title`) and text |
+   | Numbered tiles ("01", "02" …)                      | `cards` with `number`                                                    |
+   | A highlighted card, tile or step                   | `"tone": "accent"`                                                       |
+   | Dark boxes                                         | `"tone": "dark"`                                                         |
+   | A process, timeline or row of stages               | `steps` (with a one-sentence `text` above them as their introduction)    |
+   | A quote, key message or result box beside the text | `callout` (up to two, stacked)                                           |
+   | A banner or note below cards                       | `callout` without `text` on the slide                                    |
+   | A bar split into shares (60 % / 40 %)              | `split`                                                                  |
+   | Big numbers                                        | `metrics`                                                                |
+   | A list of headed points (heading, one sentence)    | `text` as `**Heading**` and the sentence on the next line, per point     |
+   | Sources, footnotes                                 | `source`                                                                 |
+   | Two halves side by side                            | `two-column` with `left` and `right`                                     |
+
+4. **Do not copy the original's colours**: the company template gives them. Say with `tone` what stands out (`accent`), what is a strong box (`dark`) and what is a plain one (`light`).
+5. A small label above a title ("SCHWERPUNKT 01") goes into the `kicker` slot when the template has one (see the tool description); else leave it out or put it into the first card's `label`.
+
 ## Workflow
 
 1. **Plan the storyline** before writing slides: the audience, the one message of the deck, and 5–15 slides that build it up. For longer decks, group slides into parts with section slides.
-2. **Vary the visual rhythm**: never repeat the same bullet-only layout on every slide. Mix `metrics` (KPI callout cards), `chart`, `table`, `two-column` comparisons, and text+visual side-by-side slides.
+2. **Vary the visual rhythm**: never repeat the same bullet-only layout on every slide. Mix `cards`, `steps`, `callout` boxes beside text, `metrics` (KPI callout cards), `chart`, `table`, `two-column` comparisons, and text+visual side-by-side slides.
 3. **Write the slides** as a JSON array (see below). One idea per slide; the title says the takeaway ("Revenue grew 12 % in Q3", not "Revenue").
 4. **Call `create_pptx`** with a descriptive `filename`, the deck `title`, the `language` of the content (e.g. `en-US`, `de-DE`) and the `slides`.
 5. **Answer briefly**: name the file, the number of slides and the storyline in one or two sentences. Do not paste the slides into the chat and do not add a link: the download card is already there.
 
-If `create_pptx` returns `warnings`, read them: a table was cut, text was shrunk to fit, an image was skipped. Fix it (split the slide, shorten the text) with `edit_pptx`.
+If `create_pptx` returns `warnings`, read them: a field the slides do not have was left out, a table was cut, the text of a card or a title does not fit, an image was skipped. Fix it (use the right field, split the slide, shorten the text) with `edit_pptx`.
 
 ## Changing a deck: `edit_pptx`, not a new one
 
@@ -68,17 +94,24 @@ Pass `slides` as JSON text: an array of slide objects.
 | `slots`         | Optional text slots of the company template besides title and content, an object of text by slot id: `{ "kicker": "VISION 2027", "lead": "One sentence of context." }`. The tool description lists the ids the template has, where each sits and how much text fits: use only those |
 | `subtitle`      | Title and section slides: subtitle, date, presenter                                                                                                                                                                                                                                 |
 | `footer`        | Title slide only: the text of the footer strip, e.g. `Strategy 2027 · November 2026` (the template's own text if unset)                                                                                                                                                             |
-| `text`          | Markdown: bullets (`- `), sub-bullets (two spaces + `- `), numbered steps (`1. `), short paragraphs, `**bold**`                                                                                                                                                                     |
+| `text`          | Markdown: bullets (`- `), sub-bullets (two spaces + `- `), numbered steps (`1. `), short paragraphs, `**bold**`; a single line break is a line break                                                                                                                                |
+| `cards`         | 1–6 boxes side by side (5–6 in two rows): `[{ "label": "MARKET", "title": "Glean moves to the context layer", "text": "One or two sentences.", "number": "01", "tone": "light" }]`; every field is optional, `tone` is `light` (default), `dark` or `accent`                        |
+| `steps`         | 2–6 boxes in a row, a process or timeline: `[{ "label": "2027", "title": "Intent detection", "text": "…", "tone": "dark" }]`                                                                                                                                                        |
+| `callout`       | 1–2 boxes for a key message, a quote or a result: `{ "label": "Positioning", "title": "You build the agents, we deliver the search.", "text": "…", "tone": "dark" }` (`dark` is the default)                                                                                        |
+| `split`         | A bar split by shares: `[{ "value": "~60 %", "label": "planned", "share": 60 }, { "value": "~40 %", "label": "open", "share": 40 }]`                                                                                                                                                |
+| `source`        | A small source or footnote line at the bottom                                                                                                                                                                                                                                       |
 | `metrics`       | 1–4 KPI callout cards: `[{ "value": "+18 %", "label": "Revenue YoY", "note": "vs. +11 % plan" }]`                                                                                                                                                                                   |
 | `table`         | `{ "header": ["Region", "Revenue (k€)"], "rows": [["EMEA", "1,200"]], "align": ["left", "right"] }`                                                                                                                                                                                 |
 | `chart`         | `{ "type": "column", "categories": ["Q1", "Q2"], "series": [{ "name": "2026", "values": [1.2, 1.4] }] }`                                                                                                                                                                            |
 | `image`         | `{ "data": "data:image/png;base64,…", "caption": "…" }`                                                                                                                                                                                                                             |
-| `left`, `right` | `two-column` slides: each `{ "heading": "…", "text": "…" }`, or `metrics`, `table`, `chart` or `image`                                                                                                                                                                              |
+| `left`, `right` | `two-column` slides: each `{ "heading": "…", "text": "…" }`, or `cards`, `steps`, `callout`, `split`, `source`, `metrics`, `table`, `chart` or `image`                                                                                                                              |
 | `notes`         | Speaker notes: what the presenter says; details that do not fit on the slide                                                                                                                                                                                                        |
 
 - `slots` fill what the company template's slide types offer (see the tool description). A slot the slide's layout does not have is left out, or becomes the first paragraph of the text, as the template says: put nothing essential in a slot that is only decoration.
 - A slide with `text` and a `table`, `chart` or `image` shows the text on the left and the visual on the right.
 - A slide with `metrics` alone shows large KPI callout cards across the slide; `metrics` combined with `text`, `chart` or `table` places a KPI ribbon across the top and the content below.
+- **Placement, top to bottom:** `metrics`, `split` and `steps` across the top (one short paragraph of `text` goes above `steps` or `split` as their introduction); then the `text`, with `callout` boxes beside it; then `cards`; `callout` without `text` is a banner below the cards; `source` at the bottom. Boxes are as tall as their text.
+- Fields a slide does not have are left out and reported in the `warnings`: use only the fields above.
 
 **Charts**: `type` is `column` (compare values), `bar` (long category names, rankings), `line` (trends over time), `area`, `pie` or `doughnut` (shares of one whole, at most 6 slices, one series). Options: `"stacked": true` (column, bar, area), `"showValues": true` (data labels), `"numberFormat": "#,##0"` or `"0.0%"`, `"title"`. Values are plain numbers: `1200`, not `"1.2k"`. At most 12 series and 60 categories.
 
@@ -138,7 +171,8 @@ Example:
 ## Design rules
 
 - **Action titles**: every slide title states the takeaway ("Cloud migration cuts hosting cost by 28 %"), never a generic topic label ("Cloud migration").
-- **3–6 bullets per slide, one line each** (about 10 words). Never use wall-of-text paragraphs on slides. More detail goes into `notes` or onto another slide. Text that does not fit is shrunk, and the tool warns you.
+- **Structure before bullets.** Content that has parts (options, themes, stages, a message and its proof) goes into `cards`, `steps` or a `callout`, not into a list. Plain lists: 3–6 bullets per slide, one line each (about 10 words). Never use wall-of-text paragraphs on slides. More detail goes into `notes` or onto another slide. Text that does not fit is shrunk, and the tool warns you.
+- **Card text:** a label of 1–3 words, a heading of up to about 8 words, and one or two sentences.
 - **Headline numbers belong in `metrics`, `chart` or `table`**, not buried in bullet lists. Give units in the header, card label or note ("in € million").
 - **Tables**: at most 6 columns and about 8 rows per slide; split longer tables over several slides. Right-align numeric columns (`"align": ["left", "right"]`).
 - **Open with a `title` slide**, structure longer decks with `section` slides, and end with a summary or next-steps slide.
