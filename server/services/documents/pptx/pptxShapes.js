@@ -409,15 +409,17 @@ export function calloutShapes({ callouts, rect, ctx, onOverflow }) {
  * @returns {string[]} Shapes.
  */
 export function splitShapes({ parts, rect, ctx }) {
-  const total = parts.reduce((sum, part) => sum + part.share, 0);
-  if (!parts.length || total <= 0) return [];
+  // Shares relative to the largest, so that huge numbers cannot add up to Infinity.
+  const largest = Math.max(0, ...parts.map(part => part.share));
+  if (!parts.length || !(largest > 0)) return [];
+  const total = parts.reduce((sum, part) => sum + part.share / largest, 0);
   const gap = Math.round(0.03 * EMU_PER_INCH);
   const usable = rect.cx - gap * (parts.length - 1);
   let x = rect.x;
   return parts.map((part, index) => {
     const tone = TONES.includes(part.tone) ? part.tone : 'light';
     const colours = ctx.styles[tone];
-    const width = (usable * part.share) / total;
+    const width = (usable * (part.share / largest)) / total;
     const runs = [];
     if (part.value) runs.push({ text: part.value, bold: true });
     if (part.label) runs.push({ text: `${part.value ? '  ' : ''}${part.label}` });

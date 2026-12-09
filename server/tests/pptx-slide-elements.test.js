@@ -342,6 +342,16 @@ describe('slide fields the slide kind has no place for', () => {
 // --- Slide titles ------------------------------------------------------------------
 
 describe('a slide title', () => {
+  it('counts its line breaks as lines', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Short', text: '- a' },
+      { title: 'One\vTwo\vThree\vFour', text: '- b' }
+    ]);
+    assert.match(slideXml[1], /name="Title \d+"[^]*?fontScale="/);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /^Slide 2: the title is too long for the template's title box/);
+  });
+
   it('shrinks no further than its smallest size, and a longer one is reported', async () => {
     const title = 'A very long slide title that goes on and on, '.repeat(4);
     const { slideXml, warnings } = await render([
@@ -550,6 +560,35 @@ describe('steps, callouts, a split bar and a source line', () => {
       slideXml[0]
     );
     assert.ok(Number(source[1]) > boxes(slideXml[0], 'Card')[0].y);
+  });
+});
+
+describe('a source line and a split bar at their limits', () => {
+  it('show a source on a slide that has nothing else', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Sources', source: 'Survey 2026' },
+      { layout: 'blank', title: 'Sources', source: 'Census 2025' }
+    ]);
+    assert.ok(textsOf(slideXml[0]).includes('Survey 2026'));
+    assert.ok(textsOf(slideXml[1]).includes('Census 2025'));
+    assert.ok(!warnings.some(w => w.includes('title slide')), warnings.join('\n'));
+  });
+
+  it('keep the ratio of huge shares and finite widths', async () => {
+    const { slideXml } = await render([
+      { title: 'Intro' },
+      {
+        title: 'Split',
+        split: [
+          { label: 'a', share: 3e307 },
+          { label: 'b', share: 2e307 }
+        ]
+      }
+    ]);
+    const parts = boxes(slideXml[1], 'Split');
+    assert.equal(parts.length, 2);
+    assert.ok(parts.every(p => Number.isFinite(p.cx) && p.cx > 0));
+    assert.ok(Math.abs(parts[0].cx / parts[1].cx - 1.5) < 0.01);
   });
 });
 

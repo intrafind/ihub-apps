@@ -410,7 +410,7 @@ export function sanitizeSlides(slides, ctx) {
     let kind = requested;
     if (!kind) {
       if (left || right) kind = 'twoColumn';
-      else if (index === 0 && !hasBody) kind = 'title';
+      else if (index === 0 && !hasBody && !content.source) kind = 'title';
       else kind = 'content';
     }
     const empty =
@@ -548,12 +548,12 @@ export const MIN_TITLE_SCALE = 0.75;
 function titleAutofit(paragraphs, rect, size, ctx, slideNumber) {
   const pad = 0.05 * EMU_PER_INCH;
   const width = Math.max(1, rect.cx - 2 * pad);
-  const chars =
-    paragraphs.reduce((n, p) => n + p.runs.reduce((m, r) => m + r.text.length, 0), 0) || 1;
   const heightAt = scale => {
     const points = (size / 100) * scale;
     const perLine = Math.max(1, width / (points * 0.52 * 12700));
-    return Math.ceil(chars / perLine) * points * 1.15 * 12700;
+    // Line breaks in the title count as lines.
+    const lines = paragraphs.reduce((n, p) => n + wrappedLines(p, perLine), 0) || 1;
+    return lines * points * 1.15 * 12700;
   };
   const available = rect.cy - pad;
   if (heightAt(1) <= available) return '<a:normAutofit/>';
@@ -1173,7 +1173,7 @@ function buildSlide(source, number, ctx, spec) {
     }
     builder.block(left, rects[0], { ph: phs[0], column: slide.left ? 'left' : null });
     builder.block(right, rects[1], { ph: phs[1], column: 'right' });
-  } else if (slide.kind !== 'blank' || hasContent(slide)) {
+  } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
     builder.block(slide, area, { ph });
