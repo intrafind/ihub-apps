@@ -19,6 +19,14 @@ The source details of some iFinder documents, such as Teams messages, showed the
 
 They now show the size, for example `0 B` for a message without text.
 
+## Presentations: text no longer lands in a template's subtitle line
+
+**For:** users
+
+On company templates with a thin subtitle line under the title, the assistant sometimes put a
+slide's content into that line. The text became tiny or was cut. The subtitle line now holds only
+a subtitle, and the content goes into the content area.
+
 ## Integrations: GitHub per-user sign-in asks for the client secret
 
 **For:** admins, operators

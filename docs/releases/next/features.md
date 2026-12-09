@@ -16,6 +16,22 @@ waiting, and the app you pick receives all of them.
 **Where:** iFinder 6.10 or later → select documents in the result list → **Open in iHub**.
 **Learn more:** [iFinder integration](../../iFinder-Integration.md#open-in-ihub)
 
+## Presentations: slides keep cards, process steps and key messages
+
+**For:** users · **Available:** on by default
+
+Slides the assistant creates in your company design now show content as cards, process steps,
+callout boxes and split bars, not only as bullet points. You can also upload a PDF of slides and
+ask for it in your company design. Three cards stay three cards, and a highlighted step stays
+highlighted, in your template's colours.
+
+- With a model that can read images, the assistant looks at the PDF's pages before it builds the
+  deck.
+- A title too long for the template's title box is shrunk only a little; the assistant is told to
+  shorten it.
+
+**Learn more:** [Document generation → The pptx skill](../../pdf-generation.md#the-pptx-skill)
+
 ## Admin: find users without a group and keep your place in the user list
 
 **For:** admins · **Available:** on by default
