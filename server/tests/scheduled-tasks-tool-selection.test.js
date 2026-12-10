@@ -65,7 +65,8 @@ function deps(userDefault = null) {
     offeredToolsOf: async () => TOOLS,
     pickerRowsForApp: async () => ROWS,
     isBoundToolEnabled,
-    userDefault: async () => userDefault
+    userDefault: async () => userDefault,
+    webSearchToolIds: async () => new Set(['read_url'])
   };
 }
 
@@ -121,7 +122,11 @@ describe('taskToolOptions', () => {
     assert.deepEqual(options.alwaysIncluded, [
       { id: 'project_knowledge', name: 'Project knowledge' }
     ]);
-    assert.deepEqual(options.webSearch, { available: true, enabledByDefault: false });
+    assert.deepEqual(options.webSearch, {
+      available: true,
+      enabledByDefault: false,
+      toolIds: ['read_url']
+    });
     const jira = options.items.find(item => item.id === 'jira_createTicket');
     assert.equal(jira.integrationId, 'integration:jira');
     assert.equal(jira.effect, 'write');
@@ -132,11 +137,11 @@ describe('taskToolOptions', () => {
     const options = await taskToolOptions({ app: APP, user: USER, deps: deps() });
     assert.deepEqual(options.defaults, {
       source: 'app',
-      enabledTools: ['iFinder_search', 'iFinder_getContent'],
+      enabledTools: ['iFinder_search', 'iFinder_getContent', 'project_knowledge'],
       websearchEnabled: false
     });
     assert.deepEqual(options.appDefaults, {
-      enabledTools: ['iFinder_search', 'iFinder_getContent'],
+      enabledTools: ['iFinder_search', 'iFinder_getContent', 'project_knowledge'],
       websearchEnabled: false
     });
   });
@@ -149,7 +154,7 @@ describe('taskToolOptions', () => {
     });
     assert.deepEqual(options.defaults, {
       source: 'user',
-      enabledTools: ['jira_searchTickets', 'jira_createTicket'],
+      enabledTools: ['jira_searchTickets', 'jira_createTicket', 'project_knowledge'],
       websearchEnabled: true
     });
   });
@@ -178,7 +183,7 @@ describe('proposedTaskSelection', () => {
       deps: deps()
     });
     assert.deepEqual(selection, {
-      enabledTools: ['jira_searchTickets', 'jira_createTicket'],
+      enabledTools: ['jira_searchTickets', 'jira_createTicket', 'project_knowledge'],
       websearchEnabled: true,
       leftOut: []
     });
@@ -193,7 +198,7 @@ describe('proposedTaskSelection', () => {
       narrowTo: ['jira_searchTickets'],
       deps: deps()
     });
-    assert.deepEqual(selection.enabledTools, ['jira_searchTickets']);
+    assert.deepEqual(selection.enabledTools, ['jira_searchTickets', 'project_knowledge']);
     assert.deepEqual(selection.leftOut, []);
   });
 
@@ -206,7 +211,7 @@ describe('proposedTaskSelection', () => {
       narrowTo: ['iFinder_search', 'jira', 'unknown_tool'],
       deps: deps()
     });
-    assert.deepEqual(selection.enabledTools, ['iFinder_search']);
+    assert.deepEqual(selection.enabledTools, ['iFinder_search', 'project_knowledge']);
     assert.deepEqual(selection.leftOut, ['jira', 'unknown_tool']);
     assert.equal(selection.websearchEnabled, false);
   });
@@ -219,7 +224,11 @@ describe('proposedTaskSelection', () => {
       fromChat: false,
       deps: deps({ enabledTools: ['jira'], websearchEnabled: true })
     });
-    assert.deepEqual(selection.enabledTools, ['jira_searchTickets', 'jira_createTicket']);
+    assert.deepEqual(selection.enabledTools, [
+      'jira_searchTickets',
+      'jira_createTicket',
+      'project_knowledge'
+    ]);
     assert.equal(selection.websearchEnabled, true);
   });
 
@@ -231,7 +240,11 @@ describe('proposedTaskSelection', () => {
       fromChat: false,
       deps: deps()
     });
-    assert.deepEqual(selection.enabledTools, ['iFinder_search', 'iFinder_getContent']);
+    assert.deepEqual(selection.enabledTools, [
+      'iFinder_search',
+      'iFinder_getContent',
+      'project_knowledge'
+    ]);
     assert.equal(selection.websearchEnabled, false);
   });
 });
@@ -321,6 +334,102 @@ describe('toolChangeNote', () => {
     assert.equal(
       toolChangeNote({ enabledTools: null }, { enabledTools: ['a'] }),
       '; tools saved (1)'
+    );
+  });
+});
+
+describe('review fixes', () => {
+  it('gives each installation of a shared definition its own row', async () => {
+    const tools = [
+      { id: 'storeA_search', name: 'Search A' },
+      { id: 'storeB_search', name: 'Search B' }
+    ];
+    const rows = [
+      {
+        id: 'integration:storeA',
+        kind: 'integration',
+        name: 'Store A',
+        refs: ['storeA'],
+        coveredBy: ['store']
+      },
+      {
+        id: 'integration:storeB',
+        kind: 'integration',
+        name: 'Store B',
+        refs: ['storeB'],
+        coveredBy: ['store']
+      }
+    ];
+    // The shared binding key `store` selects both installations' tools.
+    const selects = (_app, tool, refs) =>
+      refs.some(ref =>
+        ref === 'store' ? tool.id.startsWith('store') : tool.id.startsWith(`${ref}_`)
+      );
+    const options = await taskToolOptions({
+      app: { id: 'a', integrations: {} },
+      user: USER,
+      deps: {
+        offeredToolsOf: async () => tools,
+        pickerRowsForApp: async () => rows,
+        isBoundToolEnabled: selects,
+        userDefault: async () => null,
+        webSearchToolIds: async () => new Set()
+      }
+    });
+    assert.deepEqual(
+      options.integrations.map(row => [row.id, row.toolIds]),
+      [
+        ['integration:storeA', ['storeA_search']],
+        ['integration:storeB', ['storeB_search']]
+      ]
+    );
+  });
+
+  it('shows the actions a change adds to an integration that stays on', async () => {
+    const summary = await taskToolSummary({
+      app: APP,
+      user: USER,
+      task: { enabledTools: ['jira_searchTickets', 'jira_createTicket'], websearchEnabled: false },
+      before: { enabledTools: ['jira_searchTickets'], websearchEnabled: false },
+      deps: deps()
+    });
+    assert.deepEqual(summary.toolChanges.added, []);
+    assert.deepEqual(summary.toolChanges.removed, []);
+    assert.equal(summary.toolChanges.changed.length, 1);
+    assert.equal(summary.toolChanges.changed[0].id, 'integration:jira');
+    assert.deepEqual(summary.toolChanges.changed[0].addedTools, [
+      { id: 'jira_createTicket', name: 'Create ticket' }
+    ]);
+    assert.deepEqual(summary.toolChanges.changed[0].removedTools, []);
+  });
+
+  it('shows web search on for a task from before it was a setting that lists its tool', async () => {
+    const summary = await taskToolSummary({
+      app: APP,
+      user: USER,
+      task: { enabledTools: ['iFinder_search', 'read_url'], websearchEnabled: null },
+      deps: deps()
+    });
+    assert.deepEqual(summary.webSearch, { enabled: true });
+  });
+
+  it('keeps an explicit web search off over a listed web search tool', async () => {
+    const summary = await taskToolSummary({
+      app: APP,
+      user: USER,
+      task: { enabledTools: ['read_url'], websearchEnabled: false },
+      deps: deps()
+    });
+    assert.deepEqual(summary.webSearch, { enabled: false });
+  });
+
+  it('notes a reset to the app defaults in the audit entry', () => {
+    assert.equal(
+      toolChangeNote(
+        { enabledTools: ['a'], websearchEnabled: true },
+        { enabledTools: null, websearchEnabled: null }
+      ),
+      '; tools reset to the app defaults, web search reset to the app default'
     );
   });
 });

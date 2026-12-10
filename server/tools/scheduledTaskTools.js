@@ -124,7 +124,8 @@ async function summarize(fields, { language, user, taskId, runCount = 0, before 
 }
 
 function appOf(appId) {
-  if (typeof appId !== 'string' || !appId) return null;
+  if (typeof appId !== 'string' || !appId.trim()) return null;
+  appId = appId.trim();
   const { data: apps = [] } = configCache.getApps() || {};
   return findByIdCaseInsensitive(apps, appId) || null;
 }
@@ -163,7 +164,7 @@ export async function scheduleTask(params = {}) {
   try {
     const { settings } = tasks.assertAvailable();
     tasks.assertPrincipal(user);
-    const appId = params.appId || appConfig?.id;
+    const appId = (typeof params.appId === 'string' && params.appId.trim()) || appConfig?.id;
     // A task for this chat's own app keeps the chat's integration scopes
     // (#3057): it searches where the chat searched when it was proposed. Set
     // by iHub, never by the model (`integrationScopes` is reserved).
@@ -291,8 +292,9 @@ export async function listScheduledTasks(params = {}) {
  * integration on for a task that runs unattended. Web search is not switched
  * by the list: a web search tool in it is dropped.
  *
- * @returns {Promise<{refusal?: Object, enabledTools?: string[]}>} The list to
- *   propose, or why the change is refused
+ * @returns {Promise<{refusal?: Object, enabledTools?: string[], websearchEnabled?: boolean}>}
+ *   The list to propose (with web search kept on for a task from before it was
+ *   a setting), or why the change is refused
  */
 async function checkToolChange(
   changes,
@@ -300,18 +302,35 @@ async function checkToolChange(
   { user, language, appConfig, chatToolSelection }
 ) {
   const app = appOf(changes.appId || previous?.appId);
-  if (!app) return { enabledTools: changes.enabledTools };
+  // Fail closed: without the app there is no chat selection to check against.
+  if (!app) {
+    return { refusal: refuse('APP_NOT_AVAILABLE', "The task's app is not available") };
+  }
   const webIds = await tasks.webSearchToolIds(app, user, language);
   const listed = changes.enabledTools.filter(id => !webIds.has(id));
   const offered = await tasks.toolsOfferedByApp(app, user, language);
+  const options = await tasks.taskToolOptions({ app, user, language });
   // A reference that selects nothing stays, so validation names it.
   const unknown = listed.filter(ref => !offered.some(tool => tool.id === ref) && !webIds.has(ref));
-  const ids = [...(await tasks.resolveToolIds(app, user, language, listed)), ...unknown];
+  // The tools without a switch stay part of the task whatever the list says.
+  const alwaysIncluded = options.alwaysIncluded.map(tool => tool.id);
+  const resolved = await tasks.resolveToolIds(app, user, language, listed);
+  const ids = [
+    ...new Set([...resolved, ...alwaysIncluded.filter(id => !resolved.includes(id)), ...unknown])
+  ];
+  // A task saved before web search was a setting of its own runs with it on
+  // when its list names a web search tool; the new list drops those, so the
+  // change keeps web search on explicitly.
+  const legacyWeb =
+    typeof previous?.websearchEnabled !== 'boolean' &&
+    Array.isArray(previous?.enabledTools) &&
+    previous.enabledTools.some(id => webIds.has(id));
+  const accepted = { enabledTools: ids, ...(legacyWeb ? { websearchEnabled: true } : {}) };
   const current = Array.isArray(previous?.enabledTools)
     ? previous.enabledTools
-    : (await tasks.taskToolOptions({ app, user, language })).appDefaults.enabledTools;
+    : options.appDefaults.enabledTools;
   const added = ids.filter(id => !current.includes(id) && !unknown.includes(id));
-  if (added.length === 0) return { enabledTools: ids };
+  if (added.length === 0) return accepted;
   const sameApp =
     typeof appConfig?.id === 'string' && appConfig.id.toLowerCase() === app.id.toLowerCase();
   const chatOn = sameApp
@@ -326,7 +345,7 @@ async function checkToolChange(
       ).enabledTools
     : [];
   const notOn = added.filter(id => !chatOn.includes(id));
-  if (notOn.length === 0) return { enabledTools: ids };
+  if (notOn.length === 0) return accepted;
   const names = notOn.map(id => offered.find(tool => tool.id === id)?.name || id);
   return {
     refusal: refuse(
@@ -435,6 +454,9 @@ export async function updateScheduledTask(params = {}) {
       });
       if (checked.refusal) return checked.refusal;
       changes.enabledTools = checked.enabledTools;
+      if (checked.websearchEnabled !== undefined && changes.websearchEnabled === undefined) {
+        changes.websearchEnabled = checked.websearchEnabled;
+      }
     }
     const fields = await tasks.validateTaskFields(changes, {
       user,

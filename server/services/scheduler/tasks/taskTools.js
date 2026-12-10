@@ -192,20 +192,12 @@ export async function toolIdsForRefs(app, tools, refs) {
 }
 
 /**
- * Everything the task form needs to show and switch an app's tools: the tools,
- * one row per integration, web search, and the selection a new task starts
- * with (the user's default for the app, else the app's) and the one a task
- * saved before tasks kept their own selection runs with (the app's).
+ * An app's task tools and the integration rows they belong to.
  *
- * @param {Object} params
- * @param {Object} params.app
- * @param {Object} params.user
- * @param {string} [params.language='en']
- * @param {string[]} [params.select] - A chat's references: each tool says whether they select it
- * @param {Object} [params.deps] - Test seams: `offeredToolsOf`, `pickerRowsForApp`, `isBoundToolEnabled`, `userDefault`
- * @returns {Promise<Object>} See `GET /api/scheduled-tasks/_apps/{appId}/tools`
+ * @returns {Promise<{tools: Object[], rows: Object[], rowOf: Map<string, string>,
+ *   isSelected: Function, alwaysIncludedIds: string[]}>}
  */
-export async function taskToolOptions({ app, user, language = 'en', select, deps = {} }) {
+async function toolLayout({ app, user, language, deps }) {
   const loadTools = deps.offeredToolsOf || offeredToolsOf;
   const isSelected = deps.isBoundToolEnabled || (await loadToolSelector());
   const pickerRowsForApp =
@@ -224,14 +216,67 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
     });
   }
 
-  // Each tool belongs to the first row whose references select it.
+  // Each tool belongs to the row of its own installation (`refs`); only a
+  // tool no row names that way goes to the first row whose shared binding
+  // key (`coveredBy`) selects it. Two installations of one definition share
+  // that key, so matching it first would give both one row.
   const rowOf = new Map();
   for (const tool of tools) {
-    const row = rows.find(candidate =>
-      isSelected(app, tool, [...(candidate.refs || []), ...(candidate.coveredBy || [])])
-    );
+    const row =
+      rows.find(candidate => isSelected(app, tool, candidate.refs || [])) ||
+      rows.find(candidate => isSelected(app, tool, candidate.coveredBy || []));
     if (row) rowOf.set(tool.id, row.id);
   }
+  // Tools without a row (no switch in the form) are always part of a task:
+  // a run with an explicit tool list drops every integration tool the list
+  // does not name, so the list has to name them.
+  const alwaysIncludedIds = tools
+    .filter(tool => !rowOf.has(tool.id) && !isInteractiveTool(tool))
+    .map(tool => tool.id);
+  return { tools, rows, rowOf, isSelected, alwaysIncludedIds };
+}
+
+/** `ids` plus the always-included tools, in the app's tool order. */
+function withAlwaysIncluded(tools, ids, alwaysIncludedIds) {
+  const on = new Set([...ids, ...alwaysIncludedIds]);
+  return tools.filter(tool => on.has(tool.id)).map(tool => tool.id);
+}
+
+/**
+ * Whether a task searches the web: its own setting, else, for a task saved
+ * before it had one, on when its tool list names a web search tool (as the run
+ * decides), else the app's default.
+ */
+function effectiveWebSearch(fields, webSearch, appDefault) {
+  if (!webSearch.available) return false;
+  if (typeof fields?.websearchEnabled === 'boolean') return fields.websearchEnabled;
+  const listed = Array.isArray(fields?.enabledTools) ? fields.enabledTools : [];
+  if (listed.some(id => webSearch.toolIds.includes(id))) return true;
+  return appDefault;
+}
+
+/**
+ * Everything the task form needs to show and switch an app's tools: the tools,
+ * one row per integration, web search, and the selection a new task starts
+ * with (the user's default for the app, else the app's) and the one a task
+ * saved before tasks kept their own selection runs with (the app's).
+ *
+ * @param {Object} params
+ * @param {Object} params.app
+ * @param {Object} params.user
+ * @param {string} [params.language='en']
+ * @param {string[]} [params.select] - A chat's references: each tool says whether they select it
+ * @param {Object} [params.deps] - Test seams: `offeredToolsOf`, `pickerRowsForApp`,
+ *   `isBoundToolEnabled`, `userDefault`, `webSearchToolIds`
+ * @returns {Promise<Object>} See `GET /api/scheduled-tasks/_apps/{appId}/tools`
+ */
+export async function taskToolOptions({ app, user, language = 'en', select, deps = {} }) {
+  const { tools, rows, rowOf, isSelected, alwaysIncludedIds } = await toolLayout({
+    app,
+    user,
+    language,
+    deps
+  });
 
   const selected = Array.isArray(select)
     ? new Set(resolveTaskToolRefs(app, tools, select, isSelected).ids)
@@ -272,6 +317,9 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
     : await storedUserDefault(app, user, appIntegrationDefaults(app));
   const startWith = userDefault || appDefaults;
   const webSearchAvailable = app?.websearch?.enabled === true;
+  const webToolIds = webSearchAvailable
+    ? [...(await (deps.webSearchToolIds || webSearchToolIds)(app, user, language))]
+    : [];
 
   return {
     items,
@@ -281,15 +329,26 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
       .map(item => ({ id: item.id, name: item.name })),
     webSearch: {
       available: webSearchAvailable,
-      enabledByDefault: webSearchAvailable && app.websearch.enabledByDefault === true
+      enabledByDefault: webSearchAvailable && app.websearch.enabledByDefault === true,
+      // The web search tools a task saved before web search was a setting of
+      // its own may list: such a task runs with web search on.
+      toolIds: webToolIds
     },
     defaults: {
       source: userDefault ? 'user' : 'app',
-      enabledTools: resolveTaskToolRefs(app, switchable, startWith.enabledTools, isSelected).ids,
+      enabledTools: withAlwaysIncluded(
+        tools,
+        resolveTaskToolRefs(app, switchable, startWith.enabledTools, isSelected).ids,
+        alwaysIncludedIds
+      ),
       websearchEnabled: webSearchAvailable && startWith.websearchEnabled === true
     },
     appDefaults: {
-      enabledTools: resolveTaskToolRefs(app, switchable, appDefaults.enabledTools, isSelected).ids,
+      enabledTools: withAlwaysIncluded(
+        tools,
+        resolveTaskToolRefs(app, switchable, appDefaults.enabledTools, isSelected).ids,
+        alwaysIncludedIds
+      ),
       websearchEnabled: appDefaults.websearchEnabled
     }
   };
@@ -311,8 +370,9 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
  *   The chat's selection, as `RequestBuilder` passes it (`chatToolSelection`)
  * @param {boolean} [params.fromChat=false] - The task is for the chat's own app
  * @param {string[]} [params.narrowTo] - Tool ids or references the model named
- * @param {Object} [params.deps] - Test seams: `offeredToolsOf`, `isBoundToolEnabled`, `userDefault`
+ * @param {Object} [params.deps] - Test seams, as for {@link taskToolOptions}
  * @returns {Promise<{enabledTools: string[], websearchEnabled: boolean, leftOut: string[]}>}
+ *   The tools without a switch in the form are always in `enabledTools`.
  */
 export async function proposedTaskSelection({
   app,
@@ -323,8 +383,12 @@ export async function proposedTaskSelection({
   narrowTo,
   deps = {}
 }) {
-  const tools = await (deps.offeredToolsOf || offeredToolsOf)(app, user, language);
-  const isSelected = deps.isBoundToolEnabled || (await loadToolSelector());
+  const { tools, isSelected, alwaysIncludedIds } = await toolLayout({
+    app,
+    user,
+    language,
+    deps
+  });
   let start;
   if (fromChat) {
     start = chatSelectionOf(app, chat);
@@ -351,7 +415,7 @@ export async function proposedTaskSelection({
     ids = ids.filter(id => kept.has(id));
   }
   return {
-    enabledTools: ids,
+    enabledTools: withAlwaysIncluded(tools, ids, alwaysIncludedIds),
     websearchEnabled: app?.websearch?.enabled === true && start.websearchEnabled === true,
     leftOut
   };
@@ -372,6 +436,8 @@ export async function proposedTaskSelection({
  *   The task before a change: adds `toolChanges`
  * @param {Object} [params.deps] - Test seams, as for {@link taskToolOptions}
  * @returns {Promise<{webSearch: {enabled: boolean}|null, integrations: Object[], toolChanges?: Object}>}
+ *   `toolChanges`: `added` and `removed` integrations, `changed` ones that stay
+ *   on with `addedTools` / `removedTools`, and `webSearch` ('on', 'off' or null)
  */
 export async function taskToolSummary({ app, user, language = 'en', task, before, deps = {} }) {
   const options = await taskToolOptions({ app, user, language, deps });
@@ -379,11 +445,11 @@ export async function taskToolSummary({ app, user, language = 'en', task, before
     ids: new Set(
       Array.isArray(fields?.enabledTools) ? fields.enabledTools : options.appDefaults.enabledTools
     ),
-    web:
-      options.webSearch.available &&
-      (typeof fields?.websearchEnabled === 'boolean'
-        ? fields.websearchEnabled
-        : options.appDefaults.websearchEnabled)
+    web: effectiveWebSearch(fields, options.webSearch, options.appDefaults.websearchEnabled)
+  });
+  const toolView = id => ({
+    id,
+    name: options.items.find(item => item.id === id)?.name || id
   });
   const rowsOn = selection =>
     options.integrations.filter(row => row.toolIds.some(id => selection.ids.has(id)));
@@ -406,8 +472,19 @@ export async function taskToolSummary({ app, user, language = 'en', task, before
     const was = effective(before);
     const onBefore = new Set(rowsOn(was).map(row => row.id));
     const onAfter = new Set(onNow.map(row => row.id));
+    // An integration that stays on can still gain or lose actions (a write
+    // action next to a search): the card shows those too.
+    const changed = onNow
+      .filter(row => onBefore.has(row.id))
+      .map(row => ({
+        ...view(row),
+        addedTools: row.toolIds.filter(id => now.ids.has(id) && !was.ids.has(id)).map(toolView),
+        removedTools: row.toolIds.filter(id => was.ids.has(id) && !now.ids.has(id)).map(toolView)
+      }))
+      .filter(row => row.addedTools.length > 0 || row.removedTools.length > 0);
     out.toolChanges = {
       added: onNow.filter(row => !onBefore.has(row.id)).map(view),
+      changed,
       removed: options.integrations
         .filter(row => onBefore.has(row.id) && !onAfter.has(row.id))
         .map(view),

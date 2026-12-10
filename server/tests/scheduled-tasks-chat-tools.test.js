@@ -180,3 +180,36 @@ describe('update_scheduled_task adds only what the chat has on', () => {
     await tasks.deleteTask(ada(), task.id);
   });
 });
+
+describe('an app id with spaces is checked like the app', () => {
+  it('copies the chat’s tools for a padded app id of the same app', async () => {
+    const result = await propose({
+      appId: ' digest ',
+      tools: ['lookup', 'dangerous'],
+      chatToolSelection: { enabledTools: ['lookup'] }
+    });
+    assert.equal(result.status, 'proposed');
+    assert.deepEqual(result.scheduledTaskProposal.draft.enabledTools, ['lookup']);
+  });
+
+  it('still refuses an addition the chat has off', async () => {
+    const task = await tasks.createTask(ada(), {
+      name: 'Digest',
+      instructions: 'Look up what is new.',
+      appId: 'digest',
+      schedule: DAILY,
+      enabledTools: ['lookup']
+    });
+    const result = await updateScheduledTask({
+      taskId: task.id,
+      appId: ' digest ',
+      tools: ['lookup', 'dangerous'],
+      user: ada(),
+      appConfig: DIGEST,
+      chatToolSelection: { enabledTools: ['lookup'] },
+      language: 'en'
+    });
+    assert.equal(result.code, 'TOOL_NOT_ON');
+    await tasks.deleteTask(ada(), task.id);
+  });
+});

@@ -107,6 +107,8 @@ export function toolChangeNote(before, after) {
   const now = Array.isArray(after?.enabledTools) ? after.enabledTools : null;
   if (was === null && now !== null) {
     notes.push(`tools saved (${now.length})`);
+  } else if (was !== null && now === null) {
+    notes.push('tools reset to the app defaults');
   } else if (was !== null && now !== null) {
     const added = now.filter(id => !was.includes(id)).length;
     const removed = was.filter(id => !now.includes(id)).length;
@@ -114,8 +116,12 @@ export function toolChangeNote(before, after) {
   }
   const webBefore = before?.websearchEnabled ?? null;
   const webAfter = after?.websearchEnabled ?? null;
-  if (webBefore !== webAfter && webAfter !== null) {
-    notes.push(`web search ${webAfter ? 'on' : 'off'}`);
+  if (webBefore !== webAfter) {
+    notes.push(
+      webAfter === null
+        ? 'web search reset to the app default'
+        : `web search ${webAfter ? 'on' : 'off'}`
+    );
   }
   return notes.length > 0 ? `; ${notes.join(', ')}` : '';
 }
@@ -445,13 +451,22 @@ export async function validateTaskFields(
   }
   out.integrationScopes = scopeCheck.scopes;
 
-  out.websearchEnabled = has('websearchEnabled')
-    ? typeof body.websearchEnabled === 'boolean'
-      ? body.websearchEnabled
-      : null
-    : listedWebSearch
-      ? true
-      : (previous?.websearchEnabled ?? null);
+  // Web search: what the request says; else on when the request lists a web
+  // search tool; else the task's own setting, which an edit that names
+  // neither keeps; only a task without one is switched on by a web search
+  // tool its list still holds from before.
+  const previousWeb =
+    typeof previous?.websearchEnabled === 'boolean' ? previous.websearchEnabled : null;
+  if (has('websearchEnabled')) {
+    out.websearchEnabled =
+      typeof body.websearchEnabled === 'boolean' ? body.websearchEnabled : null;
+  } else if (listedWebSearch && has('enabledTools')) {
+    out.websearchEnabled = true;
+  } else if (previousWeb !== null) {
+    out.websearchEnabled = previousWeb;
+  } else {
+    out.websearchEnabled = listedWebSearch ? true : null;
+  }
 
   // Memory between runs: a boolean or `{ enabled }`. An edit that does not
   // name it keeps what the task has.
