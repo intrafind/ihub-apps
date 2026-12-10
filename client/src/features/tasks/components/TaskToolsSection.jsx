@@ -344,7 +344,10 @@ export default function TaskToolsSection({
   // Saved tools the app no longer offers: removed when the task is saved, so
   // the section says so even when the app offers nothing to switch.
   const missing = toolsNoLongerOffered(selection.enabledTools, options);
-  if (rows.length === 0 && alwaysIncluded.length === 0 && missing.length === 0) return null;
+  // The tools without a switch this task has: one copied from a chat that
+  // left an integration's tool out does not have it.
+  const included = alwaysIncluded.filter(entry => selection.enabledTools?.includes(entry.id));
+  if (rows.length === 0 && included.length === 0 && missing.length === 0) return null;
 
   const summary = summarizeSelection(options, selection);
   const summaryText = toolSummaryText(
@@ -640,7 +643,7 @@ export default function TaskToolsSection({
         </p>
       )}
 
-      {alwaysIncluded.length > 0 && (
+      {included.length > 0 && (
         <p className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-400">
           <Icon
             name="information-circle"
@@ -652,7 +655,7 @@ export default function TaskToolsSection({
             {t(
               'scheduledTasks.tools.alwaysIncluded',
               'Always part of the app, so not switchable here: {{names}}',
-              { names: alwaysIncluded.map(entry => entry.name).join(', ') }
+              { names: included.map(entry => entry.name).join(', ') }
             )}
           </span>
         </p>

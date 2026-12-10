@@ -493,7 +493,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'sources_project'],
+          enabledTools: ['iFinder_search'],
           websearchEnabled: true
         })
       );
@@ -520,7 +520,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'sources_project'],
+          enabledTools: ['iFinder_search'],
           websearchEnabled: true
         })
       );
@@ -544,7 +544,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'sources_project'],
+          enabledTools: ['iFinder_search'],
           websearchEnabled: false
         })
       );

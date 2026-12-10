@@ -158,7 +158,7 @@ describe('TaskToolsSection: rows', () => {
 
   it('shows the summary line and the always-included note', () => {
     renderSection({
-      initial: { enabledTools: ['jira_search', 'conf_search'], websearchEnabled: true }
+      initial: { enabledTools: ['jira_search', 'conf_search', 'sources'], websearchEnabled: true }
     });
     expect(
       screen.getByText('Web search on · 2 of 2 integrations on · 1 ask for approval')
@@ -166,6 +166,11 @@ describe('TaskToolsSection: rows', () => {
     expect(
       screen.getByText('Always part of the app, so not switchable here: Project knowledge')
     ).toBeInTheDocument();
+  });
+
+  it('names only the always-included tools the task has', () => {
+    renderSection({ initial: { enabledTools: ['jira_search'], websearchEnabled: false } });
+    expect(screen.queryByText(/Always part of the app/)).not.toBeInTheDocument();
   });
 
   it('has no web search row when the app has no web search, and leaves it out of the summary', () => {
@@ -409,9 +414,11 @@ describe('taskTools: the selection a task starts from and saves', () => {
     expect(
       initialToolSelection(options, { kind: 'task', enabledTools: null, websearchEnabled: null })
     ).toEqual({ enabledTools: ['jira_search', 'sources'], websearchEnabled: false, legacy: true });
+    // A task's own list stays as it is, without the always-included tools it
+    // does not have.
     expect(
       initialToolSelection(options, { kind: 'task', enabledTools: [], websearchEnabled: true })
-    ).toEqual({ enabledTools: ['sources'], websearchEnabled: true, legacy: false });
+    ).toEqual({ enabledTools: [], websearchEnabled: true, legacy: false });
   });
 
   it('starts an older task that lists a web search tool with web search on', () => {
@@ -463,9 +470,16 @@ describe('taskTools: the selection a task starts from and saves', () => {
     ).toEqual(['sources', 'jira_read']);
   });
 
-  it('starts every selection with the always-included tools, so saving keeps them', () => {
-    const start = initialToolSelection(options, { kind: 'task', enabledTools: ['jira_read'] });
-    expect(selectionToTask(options, start).enabledTools).toEqual(['jira_read', 'sources']);
+  it('saves an unchanged task with exactly the tools it had', () => {
+    for (const enabledTools of [['jira_read'], ['jira_read', 'sources']]) {
+      const start = initialToolSelection(options, { kind: 'task', enabledTools });
+      expect(selectionToTask(options, start).enabledTools).toEqual(enabledTools);
+    }
+  });
+
+  it('starts a new task with the always-included tools, so saving keeps them', () => {
+    const start = initialToolSelection(options, { kind: 'new' });
+    expect(selectionToTask(options, start).enabledTools).toContain('sources');
   });
 
   it('does not count always-included tools as integrations', () => {

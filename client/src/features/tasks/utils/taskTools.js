@@ -273,10 +273,11 @@ export function initialToolSelection(options, source) {
     const toolsLegacy = !Array.isArray(source.enabledTools);
     const webLegacy = typeof source.websearchEnabled !== 'boolean';
     return {
-      enabledTools: withAlwaysIncluded(
-        toolsLegacy ? appDefaults.enabledTools : source.enabledTools,
-        options
-      ),
+      // A task's own list stays as it is: one copied from a chat that left an
+      // integration's tool without a switch out does not gain it on a save.
+      enabledTools: toolsLegacy
+        ? withAlwaysIncluded(appDefaults.enabledTools, options)
+        : [...source.enabledTools],
       websearchEnabled: savedWebSearchOf(options, source.enabledTools, source.websearchEnabled),
       legacy: toolsLegacy || (webLegacy && webSearch.available)
     };
@@ -329,9 +330,9 @@ export function chatToolsToTask(items, refs, appDefaults, alwaysIncluded = []) {
 /**
  * What the task saves: the tools that are on and that the app still offers,
  * and the web search switch when the app has web search. The always-included
- * tools are part of every start selection ({@link initialToolSelection}, the
- * reset) except where a chat's own list left one out, so nothing adds them
- * here. Web search tools an older task listed are dropped:
+ * tools come with the start selection ({@link initialToolSelection}, the
+ * reset): every one for a new task, what a chat or a saved task has otherwise,
+ * so nothing adds them here. Web search tools an older task listed are dropped:
  * `websearchEnabled` carries them.
  *
  * @param {TaskToolOptions} options
