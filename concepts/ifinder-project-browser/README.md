@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01, 2026-12-02 and 2026-12-10). Q2 was answered on 2026-12-10: "like in the app" means iFinder inside an iHub chat (plan O3).
+**Status:** Proposed. All decisions of this concept are taken (sections 8, 9 and 11, product owner answers of 2026-12-01, 2026-12-02 and 2026-12-10); the implementation plan's O5 is still open and is confirmed by the product owner and the data protection officer before S1a ships. Q2 was answered on 2026-12-10: "like in the app" means iFinder inside an iHub chat (plan O3).
 **Implementation plan:** [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) (2026-12-02): slices, contracts, tests, ship plan and security review, with per-role notes in [implementation/](implementation/).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
@@ -70,7 +70,8 @@ project: *these N documents* or *this search, kept up to date*.
 ### 3.2 Principles every role agreed on
 
 1. **Same search as iFinder.** Same profile, same query, same hits in the same order and the same count as
-   the searchbar. This is an acceptance test, not an aspiration. If iHub shows other hits, users go back to
+   the searchbar. Since Q2 was answered (2026-12-10: iFinder inside an iHub chat), this is measured at the pilots
+   (plan 6.4), not an acceptance test. If iHub shows other hits, users go back to
    downloading (user pre-mortem #1).
 2. **The profile is the scope and is always visible.** "Search in: *Verträge (SharePoint)*"; a fixed
    profile shows as text with a lock, never hidden. The profile decides the facets.
@@ -383,7 +384,7 @@ iFinder's access control, so it needs a security review.
 | D-8 | Smart-collection projects get the normal profile picker (Q4 answered: ids are stable). | Each document is read in the profile it was added with. |
 | D-10 | **Yes:** the browser's iFinder routes go under `/api/integrations/ifinder/*` in release 1, answering `{ items }`. | No later breaking move; the chat and the search app use the same routes. |
 
-All decisions of this concept are now taken. Q2 ("like in the app") was the last one; the product owner answered
+All decisions of this concept are now taken (the implementation plan's O5 is still open, see its section 2.1). Q2 ("like in the app") was the last one; the product owner answered
 it on 2026-12-10 with reading (b), iFinder inside an iHub chat.
 
 ## 10. Conflicts between the roles and how they were resolved
