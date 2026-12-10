@@ -64,10 +64,14 @@ function readJson(file, fallback) {
   }
 }
 
-/** A table cell: no line breaks, pipes escaped. */
-const cell = text =>
+/**
+ * A Markdown table cell: no line breaks; backslashes escaped before pipes, so a
+ * backslash in the text cannot cancel the escape of the pipe after it.
+ */
+export const cell = text =>
   String(text ?? '')
     .replace(/\r?\n/g, ' ')
+    .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|');
 
 /** Seconds as `m:ss.s`. */
@@ -168,11 +172,13 @@ export function renderSummary({ options, files, outputRoot = OUTPUT_ROOT }) {
       ''
     );
   }
-  const artifact = options.artifact ? `**${options.artifact}**` : 'the artifact of this run';
+  const artifact = options.artifact
+    ? `the workflow artifact **${options.artifact}**`
+    : 'the artifact of this run';
   const download = options['artifact-url'] ? ` ([download](${options['artifact-url']}))` : '';
   const run = options['run-url'] ? ` of [this run](${options['run-url']})` : '';
   lines.push(
-    `The screens and videos are in the workflow artifact ${artifact}${download}${run}, one folder per journey. Screens are 2× PNGs; the video is an .mp4 with a caption per step.`,
+    `The screens and videos are in ${artifact}${download}${run}, one folder per journey. Screens are 2× PNGs; the video is an .mp4 with a caption per step.`,
     ''
   );
 
