@@ -59,7 +59,7 @@ iFinder sends the computed values, not the raw `var(...)` text, so references su
 
 ## Mapping onto iHub's tokens
 
-iHub's token layer (phase 1) names its roles after iFinder's, so the mapping is one line per role. iHub derives everything not in the table (hover, pressed, tints, dark values) from these with `color-mix`, as it does for its own presets. When iFinder sends an explicit value, for example `--ifs-primary-color__hover`, that value wins over the derived one.
+iHub's token layer (phase 1) names its roles after iFinder's, so the mapping is one line per role. iHub derives everything not in the table (hover, pressed, tints, dark values) from these with `color-mix`, as it does for its own theme. When iFinder sends an explicit value, for example `--ifs-primary-color__hover`, that value wins over the derived one.
 
 | iFinder token | iHub token | Notes |
 |---|---|---|
@@ -99,10 +99,10 @@ The list of keys is fixed in both products. A new key is a protocol change: iHub
    - Every value is at most 128 characters long and contains no `url(`, `;`, `{`, `}` or `\`.
    - The font family must consist only of names from an allowlist: the fonts iHub ships (Lato, Inter), generic families, and names the admin adds.
    - An invalid value is dropped, and iHub keeps its own value for that token.
-4. **Apply.** iHub writes the values with `style.setProperty()` on a dedicated rule, `:root[data-host-theme]`, in its own stylesheet. It never builds CSS text from the values. The host layer sits above the preset and below the admin's `cssVariables` escape hatch, so an iHub admin can still pin a value.
+4. **Apply.** iHub writes the values with `style.setProperty()` on a dedicated rule, `:root[data-host-theme]`, in its own stylesheet. It never builds CSS text from the values. The host layer sits above iHub's own theme and below the admin's `cssVariables` escape hatch, so an iHub admin can still pin a value.
 5. **Guard contrast.** iHub recomputes the critical pairs: body text on the page background, white on the primary fill, primary text on the primary tint, and the focus ring on the page background. When a pair falls below WCAG AA, iHub uses its derived fallback for that role and says so on the console, without the values. This stops a customer colour from making the embedded iHub unreadable.
 6. **Follow the host's mode.** `colorScheme: 'light'` forces iHub's light theme while embedded. `enhancedAccessibility: true` switches on iHub's high-contrast variant.
-7. **Avoid a flash.** With `hostTheme=1` in the frame URL, iHub renders neutral greys until the first theme message arrives, for at most 1 second. After that it falls back to the IntraFind preset.
+7. **Avoid a flash.** With `hostTheme=1` in the frame URL, iHub renders neutral greys until the first theme message arrives, for at most 1 second. After that it falls back to its own theme.
 
 ## What iFinder does
 
@@ -119,7 +119,7 @@ Estimated size: about 100 lines plus tests, for the iFinder Apps team. The bridg
 
 ## What the iHub admin controls
 
-- **Admin → Integrations → iHub in another site** (`embedAuth.hostTheme`): `follow` (default once released) or `ignore`. With `ignore`, iHub keeps its own preset inside iFinder. The page already holds the list of sites that may show iHub.
+- **Admin → Integrations → iHub in another site** (`embedAuth.hostTheme`): `follow` (default once released) or `ignore`. With `ignore`, iHub keeps its own colours inside iFinder. The page already holds the list of sites that may show iHub.
 - **Allowed host origins:** the bridge reuses the list of origins that may frame iHub (`embedAuth.allowedHostOrigins`, `server/utils/hostOrigins.js`). An install without that list accepts the theme only from its own origin, which covers a reverse proxy that serves both products under one host.
 - **Font allowlist:** extra font names the host may ask for. The font itself must still load in iHub (`theme.fontFamily` and custom CSS).
 
@@ -146,13 +146,13 @@ Estimated size: about 100 lines plus tests, for the iFinder Apps team. The bridg
 ## Rollout
 
 - **Phase 1 (token layer)** is the prerequisite: without tokens, there is nothing in iHub to map onto.
-- **Phase 3** ships the bridge on both sides, together with the hosted mode that keeps the chat panel. Older iFinder versions that send no theme get the IntraFind preset after the 1-second timeout.
+- **Phase 3** ships the bridge on both sides, together with the hosted mode that keeps the chat panel. Older iFinder versions that send no theme get iHub's own theme after the 1-second timeout.
 - **Release notes:**
   - iHub: a feature entry for admins ("iHub inside iFinder now follows iFinder's colours").
   - iFinder: an AsciiDoc entry for the new `iHub.params` keys.
 
 ## Open questions
 
-1. Should the bridge also work the other way round, so that a standalone iHub can import an iFinder theme once? Today that is planned as pasting the `:root` block into the Style Editor.
+1. A standalone iHub takes an iFinder theme by import, and later by sync from a read-only iFinder address (README, "How the new look ships"). Should the sync and this bridge share one key list as a documented contract?
 2. Should other hosts be able to use the protocol (portals, intranets), with iHub's own `--if-*` names as keys? If so, the keys should be documented as a public contract.
 3. Some customers also override iFinder classes directly, not only tokens. Those changes are not carried over. Is that acceptable, or should iFinder sample the computed colour of a few key elements (the primary button, the active tab) as a fallback?

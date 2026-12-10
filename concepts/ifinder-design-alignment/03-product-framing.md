@@ -2,6 +2,8 @@
 
 Author: PM (agent). Date: 2026-12-10. Status: draft for discussion with the UI and UX designers.
 
+> **Superseded in part.** This brief proposed the IntraFind look as an opt-in preset. The product decision since is to make it the standard look for every install, switched on in one release with a migration. See [How the new look ships](README.md#how-the-new-look-ships). The rest of this brief stands.
+
 
 ---
 

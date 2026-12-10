@@ -207,6 +207,8 @@ th{font-size:13px;color:var(--muted);font-weight:700}
 .track{position:relative;height:30px;background:var(--band);border-radius:6px}
 .bar{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--fill);color:#fff;font-size:13px;display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
 .bar.q{background:light-dark(#c9ced3,#3c4248);color:var(--strong)}
+.bar.h{background:repeating-linear-gradient(135deg,var(--fill) 0 8px,color-mix(in oklab,var(--fill) 80%,white) 8px 16px)}
+.bar.r{background:var(--strong);color:var(--bg);font-weight:700}
 .row small{display:block;color:var(--muted);font-size:13px}
 .axis{display:grid;grid-template-columns:15em minmax(0,1fr);gap:16px;font-size:13px;color:var(--muted)}
 .axis div:last-child{display:flex;justify-content:space-between}
@@ -249,7 +251,7 @@ footer{font-size:14px;color:var(--muted)}
   <div class="top">
    <div>
     <h1>iHub in the iFinder family: UI design concept</h1>
-    <p class="lead">iHub should look and work like a member of the iFinder and iAssistant family. It gets the same colours, typeface, shapes, screen layout and answer patterns as an opt-in <b>IntraFind</b> theme preset, and keeps its dark mode and everything else it does better.</p>
+    <p class="lead">iHub should look and work like a member of the iFinder and iAssistant family, whether it runs on its own or inside iFinder. New versions get iFinder's colours, typeface, shapes, screen layout and answer patterns as <b>the standard look</b>, switched on for every install in one release. iHub keeps its dark mode and everything else it does better.</p>
    </div>
    <div>
     <div class="seg" role="group" aria-label="Show the chat screen as">
@@ -326,11 +328,11 @@ footer{font-size:14px;color:var(--muted)}
     </aside>
    </div>
   </div>
-  <p class="note">Mockup with sample content. "Today" shows iHub as it ships now. The two IntraFind views show the proposed preset with the new shell (rail, chat panel, right panel), editable chat title, AI-generated label, visible answer toolbar with thumbs feedback, and green citation chips.</p>
+  <p class="note">Mockup with sample content. "Today" shows iHub as it ships now. The two IntraFind views show the proposed look with the new shell (rail, chat panel, right panel), editable chat title, AI-generated label, visible answer toolbar with thumbs feedback, and green citation chips.</p>
  </div>
 </header>
 
-<nav class="nav" aria-label="Sections"><a href="#findings">What we found</a><a href="#tokens">Colour and type</a><a href="#components">Components</a><a href="#frame">Inside iFinder</a><a href="#roadmap">Roadmap</a><a href="#decisions">Decisions</a></nav>
+<nav class="nav" aria-label="Sections"><a href="#findings">What we found</a><a href="#tokens">Colour and type</a><a href="#components">Components</a><a href="#frame">Inside iFinder</a><a href="#ship">How it ships</a><a href="#roadmap">Roadmap</a><a href="#decisions">Decisions</a></nav>
 
 <section class="band grey" id="findings">
  <div class="wrap">
@@ -367,7 +369,7 @@ footer{font-size:14px;color:var(--muted)}
 
 <section class="band grey" id="components">
  <div class="wrap">
-  <h2>The same component, today and in the IntraFind preset</h2>
+  <h2>The same component, today and in the IntraFind look</h2>
   <div class="pairs" id="pairs"></div>
  </div>
 </section>
@@ -407,18 +409,38 @@ footer{font-size:14px;color:var(--muted)}
  </div>
 </section>
 
-<section class="band grey" id="roadmap">
+<section class="band grey" id="ship">
  <div class="wrap">
-  <h2>Five phases; the first is invisible and fixes customer theming</h2>
-  <p>About 22 weeks for iHub, plus about one week for the iFinder Apps team in phase 3. The new look is opt-in until phase 5.</p>
-  <div class="rm" id="rm"></div>
-  <div class="axis"><div></div><div><span>Week 0</span><span>Week 11</span><span>Week 22</span></div></div>
+  <h2>Every install gets the new look in one release, and keeps what admins customised</h2>
+  <p>Phases 1 to 3 are built behind an internal switch, on in nightly and demo builds only. One release turns it on for every install, standalone or inside iFinder, so users see one change instead of five. A migration runs at the first start:</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>The install has</th><th>The migration does</th></tr></thead>
+   <tbody>
+    <tr><td data-l="Has">Stock theme values</td><td data-l="Does">Replaces them with the IntraFind values</td></tr>
+    <tr><td data-l="Has">Theme colours an admin changed (without effect until now)</td><td data-l="Does">Keeps them; they now apply, through the contrast guard</td></tr>
+    <tr><td data-l="Has">A changed header colour</td><td data-l="Does">Carries it over as the primary colour, so the brand stays</td></tr>
+    <tr><td data-l="Has">Custom CSS</td><td data-l="Does">Leaves it untouched and asks the admin to check it</td></tr>
+    <tr><td data-l="Has">Its own iFinder theme</td><td data-l="Does">Nothing automatic: the admin imports it, later it syncs</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p style="margin-top:16px"><b>A customer's own iFinder colours, without embedding.</b> In Theme &amp; styles, an admin uploads their iFinder theme file. iHub reads only the <code>--ifs-*</code> values, checks them and shows a preview. Later, iFinder serves its resolved colours read-only, and iHub syncs them through the configured iFinder connection. Then a customer brands iFinder once, and both products follow.</p>
  </div>
 </section>
 
-<section class="band" id="decisions">
+<section class="band" id="roadmap">
  <div class="wrap">
-  <h2>Nine decisions before we build</h2>
+  <h2>Built behind a switch, turned on for everyone in one release</h2>
+  <p>About 18 weeks to the release that switches every install, plus about one week for the iFinder Apps team. Phase 1 ships as it is ready because nothing visible changes. The layout follows in the next minor release.</p>
+  <div class="rm" id="rm"></div>
+  <div class="axis"><div></div><div><span>Week 0</span><span>Week 12</span><span>Week 24</span></div></div>
+ </div>
+</section>
+
+<section class="band grey" id="decisions">
+ <div class="wrap">
+  <h2>Decisions: two taken, ten open</h2>
   <div class="scroll">
   <table class="stack dec">
    <thead><tr><th>#</th><th>Question</th><th>Our recommendation</th><th>Who decides</th></tr></thead>
@@ -428,7 +450,7 @@ footer{font-size:14px;color:var(--muted)}
  </div>
 </section>
 
-<footer class="band grey">
+<footer class="band">
  <div class="wrap">
   <p>Full concept with token tables, component specifications, the target layout and the product framing: <code>concepts/ifinder-design-alignment/</code> in the ihub-apps repository (branch <code>claude/practical-noether-na9fn2</code>). Contrast values are WCAG 2.x ratios; the dark values are proposals not yet checked in the running product. Mockup content is sample data.</p>
  </div>
@@ -461,27 +483,31 @@ const P=[
  ['Buttons','One shared button: 36 px, 6 px radius. Secondary is a borderless grey fill.',`<span class="btn p">Save</span><span class="btn s">Cancel</span>`],
  ['Current place in navigation','A 4 px primary marker and bold text, as in iFinder\'s rail and chat list.',`<div class="area" style="background:transparent;border:0;padding:0 0 0 12px"><div class="it">Draft reply to supplier</div><div class="it on">Hotel limit for Munich trips</div><div class="it">Translate offer letter</div></div>`]
 ];
-document.getElementById('pairs').innerHTML=P.map(p=>`<div class="pair"><div><h3>${p[0]}</h3><p>${p[1]}</p></div><div class="cell m" data-v="today"><div class="tag">Today</div>${p[2]}</div><div class="cell m" data-v="light"><div class="tag">IntraFind preset</div>${p[2]}</div></div>`).join('');
+document.getElementById('pairs').innerHTML=P.map(p=>`<div class="pair"><div><h3>${p[0]}</h3><p>${p[1]}</p></div><div class="cell m" data-v="today"><div class="tag">Today</div>${p[2]}</div><div class="cell m" data-v="light"><div class="tag">IntraFind look</div>${p[2]}</div></div>`).join('');
 
 const R=[
- ['0. Discovery','Brand decision, token mapping, custom-CSS survey',0,2,1],
- ['1. Token foundation','Theme colours work; classic look unchanged; a11y fixes',2,4,0],
- ['2. IntraFind preset','Light, dark, enhanced contrast; Lato; preset picker',6,4,0],
- ['3. Answer patterns','Toolbar, thumbs, citations, command menu, hosted mode',10,6,0],
- ['4. Shell and home','Rail, chat panel, admin in the shell, starter cards',16,4,0],
- ['5. General availability','Default for new installs, docs, shared tokens decision',20,2,1]
+ ['0. Discovery','Brand decision, token mapping, custom-CSS survey',0,2,'q'],
+ ['1. Token foundation','Ships as ready: theme colours work, a11y fixes, look unchanged',2,4,''],
+ ['2. IntraFind look','Light, dark, enhanced contrast; Lato; iFinder theme import; migration',6,4,'h'],
+ ['3. Answer patterns','Toolbar, thumbs, citations, command menu, iFinder bridge',10,6,'h'],
+ ['Release "iHub 6"','The switch is on for every install; release note; screenshots',16,2,'r'],
+ ['4. Shell and home','Next minor: rail, chat panel, admin in the shell, starter cards',18,4,''],
+ ['5. iFinder theme sync','Standalone iHub fetches iFinder\'s colours',22,2,'q']
 ];
-document.getElementById('rm').innerHTML=R.map(r=>`<div class="row"><div><b>${r[0]}</b><small>${r[1]}</small></div><div class="track"><div class="bar${r[4]?' q':''}" style="left:${r[2]/22*100}%;width:${r[3]/22*100}%">${r[3]} wk</div></div></div>`).join('');
+document.getElementById('rm').innerHTML=R.map(r=>`<div class="row"><div><b>${r[0]}</b><small>${r[1]}</small></div><div class="track"><div class="bar ${r[4]}" style="left:${r[2]/24*100}%;width:${r[3]/24*100}%">${r[3]} wk${r[4]==='h'?' · behind switch':''}</div></div></div>`).join('');
 
 const D=[
  ['Which colour is "IntraFind": iFinder product green, or corporate navy (iHub\'s current header colour)?','Green for the product; navy stays a custom option','Product, marketing'],
- ['Should new installs get the IntraFind preset by default?','Yes, at phase 5, as a breaking change in the release notes','Product'],
+ ['Is the IntraFind look the default?','Decided: yes, for every install, new and existing, embedded or not, from one release','Product'],
+ ['Keep today\'s look selectable as "Classic" for one release? (a compatibility shim)','Open: decide before building it','Product'],
+ ['Name of the switching release','"iHub 6", in step with iFinder 6','Product, marketing'],
  ['Thumbs feedback replaces the 1–5 scale. How is it stored?','Up = 5, down = 1, so reports keep working; stars stay as an app setting','Product, analytics'],
- ['Theme colours customers set earlier start to apply in phase 1. Accept or reset?','Accept, with a breaking-change note and "If you do nothing"','Product'],
+ ['Theme colours customers set earlier start to apply. Accept or reset?','Accept, through the contrast guard, in the breaking-change note','Product'],
+ ['Will iFinder serve its resolved theme read-only, so a standalone iHub can sync it?','Yes, same keys as the bridge','iFinder Apps team'],
  ['Inside iFinder, whose look wins?','Decided: iFinder\'s, carried over live by the host theme bridge; the iHub admin can switch it off','Product, iFinder Apps'],
  ['Will iFinder send mode=family, its design tokens and its accessibility setting? Which release?','Ask for 6.10; about 100 lines in iFinder\'s iHub view','iFinder Apps team'],
  ['Switch to iFinder\'s icon set?','Not now; revisit with shared tokens','UI design'],
- ['Does the admin UI follow the preset?','Colours in phase 1, layout in phase 4','Product'],
+ ['Does the admin UI follow the new look?','Colours with the release, layout in phase 4','Product'],
  ['Enhanced contrast for everyone, not only inside iFinder?','Yes, in the account menu','UX']
 ];
 document.getElementById('dec').innerHTML=D.map((d,i)=>`<tr><td data-l="#">${i+1}</td><td data-l="Question">${d[0]}</td><td data-l="Recommendation">${d[1]}</td><td data-l="Who">${d[2]}</td></tr>`).join('');
