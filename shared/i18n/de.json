@@ -579,7 +579,17 @@
         "noAccess": "Sie haben keinen Zugriff auf dieses Dokument.",
         "notFound": "Dieses Dokument wurde nicht gefunden. Es wurde möglicherweise verschoben oder gelöscht.",
         "noApp": "Keine App kann Dokumente aus diesem System verwenden. Bitte eine Administratorin oder einen Administrator, die Integration zu einer App hinzuzufügen.",
-        "continueWithout": "Sie können trotzdem eine App wählen und ohne das Dokument starten."
+        "continueWithout": "Sie können trotzdem eine App wählen und ohne das Dokument starten.",
+        "titleMultiple_one": "Wählen Sie eine App, in der {{count}} Dokument geöffnet werden soll",
+        "titleMultiple_other": "Wählen Sie eine App, in der {{count}} Dokumente geöffnet werden sollen",
+        "descriptionMultiple": "Die Dokumente werden an den Chat angehängt, sobald die App geöffnet ist.",
+        "onlyDocumentAppsMultiple": "Nur Apps anzeigen, die diese Dokumente verwenden können",
+        "unavailableMultiple": "Das System, aus dem diese Dokumente stammen, steht Ihnen nicht zur Verfügung.",
+        "noAccessMultiple": "Sie haben keinen Zugriff auf diese Dokumente.",
+        "notFoundMultiple": "Diese Dokumente wurden nicht gefunden. Sie wurden möglicherweise verschoben oder gelöscht.",
+        "continueWithoutMultiple": "Sie können trotzdem eine App wählen und ohne die Dokumente starten.",
+        "leftOut_one": "{{count}} weiteres Dokument wird weggelassen: Es wurde nicht gefunden, oder Sie haben keinen Zugriff darauf.",
+        "leftOut_other": "{{count}} weitere Dokumente werden weggelassen: Sie wurden nicht gefunden, oder Sie haben keinen Zugriff darauf."
       },
       "nextcloudSelection": {
         "description": "Wählen Sie unten eine App, um den Chat zu starten — Ihre ausgewählten Dateien werden automatisch angehängt.",
