@@ -43,8 +43,3 @@ chat, or at the time limit of an answer) showed its text until the chat was open
 stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
 everything that was shown, followed by the note that it was stopped.
 
-## Presentations: a deck recreated from a PDF keeps one slide per page
-
-**For:** users
-
-A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
