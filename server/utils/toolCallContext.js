@@ -45,7 +45,10 @@ export const RESERVED_TOOL_CONTEXT_KEYS = Object.freeze([
   // The scopes the user picked for the chat (#3050), which bind the tools.
   'integrationScopes',
   // The skills the model loaded in this turn (`services/chat/turnSkillLog.js`).
-  'turnSkills'
+  'turnSkills',
+  // The tools and web search the user switched on for the chat, which a task
+  // proposed from it copies (`tools/scheduledTaskTools.js`).
+  'chatToolSelection'
 ]);
 
 const RESERVED = new Set(RESERVED_TOOL_CONTEXT_KEYS);
