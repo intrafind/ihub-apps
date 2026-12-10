@@ -133,8 +133,21 @@ function journeySection({ dir, journey }) {
   }
   if (others.length > 0) lines.push('');
 
+  lines.push(...videoSection({ dir, journey }));
+  return lines;
+}
+
+/**
+ * The Markdown of a journey's video: its file, its length and its chapters.
+ *
+ * @param {{dir: string, journey: Object}} output
+ * @returns {string[]} lines
+ */
+function videoSection({ dir, journey }) {
   // A journey without a video may still have one on disk from an earlier local run.
-  const recordings = journey.video ? readJson(path.join(dir, 'video', 'chapters.json'), []) : [];
+  if (!journey.video) return [];
+  const lines = [];
+  const recordings = readJson(path.join(dir, 'video', 'chapters.json'), []);
   for (const recording of recordings) {
     const file = recording.files?.find(name => name.endsWith('.mp4')) ?? recording.files?.[0];
     const length = recording.durationSeconds ? `, ${recording.durationSeconds} s` : '';
@@ -145,7 +158,7 @@ function journeySection({ dir, journey }) {
     }
     lines.push('');
   }
-  if (journey.video && recordings.length === 0) {
+  if (recordings.length === 0) {
     lines.push('No video was saved (the recorded play failed; see the log).', '');
   }
   return lines;
