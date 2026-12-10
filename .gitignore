@@ -67,6 +67,8 @@ tests/load/fixtures/corpus/
 # Test screenshots and videos
 test-results/**/*.png
 test-results/**/*.webm
+# Screens and video of the iFinder browser walkthrough (npm run test:e2e:ifinder:walkthrough)
+tests/e2e-ifinder/walkthrough-output/
 
 # Misc
 .cache/

@@ -14,7 +14,10 @@
  *   specs search, to Ada and the admin, and every call returns a fresh copy (a
  *   reset must undo what a spec changed);
  * - the titles the specs pick result rows by are unique on page 1, and the
- *   total the specs expect is the fixture's.
+ *   total the specs expect is the fixture's;
+ * - the walkthrough (`walkthrough.spec.js`, screens and a video) runs on its
+ *   own: the suite's projects ignore it, and its config runs nothing else, at
+ *   the root deployment only.
  */
 
 import { test } from 'node:test';
@@ -104,4 +107,21 @@ test('the titles the specs pick rows by are unique on page 1', () => {
       `"${hit.title}" names one row`
     );
   }
+});
+
+test('the walkthrough runs on its own, never as part of the suite', async () => {
+  const suite = (await import('../../tests/config/playwright.ifinder.config.js')).default;
+  const walkthrough = (await import('../../tests/config/playwright.ifinder-walkthrough.config.js'))
+    .default;
+  assert.ok(fs.existsSync(path.join(SUITE_DIR, 'walkthrough.spec.js')), 'the walkthrough exists');
+  assert.equal(suite.testIgnore, 'walkthrough.spec.js');
+  assert.deepEqual(
+    suite.projects.map(project => project.name),
+    ['root', 'subpath']
+  );
+  assert.equal(walkthrough.testMatch, 'walkthrough.spec.js');
+  assert.deepEqual(
+    walkthrough.projects.map(project => [project.name, project.metadata.basePath]),
+    [['walkthrough', '']]
+  );
 });

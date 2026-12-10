@@ -21,6 +21,10 @@ import { PUBLIC_URL, SUBPATH, SUBPATH_URL } from './ifinder-e2e-scenario.mjs';
  * request that drops it fails. A spec reads the prefix from
  * `testInfo.project.metadata.basePath`.
  *
+ * The walkthrough (`walkthrough.spec.js`: screens and a how-to video) is not
+ * part of this run; it is the project `walkthrough` of
+ * `playwright.ifinder-walkthrough.config.js`, on the same stack.
+ *
  * One worker and no retries: the specs share one server and one stand-in
  * (whose index some of them change for a moment), and a retry would hide the
  * flakiness the suite is there to surface.
@@ -38,6 +42,9 @@ const chromium = {
 export default defineConfig({
   testDir: '../e2e-ifinder',
   testMatch: '*.spec.js',
+  // The walkthrough (screens and video) has its own config and project:
+  // playwright.ifinder-walkthrough.config.js, `npm run test:e2e:ifinder:walkthrough`.
+  testIgnore: 'walkthrough.spec.js',
   forbidOnly: !!process.env.CI,
   retries: 0,
   workers: 1,

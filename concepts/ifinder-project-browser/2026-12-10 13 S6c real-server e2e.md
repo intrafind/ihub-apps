@@ -44,7 +44,9 @@ harness or a new client build.
 | The specs | `tests/e2e-ifinder/ifinder-browser-real.spec.js` |
 | Sign-in, projects through the API, the stand-in's control, the UI steps | `tests/e2e-ifinder/helpers/ifinderHarness.js` |
 | The iFinder stand-in (reused, not changed) | `server/tests/golden/surfaces/ifinderStandIn.js` |
-| Guard: no interception, the index, unique titles | `server/tests/e2e-ifinder-suite.test.js` |
+| The walkthrough: screens and the how-to video | `tests/e2e-ifinder/walkthrough.spec.js` |
+| Its config (project `walkthrough`) and tools (overlay, directors, manifest, chapters) | `tests/config/playwright.ifinder-walkthrough.config.js`, `tests/e2e-ifinder/helpers/walkthroughKit.js` |
+| Guard: no interception, the index, unique titles, the walkthrough on its own | `server/tests/e2e-ifinder-suite.test.js` |
 | CI: the area `ifinder` and its paths | `scripts/ci-changed-areas.js` (`IFINDER_BROWSER_PATHS`), `.github/workflows/changed-areas.yml` |
 | CI: the job "iFinder browser (real server)" | `.github/workflows/e2e.yml` (`ifinder-browser`) |
 | Developer docs | `docs/developer-onboarding.md`, "iFinder Browser End-to-End Suite (Real Server)" |
@@ -90,13 +92,95 @@ All tests are in `tests/e2e-ifinder/ifinder-browser-real.spec.js` and run in bot
 | 5 | Admin adds through the admin project editor (E6) | "the admin adds through the admin project editor (E6) …" | Admin project created through the admin API; "Add item" → iFinder tab → two documents → E6 at `/api/admin/projects/{id}/items` answers 201. Stored names are iFinder's titles; the existence check reached iFinder as the admin. |
 | 6 | Cross-origin POST to E5 | "a batch add from another origin or a plain form is refused …" | `Origin: https://evil.example` → 403 `FORBIDDEN` (`application/problem+json`); no `Origin` but `Sec-Fetch-Site: cross-site` → 403; a form post with nested keys → 415 `JSON_REQUIRED`; E3 from another origin → 403. Nothing was added and iFinder was never asked. |
 
+## Screens and the how-to video (walkthrough)
+
+The walkthrough plays one user journey on the same stack and writes what testers, stakeholders and
+end users look at: clean screenshots, and a captioned video that shows how to add iFinder documents
+to a project. It is a spec like the others: every step also checks what it shows, and nothing in the
+browser is mocked or intercepted.
+
+```bash
+export PATH=/opt/node24/bin:$PATH
+(cd client && NODE_ENV=production npm run build)
+npm run test:e2e:ifinder:walkthrough          # about 3 minutes; screens, then the two clips
+npm run test:e2e:ifinder:walkthrough -- -g screens   # only the screens (about 40 s)
+```
+
+The output lands in `tests/e2e-ifinder/walkthrough-output/` (gitignored; a run starts by removing
+the screens and video of the run before):
+
+| Output | What it is |
+| --- | --- |
+| `screens/NN-slug.png` | Clean screens: no caption or ring, `deviceScaleFactor: 2`, the viewport as the user sees it. |
+| `manifest.json` | One entry per screen: `file`, `step`, `title`, `description` (one sentence), `viewport` (with the scale), `theme`, `language`. |
+| `video/ifinder-browser-walkthrough.webm` / `.mp4` | Steps 1–8 at 1440×900, about 65 s, with a caption bar ("3 · Search iFinder from the project"), a ring around the element about to be clicked, typing key by key, and a pause per step. |
+| `video/ifinder-browser-undo.webm` / `.mp4` | A short clip (about 15 s): two documents added quickly, then Undo (steps 9a–9c). |
+| `video/chapters.json` | Per clip: its files, its length, and the start second and caption of each step. |
+| `test-results/` | Playwright's own output; a trace when a step fails. |
+
+The `.mp4` (H.264, `yuv420p`, `+faststart`) is written only when `ffmpeg` is on the PATH; the
+`.webm` always. In CI the job "iFinder browser (real server)" runs the walkthrough after the suite
+and uploads the whole folder as the artifact `ifinder-browser-walkthrough` (14 days), also when a
+step failed.
+
+How it is built:
+
+- **One journey, two directors.** `addFromIFinder()` holds steps 1–8 once. `ScreensDirector` plays
+  them for screenshots; `VideoDirector` plays them for the recording, with the overlay, the pacing and
+  the chapter times. A step that a director does not need (a screenshot in the video, a ring in a
+  screen) does nothing there.
+- **The overlay exists only in the recorded context.** It is injected with `addInitScript` into the
+  video's browser context, is `aria-hidden` and ignores the pointer. A screenshot first checks that
+  the page has no overlay and fails otherwise.
+- **Each tester state is a test of its own**, so the stand-in is reset before it: the "no longer
+  readable" state takes a document away from Ada, which the next state needs again.
+- **The recording starts with the page**, so the bid is seeded and Ada signed in through the
+  context's API client before the page exists; the video opens on the project, and the chapter times
+  count from the page's creation.
+
+The screens, by step (11 holds the states testers ask for):
+
+| Screen | Step | Shows |
+| --- | --- | --- |
+| `01-project-page` | 1 | The bid "Bid: City of Freiburg, IT services 2027" with two uploaded files and one iFinder document, 3 of 6 items. |
+| `02-choose-search-profile` | 2 | "Add documents" → iFinder, the profile menu open (default "Verträge (SharePoint)" and two more). |
+| `03-search-results` | 3 | 143 results for "rahmenvertrag" with snippets, path, author, date, size, and the filters with counts. |
+| `04-filter-applied` | 4 | File type "PDF": 64 results, the filter as a chip. |
+| `05-selection` | 5 | Three PDFs selected; the bid's document says "In project"; the meter "3 + 3 of 6". |
+| `06-review` | 6 | The review: the three under their profile, the meter "3 + 3 of 6". |
+| `07-added-banner` | 7 | "3 documents added from iFinder · Undo · Show", the project at 6 of 6. |
+| `08-show-new-documents` | 8 | After "Show": the first new row, marked "New". |
+| `09-undo` | 9 | After "Undo": the three documents from before. |
+| `10-phone-filter-sheet` | 10 | 390 px: the filters as a bottom sheet, "PDF" ticked. |
+| `11-phone-selection` | 10 | 390 px: three selected, "Review and add (3)". |
+| `12-partial-add-project-full` | 11 | "2 of 3 added": a colleague took the last place during the review. |
+| `13-document-no-longer-readable` | 11 | "2 of 3 added": iFinder took Ada's right to read one document during the review. |
+| `14-admin-editor-review` | 11 | The admin project editor (Admin > Projects): the same review for two documents. |
+| `15-admin-editor-added` | 11 | The managed project's items after the add, under their iFinder titles. |
+| `16-review-dark-mode` | 11 | The review step in dark mode. |
+| `17-review-german` | 11 | The review step in German. |
+
+What the journey does not show, because the UI does not offer it: selecting the document that is
+already in the project (its row is disabled and says "In project"; the review's "already in the
+project" note appears only when a document is added elsewhere during the review), and a review
+grouped under more than one profile (the journey stays in one profile, so the review has one group).
+
+A local container whose Playwright ffmpeg is not the version this Playwright expects cannot record
+("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a
+folder that links the installed browsers and holds `ffmpeg-1013/ffmpeg-linux` → a system ffmpeg
+with `libvpx-vp9`; CI is not affected (`playwright install chromium` installs the matching one).
+
 ## Results of the last run (2026-12-10)
 
-- `npm run test:e2e:ifinder` with `CI=1` (a fresh stack): `14 passed (38.5s)`, 7 tests × 2 projects
-  (`root`, `subpath`); 39 s in all, client build not included, on 4 cores.
-- `server/tests/e2e-ifinder-suite.test.js`: 5 of 5; `server/tests/ci-changed-areas.test.js`: 14 of
+- `npm run test:e2e:ifinder` with `CI=1` (a fresh stack): `14 passed (43.0s)`, 7 tests × 2 projects
+  (`root` on port 5601, `subpath` on its own port 5602); 44 s in all, client build not included, on
+  4 cores. The walkthrough is not among them.
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `8 passed (2.5m)`; 17 screens, the main clip
+  67.5 s (2.0 MB `.mp4`, 9.7 MB `.webm`), the Undo clip 17.4 s (0.8 MB `.mp4`, 2.7 MB `.webm`).
+- `server/tests/e2e-ifinder-suite.test.js`: 6 of 6; `server/tests/ci-changed-areas.test.js`: 14 of
   14.
-- No product bug was found: every scenario behaved as S5 and S6c specify.
+- No product bug was found: every scenario behaved as S5 and S6c specify, also with the `/ihub`
+  deployment on a port that answers nothing outside the prefix.
 
 ## Decisions taken
 

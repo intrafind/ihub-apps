@@ -24,7 +24,9 @@
 #   `npm run test:e2e:ifinder`). The server serves the production build, which
 #   the job builds first, at `/` and under `/ihub`, and talks over HTTP to the
 #   iFinder stand-in of the golden tests; nothing in the browser is mocked. The
-#   paths are IFINDER_BROWSER_PATHS in scripts/ci-changed-areas.js.
+#   paths are IFINDER_BROWSER_PATHS in scripts/ci-changed-areas.js. Then the
+#   walkthrough (`npm run test:e2e:ifinder:walkthrough`): screens and a how-to
+#   video of the browser, uploaded as the artifact ifinder-browser-walkthrough.
 # - faults-smoke (every pull request): the fault tests that are tagged smoke by
 #   their file name, `*.smoke.fault.test.js` under server/tests/faults
 #   (`npm run test:faults:smoke`). They kill and restart a real server, so only
@@ -163,7 +165,8 @@ jobs:
     if: >-
       ${{ !cancelled() && inputs.suite != 'full' && needs.changes.outputs.ifinder != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The suite, then the walkthrough (about 3 minutes: a second stack, two recordings).
+    timeout-minutes: 20
 
     env:
       CI: 'true'
@@ -202,6 +205,35 @@ jobs:
       - name: iFinder browser against the real server, at / and under /ihub
         # The Playwright config starts the stack on its own contents directory first.
         run: npm run test:e2e:ifinder
+
+      - name: Install ffmpeg for the walkthrough video, if the runner lacks it
+        # Playwright records with its own ffmpeg (installed with chromium above); the
+        # system ffmpeg only converts the recording to .mp4. The runner image lists no
+        # ffmpeg (actions/runner-images, Ubuntu 24.04 and 26.04 readmes), so install it
+        # unless a later image brings one.
+        if: ${{ !cancelled() }}
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -hide_banner -version | head -n 1
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+
+      - name: Walkthrough of the iFinder browser (screens and how-to video)
+        # Also after a failed suite: the screens help to read the failure. Its own
+        # Playwright config and project (`walkthrough`), on a fresh stack.
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:ifinder:walkthrough
+
+      - name: Upload the walkthrough
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ifinder-browser-walkthrough
+          path: tests/e2e-ifinder/walkthrough-output/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload Playwright report
         if: failure()
