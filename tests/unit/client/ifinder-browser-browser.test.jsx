@@ -40,6 +40,10 @@ jest.mock('../../../client/src/features/documentPreview/components/DocumentPrevi
       props.title
     )
 }));
+// "Open in iFinder" hands the deep link to the host (C33); the test sees what it gets.
+jest.mock('../../../client/src/utils/externalNavigation', () => ({
+  openExternalUrl: jest.fn(() => true)
+}));
 jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
   require('./helpers/ifinderBrowserApiMock').sharedIFinderBrowserApiMock()
 );
@@ -315,9 +319,16 @@ describe('a hit that is in the project, and the room', () => {
     await renderBrowser({ onDirtyChange });
     await search('rahmenvertrag');
     fireEvent.click(options()[1]);
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    // With the question the dialog asks before it discards them (S6c).
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true, {
+      message: 'Discard your selected document?'
+    });
     act(() => jest.advanceTimersByTime(400));
     expect(spoken().at(-1)).toBe('Selected. 1 document selected.');
+    fireEvent.click(options()[2]);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true, {
+      message: 'Discard 2 selected documents?'
+    });
   });
 });
 
@@ -528,13 +539,17 @@ describe('preview', () => {
     expect(document.activeElement).toBe(options()[4]);
   });
 
-  test('Given the preview, then it offers no "Open in iFinder" link', async () => {
+  test('Given the preview, then "Open in iFinder" is a button that hands the deep link to openExternalUrl, never a link (C33)', async () => {
+    const { openExternalUrl } = require('../../../client/src/utils/externalNavigation');
+    openExternalUrl.mockClear();
     await renderBrowser();
     await search('rahmenvertrag');
     fireEvent.click(options()[1].querySelector('[title="Preview"]'));
     await flush();
-    expect(screen.queryByText('Open in iFinder')).toBeNull();
     expect(document.querySelector('a[href]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open in iFinder' }));
+    expect(openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(openExternalUrl.mock.calls[0][0]).toMatch(/^https:\/\/sharepoint\.example\.com\//);
   });
 });
 

@@ -30,7 +30,7 @@ const mockApi = {
   fetchAdminProjectDependencies: jest.fn(),
   estimateAdminProject: jest.fn(),
   fetchProjectPickerPages: jest.fn(),
-  searchProjectPickerIFinder: jest.fn(),
+  addAdminProjectItems: jest.fn(),
   checkProjectPickerUrl: jest.fn()
 };
 
@@ -57,7 +57,7 @@ jest.mock('../../../client/src/api/adminApi', () => {
     fetchAdminProjectDependencies: forward('fetchAdminProjectDependencies'),
     estimateAdminProject: forward('estimateAdminProject'),
     fetchProjectPickerPages: forward('fetchProjectPickerPages'),
-    searchProjectPickerIFinder: forward('searchProjectPickerIFinder'),
+    addAdminProjectItems: forward('addAdminProjectItems'),
     checkProjectPickerUrl: forward('checkProjectPickerUrl'),
     getAdminApiErrorMessage: err => err?.response?.data?.detail ?? err?.message ?? 'error'
   };

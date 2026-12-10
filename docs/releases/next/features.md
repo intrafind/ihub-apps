@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Projects: search, filter and add many iFinder documents at once
+
+**For:** users · **Available:** on by default
+
+**Add documents → iFinder** is now a document browser. Search one of your iFinder search profiles,
+narrow the results with filters, preview a document, and tick as many as the project has room for,
+across pages and profiles. **Review and add** shows how many fit and, in a shared project, that
+each member's iFinder rights apply; one click links them all.
+
+- A document that could not be added is listed with the reason; **Retry failed** tries again.
+- After adding, a message offers **Undo** until you close it, and the new rows say **New**.
+- An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
+- Smart collections use the same browser, with all your search profiles.
+
+**Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
+
 ## API: every response names its request
 
 **For:** developers · admins · **Available:** on by default

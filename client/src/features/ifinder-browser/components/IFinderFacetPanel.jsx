@@ -163,6 +163,9 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {'idle'|'loading'|'ready'|'error'} [props.configStatus='ready'] - Of the profile config (E2).
  * @param {boolean} props.busy
  * @param {{profileId: string|null, q: string, lang?: string}} props.valuesContext - For E4.
+ * @param {import('react').RefObject<HTMLElement>} [props.titleRef] - The heading of the
+ *   container that names the panel already (the phone filter sheet). The panel then shows
+ *   no heading of its own, so "Filters" is not said twice, and "Reset" focuses that one.
  * @returns {JSX.Element}
  */
 export default function IFinderFacetPanel({
@@ -175,11 +178,13 @@ export default function IFinderFacetPanel({
   source,
   configStatus = 'ready',
   busy,
-  valuesContext
+  valuesContext,
+  titleRef
 }) {
   const { t } = useTranslation();
   const headingId = useId();
-  const headingRef = useRef(null);
+  const ownHeadingRef = useRef(null);
+  const headingRef = titleRef ?? ownHeadingRef;
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
   const valuesOf = facetId =>
@@ -188,16 +193,22 @@ export default function IFinderFacetPanel({
     filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
 
   return (
-    <section aria-labelledby={headingId} aria-busy={busy} className={busy ? 'opacity-70' : ''}>
-      <div className="flex items-center justify-between">
-        <h3
-          id={headingId}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
-        >
-          {t('ifinderBrowser.facets.title')}
-        </h3>
+    <section
+      aria-labelledby={titleRef ? undefined : headingId}
+      aria-busy={busy}
+      className={busy ? 'opacity-70' : ''}
+    >
+      <div className={`flex items-center ${titleRef ? 'justify-end' : 'justify-between'}`}>
+        {!titleRef && (
+          <h3
+            id={headingId}
+            ref={ownHeadingRef}
+            tabIndex={-1}
+            className="text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+          >
+            {t('ifinderBrowser.facets.title')}
+          </h3>
+        )}
         {filters.length > 0 && (
           <button
             type="button"

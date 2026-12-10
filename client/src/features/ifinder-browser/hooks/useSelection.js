@@ -403,6 +403,27 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
     [commit]
   );
 
+  /**
+   * Take several documents out of the selection at once: the ones an add has
+   * put into the project (plan S6c: "the 9 leave the selection"), or the
+   * failed ones the user gives up on. Ids that are not selected are ignored.
+   *
+   * @param {Iterable<string>} documentIds
+   * @returns {number} How many entries were removed.
+   */
+  const removeMany = useCallback(
+    documentIds => {
+      const next = new Map(entriesRef.current);
+      let removed = 0;
+      for (const documentId of documentIds) {
+        if (next.delete(documentId)) removed += 1;
+      }
+      if (removed > 0) commit(next);
+      return removed;
+    },
+    [commit]
+  );
+
   /** Empty the selection; the returned token undoes it. */
   const clear = useCallback(() => {
     const token = Symbol('cleared');
@@ -525,6 +546,7 @@ export function useSelection({ userId, destinationKey, room = null, storage: giv
     toggle,
     addMany,
     remove,
+    removeMany,
     clear,
     undoClear,
     reset,

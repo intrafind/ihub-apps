@@ -129,6 +129,11 @@ jobs:
         # not change when the stub learns a new marker.
         run: npx --no-install playwright test --config tests/config/playwright.config.js tests/e2e/chat.spec.js --project=chromium --retries=0
 
+      - name: iFinder browser spec
+        # The iFinder project browser on every PR (plan K13): iFinder and the batch add
+        # are mocked by request interception, so the e2e contents need no iFinder.
+        run: npx --no-install playwright test --config tests/config/playwright.config.js tests/e2e/ifinder-browser.spec.js --project=chromium --retries=0
+
       - name: Upload Playwright reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

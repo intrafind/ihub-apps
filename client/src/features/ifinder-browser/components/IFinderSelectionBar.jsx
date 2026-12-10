@@ -13,8 +13,9 @@ const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
  * The footer of the browser (frontend.md 1.2; mockup s2 ⑥): what is selected
  * ("12 selected · from 2 profiles"), View, Clear with Undo, the destination's
  * usage meter (a slot, so the browser imports nothing from `features/projects`),
- * the restore offer of a stored selection, and "Review and add (n)" once S6c
- * passes `onReview`.
+ * the restore offer of a stored selection, "Review and add (n)" once S6c
+ * passes `onReview`, and "Add now" for one to three documents (the visible
+ * twin of Ctrl/Cmd+Enter, frontend.md 1.8).
  *
  * The restore offer names a count only, never a title; nothing is selected
  * until "Restore" (plan decision 10).
@@ -39,6 +40,10 @@ const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
  * @param {string[]} props.restoreMessages - What a restore left out, as text.
  * @param {import('react').ReactNode} [props.usage] - E.g. `<ProjectUsageBar pending={n} />` (S6c).
  * @param {() => void} [props.onReview] - "Review and add (n)" (S6c).
+ * @param {import('react').Ref<HTMLButtonElement>} [props.reviewButtonRef] - "Review and add":
+ *   focus returns there from the review step.
+ * @param {() => void} [props.onAddNow] - "Add now": offered while it is passed.
+ * @param {boolean} [props.adding] - An add runs: both buttons wait.
  * @returns {JSX.Element}
  */
 export default function IFinderSelectionBar({
@@ -54,7 +59,10 @@ export default function IFinderSelectionBar({
   restoring,
   restoreMessages,
   usage,
-  onReview
+  onReview,
+  reviewButtonRef,
+  onAddNow,
+  adding = false
 }) {
   const { t } = useTranslation();
   const [viewOpen, setViewOpen] = useState(false);
@@ -192,11 +200,24 @@ export default function IFinderSelectionBar({
               </button>
             </>
           )}
-          {onReview && (
+          {onAddNow && (
             <button
               type="button"
+              onClick={onAddNow}
+              disabled={count === 0 || adding}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              title={t('ifinderBrowser.selection.fastPathHint')}
+              className={LINK}
+            >
+              {t('ifinderBrowser.selection.addNow')}
+            </button>
+          )}
+          {onReview && (
+            <button
+              ref={reviewButtonRef}
+              type="button"
               onClick={onReview}
-              disabled={count === 0}
+              disabled={count === 0 || adding}
               className={`inline-flex items-center gap-1 px-4 py-2 ${PRIMARY_BUTTON_CLASS}`}
             >
               {t('ifinderBrowser.selection.review', { count })}

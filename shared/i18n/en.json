@@ -13333,7 +13333,18 @@
       "removeSelectedTitle": "Remove selected documents",
       "removeSelectedFromCollectionConfirm": "Remove {{count}} documents from the collection? The documents stay in iFinder.",
       "removeSelectedAction": "Remove documents",
-      "removeSelectedFailed": "{{count}} documents could not be removed: {{reason}}"
+      "removeSelectedFailed": "{{count}} documents could not be removed: {{reason}}",
+      "addedFromIFinder_one": "{{count}} document added from iFinder",
+      "addedFromIFinder_other": "{{count}} documents added from iFinder",
+      "undoAdd": "Undo",
+      "showAdded": "Show",
+      "newBadge": "New",
+      "addUndone_one": "{{count}} document removed again.",
+      "addUndone_other": "{{count}} documents removed again.",
+      "undoFailed_one": "{{count}} document could not be removed.",
+      "undoFailed_other": "{{count}} documents could not be removed.",
+      "dismissBanner": "Dismiss",
+      "searchIFinder": "Search iFinder"
     },
     "list": {
       "emptyText": "Create a project, add your documents and instructions, and start chats that know them.",
@@ -14825,7 +14836,8 @@
         "12m": "Last 12 months"
       },
       "valuesFailed": "The values of this filter could not be loaded.",
-      "failed": "The filters of this search profile could not be loaded."
+      "failed": "The filters of this search profile could not be loaded.",
+      "close": "Close filters"
     },
     "chips": {
       "remove": "Remove filter {{label}}",
@@ -14872,7 +14884,9 @@
       "restored_one": "{{count}} document restored.",
       "restored_other": "{{count}} documents restored.",
       "announceUndone_one": "Selection restored. {{count}} document selected.",
-      "announceUndone_other": "Selection restored. {{count}} documents selected."
+      "announceUndone_other": "Selection restored. {{count}} documents selected.",
+      "discard_one": "Discard your selected document?",
+      "discard_other": "Discard {{count}} selected documents?"
     },
     "preview": {
       "title": "Preview",
@@ -14945,6 +14959,45 @@
       "title": "Keyboard shortcuts",
       "slash": "/ focuses the search field",
       "toggle": "Single-key shortcuts"
+    },
+    "review": {
+      "heading_one": "{{count}} document selected",
+      "heading_other": "{{count}} documents selected",
+      "fromProfiles": "From {{count}} profiles: {{list}}",
+      "backToSearch": "Back to search",
+      "documents_one": "This document",
+      "documents_other": "These {{count}} documents",
+      "documentsHint": "Linked: read from iFinder with each reader's rights. Each counts as 1 item.",
+      "searchLink": "Keep this search instead",
+      "over": "Only {{room}} more fit in this project. You selected {{count}}.",
+      "removeLast": "Remove last {{count}}",
+      "duplicates_one": "{{count}} was already in the project and is left out.",
+      "duplicates_other": "{{count}} were already in the project and are left out.",
+      "sharing_one": "Shared with {{count}} member. iFinder checks access every time the project is used, with the rights of the person asking. Members only get the documents they may open themselves.",
+      "sharing_other": "Shared with {{count}} members. iFinder checks access every time the project is used, with the rights of the person asking. Members only get the documents they may open themselves.",
+      "removeEntry": "Remove {{title}} from the selection",
+      "submitDocuments_one": "Add {{count}} document",
+      "submitDocuments_other": "Add {{count}} documents",
+      "collectionTitle": "Add to this collection",
+      "collectionHint": "The documents go into the smart collection \"{{name}}\" in iFinder. There is no other way to add here.",
+      "submitCollection": "Add to this collection ({{count}})"
+    },
+    "outcome": {
+      "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+      "retry": "Retry failed ({{count}})",
+      "removeFailed": "Remove failed from selection",
+      "done": "Done",
+      "added_one": "{{count}} document added.",
+      "added_other": "{{count}} documents added.",
+      "reason": {
+        "QUOTA": "The project is full.",
+        "NOT_FOUND": "This document no longer exists in iFinder.",
+        "FORBIDDEN": "You can no longer open this document.",
+        "PROFILE": "This search profile is no longer available to you.",
+        "UPSTREAM": "iFinder did not answer.",
+        "BUSY": "The collection is being changed; try again.",
+        "other": "This document could not be added."
+      }
     }
   },
   "ifinder": {

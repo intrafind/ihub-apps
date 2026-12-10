@@ -50,3 +50,19 @@ export const FACET_VALUES_SHOWN = 5;
 
 /** Folder levels of a hit shown in the row and kept in memory for the selection. */
 export const PATH_LEVELS_SHOWN = 3;
+
+/**
+ * Ctrl/Cmd+Enter (and its visible twin "Add now") adds up to this many
+ * selected documents without the review step, when the review would show no
+ * warning (frontend.md 1.8, plan S6c).
+ */
+export const FAST_PATH_MAX = 3;
+
+/**
+ * How the review offers "Keep this search" (product owner, O2, 2026-12-02):
+ * `'link'` (release 1) shows the documents as the one card and a text button
+ * below it; `'cards'` would show two equal radio cards (mockup s5). The search
+ * mode itself (`SearchReview`) arrives with S7: until a caller passes the
+ * search mode, the review shows neither the link nor the cards.
+ */
+export const REVIEW_SEARCH_CHOICE = 'link';

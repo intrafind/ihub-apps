@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import {
   addProjectItem,
+  addProjectItems,
   checkPickerUrl,
   crawlPickerUrl,
   estimateProjectTokens,
@@ -18,9 +20,8 @@ import {
   fetchProjectItemText,
   fetchProjects,
   previewPickerUrl,
-  searchPickerIFinder,
-  fetchPickerIFinderProfiles,
   fetchProjectItemOriginal,
+  fetchIFinderProfiles,
   importProjectItems,
   uploadProjectItem
 } from '../../../api';
@@ -33,9 +34,6 @@ import { useProjectItemActions } from '../hooks/useProjectItemActions';
 import { projectErrorMessage } from '../utils/projectErrors';
 import { canAddItem, isIFinderProject } from '../utils/projectView';
 
-/** The one item kind a smart collection from iFinder takes. */
-const IFINDER_DOCUMENT_KIND = 'ifinder-document';
-const IFINDER_ALLOWED_KINDS = [IFINDER_DOCUMENT_KIND];
 import AddProjectItemDialog from './AddProjectItemDialog';
 import EditItemDialog from './EditItemDialog';
 import EstimateTokensButton from './EstimateTokensButton';
@@ -46,7 +44,14 @@ import { useProjectItemDocumentActions } from './ProjectItemDocumentActions';
 import ProjectItemTextDialog from './ProjectItemTextDialog';
 import ProjectUsageBar from './ProjectUsageBar';
 import RefreshTtlDialog from './RefreshTtlDialog';
+import IFinderAddedBanner from './IFinderAddedBanner';
 import { isAwaitingRefresh } from '../utils/projectItems';
+
+/** The one item kind a smart collection from iFinder takes. */
+const IFINDER_DOCUMENT_KIND = 'ifinder-document';
+const IFINDER_ALLOWED_KINDS = [IFINDER_DOCUMENT_KIND];
+/** The add dialog's tab of the iFinder browser (`ITEM_DIALOG_TABS`). */
+const IFINDER_TAB_ID = 'ifinder';
 
 // The app picker of "Use in app…": loaded when first opened.
 const UseInAppDialog = lazyWithRetry(() => import('../../chat/components/UseInAppDialog'));
@@ -64,8 +69,10 @@ function userItemApi(errorMessage) {
     // A ZIP archive goes to `…/items/_import`, which unpacks it.
     importItem: (projectId, upload) => importProjectItems(projectId, upload),
     fetchPages: () => fetchPickerPages(),
-    searchIFinder: (query, options) => searchPickerIFinder(query, options),
-    fetchIFinderProfiles: options => fetchPickerIFinderProfiles(options),
+    // The iFinder browser's batch add (E5); a smart collection takes the same call.
+    addIFinderDocuments: (projectId, items, options) => addProjectItems(projectId, items, options),
+    // The profile choice of a saved search in the edit dialog (E1).
+    fetchIFinderProfiles: options => fetchIFinderProfiles(options),
     checkUrl: url => checkPickerUrl(url),
     previewUrl: url => previewPickerUrl(url),
     crawlUrl: (url, options) => crawlPickerUrl(url, options),
@@ -188,9 +195,15 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   // refreshing a document, and the token estimate (a request the server does not
   // take for it) do not apply.
   const isIFinder = isIFinderProject(project);
-  const canAddDocuments =
-    !isIFinder || (config?.kinds || []).some(kind => kind.id === IFINDER_DOCUMENT_KIND);
+  const canSearchIFinder = (config?.kinds || []).some(kind => kind.id === IFINDER_DOCUMENT_KIND);
+  const canAddDocuments = !isIFinder || canSearchIFinder;
+  // `false`, or the tab the add dialog opens on (`true`: its first tab).
   const [adding, setAdding] = useState(false);
+  // What the iFinder browser just added: the banner with Undo, and "New" on those rows.
+  const [iFinderAdded, setIFinderAdded] = useState(null);
+  // Focus goes to the "Documents" heading once the dialog has closed after an add.
+  const [focusHeading, setFocusHeading] = useState(0);
+  const announce = useAnnounce();
   const [previewItem, setPreviewItem] = useState(null);
   const [scheduling, setScheduling] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -209,13 +222,15 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   const documentActions = useProjectItemDocumentActions(project.id);
   // Stable for the dialogs' effects as long as the language does not change.
   const messageOf = useCallback(err => projectErrorMessage(err, t), [t]);
-  // A smart collection holds document ids only and reads them in the default
-  // search profile, so its picker searches there and offers no other.
-  const itemApi = useMemo(() => {
-    const api = userItemApi(messageOf);
-    return isIFinder ? { ...api, fetchIFinderProfiles: undefined } : api;
-  }, [messageOf, isIFinder]);
+  // A smart collection gets the same profile picker as a project (S6c): the
+  // documents it takes are ids, whichever profile found them.
+  const itemApi = useMemo(() => userItemApi(messageOf), [messageOf]);
   const roomForMore = canAddItem(project, config);
+  // The rows just added from iFinder that are still there ("New").
+  const newItemIds = useMemo(
+    () => (iFinderAdded ? new Set(iFinderAdded.items.map(item => item.id)) : undefined),
+    [iFinderAdded]
+  );
   const projectId = project.id;
   const estimateCall = useCallback(() => estimateProjectTokens(projectId), [projectId]);
   const {
@@ -231,6 +246,28 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   // someone else, or found gone by the poll) is not selected any more. The table
   // offers ticking only to those who may change the items.
   const selectedItems = (project.items || []).filter(item => selectedIds.has(item.id));
+
+  // After the dialog has closed: its focus trap gives focus back to "Add
+  // documents" unless focus has moved elsewhere, so the heading takes it here.
+  useEffect(() => {
+    if (focusHeading > 0 && !adding) document.getElementById('project-items-title')?.focus();
+  }, [focusHeading, adding]);
+
+  /**
+   * The iFinder browser added documents (S6c): "12 documents added from
+   * iFinder · Undo · Show" stays until dismissed (no timeout), the rows show
+   * "New", and focus goes to the heading once the dialog is gone.
+   *
+   * @param {{items: Object[]}} outcome
+   */
+  const handleIFinderAdded = outcome => {
+    clearEstimate();
+    const items = outcome?.items ?? [];
+    if (items.length === 0) return;
+    setIFinderAdded({ items, failed: 0 });
+    setFocusHeading(count => count + 1);
+    announce(t('projects.items.addedFromIFinder', { count: items.length }));
+  };
 
   const downloadOriginal = async item => {
     setDownloadError(null);
@@ -301,6 +338,38 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           )}
         </div>
       </div>
+
+      {iFinderAdded && (
+        <IFinderAddedBanner
+          added={iFinderAdded}
+          busy={bulkRemoving}
+          onUndo={async () => {
+            const items = iFinderAdded.items;
+            clearEstimate();
+            setBulkRemoving(true);
+            try {
+              const removed = await actions.removeMany(items);
+              const left = items.filter(item => !removed.has(item.id));
+              announce(t('projects.items.addUndone', { count: removed.size }));
+              setIFinderAdded(left.length > 0 ? { items: left, failed: left.length } : null);
+              if (left.length === 0) document.getElementById('project-items-title')?.focus();
+            } finally {
+              setBulkRemoving(false);
+            }
+          }}
+          onShow={() => {
+            const firstId = iFinderAdded.items[0]?.id;
+            const first = Array.from(document.querySelectorAll('[data-item-id]')).find(
+              element => element.dataset.itemId === firstId
+            );
+            first?.scrollIntoView?.({ block: 'nearest' });
+          }}
+          onDismiss={() => {
+            setIFinderAdded(null);
+            document.getElementById('project-items-title')?.focus();
+          }}
+        />
+      )}
 
       <RefreshNotice items={project.items} />
 
@@ -398,6 +467,19 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           onDownloadOriginal={isIFinder ? undefined : downloadOriginal}
           selectedIds={new Set(selectedItems.map(item => item.id))}
           onSelectionChange={setSelectedIds}
+          newItemIds={newItemIds}
+          emptyAction={
+            editable && canSearchIFinder && roomForMore ? (
+              <button
+                type="button"
+                onClick={() => setAdding(IFINDER_TAB_ID)}
+                className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                <Icon name="magnifying-glass" size="sm" aria-hidden="true" />
+                {t('projects.items.searchIFinder', 'Search iFinder')}
+              </button>
+            ) : undefined
+          }
         />
       </div>
 
@@ -414,11 +496,13 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           hideUnavailable
           multipleUploads={!isIFinder}
           allowedKinds={isIFinder ? IFINDER_ALLOWED_KINDS : null}
+          initialTab={typeof adding === 'string' ? adding : null}
           project={project}
           onAdded={() => {
             clearEstimate();
             void reload();
           }}
+          onIFinderAdded={handleIFinderAdded}
         />
       )}
       {documentActions.dialogs}

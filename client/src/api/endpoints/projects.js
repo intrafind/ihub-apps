@@ -479,49 +479,6 @@ export const fetchPickerPages = async () => {
 };
 
 /**
- * The iFinder search profiles the caller may search in, as the chat input
- * offers them.
- *
- * @param {{signal?: AbortSignal}} [options] - `signal` cancels the request
- *   (the picker closed); a cancelled request rejects with `isCancelled: true`.
- * @returns {Promise<{profiles: Array<{id: string, name: string, isDefault: boolean}>,
- *   defaultProfile: string|null, fixed: boolean, hint?: string}>}
- */
-export const fetchPickerIFinderProfiles = async ({ signal } = {}) => {
-  const data = await call(() =>
-    apiClient.get(`${PROJECTS_PATH}/pickers/ifinder/profiles`, signal ? { signal } : undefined)
-  );
-  return {
-    profiles: Array.isArray(data?.profiles) ? data.profiles : [],
-    defaultProfile: data?.defaultProfile || null,
-    fixed: data?.fixed === true,
-    ...(data?.hint ? { hint: data.hint } : {})
-  };
-};
-
-/**
- * Search iFinder for documents to link, with the caller's own rights.
- *
- * A cancelled request (`signal` fired: the picker closed, a newer search
- * replaced it) makes the server stop its iFinder request too; it rejects with
- * `isCancelled: true`, is not retried, and is no error to show.
- *
- * @param {string} query
- * @param {{profile?: string, limit?: number, signal?: AbortSignal}} [options]
- * @returns {Promise<Array<{documentId: string, title: string, mimeType?: string, url?: string}>>}
- */
-export const searchPickerIFinder = async (query, { profile, limit, signal } = {}) => {
-  const params = { q: query, ...(profile ? { profile } : {}), ...(limit ? { limit } : {}) };
-  const data = await call(() =>
-    apiClient.get(`${PROJECTS_PATH}/pickers/ifinder/search`, {
-      params,
-      ...(signal ? { signal } : {})
-    })
-  );
-  return Array.isArray(data?.items) ? data.items : [];
-};
-
-/**
  * Check that a URL can be read before it is linked.
  *
  * @param {string} url

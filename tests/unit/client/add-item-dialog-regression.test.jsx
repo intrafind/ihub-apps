@@ -8,15 +8,17 @@
  * except focus behaviour").
  *
  * Unlike add-item-dialog-tabs.test.jsx, the real forms render here (Upload,
- * Text, Web page, iFinder document), and the elements get a layout box so the
- * focus trap of the shared Modal sees them, as in a browser:
+ * Text, Web page), and the elements get a layout box so the focus trap of the
+ * shared Modal sees them, as in a browser. The iFinder document tab is no
+ * ordinary tab since S6c: it became the iFinder browser's wide tab, tested in
+ * project-ifinder-item-tab.test.jsx.
  *   - the Modal, the overlay, the header and the tab buttons carry exactly the
  *     classes they had on origin/main for every ordinary tab;
  *   - each tab's form sits in the one tab panel, submits and cancels as before;
  *   - focus on open lands on the selected tab, Tab from the tab list goes into
  *     the panel, and Shift+Tab never leaves the dialog.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
@@ -110,8 +112,7 @@ function makeApi() {
     checkUrl: jest.fn().mockResolvedValue({ ok: true }),
     previewUrl: jest.fn(),
     crawlUrl: jest.fn(),
-    searchIFinder: jest.fn().mockResolvedValue({ results: [] }),
-    fetchIFinderProfiles: jest.fn().mockResolvedValue({ profiles: [], fixed: false }),
+    addIFinderDocuments: jest.fn(),
     fetchPages: jest.fn().mockResolvedValue([]),
     errorMessage: error => error.message
   };
@@ -149,7 +150,7 @@ afterEach(() => {
 });
 
 describe('Add item dialog regression: sizes of the existing tabs', () => {
-  test.each(['Upload', 'Text', 'Web page', 'iFinder document'])(
+  test.each(['Upload', 'Text', 'Web page'])(
     'Given the %s tab, then the Modal, overlay, header and tab buttons carry exactly the classes of origin/main (tabs: plus the focus ring)',
     name => {
       const { unmount } = renderDialog();
@@ -202,10 +203,10 @@ describe('Add item dialog regression: the forms behind the existing tabs', () =>
 
     fireEvent.click(tab('Web page'));
     expect(within(panel()).getByLabelText('URL')).toBeInTheDocument();
-
-    fireEvent.click(tab('iFinder document'));
-    await waitFor(() => expect(api.fetchIFinderProfiles).toHaveBeenCalled());
     expect(within(panel()).getByRole('button', { name: 'Add' })).toBeInTheDocument();
+    // The iFinder browser's tab is offered next to them, under its own name.
+    expect(tab('iFinder')).toHaveAttribute('aria-selected', 'false');
+    expect(api.addItem).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -228,7 +229,7 @@ describe('Add item dialog regression: the forms behind the existing tabs', () =>
     unmount();
   });
 
-  test.each(['Upload', 'Text', 'Web page', 'iFinder document'])(
+  test.each(['Upload', 'Text', 'Web page'])(
     'Given the %s tab, when Cancel is pressed, then the dialog closes',
     name => {
       const { unmount, onClose } = renderDialog();

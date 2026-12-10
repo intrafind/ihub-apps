@@ -14,11 +14,16 @@ import IFinderResultList from './IFinderResultList';
 import IFinderPreviewPane from './IFinderPreviewPane';
 import IFinderSelectionBar from './IFinderSelectionBar';
 import IFinderStateNotice from './IFinderStateNotice';
+import IFinderFilterSheet from './IFinderFilterSheet';
+import IFinderReview from './review/IFinderReview';
 import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
 import { canSelectHit, useSelection } from '../hooks/useSelection';
+import { useDestinationAdd } from '../hooks/useDestinationAdd';
+import { canAddWithoutReview } from '../review/checks';
+import { FAST_PATH_MAX } from '../config';
 import {
   isQuerySyntaxError,
   listingNoticeKindOf,
@@ -39,6 +44,9 @@ const SELECTION_ANNOUNCE_MS = 400;
 
 /** Below this width the rail folds into "Filters (n)" and the preview covers the browser. */
 const NARROW_QUERY = '(max-width: 1023px)';
+
+/** Below this width (the full-screen sheet) the filters open as a bottom sheet. */
+const PHONE_QUERY = '(max-width: 639px)';
 
 /** The refusal of a profile the user may no longer search in (E2, E3). */
 const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
@@ -104,6 +112,14 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @property {string} key - Storage namespace of the selection: `project:<id>`, `adminProject:<id>`.
  * @property {string|null} [projectId] - Sent as `projectId`: hits already in it are marked.
  * @property {{used: number, limit: number|null, remaining: number}|null} [room] - Free places.
+ * @property {'project'|'collection'} [kind] - Which review body the review step shows.
+ * @property {string} [name] - The destination's name (the collection review names it).
+ * @property {{members: number}|null} [sharing] - Set for a shared destination: the review
+ *   shows the sharing notice.
+ * @property {Set<string>} [existingDocumentIds] - Documents the destination holds already.
+ * @property {(entries: Object[], options: {signal: AbortSignal}) => Promise<Object>} [add] -
+ *   The batch add (S6c). With it the browser shows its own review step and adds; see
+ *   `destinations/projectDestination.js`.
  */
 
 /**
@@ -124,9 +140,16 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @param {string} props.userId - The signed-in user's id (selection storage key).
  * @param {{profile?: string, query?: string, filters?: Array, sort?: string}} [props.start]
  * @param {(entries: import('../hooks/useSelection').SelectionEntry[]) => void} [props.onReview]
- *   "Review and add (n)" (S6c).
+ *   "Review and add (n)" for a caller with a review step of its own. Ignored when the
+ *   destination has `add`: the browser then shows its own review step.
+ * @param {(outcome: import('../review/outcome').AddOutcome) => void} [props.onAdded] - The add
+ *   is over: every document is in (or the user pressed "Done" after a partial add). The
+ *   add dialog closes, and the project page shows the Undo banner for `outcome.items`.
+ * @param {(busy: boolean) => void} [props.onBusyChange] - `true` while an add runs: the
+ *   dialog does not close then.
  * @param {(tabId: string) => void} [props.onRequestTab] - "Upload files instead" asks for `upload`.
- * @param {(dirty: boolean) => void} [props.onDirtyChange] - `true` while documents are selected.
+ * @param {(dirty: boolean, details?: {message?: string}) => void} [props.onDirtyChange] - `true`
+ *   while documents are selected, with the discard question "Discard 12 selected documents?".
  * @param {(compact: boolean) => void} [props.onCompactChange] - The dialog header collapses.
  * @param {(pending: number) => import('react').ReactNode} [props.renderUsage] - The usage meter.
  * @param {() => void} [props.onKeepSearch] - "Keep this search" (S6c/S7).
@@ -136,8 +159,8 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * <IFinderBrowser
  *   key={user.id}
  *   userId={user.id}
- *   destination={{ key: `project:${id}`, projectId: id, room }}
- *   onReview={entries => setStep({ name: 'review', entries })}
+ *   destination={buildProjectDestination({ project, config, addItems: addProjectItems })}
+ *   onAdded={outcome => { onClose(); showBanner(outcome.items); }}
  * />
  */
 export default function IFinderBrowser(props) {
@@ -162,6 +185,8 @@ function IFinderBrowserForUser({
   userId,
   start = {},
   onReview,
+  onAdded,
+  onBusyChange,
   onRequestTab,
   onDirtyChange,
   onCompactChange,
@@ -202,6 +227,16 @@ function IFinderBrowserForUser({
   const [restoring, setRestoring] = useState(false);
   const [restoreMessages, setRestoreMessages] = useState([]);
   const narrow = useMediaQuery(NARROW_QUERY);
+  const phone = useMediaQuery(PHONE_QUERY);
+  /** `'select'` (search and pick) or `'review'` (check and add), frontend.md 1.1. */
+  const [step, setStep] = useState('select');
+  const reviewButtonRef = useRef(null);
+  const filtersButtonRef = useRef(null);
+  /** Counts returns from the review; focus goes to "Review and add" after each. */
+  const [backCount, setBackCount] = useState(0);
+  useLayoutEffect(() => {
+    if (backCount > 0) reviewButtonRef.current?.focus();
+  }, [backCount]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -351,8 +386,72 @@ function IFinderBrowserForUser({
   }, [lowScreen, hasSearched, onCompactChange]);
 
   useEffect(() => {
-    onDirtyChange?.(selection.count > 0);
-  }, [selection.count, onDirtyChange]);
+    const dirty = selection.count > 0;
+    onDirtyChange?.(
+      dirty,
+      dirty ? { message: t('ifinderBrowser.selection.discard', { count: selection.count }) } : {}
+    );
+  }, [selection.count, onDirtyChange, t]);
+
+  // ── the add (S6c): the review step, the fast path and the outcome ──
+  const canAdd = typeof destination.add === 'function';
+  const handleAdded = useCallback(
+    outcome => {
+      setStep('select');
+      if (outcome.items.length > 0) {
+        announce(t('ifinderBrowser.outcome.added', { count: outcome.items.length }));
+      }
+      onAdded?.(outcome);
+    },
+    [announce, onAdded, t]
+  );
+  const adding = useDestinationAdd({
+    destination,
+    selection,
+    onAdded: handleAdded,
+    onBusyChange
+  });
+
+  const openReview = () => {
+    adding.clear();
+    setPreviewIndex(null);
+    setFiltersOpen(false);
+    setStep('review');
+  };
+  const backToSearch = () => {
+    adding.clear();
+    setStep('select');
+    setBackCount(count => count + 1);
+  };
+
+  /**
+   * Ctrl/Cmd+Enter and "Add now" (frontend.md 1.8): one to three documents
+   * and nothing the review would warn about are added at once; anything else
+   * opens the review. An add that did not add everything opens the review
+   * with its outcome, or with the failure and "Try again".
+   */
+  const addNow = async () => {
+    const entries = selectionRef.current.entries;
+    if (entries.length === 0 || adding.busy) return;
+    if (!canAddWithoutReview(entries, destination)) {
+      openReview();
+      return;
+    }
+    const result = await adding.add(entries);
+    if (result === 'partial' || result === 'error') {
+      setPreviewIndex(null);
+      setStep('review');
+    }
+  };
+
+  const handleRootKeyDown = event => {
+    if (!canAdd || step !== 'select') return;
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (selectionRef.current.count === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void addNow();
+  };
 
   // Hits by index for the stable callbacks below. A tick records the profile
   // the hit was found in, which is not the chosen profile while a switch runs.
@@ -682,9 +781,17 @@ function IFinderBrowserForUser({
   /** "Upload files instead": offered only when the caller can switch tabs. */
   const openUploadTab = () => onRequestTab('upload');
   const requestUpload = onRequestTab ? openUploadTab : undefined;
-  /** "Review and add (n)": offered only when the caller has a review step. */
+  /**
+   * "Review and add (n)": the browser's own review step when the destination
+   * can add (S6c), else the caller's (when it passes `onReview`).
+   */
   const reviewEntries = () => onReview(selection.entries);
-  const reviewSelection = onReview ? reviewEntries : undefined;
+  const callerReview = onReview ? reviewEntries : undefined;
+  const reviewSelection = canAdd ? openReview : callerReview;
+  /** "Add now", the visible twin of Ctrl/Cmd+Enter: offered for 1–3 selected documents. */
+  const offerAddNow = canAdd && selection.count > 0 && selection.count <= FAST_PATH_MAX;
+  const profileNameOf = id => nameOf(id) ?? id ?? '';
+  const inReview = canAdd && step === 'review';
   // The restore offer waits until the browser can be searched in.
   const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
@@ -693,9 +800,13 @@ function IFinderBrowserForUser({
     [search.ran, search.total, profileName, t]
   );
 
-  // One facet panel, mounted once: in the rail, or behind "Filters (n)".
-  const facetPanel = hasSearched && (railShown || filtersOpen) && (
+  // One facet panel, mounted once: in the rail, behind "Filters (n)", or in the
+  // phone's bottom sheet.
+  const filterSheet = phone && filtersOpen && !railShown;
+  /** The facet panel; in the phone sheet it is titled by the sheet's heading. */
+  const renderFacetPanel = titleRef => (
     <IFinderFacetPanel
+      titleRef={titleRef}
       facets={config.config?.facets ?? []}
       blocks={search.facetBlocks}
       filters={search.filters}
@@ -712,12 +823,20 @@ function IFinderBrowserForUser({
       }}
     />
   );
+  const facetPanel = hasSearched && (railShown || filtersOpen) && renderFacetPanel();
+
+  const closeFilterSheet = () => {
+    setFiltersOpen(false);
+    filtersButtonRef.current?.focus();
+  };
 
   const filtersButton = !railShown && (
     <button
+      ref={filtersButtonRef}
       type="button"
       aria-expanded={filtersOpen}
-      aria-controls={filtersOpen ? filtersPanelId : undefined}
+      aria-haspopup={phone ? 'dialog' : undefined}
+      aria-controls={filtersOpen && !phone ? filtersPanelId : undefined}
       onClick={() => setFiltersOpen(open => !open)}
       className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
     >
@@ -741,8 +860,36 @@ function IFinderBrowserForUser({
   return (
     // Below a usable height (400 % zoom) the browser scrolls as one page; the
     // list keeps a floor of 12rem instead of shrinking to nothing.
-    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">
-      <div inert={previewLayer || undefined} className="flex min-h-0 flex-1 flex-col">
+    // Ctrl/Cmd+Enter anywhere in the browser adds now or opens the review
+    // (frontend.md 1.8). Taken in the capture phase, so the result list does
+    // not also open the preview for it.
+
+    <div
+      onKeyDownCapture={handleRootKeyDown}
+      className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100"
+    >
+      {inReview && (
+        <IFinderReview
+          destination={destination}
+          entries={selection.entries}
+          profileNameOf={profileNameOf}
+          adding={adding}
+          renderUsage={renderUsage}
+          onBack={backToSearch}
+          onSubmit={entries => void adding.add(entries)}
+          onRetry={() => void adding.retry()}
+          onRemove={handleRemove}
+          onRemoveMany={ids => selection.removeMany(ids)}
+          onRetryFailed={() => void adding.retryFailed()}
+          onRemoveFailed={() => adding.finish({ dropFailed: true })}
+          onDone={() => adding.finish()}
+        />
+      )}
+      <div
+        inert={previewLayer || filterSheet || undefined}
+        hidden={inReview || undefined}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         {listingKind ? (
           <div className="p-4">
             <IFinderStateNotice
@@ -798,7 +945,7 @@ function IFinderBrowserForUser({
                     filtersButton={filtersButton}
                   />
                 )}
-                {!railShown && filtersOpen && facetPanel && (
+                {!railShown && filtersOpen && !phone && facetPanel && (
                   <div
                     id={filtersPanelId}
                     className="border-y border-gray-200 p-3 dark:border-gray-700"
@@ -888,9 +1035,17 @@ function IFinderBrowserForUser({
           restoreMessages={restoreMessages}
           usage={renderUsage?.(selection.count)}
           onReview={reviewSelection}
+          reviewButtonRef={reviewButtonRef}
+          onAddNow={offerAddNow ? () => void addNow() : undefined}
+          adding={adding.busy}
         />
       </div>
-      {previewLayer && <div className="absolute inset-0 z-30 flex">{preview}</div>}
+      {previewLayer && !inReview && <div className="absolute inset-0 z-30 flex">{preview}</div>}
+      {filterSheet && facetPanel && !inReview && (
+        <IFinderFilterSheet total={search.total} onClose={closeFilterSheet}>
+          {renderFacetPanel}
+        </IFinderFilterSheet>
+      )}
     </div>
   );
 }

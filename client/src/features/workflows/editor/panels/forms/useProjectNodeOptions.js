@@ -15,9 +15,13 @@ import { ITEM_DIALOG_TABS } from '../../../../projects/utils/projectItems';
  * @module features/workflows/editor/panels/forms/useProjectNodeOptions
  */
 
-/** Item kinds of the "Add item" dialog, used when the server's list cannot be loaded. */
+/**
+ * Item kinds of the "Add item" dialog, used when the server's list cannot be
+ * loaded. A tab that stands for several kinds (the iFinder browser: documents
+ * and saved searches) lists them in `kinds`.
+ */
 export const FALLBACK_ITEM_KINDS = Object.freeze([
-  ...new Set(ITEM_DIALOG_TABS.map(tab => tab.kind))
+  ...new Set(ITEM_DIALOG_TABS.flatMap(tab => tab.kinds ?? [tab.kind]))
 ]);
 
 /**

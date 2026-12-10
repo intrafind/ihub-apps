@@ -978,37 +978,6 @@ export const fetchProjectPickerPages = async () => {
 };
 
 /**
- * Search iFinder for documents to link.
- *
- * @param {string} query
- * @param {{profile?: string, limit?: number}} [options]
- * @returns {Promise<Array<{documentId: string, title: string, mimeType?: string, url?: string}>>}
- */
-/**
- * The iFinder search profiles the admin may search in for the item picker.
- *
- * @returns {Promise<{profiles: Array<{id: string, name: string, isDefault: boolean}>,
- *   defaultProfile: string|null, fixed: boolean}>}
- */
-export const fetchProjectPickerIFinderProfiles = async () => {
-  const response = await makeAdminApiCall('/projects/pickers/ifinder/profiles');
-  const data = response.data || {};
-  return {
-    profiles: Array.isArray(data.profiles) ? data.profiles : [],
-    defaultProfile: data.defaultProfile || null,
-    fixed: data.fixed === true
-  };
-};
-
-export const searchProjectPickerIFinder = async (query, { profile, limit } = {}) => {
-  const params = new URLSearchParams({ q: query });
-  if (profile) params.set('profile', profile);
-  if (limit) params.set('limit', String(limit));
-  const response = await makeAdminApiCall(`/projects/pickers/ifinder/search?${params}`);
-  return Array.isArray(response.data?.items) ? response.data.items : [];
-};
-
-/**
  * Check that a URL can be read before it is linked.
  *
  * @param {string} url

@@ -29,6 +29,11 @@ import ProjectUsageBar from './ProjectUsageBar';
 // The cloud tab pulls in the cloud file browsers; load it only when a cloud
 // tab is opened (the admin editor never offers one).
 const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
+// The iFinder browser is a chunk of its own (≤ 45 KB gzip): loaded when its tab opens.
+const IFinderItemTab = lazy(() => import('./item-dialog/IFinderItemTab'));
+
+/** Id of the iFinder browser's tab (`ITEM_DIALOG_TABS`). */
+const IFINDER_TAB_ID = 'ifinder';
 
 /** Id of the heading that names the dialog. */
 const TITLE_ID = 'add-project-item-title';
@@ -53,9 +58,14 @@ const TAB_FOCUS_RING =
  * @property {(projectId: string, upload: {file: File, name?: string, pinned?: boolean})
  *   => Promise<Object>} uploadItem - Multipart upload.
  * @property {() => Promise<Array<Object>>} fetchPages - iHub pages.
- * @property {(query: string, options?: {profile?: string}) => Promise<Array<Object>>} searchIFinder
- * @property {() => Promise<{profiles: Array<Object>, defaultProfile: string|null, fixed: boolean}>}
- *   [fetchIFinderProfiles] - The search profiles the caller may search in.
+ * @property {(projectId: string, items: Object[], options?: {signal?: AbortSignal})
+ *   => Promise<Object>} [addIFinderDocuments] - The iFinder browser's batch add: E5
+ *   (`addProjectItems`) on the project page, E6 (`addAdminProjectItems`) in the admin editor.
+ * @property {'project'|'adminProject'} [selectionScope='project'] - Where the iFinder
+ *   browser stores its selection: the admin editor keeps it apart from the project page.
+ * @property {(options: {lang?: string, signal?: AbortSignal}) => Promise<Object>}
+ *   [fetchIFinderProfiles] - The profiles of a saved search in the edit dialog (E1,
+ *   `{ items, defaultProfile, fixed }`).
  * @property {(url: string) => Promise<{ok: boolean, error?: string}>} checkUrl
  * @property {(url: string) => Promise<Object>} [previewUrl] - The text a URL would
  *   give the model (`POST …/pickers/url/_preview`).
@@ -101,7 +111,7 @@ const TAB_FOCUS_RING =
  * Dialog that adds items to a project, with one tab per item kind (#1036,
  * spec 1 §4.1): file upload (multipart), pasted text, web page (URL, with a
  * preview of its text and a crawl that adds several pages of a site), iHub
- * page, iFinder document and search, and — where `cloud` is set — the cloud
+ * page, the iFinder browser (S6c), and — where `cloud` is set — the cloud
  * kinds (OneDrive / SharePoint, Google Drive, Nextcloud) through the cloud
  * file browsers. The admin project editor and the user project page share
  * it, each with its own API (`api`).
@@ -133,6 +143,8 @@ const TAB_FOCUS_RING =
  * @param {Object|null} props.config - `_config` (upload accept list, limits).
  * @param {(item: Object) => void} props.onAdded - Called after items were added
  *   (the upload and URL tabs call it once for several files or pages).
+ * @param {(outcome: Object) => void} [props.onIFinderAdded] - The iFinder browser added
+ *   documents (`outcome.items`: what Undo removes); called before the dialog closes.
  * @param {ProjectItemApi} props.api
  * @param {boolean} [props.cloud=false] - Offer the cloud kinds.
  * @param {boolean} [props.projectLinks=false] - Offer linking documents of
@@ -168,7 +180,8 @@ function AddProjectItemDialog({
   multipleUploads = false,
   project = null,
   allowedKinds = null,
-  initialTab = null
+  initialTab = null,
+  onIFinderAdded
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
@@ -198,6 +211,9 @@ function AddProjectItemDialog({
     tabs[0];
   const isCloudTab = Boolean(tab) && CLOUD_ITEM_KINDS.includes(tab.kind) && tab.enabled;
   const isLinkTab = Boolean(tab) && tab.kind === PROJECT_ITEM_KIND && tab.enabled;
+  const isIFinderTab = Boolean(tab) && tab.id === IFINDER_TAB_ID && tab.enabled;
+  /** "Upload files instead" of the iFinder browser: only when the upload tab is usable. */
+  const uploadUsable = tabs.some(candidate => candidate.id === 'upload' && candidate.enabled);
 
   const layout = useItemDialogTabLayout(tab?.id);
   const showUsage =
@@ -233,6 +249,7 @@ function AddProjectItemDialog({
   const tabLabel = candidate => {
     if (candidate.id === 'upload') return t('projects.addItem.tabs.upload', 'Upload');
     if (candidate.id === 'text') return t('projects.addItem.tabs.text', 'Text');
+    if (candidate.id === IFINDER_TAB_ID) return t('projects.addItem.tabs.ifinder', 'iFinder');
     const entry = (kinds || []).find(kind => kind.id === candidate.kind);
     return entry ? localizedText(entry.name, language) || candidate.id : candidate.id;
   };
@@ -249,6 +266,29 @@ function AddProjectItemDialog({
         <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
           {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
         </p>
+      );
+    }
+    if (isIFinderTab) {
+      return (
+        <Suspense
+          fallback={
+            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+              {t('common.loading', 'Loading...')}
+            </p>
+          }
+        >
+          <IFinderItemTab
+            projectId={projectId}
+            project={project}
+            config={config}
+            api={api}
+            onAdded={onAdded}
+            onIFinderAdded={onIFinderAdded}
+            onClose={onClose}
+            onRequestTab={uploadUsable ? setChosenTab : undefined}
+            {...layoutProps}
+          />
+        </Suspense>
       );
     }
     if (isLinkTab) {
@@ -329,7 +369,19 @@ function AddProjectItemDialog({
                   : 'text-lg font-medium text-gray-900 dark:text-gray-100'
               }
             >
-              {t('projects.addItem.title', 'Add item')}
+              {isIFinderTab ? (
+                // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
+                <>
+                  {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
+                  <span className="font-normal text-gray-600 dark:text-gray-400">
+                    {t('projects.addItem.toProject', 'to {{name}}', {
+                      name: localizedText(project?.name, language) || projectId
+                    })}
+                  </span>
+                </>
+              ) : (
+                t('projects.addItem.title', 'Add item')
+              )}
             </h3>
             {showUsage && !layout.compact && (
               <ProjectUsageBar project={project} config={config} className="mt-3" />

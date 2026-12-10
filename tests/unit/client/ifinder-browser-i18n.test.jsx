@@ -11,8 +11,10 @@
  *
  * - every string in the feature folder that names a key under `ifinderBrowser.`;
  * - every value of the exported key maps;
- * - every key of the frontend.md 1.15 table that S6b core owns (all of them
- *   except the review step, the outcome and the project banner, which S6c adds);
+ * - every key of the frontend.md 1.15 table that S6b core and S6c own (all of
+ *   them except the search mode of the review, which S7 adds, and the limits
+ *   panel with the token estimate and the restricted-document count, which no
+ *   slice has delivered yet: see the S6c traceability, "Left open");
  * - that English and German use the same `{{placeholders}}`, and that German
  *   addresses the user with "Sie", never "du".
  */
@@ -41,6 +43,7 @@ const {
 const {
   PREVIEW_META_KEYS
 } = require('../../../client/src/features/ifinder-browser/components/IFinderPreviewPane');
+const { REASON_KEYS } = require('../../../client/src/features/ifinder-browser/review/outcome');
 
 const KEY_MAPS = {
   NOTICES: Object.values(NOTICES).flatMap(notice =>
@@ -48,11 +51,19 @@ const KEY_MAPS = {
   ),
   FILE_TYPE_KEYS: Object.values(FILE_TYPE_KEYS),
   DATE_PRESET_KEYS: Object.values(DATE_PRESET_KEYS),
-  PREVIEW_META_KEYS: Object.values(PREVIEW_META_KEYS)
+  PREVIEW_META_KEYS: Object.values(PREVIEW_META_KEYS),
+  REASON_KEYS: Object.values(REASON_KEYS)
 };
 
-/** Keys of 1.15 that S6c (review step, outcome, project banner) adds, not S6b core. */
-const LATER = [/^ifinderBrowser\.review\./, /^ifinderBrowser\.outcome\./, /^projects\.items\./];
+/**
+ * Keys of 1.15 that are not there yet: the search mode of the review (S7) and
+ * the limits panel of the review with the token estimate and the count of
+ * restricted documents (left open by S6c, which shows the project's usage bar).
+ */
+const LATER = [
+  /^ifinderBrowser\.review\.(question|search|backToDocuments|matchesNow|bestLabel|usesBest|searchCounts|updatedNow|refreshCount|topNow|changeSearch|alsoAdd|submitSearch)$/,
+  /^ifinderBrowser\.review\.(limits|projectDocuments|estimate|estimateNote|estimateCut|restricted)$/
+];
 
 const lookup = (dictionary, key) => key.split('.').reduce((node, part) => node?.[part], dictionary);
 
@@ -133,6 +144,14 @@ describe('iFinder browser texts', () => {
     expect(table.length).toBeGreaterThan(100);
     expect(table).toContain('ifinderBrowser.preview.meta.folder');
     expect(table).not.toContain('ifinderBrowser.review.limits');
+    // S6c's keys are checked now: the review, the outcome and the project banner.
+    expect(table).toEqual(
+      expect.arrayContaining([
+        'ifinderBrowser.review.submitDocuments',
+        'ifinderBrowser.outcome.partial',
+        'projects.items.addedFromIFinder'
+      ])
+    );
   });
 
   test.each(Object.keys(LOCALES))(
@@ -154,7 +173,7 @@ describe('iFinder browser texts', () => {
   );
 
   test.each(Object.keys(LOCALES))(
-    'Given %s, then every S6b core key of the frontend.md 1.15 table is a text',
+    'Given %s, then every S6b core and S6c key of the frontend.md 1.15 table is a text',
     locale => {
       const missing = table.filter(key => !textsOf(LOCALES[locale], key));
       expect(missing).toEqual([]);

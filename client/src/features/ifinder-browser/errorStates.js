@@ -147,7 +147,9 @@ const KIND_BY_CODE = Object.freeze({
   UPSTREAM_ERROR: 'unavailable',
   IFINDER_FACET_UNAVAILABLE: 'unavailable',
   TIMEOUT: 'timeout',
-  QUOTA_FILES: 'noRoom'
+  QUOTA_FILES: 'noRoom',
+  // A smart collection is full (E5 on a collection, S6c).
+  QUOTA_COLLECTION_DOCUMENTS: 'noRoom'
 });
 
 /** The profile listing's `hint` (E1) as a notice kind; `unavailable` shows the 7a state. */
