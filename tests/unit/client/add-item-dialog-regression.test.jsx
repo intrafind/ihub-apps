@@ -74,7 +74,7 @@ const KINDS = [
   { id: 'url', name: { en: 'Web page' } },
   { id: 'ifinder-document', name: { en: 'iFinder document' } }
 ];
-const PROJECT = { id: 'prj_1', items: [], usage: { items: 3, bytes: 0 } };
+const PROJECT = { id: 'prj_1', items: [], usage: { items: 3, weight: 3, bytes: 0 } };
 const CONFIG = {
   limits: { maxFiles: 10 },
   upload: { available: true, accept: ['.pdf'], summary: 'PDF' }
