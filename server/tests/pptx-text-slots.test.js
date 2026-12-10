@@ -26,7 +26,6 @@ const require = createRequire(import.meta.url);
 const JSZip = require('jszip');
 
 const { buildBaseTemplate } = await import('../services/documents/pptx/baseTemplate.js');
-const { renderPptx } = await import('../services/documents/pptx/renderPptx.js');
 const { sanitizeSlides } = await import('../services/documents/pptx/buildPptx.js');
 const {
   analyzePowerpointTemplate,
@@ -38,14 +37,12 @@ const {
   slotPlaceholder
 } = await import('../services/documents/pptx/pptxTemplate.js');
 const { buildSlideGuide } = await import('../services/documents/pptx/slideGuide.js');
+const { INCH, layoutPart, render, shape, templateWith, textsOf } =
+  await import('./helpers/pptxTemplateFixtures.js');
 const templates = await import('../services/documents/templates/DocumentTemplateService.js');
 const { systemSkillToolsFor } = await import('../services/systemSkillTools.js');
 
 // --- Fixtures -------------------------------------------------------------------
-
-const INCH = 914400;
-const shape = (id, name, ph, rect, text = '', size = '') =>
-  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph ${ph}/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${rect[0]}" y="${rect[1]}"/><a:ext cx="${rect[2]}" cy="${rect[3]}"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle>${size ? `<a:lvl1pPr><a:defRPr sz="${size}"/></a:lvl1pPr>` : ''}</a:lstStyle><a:p><a:r><a:rPr lang="en-US"/><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
 
 const BOX = {
   above: [INCH, Math.round(0.05 * INCH), 11 * INCH, Math.round(0.25 * INCH)],
@@ -68,86 +65,6 @@ const LEAD = shape(
   'Lead',
   1700
 );
-
-async function layoutPart(zip, name) {
-  for (const file of Object.keys(zip.files)) {
-    if (!/^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(file)) continue;
-    if ((await zip.file(file).async('string')).includes(`<p:cSld name="${name}"`)) return file;
-  }
-  throw new Error(`no layout ${name}`);
-}
-
-/** Add a copy of a layout of the zip, with more shapes, and register it with the master. */
-async function addLayout(zip, baseName, name, shapes) {
-  const source = await layoutPart(zip, baseName);
-  const number = Object.keys(zip.files).filter(f => /slideLayout\d+\.xml$/.test(f)).length + 1;
-  const target = `ppt/slideLayouts/slideLayout${number}.xml`;
-  zip.file(
-    target,
-    (await zip.file(source).async('string'))
-      .replace(`<p:cSld name="${baseName}"`, `<p:cSld name="${name}"`)
-      .replace('</p:spTree>', `${shapes}</p:spTree>`)
-  );
-  zip.file(
-    `ppt/slideLayouts/_rels/slideLayout${number}.xml.rels`,
-    await zip.file(source.replace('slideLayouts/', 'slideLayouts/_rels/') + '.rels').async('string')
-  );
-  zip.file(
-    '[Content_Types].xml',
-    (await zip.file('[Content_Types].xml').async('string')).replace(
-      '</Types>',
-      `<Override PartName="/${target}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/></Types>`
-    )
-  );
-  const relsPath = 'ppt/slideMasters/_rels/slideMaster1.xml.rels';
-  const rels = await zip.file(relsPath).async('string');
-  const relId = `rId${Math.max(...[...rels.matchAll(/Id="rId(\d+)"/g)].map(m => Number(m[1]))) + 1}`;
-  zip.file(
-    relsPath,
-    rels.replace(
-      '</Relationships>',
-      `<Relationship Id="${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout${number}.xml"/></Relationships>`
-    )
-  );
-  const master = await zip.file('ppt/slideMasters/slideMaster1.xml').async('string');
-  const ids = [...master.matchAll(/<p:sldLayoutId id="(\d+)"/g)].map(m => Number(m[1]));
-  zip.file(
-    'ppt/slideMasters/slideMaster1.xml',
-    master.replace(
-      '</p:sldLayoutIdLst>',
-      `<p:sldLayoutId id="${Math.max(...ids) + 1}" r:id="${relId}"/></p:sldLayoutIdLst>`
-    )
-  );
-  return target.split('/').pop();
-}
-
-/** The built-in template with the given extra layouts: `[baseName, name, shapes]`. */
-async function templateWith(...layouts) {
-  const zip = await JSZip.loadAsync(await buildBaseTemplate({}));
-  const parts = [];
-  for (const [baseName, name, shapes] of layouts) {
-    parts.push(await addLayout(zip, baseName, name, shapes));
-  }
-  return { buffer: await zip.generateAsync({ type: 'nodebuffer' }), parts };
-}
-
-async function render(slides, template, spec = {}) {
-  const { buffer, warnings } = await renderPptx(
-    { title: 'Deck', language: 'en-US', slides, slideNumbers: false, brand: {}, ...spec },
-    template ? { powerpointTemplate: template } : {}
-  );
-  const zip = await JSZip.loadAsync(buffer);
-  const slideXml = [];
-  const layoutOf = [];
-  for (let n = 1; zip.file(`ppt/slides/slide${n}.xml`); n += 1) {
-    slideXml.push(await zip.file(`ppt/slides/slide${n}.xml`).async('string'));
-    const rels = await zip.file(`ppt/slides/_rels/slide${n}.xml.rels`).async('string');
-    layoutOf.push(/slideLayouts\/(slideLayout\d+\.xml)/.exec(rels)[1]);
-  }
-  return { zip, slideXml, layoutOf, warnings };
-}
-
-const textsOf = xml => [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => m[1]);
 
 // --- Detection ------------------------------------------------------------------
 
@@ -301,7 +218,7 @@ describe('the layout of a slide with text slots', () => {
 // --- Fallbacks ------------------------------------------------------------------
 
 describe("slots a slide's layout does not have", () => {
-  it('are left out, or become the first paragraph of the text, as the slot says', async () => {
+  it('become a label above the content, or the first paragraph of the text, as the slot says', async () => {
     const { slideXml, warnings } = await render([
       {
         title: 'T',
@@ -319,10 +236,18 @@ describe("slots a slide's layout does not have", () => {
       { layout: 'title', title: 'Deck', slots: { lead: 'Becomes the subtitle' } }
     ]);
     assert.deepEqual(warnings, []);
-    assert.doesNotMatch(slideXml[0], /Vision 2027/);
+    // A kicker is a small label at the top of the content area; the content starts below it.
+    const kicker =
+      /name="Kicker"[^]*?<a:off x="\d+" y="(\d+)"\/><a:ext cx="\d+" cy="(\d+)"\/>[^]*?<a:t>Vision 2027<\/a:t>/.exec(
+        slideXml[0]
+      );
+    assert.ok(kicker, 'the kicker is drawn');
+    const content = /name="Content \d+"[^]*?<a:off x="\d+" y="(\d+)"\/>/.exec(slideXml[0]);
+    assert.ok(Number(content[1]) >= Number(kicker[1]) + Number(kicker[2]));
     const texts = textsOf(slideXml[0]);
-    assert.deepEqual(texts.slice(texts.indexOf('T'), texts.indexOf('T') + 4), [
+    assert.deepEqual(texts.slice(texts.indexOf('T'), texts.indexOf('T') + 5), [
       'T',
+      'Vision 2027',
       'The lead sentence.',
       'One',
       'Two'
@@ -343,8 +268,11 @@ describe("slots a slide's layout does not have", () => {
     );
     assert.equal(warnings.length, 2);
     assert.match(warnings[0], /Slide 1: the template has no slot "chapter".*kicker, lead/);
-    // A blank slide's layout has no kicker, though another layout does: the model is told.
-    assert.match(warnings[1], /Slide 2: the text of slot "kicker" was left out/);
+    // A blank slide without content has no place for a kicker: the model is told.
+    assert.equal(
+      warnings[1],
+      'Slide 2: a blank slide has no place for a kicker; "not on a blank slide" was left out.'
+    );
   });
 });
 
@@ -368,11 +296,10 @@ describe('slots that do not go together in one layout', () => {
     assert.equal(layoutOf[1], parts[0]);
     assert.equal(layoutOf[2], parts[1]);
     // The slide that fills both gets one of the layouts. A lead that finds no placeholder
-    // becomes a paragraph (no warning); a kicker without one is left out, and the model is told.
+    // becomes a paragraph, a kicker a label above the content: nothing is lost.
     const text = textsOf(slideXml[0]);
-    assert.ok(text.includes('Second') || warnings.length === 1);
-    if (layoutOf[0] === parts[0]) assert.deepEqual(warnings, []);
-    else assert.match(warnings[0], /Slide 1: the text of slot "kicker" was left out/);
+    assert.ok(text.includes('First') && text.includes('Second'));
+    assert.deepEqual(warnings, []);
     assert.equal(textsOf(slideXml[1]).includes('First'), true);
   });
 
@@ -516,7 +443,7 @@ describe('the slide guide for the model', () => {
     assert.match(guide, /"slots"/);
     assert.match(
       guide,
-      /- "kicker": [^\n]*Above the title\. Fits one line, about \d+ characters\. Left out/
+      /- "kicker": [^\n]*Above the title\. Fits one line, about \d+ characters\. Becomes a small label at the top of the content area/
     );
     assert.match(guide, /- "lead": [^\n]*Below the title\. Fits 2 lines[^\n]*first paragraph/);
     assert.match(
@@ -577,8 +504,13 @@ describe('the slide guide for the model', () => {
   it('describes the slide types even when the template has no slots, and nothing without layouts', async () => {
     const { buffer } = await templateWith();
     const guide = buildSlideGuide(await analyzePowerpointTemplate(buffer), {});
-    assert.doesNotMatch(guide, /"slots"/);
-    assert.match(guide, /^Slide types \("layout"\) and what each has:\n- title: title; subtitle/);
+    // No slot list, but a kicker still has a place: the model must not make it a slide.
+    assert.doesNotMatch(guide, /use only these ids/);
+    assert.match(
+      guide,
+      /^A short label of one line above the heading[^\n]*"slots": \{"kicker": "…"\}[^\n]*Never make it a slide of its own\.\n/
+    );
+    assert.match(guide, /\nSlide types \("layout"\) and what each has:\n- title: title; subtitle/);
     assert.match(guide, /- two-column: title; 2 content areas side by side/);
     assert.match(guide, /- section: title; subtitle\n/);
     assert.equal(buildSlideGuide({ layouts: [] }), '');

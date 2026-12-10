@@ -127,7 +127,7 @@ Create webhooks or buttons in external systems:
 
 ## Document Attachment from an Integration
 
-In addition to the message parameters above, the chat URL can pre-attach a document
+In addition to the message parameters above, the chat URL can pre-attach one or more documents
 that an installed integration hands over by reference (the `files` capability of its
 definition; today the built-in **iFinder** integration, installation id `ifinder`). This powers
 "Open in App" and the "Open in iHub" action of iFinder, but the parameters can be used in any
@@ -137,7 +137,12 @@ link.
 
 ```
 /apps/{app-id}?documentId={id}&integration=ifinder
+/apps/{app-id}?documentId={id1}&documentId={id2}&integration=ifinder
 ```
+
+Repeat `documentId` to attach several documents. iHub takes up to 20; it drops repeated ids and
+ids it cannot accept (longer than 1,024 characters or with control characters), and ignores ids
+beyond the 20th.
 
 `integration` is the id of the installed integration and is **required**: `documentId` is
 ignored without it. (The earlier `source` parameter is gone; a link that still uses it attaches
@@ -147,16 +152,17 @@ nothing.)
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `documentId` | Yes | The document's id in the integration |
+| `documentId` | Yes | The document's id in the integration; repeat it for several documents (up to 20) |
 | `integration` | Yes | The installation id of the integration (`ifinder`) |
-| `searchProfile` | No | iFinder search profile used to resolve the document download link |
-| `prefill` | No | Prompt text; also the document's display name while it loads |
+| `searchProfile` | No | iFinder search profile used to resolve the documents' download links; one for all documents |
+| `prefill` | No | Prompt text; with a single document also its display name while it loads |
 
 ### How It Works
 
 The document is attached **by reference**: the server fetches it, the browser never holds it.
 
-1. The page loads and shows a loading placeholder in the attachment area.
+1. The page loads and shows a loading placeholder per document in the attachment area. The
+   documents are then attached one after the other, each as described below.
 2. The integration is asked whether it hands documents to you
    (`GET /api/integrations/{integration}/files`): it must be installed, switched on and
    configured, and granted to your groups (`permissions.integrations`). The app must **bind the
@@ -177,30 +183,30 @@ The document is attached **by reference**: the server fetches it, the browser ne
    the Nextcloud embed attaches its files: an image needs a model that sees, audio one that hears,
    anything else is a document that keeps its original next to the extracted text.
 5. The `documentId`, `integration` and `searchProfile` parameters are removed from the URL to
-   prevent re-fetching on refresh. If the document cannot be attached, a system message in the chat
-   says why: the integration is not available to you, access was denied, the document was not
+   prevent re-fetching on refresh. If a document cannot be attached, the others still are, and a
+   system message in the chat says why (once, however many documents it concerns): the integration is not available to you, access was denied, the document was not
    found, the app does not use the integration, the selected model cannot take this kind of file,
    or the fetch failed.
 
 The attachment chip says what the assistant gets (the text the server extracted, or the page images
 of a scan) and has buttons to download the original and the extracted text from the stored file.
 
-While the `documentId` parameter is still in the URL, messages sent to the backend also carry the
-document id as a `documentIds` array (the iAssistant uses it as its retrieval scope). Once the
+While the `documentId` parameters are still in the URL, messages sent to the backend also carry the
+document ids as a `documentIds` array (the iAssistant uses it as its retrieval scope). Once the
 parameters are removed after step 5, later messages no longer include `documentIds`; the document
-stays in the chat as the attachment that was added.
+stay in the chat as the attachments that were added.
 
 ### Letting the user choose the app
 
 When the link does not know the target app, point it at the app list instead:
 
 ```
-/apps?documentId={id}&integration=ifinder[&searchProfile={id}][&prefill=...]
+/apps?documentId={id}[&documentId={id2}…]&integration=ifinder[&searchProfile={id}][&prefill=...]
 ```
 
 `/start` with the same parameters redirects to `/apps`. The list shows a banner with the
-document, asks the integration (with the signed-in user's own rights) whether it hands documents
-to this user and whether the document can be read, and passes `documentId`, `integration`,
+document (or the number of documents), asks the integration (with the signed-in user's own rights)
+whether it hands documents to this user and whether each document can be read, and passes `documentId`, `integration`,
 `searchProfile` and `prefill` on to the app the user picks, where the attachment works as above.
 `send`, `model` and `var_*` are **not** passed on, so no app auto-sends because of the choice.
 
@@ -210,8 +216,10 @@ to this user and whether the document can be read, and passes `documentId`, `int
   "Only show apps that can use this document" is on by default and left out when no app qualifies.
 - **Errors:** an integration that is not installed, not configured or not granted to the user, a
   document the user cannot read (`401`/`403`) or that does not exist (`404`) is reported in the
-  banner; apps then open without the document.
-- A refresh on `/apps` keeps the pending document; picking an app consumes it.
+  banner; apps then open without the document. With several documents, only those the user can
+  read are passed on, and the banner says how many were left out; apps open without documents only
+  when none can be read.
+- A refresh on `/apps` keeps the pending documents; picking an app consumes them.
 
 ### Examples
 
@@ -227,6 +235,12 @@ to this user and whether the document can be read, and passes `documentId`, `int
 /apps/chat?documentId=doc-12345&integration=ifinder&prefill=Summarize%20this%20document&send=true
 ```
 
+#### Attach several documents
+
+```
+/apps/chat?documentId=doc-12345&documentId=doc-67890&integration=ifinder&prefill=Compare%20these%20documents
+```
+
 #### Attach a document using a specific search profile
 
 ```
@@ -234,9 +248,8 @@ to this user and whether the document can be read, and passes `documentId`, `int
 ```
 
 > [!NOTE]
-> Only a single `documentId` is supported via the URL. The `prefill`
-> value is also used as the initial display name for the document while it is
-> loading.
+> Up to 20 `documentId` values are taken from the URL. With a single document, the `prefill`
+> value is also used as the initial display name for the document while it is loading.
 
 ## Backwards Compatibility
 

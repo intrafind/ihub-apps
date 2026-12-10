@@ -13,6 +13,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import JSZip from 'jszip';
+import { PNG } from 'pngjs';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
 import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
@@ -22,7 +23,11 @@ import { buildDocx } from '../services/documents/docx/buildDocx.js';
 import { runCreateDocx } from '../services/documents/docx/docxTools.js';
 import { buildBaseTemplate } from '../services/documents/pptx/baseTemplate.js';
 import { buildPptx } from '../services/documents/pptx/buildPptx.js';
-import { runCreatePptx } from '../services/documents/pptx/pptxTools.js';
+import {
+  pageNumbersOf,
+  runCreatePptx,
+  runViewPdfPages
+} from '../services/documents/pptx/pptxTools.js';
 import { buildXlsx } from '../services/documents/xlsx/buildXlsx.js';
 import { mergeIntoWorkbook } from '../services/documents/xlsx/mergeWorkbook.js';
 import { runCreateXlsx } from '../services/documents/xlsx/xlsxTools.js';
@@ -660,5 +665,59 @@ describe('create_xlsx with sourceFileId', () => {
     });
     assert.equal(result.success, false);
     assert.match(result.error, /not a Excel/);
+  });
+});
+
+describe('view_pdf_pages', () => {
+  async function pdfOfPages(count) {
+    const doc = await PDFDocument.create();
+    for (let i = 0; i < count; i += 1) doc.addPage([640, 360]);
+    return Buffer.from(await doc.save());
+  }
+
+  it('shows up to four pages of an uploaded PDF in one image, and names the next ones', async () => {
+    const file = await store('deck.pdf', 'application/pdf', await pdfOfPages(6));
+    const result = await runViewPdfPages({ fileId: file.id, user, chatId });
+    assert.equal(result.success, true, result.error);
+    assert.deepEqual(result.pages, [1, 2, 3, 4]);
+    assert.equal(result.pageCount, 6);
+    assert.equal(result.imageData.format, 'image/png');
+    const png = PNG.sync.read(Buffer.from(result.imageData.base64, 'base64'));
+    // Two pages a row, two rows, each page 900 px on its longest edge.
+    assert.ok(png.width > 1800 && png.width < 1900, String(png.width));
+    assert.ok(png.height > 1000 && png.height < 1100, String(png.height));
+    assert.match(result.message, /^Pages 1–4 of 6 of "deck\.pdf", two a row/);
+    assert.match(result.message, /pages "5-6" for the next ones\.$/);
+
+    const last = await runViewPdfPages({ fileId: file.id, pages: '6', user, chatId });
+    assert.deepEqual(last.pages, [6]);
+    assert.equal(last.message, 'Page 6 of 6 of "deck.pdf".');
+  });
+
+  it('reads the pages asked for, at most four', () => {
+    assert.deepEqual(pageNumbersOf('5,7'), [5, 7]);
+    assert.deepEqual(pageNumbersOf('2-9'), [2, 3, 4, 5]);
+    assert.deepEqual(pageNumbersOf(' 3 – 4 '), [3, 4]);
+    assert.deepEqual(pageNumbersOf([8, 8, 9]), [8, 9]);
+    assert.deepEqual(pageNumbersOf(undefined), [1, 2, 3, 4]);
+    assert.throws(() => pageNumbersOf('first'), /"pages" must name pages like/);
+    assert.throws(() => pageNumbersOf('0'), /"pages" names no page/);
+  });
+
+  it('says so when the pages do not exist, the file is no PDF or is not in this chat', async () => {
+    const pdf = await store('short.pdf', 'application/pdf', await pdfOfPages(2));
+    const missing = await runViewPdfPages({ fileId: pdf.id, pages: '5-6', user, chatId });
+    assert.equal(missing.success, false);
+    assert.equal(missing.error, '"short.pdf" has 2 pages; there is no page 5, 6.');
+
+    const { buffer: notes } = await buildDocx({ title: 'T', markdown: '# Notes' });
+    const docx = await store('notes.docx', DOCX, notes);
+    const wrong = await runViewPdfPages({ fileId: docx.id, user, chatId });
+    assert.equal(wrong.success, false);
+    assert.match(wrong.error, /is not a PDF file/);
+
+    const other = await runViewPdfPages({ fileId: pdf.id, user, chatId: 'chat-other' });
+    assert.equal(other.success, false);
+    assert.match(other.error, /No uploaded file with id/);
   });
 });
