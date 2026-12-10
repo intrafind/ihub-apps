@@ -1517,8 +1517,12 @@ test('a chat reopened while a message waits follows the next turn when its strea
       pending: [],
       messages: [question, answer, next]
     };
+    // Two chat reads go out: one once the stream connects, one for the frame
+    // of a run this page cannot place. The first that comes back decides.
     const connectRead = deferred();
-    fetchChat.mockImplementationOnce(() => connectRead.promise);
+    fetchChat
+      .mockImplementationOnce(() => connectRead.promise)
+      .mockImplementationOnce(() => connectRead.promise);
     fetchChat.mockResolvedValue(runningNext);
     await act(async () => {
       emit('stream/connected', frame('chat-1', 'stream/connected', {}));
@@ -1697,6 +1701,8 @@ describe('a turn this page sends after reopening a running chat', () => {
   ])(
     'ends the follow of the re-attached run: its end on the new stream settles nothing (%s)',
     async (_label, stopFirst) => {
+      // The chat read once the stream connects: the re-attached answer runs.
+      fetchChat.mockResolvedValue({ chat: { status: 'running', activeRunId: RUN }, messages: [] });
       const { result } = renderHook(() => useAppChat({ appId: 'app', chatId: 'chat-1' }));
       const onSettled = jest.fn();
       await act(async () => {
@@ -1767,7 +1773,8 @@ test('a workflow started inside the re-attached turn is drawn even before that t
   });
   await flush();
 
-  expect(fetchChat.mock.calls.length).toBe(reads);
+  // One chat read, the one every re-attach makes once its stream connects.
+  expect(fetchChat.mock.calls.length).toBe(reads + 1);
   expect(mockOpenCalls.length).toBe(streams);
   expect(result.current.processing).toBe(true);
 });
