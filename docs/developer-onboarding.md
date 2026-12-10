@@ -97,7 +97,7 @@ graph TB
     end
     
     subgraph "Backend" 
-        Node[Node.js 24+]
+        Node[Node.js 26+]
         Express[Express.js]
         Clustering[Node.js Clustering]
     end
@@ -122,7 +122,7 @@ graph TB
 
 ### Prerequisites
 
-- **Node.js 24.15+**: Download from [nodejs.org](https://nodejs.org)
+- **Node.js 26+**: Download from [nodejs.org](https://nodejs.org)
 - **Git**: Version control
 - **Code Editor**: VS Code recommended with these extensions:
   - ES7+ React/Redux/React-Native snippets
@@ -870,7 +870,7 @@ A pull request runs only the jobs that the files it changes can affect. The firs
 | `ui` | `client/`, `shared/`, `server/defaults/` | Accessibility **axe-core** |
 | `app` | `client/`, `shared/`, `server/`, `docker/` | Route crawl, App builder (e2e), Agents and chat (gate), Prompt-injection blast radius |
 | `server` | `server/`, `shared/`, `docker/` | test-integration, Server boots, Response shapes, Fault tests (smoke), Cross-user authorization |
-| `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, the Node.js 26 run of it, Semgrep |
+| `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, Semgrep |
 | `build` | the above, `docs/`, `browser-extension/` | Build Check |
 
 Some files count for every area, because every job depends on them: the root `package.json` and `package-lock.json`, `tests/`, `scripts/`, the files under `.github/` that are not Markdown, and any path the script does not name. Some files count for none: `concepts/`, `.claude/`, Markdown outside `client/`, `server/` and `shared/`, and the configuration files of review bots.
@@ -911,7 +911,7 @@ A pull request run with the label `run-faults` never opens the issue; its result
 The specs in `tests/e2e-agents/` drive the chat page in a real browser against the real server. Nothing of iHub is mocked: the only stand-in is the model, a local stub that does what a marker in the message tells it. The suite starts its own server, client and stub on its own ports and its own contents directory (`contents-e2e-agents/`, deleted and seeded again on every run), so it needs no model key and no network, and it does not touch your `contents/`.
 
 ```bash
-# Node 24 is required (see .nvmrc)
+# Node 26 is required (see .nvmrc)
 npm run test:e2e:agents                      # every spec
 npm run test:e2e:agents -- smoke.spec.js     # one spec
 npm run test:e2e:agents:gate                 # what the pull request job runs
