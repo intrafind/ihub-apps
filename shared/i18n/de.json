@@ -12528,12 +12528,10 @@
       "save": "Die Aufgabe konnte nicht gespeichert werden"
     },
     "fields": {
-      "alwaysIncluded": "immer dabei",
       "scopes": "Wo gesucht wird",
       "scopesHelp": "Jeder Lauf sucht hier, auch wenn der Chat, aus dem die Aufgabe stammt, später woanders sucht.",
       "app": "App",
       "appDefaultModel": "Standard der App",
-      "appDefaultTools": "Standards der App verwenden",
       "description": "Beschreibung (optional)",
       "instructions": "Anweisungen",
       "model": "Modell",
@@ -12775,6 +12773,97 @@
       "uploading": "{{name}} wird hochgeladen…",
       "remove": "{{name}} entfernen",
       "stagedHint": "Die Dateien werden angehängt, wenn Sie die Aufgabe speichern."
+    },
+    "tools": {
+      "webSearch": "Websuche",
+      "webSearchMeta": "Durchsucht das Web und liest die gefundenen Seiten",
+      "integrations": "Integrationen",
+      "description": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Die Auswahl beginnt mit Ihren Standards für diese App; Sie können alles einschalten, was die App anbietet.",
+      "copiedFromChat": "Aus Ihrem Chat übernommen: die Anweisungen, die App und die Tools, die eingeschaltet waren.",
+      "legacyNote": "Diese Aufgabe hat die Standards der App verwendet. Beim Speichern behält sie, was unten eingeschaltet ist, und folgt späteren Änderungen der App nicht mehr.",
+      "alwaysIncluded": "Immer Teil der App, daher hier nicht schaltbar: {{names}}",
+      "change": "Ändern",
+      "changeLabel": "Tools und Integrationen ändern",
+      "appDefaults": "Die Standards der App",
+      "appDefaultsSuffix": "(Standards der App)",
+      "noLongerOffered": "(nicht mehr angeboten)",
+      "noLongerOfferedNote_one": "{{count}} gespeichertes Tool wird von der App nicht mehr angeboten. Es wird beim Speichern entfernt.",
+      "noLongerOfferedNote_other": "{{count}} gespeicherte Tools werden von der App nicht mehr angeboten. Sie werden beim Speichern entfernt.",
+      "actions_one": "{{count}} Aktion",
+      "actions_other": "{{count}} Aktionen",
+      "actionsSome_one": "{{on}} von {{count}} Aktion",
+      "actionsSome_other": "{{on}} von {{count}} Aktionen",
+      "actionsButton": "{{name}}: {{actions}}",
+      "actionsLegend": "Aktionen, die diese Aufgabe nutzen darf",
+      "writes": "(schreibt)",
+      "connect": "{{name}} verbinden",
+      "reconnect": "{{name}} neu verbinden",
+      "opensInNewTab": "(öffnet in einem neuen Tab)",
+      "hint": {
+        "approval": "Läufe halten an und fragen Sie, bevor sie schreiben.",
+        "notConnected": "Für Sie nicht verbunden. Läufe brechen ab, bevor sie es nutzen.",
+        "reconnect": "Die Verbindung muss erneuert werden. Läufe brechen ab, bevor sie es nutzen."
+      },
+      "chip": {
+        "asksForApproval": "fragt nach Freigabe",
+        "notConnected": "nicht verbunden",
+        "reconnect": "neu verbinden nötig"
+      },
+      "warning": {
+        "formNotConnected": "{{name}} ist für Sie nicht verbunden. Verbinden Sie es jetzt, sonst brechen Läufe ab, bevor sie es nutzen.",
+        "formReconnect": "{{name}} muss für Sie neu verbunden werden. Verbinden Sie es jetzt neu, sonst brechen Läufe ab, bevor sie es nutzen.",
+        "proposalNotConnected": "{{name}} ist für Sie nicht verbunden, daher würden Läufe abbrechen, bevor sie es nutzen.",
+        "proposalReconnect": "{{name}} muss für Sie neu verbunden werden, daher würden Läufe abbrechen, bevor sie es nutzen."
+      },
+      "summary": {
+        "webOn": "Websuche an",
+        "webOff": "Websuche aus",
+        "integrations_one": "{{count}} Integration an",
+        "integrations_other": "{{count}} Integrationen an",
+        "integrationsOf_one": "{{on}} von {{count}} Integration an",
+        "integrationsOf_other": "{{on}} von {{count}} Integrationen an",
+        "approval_one": "{{count}} fragt nach Freigabe",
+        "approval_other": "{{count}} fragen nach Freigabe"
+      },
+      "reset": {
+        "toMine": "Auf meine Standards zurücksetzen",
+        "toApp": "Auf Standards der App zurücksetzen",
+        "statusUser": "Auf Ihre Standards für diese App zurückgesetzt: {{details}}.",
+        "statusApp": "Auf die Standards der App zurückgesetzt: {{details}}.",
+        "integrationsOn_one": "{{count}} Integration an",
+        "integrationsOn_other": "{{count}} Integrationen an",
+        "webOn": "Websuche an",
+        "webOff": "Websuche aus",
+        "undone": "Ihre vorherige Auswahl ist wiederhergestellt."
+      },
+      "filter": {
+        "label": "Integrationen filtern",
+        "placeholder": "Integrationen filtern…",
+        "show": "Anzeigen",
+        "all": "Alle {{count}}",
+        "on": "An {{count}}",
+        "off": "Aus {{count}}",
+        "shown": "{{count}} angezeigt"
+      },
+      "proposal": {
+        "webOnAsChat": "An, wie in diesem Chat",
+        "webOffAsChat": "Aus, wie in diesem Chat. Schalten Sie sie im Formular ein, wenn Läufe im Web suchen sollen.",
+        "webOn": "An",
+        "webOff": "Aus",
+        "adds": "Fügt hinzu",
+        "addsHint": "Hinzufügen lässt sich nur, was in diesem Chat eingeschaltet ist.",
+        "removes": "Entfernt",
+        "unchanged": "Unverändert",
+        "webTurnedOn": "Wird eingeschaltet",
+        "webTurnedOff": "Wird ausgeschaltet",
+        "changes": "Ändert",
+        "addsActions": "Fügt Aktionen hinzu: {{names}}",
+        "removesActions": "Entfernt Aktionen: {{names}}"
+      },
+      "loading": "Die Tools der App werden geladen…",
+      "loadFailed": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe anlegen.",
+      "loadFailedEdit": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, um sie zu sehen oder zu ändern; wenn Sie jetzt speichern, behält die Aufgabe ihre Tools.",
+      "loadFailedMoved": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe speichern."
     }
   },
   "memoryEditor": {

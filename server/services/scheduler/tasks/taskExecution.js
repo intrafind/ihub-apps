@@ -77,6 +77,7 @@ import { scheduledRunSeams } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
+import { webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
@@ -172,7 +173,7 @@ function runTitle(task, run, language) {
  * Check what the run needs, as the owner: the app, the model, the tools and
  * the integration scopes.
  *
- * @returns {Promise<{app: Object, integrationScopes: Object<string, string>|null}>}
+ * @returns {Promise<{app: Object, integrationScopes: Object<string, string>|null, websearchEnabled: boolean|undefined}>}
  * @throws {RunFailure}
  */
 async function authorizeRun(task, user, language) {
@@ -196,14 +197,25 @@ async function authorizeRun(task, user, language) {
       throw pause('MODEL_NOT_ACCESSIBLE', `You no longer have access to the model ${task.modelId}`);
     }
   }
+  // Web search: the task's own setting; a task saved before it had one (null)
+  // runs with the app's default, unless it lists a web search tool: it then
+  // keeps the web search it was saved with.
+  let websearchEnabled =
+    typeof task.websearchEnabled === 'boolean' ? task.websearchEnabled : undefined;
   if (Array.isArray(task.enabledTools) && task.enabledTools.length > 0) {
     const offered = new Set((await toolsOfferedByApp(app, user, language)).map(tool => tool.id));
-    const missing = task.enabledTools.filter(id => !offered.has(id));
+    // A task saved before web search was a setting of its own may list the
+    // engine's search or the page reader; `websearchEnabled` decides those.
+    const webIds = await webSearchToolIds(app, user, language);
+    const missing = task.enabledTools.filter(id => !offered.has(id) && !webIds.has(id));
     if (missing.length > 0) {
       throw pause(
         'TOOL_NOT_AVAILABLE',
         `The app does not offer these tools to a scheduled run: ${missing.join(', ')}`
       );
+    }
+    if (websearchEnabled === undefined && task.enabledTools.some(id => webIds.has(id))) {
+      websearchEnabled = true;
     }
   }
   // Where the run's integrations search and whom they ask: the task's
@@ -215,7 +227,7 @@ async function authorizeRun(task, user, language) {
       extra: scopes.integrationId ? { integrationId: scopes.integrationId } : {}
     });
   }
-  return { app, integrationScopes: scopes.scopes };
+  return { app, integrationScopes: scopes.scopes, websearchEnabled };
 }
 
 /**
@@ -507,7 +519,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         'Chats cannot be stored right now'
       );
     }
-    const { app, integrationScopes } = await authorizeRun(task, user, language);
+    const { app, integrationScopes, websearchEnabled } = await authorizeRun(task, user, language);
 
     // Messages: the instructions (first turn), or the stored conversation plus
     // the approval note (continuation).
@@ -551,9 +563,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         language,
         chatId: run.chatId,
         ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
-        ...(typeof task.websearchEnabled === 'boolean'
-          ? { websearchEnabled: task.websearchEnabled }
-          : {}),
+        ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
         ...(integrationScopes ? { integrationScopes } : {})
       }
     });
@@ -675,9 +685,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       clientMessageId: null,
       settings: normalizeChatSettings({
         ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
-        ...(typeof task.websearchEnabled === 'boolean'
-          ? { websearchEnabled: task.websearchEnabled }
-          : {}),
+        ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
         // The run's chat continues in the task's scope when the owner opens it.
         ...(integrationScopes ? { integrationScopes } : {})
       }),
