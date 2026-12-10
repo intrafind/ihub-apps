@@ -6,12 +6,13 @@ Status: draft for discussion · Date: 2026-12-10 · Reviewed by: product, UX and
 
 iHub should look and behave like a member of the iFinder / iAssistant family, without becoming a copy and without losing what it does better.
 
-We propose four moves:
+We propose five moves:
 
 1. **An "IntraFind" theme preset.** It uses iFinder's colours, Lato, its shapes and its focus ring, and adds a matching dark mode. Admins choose it in **Admin → UI Customization → Theme & styles** (`theme.preset`). Existing installs keep today's look ("Classic") until an admin switches.
 2. **A token layer first.** Today iHub hard-codes its colours, so the customer theme colours in `ui.json` have no visible effect. Semantic tokens fix that, and they are what the preset runs on.
 3. **The same screen layout as iFinder:** an icon rail, then a panel for the current area, then the content, then an optional right panel. Inside iFinder, iHub keeps its chat panel, so users can reach their apps and recent chats again.
-4. **iAssistant's answer patterns:** a tinted question bubble, an answer marked "AI-generated", a toolbar that is always visible with thumbs feedback, green citation chips, and one "+" or "/" command menu.
+4. **Inside iFinder, iHub takes iFinder's colours live.** iFinder sends its current design tokens to the iHub frame, including every customer override. When an admin changes iFinder's styling, the embedded iHub changes with it, without a second configuration in iHub.
+5. **iAssistant's answer patterns:** a tinted question bubble, an answer marked "AI-generated", a toolbar that is always visible with thumbs feedback, green citation chips, and one "+" or "/" command menu.
 
 We recommend building it in five phases (see [Roadmap](#roadmap)). Phase 1 changes nothing visible and fixes customer theming on the way. The visual concept with a switchable mockup (today, IntraFind light, IntraFind dark) and before-and-after components is in [visual-concept.html](visual-concept.html); open it in a browser.
 
@@ -20,6 +21,7 @@ Detailed briefs:
 - [Appendix A: Visual language](01-visual-language.md): tokens, values and contrast, component differences, migration of colour classes.
 - [Appendix B: Layout and interaction](02-ux-patterns.md): navigation, home page, chat, panels, accessibility, target UX specification.
 - [Appendix C: Product framing](03-product-framing.md): why, goals, constraints, options, rollout, metrics, risks.
+- [Appendix D: Host theme bridge](04-host-theme-bridge.md): how iHub inside iFinder takes iFinder's colours live, including protocol, mapping, security and tests.
 
 ## What we found
 
@@ -114,7 +116,23 @@ All dark values are new, because iFinder has no dark mode. They follow iFinder's
 - **Area panel (280 px, collapsible):** the content of the current area. In Chat: New chat, search, favourite apps, recent chats grouped by date, All chats. In Admin: today's admin navigation, so admin uses the same shell.
 - **Chat:** column up to 720 px (iFinder 680, iHub 768 today). The right panel keeps iHub's resize, full screen, F6 and skip link, and gets iFinder's tab names.
 - **Home:** keeps the greeting and the default app's composer, then two starter cards side by side (Apps, Recent chats), plus an optional "Search with iFinder" card.
-- **Inside iFinder:** a new hosted mode (`embed=true&mode=family`) hides iHub's rail, brand and account controls, because iFinder's rail is already there, but keeps the area panel. iHub follows iFinder's light mode and its Enhanced Accessibility setting. This needs a small change in iFinder's `iHub.params`.
+- **Inside iFinder:** a new hosted mode (`embed=true&mode=family`) hides iHub's rail, brand and account controls, because iFinder's rail is already there, but keeps the area panel. This needs a small change in iFinder's `iHub.params`.
+
+### Inside iFinder, iFinder's styling wins
+
+Customers style iFinder by overriding about 80 `--ifs-*` design tokens in one `:root` block (`searchbar-theme/app/theme/css/custom-overrides.scss`). The browser therefore knows iFinder's final colours, and the embedded iHub can use them:
+
+1. iHub, in the frame, tells iFinder it is ready.
+2. iFinder reads its computed `--ifs-*` values, its font, and its Enhanced Accessibility setting, and sends them to the iHub frame with `postMessage`, addressed only to iHub's origin.
+3. iHub accepts the message only from an allowed host origin. It validates every value: colours must be valid CSS colours, and `url()` and stray CSS are refused. It then maps the values onto its own tokens, which carry iFinder's role names, so the mapping is one line per role.
+4. iFinder sends again when its styling or the accessibility setting changes. The embedded iHub follows without a reload.
+
+Two safeguards apply:
+
+- **Readability.** If a customer colour would make text unreadable, iHub falls back to a derived value for that one role.
+- **Admin control.** The iHub admin can switch the bridge off under **Admin → Integrations → iHub in another site** (`embedAuth.hostTheme`), and can still pin single values with `cssVariables`.
+
+iFinder needs about 100 lines in its iHub view; no customer theme has to change. Details: [Appendix D](04-host-theme-bridge.md).
 
 Full specification with sizes, states and keyboard behaviour: [Appendix B, Target UX](02-ux-patterns.md#target-ux-for-ihub).
 
@@ -148,7 +166,7 @@ Dark mode; run activity and adding instructions while an answer runs; the worksp
 | 0. Discovery | Brand decision; `--ifs-*` → iHub role mapping; survey of the selectors customers use in custom CSS; confirm Office/extension theming | No | 2 weeks |
 | 1. Token foundation | Semantic tokens in `tailwind.css`; Tailwind's indigo and gray ramps point at the tokens (no class renames); shared components use tokens; `theme.*` takes effect; `theme.css` order fixed; Office and extension load theming; accessibility fixes above; lint rule against new palette classes | Only the accessibility fixes. Classic stays pixel-identical on walkthrough screens | 3–4 weeks |
 | 2. IntraFind preset (preview) | Light, dark and enhanced-contrast variants; Lato; Style Editor preset picker with live preview and iFinder colour import | Opt-in | 3–4 weeks |
-| 3. Pattern alignment | Answer header and toolbar, thumbs feedback, citation chips, one command menu, chat header, right-panel tabs; hosted mode inside iFinder (with the iFinder Apps team) | Yes | 4–6 weeks |
+| 3. Pattern alignment | Answer header and toolbar, thumbs feedback, citation chips, one command menu, chat header, right-panel tabs; hosted mode and host theme bridge inside iFinder (with the iFinder Apps team) | Yes | 4–6 weeks |
 | 4. Shell and home | Rail + area panel; admin in the same shell; starter cards; one shared app card | Yes | 3–4 weeks |
 | 5. General availability | Remove the preview flag; decide the fresh-install default; update docs and screenshots; decide on a shared token package with iFinder | Yes | 1–2 weeks |
 
@@ -164,8 +182,8 @@ Every phase with a visible change adds a walkthrough under `tests/walkthrough/` 
 | 2 | Should fresh installs default to the IntraFind preset? This is a breaking default change. | Yes, at phase 5, with a breaking-change release note | Product |
 | 3 | Thumbs feedback changes the stored data (today a 1–5 scale). Store up = 5, down = 1, or add a new field? | Store 5 / 1 so reports keep working; keep stars behind an app setting | Product, analytics |
 | 4 | `theme.*` colours that customers set earlier start to take effect in phase 1. Accept, or reset them in a migration? | Accept, announce as a breaking change with "If you do nothing" | Product |
-| 5 | Inside iFinder, whose look wins: iFinder's, or the iHub admin's preset? | iFinder's: hosted mode forces light mode and the IntraFind preset unless the admin set `custom` | Product, iFinder Apps team |
-| 6 | Will the iFinder Apps team send `mode=family`, keep the sidebar on, and pass the Enhanced Accessibility state? In which 6.x release? | Ask for 6.10 | iFinder Apps team |
+| 5 | Inside iFinder, whose look wins: iFinder's, or the iHub admin's preset? | **Decided: iFinder's.** The host theme bridge carries iFinder's current styling into iHub; the iHub admin can switch it off | Product, iFinder Apps team |
+| 6 | Will the iFinder Apps team send `mode=family`, keep the sidebar on, and send the host theme and Enhanced Accessibility state (Appendix D)? In which 6.x release? | Ask for 6.10 | iFinder Apps team |
 | 7 | Icons: switch to iFinder's Tabler-style set, or keep Heroicons at 18 px? | Keep Heroicons now; revisit with a shared package | UI design |
 | 8 | Does the admin UI follow the preset? | Tokens yes (phase 1); layout in phase 4 | Product |
 | 9 | Should every user get an enhanced-contrast mode, not only inside the frame? | Yes, in the account menu | UX |
@@ -175,6 +193,7 @@ Every phase with a visible change adds a walkthrough under `tests/walkthrough/` 
 - **Custom CSS breaks.** Mitigation: no class or DOM renames; the selector survey in phase 0.
 - **Dormant theme colours suddenly apply.** Mitigation: decision 4 and a release note.
 - **Green fails contrast in dark mode.** Mitigation: separate dark values, checked in CI.
-- **Customers with their own iFinder brand still see a mismatch in the frame.** Mitigation: the colour import; later a shared package.
+- **Customers who override iFinder classes rather than tokens.** Those changes do not reach iHub through the bridge. Mitigation: iFinder's theme project already steers customers to tokens; see Appendix D, open question 3.
+- **A host colour that makes iHub unreadable.** Mitigation: the contrast guard in the bridge.
 - **The 5.7 chat layout gets reopened.** Mitigation: phase 3 changes components, not the chat's structure.
 - **Many screenshots go stale.** Mitigation: the preset is opt-in until phase 5; docs screenshots change once.

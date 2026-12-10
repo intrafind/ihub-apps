@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>iHub in the iFinder family</title>
-<meta name="claude:search" content="A UI design concept for bringing iHub Apps closer to the iFinder search and iAssistant look. It shows a switchable mockup of the iHub chat screen today and with an IntraFind theme in light and dark, colour tokens with contrast values, before-and-after components, a phased roadmap and open decisions. Like a design spec sheet or style guide proposal.">
+<meta name="claude:search" content="A UI design concept for bringing iHub Apps closer to the iFinder search and iAssistant look. It shows a switchable mockup of the iHub chat screen today and with an IntraFind theme in light and dark, colour tokens with contrast values, before-and-after components, a live demo of iHub taking its colours from iFinder, a phased roadmap and open decisions. Like a design spec sheet or style guide proposal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
@@ -165,6 +165,42 @@ th{font-size:13px;color:var(--muted);font-weight:700}
 .frb.old .ifc i{background:#374151}
 .frb.old .ifc .qq{background:#4f46e5}
 .frc{padding:14px 16px;font-size:15px}
+.br{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:32px;align-items:start}
+.bwin{--hp:#2e843d;--ht:#eaf3eb;--hf:#2e843d;--hfg:#2a7937;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;color:#3e444c;font:14px/1.5 Lato,Inter,sans-serif}
+.bbar{height:34px;background:#e9ebec;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:#5c6570}
+.bbar i{width:10px;height:10px;border-radius:50%;background:#c9ced3}
+.bbar span{margin-left:10px;background:#fff;border-radius:6px;padding:1px 10px}
+.bgrid{display:grid;grid-template-columns:56px minmax(0,1fr);height:330px}
+.brail{background:#f4f5f6;border-right:1px solid #e1e3e5;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px}
+.brail i{width:28px;height:28px;border-radius:7px;background:#d7dbdf}
+.brail i.on{background:var(--hp)}
+.bmain{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.bsearch{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid #e1e3e5;align-items:center}
+.bsearch .f{flex:1;border:1px solid #6a727c;border-radius:20px;height:32px;padding:0 14px;display:flex;align-items:center;color:#656d76}
+.bsearch .b{background:var(--hp);color:#fff;border-radius:6px;padding:0 14px;height:32px;display:flex;align-items:center;font-weight:700}
+.bframe{margin:12px;border:2px dashed #c9ced3;border-radius:8px;display:grid;grid-template-columns:150px minmax(0,1fr);overflow:hidden;position:relative}
+.bframe::before{content:"iHub (frame)";position:absolute;right:8px;top:4px;font-size:11px;color:#656d76}
+.bpan{background:#f4f5f6;border-right:1px solid #e1e3e5;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.bpan .nb{background:var(--hf);color:#fff;border-radius:6px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.bpan .a{padding:3px 6px;border-radius:5px}
+.bpan .a.on{background:var(--ht);color:var(--hfg);font-weight:700;box-shadow:inset 3px 0 0 var(--hf)}
+.bchat{padding:22px 14px 10px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.bchat .q{background:var(--ht);border-radius:14px 14px 4px 14px;padding:6px 10px;align-self:end;max-width:85%}
+.bchat .c{background:var(--ht);color:var(--hfg)}
+.bchat .cp{margin-top:auto;border:1px solid #6a727c;background:#f4f5f6;border-radius:10px;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 10px;color:#656d76}
+.bchat .sd{width:26px;height:26px;border-radius:7px;background:#3e444c}
+.bside h3{margin-top:0}
+.sws{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.sws button{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer}
+.sws button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+.sws i{width:18px;height:18px;border-radius:50%}
+.pick{display:flex;align-items:center;gap:10px;font-size:15px}
+.pick input{width:44px;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px}
+.msg{margin-top:14px;background:var(--band);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;line-height:1.5;overflow-x:auto}
+.stat{margin-top:10px;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--tint)}
+.stat.warn{background:light-dark(#fef0ec,#33190f)}
+@media(max-width:860px){.br{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.bframe{grid-template-columns:minmax(0,1fr)}.bpan{display:none}.bgrid{grid-template-columns:44px minmax(0,1fr)}}
 /* ---------- roadmap ---------- */
 .rm{margin-top:20px;display:grid;gap:10px}
 .row{display:grid;grid-template-columns:15em minmax(0,1fr);gap:16px;align-items:center}
@@ -338,12 +374,36 @@ footer{font-size:14px;color:var(--muted)}
 
 <section class="band" id="frame">
  <div class="wrap">
-  <h2>Inside iFinder, iHub keeps its chat panel and follows iFinder's look</h2>
-  <p>A new hosted mode hides iHub's own rail, logo and account menu, because iFinder's rail is already there. The chat panel stays, so apps and recent chats are one click away. iHub follows iFinder's light mode and its Enhanced Accessibility setting. iFinder sends <code>mode=family</code> instead of turning the sidebar off.</p>
+  <h2>Inside iFinder, iHub keeps its chat panel and takes iFinder's colours live</h2>
+  <p>A new hosted mode hides iHub's own rail, logo and account menu, because iFinder's rail is already there. The chat panel stays, so apps and recent chats are one click away. iFinder sends its current design tokens, with every customer override, to the iHub frame. When an admin changes iFinder's styling, the embedded iHub changes with it.</p>
   <div class="frames">
    <div class="fr"><div class="frb old"><div class="ifr"><i></i><i></i><i></i><i></i></div><div></div><div class="ifc"><i style="width:40%"></i><div class="qq"></div><i></i><i style="width:80%"></i><i style="width:60%"></i></div></div><div class="frc"><b>Today.</b> iFinder's rail, then iHub with no navigation, dark because the OS is dark.</div></div>
    <div class="fr"><div class="frb new"><div class="ifr"><i></i><i></i><i></i><i></i></div><div class="ifp"><i></i><i></i><i style="width:80%"></i><i></i><i style="width:70%"></i></div><div class="ifc"><i style="width:40%"></i><div class="qq"></div><i></i><i style="width:80%"></i><i style="width:60%"></i></div></div><div class="frc"><b>Proposed.</b> iFinder's rail, iHub's chat panel, the chat in iFinder's light look.</div></div>
   </div>
+  <div class="br">
+   <div class="bwin" id="bwin" aria-label="Mockup: iFinder with iHub in a frame">
+    <div class="bbar"><i></i><i></i><i></i><span>search.example.com/ihub</span></div>
+    <div class="bgrid">
+     <div class="brail"><i></i><i></i><i class="on"></i><i></i></div>
+     <div class="bmain">
+      <div class="bsearch"><div class="f">Search documents</div><div class="b">Search</div></div>
+      <div class="bframe">
+       <div class="bpan"><div class="nb">New chat</div><div class="a">Policy assistant</div><div class="a on">Hotel limit Munich</div><div class="a">Board deck summary</div></div>
+       <div class="bchat"><div class="q">What is our hotel limit in Munich?</div><div>Up to €165 per night <span class="c">1</span>, €220 during trade fairs <span class="c">2</span>.</div><div class="cp">Ask a follow-up<span class="sd"></span></div></div>
+      </div>
+     </div>
+    </div>
+   </div>
+   <div class="bside">
+    <h3>Try it: change iFinder's primary colour</h3>
+    <p style="font-size:15px">This is the one value a customer sets in iFinder's theme (<code>--ifs-primary-color</code>). The iFinder search button changes, and so does everything in the iHub frame.</p>
+    <div class="sws" id="sws" role="group" aria-label="iFinder primary colour"></div>
+    <label class="pick" for="pick"><input type="color" id="pick" value="#2e843d">Any colour</label>
+    <pre class="msg" id="msg" aria-label="Message iFinder sends to the frame"></pre>
+    <div class="stat" id="stat" role="status"></div>
+   </div>
+  </div>
+  <p class="note">Mockup. iHub derives the tint and the accent text from the one colour iFinder sends; if a colour would make text unreadable, iHub darkens it for that role only.</p>
  </div>
 </section>
 
@@ -418,14 +478,38 @@ const D=[
  ['Should new installs get the IntraFind preset by default?','Yes, at phase 5, as a breaking change in the release notes','Product'],
  ['Thumbs feedback replaces the 1–5 scale. How is it stored?','Up = 5, down = 1, so reports keep working; stars stay as an app setting','Product, analytics'],
  ['Theme colours customers set earlier start to apply in phase 1. Accept or reset?','Accept, with a breaking-change note and "If you do nothing"','Product'],
- ['Inside iFinder, whose look wins?','iFinder\'s, unless the admin chose a custom theme','Product, iFinder Apps'],
- ['Will iFinder send mode=family and its accessibility setting? Which release?','Ask for 6.10','iFinder Apps team'],
+ ['Inside iFinder, whose look wins?','Decided: iFinder\'s, carried over live by the host theme bridge; the iHub admin can switch it off','Product, iFinder Apps'],
+ ['Will iFinder send mode=family, its design tokens and its accessibility setting? Which release?','Ask for 6.10; about 100 lines in iFinder\'s iHub view','iFinder Apps team'],
  ['Switch to iFinder\'s icon set?','Not now; revisit with shared tokens','UI design'],
  ['Does the admin UI follow the preset?','Colours in phase 1, layout in phase 4','Product'],
  ['Enhanced contrast for everyone, not only inside iFinder?','Yes, in the account menu','UX']
 ];
 document.getElementById('dec').innerHTML=D.map((d,i)=>`<tr><td data-l="#">${i+1}</td><td data-l="Question">${d[0]}</td><td data-l="Recommendation">${d[1]}</td><td data-l="Who">${d[2]}</td></tr>`).join('');
 
+const hx=h=>{h=h.replace('#','');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
+const toHex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const lum=a=>{const c=a.map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const mix=(a,b,t)=>a.map((v,i)=>v*t+b[i]*(1-t));
+const W=[255,255,255],K=[0,0,0];
+const bwin=document.getElementById('bwin'),msg=document.getElementById('msg'),stat=document.getElementById('stat'),pick=document.getElementById('pick'),sws=document.getElementById('sws');
+const S=[['iFinder green','#2e843d'],['IntraFind navy','#003557'],['Customer red','#b3123e'],['Customer purple','#6b2fa3'],['Pale yellow','#f2d14b']];
+sws.innerHTML=S.map(x=>`<button type="button" data-c="${x[1]}" aria-pressed="false"><i style="background:${x[1]}"></i>${x[0]}</button>`).join('');
+const apply=c=>{
+ const p=hx(c),tint=mix(p,W,.1);
+ let fill=p,t=1;while(ratio(fill,W)<4.5&&t>.2){t-=.05;fill=mix(p,K,t)}
+ let fg=p;t=1;while(ratio(fg,tint)<4.5&&t>.2){t-=.05;fg=mix(p,K,t)}
+ bwin.style.setProperty('--hp',c);bwin.style.setProperty('--ht',toHex(tint));bwin.style.setProperty('--hf',toHex(fill));bwin.style.setProperty('--hfg',toHex(fg));
+ msg.textContent=JSON.stringify({type:'ihub:host-theme',version:1,colorScheme:'light',enhancedAccessibility:false,tokens:{'--ifs-primary-color':c,'--ifs-primary-color-light':toHex(tint),'--ifs-font-color__standard':'#3e444c','--ifs-focus-color':'#1b7298'}},null,2);
+ const r=ratio(p,W);
+ if(toHex(fill)!==c.toLowerCase()){stat.className='stat warn';stat.textContent=`Contrast guard: white text on ${c} is only ${r.toFixed(2)}:1. iHub uses ${toHex(fill)} for its buttons and keeps ${c} where no text sits on it.`}
+ else{stat.className='stat';stat.textContent=`Applied. White text on ${c}: ${r.toFixed(2)}:1. Accent text on the tint: ${ratio(fg,tint).toFixed(2)}:1.`}
+ for(const b of sws.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.c===c));
+ pick.value=c;
+};
+sws.addEventListener('click',e=>{const b=e.target.closest('button');if(b)apply(b.dataset.c)});
+pick.addEventListener('input',()=>apply(pick.value));
+apply('#2e843d');
 const mock=document.getElementById('mock');
 const btns=[...document.querySelectorAll('.seg button')];
 btns.forEach(b=>b.addEventListener('click',()=>{mock.dataset.v=b.dataset.set;btns.forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}));
