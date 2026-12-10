@@ -55,7 +55,7 @@ export async function withCollection(user, stub, { signal, titles = true } = {})
   const none = state => ({
     ...stub,
     items: [],
-    usage: { items: 0, bytes: 0 },
+    usage: { items: 0, weight: 0, bytes: 0 },
     collection: { id: collectionId, state }
   });
   if (String(stub.owner?.id ?? '') !== String(user?.id ?? '')) return none('unknown');
@@ -69,7 +69,8 @@ export async function withCollection(user, stub, { signal, titles = true } = {})
   return {
     ...stub,
     items: collection.items,
-    usage: { items: collection.items.length, bytes: 0 },
+    // Documents of a smart collection weigh one each: the weight is the count.
+    usage: { items: collection.items.length, weight: collection.items.length, bytes: 0 },
     collection: {
       id: collectionId,
       state: 'ok',

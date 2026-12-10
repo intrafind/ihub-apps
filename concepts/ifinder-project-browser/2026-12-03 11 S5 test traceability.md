@@ -45,6 +45,7 @@ installed in this environment. It has nothing to do with projects.
 | Validation (all or nothing) and the existence check | `server/services/projects/batchAdd.js` (`parseBatch`, `findDocuments`) |
 | The batch itself: grant, profiles, dedupe, quota fill, one write | `server/services/projects/ProjectService.js` `addItems` |
 | D-4 weight | `server/services/projects/projectConstants.js` `itemQuotaWeight`, `quotaWeightOf` |
+| D-4 weight in the reported usage (`usage.weight`) | `server/services/projects/ProjectRepository.js` `usageOf` (stored on every write), `withUsageWeight` (filled in on read); client `client/src/features/projects/utils/projectItems.js` `usedItemWeight`, used by `validateItemCount`, `remainingItemSlots`, `validateUploads` and `projectView.js` `projectUsage` |
 | Metric outcomes of a batch | `server/services/projects/itemLinkTelemetry.js` `countedBatchAdd`; `server/telemetry/metrics.js` `recordProjectItemLinked({ ..., items })` |
 | Span `projects.items.add_batch` | `server/telemetry/traces.js` `withBatchAddSpan` |
 | `query_logging=disable` really sent | `server/services/integrations/iFinderService.js` `search` |
@@ -78,6 +79,7 @@ installed in this environment. It has nothing to do with projects.
 | Tier batch `Location` is `/items` | tier → "Given a batch added to a collection, then 201 with Location of the collection items …" |
 | Metric `ihub.projects.items.linked` with `origin` and `count_bucket` | batch → "Given a batch with every outcome …", "Given an invalid batch …"; E6 test (origin `admin`) |
 | Span `projects.items.add_batch`; privacy of audit, span, metric | batch → "Given a batch, then the span … carries counts only …", "Given a refused batch, then its span fails with error.type only" |
+| The usage bar and the client pre-checks measure what the server measures (review finding on #4196) | weight → describe "usage.weight: the weight a project reports"; repository → "Given an admin project stored without usage.weight …"; access → "weighs a saved iFinder search by its maxResults (D-4) …"; client `tests/unit/client/project-user-utils.test.jsx` → the four "(D-4)" tests |
 | D-4 at every site (K9) | weight → describes "single add and _checkItemQuota", "batch add", "updateItem", "createAdminProject", "transfer", "the room of a ZIP archive", "the receive check of an upload", "a project over the limit after the upgrade" |
 
 ## What the iFinder source says
@@ -118,6 +120,22 @@ installed in this environment. It has nothing to do with projects.
 - **`error.type` of a refused batch** follows `errorTypeOf`: an HTTP-status error is `http_<status>`
   (so `http_413`, not `QUOTA_FILES`).
 - **No client code.** S6a's `addProjectItems` is not on this branch; the client comes with S6a.
+  Exception: the quota math of the client (below).
+- **`usage.weight` beside `usage.items` (review finding on #4196).** The server weighed a saved
+  search by its hits, but the usage it reported was a plain count, so the usage bar read "5 of 100"
+  for a project the server held full and the client let an add through to a 413. `usageOf` now
+  stores `{ items, weight, bytes }`. `items` stays the count the cards show ("n documents");
+  `weight` is what the usage bar, `validateItemCount`, `remainingItemSlots` and the upload
+  pre-check compare with `limits.maxFiles`. The client never falls back to `usage.items`; a usage
+  without a weight counts as 0.
+- **Projects stored before `usage.weight`** get it filled in on read (`withUsageWeight` in
+  `_loadUser`, `_loadAdmin`, `listOwned`, `listAdmin`, `scanUser` and the no-op path of an admin
+  `mutate`), from the items; the document is written with it on its next change. List summaries
+  are serialized from the full stored project (`includeItems: false` only leaves the items out of
+  the answer), so they carry the filled-in weight too. Smart collections come from iFinder with a
+  document count and no items: there `weight` is the count, since each document weighs one.
+- **The admin overview total stays a count** (`server/routes/admin/projects.js`, a statistic
+  labelled items).
 - **Admin UI text not changed.** The help of **Items per project** still says "Every kind of item
   counts"; the UI slices (S6, S7, K16) own the copy that explains D-4.
 

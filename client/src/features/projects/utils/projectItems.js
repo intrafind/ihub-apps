@@ -496,30 +496,46 @@ export function buildUrlItemRequests(pages, { pinned = false } = {}) {
 }
 
 /**
- * Whether `count` more items fit the project's item quota.
+ * The share of `limits.maxFiles` a project's usage takes: `usage.weight` as
+ * the server reports it (a saved iFinder search weighs its `maxResults` hits,
+ * every other item one), 0 without one. `usage.items` is the plain count the
+ * cards show and is never compared with the limit.
+ *
+ * @param {{weight?: number}|null|undefined} usage - The project's `usage`.
+ * @returns {number}
+ *
+ * @example
+ * usedItemWeight({ items: 5, weight: 100, bytes: 0 }); // 100
+ */
+export function usedItemWeight(usage) {
+  return Number.isFinite(usage?.weight) ? usage.weight : 0;
+}
+
+/**
+ * Whether `count` more items, of one each, fit the project's item quota.
  *
  * @param {number} count
  * @param {{limits?: {maxFiles?: number}}|null} config
- * @param {{items?: number}|null} usage
+ * @param {{weight?: number}|null} usage - The project's usage; its `weight` is measured.
  * @returns {null|'quotaFiles'}
  */
 export function validateItemCount(count, config, usage) {
   const maxFiles = config?.limits?.maxFiles;
-  if (Number.isFinite(maxFiles) && (usage?.items || 0) + count > maxFiles) return 'quotaFiles';
+  if (Number.isFinite(maxFiles) && usedItemWeight(usage) + count > maxFiles) return 'quotaFiles';
   return null;
 }
 
 /**
- * How many more items the project takes: `Infinity` without a limit.
+ * How many more items of one each the project takes: `Infinity` without a limit.
  *
  * @param {{limits?: {maxFiles?: number}}|null} config
- * @param {{items?: number}|null} usage
+ * @param {{weight?: number}|null} usage - The project's usage; its `weight` is measured.
  * @returns {number}
  */
 export function remainingItemSlots(config, usage) {
   const maxFiles = config?.limits?.maxFiles;
   if (!Number.isFinite(maxFiles)) return Infinity;
-  return Math.max(0, maxFiles - (usage?.items || 0));
+  return Math.max(0, maxFiles - usedItemWeight(usage));
 }
 
 /**
@@ -730,7 +746,8 @@ export function validateUpload(file, config) {
  *
  * @param {Array<File>} files
  * @param {{limits?: {maxFileBytes?: number, maxFiles?: number, maxProjectBytes?: number}}|null} config
- * @param {{items?: number, bytes?: number}|null} usage - The project's current usage.
+ * @param {{weight?: number, bytes?: number}|null} usage - The project's current usage;
+ *   its `weight` is measured against `maxFiles`, each file adds one.
  * @returns {null|'fileRequired'|'fileTooLarge'|'quotaFiles'|'quotaProjectBytes'}
  */
 export function validateUploads(files, config, usage) {
@@ -741,7 +758,7 @@ export function validateUploads(files, config, usage) {
     if (error) return error;
   }
   const limits = config?.limits || {};
-  const usedItems = usage?.items || 0;
+  const usedItems = usedItemWeight(usage);
   if (Number.isFinite(limits.maxFiles) && usedItems + list.length > limits.maxFiles) {
     return 'quotaFiles';
   }

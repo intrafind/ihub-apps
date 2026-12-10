@@ -177,7 +177,7 @@ function makeProject(overrides = {}) {
     instructions: 'Answer briefly.',
     owner: { id: 'u_17', name: 'Dana', active: true },
     members: [],
-    usage: { items: 2, bytes: 1000 },
+    usage: { items: 2, weight: 2, bytes: 1000 },
     items: ITEMS,
     role: 'owner',
     permissions: OWNER_PERMISSIONS,
@@ -1069,7 +1069,7 @@ describe('ProjectSettingsCard – a newer copy arrives while editing', () => {
     fireEvent.change(field('Name'), { target: { value: 'Case 2026-115' } });
     rerender(
       <ProjectSettingsCard
-        project={makeProject({ instructions: 'Answer in German.', usage: { items: 3 } })}
+        project={makeProject({ instructions: 'Answer in German.', usage: { items: 3, weight: 3 } })}
         editable
         onSaved={onSaved}
       />
