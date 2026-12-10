@@ -232,11 +232,13 @@ async function withCollectionStates(user, serialized) {
       const collectionId = stub.source.collectionId;
       const summary = listed.get(collectionId);
       if (summary) {
+        const documents = summary.usage?.items ?? 0;
         states.set(stub.id, {
           collection: { id: collectionId, state: 'ok', name: summary.name },
           name: summary.name || stub.name,
           description: summary.description || '',
-          usage: { items: summary.usage?.items ?? 0, bytes: 0 }
+          // Documents of a smart collection weigh one each: the weight is the count.
+          usage: { items: documents, weight: documents, bytes: 0 }
         });
         return;
       }
@@ -252,7 +254,11 @@ async function withCollectionStates(user, serialized) {
           collection: { id: collectionId, state: 'ok', name: loaded.project.name },
           name: loaded.project.name || stub.name,
           description: loaded.project.description || '',
-          usage: { items: loaded.project.items.length, bytes: 0 }
+          usage: {
+            items: loaded.project.items.length,
+            weight: loaded.project.items.length,
+            bytes: 0
+          }
         });
       } else {
         states.set(stub.id, {

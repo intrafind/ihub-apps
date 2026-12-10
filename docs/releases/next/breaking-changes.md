@@ -99,6 +99,8 @@ of 100 items, a search for 20 results leaves room for 80 more items.
   413 `QUOTA_FILES`, with the weight used so far in `details.used`.
 - A project that is over its limit after the upgrade keeps every item. Only adding more is refused
   until items are removed or searches ask for fewer results.
+- The usage bar of a project counts a saved search by its hits too, so it shows the room the limit
+  leaves. The API reports this as `usage.weight`; `usage.items` stays the number of items.
 
 **What to do:** check the projects that hold saved iFinder searches. If they need room, raise
 **Items per project** in **Admin → Projects → Project settings** (`projects.limits.maxFiles`,

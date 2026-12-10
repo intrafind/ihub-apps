@@ -22,6 +22,11 @@
  *
  * A project that already weighs more than the limit (after the upgrade)
  * keeps every item: only adds are refused, with `QUOTA_FILES details.used`.
+ *
+ * The usage a project reports carries the weight too (`usage.weight`, beside
+ * the item count `usage.items`), so the usage bar and the client's pre-checks
+ * measure what the server measures; a project stored before the weight was
+ * recorded gets it filled in on read.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -66,6 +71,8 @@ const route = {
   add: h.handlersFor('post', '/api/projects/:projectId/items'),
   update: h.handlersFor('patch', '/api/projects/:projectId/items/:itemId'),
   remove: h.handlersFor('delete', '/api/projects/:projectId/items/:itemId'),
+  get: h.handlersFor('get', '/api/projects/:projectId'),
+  list: h.handlersFor('get', '/api/projects'),
   adminCreate: adminHandlers('post', '/api/admin/projects')
 };
 
@@ -377,6 +384,75 @@ describe('transfer (sites 4 and 5)', () => {
 
     assert.equal(result.failed.length, 0, JSON.stringify(result.failed));
     assert.equal(quotaWeightOf(await storedItems(target.id)), 20);
+  });
+});
+
+describe('usage.weight: the weight a project reports', () => {
+  const openProject = projectId => drive(route.get, { user: ADA, params: { projectId } });
+  const listed = async projectId =>
+    (await drive(route.list, { user: ADA })).body.items.find(entry => entry.id === projectId);
+
+  it('Given five saved searches of 20 and a limit of 100, then usage says 5 items of weight 100, stored and sent', async () => {
+    setMaxFiles(100);
+    const project = await createProject();
+    for (let n = 0; n < 5; n++) await addOk(project.id, search(20, `query ${n}`));
+
+    const stored = await getProjectRepository().get(project.id);
+    assert.deepEqual(stored.usage, { items: 5, weight: 100, bytes: 0 });
+
+    const opened = await openProject(project.id);
+    assert.equal(opened.statusCode, 200, JSON.stringify(opened.body));
+    assert.deepEqual(opened.body.usage, { items: 5, weight: 100, bytes: 0 });
+    assert.deepEqual((await listed(project.id)).usage, { items: 5, weight: 100, bytes: 0 });
+
+    // What the usage bar now shows is what the server refuses on.
+    const refused = await addOne(project.id, search(1, 'one more'));
+    assert.equal(refused.statusCode, 413);
+    assert.deepEqual(refused.body.details, { limit: 100, used: 100 });
+  });
+
+  it('Given a project stored before the weight was recorded, then a read fills it in without writing, and the next write stores it', async () => {
+    const project = await createProject();
+    await addOk(project.id, search(20, 'old'));
+    const repo = getProjectRepository();
+    const { USER_PROJECTS_NAMESPACE } = await import('../services/projects/ProjectRepository.js');
+    // Rewrite the document as a project of before this change: usage without a weight.
+    const doc = await repo.documents.get(USER_PROJECTS_NAMESPACE, project.id);
+    const { weight: _weight, ...oldUsage } = doc.data.usage;
+    await repo.documents.put(
+      USER_PROJECTS_NAMESPACE,
+      project.id,
+      { ...doc.data, usage: oldUsage },
+      { ownerId: ADA.id, etag: doc.etag }
+    );
+    assert.deepEqual((await repo.documents.get(USER_PROJECTS_NAMESPACE, project.id)).data.usage, {
+      items: 1,
+      bytes: 0
+    });
+
+    assert.equal((await repo.get(project.id)).usage.weight, 20);
+    assert.equal(
+      (await repo.listOwned(ADA.id)).find(entry => entry.id === project.id).usage.weight,
+      20
+    );
+    assert.deepEqual((await openProject(project.id)).body.usage, {
+      items: 1,
+      bytes: 0,
+      weight: 20
+    });
+    assert.equal((await listed(project.id)).usage.weight, 20);
+    assert.equal(
+      (await repo.documents.get(USER_PROJECTS_NAMESPACE, project.id)).data.usage.weight,
+      undefined,
+      'a read does not write'
+    );
+
+    await addOk(project.id, search(5, 'new'));
+    assert.deepEqual((await repo.documents.get(USER_PROJECTS_NAMESPACE, project.id)).data.usage, {
+      items: 2,
+      weight: 25,
+      bytes: 0
+    });
   });
 });
 
