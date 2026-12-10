@@ -1465,7 +1465,8 @@ class IFinderService {
    * @returns {string} Formatted file size
    */
   _formatFileSize(bytes) {
-    if (!bytes || bytes === 0) return '0 B';
+    bytes = Number(bytes); // iFinder sends contentLength as a string ("0")
+    if (!bytes) return '0 B';
 
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];

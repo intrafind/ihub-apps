@@ -44,7 +44,8 @@ const CONTENT_TYPES = new Set(['obj', 'body', 'tbl', 'chart', 'pic', 'dgm', 'med
 export const CONVENTIONAL_SLOTS = Object.freeze({
   kicker: {
     pattern: /kicker|eyebrow/i,
-    ifMissing: 'drop',
+    // Without a placeholder: a small label at the top of the content area.
+    ifMissing: 'label',
     description: {
       en: 'A short label above the slide title, for example the chapter or topic.',
       de: 'Ein kurzes Label über dem Folientitel, zum Beispiel Kapitel oder Thema.'
@@ -238,8 +239,46 @@ async function readLayout(zip, { layoutId, rels, master, matchers }) {
     master,
     name: attr(firstChild(layoutDoc.documentElement, 'cSld'), 'name') || '',
     type: attr(layoutDoc.documentElement, 'type') || 'cust',
-    placeholders
+    placeholders: markSubtitleStrips(placeholders)
   };
+}
+
+/** A subtitle strip is at most this tall … */
+const STRIP_MAX_HEIGHT = 0.8 * 914400;
+/** … and at most this share of the height of the content area under it. */
+const STRIP_MAX_SHARE = 0.25;
+/** How far a strip may reach into the content area under it (rounding in templates). */
+const STRIP_OVERLAP = 0.05 * 914400;
+
+/**
+ * Mark the text placeholders that are a subtitle line under the title, not a
+ * content area: a thin body placeholder between the title and a content area
+ * many times its height ("Title, Subtitle and Content"). Without this, such a
+ * layout counts as a two-column layout, and two-column slides land on it
+ * instead of the template's real two-column layout. A placeholder named as a
+ * text slot stays a slot.
+ *
+ * @param {Array} placeholders - With their rectangles resolved.
+ * @returns {Array} The same placeholders; strips get `strip: true`.
+ */
+function markSubtitleStrips(placeholders) {
+  const title = placeholders.find(ph => (ph.type === 'title' || ph.type === 'ctrTitle') && ph.rect);
+  if (!title) return placeholders;
+  const areas = placeholders.filter(ph => CONTENT_TYPES.has(ph.type) && ph.rect && !ph.slot);
+  return placeholders.map(ph => {
+    if ((ph.type !== 'body' && ph.type !== 'obj') || ph.slot || !ph.rect) return ph;
+    const { rect } = ph;
+    const belowTitle = rect.y >= title.rect.y + title.rect.cy / 2;
+    const underIt = areas.some(
+      other =>
+        other !== ph &&
+        rect.y + rect.cy <= other.rect.y + STRIP_OVERLAP &&
+        rect.cy <= other.rect.cy * STRIP_MAX_SHARE &&
+        rect.x < other.rect.x + other.rect.cx &&
+        other.rect.x < rect.x + rect.cx
+    );
+    return belowTitle && rect.cy <= STRIP_MAX_HEIGHT && underIt ? { ...ph, strip: true } : ph;
+  });
 }
 
 /**
@@ -309,7 +348,25 @@ export async function loadPresentationTemplate(buffer) {
 }
 
 function contentPlaceholders(layout) {
-  return layout.placeholders.filter(ph => CONTENT_TYPES.has(ph.type) && ph.rect && !ph.slot);
+  return layout.placeholders.filter(
+    ph => CONTENT_TYPES.has(ph.type) && ph.rect && !ph.slot && !ph.strip
+  );
+}
+
+/** The layout's subtitle line under the title (see {@link markSubtitleStrips}), or null. */
+export function subtitleStrip(layout) {
+  return layout.placeholders.find(ph => ph.strip) || null;
+}
+
+/**
+ * Where a content slide's subtitle goes: a subtitle placeholder, else the layout's
+ * only subtitle strip. A layout with several strips has column headings, not a subtitle.
+ */
+export function subtitleLine(layout) {
+  const placeholder = layout.placeholders.find(ph => ph.type === 'subTitle');
+  if (placeholder) return placeholder;
+  const strips = layout.placeholders.filter(ph => ph.strip);
+  return strips.length === 1 ? strips[0] : null;
 }
 
 /** The ids of the text slots a layout has. */
@@ -468,7 +525,7 @@ function describeLayout(layout, template) {
     .map(ph => {
       let role = FOOTER_ROLES[ph.type] || 'other';
       if (ph.type === 'title' || ph.type === 'ctrTitle') role = 'title';
-      else if (ph.type === 'subTitle') role = 'subtitle';
+      else if (ph.type === 'subTitle' || ph.strip) role = 'subtitle';
       else if (ph.slot) role = 'slot';
       else if (CONTENT_TYPES.has(ph.type)) role = 'content';
       const textual = role === 'slot' || role === 'content' || role === 'subtitle';
