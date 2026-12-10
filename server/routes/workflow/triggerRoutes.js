@@ -102,7 +102,8 @@ export function registerTriggerRoutes(app) {
         }
       }
 
-      const fired = await triggerManager.fireTrigger(req.params.workflowId, {
+      // The registered ID, which can differ in case from the URL's.
+      const fired = await triggerManager.fireTrigger(webhookRef.workflowId, {
         id: req.params.triggerId,
         type: 'webhook',
         initialData
