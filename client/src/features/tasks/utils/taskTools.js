@@ -47,7 +47,10 @@ import { needsConnect } from '../../integrations/picker/pickerState';
  * @property {TaskToolItem[]} items
  * @property {TaskToolRow[]} integrations
  * @property {Array<{id: string, name: string}>} alwaysIncluded
- * @property {{available: boolean, enabledByDefault: boolean}} webSearch
+ * @property {{available: boolean, enabledByDefault: boolean, toolIds: string[]}} webSearch
+ *   `toolIds`: the web search tools (the engine's search, the page reader). A
+ *   task saved before web search was a setting of its own may list them in
+ *   `enabledTools`; they are never shown as tools of the task.
  * @property {{source: 'user'|'app', enabledTools: string[], websearchEnabled: boolean}} defaults
  * @property {{enabledTools: string[], websearchEnabled: boolean}} appDefaults
  */
@@ -63,7 +66,7 @@ export const EMPTY_TOOL_OPTIONS = Object.freeze({
   items: [],
   integrations: [],
   alwaysIncluded: [],
-  webSearch: { available: false, enabledByDefault: false },
+  webSearch: { available: false, enabledByDefault: false, toolIds: [] },
   defaults: { source: 'app', enabledTools: [], websearchEnabled: false },
   appDefaults: { enabledTools: [], websearchEnabled: false }
 });
@@ -88,7 +91,8 @@ export function normalizeToolOptions(response) {
     alwaysIncluded: list(body.alwaysIncluded),
     webSearch: {
       available: webSearch.available === true,
-      enabledByDefault: webSearch.enabledByDefault === true
+      enabledByDefault: webSearch.enabledByDefault === true,
+      toolIds: list(webSearch.toolIds)
     },
     defaults: {
       source: defaults.source === 'user' ? 'user' : 'app',
@@ -184,15 +188,64 @@ export function setToolOn(enabledTools, toolId, on) {
 }
 
 /**
- * Tool ids of the selection that the app does not offer any more.
+ * The ids of the tools that are always part of the app (project knowledge,
+ * workflows, …). They are not switchable, but an explicit list has to name
+ * them: a run with a list of its own drops every tool the list leaves out.
  *
- * @param {string[]} enabledTools
- * @param {TaskToolItem[]} items
+ * @param {TaskToolOptions} options
  * @returns {string[]}
  */
-export function toolsNoLongerOffered(enabledTools, items) {
-  const offered = new Set(list(items).map(item => item.id));
-  return list(enabledTools).filter(id => !offered.has(id));
+export function alwaysIncludedIds(options) {
+  return list(options?.alwaysIncluded)
+    .map(entry => entry?.id)
+    .filter(id => typeof id === 'string');
+}
+
+/**
+ * The list with the always-included tools added (each once, at the end).
+ *
+ * @param {string[]} enabledTools
+ * @param {TaskToolOptions} options
+ * @returns {string[]}
+ */
+export function withAlwaysIncluded(enabledTools, options) {
+  const current = list(enabledTools);
+  return [...current, ...alwaysIncludedIds(options).filter(id => !current.includes(id))];
+}
+
+/**
+ * Tool ids of the selection that the app does not offer any more. The web
+ * search tools an older task lists are not among them: web search is its own
+ * setting now (`websearchEnabled`).
+ *
+ * @param {string[]} enabledTools
+ * @param {TaskToolOptions} options
+ * @returns {string[]}
+ */
+export function toolsNoLongerOffered(enabledTools, options) {
+  const known = new Set([
+    ...list(options?.items).map(item => item.id),
+    ...list(options?.webSearch?.toolIds)
+  ]);
+  return list(enabledTools).filter(id => !known.has(id));
+}
+
+/**
+ * Whether a saved task searches the web. An explicit `websearchEnabled`
+ * decides. Without one (a task saved before web search was a setting of its
+ * own), a list that names a web search tool means on, as the run treats it;
+ * otherwise the app's default.
+ *
+ * @param {TaskToolOptions} options
+ * @param {string[]|null} enabledTools - The task's saved list
+ * @param {boolean|null|undefined} websearchEnabled - The task's saved switch
+ * @returns {boolean}
+ */
+export function savedWebSearchOf(options, enabledTools, websearchEnabled) {
+  if (typeof websearchEnabled === 'boolean') return websearchEnabled;
+  const webIds = new Set(list(options.webSearch?.toolIds));
+  if (list(enabledTools).some(id => webIds.has(id))) return true;
+  return options.appDefaults.websearchEnabled;
 }
 
 /**
@@ -220,14 +273,22 @@ export function initialToolSelection(options, source) {
     const toolsLegacy = !Array.isArray(source.enabledTools);
     const webLegacy = typeof source.websearchEnabled !== 'boolean';
     return {
-      enabledTools: toolsLegacy ? [...appDefaults.enabledTools] : [...source.enabledTools],
-      websearchEnabled: webLegacy ? appDefaults.websearchEnabled : source.websearchEnabled,
+      enabledTools: withAlwaysIncluded(
+        toolsLegacy ? appDefaults.enabledTools : source.enabledTools,
+        options
+      ),
+      websearchEnabled: savedWebSearchOf(options, source.enabledTools, source.websearchEnabled),
       legacy: toolsLegacy || (webLegacy && webSearch.available)
     };
   }
   if (source?.kind === 'draft') {
     return {
-      enabledTools: chatToolsToTask(items, source.enabledTools, appDefaults),
+      enabledTools: chatToolsToTask(
+        items,
+        source.enabledTools,
+        appDefaults,
+        alwaysIncludedIds(options)
+      ),
       websearchEnabled:
         typeof source.websearchEnabled === 'boolean'
           ? source.websearchEnabled
@@ -236,7 +297,7 @@ export function initialToolSelection(options, source) {
     };
   }
   return {
-    enabledTools: [...defaults.enabledTools],
+    enabledTools: withAlwaysIncluded(defaults.enabledTools, options),
     websearchEnabled: defaults.websearchEnabled,
     legacy: false
   };
@@ -246,24 +307,32 @@ export function initialToolSelection(options, source) {
  * The task tools for a chat's `enabledTools`: the ids of the app's tools the
  * server resolved the chat's references to (`selected`), always as an
  * explicit list. A chat without a list of its own ran with the app's
- * defaults, so the task gets those.
+ * defaults, so the task gets those. The always-included tools are added in
+ * every case: an explicit list drops whatever it does not name.
  *
  * @param {TaskToolItem[]} items - The app's tools, resolved against the references
  * @param {string[]|null|undefined} refs - The chat's `enabledTools`
  * @param {{enabledTools: string[]}} [appDefaults]
+ * @param {string[]} [alwaysIncluded] - Ids of the always-included tools
  * @returns {string[]}
  */
-export function chatToolsToTask(items, refs, appDefaults) {
-  if (!Array.isArray(refs)) return [...list(appDefaults?.enabledTools)];
-  if (refs.length === 0) return [];
-  return list(items)
-    .filter(tool => tool.selected === true)
-    .map(tool => tool.id);
+export function chatToolsToTask(items, refs, appDefaults, alwaysIncluded = []) {
+  let ids;
+  if (!Array.isArray(refs)) ids = [...list(appDefaults?.enabledTools)];
+  else if (refs.length === 0) ids = [];
+  else
+    ids = list(items)
+      .filter(tool => tool.selected === true)
+      .map(tool => tool.id);
+  return [...ids, ...list(alwaysIncluded).filter(id => !ids.includes(id))];
 }
 
 /**
  * What the task saves: the tools that are on and that the app still offers,
- * and the web search switch when the app has web search.
+ * always with the always-included ones (a run drops every tool an explicit
+ * list leaves out), and the web search switch when the app has web search.
+ * Web search tools an older task listed are dropped: `websearchEnabled`
+ * carries them.
  *
  * @param {TaskToolOptions} options
  * @param {TaskToolSelection} selection
@@ -272,7 +341,10 @@ export function chatToolsToTask(items, refs, appDefaults) {
 export function selectionToTask(options, selection) {
   const offered = new Set(options.items.map(item => item.id));
   return {
-    enabledTools: list(selection.enabledTools).filter(id => offered.has(id)),
+    enabledTools: withAlwaysIncluded(
+      list(selection.enabledTools).filter(id => offered.has(id)),
+      { alwaysIncluded: options.alwaysIncluded.filter(entry => offered.has(entry?.id)) }
+    ),
     ...(options.webSearch.available
       ? { websearchEnabled: selection.websearchEnabled === true }
       : {})

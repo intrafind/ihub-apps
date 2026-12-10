@@ -133,13 +133,19 @@ function options({ selected = {}, ...overrides } = {}) {
     ],
     integrations: [IFINDER, DRAWIO],
     alwaysIncluded: [{ id: 'sources_project', name: 'Project knowledge' }],
-    webSearch: { available: true, enabledByDefault: false },
+    webSearch: { available: true, enabledByDefault: false, toolIds: ['read_url', 'braveSearch'] },
+    // Both carry the always-included tools: an explicit list needs them.
     defaults: {
       source: 'user',
-      enabledTools: ['iFinder_search', 'iFinder_getContent', 'drawio__create_diagram'],
+      enabledTools: [
+        'iFinder_search',
+        'iFinder_getContent',
+        'drawio__create_diagram',
+        'sources_project'
+      ],
       websearchEnabled: true
     },
-    appDefaults: { enabledTools: ['iFinder_search'], websearchEnabled: false },
+    appDefaults: { enabledTools: ['iFinder_search', 'sources_project'], websearchEnabled: false },
     ...overrides
   };
 }
@@ -251,7 +257,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'iFinder_getContent'],
+          enabledTools: ['iFinder_search', 'iFinder_getContent', 'sources_project'],
           websearchEnabled: true
         })
       );
@@ -268,7 +274,12 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'iFinder_getContent', 'drawio__create_diagram'],
+          enabledTools: [
+            'iFinder_search',
+            'iFinder_getContent',
+            'drawio__create_diagram',
+            'sources_project'
+          ],
           websearchEnabled: false
         })
       );
@@ -280,7 +291,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(fetchScheduledTaskAppTools).toHaveBeenCalledWith('ifinder-search', {});
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
-        expect.objectContaining({ enabledTools: [], websearchEnabled: false })
+        expect.objectContaining({ enabledTools: ['sources_project'], websearchEnabled: false })
       );
     });
 
@@ -290,7 +301,10 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(fetchScheduledTaskAppTools).toHaveBeenCalledWith('ifinder-search', {});
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
-        expect.objectContaining({ enabledTools: ['iFinder_search'], websearchEnabled: false })
+        expect.objectContaining({
+          enabledTools: ['iFinder_search', 'sources_project'],
+          websearchEnabled: false
+        })
       );
     });
 
@@ -364,7 +378,7 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
         expect.objectContaining({
-          enabledTools: ['iFinder_search', 'iFinder_getContent'],
+          enabledTools: ['iFinder_search', 'iFinder_getContent', 'sources_project'],
           websearchEnabled: false
         })
       );
@@ -379,7 +393,11 @@ describe('TaskEditorPage: the tools of a task', () => {
 
       fetchScheduledTaskAppTools.mockResolvedValue(
         options({
-          defaults: { source: 'app', enabledTools: ['iFinder_search'], websearchEnabled: false }
+          defaults: {
+            source: 'app',
+            enabledTools: ['iFinder_search', 'sources_project'],
+            websearchEnabled: false
+          }
         })
       );
       fireEvent.change(screen.getByLabelText('App'), { target: { value: 'research' } });
@@ -391,15 +409,45 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(screen.getByRole('button', { name: 'Reset to app defaults' })).toBeInTheDocument();
     });
 
-    it('sends no tools when the options could not be loaded, rather than an empty list', async () => {
-      fetchScheduledTaskAppTools.mockRejectedValue(new Error('offline'));
+    it('does not create the task while the tools load, nor after they failed; Retry loads them', async () => {
+      let finish;
+      fetchScheduledTaskAppTools.mockReturnValue(new Promise((_, reject) => (finish = reject)));
       renderAt('/tasks/new');
       await flush();
 
+      const createButton = screen.getByRole('button', { name: 'Create task' });
+      expect(createButton).toBeDisabled();
+      expect(createButton).toHaveAccessibleDescription("Loading the app's tools…");
+
+      await act(async () => finish(new Error('offline')));
+      await flush();
+      expect(createButton).toBeDisabled();
+      expect(createButton).toHaveAccessibleDescription(
+        "The app's tools could not be loaded. Try again before you create the task."
+      );
+      fireEvent.submit(createButton.closest('form'));
+      await flush();
+      expect(createScheduledTask).not.toHaveBeenCalled();
+
+      fetchScheduledTaskAppTools.mockResolvedValue(options());
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await flush();
+      expect(fetchScheduledTaskAppTools).toHaveBeenCalledTimes(2);
+      expect(createButton).toBeEnabled();
+      expect(screen.getByRole('switch', { name: 'iFinder' })).toBeChecked();
+
       await submit();
-      const body = createScheduledTask.mock.calls[0][0];
-      expect(body).not.toHaveProperty('enabledTools');
-      expect(body).not.toHaveProperty('websearchEnabled');
+      expect(createScheduledTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          enabledTools: [
+            'iFinder_search',
+            'iFinder_getContent',
+            'drawio__create_diagram',
+            'sources_project'
+          ],
+          websearchEnabled: true
+        })
+      );
     });
   });
 
@@ -419,7 +467,37 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit('Save');
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
-        expect.objectContaining({ enabledTools: ['iFinder_search'], websearchEnabled: true })
+        expect.objectContaining({
+          enabledTools: ['iFinder_search', 'sources_project'],
+          websearchEnabled: true
+        })
+      );
+    });
+
+    it('keeps the tools of a saved task when the options could not be loaded', async () => {
+      fetchScheduledTaskAppTools.mockRejectedValue(new Error('offline'));
+      await openSavedTask({ enabledTools: ['iFinder_search'], websearchEnabled: true });
+
+      await submit('Save');
+      const body = updateScheduledTask.mock.calls[0][1];
+      expect(body).not.toHaveProperty('enabledTools');
+      expect(body).not.toHaveProperty('websearchEnabled');
+    });
+
+    it('starts with web search on for an older task that lists a web search tool', async () => {
+      await openSavedTask({ enabledTools: ['iFinder_search', 'read_url'], websearchEnabled: null });
+
+      // The web search tool is web search, not a tool the app no longer offers.
+      expect(chipNames()).toEqual(['Web search', 'iFinder']);
+      expect(screen.queryByText(/no longer offered/)).not.toBeInTheDocument();
+
+      await submit('Save');
+      expect(updateScheduledTask).toHaveBeenCalledWith(
+        'st-1',
+        expect.objectContaining({
+          enabledTools: ['iFinder_search', 'sources_project'],
+          websearchEnabled: true
+        })
       );
     });
 
@@ -440,7 +518,10 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit('Save');
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
-        expect.objectContaining({ enabledTools: ['iFinder_search'], websearchEnabled: false })
+        expect.objectContaining({
+          enabledTools: ['iFinder_search', 'sources_project'],
+          websearchEnabled: false
+        })
       );
     });
 
@@ -458,7 +539,10 @@ describe('TaskEditorPage: the tools of a task', () => {
       await submit('Save');
       expect(updateScheduledTask).toHaveBeenCalledWith(
         'st-1',
-        expect.objectContaining({ enabledTools: ['iFinder_search'], websearchEnabled: false })
+        expect.objectContaining({
+          enabledTools: ['iFinder_search', 'sources_project'],
+          websearchEnabled: false
+        })
       );
     });
   });
@@ -466,7 +550,7 @@ describe('TaskEditorPage: the tools of a task', () => {
 
 describe('chatToolsToTask', () => {
   const items = options({ selected: FROM_IFINDER }).items;
-  const appDefaults = { enabledTools: ['iFinder_search'] };
+  const appDefaults = { enabledTools: ['iFinder_search', 'sources_project'] };
 
   it("lists the ids of the tools the chat's references selected", () => {
     expect(chatToolsToTask(items, ['ifinder'], appDefaults)).toEqual([
@@ -489,7 +573,28 @@ describe('chatToolsToTask', () => {
   });
 
   it("takes the app's defaults when the chat had no list of its own", () => {
-    expect(chatToolsToTask(items, null, appDefaults)).toEqual(['iFinder_search']);
-    expect(chatToolsToTask(items, undefined, appDefaults)).toEqual(['iFinder_search']);
+    expect(chatToolsToTask(items, null, appDefaults)).toEqual([
+      'iFinder_search',
+      'sources_project'
+    ]);
+    expect(chatToolsToTask(items, undefined, appDefaults)).toEqual([
+      'iFinder_search',
+      'sources_project'
+    ]);
+  });
+
+  it('adds the always-included tools, once', () => {
+    expect(chatToolsToTask(items, [], appDefaults, ['sources_project'])).toEqual([
+      'sources_project'
+    ]);
+    expect(chatToolsToTask(items, ['ifinder'], appDefaults, ['sources_project'])).toEqual([
+      'iFinder_search',
+      'iFinder_getContent',
+      'sources_project'
+    ]);
+    expect(chatToolsToTask(items, null, appDefaults, ['sources_project'])).toEqual([
+      'iFinder_search',
+      'sources_project'
+    ]);
   });
 });

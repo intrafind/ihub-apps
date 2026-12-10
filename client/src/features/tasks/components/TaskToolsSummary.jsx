@@ -19,8 +19,10 @@ import {
  * runs with, the app's defaults, and says so. Tools the task still lists but
  * the app no longer offers are struck through.
  *
- * Loads the app's tool options (the same endpoint the task form uses); while
- * they load, or when they cannot be loaded, shows the saved tool ids.
+ * Loads the app's tool options (the same endpoint the task form uses), and
+ * again when the page becomes visible again (after connecting an integration
+ * in another tab). While they load, or when they cannot be loaded, shows the
+ * saved tool ids.
  *
  * @param {Object} props
  * @param {{appId: string, enabledTools: string[]|null, websearchEnabled: boolean|null}} props.task
@@ -28,19 +30,35 @@ import {
  */
 export default function TaskToolsSummary({ task }) {
   const { t } = useTranslation();
-  const [options, setOptions] = useState(null);
+  // `{ appId, options }`: the options belong to the app they were loaded for.
+  const [loaded, setLoaded] = useState(null);
   const appId = task?.appId;
 
   useEffect(() => {
     if (!appId) return undefined;
     let cancelled = false;
-    fetchScheduledTaskAppTools(appId)
-      .then(result => !cancelled && setOptions(normalizeToolOptions(result)))
-      .catch(() => !cancelled && setOptions(null));
+    // A failed reload keeps what was shown; a failed first load shows the ids.
+    const load = () =>
+      fetchScheduledTaskAppTools(appId)
+        .then(result => {
+          if (!cancelled) setLoaded({ appId, options: normalizeToolOptions(result) });
+        })
+        .catch(() => {});
+    load();
+    // "Connect …" opens the settings in a new tab: back here, the connection
+    // may have changed, so read the options again.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [appId]);
+
+  // Another app's options (the task moved to another app) are not this task's.
+  const options = loaded?.appId === appId ? loaded.options : null;
 
   if (!options) {
     return (
@@ -58,7 +76,7 @@ export default function TaskToolsSummary({ task }) {
     websearchEnabled: task.websearchEnabled ?? null
   });
   const summary = summarizeSelection(options, selection);
-  const missing = toolsNoLongerOffered(selection.enabledTools, options.items);
+  const missing = toolsNoLongerOffered(selection.enabledTools, options);
   const text = toolSummaryText(
     { webSearch: summary.webSearch, on: summary.onRows.length, approval: summary.approval },
     t

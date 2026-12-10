@@ -62,23 +62,79 @@ function hasToolRows(summary) {
 
 /**
  * The integrations a card warns about when they are not connected: what a
- * new task would use, or what a change adds.
+ * new task would use, or what a change adds or changes.
  *
  * @param {Object} summary
  * @returns {Object[]}
  */
 function proposalWarningRows(summary) {
   if (summary.toolChanges) {
-    return Array.isArray(summary.toolChanges.added) ? summary.toolChanges.added : [];
+    return [...listOf(summary.toolChanges.added), ...listOf(summary.toolChanges.changed)];
   }
-  return Array.isArray(summary.integrations) ? summary.integrations : [];
+  return listOf(summary.integrations);
+}
+
+const listOf = value => (Array.isArray(value) ? value : []);
+
+const WRITING_EFFECTS = new Set(['write', 'destructive']);
+
+/**
+ * The action names of a changed integration, each marked "(writes)" when the
+ * server says it writes.
+ */
+function actionNames(tools, t) {
+  return listOf(tools)
+    .map(tool =>
+      WRITING_EFFECTS.has(tool?.effect)
+        ? `${tool.name} ${t('scheduledTasks.tools.writes', '(writes)')}`
+        : tool?.name
+    )
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * Integrations that stay on but whose actions change: the integration (with
+ * what it can do: read, write, asks for approval) and the actions added and
+ * removed, so an added writing action is seen before the change is saved.
+ */
+function ChangedIntegrations({ rows }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="space-y-2">
+      {rows.map(row => {
+        const added = actionNames(row.addedTools, t);
+        const removed = actionNames(row.removedTools, t);
+        return (
+          <li key={row.id} className="space-y-1">
+            <TaskToolChips rows={[row]} showEffects />
+            {added && (
+              <p className="text-xs text-gray-700 dark:text-gray-300">
+                {t('scheduledTasks.tools.proposal.addsActions', 'Adds actions: {{names}}', {
+                  names: added
+                })}
+              </p>
+            )}
+            {removed && (
+              <p className="text-xs text-gray-700 dark:text-gray-300">
+                {t('scheduledTasks.tools.proposal.removesActions', 'Removes actions: {{names}}', {
+                  names: removed
+                })}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /**
  * The tool rows of a confirmation card's details:
  *
- * - a change of a task's tools: "Adds" and "Removes" with chips, the web
- *   search change, and what stays;
+ * - a change of a task's tools: "Adds" and "Removes" with chips, "Changes"
+ *   for integrations whose actions change, the web search change, and what
+ *   stays;
  * - otherwise "Web search" (as in the chat the card came from) and every
  *   integration that will be on, as chips;
  * - a proposal from before the rows existed: the tool names as text.
@@ -97,12 +153,11 @@ function ProposalToolRows({ summary, action }) {
 
   const changes = summary.toolChanges;
   if (changes) {
-    const added = Array.isArray(changes.added) ? changes.added : [];
-    const removed = Array.isArray(changes.removed) ? changes.removed : [];
-    const addedIds = new Set(added.map(row => row.id));
-    const unchanged = (Array.isArray(summary.integrations) ? summary.integrations : []).filter(
-      row => !addedIds.has(row.id)
-    );
+    const added = listOf(changes.added);
+    const removed = listOf(changes.removed);
+    const changed = listOf(changes.changed);
+    const touched = new Set([...added, ...removed, ...changed].map(row => row.id));
+    const unchanged = listOf(summary.integrations).filter(row => !touched.has(row.id));
     return (
       <>
         {added.length > 0 && (
@@ -124,6 +179,14 @@ function ProposalToolRows({ summary, action }) {
             <dt className={DT}>{t('scheduledTasks.tools.proposal.removes', 'Removes')}</dt>
             <dd className={DD}>
               <TaskToolChips rows={removed} />
+            </dd>
+          </>
+        )}
+        {changed.length > 0 && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.proposal.changes', 'Changes')}</dt>
+            <dd className={DD}>
+              <ChangedIntegrations rows={changed} />
             </dd>
           </>
         )}

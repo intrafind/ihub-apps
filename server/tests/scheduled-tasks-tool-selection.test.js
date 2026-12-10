@@ -398,7 +398,7 @@ describe('review fixes', () => {
     assert.equal(summary.toolChanges.changed.length, 1);
     assert.equal(summary.toolChanges.changed[0].id, 'integration:jira');
     assert.deepEqual(summary.toolChanges.changed[0].addedTools, [
-      { id: 'jira_createTicket', name: 'Create ticket' }
+      { id: 'jira_createTicket', name: 'Create ticket', effect: 'write' }
     ]);
     assert.deepEqual(summary.toolChanges.changed[0].removedTools, []);
   });

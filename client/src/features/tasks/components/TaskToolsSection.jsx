@@ -22,7 +22,8 @@ import {
   setToolOn,
   summarizeSelection,
   toolsNoLongerOffered,
-  toolsOfRow
+  toolsOfRow,
+  withAlwaysIncluded
 } from '../utils/taskTools';
 
 /** Above this many rows the list gets a filter box and an All / On / Off filter. */
@@ -340,7 +341,10 @@ export default function TaskToolsSection({
     listRef.current?.querySelector('button[role="switch"]')?.focus();
   }, [collapsed]);
 
-  if (rows.length === 0 && alwaysIncluded.length === 0) return null;
+  // Saved tools the app no longer offers: removed when the task is saved, so
+  // the section says so even when the app offers nothing to switch.
+  const missing = toolsNoLongerOffered(selection.enabledTools, options);
+  if (rows.length === 0 && alwaysIncluded.length === 0 && missing.length === 0) return null;
 
   const summary = summarizeSelection(options, selection);
   const summaryText = toolSummaryText(
@@ -352,7 +356,6 @@ export default function TaskToolsSection({
     },
     t
   );
-  const missing = toolsNoLongerOffered(selection.enabledTools, items);
 
   const change = next => {
     setResetStatus(null);
@@ -392,7 +395,7 @@ export default function TaskToolsSection({
 
   const reset = () => {
     const next = {
-      enabledTools: [...defaults.enabledTools],
+      enabledTools: withAlwaysIncluded(defaults.enabledTools, options),
       websearchEnabled: defaults.websearchEnabled
     };
     const counts = summarizeSelection(options, next);
@@ -624,17 +627,17 @@ export default function TaskToolsSection({
                 {t('integrationPicker.noMatch', 'No integrations match.')}
               </p>
             ))}
-
-          {missing.length > 0 && (
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              {t(
-                'scheduledTasks.tools.noLongerOfferedNote',
-                '{{count}} saved tools are no longer offered by the app. They are removed when you save.',
-                { count: missing.length }
-              )}
-            </p>
-          )}
         </>
+      )}
+
+      {missing.length > 0 && (
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          {t(
+            'scheduledTasks.tools.noLongerOfferedNote',
+            '{{count}} saved tools are no longer offered by the app. They are removed when you save.',
+            { count: missing.length }
+          )}
+        </p>
       )}
 
       {alwaysIncluded.length > 0 && (

@@ -13086,8 +13086,13 @@
         "removes": "Entfernt",
         "unchanged": "Unverändert",
         "webTurnedOn": "Wird eingeschaltet",
-        "webTurnedOff": "Wird ausgeschaltet"
-      }
+        "webTurnedOff": "Wird ausgeschaltet",
+        "changes": "Ändert",
+        "addsActions": "Fügt Aktionen hinzu: {{names}}",
+        "removesActions": "Entfernt Aktionen: {{names}}"
+      },
+      "loading": "Die Tools der App werden geladen…",
+      "loadFailed": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe anlegen."
     }
   },
   "memoryEditor": {

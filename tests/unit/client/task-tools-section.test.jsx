@@ -11,7 +11,9 @@ import {
   normalizeToolOptions,
   selectionToTask,
   setIntegrationOn,
-  setToolOn
+  setToolOn,
+  summarizeSelection,
+  toolsNoLongerOffered
 } from '../../../client/src/features/tasks/utils/taskTools';
 import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 
@@ -72,13 +74,13 @@ function makeOptions(overrides = {}) {
     ],
     integrations: [JIRA, CONFLUENCE],
     alwaysIncluded: [{ id: 'sources', name: 'Project knowledge' }],
-    webSearch: { available: true, enabledByDefault: false },
+    webSearch: { available: true, enabledByDefault: false, toolIds: ['read_url'] },
     defaults: {
       source: 'user',
-      enabledTools: ['jira_search', 'jira_read', 'jira_create'],
+      enabledTools: ['jira_search', 'jira_read', 'jira_create', 'sources'],
       websearchEnabled: true
     },
-    appDefaults: { enabledTools: ['jira_search'], websearchEnabled: false },
+    appDefaults: { enabledTools: ['jira_search', 'sources'], websearchEnabled: false },
     ...overrides
   });
 }
@@ -239,7 +241,7 @@ describe('TaskToolsSection: reset to the defaults', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset to my defaults' }));
     expect(last()).toEqual({
-      enabledTools: ['jira_search', 'jira_read', 'jira_create'],
+      enabledTools: ['jira_search', 'jira_read', 'jira_create', 'sources'],
       websearchEnabled: true
     });
     expect(
@@ -305,6 +307,40 @@ describe('TaskToolsSection: collapsed summary and legacy note', () => {
   });
 });
 
+describe('TaskToolsSection: tools no longer offered', () => {
+  it('stays visible when the app offers nothing but the task lists tools that will be removed', () => {
+    renderSection({
+      options: makeOptions({
+        items: [],
+        integrations: [],
+        alwaysIncluded: [],
+        webSearch: { available: false, toolIds: ['read_url'] }
+      }),
+      initial: { enabledTools: ['gone_tool', 'read_url'], websearchEnabled: false }
+    });
+    expect(screen.getByRole('region', { name: 'Tools and integrations' })).toBeInTheDocument();
+    // The web search tool does not count.
+    expect(
+      screen.getByText(
+        '1 saved tools are no longer offered by the app. They are removed when you save.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('renders nothing when the app offers nothing and nothing is lost', () => {
+    renderSection({
+      options: makeOptions({
+        items: [],
+        integrations: [],
+        alwaysIncluded: [],
+        webSearch: { available: false, toolIds: ['read_url'] }
+      }),
+      initial: { enabledTools: ['read_url'], websearchEnabled: false }
+    });
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+  });
+});
+
 describe('TaskToolsSection: filter', () => {
   const many = Array.from({ length: 9 }, (_, index) =>
     row(`i${index}`, `Integration ${index}`, [`t${index}`])
@@ -363,7 +399,7 @@ describe('taskTools: the selection a task starts from and saves', () => {
 
   it("starts a new task from the user's defaults", () => {
     expect(initialToolSelection(options, { kind: 'new' })).toEqual({
-      enabledTools: ['jira_search', 'jira_read', 'jira_create'],
+      enabledTools: ['jira_search', 'jira_read', 'jira_create', 'sources'],
       websearchEnabled: true,
       legacy: false
     });
@@ -372,22 +408,65 @@ describe('taskTools: the selection a task starts from and saves', () => {
   it("shows a task without its own selection with the app's defaults, marked legacy", () => {
     expect(
       initialToolSelection(options, { kind: 'task', enabledTools: null, websearchEnabled: null })
-    ).toEqual({ enabledTools: ['jira_search'], websearchEnabled: false, legacy: true });
+    ).toEqual({ enabledTools: ['jira_search', 'sources'], websearchEnabled: false, legacy: true });
     expect(
       initialToolSelection(options, { kind: 'task', enabledTools: [], websearchEnabled: true })
-    ).toEqual({ enabledTools: [], websearchEnabled: true, legacy: false });
+    ).toEqual({ enabledTools: ['sources'], websearchEnabled: true, legacy: false });
   });
 
-  it('always saves a list, without tools the app no longer offers', () => {
+  it('starts an older task that lists a web search tool with web search on', () => {
     expect(
-      selectionToTask(options, { enabledTools: ['jira_read', 'gone'], websearchEnabled: true })
-    ).toEqual({ enabledTools: ['jira_read'], websearchEnabled: true });
+      initialToolSelection(options, {
+        kind: 'task',
+        enabledTools: ['jira_search', 'read_url'],
+        websearchEnabled: null
+      })
+    ).toMatchObject({ websearchEnabled: true, legacy: true });
+    // An explicit switch decides.
+    expect(
+      initialToolSelection(options, {
+        kind: 'task',
+        enabledTools: ['jira_search', 'read_url'],
+        websearchEnabled: false
+      })
+    ).toMatchObject({ websearchEnabled: false, legacy: false });
+    // Without a web search tool: the app's default.
+    expect(
+      initialToolSelection(options, {
+        kind: 'task',
+        enabledTools: ['jira_search'],
+        websearchEnabled: null
+      })
+    ).toMatchObject({ websearchEnabled: false });
+  });
+
+  it('does not count web search tools as no longer offered', () => {
+    expect(toolsNoLongerOffered(['jira_search', 'read_url', 'gone'], options)).toEqual(['gone']);
+  });
+
+  it('always saves a list with the always-included tools, without tools the app no longer offers', () => {
+    expect(
+      selectionToTask(options, {
+        enabledTools: ['jira_read', 'gone', 'read_url'],
+        websearchEnabled: true
+      })
+    ).toEqual({ enabledTools: ['jira_read', 'sources'], websearchEnabled: true });
     expect(
       selectionToTask(makeOptions({ webSearch: { available: false } }), {
         enabledTools: [],
         websearchEnabled: true
       })
-    ).toEqual({ enabledTools: [] });
+    ).toEqual({ enabledTools: ['sources'] });
+    expect(
+      selectionToTask(options, { enabledTools: ['sources', 'jira_read'], websearchEnabled: false })
+        .enabledTools
+    ).toEqual(['sources', 'jira_read']);
+  });
+
+  it('does not count always-included tools as integrations', () => {
+    expect(
+      summarizeSelection(options, { enabledTools: ['sources'], websearchEnabled: false })
+    ).toMatchObject({ onRows: [], total: 2, approval: 0 });
   });
 
   it('switches a row on with what it had, or all its actions', () => {

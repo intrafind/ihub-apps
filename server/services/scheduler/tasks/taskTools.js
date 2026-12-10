@@ -447,10 +447,10 @@ export async function taskToolSummary({ app, user, language = 'en', task, before
     ),
     web: effectiveWebSearch(fields, options.webSearch, options.appDefaults.websearchEnabled)
   });
-  const toolView = id => ({
-    id,
-    name: options.items.find(item => item.id === id)?.name || id
-  });
+  const toolView = id => {
+    const item = options.items.find(candidate => candidate.id === id);
+    return { id, name: item?.name || id, effect: item?.effect || 'unknown' };
+  };
   const rowsOn = selection =>
     options.integrations.filter(row => row.toolIds.some(id => selection.ids.has(id)));
   const view = row => ({

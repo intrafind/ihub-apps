@@ -13087,8 +13087,13 @@
         "removes": "Removes",
         "unchanged": "Unchanged",
         "webTurnedOn": "Turned on",
-        "webTurnedOff": "Turned off"
-      }
+        "webTurnedOff": "Turned off",
+        "changes": "Changes",
+        "addsActions": "Adds actions: {{names}}",
+        "removesActions": "Removes actions: {{names}}"
+      },
+      "loading": "Loading the app's tools…",
+      "loadFailed": "The app's tools could not be loaded. Try again before you create the task."
     }
   },
   "memoryEditor": {

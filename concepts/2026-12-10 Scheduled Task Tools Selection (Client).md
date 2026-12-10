@@ -38,6 +38,11 @@ Server contract: `GET /api/scheduled-tasks/_apps/:appId/tools` returns `items`, 
 4. **Saving** always sends `enabledTools` (only ids the app still offers) and `websearchEnabled` (when `webSearch.available`). If the options could not be loaded, the form sends neither, so the server keeps what the task has.
 5. Actions an integration gains later are not added: they show unticked ("2 of 3 actions").
 6. Announcements (reset, filter count) go through `useAnnounce()`; no new `role="status"` regions (the live-region ratchet test enforces this).
+7. **Always-included tools** (`alwaysIncluded`) are always in the saved list (`selectionToTask`, `withAlwaysIncluded`): a run with an explicit list drops every bound tool the list does not name. They are never counted as integrations.
+8. **Older tasks and web search**: with no saved `websearchEnabled`, a list that names one of `webSearch.toolIds` starts with web search on (as the run does). Those ids never show as "no longer offered" and are dropped on save.
+9. **A new task is not created without its tool options**: Create is disabled while they load; after a failure the form shows the error with Retry. Editing a saved task without options sends neither field, so the task keeps its tools.
+10. **Task page**: `TaskToolsSummary` only shows options loaded for the task's current app, and reloads them when the browser tab becomes visible again (after "Connect" in another tab).
+11. **Change cards**: `toolChanges.changed` lists integrations that stay on but gain or lose actions; the card shows them under "Changes" with the action names, so an added writing action is visible before Save.
 
 ## Tests
 

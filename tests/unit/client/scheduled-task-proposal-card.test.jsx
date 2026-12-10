@@ -228,6 +228,33 @@ describe('ScheduledTaskProposalCard: tools', () => {
     expect(rowValue('Unchanged')).toHaveTextContent('Confluence');
   });
 
+  it('shows an integration whose actions change, with the actions, not as unchanged', async () => {
+    const jiraChanged = {
+      ...JIRA,
+      connection: { mode: 'personal', status: 'not_connected', reason: null, connectable: true },
+      addedTools: [{ id: 'jira_create', name: 'Create a ticket', effect: 'write' }],
+      removedTools: [{ id: 'jira_comment', name: 'Add a comment' }]
+    };
+    await renderCard({
+      action: 'update',
+      taskId: 'st-1',
+      summary: {
+        ...SUMMARY,
+        integrations: [jiraChanged, CONFLUENCE],
+        toolChanges: { added: [], removed: [], changed: [jiraChanged], webSearch: null }
+      }
+    });
+    const changes = rowValue('Changes');
+    expect(spokenText(changes)).toContain('Jira· read · write· asks for approval');
+    expect(changes).toHaveTextContent('Adds actions: Create a ticket (writes)');
+    expect(changes).toHaveTextContent('Removes actions: Add a comment');
+    expect(rowValue('Unchanged')).toHaveTextContent(/^Confluence$/);
+    // A changed integration that is not connected is warned about too.
+    expect(
+      screen.getByText('Jira is not connected for you, so runs would stop before they use it.')
+    ).toBeInTheDocument();
+  });
+
   it('says plain On or Off for a change that leaves the tools alone', async () => {
     await renderCard({
       action: 'update',

@@ -62,20 +62,34 @@ const OPTIONS = {
     }
   ],
   alwaysIncluded: [],
-  webSearch: { available: true, enabledByDefault: false },
+  webSearch: { available: true, enabledByDefault: false, toolIds: ['read_url'] },
   defaults: { source: 'app', enabledTools: [], websearchEnabled: false },
   appDefaults: { enabledTools: ['conf_search'], websearchEnabled: true }
 };
 
-async function renderSummary(task) {
-  render(
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  });
+}
+
+function view(task) {
+  return (
     <MemoryRouter>
       <TaskToolsSummary task={{ appId: 'research', ...task }} />
     </MemoryRouter>
   );
-  await act(async () => {
-    for (let i = 0; i < 4; i += 1) await Promise.resolve();
-  });
+}
+
+async function renderSummary(task) {
+  const result = render(view(task));
+  await flush();
+  return result;
+}
+
+function setVisibility(state) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
 }
 
 const chips = () =>
@@ -108,6 +122,53 @@ describe('TaskToolsSummary', () => {
     await renderSummary({ enabledTools: null, websearchEnabled: null });
     expect(screen.getByText("(app's defaults)")).toBeInTheDocument();
     expect(chips()).toEqual(['Web search', 'Confluence']);
+  });
+
+  it('does not show the web search tool of an older task as no longer offered', async () => {
+    await renderSummary({ enabledTools: ['jira_search', 'read_url'], websearchEnabled: null });
+    expect(chips()).toEqual(['Web search', 'Jira· asks for approval']);
+    expect(screen.queryByText(/no longer offered/)).not.toBeInTheDocument();
+  });
+
+  it("shows another app's options only once they are loaded for that app", async () => {
+    const { rerender } = await renderSummary({
+      enabledTools: ['jira_search'],
+      websearchEnabled: false
+    });
+    expect(chips()).toEqual(['Jira· asks for approval']);
+
+    let finish;
+    fetchScheduledTaskAppTools.mockReturnValue(new Promise(resolve => (finish = resolve)));
+    rerender(view({ appId: 'other', enabledTools: ['other_tool'], websearchEnabled: false }));
+    await flush();
+    // The first app's options do not describe this task: the saved ids show.
+    expect(screen.getByText('other_tool')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+
+    await act(async () => finish({ ...OPTIONS, items: [], integrations: [] }));
+    await flush();
+    expect(chips()).toEqual(['other_tool(no longer offered)']);
+  });
+
+  it('loads the options again when the page becomes visible again', async () => {
+    await renderSummary({ enabledTools: ['jira_search'], websearchEnabled: false });
+    expect(fetchScheduledTaskAppTools).toHaveBeenCalledTimes(1);
+
+    setVisibility('hidden');
+    expect(fetchScheduledTaskAppTools).toHaveBeenCalledTimes(1);
+
+    fetchScheduledTaskAppTools.mockResolvedValue({
+      ...OPTIONS,
+      integrations: OPTIONS.integrations.map(row =>
+        row.id === 'integration:jira'
+          ? { ...row, connection: { mode: 'personal', status: 'not_connected' } }
+          : row
+      )
+    });
+    setVisibility('visible');
+    await flush();
+    expect(fetchScheduledTaskAppTools).toHaveBeenCalledTimes(2);
+    expect(chips()).toEqual(['Jira· asks for approvalnot connected']);
   });
 
   it('shows the saved ids when the options cannot be loaded', async () => {

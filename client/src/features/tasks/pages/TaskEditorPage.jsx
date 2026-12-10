@@ -16,6 +16,7 @@ import {
 } from '../../../api';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ScheduleBuilder from '../components/ScheduleBuilder';
 import TaskScopesSection from '../components/TaskScopesSection';
 import TaskToolsSection from '../components/TaskToolsSection';
@@ -67,6 +68,7 @@ function emptyDraft(defaultAppId) {
  */
 export default function TaskEditorPage() {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
   const language = i18n.language;
   const navigate = useNavigate();
   const location = useLocation();
@@ -100,6 +102,10 @@ export default function TaskEditorPage() {
   // The app's tool options (`normalizeToolOptions`, plus the `appId` they
   // belong to); null while they load or when they could not be loaded.
   const [toolOptions, setToolOptions] = useState(null);
+  // The app whose options could not be loaded (null: none failed), and a
+  // counter that "Retry" bumps to load them again.
+  const [toolsFailedFor, setToolsFailedFor] = useState(null);
+  const [toolsAttempt, setToolsAttempt] = useState(0);
   // What the task may use: tool ids and the web search switch. Always saved
   // as an explicit selection.
   const [toolSelection, setToolSelection] = useState({ enabledTools: [], websearchEnabled: false });
@@ -198,11 +204,15 @@ export default function TaskEditorPage() {
         });
         setToolsLegacy(initial.legacy);
       })
-      .catch(() => !cancelled && setToolOptions(null));
+      .catch(() => {
+        if (cancelled) return;
+        setToolOptions(null);
+        setToolsFailedFor(draft.appId);
+      });
     return () => {
       cancelled = true;
     };
-  }, [draft.appId, loading]);
+  }, [draft.appId, loading, toolsAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -222,6 +232,22 @@ export default function TaskEditorPage() {
 
   // The options of the app the form shows; another app's while it loads.
   const currentToolOptions = toolOptions?.appId === draft.appId ? toolOptions : null;
+  const toolsFailed = !currentToolOptions && toolsFailedFor === draft.appId;
+  // A new task is not created without its tools: it would save no selection
+  // at all. An existing task keeps what it has when they are missing.
+  const toolsBlockCreate = !editing && !currentToolOptions;
+  const toolsFailedText = t(
+    'scheduledTasks.tools.loadFailed',
+    "The app's tools could not be loaded. Try again before you create the task."
+  );
+  const retryTools = () => {
+    setToolsFailedFor(null);
+    setToolsAttempt(attempt => attempt + 1);
+  };
+
+  useEffect(() => {
+    if (toolsFailed && !editing) announce(toolsFailedText);
+  }, [toolsFailed, editing, announce, toolsFailedText]);
   const memoryOn = draft.memory?.enabled === true;
 
   const set = patch => setDraft(prev => ({ ...prev, ...patch }));
@@ -253,6 +279,7 @@ export default function TaskEditorPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (toolsBlockCreate) return;
     setSaving(true);
     setError(null);
     setErrors({});
@@ -558,6 +585,31 @@ export default function TaskEditorPage() {
           </div>
         </section>
 
+        {!currentToolOptions && !editing && draft.appId && (
+          <div
+            className={
+              toolsFailed
+                ? 'flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300'
+                : 'text-sm text-gray-600 dark:text-gray-400'
+            }
+          >
+            <p id="task-tools-status" className={toolsFailed ? 'flex-1' : ''}>
+              {toolsFailed
+                ? toolsFailedText
+                : t('scheduledTasks.tools.loading', "Loading the app's tools…")}
+            </p>
+            {toolsFailed && (
+              <button
+                type="button"
+                onClick={retryTools}
+                className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-700 dark:bg-gray-800 dark:text-red-300 dark:hover:bg-gray-700"
+              >
+                {t('common.retry', 'Retry')}
+              </button>
+            )}
+          </div>
+        )}
+
         {currentToolOptions && (
           <TaskToolsSection
             key={currentToolOptions.appId}
@@ -735,7 +787,8 @@ export default function TaskEditorPage() {
           </Link>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || toolsBlockCreate}
+            aria-describedby={toolsBlockCreate && draft.appId ? 'task-tools-status' : undefined}
             className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {saving
