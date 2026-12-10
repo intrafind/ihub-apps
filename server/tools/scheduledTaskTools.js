@@ -324,7 +324,7 @@ async function checkToolChange(
   // a task copied from a chat whose list left it out does not gain it here.
   const alwaysIncluded = options.alwaysIncluded
     .map(tool => tool.id)
-    .filter(id => current.includes(id) || !offered.find(tool => tool.id === id)?._integration);
+    .filter(id => current.includes(id) || !offered.find(tool => tool.id === id)?.selectedByApp);
   const resolved = await tasks.resolveToolIds(app, user, language, listed);
   const ids = [
     ...new Set([...resolved, ...alwaysIncluded.filter(id => !resolved.includes(id)), ...unknown])

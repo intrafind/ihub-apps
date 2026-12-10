@@ -17,7 +17,10 @@ import configCache from '../../../configCache.js';
 import { getLocalizedString } from '../../../utils/localize.js';
 import logger from '../../../utils/logger.js';
 import { isInteractiveTool } from '../../../utils/toolSelection.js';
-import { appIntegrationDefaults } from '../../integrations/appIntegrationRefs.js';
+import {
+  appDefaultEnabledTools,
+  appIntegrationDefaults
+} from '../../integrations/appIntegrationRefs.js';
 import { isWebSearchEngineTool } from '../../search/webSearchEngines.js';
 import { SCHEDULING_TOOLS } from './toolGate.js';
 import { requiresApproval } from './runSeams.js';
@@ -207,7 +210,10 @@ async function toolLayout({ app, user, language, deps }) {
   const tools = await loadTools(app, user, language);
   let rows = [];
   try {
-    rows = await pickerRowsForApp({ app, user, language });
+    // The rows come from the same tools: a second load could miss an
+    // integration whose discovery failed once, and its tools would then have
+    // no switch and be always part of the task.
+    rows = await pickerRowsForApp({ app, user, language, tools });
   } catch (error) {
     logger.warn('Could not build the integration rows for a task', {
       component: COMPONENT,
@@ -237,21 +243,24 @@ async function toolLayout({ app, user, language, deps }) {
 }
 
 /**
- * The always-included tools a chat with a tool list of its own runs with: a
- * tool no integration binds is always there; a bound one (`iassistant__ask`)
- * only when the list selects it, as `getToolsForApp` decides. A chat without a
- * list ran with the app's defaults, which have them all.
+ * The always-included tools a chat runs with: a tool no integration binds is
+ * always there; a bound one (`iassistant__ask`) only when the chat's list
+ * selects it, as `getToolsForApp` decides. A chat without a list of its own
+ * runs with the app's defaults (`appDefaultEnabledTools`), which leave out a
+ * binding the app does not switch on by default; without such a binding the
+ * chat is not narrowed and has them all.
  *
  * @param {Object} app
  * @param {{tools: Object[], isSelected: Function, alwaysIncludedIds: string[]}} layout
- * @param {string[]|null|undefined} chatRefs - The chat's `enabledTools`
+ * @param {string[]|null|undefined} [chatRefs] - The chat's `enabledTools`
  * @returns {string[]}
  */
 function alwaysIncludedInChat(app, { tools, isSelected, alwaysIncludedIds }, chatRefs) {
-  if (!Array.isArray(chatRefs)) return alwaysIncludedIds;
+  const refs = Array.isArray(chatRefs) ? chatRefs : appDefaultEnabledTools(app);
+  if (!Array.isArray(refs)) return alwaysIncludedIds;
   return alwaysIncludedIds.filter(id => {
     const tool = tools.find(candidate => candidate.id === id);
-    return !tool?._integration || isSelected(app, tool, chatRefs);
+    return !tool?._integration || isSelected(app, tool, refs);
   });
 }
 
@@ -291,7 +300,7 @@ function effectiveWebSearch(fields, webSearch, appDefault) {
  */
 export async function taskToolOptions({ app, user, language = 'en', select, deps = {} }) {
   const layout = await toolLayout({ app, user, language, deps });
-  const { tools, rows, rowOf, isSelected, alwaysIncludedIds } = layout;
+  const { tools, rows, rowOf, isSelected } = layout;
 
   // With a chat's references, `selected` says whether that chat runs with the
   // tool: the tools they select, plus the always-included ones it has.
@@ -359,7 +368,7 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
       enabledTools: withAlwaysIncluded(
         tools,
         resolveTaskToolRefs(app, switchable, startWith.enabledTools, isSelected).ids,
-        alwaysIncludedIds
+        alwaysIncludedInChat(app, layout, userDefault?.enabledTools)
       ),
       websearchEnabled: webSearchAvailable && startWith.websearchEnabled === true
     },
@@ -367,7 +376,7 @@ export async function taskToolOptions({ app, user, language = 'en', select, deps
       enabledTools: withAlwaysIncluded(
         tools,
         resolveTaskToolRefs(app, switchable, appDefaults.enabledTools, isSelected).ids,
-        alwaysIncludedIds
+        alwaysIncludedInChat(app, layout)
       ),
       websearchEnabled: appDefaults.websearchEnabled
     }
@@ -406,14 +415,19 @@ export async function proposedTaskSelection({
   const layout = await toolLayout({ app, user, language, deps });
   const { tools, isSelected } = layout;
   let start;
+  // The list a chat with that start runs with: the chat's own, the user's
+  // default, or none (the app's defaults).
+  let runRefs;
   if (fromChat) {
     start = chatSelectionOf(app, chat);
+    runRefs = chat?.enabledTools;
   } else {
     const appDefaults = appDefaultSelection(app);
     const userDefault = deps.userDefault
       ? await deps.userDefault(app, user, appDefaults)
       : await storedUserDefault(app, user, appIntegrationDefaults(app));
     start = userDefault || appDefaults;
+    runRefs = userDefault?.enabledTools;
   }
   let ids = resolveTaskToolRefs(app, tools, start.enabledTools, isSelected).ids;
   const leftOut = [];
@@ -430,13 +444,10 @@ export async function proposedTaskSelection({
     }
     ids = ids.filter(id => kept.has(id));
   }
-  // From a chat, only the always-included tools that chat has: a tool its own
-  // list left out stays out of the task.
-  const always = fromChat
-    ? alwaysIncludedInChat(app, layout, chat?.enabledTools)
-    : layout.alwaysIncludedIds;
+  // Only the always-included tools a chat with that start has: a bound one
+  // its list, or the app's defaults, leave out stays out of the task.
   return {
-    enabledTools: withAlwaysIncluded(tools, ids, always),
+    enabledTools: withAlwaysIncluded(tools, ids, alwaysIncludedInChat(app, layout, runRefs)),
     websearchEnabled: app?.websearch?.enabled === true && start.websearchEnabled === true,
     leftOut
   };

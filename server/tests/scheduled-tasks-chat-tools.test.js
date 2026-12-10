@@ -297,3 +297,27 @@ describe('an app id with spaces is checked like the app', () => {
     await tasks.deleteTask(ada(), task.id);
   });
 });
+
+describe('a task saves a long explicit tool list', () => {
+  const create = enabledTools =>
+    tasks.createTask(ada(), {
+      name: 'Digest',
+      instructions: 'Look up what is new.',
+      appId: 'digest',
+      schedule: DAILY,
+      enabledTools
+    });
+
+  it('accepts more than a hundred ids (two large MCP integrations)', async () => {
+    const task = await create(Array.from({ length: 150 }, () => 'lookup'));
+    assert.deepEqual(task.enabledTools, ['lookup']);
+    await tasks.deleteTask(ada(), task.id);
+  });
+
+  it('still refuses an absurdly long list', async () => {
+    await assert.rejects(
+      create(Array.from({ length: 1001 }, () => 'lookup')),
+      error => error.code === 'INVALID_TASK'
+    );
+  });
+});

@@ -22,8 +22,7 @@ import {
   setToolOn,
   summarizeSelection,
   toolsNoLongerOffered,
-  toolsOfRow,
-  withAlwaysIncluded
+  toolsOfRow
 } from '../utils/taskTools';
 
 /** Above this many rows the list gets a filter box and an All / On / Off filter. */
@@ -398,7 +397,7 @@ export default function TaskToolsSection({
 
   const reset = () => {
     const next = {
-      enabledTools: withAlwaysIncluded(defaults.enabledTools, options),
+      enabledTools: [...defaults.enabledTools],
       websearchEnabled: defaults.websearchEnabled
     };
     const counts = summarizeSelection(options, next);

@@ -509,6 +509,35 @@ describe('TaskEditorPage: the tools of a task', () => {
       expect(body).not.toHaveProperty('websearchEnabled');
     });
 
+    it("is not saved in another app before that app's tools are loaded; Retry loads them", async () => {
+      fetchScheduledTaskAppTools.mockResolvedValue(options());
+      await openSavedTask({ enabledTools: ['iFinder_search'], websearchEnabled: true });
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+      fetchScheduledTaskAppTools.mockRejectedValue(new Error('offline'));
+      fireEvent.change(screen.getByLabelText('App'), { target: { value: 'research' } });
+      await flush();
+      const saveButton = screen.getByRole('button', { name: 'Save' });
+      expect(saveButton).toBeDisabled();
+      // Its saved tools are another app's: the form does not promise to keep them.
+      expect(saveButton).toHaveAccessibleDescription(
+        "The app's tools could not be loaded. Try again before you save the task."
+      );
+      fireEvent.submit(saveButton.closest('form'));
+      await flush();
+      expect(updateScheduledTask).not.toHaveBeenCalled();
+
+      fetchScheduledTaskAppTools.mockResolvedValue(options());
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await flush();
+      expect(saveButton).toBeEnabled();
+      await submit('Save');
+      expect(updateScheduledTask).toHaveBeenCalledWith(
+        'st-1',
+        expect.objectContaining({ appId: 'research', enabledTools: expect.any(Array) })
+      );
+    });
+
     it('starts with web search on for an older task that lists a web search tool', async () => {
       await openSavedTask({ enabledTools: ['iFinder_search', 'read_url'], websearchEnabled: null });
 
@@ -610,15 +639,14 @@ describe('chatToolsToTask', () => {
     ]);
   });
 
-  it('adds the always-included tools, once, only to the app defaults', () => {
-    expect(chatToolsToTask(items, null, appDefaults, ['sources_project'])).toEqual([
-      'iFinder_search',
-      'sources_project'
+  it("adds no tool of its own: the server's lists decide", () => {
+    // The app's defaults leave an always-included tool out (a bound one the
+    // app does not switch on by default): the task leaves it out too.
+    expect(chatToolsToTask(items, null, { enabledTools: ['iFinder_search'] })).toEqual([
+      'iFinder_search'
     ]);
     // A chat with a list of its own: the server decides (`selected`).
     const without = items.map(tool => ({ ...tool, selected: tool.id === 'iFinder_search' }));
-    expect(chatToolsToTask(without, ['ifinder'], appDefaults, ['sources_project'])).toEqual([
-      'iFinder_search'
-    ]);
+    expect(chatToolsToTask(without, ['ifinder'], appDefaults)).toEqual(['iFinder_search']);
   });
 });

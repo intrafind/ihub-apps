@@ -106,6 +106,9 @@ export default function TaskEditorPage() {
   // counter that "Retry" bumps to load them again.
   const [toolsFailedFor, setToolsFailedFor] = useState(null);
   const [toolsAttempt, setToolsAttempt] = useState(0);
+  // The app the saved task belongs to: moved to another app, it needs that
+  // app's tools before it can be saved.
+  const [savedAppId, setSavedAppId] = useState(null);
   // What the task may use: tool ids and the web search switch. Always saved
   // as an explicit selection.
   const [toolSelection, setToolSelection] = useState({ enabledTools: [], websearchEnabled: false });
@@ -141,6 +144,7 @@ export default function TaskEditorPage() {
     fetchScheduledTask(taskId)
       .then(task => {
         if (cancelled) return;
+        setSavedAppId(task.appId);
         toolSourceRef.current = {
           kind: 'task',
           appId: task.appId,
@@ -232,17 +236,24 @@ export default function TaskEditorPage() {
   const currentToolOptions = toolOptions?.appId === draft.appId ? toolOptions : null;
   const toolsFailed = !currentToolOptions && toolsFailedFor === draft.appId;
   // A new task is not created without its tools: it would save no selection
-  // at all. An existing task keeps what it has when they are missing.
-  const toolsBlockCreate = !editing && !currentToolOptions;
-  const toolsFailedText = editing
+  // at all. An existing task keeps what it has when they are missing, unless
+  // it moves to another app: its tools are then checked against that app.
+  const keepsSavedTools = editing && draft.appId === savedAppId;
+  const toolsBlockSave = !currentToolOptions && !keepsSavedTools;
+  const toolsFailedText = keepsSavedTools
     ? t(
         'scheduledTasks.tools.loadFailedEdit',
         "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools."
       )
-    : t(
-        'scheduledTasks.tools.loadFailed',
-        "The app's tools could not be loaded. Try again before you create the task."
-      );
+    : editing
+      ? t(
+          'scheduledTasks.tools.loadFailedMoved',
+          "The app's tools could not be loaded. Try again before you save the task."
+        )
+      : t(
+          'scheduledTasks.tools.loadFailed',
+          "The app's tools could not be loaded. Try again before you create the task."
+        );
   const retryTools = () => {
     setToolsFailedFor(null);
     setToolsAttempt(attempt => attempt + 1);
@@ -282,7 +293,7 @@ export default function TaskEditorPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (toolsBlockCreate) return;
+    if (toolsBlockSave) return;
     setSaving(true);
     setError(null);
     setErrors({});
@@ -795,8 +806,8 @@ export default function TaskEditorPage() {
           </Link>
           <button
             type="submit"
-            disabled={saving || toolsBlockCreate}
-            aria-describedby={toolsBlockCreate && draft.appId ? 'task-tools-status' : undefined}
+            disabled={saving || toolsBlockSave}
+            aria-describedby={toolsBlockSave && draft.appId ? 'task-tools-status' : undefined}
             className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {saving

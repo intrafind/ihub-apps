@@ -37,13 +37,20 @@ export default function TaskToolsSummary({ task }) {
   useEffect(() => {
     if (!appId) return undefined;
     let cancelled = false;
+    // Only the latest load counts: an earlier one that answers late must not
+    // bring back an older connection state.
+    let latest = 0;
     // A failed reload keeps what was shown; a failed first load shows the ids.
-    const load = () =>
+    const load = () => {
+      const request = ++latest;
       fetchScheduledTaskAppTools(appId)
         .then(result => {
-          if (!cancelled) setLoaded({ appId, options: normalizeToolOptions(result) });
+          if (!cancelled && request === latest) {
+            setLoaded({ appId, options: normalizeToolOptions(result) });
+          }
         })
         .catch(() => {});
+    };
     load();
     // "Connect …" opens the settings in a new tab: back here, the connection
     // may have changed, so read the options again.

@@ -13094,7 +13094,8 @@
       },
       "loading": "Loading the app's tools…",
       "loadFailed": "The app's tools could not be loaded. Try again before you create the task.",
-      "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools."
+      "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools.",
+      "loadFailedMoved": "The app's tools could not be loaded. Try again before you save the task."
     }
   },
   "memoryEditor": {

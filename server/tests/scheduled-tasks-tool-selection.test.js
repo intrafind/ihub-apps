@@ -255,9 +255,14 @@ describe('proposedTaskSelection', () => {
       sideEffect: 'read',
       _integration: { instanceId: 'iassistant', action: 'ask' }
     };
+    // The app binds iAssistant with its `ask` action, on by default.
+    const APP_ASK = {
+      ...APP,
+      integrations: { ...APP.integrations, iassistant: { actions: ['ask'] } }
+    };
     const withAsk = () => ({ ...deps(), offeredToolsOf: async () => [...TOOLS, ASK] });
     const fromChat = chat =>
-      proposedTaskSelection({ app: APP, user: USER, chat, fromChat: true, deps: withAsk() });
+      proposedTaskSelection({ app: APP_ASK, user: USER, chat, fromChat: true, deps: withAsk() });
 
     it('is kept for a chat without a list of its own (it ran with the app defaults)', async () => {
       assert.deepEqual((await fromChat(null)).enabledTools, [
@@ -285,14 +290,72 @@ describe('proposedTaskSelection', () => {
     });
 
     it('is part of a task that does not start from a chat', async () => {
-      const selection = await proposedTaskSelection({ app: APP, user: USER, deps: withAsk() });
+      const selection = await proposedTaskSelection({ app: APP_ASK, user: USER, deps: withAsk() });
       assert.ok(selection.enabledTools.includes('iassistant__ask'));
+    });
+
+    describe('bound off by default (`enabledByDefault: false`)', () => {
+      const APP_ASK_OFF = {
+        ...APP,
+        integrations: {
+          ...APP.integrations,
+          iassistant: { actions: ['ask'], enabledByDefault: false }
+        }
+      };
+
+      it('stays out of a task from a chat without a list of its own', async () => {
+        const selection = await proposedTaskSelection({
+          app: APP_ASK_OFF,
+          user: USER,
+          chat: null,
+          fromChat: true,
+          deps: withAsk()
+        });
+        assert.deepEqual(selection.enabledTools, [
+          'iFinder_search',
+          'iFinder_getContent',
+          'project_knowledge'
+        ]);
+      });
+
+      it('stays out of a task from the app defaults, and of the form defaults', async () => {
+        const selection = await proposedTaskSelection({
+          app: APP_ASK_OFF,
+          user: USER,
+          deps: withAsk()
+        });
+        assert.equal(selection.enabledTools.includes('iassistant__ask'), false);
+        const options = await taskToolOptions({ app: APP_ASK_OFF, user: USER, deps: withAsk() });
+        assert.equal(options.defaults.enabledTools.includes('iassistant__ask'), false);
+        assert.equal(options.appDefaults.enabledTools.includes('iassistant__ask'), false);
+        // Still listed: it has no switch, and a chat that turned it on has it.
+        assert.ok(options.alwaysIncluded.some(tool => tool.id === 'iassistant__ask'));
+      });
+
+      it("follows the user's default for the app", async () => {
+        const withDefault = list => ({
+          ...withAsk(),
+          userDefault: async () => ({ enabledTools: list, websearchEnabled: false })
+        });
+        const on = await taskToolOptions({
+          app: APP_ASK_OFF,
+          user: USER,
+          deps: withDefault(['ifinder', 'iassistant'])
+        });
+        assert.ok(on.defaults.enabledTools.includes('iassistant__ask'));
+        const off = await taskToolOptions({
+          app: APP_ASK_OFF,
+          user: USER,
+          deps: withDefault(['ifinder'])
+        });
+        assert.equal(off.defaults.enabledTools.includes('iassistant__ask'), false);
+      });
     });
 
     it("is selected in the options only when the chat's references have it", async () => {
       const selectedOf = async select =>
         Object.fromEntries(
-          (await taskToolOptions({ app: APP, user: USER, select, deps: withAsk() })).items
+          (await taskToolOptions({ app: APP_ASK, user: USER, select, deps: withAsk() })).items
             .filter(item => !item.toggleable)
             .map(item => [item.id, item.selected])
         );

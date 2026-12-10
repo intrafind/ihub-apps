@@ -131,7 +131,9 @@ const COMPONENT = 'ScheduledTaskService';
 
 export const MAX_NAME_LENGTH = 120;
 export const MAX_DESCRIPTION_LENGTH = 1000;
-const MAX_TOOLS = 100;
+// Tasks always save an explicit list: an app with large MCP integrations can
+// offer a few hundred tools.
+const MAX_TOOLS = 1000;
 
 const notFound = () => new ServiceError('TASK_NOT_FOUND', 'Scheduled task not found');
 

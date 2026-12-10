@@ -202,18 +202,6 @@ export function alwaysIncludedIds(options) {
 }
 
 /**
- * The list with the always-included tools added (each once, at the end).
- *
- * @param {string[]} enabledTools
- * @param {TaskToolOptions} options
- * @returns {string[]}
- */
-export function withAlwaysIncluded(enabledTools, options) {
-  const current = list(enabledTools);
-  return [...current, ...alwaysIncludedIds(options).filter(id => !current.includes(id))];
-}
-
-/**
  * Tool ids of the selection that the app does not offer any more. The web
  * search tools an older task lists are not among them: web search is its own
  * setting now (`websearchEnabled`).
@@ -275,9 +263,9 @@ export function initialToolSelection(options, source) {
     return {
       // A task's own list stays as it is: one copied from a chat that left an
       // integration's tool without a switch out does not gain it on a save.
-      enabledTools: toolsLegacy
-        ? withAlwaysIncluded(appDefaults.enabledTools, options)
-        : [...source.enabledTools],
+      // The server's defaults already hold the always-included tools the app's
+      // defaults run with.
+      enabledTools: toolsLegacy ? [...appDefaults.enabledTools] : [...source.enabledTools],
       websearchEnabled: savedWebSearchOf(options, source.enabledTools, source.websearchEnabled),
       // "The app's defaults" only when the task has no tool list: one with a
       // list of its own but no web search setting (saved before it was one)
@@ -287,12 +275,7 @@ export function initialToolSelection(options, source) {
   }
   if (source?.kind === 'draft') {
     return {
-      enabledTools: chatToolsToTask(
-        items,
-        source.enabledTools,
-        appDefaults,
-        alwaysIncludedIds(options)
-      ),
+      enabledTools: chatToolsToTask(items, source.enabledTools, appDefaults),
       websearchEnabled:
         typeof source.websearchEnabled === 'boolean'
           ? source.websearchEnabled
@@ -301,7 +284,7 @@ export function initialToolSelection(options, source) {
     };
   }
   return {
-    enabledTools: withAlwaysIncluded(defaults.enabledTools, options),
+    enabledTools: [...defaults.enabledTools],
     websearchEnabled: defaults.websearchEnabled,
     legacy: false
   };
@@ -311,23 +294,21 @@ export function initialToolSelection(options, source) {
  * The task tools for a chat's `enabledTools`, always as an explicit list. For
  * a chat with a list of its own, the tools the server says that chat runs
  * with (`selected`, always-included ones among them). A chat without one ran
- * with the app's defaults, so the task gets those and the always-included
- * tools: an explicit list drops whatever it does not name.
+ * with the app's defaults, so the task gets those: the server's list holds
+ * the always-included tools those defaults run with.
  *
  * @param {TaskToolItem[]} items - The app's tools, resolved against the references
  * @param {string[]|null|undefined} refs - The chat's `enabledTools`
  * @param {{enabledTools: string[]}} [appDefaults]
- * @param {string[]} [alwaysIncluded] - Ids of the always-included tools
  * @returns {string[]}
  */
-export function chatToolsToTask(items, refs, appDefaults, alwaysIncluded = []) {
+export function chatToolsToTask(items, refs, appDefaults) {
   if (Array.isArray(refs)) {
     return list(items)
       .filter(tool => tool.selected === true)
       .map(tool => tool.id);
   }
-  const ids = [...list(appDefaults?.enabledTools)];
-  return [...ids, ...list(alwaysIncluded).filter(id => !ids.includes(id))];
+  return [...list(appDefaults?.enabledTools)];
 }
 
 /**
