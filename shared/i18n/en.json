@@ -12473,8 +12473,6 @@
       "description": "Description (optional)",
       "model": "Model",
       "appDefaultModel": "App's default",
-      "appDefaultTools": "Use the app's defaults",
-      "alwaysIncluded": "always included",
       "scopes": "Where to search",
       "scopesHelp": "Every run searches here, even when the chat the task came from moves elsewhere later.",
       "notify": "Notify me",
@@ -12649,6 +12647,97 @@
       "uploading": "Uploading {{name}}…",
       "remove": "Remove {{name}}",
       "stagedHint": "The files are attached when you save the task."
+    },
+    "tools": {
+      "webSearch": "Web search",
+      "webSearchMeta": "Searches the web and reads the pages it finds",
+      "integrations": "Integrations",
+      "description": "A run can use only what is on here. It starts with your defaults for this app; you can switch on anything the app offers.",
+      "copiedFromChat": "Copied from your chat: the instructions, the app, and the tools that were on.",
+      "legacyNote": "This task used the app's defaults. When you save, it keeps what is on below and no longer follows later changes to the app.",
+      "alwaysIncluded": "Always part of the app, so not switchable here: {{names}}",
+      "change": "Change",
+      "changeLabel": "Change tools and integrations",
+      "appDefaults": "The app's defaults",
+      "appDefaultsSuffix": "(app's defaults)",
+      "noLongerOffered": "(no longer offered)",
+      "noLongerOfferedNote_one": "{{count}} saved tool is no longer offered by the app. It is removed when you save.",
+      "noLongerOfferedNote_other": "{{count}} saved tools are no longer offered by the app. They are removed when you save.",
+      "actions_one": "{{count}} action",
+      "actions_other": "{{count}} actions",
+      "actionsSome_one": "{{on}} of {{count}} action",
+      "actionsSome_other": "{{on}} of {{count}} actions",
+      "actionsButton": "{{name}}: {{actions}}",
+      "actionsLegend": "Actions this task may use",
+      "writes": "(writes)",
+      "connect": "Connect {{name}}",
+      "reconnect": "Reconnect {{name}}",
+      "opensInNewTab": "(opens in a new tab)",
+      "hint": {
+        "approval": "Runs pause and ask you before they write.",
+        "notConnected": "Not connected for you. Runs stop before they use it.",
+        "reconnect": "The connection has to be renewed. Runs stop before they use it."
+      },
+      "chip": {
+        "asksForApproval": "asks for approval",
+        "notConnected": "not connected",
+        "reconnect": "reconnect needed"
+      },
+      "warning": {
+        "formNotConnected": "{{name}} is not connected for you. Connect it now, or runs stop before they use it.",
+        "formReconnect": "{{name}} needs to be reconnected for you. Reconnect it now, or runs stop before they use it.",
+        "proposalNotConnected": "{{name}} is not connected for you, so runs would stop before they use it.",
+        "proposalReconnect": "{{name}} needs to be reconnected for you, so runs would stop before they use it."
+      },
+      "summary": {
+        "webOn": "Web search on",
+        "webOff": "Web search off",
+        "integrations_one": "{{count}} integration on",
+        "integrations_other": "{{count}} integrations on",
+        "integrationsOf_one": "{{on}} of {{count}} integration on",
+        "integrationsOf_other": "{{on}} of {{count}} integrations on",
+        "approval_one": "{{count}} asks for approval",
+        "approval_other": "{{count}} ask for approval"
+      },
+      "reset": {
+        "toMine": "Reset to my defaults",
+        "toApp": "Reset to app defaults",
+        "statusUser": "Reset to your defaults for this app: {{details}}.",
+        "statusApp": "Reset to the app's defaults: {{details}}.",
+        "integrationsOn_one": "{{count}} integration on",
+        "integrationsOn_other": "{{count}} integrations on",
+        "webOn": "web search on",
+        "webOff": "web search off",
+        "undone": "Your choice is back."
+      },
+      "filter": {
+        "label": "Filter integrations",
+        "placeholder": "Filter integrations…",
+        "show": "Show",
+        "all": "All {{count}}",
+        "on": "On {{count}}",
+        "off": "Off {{count}}",
+        "shown": "{{count}} shown"
+      },
+      "proposal": {
+        "webOnAsChat": "On, as in this chat",
+        "webOffAsChat": "Off, as in this chat. Switch it on in the form if runs should search the web.",
+        "webOn": "On",
+        "webOff": "Off",
+        "adds": "Adds",
+        "addsHint": "Only what is on in this chat can be added.",
+        "removes": "Removes",
+        "unchanged": "Unchanged",
+        "webTurnedOn": "Turned on",
+        "webTurnedOff": "Turned off",
+        "changes": "Changes",
+        "addsActions": "Adds actions: {{names}}",
+        "removesActions": "Removes actions: {{names}}"
+      },
+      "loading": "Loading the app's tools…",
+      "loadFailed": "The app's tools could not be loaded. Try again before you create the task.",
+      "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools.",
+      "loadFailedMoved": "The app's tools could not be loaded. Try again before you save the task."
     }
   },
   "memoryEditor": {
