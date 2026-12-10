@@ -71,6 +71,8 @@ function MessageLog({
   scheduleEnabledTools = null,
   // The chat's integration scopes, for a message's "Schedule this…".
   scheduleIntegrationScopes = null,
+  // The chat's web search switch (`null` when the app has no web search).
+  scheduleWebsearchEnabled = null,
   // "Save as prompt" on the user's messages — see ChatMessage.
   onSaveAsPrompt = null,
   // "Save as skill" on answers that draft a skill — see ChatMessage.
@@ -281,6 +283,7 @@ function MessageLog({
                 mcpAppHost={mcpAppHost}
                 scheduleEnabledTools={scheduleEnabledTools}
                 scheduleIntegrationScopes={scheduleIntegrationScopes}
+                scheduleWebsearchEnabled={scheduleWebsearchEnabled}
                 onSaveAsPrompt={onSaveAsPrompt}
                 onSaveAsSkill={onSaveAsSkill}
               />
