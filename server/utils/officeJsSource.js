@@ -268,11 +268,11 @@ export function rewriteOfficeJsScriptSrc(html, scriptUrl) {
 
 /**
  * Matches a whole Office.js `<script>` element, opening tag to closing tag.
- * Attribute values are consumed as units, so a `>` inside a quoted `onerror`
- * handler does not end the tag early.
+ * It stops at the first `<` rather than the first `>`: the add-in pages put a
+ * `>` inside the `onerror` handler, but never a `<` inside an attribute.
  */
 const OFFICE_JS_SCRIPT_ELEMENT_PATTERN =
-  /<script\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc="[^"]*\/office(?:\.debug)?\.js(?:\?[^"]*)?"(?:[^>"']|"[^"]*"|'[^']*')*>\s*<\/script>/gi;
+  /<script\b[^<]*?\ssrc="[^"]*\/office(?:\.debug)?\.js(?:\?[^"]*)?"[^<]*<\/script>/gi;
 
 /**
  * What replaces the Office.js `<script>` in `bundled` mode: a flag that tells
