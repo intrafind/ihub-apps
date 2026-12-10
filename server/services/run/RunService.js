@@ -594,10 +594,14 @@ export class RunService {
       parentRunId: parentRunId && isValidRunId(parentRunId) ? parentRunId : undefined
     });
 
+    // The caller of the run (`mcp`, `a2a`), for the runner's log and the audit
+    // entry of a refused tool call.
+    const origin = spec.caller || 'subagent';
     const seams = buildSeams({
       interactions: host.interactions,
       host,
       bindings: {
+        origin,
         chatId,
         app,
         principal,
@@ -656,7 +660,7 @@ export class RunService {
               signal,
               idempotencyKey,
               toolContext: {
-                origin: 'subagent',
+                origin,
                 // The approval seam above refuses a gated call: nobody can approve here.
                 approval: 'seam',
                 run,
