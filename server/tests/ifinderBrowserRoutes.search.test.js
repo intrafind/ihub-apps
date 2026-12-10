@@ -882,8 +882,8 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     );
     // Room for duplicates: twice the ids, at most 100 (restoreLookupSize).
     expect(asked.query.size).toBe('6');
-    // What the service sends for `queryLogging: false` (see restoreDocuments).
-    expect(asked.query.query_logging).toBeUndefined();
+    // Kept out of iFinder's query log (see restoreDocuments).
+    expect(asked.query.query_logging).toBe('disable');
     expect(asked.query.return_facets).toBeUndefined();
     expect(asked.query.sort).toBeUndefined();
     expect(asked.bearer.claims.sub).toBe('ada@example.com');
