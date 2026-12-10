@@ -447,7 +447,15 @@ export class TriggerManager {
    * @returns {{trigger: WebhookTrigger, workflowId: string, triggerId: string}|undefined}
    */
   getWebhookTrigger(workflowId, triggerId) {
-    return this.webhookTriggers.get(webhookKey(workflowId, triggerId));
+    const exact = this.webhookTriggers.get(webhookKey(workflowId, triggerId));
+    if (exact || typeof workflowId !== 'string') return exact;
+    // A webhook URL made before V275 lowercased the workflow's ID still names it
+    // in its old case. Only an unambiguous match counts.
+    const wanted = workflowId.toLowerCase();
+    const matches = [...this.webhookTriggers.values()].filter(
+      ref => ref.triggerId === triggerId && ref.workflowId.toLowerCase() === wanted
+    );
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   /**
