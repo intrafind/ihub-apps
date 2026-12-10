@@ -288,6 +288,31 @@ describe('the grant of a run', () => {
     assert.equal(entry.details.parentRunId, 'mcp-of-the-caller');
   });
 
+  for (const [caller, source] of [
+    ['mcp', 'mcp'],
+    ['a2a', 'api']
+  ]) {
+    it(`a tool refused in a run of an ${caller} caller is audited as its call`, async t => {
+      t.after(() => mock.restoreAll());
+      const since = new Date().toISOString();
+      env.script(t, [
+        disablingFirst(
+          'lookup',
+          turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE })
+        ),
+        turn.text('The lookup is not available.', { usage: USAGE })
+      ]);
+      const result = await run({ caller });
+      assert.equal(result.status, 'ok');
+      assert.equal(toolRuns.lookup.length, 0, 'the tool did not run');
+      const [entry] = await auditEntries('tool', since);
+      assert.deepEqual(
+        [entry.resourceId, entry.source, entry.details.origin],
+        ['lookup', source, caller]
+      );
+    });
+  }
+
   it('a tool the run offers runs, granted as offered', async t => {
     env.script(t, [
       turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { usage: USAGE }),

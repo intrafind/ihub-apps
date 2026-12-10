@@ -47,7 +47,8 @@ export const INTERACTIONS = Object.freeze(['none']);
  * @param {Function} params.bindings.buildLogData
  * @param {Function} params.bindings.logInteraction
  * @param {Object} params.bindings.toolRunner
- * @param {string} [params.bindings.origin='subagent'] - the run kind, for the runner's log
+ * @param {string} [params.bindings.origin='subagent'] - the caller of the run
+ *   (`subagent`, `mcp`, `a2a`), for the runner's log and the audit source of a refused call
  * @returns {Array<Object>} the seams, approval first
  */
 export function build({ interactions, structuredOutput = null, host, bindings }) {
