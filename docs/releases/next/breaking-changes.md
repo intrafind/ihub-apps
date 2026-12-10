@@ -18,7 +18,7 @@ steps such as the shipped law consultation workflows.
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`, as every API path no route serves now does (it used to be an HTML page).
 - **Switch:** **Agent Factory** is no longer in **Admin → Features**; the upgrade removes its
-  value from `features.json` (migration V275).
+  value from `features.json` (migration V276).
 - **Shipped profiles:** `claude-style-agent` and `claude-style-agent-phased` are no longer
   installed on a new installation.
 - **Runs not finished at the upgrade** (running, waiting to start, or paused at an approval or a
@@ -62,6 +62,27 @@ owns or is a member of, also when the owner is an admin. Runs started by a perso
 projects.
 
 **Learn more:** [Scheduled tasks](../../scheduled-tasks.md)
+
+## Apps: app and workflow IDs with uppercase letters become lowercase
+
+**For:** admins · **Action:** recommended after upgrading
+
+**Affects you if:** an app or workflow ID has an uppercase letter, such as `MyApp`. You can check
+with `grep -l '"id": *"[^"]*[A-Z]' contents/apps/*.json contents/workflows/*.json`.
+
+Since 5.5.2 you could not save these apps and workflows in the admin pages, and they ran without
+newer default settings. The upgrade now changes their IDs to lowercase, renames their files and
+updates the configuration that names them. Links, chats and favorites that use the old case still
+open the item. MCP tool names and A2A skill IDs follow the new case, such as `app__myapp`.
+
+**What to do:**
+
+1. Back up `contents/` before upgrading: the upgrade rewrites and renames files.
+2. After upgrading, look for `Left the apps in` or `Left the workflows in` in the startup log.
+   Such a warning names two items whose IDs differ only in case. Rename or delete one of them.
+
+**If you do nothing:** a pair of such items stays unchanged and still cannot be saved.
+**Learn more:** [Apps](../../apps.md#ids-with-uppercase-letters)
 
 ## Server: iHub needs Node.js 26 or later
 
