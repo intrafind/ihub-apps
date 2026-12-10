@@ -764,7 +764,7 @@ sudo systemctl status ihub-apps
 #### Security Features
 ```dockerfile
 # Multi-stage build reduces attack surface
-FROM node:20-alpine AS production
+FROM node:26-alpine AS production
 
 # Run as non-root user
 RUN addgroup -S ihub && adduser -S -D -H -s /sbin/nologin -G ihub ihub
