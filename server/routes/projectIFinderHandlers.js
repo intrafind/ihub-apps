@@ -58,6 +58,7 @@ import {
   userProjectUpdateSchema
 } from '../validators/projectSchema.js';
 import { isMultipart } from './projectItemRoutes.js';
+import { isBatchBody } from '../services/projects/batchAdd.js';
 import { sendCreated, sendWithLocation, segment } from '../utils/created.js';
 
 /**
@@ -322,7 +323,7 @@ export async function addIFinderDocuments(req, res) {
       'A project from iFinder holds iFinder documents only'
     );
   }
-  const batch = Array.isArray(req.body?.items);
+  const batch = isBatchBody(req.body);
   const body = batch ? parse(ifinderAddItemsSchema, req) : parse(addItemSchema, req);
   const requests = batch ? body.items : [body];
   const collectionProjectId = collectionProjectIdOf(req.project);
@@ -344,10 +345,12 @@ export async function addIFinderDocuments(req, res) {
   const itemOf = documentId =>
     project.items.find(entry => entry.id === itemIdOf(collectionId, documentId));
   if (batch) {
+    // The items of the project, as the batch add of a user project answers
+    // (it named the project itself before slice S5 of the iFinder browser).
     return sendWithLocation(
       res,
       added.length > 0 ? 201 : 200,
-      `/api/projects/${segment(project.id)}`,
+      `/api/projects/${segment(project.id)}/items`,
       {
         items: [...added, ...alreadyMember].map(id => serializeItem(itemOf(id))),
         added,

@@ -53,6 +53,7 @@ import { setUserFileContentType } from '../utils/activeContentHeaders.js';
 import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import { ProjectError, getProjectService } from '../services/projects/ProjectService.js';
 import { PROJECTS_FEATURE, projectSettings } from '../services/projects/projectSettings.js';
+import { quotaWeightOf } from '../services/projects/projectConstants.js';
 import { ACCEPTED_TYPES, acceptedTypeOf, sniffBytes } from '../services/projects/extractText.js';
 import { projectName, serializeItem } from '../services/projects/projectView.js';
 import {
@@ -132,13 +133,14 @@ export function receiveUpload(req, res, next, { allowArchives = false } = {}) {
           )
         );
       }
-      const items = project?.items || [];
-      if (items.length >= limits.maxFiles) {
+      // A saved search counts as its hits (D-4); the upload weighs one.
+      const weighed = quotaWeightOf(project?.items);
+      if (weighed + 1 > limits.maxFiles) {
         recordUpload('project', 'rejected_quota');
         return cb(
           new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
             limit: limits.maxFiles,
-            used: items.length
+            used: weighed
           })
         );
       }

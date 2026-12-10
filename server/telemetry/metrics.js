@@ -1811,15 +1811,20 @@ function itemKindLabel(kind) {
  * @param {string} link.kind - The item kind id; outside {@link PROJECT_ITEM_KINDS} `other`
  * @param {string} link.origin - One of {@link PROJECT_ITEM_ORIGINS}; else `other`
  * @param {string} link.outcome - One of {@link PROJECT_ITEM_LINK_OUTCOMES}; else `other`
- * @param {number} [link.count] - How many items the add carried (bucketed), 1 by default
+ * @param {number} [link.count] - How many entries the add carried (bucketed as
+ *   `ihub.item.count_bucket`), 1 by default
+ * @param {number} [link.items] - How many items had this outcome, added to the
+ *   counter, 1 by default; a batch counts each outcome once with its number
  *
  * @example
  * recordProjectItemLinked({ kind: 'ifinder-document', origin: 'single', outcome: 'added' });
+ * recordProjectItemLinked({ kind: 'ifinder-document', origin: 'batch', outcome: 'added', count: 40, items: 37 });
  */
-export function recordProjectItemLinked({ kind, origin, outcome, count = 1 }) {
+export function recordProjectItemLinked({ kind, origin, outcome, count = 1, items = 1 }) {
   if (!projectItemsLinkedCounter) return;
+  if (!Number.isInteger(items) || items < 1) return;
   safely('project item linked', () =>
-    projectItemsLinkedCounter.add(1, {
+    projectItemsLinkedCounter.add(items, {
       'ihub.item.kind': itemKindLabel(kind),
       'ihub.item.origin': inSet(origin, ITEM_ORIGIN_SET),
       'ihub.item.outcome': inSet(outcome, ITEM_LINK_OUTCOME_SET),
