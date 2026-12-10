@@ -127,8 +127,8 @@ sent with every run.
 
 ### Tools and web search
 
-The **Tools** section of the form lists one row per integration the app
-offers, with a switch, what it can do (read, change, delete) and whether you
+The **Tools and integrations** section of the form lists one row per
+integration the app offers, with a switch, what it can do (read, change, delete) and whether you
 are connected. **Web search** has its own switch when the app offers it. A
 task can use an integration or web search that the app only makes available,
 not only what is on by default: switch it on.

@@ -6,8 +6,10 @@
 
 A scheduled task can now use web search and every integration the app offers, also those that are
 not on by default. Previously a task could not search the web unless the app had web search on by
-default. The **Tools** section of the task form now shows one row per integration with a switch,
-what it can do and whether you are connected, and a **Web search** switch.
+default. The **Tools and integrations** section of the task form now shows one row per integration
+with a switch, what it can do and whether you are connected, and a **Web search** switch.
+
+![The Tools and integrations section of a task form with web search, Jira and iFinder switched on and Jira not connected](../../assets/screenshots/releases/scheduled-tasks-tools.png)
 
 - A new task starts with your own default for the app (**Use as default for new chats**), else
   with the app's defaults.
