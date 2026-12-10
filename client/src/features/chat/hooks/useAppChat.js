@@ -1026,6 +1026,9 @@ function useAppChat({
       // meantime may carry its start (replayed) and never its end.
       const running = body?.chat?.status === 'running' && body.chat.activeRunId === runId;
       if (running) return;
+      // A turn that paused for the person is released without a stored answer:
+      // its card on screen is all there is of it, so nothing is settled.
+      if (getRun(streamStateRef.current, runId)?.status === 'paused') return;
       detachEventSourceRef.current?.();
       setProcessing(false);
       markRunningRun(null);
@@ -2274,6 +2277,10 @@ function useAppChat({
         activeClarificationRef.current = null;
       }
       reattachedRunRef.current = { runId, onSettled };
+      // A run that ends after the replay above and before the stream below is
+      // registered sends nothing on it (the server resumes only a run it still
+      // produces): once connected, the chat is asked (`verifyFollowedTurn`).
+      followCheckRef.current = runId;
       // The stream starts with what the ledger does not have: the text and
       // thinking of the step in progress, then the ledger past what was
       // replayed here, then the live frames.
