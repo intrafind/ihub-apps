@@ -15,13 +15,18 @@ import {
   uploadScheduledTaskFile
 } from '../../../api';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import Icon from '../../../shared/components/Icon';
 import ScheduleBuilder from '../components/ScheduleBuilder';
 import TaskScopesSection from '../components/TaskScopesSection';
+import TaskToolsSection from '../components/TaskToolsSection';
 import TaskFilesSection, { taskFileErrorText } from '../components/TaskFilesSection';
 import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { useScheduledTaskLimits } from '../hooks/useScheduledTasksConfig';
 import { errorMessage, fieldErrors, formToSchedule, scheduleToForm } from '../utils/taskFormat';
+import { initialToolSelection, normalizeToolOptions, selectionToTask } from '../utils/taskTools';
+
+export { chatToolsToTask } from '../utils/taskTools';
 
 const input =
   'block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-indigo-500 focus:ring-indigo-500';
@@ -46,7 +51,6 @@ function emptyDraft(defaultAppId) {
     appId: defaultAppId || '',
     modelId: '',
     variables: {},
-    enabledTools: null,
     // `{ [integrationId]: scopeId }`: where the task's integrations search (#3057).
     integrationScopes: {},
     notify: 'always',
@@ -54,22 +58,6 @@ function emptyDraft(defaultAppId) {
     retention: { maxRuns: '', maxAgeDays: '' },
     schedule: { type: 'daily', time: '08:00', timezone: browserTimezone() }
   };
-}
-
-/**
- * The task tools for a chat's `enabledTools`, from the app's tools resolved
- * against them (`selected`): the app's defaults (`null`) when the chat had
- * every tool the task can toggle on, otherwise the ids of the ones it had on.
- *
- * @param {Array<{id: string, toggleable: boolean, selected?: boolean}>} items
- * @param {string[]} refs - The chat's `enabledTools`
- * @returns {string[]|null}
- */
-export function chatToolsToTask(items, refs) {
-  const toggleable = items.filter(tool => tool.toggleable);
-  if (refs.length === 0) return [];
-  const on = toggleable.filter(tool => tool.selected === true).map(tool => tool.id);
-  return on.length === toggleable.length ? null : on;
 }
 
 /**
@@ -108,16 +96,38 @@ export default function TaskEditorPage() {
       : null
   );
   const [errors, setErrors] = useState({});
-  const [tools, setTools] = useState([]);
   const [models, setModels] = useState([]);
-  // "Schedule this…" hands over the chat's `enabledTools`: tool references
-  // (`ifinder`, an MCP server id), not the tool ids a task stores. They are
-  // resolved once, against the app the chat used.
-  const chatToolsRef = useRef(
-    !editing && Array.isArray(incoming.draft?.enabledTools)
-      ? { appId: incoming.draft.appId, refs: incoming.draft.enabledTools }
-      : null
+  // The app's tool options (`normalizeToolOptions`, plus the `appId` they
+  // belong to); null while they load or when they could not be loaded.
+  const [toolOptions, setToolOptions] = useState(null);
+  // What the task may use: tool ids and the web search switch. Always saved
+  // as an explicit selection.
+  const [toolSelection, setToolSelection] = useState({ enabledTools: [], websearchEnabled: false });
+  // The task followed the app's defaults until now (saved before tasks kept
+  // their own selection).
+  const [toolsLegacy, setToolsLegacy] = useState(false);
+  // Where the selection starts from once the app's options are loaded (see
+  // `initialToolSelection`): the saved task (set when it is loaded), the
+  // draft of a chat ("Schedule this…", "Edit in form") or the user's own
+  // defaults. "Schedule this…" hands over the chat's `enabledTools`: tool
+  // references (`ifinder`, an MCP server id), not the tool ids a task
+  // stores; the server resolves them against the app the chat used. Used
+  // once; another app picked in the form starts from its defaults.
+  const toolSourceRef = useRef(
+    editing
+      ? null
+      : incoming.draft
+        ? {
+            kind: 'draft',
+            appId: incoming.draft.appId,
+            enabledTools: incoming.draft.enabledTools,
+            websearchEnabled: incoming.draft.websearchEnabled
+          }
+        : { kind: 'new' }
   );
+  // A task from a chat or a saved task shows its tools as a summary first; a
+  // new task from scratch, or another app picked here, the full list.
+  const toolsCollapsedRef = useRef(editing || Boolean(incoming.draft));
 
   useEffect(() => {
     if (!editing) return;
@@ -125,6 +135,12 @@ export default function TaskEditorPage() {
     fetchScheduledTask(taskId)
       .then(task => {
         if (cancelled) return;
+        toolSourceRef.current = {
+          kind: 'task',
+          appId: task.appId,
+          enabledTools: task.enabledTools ?? null,
+          websearchEnabled: task.websearchEnabled ?? null
+        };
         setDraft({
           name: task.name,
           description: task.description || '',
@@ -132,7 +148,6 @@ export default function TaskEditorPage() {
           appId: task.appId,
           modelId: task.modelId || '',
           variables: task.variables || {},
-          enabledTools: task.enabledTools ?? null,
           integrationScopes: task.integrationScopes || {},
           notify: task.notify || 'always',
           memory: { enabled: task.memory?.enabled === true },
@@ -160,23 +175,34 @@ export default function TaskEditorPage() {
 
   useEffect(() => {
     if (!draft.appId) return undefined;
+    // A saved task: wait until it is loaded (`loading`), so its own selection
+    // is used.
+    const source = toolSourceRef.current;
+    if (!source) return undefined;
+    const start = !source.appId || source.appId === draft.appId ? source : { kind: 'new' };
+    const refs =
+      start.kind === 'draft' && Array.isArray(start.enabledTools) && start.enabledTools.length > 0
+        ? start.enabledTools
+        : null;
     let cancelled = false;
-    const fromChat = chatToolsRef.current?.appId === draft.appId ? chatToolsRef.current.refs : null;
-    fetchScheduledTaskAppTools(draft.appId, fromChat?.length > 0 ? { select: fromChat } : {})
+    fetchScheduledTaskAppTools(draft.appId, refs ? { select: refs } : {})
       .then(result => {
         if (cancelled) return;
-        const items = Array.isArray(result?.items) ? result.items : [];
-        setTools(items);
-        if (fromChat) {
-          chatToolsRef.current = null;
-          setDraft(prev => ({ ...prev, enabledTools: chatToolsToTask(items, fromChat) }));
-        }
+        const options = normalizeToolOptions(result);
+        const initial = initialToolSelection(options, start);
+        toolSourceRef.current = { kind: 'new' };
+        setToolOptions({ ...options, appId: draft.appId });
+        setToolSelection({
+          enabledTools: initial.enabledTools,
+          websearchEnabled: initial.websearchEnabled
+        });
+        setToolsLegacy(initial.legacy);
       })
-      .catch(() => !cancelled && setTools([]));
+      .catch(() => !cancelled && setToolOptions(null));
     return () => {
       cancelled = true;
     };
-  }, [draft.appId]);
+  }, [draft.appId, loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,9 +220,8 @@ export default function TaskEditorPage() {
     return models.filter(model => !allowed || app.allowedModels.includes(model.id));
   }, [app, models]);
 
-  const toggleable = tools.filter(tool => tool.toggleable);
-  const alwaysOn = tools.filter(tool => !tool.toggleable);
-  const customTools = Array.isArray(draft.enabledTools);
+  // The options of the app the form shows; another app's while it loads.
+  const currentToolOptions = toolOptions?.appId === draft.appId ? toolOptions : null;
   const memoryOn = draft.memory?.enabled === true;
 
   const set = patch => setDraft(prev => ({ ...prev, ...patch }));
@@ -238,7 +263,9 @@ export default function TaskEditorPage() {
       appId: draft.appId,
       modelId: draft.modelId || null,
       variables: draft.variables || {},
-      enabledTools: customTools ? draft.enabledTools : null,
+      // Always an explicit selection. Without the app's options (they could
+      // not be loaded) the task keeps what it has.
+      ...(currentToolOptions ? selectionToTask(currentToolOptions, toolSelection) : {}),
       // Without a list (it could not be loaded) the scopes go as they are,
       // for the server to check, rather than being dropped.
       integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
@@ -317,6 +344,23 @@ export default function TaskEditorPage() {
           </p>
         </div>
 
+        {!editing && incoming.draft && (
+          <div className="flex items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-100">
+            <Icon
+              name="check-circle"
+              size="md"
+              aria-hidden="true"
+              className="shrink-0 text-indigo-600 dark:text-indigo-400"
+            />
+            <p>
+              {t(
+                'scheduledTasks.tools.copiedFromChat',
+                'Copied from your chat: the instructions, the app, and the tools that were on.'
+              )}
+            </p>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -365,15 +409,17 @@ export default function TaskEditorPage() {
                 id="task-app"
                 className={input}
                 value={draft.appId}
-                onChange={e =>
+                onChange={e => {
+                  // Another app: its tools start from the user's defaults for it.
+                  toolSourceRef.current = { kind: 'new' };
+                  toolsCollapsedRef.current = false;
                   set({
                     appId: e.target.value,
-                    enabledTools: null,
                     integrationScopes: {},
                     modelId: '',
                     variables: {}
-                  })
-                }
+                  });
+                }}
               >
                 {!app && draft.appId && <option value={draft.appId}>{draft.appId}</option>}
                 {apps.map(a => (
@@ -512,76 +558,17 @@ export default function TaskEditorPage() {
           </div>
         </section>
 
-        {tools.length > 0 && (
-          <section className={section}>
-            <div className="flex items-center justify-between gap-4">
-              <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-                {t('scheduledTasks.fields.tools', 'Tools and integrations')}
-              </h2>
-              {toggleable.length > 0 && (
-                <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                  <input
-                    type="checkbox"
-                    className="rounded border-gray-300 text-indigo-600"
-                    checked={!customTools}
-                    onChange={e =>
-                      set({
-                        enabledTools: e.target.checked ? null : toggleable.map(tool => tool.id)
-                      })
-                    }
-                  />
-                  {t('scheduledTasks.fields.appDefaultTools', "Use the app's defaults")}
-                </label>
-              )}
-            </div>
-            <ul className="space-y-2">
-              {toggleable.map(tool => {
-                const checked = customTools ? draft.enabledTools.includes(tool.id) : true;
-                return (
-                  <li key={tool.id} className="flex items-center gap-3">
-                    <input
-                      id={`tool-${tool.id}`}
-                      type="checkbox"
-                      className="rounded border-gray-300 text-indigo-600"
-                      disabled={!customTools}
-                      checked={checked}
-                      onChange={e =>
-                        set({
-                          enabledTools: e.target.checked
-                            ? [...draft.enabledTools, tool.id]
-                            : draft.enabledTools.filter(id => id !== tool.id)
-                        })
-                      }
-                    />
-                    <label
-                      htmlFor={`tool-${tool.id}`}
-                      className="text-sm text-gray-800 dark:text-gray-200"
-                    >
-                      {tool.name}
-                    </label>
-                    {tool.requiresApproval && (
-                      <span className="text-xs rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 px-2 py-0.5">
-                        {t('scheduledTasks.needsApproval', 'Asks for approval')}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-              {alwaysOn.map(tool => (
-                <li
-                  key={tool.id}
-                  className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-400"
-                >
-                  <input type="checkbox" checked disabled className="rounded border-gray-300" />
-                  <span>{tool.name}</span>
-                  <span className="text-xs">
-                    ({t('scheduledTasks.fields.alwaysIncluded', 'always included')})
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {errors.enabledTools && <p className="text-xs text-red-600">{errors.enabledTools}</p>}
-          </section>
+        {currentToolOptions && (
+          <TaskToolsSection
+            key={currentToolOptions.appId}
+            options={currentToolOptions}
+            selection={toolSelection}
+            onChange={setToolSelection}
+            legacy={toolsLegacy}
+            startCollapsed={toolsCollapsedRef.current}
+            error={errors.enabledTools || errors.websearchEnabled}
+            className={section}
+          />
         )}
 
         <TaskScopesSection
