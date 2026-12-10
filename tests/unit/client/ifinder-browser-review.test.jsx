@@ -1136,4 +1136,49 @@ describe('the filters on a phone: a bottom sheet (S6c, UX 4.13)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('ifinder-filter-sheet')).toBeNull();
   });
+
+  test('Given the sheet closes (Escape or "Show N results"), then "Filters" is focused only after the sheet is gone and its container is no longer inert', async () => {
+    render(
+      <IFinderBrowser
+        destination={buildProjectDestination({
+          project: { id: 'prj_1', usage: { items: 0 }, items: [] },
+          config: { limits: { maxFiles: 50 } },
+          addItems: api.addProjectItems
+        })}
+        userId="user-a"
+      />
+    );
+    await flush();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents in iFinder' }), {
+      target: { value: 'rahmenvertrag' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await flush();
+    const filters = screen.getByRole('button', { name: /^Filters/ });
+    // jsdom does not ignore focus() on an inert element as browsers do, so the
+    // test records what the page looked like at the moment of the focus.
+    const focusedWhile = [];
+    filters.addEventListener('focus', () =>
+      focusedWhile.push({
+        sheetOpen: screen.queryByTestId('ifinder-filter-sheet') !== null,
+        inert: filters.closest('[inert]') !== null
+      })
+    );
+
+    for (const close of [
+      () => fireEvent.keyDown(window, { key: 'Escape' }),
+      sheet => fireEvent.click(within(sheet).getByRole('button', { name: /^Show \d+ results?$/ }))
+    ]) {
+      fireEvent.click(filters);
+      await flush();
+      const sheet = screen.getByTestId('ifinder-filter-sheet');
+      expect(filters.closest('[inert]')).not.toBeNull();
+      focusedWhile.length = 0;
+      close(sheet);
+      await flush();
+      expect(screen.queryByTestId('ifinder-filter-sheet')).toBeNull();
+      expect(filters).toHaveFocus();
+      expect(focusedWhile).toEqual([{ sheetOpen: false, inert: false }]);
+    }
+  });
 });
