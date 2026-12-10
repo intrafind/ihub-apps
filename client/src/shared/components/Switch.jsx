@@ -22,7 +22,12 @@ const SIZES = {
 
 /**
  * Classes of the track (the pill) in its on or off state. Shared by
- * {@link Switch} and {@link SwitchIndicator} so both look the same.
+ * {@link Switch} and {@link SwitchIndicator} so both look the same. The off
+ * track carries a 1px inset ring (gray-500, dark gray-400) so its outline
+ * keeps 3:1 against white and gray-800 surfaces (WCAG 1.4.11); the light
+ * gray fill alone does not. It is Tailwind's `inset-ring`, not `ring-inset`,
+ * so the focus ring (`focus-visible:ring-2` with its offset) stays outside
+ * the track in both states.
  *
  * @param {boolean} isOn - Whether the switch is on.
  * @param {{track: string}} dimensions - An entry of `SIZES`.
@@ -30,7 +35,9 @@ const SIZES = {
  */
 function trackClassName(isOn, dimensions) {
   return `relative inline-flex ${dimensions.track} shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out motion-reduce:transition-none ${
-    isOn ? 'bg-indigo-600' : 'bg-gray-200 dark:bg-gray-600'
+    isOn
+      ? 'bg-indigo-600'
+      : 'bg-gray-200 inset-ring-1 inset-ring-gray-500 dark:bg-gray-600 dark:inset-ring-gray-400'
   }`;
 }
 
