@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@babel/standalone": "^8.1.3",
-    "@dagrejs/dagre": "^3.1.3",
+    "@babel/standalone": "^8.1.4",
+    "@dagrejs/dagre": "^3.1.4",
     "@heroicons/react": "2.2.0",
     "@kenjiuno/decompressrtf": "^0.1.4",
     "@kenjiuno/msgreader": "^1.29.0",
@@ -20,23 +20,23 @@
     "@ricky0123/vad-web": "0.0.31",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@xyflow/react": "^12.12.1",
+    "@xyflow/react": "^13.0.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "axios": "^1.21.1",
     "buffer": "^6.0.3",
-    "docx": "^9.16.0",
+    "docx": "^9.16.2",
     "dompurify": "^3.4.17",
     "file-saver": "^2.0.5",
     "fuse.js": "^7.4.2",
     "gpt-tokenizer": "^4.1.2",
     "highlight.js": "^11.12.0",
-    "i18next": "^27.2.7",
+    "i18next": "^27.2.10",
     "i18next-browser-languagedetector": "^8.3.1",
     "jszip": "^3.10.2",
     "mammoth": "^1.12.3",
     "marked": "^18.3.0",
-    "mermaid": "^12.3.0",
+    "mermaid": "^12.4.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "mp4box": "^2.6.0",
     "onnxruntime-web": "1.31.1",
@@ -47,7 +47,7 @@
     "react-error-boundary": "^6.1.6",
     "react-i18next": "^18.0.1",
     "react-quill-new": "^3.8.3",
-    "react-router-dom": "^7.18.6",
+    "react-router-dom": "^7.18.7",
     "svg-pan-zoom": "^3.6.2",
     "tailwindcss": "^4.3.3",
     "turndown": "^7.2.5",
@@ -71,8 +71,8 @@
   "devDependencies": {
     "@microsoft/office-js": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "postcss": "^8.5.33",
-    "vite": "^8.3.8"
+    "postcss": "^8.5.34",
+    "vite": "^8.4.0"
   },
   "allowScripts": {
     "fsevents@2.3.3": true
