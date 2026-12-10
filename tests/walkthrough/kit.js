@@ -436,7 +436,9 @@ export class ScreensDirector {
   }
 
   /** Draw attention to an element: nothing in a screen. */
-  async point() {}
+  async point() {
+    // A screen shows the page as it is; the ring belongs to the video only.
+  }
 
   /**
    * @param {import('@playwright/test').Locator} locator
@@ -583,16 +585,38 @@ export class VideoDirector {
   }
 
   /** The video takes no screenshots. */
-  async shot() {}
+  async shot() {
+    // The screens come from the screens play of the same journey.
+  }
+}
+
+/** Where `ffmpeg` and `ffprobe` are installed on Linux (CI) and macOS. */
+const MEDIA_TOOL_DIRS = ['/usr/bin', '/usr/local/bin', '/opt/homebrew/bin'];
+
+/**
+ * `ffmpeg` or `ffprobe` by its full path: `FFMPEG_PATH` / `FFPROBE_PATH`, else
+ * the first system directory that has it. Never looked up through `PATH`, so a
+ * writable directory earlier on `PATH` cannot substitute another program (the
+ * same rule as `scripts/git-executable.js`).
+ *
+ * @param {'ffmpeg'|'ffprobe'} name
+ * @returns {string|null} The full path, or null when it is not installed.
+ */
+export function mediaTool(name) {
+  const fromEnv = process.env[`${name.toUpperCase()}_PATH`];
+  const candidates = [fromEnv, ...MEDIA_TOOL_DIRS.map(dir => path.join(dir, name))];
+  return candidates.find(candidate => candidate && fs.existsSync(candidate)) ?? null;
 }
 
 /**
- * Whether an `ffmpeg` is on the PATH.
+ * Whether an `ffmpeg` is installed (see {@link mediaTool}).
  *
  * @returns {boolean}
  */
 export function hasFfmpeg() {
-  const probe = spawnSync('ffmpeg', ['-hide_banner', '-version'], { stdio: 'ignore' });
+  const ffmpeg = mediaTool('ffmpeg');
+  if (!ffmpeg) return false;
+  const probe = spawnSync(ffmpeg, ['-hide_banner', '-version'], { stdio: 'ignore' });
   return probe.status === 0;
 }
 
@@ -604,8 +628,11 @@ export function hasFfmpeg() {
  * @param {string} mp4
  */
 export function toMp4(webm, mp4) {
+  const ffmpeg = mediaTool('ffmpeg');
+  if (!ffmpeg)
+    throw new Error(`ffmpeg is in none of ${MEDIA_TOOL_DIRS.join(', ')}; set FFMPEG_PATH`);
   const run = spawnSync(
-    'ffmpeg',
+    ffmpeg,
     [
       '-hide_banner',
       '-loglevel',
@@ -638,8 +665,10 @@ export function toMp4(webm, mp4) {
  * @returns {number|null}
  */
 export function durationOf(file) {
+  const ffprobe = mediaTool('ffprobe');
+  if (!ffprobe) return null;
   const probe = spawnSync(
-    'ffprobe',
+    ffprobe,
     ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
     { encoding: 'utf8' }
   );

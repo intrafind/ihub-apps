@@ -143,7 +143,9 @@ The example journey takes about 1.5 minutes: four looks of about 10 seconds each
 video. The video is slow on purpose: a caption is shown for 1.5 seconds before its step acts, and
 the picture is held after each step.
 
-The `.mp4` needs `ffmpeg` on the `PATH`; without it you get the `.webm` only. If Playwright's own
+The `.mp4` needs `ffmpeg` (and `ffprobe` for the length) in `/usr/bin`, `/usr/local/bin` or
+`/opt/homebrew/bin`, or at the path in `FFMPEG_PATH` / `FFPROBE_PATH`; the kit never looks them up
+through `PATH`. Without it you get the `.webm` only. If Playwright's own
 Chromium is not installed where you run, point `PW_CHROMIUM_PATH` at a Chromium executable.
 
 Playwright reports each test at a line of `kit.js`, because the kit declares the tests. The name of

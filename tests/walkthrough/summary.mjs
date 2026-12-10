@@ -71,8 +71,8 @@ function readJson(file, fallback) {
 export const cell = text =>
   String(text ?? '')
     .replace(/\r?\n/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|');
+    .replaceAll('\\', '\\\\')
+    .replaceAll('|', String.raw`\|`);
 
 /** Seconds as `m:ss.s`. */
 const clock = seconds => {
