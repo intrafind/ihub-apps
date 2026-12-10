@@ -14,7 +14,8 @@ with a switch, what it can do and whether you are connected, and a **Web search*
 - A new task starts with your own default for the app (**Use as default for new chats**), else
   with the app's defaults.
 - **Schedule this…** and the assistant's task card keep the integrations and web search of the chat.
-- The assistant can never give a task a tool that is off in your chat.
+- The assistant can add a tool to a task only if it is on in your chat. It never switches on a tool
+  that is off.
 - A run that needs an integration you are not connected to stops and says which one.
 
 **Learn more:** [Scheduled tasks](../../scheduled-tasks.md#tools-and-web-search)

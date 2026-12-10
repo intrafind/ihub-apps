@@ -159,16 +159,17 @@ describe('taskToolOptions', () => {
     });
   });
 
-  it('marks what a chat’s references select', async () => {
+  it('marks what a chat with these references runs with', async () => {
     const options = await taskToolOptions({
       app: APP,
       user: USER,
       select: ['jira'],
       deps: deps()
     });
+    // A tool no integration binds is in every chat of the app.
     assert.deepEqual(
       options.items.filter(item => item.selected).map(item => item.id),
-      ['jira_searchTickets', 'jira_createTicket']
+      ['jira_searchTickets', 'jira_createTicket', 'project_knowledge']
     );
   });
 });
@@ -246,6 +247,64 @@ describe('proposedTaskSelection', () => {
       'project_knowledge'
     ]);
     assert.equal(selection.websearchEnabled, false);
+  });
+  describe('an integration tool without a switch (iassistant__ask)', () => {
+    const ASK = {
+      id: 'iassistant__ask',
+      name: 'Ask iAssistant',
+      sideEffect: 'read',
+      _integration: { instanceId: 'iassistant', action: 'ask' }
+    };
+    const withAsk = () => ({ ...deps(), offeredToolsOf: async () => [...TOOLS, ASK] });
+    const fromChat = chat =>
+      proposedTaskSelection({ app: APP, user: USER, chat, fromChat: true, deps: withAsk() });
+
+    it('is kept for a chat without a list of its own (it ran with the app defaults)', async () => {
+      assert.deepEqual((await fromChat(null)).enabledTools, [
+        'iFinder_search',
+        'iFinder_getContent',
+        'project_knowledge',
+        'iassistant__ask'
+      ]);
+    });
+
+    it('stays out for a chat whose own list left it out, an empty one included', async () => {
+      assert.deepEqual((await fromChat({ enabledTools: [] })).enabledTools, ['project_knowledge']);
+      assert.deepEqual((await fromChat({ enabledTools: ['jira'] })).enabledTools, [
+        'jira_searchTickets',
+        'jira_createTicket',
+        'project_knowledge'
+      ]);
+    });
+
+    it('is kept for a chat whose list selects it', async () => {
+      assert.deepEqual((await fromChat({ enabledTools: ['iassistant'] })).enabledTools, [
+        'project_knowledge',
+        'iassistant__ask'
+      ]);
+    });
+
+    it('is part of a task that does not start from a chat', async () => {
+      const selection = await proposedTaskSelection({ app: APP, user: USER, deps: withAsk() });
+      assert.ok(selection.enabledTools.includes('iassistant__ask'));
+    });
+
+    it("is selected in the options only when the chat's references have it", async () => {
+      const selectedOf = async select =>
+        Object.fromEntries(
+          (await taskToolOptions({ app: APP, user: USER, select, deps: withAsk() })).items
+            .filter(item => !item.toggleable)
+            .map(item => [item.id, item.selected])
+        );
+      assert.deepEqual(await selectedOf([]), {
+        project_knowledge: true,
+        iassistant__ask: false
+      });
+      assert.deepEqual(await selectedOf(['iassistant']), {
+        project_knowledge: true,
+        iassistant__ask: true
+      });
+    });
   });
 });
 

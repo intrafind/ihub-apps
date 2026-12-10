@@ -187,9 +187,7 @@ export default function TaskEditorPage() {
     if (!source) return undefined;
     const start = !source.appId || source.appId === draft.appId ? source : { kind: 'new' };
     const refs =
-      start.kind === 'draft' && Array.isArray(start.enabledTools) && start.enabledTools.length > 0
-        ? start.enabledTools
-        : null;
+      start.kind === 'draft' && Array.isArray(start.enabledTools) ? start.enabledTools : null;
     let cancelled = false;
     fetchScheduledTaskAppTools(draft.appId, refs ? { select: refs } : {})
       .then(result => {

@@ -144,7 +144,8 @@ not only what is on by default: switch it on.
   for that app, else the app's defaults. It can therefore use an integration
   that is off in the chat you asked from. The card shows it before you save.
 - Tools without a switch (for example the project knowledge) are always part
-  of a task.
+  of a task. One exception: a tool of an integration that was off in the chat
+  a task is copied from stays off in the task.
 - A task saves its own selection. It does not change when an admin later
   changes the app's defaults, and an action an integration adds later is not
   added to it.

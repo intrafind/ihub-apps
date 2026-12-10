@@ -312,8 +312,15 @@ async function checkToolChange(
   const options = await tasks.taskToolOptions({ app, user, language });
   // A reference that selects nothing stays, so validation names it.
   const unknown = listed.filter(ref => !offered.some(tool => tool.id === ref) && !webIds.has(ref));
+  const current = Array.isArray(previous?.enabledTools)
+    ? previous.enabledTools
+    : options.appDefaults.enabledTools;
   // The tools without a switch stay part of the task whatever the list says.
-  const alwaysIncluded = options.alwaysIncluded.map(tool => tool.id);
+  // One an integration binds (`iassistant__ask`) stays only if the task has it:
+  // a task copied from a chat whose list left it out does not gain it here.
+  const alwaysIncluded = options.alwaysIncluded
+    .map(tool => tool.id)
+    .filter(id => current.includes(id) || !offered.find(tool => tool.id === id)?._integration);
   const resolved = await tasks.resolveToolIds(app, user, language, listed);
   const ids = [
     ...new Set([...resolved, ...alwaysIncluded.filter(id => !resolved.includes(id)), ...unknown])
@@ -326,9 +333,6 @@ async function checkToolChange(
     Array.isArray(previous?.enabledTools) &&
     previous.enabledTools.some(id => webIds.has(id));
   const accepted = { enabledTools: ids, ...(legacyWeb ? { websearchEnabled: true } : {}) };
-  const current = Array.isArray(previous?.enabledTools)
-    ? previous.enabledTools
-    : options.appDefaults.enabledTools;
   const added = ids.filter(id => !current.includes(id) && !unknown.includes(id));
   if (added.length === 0) return accepted;
   const sameApp =

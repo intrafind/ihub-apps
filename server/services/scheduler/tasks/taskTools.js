@@ -236,6 +236,25 @@ async function toolLayout({ app, user, language, deps }) {
   return { tools, rows, rowOf, isSelected, alwaysIncludedIds };
 }
 
+/**
+ * The always-included tools a chat with a tool list of its own runs with: a
+ * tool no integration binds is always there; a bound one (`iassistant__ask`)
+ * only when the list selects it, as `getToolsForApp` decides. A chat without a
+ * list ran with the app's defaults, which have them all.
+ *
+ * @param {Object} app
+ * @param {{tools: Object[], isSelected: Function, alwaysIncludedIds: string[]}} layout
+ * @param {string[]|null|undefined} chatRefs - The chat's `enabledTools`
+ * @returns {string[]}
+ */
+function alwaysIncludedInChat(app, { tools, isSelected, alwaysIncludedIds }, chatRefs) {
+  if (!Array.isArray(chatRefs)) return alwaysIncludedIds;
+  return alwaysIncludedIds.filter(id => {
+    const tool = tools.find(candidate => candidate.id === id);
+    return !tool?._integration || isSelected(app, tool, chatRefs);
+  });
+}
+
 /** `ids` plus the always-included tools, in the app's tool order. */
 function withAlwaysIncluded(tools, ids, alwaysIncludedIds) {
   const on = new Set([...ids, ...alwaysIncludedIds]);
@@ -271,15 +290,16 @@ function effectiveWebSearch(fields, webSearch, appDefault) {
  * @returns {Promise<Object>} See `GET /api/scheduled-tasks/_apps/{appId}/tools`
  */
 export async function taskToolOptions({ app, user, language = 'en', select, deps = {} }) {
-  const { tools, rows, rowOf, isSelected, alwaysIncludedIds } = await toolLayout({
-    app,
-    user,
-    language,
-    deps
-  });
+  const layout = await toolLayout({ app, user, language, deps });
+  const { tools, rows, rowOf, isSelected, alwaysIncludedIds } = layout;
 
+  // With a chat's references, `selected` says whether that chat runs with the
+  // tool: the tools they select, plus the always-included ones it has.
   const selected = Array.isArray(select)
-    ? new Set(resolveTaskToolRefs(app, tools, select, isSelected).ids)
+    ? new Set([
+        ...resolveTaskToolRefs(app, tools, select, isSelected).ids,
+        ...alwaysIncludedInChat(app, layout, select)
+      ])
     : null;
 
   const items = tools
@@ -383,12 +403,8 @@ export async function proposedTaskSelection({
   narrowTo,
   deps = {}
 }) {
-  const { tools, isSelected, alwaysIncludedIds } = await toolLayout({
-    app,
-    user,
-    language,
-    deps
-  });
+  const layout = await toolLayout({ app, user, language, deps });
+  const { tools, isSelected } = layout;
   let start;
   if (fromChat) {
     start = chatSelectionOf(app, chat);
@@ -414,8 +430,13 @@ export async function proposedTaskSelection({
     }
     ids = ids.filter(id => kept.has(id));
   }
+  // From a chat, only the always-included tools that chat has: a tool its own
+  // list left out stays out of the task.
+  const always = fromChat
+    ? alwaysIncludedInChat(app, layout, chat?.enabledTools)
+    : layout.alwaysIncludedIds;
   return {
-    enabledTools: withAlwaysIncluded(tools, ids, alwaysIncludedIds),
+    enabledTools: withAlwaysIncluded(tools, ids, always),
     websearchEnabled: app?.websearch?.enabled === true && start.websearchEnabled === true,
     leftOut
   };

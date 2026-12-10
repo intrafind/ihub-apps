@@ -315,13 +315,14 @@ export default function registerScheduledTaskRoutes(app) {
     }
     const language = requestLanguage(req);
     // `select`: a chat's `enabledTools` (references such as `ifinder` or an
-    // MCP server id); each item then says whether they select it.
+    // MCP server id); each item then says whether that chat runs with it. A
+    // bare `select=` is a chat with every tool switched off.
     const rawSelect = req.query.select;
     const select =
       rawSelect === undefined
         ? undefined
         : (Array.isArray(rawSelect) ? rawSelect : [rawSelect])
-            .filter(ref => typeof ref === 'string')
+            .filter(ref => typeof ref === 'string' && ref !== '')
             .slice(0, 200);
     // One row per integration (the chat picker's rows) with its tools, web
     // search, and what a new task starts with: the user's own default for the

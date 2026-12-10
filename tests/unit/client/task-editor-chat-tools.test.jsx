@@ -150,11 +150,12 @@ function options({ selected = {}, ...overrides } = {}) {
   };
 }
 
+// The server marks the always-included tools a chat runs with as selected too.
 const FROM_IFINDER = {
   iFinder_search: true,
   iFinder_getContent: true,
   drawio__create_diagram: false,
-  sources_project: false
+  sources_project: true
 };
 
 async function flush() {
@@ -286,12 +287,36 @@ describe('TaskEditorPage: the tools of a task', () => {
     });
 
     it('keeps every tool off when the chat had them all off', async () => {
+      fetchScheduledTaskAppTools.mockResolvedValue(
+        options({
+          selected: {
+            iFinder_search: false,
+            iFinder_getContent: false,
+            drawio__create_diagram: false,
+            sources_project: true
+          }
+        })
+      );
       await scheduleFromChat({ enabledTools: [], websearchEnabled: false });
 
-      expect(fetchScheduledTaskAppTools).toHaveBeenCalledWith('ifinder-search', {});
+      expect(fetchScheduledTaskAppTools).toHaveBeenCalledWith('ifinder-search', { select: [] });
       await submit();
       expect(createScheduledTask).toHaveBeenCalledWith(
         expect.objectContaining({ enabledTools: ['sources_project'], websearchEnabled: false })
+      );
+    });
+
+    it('leaves out an always-included tool the chat did not run with', async () => {
+      // An integration's tool without a switch (`iassistant__ask`) that the
+      // chat's own list left out: the server marks it not selected.
+      fetchScheduledTaskAppTools.mockResolvedValue(
+        options({ selected: { ...FROM_IFINDER, sources_project: false } })
+      );
+      await scheduleFromChat({ enabledTools: ['ifinder'], websearchEnabled: false });
+
+      await submit();
+      expect(createScheduledTask).toHaveBeenCalledWith(
+        expect.objectContaining({ enabledTools: ['iFinder_search', 'iFinder_getContent'] })
       );
     });
 
@@ -552,10 +577,11 @@ describe('chatToolsToTask', () => {
   const items = options({ selected: FROM_IFINDER }).items;
   const appDefaults = { enabledTools: ['iFinder_search', 'sources_project'] };
 
-  it("lists the ids of the tools the chat's references selected", () => {
+  it('lists the ids of the tools the server says the chat runs with', () => {
     expect(chatToolsToTask(items, ['ifinder'], appDefaults)).toEqual([
       'iFinder_search',
-      'iFinder_getContent'
+      'iFinder_getContent',
+      'sources_project'
     ]);
   });
 
@@ -568,8 +594,9 @@ describe('chatToolsToTask', () => {
     ]);
   });
 
-  it('is empty when the chat had nothing on', () => {
-    expect(chatToolsToTask(items, [], appDefaults)).toEqual([]);
+  it('is empty when the chat ran with nothing', () => {
+    const none = items.map(tool => ({ ...tool, selected: false }));
+    expect(chatToolsToTask(none, [], appDefaults)).toEqual([]);
   });
 
   it("takes the app's defaults when the chat had no list of its own", () => {
@@ -583,18 +610,15 @@ describe('chatToolsToTask', () => {
     ]);
   });
 
-  it('adds the always-included tools, once', () => {
-    expect(chatToolsToTask(items, [], appDefaults, ['sources_project'])).toEqual([
-      'sources_project'
-    ]);
-    expect(chatToolsToTask(items, ['ifinder'], appDefaults, ['sources_project'])).toEqual([
-      'iFinder_search',
-      'iFinder_getContent',
-      'sources_project'
-    ]);
+  it('adds the always-included tools, once, only to the app defaults', () => {
     expect(chatToolsToTask(items, null, appDefaults, ['sources_project'])).toEqual([
       'iFinder_search',
       'sources_project'
+    ]);
+    // A chat with a list of its own: the server decides (`selected`).
+    const without = items.map(tool => ({ ...tool, selected: tool.id === 'iFinder_search' }));
+    expect(chatToolsToTask(without, ['ifinder'], appDefaults, ['sources_project'])).toEqual([
+      'iFinder_search'
     ]);
   });
 });
