@@ -72,6 +72,8 @@ jest.mock('../../../client/src/api', () => ({
   duplicateScheduledTask: jest.fn(),
   fetchScheduledTask: jest.fn(),
   fetchScheduledTaskMemory: jest.fn(),
+  // The tools card of the page reads the app's tool options.
+  fetchScheduledTaskAppTools: jest.fn(async () => ({ items: [], integrations: [] })),
   fetchScheduledTaskRuns: jest.fn(),
   pauseScheduledTask: jest.fn(),
   resumeScheduledTask: jest.fn(),

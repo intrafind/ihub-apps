@@ -388,6 +388,32 @@ describe('tool runner checks (S10)', () => {
     );
   });
 
+  it('chat-tool-selection: the tools the user switched on for the chat reach the tool from the context, never from the arguments', () => {
+    const selection = { tools: ['web_search'], webSearch: true };
+    const chat = buildToolParams({
+      toolId: 'schedule_task',
+      toolDef: { id: 'schedule_task' },
+      args: { chatToolSelection: { tools: ['forged'] } },
+      toolContext: chatContext({ chatToolSelection: selection })
+    });
+    assert.equal(chat.chatToolSelection, selection);
+    // A sub-agent's call vouches for no chat selection; the model cannot add one.
+    const subagent = buildToolParams({
+      toolId: 'schedule_task',
+      toolDef: { id: 'schedule_task' },
+      args: { chatToolSelection: { tools: ['forged'] } },
+      toolContext: chatContext({ origin: 'subagent', chatToolSelection: null })
+    });
+    assert.equal(subagent.chatToolSelection, null);
+    const mcp = buildToolParams({
+      toolId: 'schedule_task',
+      toolDef: { id: 'schedule_task' },
+      args: { chatToolSelection: { tools: ['forged'] } },
+      toolContext: { origin: 'mcp', approval: 'caller', argsFrom: 'caller', principal: USER }
+    });
+    assert.equal('chatToolSelection' in mcp, false);
+  });
+
   it('language: a model may name the language of its call; the language an external caller vouches for wins', () => {
     const model = buildToolParams({
       toolId: 'lookup',
