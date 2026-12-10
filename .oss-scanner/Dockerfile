@@ -1,7 +1,7 @@
 # Build image for Anthropic's OSS Scanner (https://github.com/anthropics/oss-scanner).
 # Installs dependencies, builds the full app, then runs the fast test suite so a
 # broken checkout is caught here, while the build still has network access.
-FROM node:24-alpine
+FROM node:26-alpine
 
 RUN apk add --no-cache \
     curl \

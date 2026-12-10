@@ -73,7 +73,7 @@ const OFFICE_JS_MODES = [
     labelFallback: 'Bundled copy (offline)',
     descKey: 'admin.officeIntegration.officeJsModeBundledDesc',
     descFallback:
-      'Serve the copy shipped with this release. Needs no network at all, but never receives updates.'
+      'Load the copy built into this release. Needs no network at all, and is updated with iHub releases.'
   }
 ];
 
@@ -1264,7 +1264,7 @@ function AdminOfficeIntegrationPage() {
                 <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
                   {t(
                     'admin.officeIntegration.officeJsBundledWarning',
-                    'The bundled copy comes from the @microsoft/office-js npm package, which Microsoft no longer maintains. It never updates \u2014 including for security fixes \u2014 and adds roughly 86 MB to the build. Prefer Proxy or Custom CDN, and use Bundled only where the server has no outbound access at all.'
+                    "The bundled copy is the Outlook build of Microsoft's @microsoft/office-js package. It is updated only with iHub releases, so Microsoft's fixes reach you later than through the CDN. Prefer Proxy or Custom CDN, and use Bundled only where the server has no outbound access at all."
                   )}
                 </div>
               )}
