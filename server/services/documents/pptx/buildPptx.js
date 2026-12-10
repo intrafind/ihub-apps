@@ -45,6 +45,7 @@ import {
   cardGrid,
   cardShapes,
   naturalHeight,
+  kickerCapacity,
   kickerShape,
   sourceShape,
   splitShapes,
@@ -807,11 +808,24 @@ class SlideBuilder {
    * kicker is left out and the model is told.
    */
   roomForKicker(kicker, rects) {
-    if (rects.every(rect => rect.cy >= 3 * KICKER_BAND)) return true;
-    this.ctx.warnings.push(
-      `Slide ${this.number}: the content area is too small for a kicker; "${kicker.slice(0, 40)}" was left out.`
-    );
-    return false;
+    const quoted = `"${kicker.slice(0, 40)}"`;
+    if (!rects.every(rect => rect.cy >= 3 * KICKER_BAND)) {
+      this.ctx.warnings.push(
+        `Slide ${this.number}: the content area is too small for a kicker; ${quoted} was left out.`
+      );
+      return false;
+    }
+    const capacity = kickerCapacity(spanOf(rects).cx);
+    const shown = slotParagraphs(kicker)[0]
+      .runs.map(run => run.text || '')
+      .join('');
+    if (shown.length > capacity) {
+      this.ctx.warnings.push(
+        `Slide ${this.number}: the kicker ${quoted} is longer than one line and was left out; keep it to about ${capacity} characters.`
+      );
+      return false;
+    }
+    return true;
   }
 
   /** A label across the top of a rectangle (a kicker); returns the room below it. */
@@ -819,7 +833,7 @@ class SlideBuilder {
     const height = KICKER_BAND - Math.round(0.1 * EMU_PER_INCH);
     this.shapes.push(
       kickerShape({
-        text,
+        runs: slotParagraphs(text)[0].runs,
         rect: { x: rect.x, y: rect.y, cx: rect.cx, cy: height },
         ctx: this.shapeContext()
       })

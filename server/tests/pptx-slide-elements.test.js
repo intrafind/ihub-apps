@@ -421,6 +421,31 @@ describe('a kicker the layout has no placeholder for', () => {
     ]);
   });
 
+  it('shows inline Markdown as formatting, not as characters', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { title: 'A', slots: { kicker: 'Schwerpunkt **01**' }, text: '- a' }
+    ]);
+    assert.deepEqual(warnings, []);
+    const kicker = slideXml[1].split('<p:sp>').find(part => part.includes('name="Kicker"'));
+    assert.ok(!kicker.includes('**'));
+    assert.match(kicker, /b="1"[^>]*>[^]*?<a:t>01<\/a:t>/);
+  });
+
+  it('is left out when it is longer than one line, and the model is told', async () => {
+    const kicker = 'Ein sehr langer Kicker, '.repeat(8);
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { title: 'A', slots: { kicker }, text: '- a' }
+    ]);
+    assert.ok(!slideXml[1].includes('name="Kicker"'));
+    assert.equal(warnings.length, 1);
+    assert.match(
+      warnings[0],
+      /^Slide 2: the kicker "Ein sehr langer Kicker, Ein sehr langer " is longer than one line and was left out; keep it to about \d+ characters\.$/
+    );
+  });
+
   it('is in an accent colour that is readable on white', () => {
     const styles = toneStyles({ ...COLOURS, accent2: 'FFD54F' });
     assert.ok(contrast(styles.kicker, 'FFFFFF') >= 4.5, styles.kicker);

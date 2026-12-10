@@ -43,7 +43,7 @@ const TEXT = {
     label:
       'Becomes a small label at the top of the content area when the slide type has no such slot (left out on title and section slides).',
     kicker:
-      'A short label above the heading, such as the chapter or topic ("SCHWERPUNKT 01"), goes into the slide field "slots": {"kicker": "…"}. The template has no placeholder for it: it becomes a small label at the top of the content area (left out on title and section slides). Never make it a slide of its own.',
+      'A short label of one line above the heading, such as the chapter or topic ("SCHWERPUNKT 01"), goes into the slide field "slots": {"kicker": "…"}. The template has no placeholder for it: it becomes a small label at the top of the content area (left out on title and section slides). Never make it a slide of its own.',
     kinds: 'Slide types ("layout") and what each has:',
     title: 'title',
     subtitle: 'subtitle',
@@ -77,7 +77,7 @@ const TEXT = {
     label:
       'Wird zu einem kleinen Label oben im Inhaltsbereich, wenn der Folientyp kein solches Feld hat (entfällt auf Titel- und Kapitelfolien).',
     kicker:
-      'Ein kurzes Label über der Überschrift, etwa Kapitel oder Thema ("SCHWERPUNKT 01"), gehört in das Folienfeld "slots": {"kicker": "…"}. Die Vorlage hat dafür keinen Platzhalter: Es wird zu einem kleinen Label oben im Inhaltsbereich (entfällt auf Titel- und Kapitelfolien). Nie eine eigene Folie daraus machen.',
+      'Ein kurzes, einzeiliges Label über der Überschrift, etwa Kapitel oder Thema ("SCHWERPUNKT 01"), gehört in das Folienfeld "slots": {"kicker": "…"}. Die Vorlage hat dafür keinen Platzhalter: Es wird zu einem kleinen Label oben im Inhaltsbereich (entfällt auf Titel- und Kapitelfolien). Nie eine eigene Folie daraus machen.',
     kinds: 'Folientypen ("layout") und was sie haben:',
     title: 'Titel',
     subtitle: 'Untertitel',

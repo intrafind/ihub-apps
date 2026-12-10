@@ -508,7 +508,7 @@ describe('the slide guide for the model', () => {
     assert.doesNotMatch(guide, /use only these ids/);
     assert.match(
       guide,
-      /^A short label above the heading[^\n]*"slots": \{"kicker": "…"\}[^\n]*Never make it a slide of its own\.\n/
+      /^A short label of one line above the heading[^\n]*"slots": \{"kicker": "…"\}[^\n]*Never make it a slide of its own\.\n/
     );
     assert.match(guide, /\nSlide types \("layout"\) and what each has:\n- title: title; subtitle/);
     assert.match(guide, /- two-column: title; 2 content areas side by side/);

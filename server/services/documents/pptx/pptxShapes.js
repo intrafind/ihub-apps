@@ -447,12 +447,20 @@ export function splitShapes({ parts, rect, ctx }) {
   });
 }
 
+const KICKER_SIZE = 12;
+
+/** About how many characters of a kicker fit on its one line of a width (EMU). */
+export function kickerCapacity(width) {
+  return Math.floor(width / (KICKER_SIZE * 0.56 * EMU_PER_POINT));
+}
+
 /** A short label above the content (a kicker the layout has no placeholder for). */
-export function kickerShape({ text, rect, ctx }) {
-  const body = paragraphsXml([{ runs: [{ text, bold: true }] }], {
+export function kickerShape({ runs, rect, ctx }) {
+  const body = paragraphsXml([{ runs }], {
     lang: ctx.lang,
+    linkId: ctx.linkId,
     bullets: false,
-    rPr: { sz: 1200, fill: solid(ctx.styles.kicker) }
+    rPr: { sz: KICKER_SIZE * 100, bold: true, fill: solid(ctx.styles.kicker) }
   });
   return rectXml({ id: ctx.nextId(), name: 'Kicker', rect, body, bodyPr: '<a:normAutofit/>' })
     .replace(
