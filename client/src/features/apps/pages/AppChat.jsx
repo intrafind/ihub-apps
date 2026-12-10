@@ -3610,6 +3610,9 @@ function AppChat({
                             <ChatMessageList
                               scheduleEnabledTools={effectiveEnabledTools}
                               scheduleIntegrationScopes={integrationScopes}
+                              scheduleWebsearchEnabled={
+                                app?.websearch?.enabled ? websearchEnabled : null
+                              }
                               messages={messages}
                               mcpAppHost={mcpAppHost}
                               outputFormat={selectedOutputFormat}
@@ -3665,6 +3668,9 @@ function AppChat({
                             <ChatMessageList
                               scheduleEnabledTools={effectiveEnabledTools}
                               scheduleIntegrationScopes={integrationScopes}
+                              scheduleWebsearchEnabled={
+                                app?.websearch?.enabled ? websearchEnabled : null
+                              }
                               messages={messages}
                               mcpAppHost={mcpAppHost}
                               outputFormat={selectedOutputFormat}
@@ -3715,6 +3721,9 @@ function AppChat({
                         <ChatMessageList
                           scheduleEnabledTools={effectiveEnabledTools}
                           scheduleIntegrationScopes={integrationScopes}
+                          scheduleWebsearchEnabled={
+                            app?.websearch?.enabled ? websearchEnabled : null
+                          }
                           messages={messages}
                           mcpAppHost={mcpAppHost}
                           outputFormat={selectedOutputFormat}
@@ -3752,6 +3761,7 @@ function AppChat({
                       <ChatMessageList
                         scheduleEnabledTools={effectiveEnabledTools}
                         scheduleIntegrationScopes={integrationScopes}
+                        scheduleWebsearchEnabled={app?.websearch?.enabled ? websearchEnabled : null}
                         messages={messages}
                         mcpAppHost={mcpAppHost}
                         outputFormat={selectedOutputFormat}

@@ -730,7 +730,8 @@ export class ChatHost {
       userFileData,
       promptSources = [],
       knowledgeScope = null,
-      integrationScopes = {}
+      integrationScopes = {},
+      toolSelection = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -786,6 +787,7 @@ export class ChatHost {
       promptSources,
       knowledgeScope,
       integrationScopes,
+      toolSelection,
       loopTools: markInteractiveTools(tools),
       startedAt: Date.now(),
       runId: givenRunId && isValidRunId(givenRunId) ? givenRunId : newRunId('chat'),
@@ -1202,6 +1204,9 @@ export class ChatHost {
       language: turn.language,
       integrationScopes: turn.integrationScopes,
       turnSkills: parts.turnSkills,
+      // What the user switched on for the chat: a task the scheduling tools
+      // propose from it starts with these tools and web search.
+      chatToolSelection: turn.toolSelection,
       clientTimezone: turn.clientTimezone,
       chatStored: Boolean(turn.persist),
       pageReads: parts.pageReads,
