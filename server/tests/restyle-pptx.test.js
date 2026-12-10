@@ -94,6 +94,26 @@ const companyTemplate = () =>
 
 const text = async (zip, name) => zip.file(name).async('string');
 
+/** The company template whose "Title and Content" layout has a thin subtitle line over its content area. */
+async function stripTemplate() {
+  const buffer = await companyTemplate();
+  const layout = (await loadPresentationTemplate(buffer)).layouts.find(
+    l => l.name === 'Title and Content'
+  );
+  const content = layout.placeholders.find(p => p.idx === '1').rect;
+  const height = 0.4 * 914400;
+  const y = Math.round(content.y - height - 0.05 * 914400);
+  const zip = await JSZip.loadAsync(buffer);
+  zip.file(
+    layout.path,
+    (await text(zip, layout.path)).replace(
+      '</p:spTree>',
+      `<p:sp><p:nvSpPr><p:cNvPr id="40" name="Subtitle line"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="12"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${content.x}" y="${y}"/><a:ext cx="${content.cx}" cy="${height}"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree>`
+    )
+  );
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
 /** The name of the layout a slide uses. */
 async function layoutNameOf(zip, number) {
   const slidePath = `ppt/slides/slide${number}.xml`;
@@ -369,6 +389,51 @@ describe('restylePptx', () => {
       warnings.some(w => /^Slide 2: a shape of a kind that cannot be moved/.test(w)),
       warnings.join('; ')
     );
+  });
+
+  it('keeps a subtitle line under the title a subtitle line, and the content in the content area', async () => {
+    const template = await stripTemplate();
+    const strip = (await loadPresentationTemplate(template)).layouts
+      .find(l => l.name === 'Title and Content')
+      .placeholders.find(p => p.strip);
+    assert.equal(strip?.idx, '12', 'the fixture layout has a subtitle line');
+    // Slide 2 fills the subtitle line and the content area, slide 3 only the content area.
+    const { buffer: built } = await renderPptx(
+      {
+        title: 'Old deck',
+        slides: [
+          SLIDES[0],
+          { title: 'Plan', text: '- Main point' },
+          { title: 'Only content', text: '- Alone' }
+        ]
+      },
+      { powerpointTemplate: template }
+    );
+    const zip = await JSZip.loadAsync(built);
+    const slide2 = await text(zip, 'ppt/slides/slide2.xml');
+    zip.file(
+      'ppt/slides/slide2.xml',
+      slide2.replace(
+        '</p:spTree>',
+        '<p:sp><p:nvSpPr><p:cNvPr id="90" name="Subtitle 9"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="12"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>The line under the title</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>'
+      )
+    );
+    const source = await zip.generateAsync({ type: 'nodebuffer' });
+
+    const { buffer, warnings } = await restylePptx(source, template);
+    assert.deepEqual(warnings, []);
+    const result = await JSZip.loadAsync(buffer);
+    const shapeWith = (xml, words) =>
+      [...parseXml(xml).getElementsByTagName('p:sp')].find(sp => sp.toString().includes(words));
+    const restyled = await text(result, 'ppt/slides/slide2.xml');
+    const line = shapeWith(restyled, 'The line under the title');
+    const main = shapeWith(restyled, 'Main point');
+    assert.match(line.toString(), /<p:ph type="body" idx="12"/);
+    assert.match(main.toString(), /<p:ph idx="1"/);
+    for (const sp of [line, main]) assert.equal(sp.getElementsByTagName('a:xfrm').length, 0);
+    // Content alone goes into the content area, not into the subtitle line.
+    const alone = shapeWith(await text(result, 'ppt/slides/slide3.xml'), 'Alone');
+    assert.match(alone.toString(), /<p:ph idx="1"/);
   });
 
   it('refuses what is no presentation', async () => {

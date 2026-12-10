@@ -360,7 +360,7 @@ function AppChat({
   const featureFlags = useFeatureFlags();
   const prefillMessage = searchParams.get('prefill') || '';
   const pendingDocument = useMemo(() => readPendingDocument(searchParams), [searchParams]);
-  const documentId = pendingDocument?.documentId ?? null;
+  const documentIds = pendingDocument?.documentIds ?? null;
   // A chat started from a project page (`?project=<id>`, #1036 spec 1 §6.3):
   // the project rides on the chat request as `projectId`.
   const projectParam = searchParams.get(PROJECT_QUERY_PARAM);
@@ -2752,7 +2752,7 @@ function AppChat({
       ...(app?.websearch?.enabled ? { websearchEnabled } : {}),
       ...(imageAspectRatio ? { imageAspectRatio } : {}),
       ...(imageQuality ? { imageQuality } : {}),
-      ...(documentId ? { documentIds: [documentId] } : {}),
+      ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
       // The container project: accepted on the first turn and fixed for the
