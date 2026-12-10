@@ -1383,9 +1383,15 @@ callers with the matching scope.
   a person's approval is refused with `APPROVAL_REQUIRED_NO_USER` and never
   waits as a pending approval, and interactive tools (`ask_user`) are
   refused with a `NO_USER_AVAILABLE` result. A caller without resolved
-  permissions, or one whose groups do not grant the app, is refused before
-  the model is called; the refusal is written to the audit log (action
-  `execute`, resource `app`, result `failure`). When the client cancels a
+  permissions, or one whose groups do not grant the app, never gets the
+  app: the gateway lists only the apps the caller's permissions grant when
+  it builds the caller's server (once per session, or per request for a
+  stateless client), and a call to an unlisted app's name is answered with
+  the protocol's tool-not-found error and leaves no audit entry. A listed
+  app that the caller may no longer open at call time is refused before
+  the model is called, and that refusal is written to the audit log
+  (action `execute`, resource `app`, result `failure`). When the client
+  cancels a
   `tools/call` that waits for its answer, the app's run is aborted; a call
   answered with a task handle is cancelled with `tasks/cancel` (see
   [Long runs as tasks](#long-runs-as-tasks)).
@@ -1531,9 +1537,13 @@ so a grant that is withdrawn keeps working until that session ends. Disabling or
 removing an installation takes effect on the next call. A refused call answers
 `access_denied: tool not permitted for this caller` and is written to the audit
 log (action `execute`, resource `tool`, result `failure`, source `mcp`). When
-the client cancels a `tools/call`, the call's abort signal reaches an MCP or A2A
-integration, as a user's Stop does in a chat. An HTTP integration or a native
-connector (iFinder, Jira, …) does not receive it and runs to completion.
+the client cancels a `tools/call` of an integration tool, the integration does
+not receive the abort signal: an HTTP integration or a native connector
+(iFinder, Jira, …) runs on until it finishes or a timeout of its own ends it (an
+HTTP integration's `timeoutMs`, 30 seconds by default; a native connector's,
+where it has one). The MCP and A2A integrations, which do receive the signal,
+are not offered here: they are reached through an app's run, and cancelling the
+app's `tools/call` aborts that run.
 A tool whose approval policy needs a person (`always`, or `writes` for a write
 action) is asked about through the client (see
 [Approval through the client](#approval-through-the-client-elicitation)), and
