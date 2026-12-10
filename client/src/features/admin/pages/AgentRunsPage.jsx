@@ -124,6 +124,7 @@ export default function AgentRunsPage() {
           columns={columns}
           data={runs}
           getRowId={r => r.executionId}
+          persistKey="admin.agentRuns"
           actions={actions}
           loading={loading}
           error={error}
