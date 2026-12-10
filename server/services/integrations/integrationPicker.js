@@ -195,13 +195,15 @@ async function describeIntegrations({ rows, user, language, listIntegrations }) 
  * @param {Object} params.app
  * @param {Object} params.user - `req.user` with permissions resolved
  * @param {string} [params.language='en']
+ * @param {Object[]} [params.tools] - The app's tools, when the caller has loaded
+ *   them the same way (`getToolsForApp` without web search): not loaded again
  * @param {Object} [params.deps] - Test seams
  * @param {Function} [params.deps.getToolsForApp]
  * @param {Function} [params.deps.isBoundToolEnabled]
  * @param {Function} [params.deps.listUserIntegrations]
  * @returns {Promise<Object[]>}
  */
-export async function pickerRowsForApp({ app, user, language = 'en', deps = {} }) {
+export async function pickerRowsForApp({ app, user, language = 'en', tools: loaded, deps = {} }) {
   const candidates = appCandidateRefs(app);
   if (candidates.length === 0) return [];
 
@@ -211,11 +213,13 @@ export async function pickerRowsForApp({ app, user, language = 'en', deps = {} }
     deps.isBoundToolEnabled || (await import('./integrationTools.js')).isBoundToolEnabled;
   const listIntegrations = deps.listUserIntegrations || listUserIntegrations;
 
-  let tools = [];
+  let tools = Array.isArray(loaded) ? loaded : [];
   try {
     // Web search is a row of its own and not a tool reference: leave the
     // engine out.
-    tools = await getToolsForApp(app, language, { user, language, websearchEnabled: false });
+    if (!Array.isArray(loaded)) {
+      tools = await getToolsForApp(app, language, { user, language, websearchEnabled: false });
+    }
   } catch (error) {
     logger.warn('Could not load the tools of the app for the picker', {
       component: COMPONENT,

@@ -760,8 +760,9 @@ digits only (Unicode-normalised, case-insensitive):
 ### Open in iHub
 
 A link such as `/apps?documentId=<id>&integration=ifinder` (the iFinder hit action) opens the app
-list with the document waiting. The apps offered are those that bind the iFinder integration; the
-one the user picks receives the **original file** (never iFinder's preview), fetched by the server
+list with the document waiting. Repeat `documentId` for several documents (up to 20), as iFinder's
+action for selected documents does. The apps offered are those that bind the iFinder integration;
+the one the user picks receives each **original file** (never iFinder's preview), fetched by the server
 with the user's own permissions and attached by reference, whatever the app's upload settings.
 Images and audio are fetched in the browser. The installation must be configured and granted to the
 user's groups, otherwise the list says so. See
