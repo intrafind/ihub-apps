@@ -311,6 +311,9 @@ class IFinderService {
    * @param {boolean} [params.logDocumentKeys=false] - Log the field names of
    *   the first hit at info (`Metadata raw doc keys`, `Metadata empty keys`):
    *   the diagnostic of `getMetadata`, which sets it. No other caller does.
+   * @param {boolean} [params.queryLogging=true] - Whether iFinder writes the search
+   *   to its query log. `false` sends `query_logging=disable`; leaving the parameter
+   *   out would not do, since iFinder then logs the search.
    * @returns {Object} Search results
    */
   async _searchTraced({
@@ -443,9 +446,9 @@ class IFinderService {
         sort.forEach(sortCriteria => params.append('sort', sortCriteria));
       }
 
-      if (queryLogging) {
-        params.append('query_logging', 'enable');
-      }
+      // iFinder logs a search whose request leaves `query_logging` out, so a
+      // lookup that must stay out of its query log says `disable` explicitly.
+      params.append('query_logging', queryLogging ? 'enable' : 'disable');
 
       // Build request body. iFinder POST search expects:
       //   { "query":   { "query": "<q>",       "query_type": "QueryStringQuery" },
