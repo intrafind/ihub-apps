@@ -36,8 +36,3 @@ you press Stop in a chat. Before, it went on running on the server until it fini
   work stops is up to that server.
 - Native connectors, script tools and workflows started that way still run to their end.
 
-## Presentations: a deck recreated from a PDF keeps one slide per page
-
-**For:** users
-
-A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
