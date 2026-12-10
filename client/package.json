@@ -20,7 +20,7 @@
     "@ricky0123/vad-web": "0.0.31",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@xyflow/react": "^12.12.1",
+    "@xyflow/react": "^13.0.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "axios": "^1.21.1",
