@@ -760,7 +760,8 @@ class ChatService {
       userFileData,
       promptSources = [],
       knowledgeScope = null,
-      integrationScopes = {}
+      integrationScopes = {},
+      toolSelection = null
     } = prep;
     const log = typeof buildLogData === 'function' ? buildLogData : () => ({});
     const loopTools = markInteractiveTools(tools);
@@ -1293,6 +1294,9 @@ class ChatService {
               language,
               integrationScopes,
               turnSkills,
+              // What the user switched on for the chat: a task the scheduling
+              // tools propose from it starts with these tools and web search.
+              chatToolSelection: toolSelection,
               clientTimezone,
               chatStored: Boolean(persist),
               pageReads,

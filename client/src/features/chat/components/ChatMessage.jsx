@@ -143,6 +143,9 @@ function ChatMessage({
   scheduleEnabledTools = null,
   // The chat's integration scopes right now, for "Schedule this…".
   scheduleIntegrationScopes = null,
+  // The chat's web search switch right now (`null`: the app has no web
+  // search), for "Schedule this…".
+  scheduleWebsearchEnabled = null,
   // What an MCP App view in this answer may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
@@ -1469,6 +1472,7 @@ function ChatMessage({
                 appId={appId}
                 enabledTools={scheduleEnabledTools}
                 integrationScopes={scheduleIntegrationScopes}
+                websearchEnabled={scheduleWebsearchEnabled}
               />
             </>
           )}
