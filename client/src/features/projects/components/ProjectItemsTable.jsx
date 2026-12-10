@@ -110,6 +110,8 @@ const NEW_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/30';
  *   show "New" until the banner that offers Undo is dismissed (S6c).
  * @param {import('react').ReactNode} [props.emptyAction] - A button in the empty state
  *   ("Search iFinder").
+ * @param {{id: string}|null} [props.revealItem] - A request to show this item: the table turns
+ *   to the page that holds it ("Show" of the iFinder banner); a new object asks again.
  * @returns {JSX.Element}
  */
 function ProjectItemsTable({
@@ -130,7 +132,8 @@ function ProjectItemsTable({
   onSelectionChange,
   estimates,
   newItemIds,
-  emptyAction
+  emptyAction,
+  revealItem = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
@@ -342,6 +345,7 @@ function ProjectItemsTable({
       getRowId={item => item.id}
       actions={actions}
       density="compact"
+      revealRow={revealItem}
       rowClassName={
         newItemIds?.size ? item => (newItemIds.has(item.id) ? NEW_ROW_CLASS : '') : undefined
       }
