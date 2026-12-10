@@ -33,9 +33,16 @@ defineWalkthrough({
   // The chat it starts would show under "Recents" in the next look's screens.
   cleanup: async ({ request }) => {
     const response = await request.get('/api/chats');
-    if (!response.ok()) return;
+    // Not signed in: the play stopped before the sign-in, so it started no chat.
+    if (response.status() === 401) return;
+    if (!response.ok()) throw new Error(`Listing the chats failed: HTTP ${response.status()}`);
     const { items } = await response.json();
-    for (const chat of items) await request.delete(`/api/chats/${chat.id}`);
+    for (const chat of items) {
+      const deleted = await request.delete(`/api/chats/${chat.id}`);
+      if (!deleted.ok() && deleted.status() !== 404) {
+        throw new Error(`Deleting a chat failed: HTTP ${deleted.status()}`);
+      }
+    }
   },
   journey: async ({ page, d, look, t }) => {
     const question = QUESTIONS[look.language];
@@ -73,15 +80,16 @@ defineWalkthrough({
         'After the sign-in the user lands on the apps page: a search field, the categories and a card per app, "Chat" first.'
     });
 
-    // 3 · Open the Chat app. It knows its models only after /api/models has
-    // answered; a message sent before is shown but never reaches the server.
+    // 3 · Open the Chat app. It takes its models only once /api/models and
+    // /api/styles have both answered (useAppSettings.js loads them together); a
+    // message sent before is shown but never reaches the server.
     await d.step(3, 'Open the Chat app');
-    const models = page.waitForResponse(
-      response => response.url().includes('/api/models') && response.ok()
-    );
+    const loaded = path =>
+      page.waitForResponse(response => response.url().includes(path) && response.ok());
+    const settings = Promise.all([loaded('/api/models'), loaded('/api/styles')]);
     await d.click(chatApp);
     await expect(page).toHaveURL(/\/apps\/chat$/);
-    await models;
+    await settings;
     const input = page.getByRole('textbox', { name: t('chat.inputLabel') });
     await expect(input).toBeVisible();
     await expect(input).toBeEditable();

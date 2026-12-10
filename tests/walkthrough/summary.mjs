@@ -133,7 +133,8 @@ function journeySection({ dir, journey }) {
   }
   if (others.length > 0) lines.push('');
 
-  const recordings = readJson(path.join(dir, 'video', 'chapters.json'), []);
+  // A journey without a video may still have one on disk from an earlier local run.
+  const recordings = journey.video ? readJson(path.join(dir, 'video', 'chapters.json'), []) : [];
   for (const recording of recordings) {
     const file = recording.files?.find(name => name.endsWith('.mp4')) ?? recording.files?.[0];
     const length = recording.durationSeconds ? `, ${recording.durationSeconds} s` : '';

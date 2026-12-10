@@ -138,9 +138,11 @@ jobs:
         # The job fails in the last step, after the artifact and the summary are written.
         continue-on-error: true
         # The Playwright config starts the stack on its own fresh contents directory first.
+        # Playwright reads each file argument as a regular expression: escape it and
+        # anchor its end, so `a[1].walkthrough.js` matches that file and no other.
         run: |
-          mapfile -t journeys < "$RUNNER_TEMP/journeys.txt"
-          npm run test:walkthrough -- "${journeys[@]}"
+          mapfile -t filters < <(sed -E 's/[][\\.*^$+?(){}|]/\\&/g; s/$/$/' "$RUNNER_TEMP/journeys.txt")
+          npm run test:walkthrough -- "${filters[@]}"
 
       - name: Upload the screens and videos
         id: upload
