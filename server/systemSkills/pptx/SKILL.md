@@ -44,7 +44,7 @@ When the user wants a deck that exists as a **PDF** (or a deck to be rebuilt, no
 These rules come before the Workflow and Design rules below. Do not plan a new storyline, add section slides, split a page, rewrite titles as takeaways or cut texts down to keywords: the original already made those choices.
 
 1. **Look at the pages first.** If `view_pdf_pages` is offered and the PDF's `<content>` tag has `can_use_as_template="true"`, call it with the tag's `id` before you write a slide: `pages: "1-4"`, then `"5-8"` and so on, until you have seen every page. Without the tool (or for a `.pptx`), work from the text and its order.
-2. **Exactly one slide per page, in the same order**: 9 pages give 9 slides. Never spread a page over several slides, and never add a slide the original does not have (no section slides of your own). The first page is the `title` slide, with its heading as one `title` (do not split it at a colon).
+2. **Exactly one slide per page, in the same order**: 9 pages give 9 slides. Never spread a page over several slides, and never add a slide the original does not have (no section slides of your own). A cover page is the `title` slide, with its heading as one `title` (do not split it at a colon); a first page with content is a `content` or `two-column` slide like the others.
    - The **heading of a page** is the slide's `title`, word for word. Every slide but a blank one has a title.
    - Keep the page's texts: do not shorten full sentences into keywords.
    - When the tool warns that a text does not fit, shorten that text a little or use the field that fits it; do not split the page.

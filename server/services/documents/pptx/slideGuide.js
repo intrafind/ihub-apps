@@ -30,7 +30,7 @@ const TEXT = {
       `The default template "${name}" has these text slots besides title and content (other templates can have others: a slot id a template does not have is reported in the warnings). Fill them with the slide field "slots", an object of text by slot id:`,
     choice: sets => `slots, from one of these sets per slide: ${sets}`,
     upload:
-      'This applies to the company template. A deck the user uploaded as template (templateFileId) has its own placeholders and the slot ids are ignored.',
+      'This applies to the company template. A deck the user uploaded as template (templateFileId) has its own placeholders and the slot ids are ignored, except "kicker".',
     above: 'Above the title.',
     below: 'Below the title.',
     at: (v, h) =>
@@ -65,7 +65,7 @@ const TEXT = {
       `Die Standardvorlage "${name}" hat diese Textfelder neben Titel und Inhalt (andere Vorlagen können andere haben: eine Feld-ID, die eine Vorlage nicht hat, wird in den Warnungen gemeldet). Sie werden mit dem Folienfeld "slots" gefüllt, einem Objekt mit Text je Feld-ID:`,
     choice: sets => `Felder, je Folie aus einer dieser Gruppen: ${sets}`,
     upload:
-      'Das gilt für die Unternehmensvorlage. Eine vom Benutzer hochgeladene Präsentation als Vorlage (templateFileId) hat eigene Platzhalter; die Feld-IDs werden dann ignoriert.',
+      'Das gilt für die Unternehmensvorlage. Eine vom Benutzer hochgeladene Präsentation als Vorlage (templateFileId) hat eigene Platzhalter; die Feld-IDs werden dann ignoriert, außer "kicker".',
     above: 'Über dem Titel.',
     below: 'Unter dem Titel.',
     at: (v, h) => `${{ top: 'Oben', middle: 'In der Mitte', bottom: 'Unten' }[v]}${h}.`,

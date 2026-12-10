@@ -398,6 +398,29 @@ describe('a kicker the layout has no placeholder for', () => {
     ]);
   });
 
+  it('is left out of a content area too small for it, and the model is told', async () => {
+    const { buffer } = await templateWith();
+    const layout = (await loadPresentationTemplate(buffer)).layouts.find(
+      l => l.name === 'Title and Content'
+    );
+    const { x, y, cx } = layout.placeholders.find(p => p.idx === '1').rect;
+    // The content placeholder, one inch high: too low for a kicker band and text below it.
+    const short = `<p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${INCH}"/></a:xfrm></p:spPr>`;
+    const zip = await JSZip.loadAsync(buffer);
+    const xml = await zip.file(layout.path).async('string');
+    const placeholder = '<p:ph idx="1"/></p:nvPr></p:nvSpPr>';
+    assert.ok(xml.includes(`${placeholder}<p:spPr></p:spPr>`));
+    zip.file(layout.path, xml.replace(`${placeholder}<p:spPr></p:spPr>`, placeholder + short));
+    const { slideXml, warnings } = await render(
+      [{ title: 'Intro' }, { title: 'A', slots: { kicker: 'Schwerpunkt 01' }, text: '- a' }],
+      await zip.generateAsync({ type: 'nodebuffer' })
+    );
+    assert.ok(!slideXml[1].includes('name="Kicker"'));
+    assert.deepEqual(warnings, [
+      'Slide 2: the content area is too small for a kicker; "Schwerpunkt 01" was left out.'
+    ]);
+  });
+
   it('is in an accent colour that is readable on white', () => {
     const styles = toneStyles({ ...COLOURS, accent2: 'FFD54F' });
     assert.ok(contrast(styles.kicker, 'FFFFFF') >= 4.5, styles.kicker);

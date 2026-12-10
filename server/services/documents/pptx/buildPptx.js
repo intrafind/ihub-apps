@@ -408,19 +408,8 @@ export function sanitizeSlides(slides, ctx) {
         `Slide ${number}: "${String(source.layout).slice(0, 40)}" is not a layout; the slide was built as ${left || right ? 'two-column' : 'content'}. Layouts: title, section, content, two-column, title-only, blank.`
       );
     }
-    const hasBody = hasContent(content);
-    let kind = requested;
-    if (!kind) {
-      if (left || right) kind = 'twoColumn';
-      else if (index === 0 && !hasBody && !content.source) kind = 'title';
-      else kind = 'content';
-    }
-    // A source line alone still shows something.
-    const empty =
-      !content.source &&
-      ((kind === 'content' && !hasBody) ||
-        (kind === 'twoColumn' && !hasContent(left) && !hasContent(right) && !hasBody));
-    if (empty) {
+    const kind = requested || defaultKind(content, left || right, index);
+    if (showsOnlyTitle(kind, content, left, right)) {
       ctx.warnings.push(
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`
       );
@@ -442,6 +431,19 @@ export function sanitizeSlides(slides, ctx) {
   });
 }
 
+/** The kind of a slide that names no layout: two-column with columns, a title slide first. */
+function defaultKind(content, hasColumns, index) {
+  if (hasColumns) return 'twoColumn';
+  return index === 0 && !hasContent(content) && !content.source ? 'title' : 'content';
+}
+
+/** Whether a content or two-column slide shows nothing but its title (a source line counts). */
+function showsOnlyTitle(kind, content, left, right) {
+  if (content.source || hasContent(content)) return false;
+  if (kind === 'content') return true;
+  return kind === 'twoColumn' && !hasContent(left) && !hasContent(right);
+}
+
 /**
  * The warning for a slide without a title. After a section slide that has only a title, that
  * title is often the label above this slide's heading, split off into a slide of its own.
@@ -457,6 +459,9 @@ function untitled(number, previous) {
 }
 
 // --- Geometry ------------------------------------------------------------------
+
+/** The height a kicker label takes at the top of the content area, with its gap. */
+const KICKER_BAND = Math.round(0.4 * EMU_PER_INCH);
 
 /** The smallest rectangle around all of the given ones. */
 function spanOf(rects) {
@@ -797,9 +802,21 @@ class SlideBuilder {
       );
   }
 
+  /**
+   * Whether the content rectangles have room for a kicker band at their top; if not, the
+   * kicker is left out and the model is told.
+   */
+  roomForKicker(kicker, rects) {
+    if (rects.every(rect => rect.cy >= 3 * KICKER_BAND)) return true;
+    this.ctx.warnings.push(
+      `Slide ${this.number}: the content area is too small for a kicker; "${kicker.slice(0, 40)}" was left out.`
+    );
+    return false;
+  }
+
   /** A label across the top of a rectangle (a kicker); returns the room below it. */
   kickerLine(text, rect) {
-    const height = Math.round(0.3 * EMU_PER_INCH);
+    const height = KICKER_BAND - Math.round(0.1 * EMU_PER_INCH);
     this.shapes.push(
       kickerShape({
         text,
@@ -807,8 +824,7 @@ class SlideBuilder {
         ctx: this.shapeContext()
       })
     );
-    const below = height + Math.round(0.1 * EMU_PER_INCH);
-    return { ...rect, y: rect.y + below, cy: Math.max(1, rect.cy - below) };
+    return { ...rect, y: rect.y + KICKER_BAND, cy: Math.max(1, rect.cy - KICKER_BAND) };
   }
 
   /** A source line across the bottom of a rectangle; returns the room above it. */
@@ -1217,7 +1233,7 @@ function buildSlide(source, number, ctx, spec) {
       );
     }
     // A kicker runs across the top of both columns, a slide-level source under both.
-    if (kicker) {
+    if (kicker && builder.roomForKicker(kicker, rects)) {
       const { y: top } = builder.kickerLine(kicker, spanOf(rects));
       rects = rects.map(r => (r.y < top ? { ...r, y: top, cy: Math.max(1, r.y + r.cy - top) } : r));
     }
@@ -1231,7 +1247,8 @@ function buildSlide(source, number, ctx, spec) {
   } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
-    builder.block(slide, kicker ? builder.kickerLine(kicker, area) : area, { ph });
+    const withKicker = kicker && builder.roomForKicker(kicker, [area]);
+    builder.block(slide, withKicker ? builder.kickerLine(kicker, area) : area, { ph });
   }
 
   if (slide.kind === 'title') builder.titleStrip(slide.footer);
