@@ -894,13 +894,14 @@ export function defineWalkthrough({
     if (video) {
       test('video', async ({ browser }, testInfo) => {
         const look = LOOKS.desktop;
+        // A recording of an earlier run must not stand in for this one in the summary,
+        // also when this one fails before it starts.
+        forgetRecording(name);
         const context = await openContext(browser, look, {
           deviceScaleFactor: 1,
           recordVideo: { dir: testInfo.outputPath('video'), size: look.viewport }
         });
         await installOverlay(context);
-        // A recording of an earlier run must not stand in for this one in the summary.
-        forgetRecording(name);
         // The recording starts with the page, which play() opens after the sign-in.
         const { page, director } = await play(
           context,
