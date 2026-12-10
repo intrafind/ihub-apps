@@ -44,12 +44,6 @@ id. A search profile is no longer logged either.
 
 **Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
 
-## Presentations: a deck recreated from a PDF keeps one slide per page
-
-**For:** users
-
-A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
-
 ## iFinder: errors in projects name the cause
 
 **For:** users
