@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V275 specs — the `agentFactory` flag leaves features.json (and a
+ * Migration V276 specs — the `agentFactory` flag leaves features.json (and a
  * stale copy in platform.json); every other flag is left as it is.
  */
 import fs from 'node:fs/promises';
@@ -18,7 +18,7 @@ import {
   precondition,
   version,
   description
-} from '../migrations/V275__remove_agent_factory_flag.js';
+} from '../migrations/V276__remove_agent_factory_flag.js';
 
 let baseDir = null;
 
@@ -56,16 +56,16 @@ async function setUp({ features, platform }) {
 const readJson = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
 
 before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v275-'));
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v276-'));
 });
 
 after(async () => {
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
-describe('V275 remove the agentFactory feature flag', () => {
+describe('V276 remove the agentFactory feature flag', () => {
   it('exports its version and description', () => {
-    assert.equal(version, '275');
+    assert.equal(version, '276');
     assert.equal(description, 'remove_agent_factory_flag');
   });
 
